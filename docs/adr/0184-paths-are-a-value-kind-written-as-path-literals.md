@@ -34,6 +34,7 @@ Reaching into decoded JSON took either a chain of `the k of item n of …`, whic
 
 ## Consequences
 
-- Breaking in a language prerelease revision, through error `path` fields and `pointerPath`'s result; the rest is additive. Cost Model 0 is unchanged in shape, each `at`, Path Pattern, `path-set` and `path-delete` step charged exactly as the matching step is today: a key step as `the k of`, and a position step as `item n of` on a list, with its scanning term.
+- Breaking in a language prerelease revision, through error `path` fields and `pointerPath`'s result; the rest is additive. Cost Model 0 is unchanged in shape, each `at`, Path Pattern, `path-set` and `path-delete` step charged exactly as the matching step is today: a key step as `the k of`, and a position step as `item n of` on a list, with its scanning term. A write charges no read of its leaf, which it only writes, and comparing two Paths scans them as lists of their segments, so a long comparison isn't free.
+- **An error's `path`** is a Path even when the steps taken hold one a Path can't, a `0` or a position past the position limit, as a Value Path may: it is the longest leading prefix of the steps taken that is a Path, an integral position such as `1.0` written `1`. The error keeps its code, so `withPath` still raises `wrong kind` there, not `can't convert` or `out of range`.
 - Every Core, every Host's Value Encoding and codecs, the Save format, the Trace and the tooling change.
 - Clause Shapes don't take Path Patterns yet.
