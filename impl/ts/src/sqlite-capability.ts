@@ -27,6 +27,7 @@ import {
   num,
   text,
   type Value,
+  path as pathFrom,
 } from './values';
 
 /**
@@ -240,12 +241,7 @@ const checkParams = (
       : params.entries();
   for (const [at, item] of items) {
     if (!SQL_KINDS.has(item.kind)) {
-      throw wrongKind(expectedOf(sqlShape), item, [
-        [
-          'path',
-          listValues([typeof at === 'number' ? dec(String(at)) : text(at)]),
-        ],
-      ]);
+      throw wrongKind(expectedOf(sqlShape), item, [['path', pathFrom([at])]]);
     }
   }
 };

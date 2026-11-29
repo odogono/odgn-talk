@@ -19,11 +19,14 @@ import {
   patternValue,
   quantity,
   range,
+  path,
   text,
 } from './values';
 
 export type BinaryItem = {
   data?: string | bigint | Uint8Array | BinaryItem[];
+  /** A 0x11 item that is a Path, not a core-error map (ADR 0184). */
+  path?: true;
   tag: number;
 };
 export type BinaryValueOptions = {
@@ -112,7 +115,11 @@ export class BinaryWriter {
         const xs = children(item);
         if ([6, 7, 17, 19].includes(tag)) {
           this.uint(
-            BigInt(tag === 7 || tag === 17 ? xs.length / 2 : xs.length),
+            BigInt(
+              tag === 7 || (tag === 17 && !item.path)
+                ? xs.length / 2
+                : xs.length,
+            ),
           );
         }
         for (let i = xs.length - 1; i >= 0; i--) {
@@ -129,7 +136,11 @@ export class BinaryWriter {
 /** Bounded by remaining bytes; containers use heap tasks, including deep Values. */
 export class BinaryReader {
   at = 0;
-  constructor(readonly data: Uint8Array) {}
+  constructor(
+    readonly data: Uint8Array,
+    /** 0x11 is a core-error map, not a Path (BinaryValueOptions.coreErrors). */
+    readonly coreErrors = false,
+  ) {}
   byte(): number {
     if (this.at >= this.data.length) {
       return binaryFailure();
@@ -167,7 +178,8 @@ export class BinaryReader {
     while (tasks.length) {
       const assign = tasks.pop()!;
       const tag = this.byte();
-      const item: BinaryItem = { tag };
+      const item: BinaryItem =
+        tag === 17 && !this.coreErrors ? { tag, path: true } : { tag };
       assign(item);
       if (tag <= 2) {
         continue;
@@ -200,7 +212,7 @@ export class BinaryReader {
           if (tag === 19 && n !== 6 && n !== 7) {
             binaryFailure();
           }
-          if (tag === 7 || tag === 17) {
+          if (tag === 7 || (tag === 17 && this.coreErrors)) {
             n *= 2;
           }
         } else if (tag === 9 || tag === 10 || tag === 14) {
@@ -306,6 +318,15 @@ export const valueItem = (
         case 'map':
           item = { tag: coreErrors.has(v) && o.coreErrors ? 17 : 7 };
           xs = v.entries().flatMap(([k, v]) => [text(k), v]);
+          break;
+        case 'path':
+          // 0x11 (ADR 0184). A frame that marks core errors uses 0x11 for
+          // them, so it can't carry a Path.
+          if (o.coreErrors) {
+            return binaryFailure();
+          }
+          item = { tag: 17, path: true };
+          xs = [...v.pathSteps()!];
           break;
         case 'range': {
           const r = v.asRange()!;
@@ -419,8 +440,28 @@ export const itemValue = (
           case 6:
             v = listValues(xs);
             break;
-          case 7:
-          case 17: {
+          case 17:
+            if (!o.coreErrors) {
+              // A Path: text keys and integer positions (ADR 0184).
+              v = path(
+                items.map((step, i) => {
+                  if (step.tag === 5) {
+                    return xs[i]!.asText()!;
+                  }
+                  if (step.tag !== 3 && step.tag !== 16) {
+                    return binaryFailure();
+                  }
+                  const n = itemInteger(step);
+                  if (n === 0n || n > 2_147_483_647n || n < -2_147_483_647n) {
+                    return binaryFailure();
+                  }
+                  return Number(n);
+                }),
+              );
+              break;
+            }
+          // falls through
+          case 7: {
             const pairs: [string, Value][] = [];
             const seen = new Set<string>();
             for (let i = 0; i < xs.length; i += 2) {
@@ -502,7 +543,7 @@ export const decodeBinaryValue = (
   buffer: ArrayBuffer,
   o?: BinaryValueOptions,
 ): Value => {
-  const reader = new BinaryReader(new Uint8Array(buffer));
+  const reader = new BinaryReader(new Uint8Array(buffer), o?.coreErrors);
   const item = reader.item();
   reader.done();
   return itemValue(item, o);

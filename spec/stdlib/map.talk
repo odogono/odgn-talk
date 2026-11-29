@@ -71,13 +71,9 @@ function mapValues m, f
   return mapped
 end mapValues
 
---| The value the Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing
+--| The value the Path or Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing
 function lookup m, path, default = nothing
-  needList(path)
-  repeat for each step in path
-    if step is a number then needInteger(step)
-    if step is not a number then needText(step)
-  end repeat
+  put pathSteps(path) into path
   put m into v
   put [] into taken
   repeat for each step in path
@@ -106,7 +102,7 @@ end needKeys
 -- `wrong kind` for the value `lookup` reached at the Value Path `path`.
 private function wrongKindAt expected, v, path
   put kindOf(v) into got
-  throw {code: "wrong kind", expected: expected, got: got, value: v, path: path}
+  throw {code: "wrong kind", expected: expected, got: got, value: v, path: path as path}
 end wrongKindAt
 
 -- The helpers below are the same in every stdlib Library. They raise the
@@ -258,7 +254,7 @@ private function validateMapping mapping
         try
           put conforms(nothing, the (stage) of rule) into ignored
         catch failure
-          throw {code: "invalid mapping", reason: "invalid shape", path: [...path, stage], value: the (stage) of rule, error: failure}
+          throw {code: "invalid mapping", reason: "invalid shape", path: [...path, stage] as path, value: the (stage) of rule, error: failure}
         end try
       end if
     end repeat
@@ -280,7 +276,7 @@ private function validateMapping mapping
     repeat for each destination in destinations
       add 1 to previous
       if overlappingPaths(destination, the to of rule) then
-        throw {code: "invalid mapping", reason: "overlapping destination", path: toPath, value: the to of rule, otherRule: previous}
+        throw {code: "invalid mapping", reason: "overlapping destination", path: toPath as path, value: the to of rule, otherRule: previous}
       end if
     end repeat
     put the to of rule after destinations
@@ -294,7 +290,7 @@ private function mappingKeys definition, allowed, path
 end mappingKeys
 
 private function invalidMapping reason, path, value
-  throw {code: "invalid mapping", reason: reason, path: path, value: value}
+  throw {code: "invalid mapping", reason: reason, path: path as path, value: value}
 end invalidMapping
 
 private function selectionStep step
@@ -430,32 +426,34 @@ end mappingWrite
 
 -- Writing through a Value Path (ADR 0136) ----------------------------------
 
---| `m` with `v` at the Value Path `path`
+--| `m` with `v` at the Path or Value Path `path`
 function withPath m, path, v
-  needPath(path)
-  return placeAt(m, path, 1, v, [])
+  return placeAt(m, pathSteps(path), 1, v, [])
 end withPath
 
---| `m` with the key or item at the Value Path `path` removed
+--| `m` with the key or item at the Path or Value Path `path` removed
 function withoutPath m, path
-  needPath(path)
-  if the length of path = 0 then outOfDomain("withoutPath", path)
-  return removeAt(m, path, 1, [])
+  put pathSteps(path) into steps
+  if the length of steps = 0 then outOfDomain("withoutPath", path)
+  return removeAt(m, steps, 1, [])
 end withoutPath
 
---| Whether the Value Path `path` locates a value inside `m` that isn't Nothing
+--| Whether the Path or Value Path `path` locates a value inside `m` that isn't Nothing
 function hasPath m, path
   return lookup(m, path) is not nothing
 end hasPath
 
--- A Value Path: a list of texts and integers, checked before any step.
-private function needPath path
+-- The steps of a Path, or of a Value Path: a list of texts and integers,
+-- checked before any step (ADR 0184).
+private function pathSteps path
+  if path is a path then return path as list
   needList(path)
   repeat for each step in path
     if step is a number then needInteger(step)
     if step is not a number then needText(step)
   end repeat
-end needPath
+  return path
+end pathSteps
 
 -- `c` with `v` written at steps `i` onward of `path`, as `put` writes. A
 -- missing parent is never made, so stepping into it raises.

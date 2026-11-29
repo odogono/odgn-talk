@@ -1,9 +1,9 @@
 # json-patch: one Delivery applies a patch, then a patch whose test fails.
 
-> load patch identity=55f59452b71340bddacb8d037c8d4d28ce2d66bc1b5bc62f93f62e8e7d91c5f9
+> load patch identity=7cfaf8a17494e651204d08f792606d24827b3a4f10d5e7f723fe38f9f283d6a0
 > deliver d1 to=patch message=go
 > pump clock=2026-10-27T09:00:00Z
-raise patch/r1 code="can't patch" at=json:2548 pos=543:3
+raise patch/r1 code="can't patch" at=json:2557 pos=544:3
 seg patch/r1 start delivery=d1 handler=go clause=1 fuel=94129 alloc=241603 state=974 end=return
 run patch/r1 outcome=completed delivery=d1 handler=go fuel=94129 alloc=241603
 pumped state=idle fuel=94129

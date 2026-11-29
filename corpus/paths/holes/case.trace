@@ -1,0 +1,20 @@
+# Unblessed: Path Literal holes and splices (#2366); first blessing awaits human review.
+> load s identity=d2f18f50c165204443612559780ee4d3e3b520b6c3fc572eb798ea640b5ab44e
+> deliver d1 to=s message=go
+> pump clock=2026-11-29T09:00:00Z
+raise s/r1 code="wrong kind" at=s:67 pos=13:10
+raise s/r1 code="out of range" at=s:90 pos=18:10
+raise s/r1 code="out of range" at=s:113 pos=23:10
+raise s/r1 code="wrong kind" at=s:137 pos=28:10
+raise s/r1 code="wrong kind" at=s:160 pos=33:10
+raise s/r1 code="wrong kind" at=s:183 pos=38:10
+raise s/r1 code="wrong kind" at=s:206 pos=43:10
+raise s/r1 code="wrong kind" at=s:228 pos=48:10
+raise s/r1 code="out of range" at=s:251 pos=53:10
+raise s/r1 code="wrong kind" at=s:274 pos=58:10
+raise s/r1 code="wrong kind" at=s:300 pos=63:9
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=395 alloc=8673 state=6556 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=395 alloc=8673
+pumped state=idle fuel=395
+> vars
+vars s log=[[/"first name"/2, /"a/b", /-1/x], [/1/b/end, /start/1/b/end, /start/c/d, /c/d/1/b, /], {code: "wrong kind", expected: "integer", got: "number", value: 2.5, at: {unit: "s", handler: "go", line: 13, column: 10}}, {code: "out of range", field: "position", value: 0, at: {unit: "s", handler: "go", line: 18, column: 10}}, {code: "out of range", field: "position", value: 2147483648, at: {unit: "s", handler: "go", line: 23, column: 10}}, {code: "wrong kind", expected: "text", got: "list", value: [1], at: {unit: "s", handler: "go", line: 28, column: 10}}, {code: "wrong kind", expected: "text", got: "path", value: /a, at: {unit: "s", handler: "go", line: 33, column: 10}}, {code: "wrong kind", expected: "text", got: "boolean", value: true, at: {unit: "s", handler: "go", line: 38, column: 10}}, {code: "wrong kind", expected: "path", got: "number", value: 3, at: {unit: "s", handler: "go", line: 43, column: 10}}, {code: "wrong kind", expected: "path", got: "text", value: "a", at: {unit: "s", handler: "go", line: 48, column: 10}}, {code: "out of range", field: "position", value: 0, at: {unit: "s", handler: "go", line: 53, column: 10}}, {code: "wrong kind", expected: "integer", got: "number", value: 1.5, at: {unit: "s", handler: "go", line: 58, column: 10}}, "first", {code: "wrong kind", expected: "text", got: "nothing", value: nothing, at: {unit: "s", handler: "go", line: 63, column: 9}}]

@@ -8,6 +8,8 @@ import {
   Value,
   bool,
   bytesOf,
+  path,
+  pathOf,
   civilDate,
   instant,
   dec,
@@ -192,6 +194,9 @@ class DisplayReader extends Reader {
     if (this.peek('<<')) {
       return this.bytes();
     }
+    if (this.peek('/')) {
+      return this.path();
+    }
     if (this.peek('<object ')) {
       // `<object kind "id">`, which only a resolver can make a value.
       this.eat('<object ');
@@ -227,6 +232,48 @@ class DisplayReader extends Reader {
     const value = range(from, to);
     if (value.toString() !== this.source.slice(start, this.i)) {
       this.fail('Expected a canonical display range');
+    }
+    return value;
+  }
+  // A Path (chapter 11, PathValue): `/` and steps, a Word, a position,
+  // quoted text or a hole holding its key's display text; `/` alone is empty.
+  private path(): Value {
+    const start = this.i;
+    this.eat('/');
+    const steps: Value[] = [];
+    if (/[\w"$-]/.test(this.source[this.i] ?? '')) {
+      for (;;) {
+        const position = this.match(/-?\d+(?![\w"])/y);
+        const word =
+          position === undefined ? this.match(/[A-Z_a-z]\w*/y) : undefined;
+        if (position !== undefined) {
+          steps.push(dec(position));
+        } else if (word !== undefined) {
+          steps.push(text(word));
+        } else if (this.peek('${')) {
+          this.eat('${');
+          steps.push(text(this.textPieces()));
+          this.eat('}');
+        } else if (this.peek('"')) {
+          this.i++;
+          const end = this.source.indexOf('"', this.i);
+          if (end < 0) {
+            this.fail('Unterminated Path key');
+          }
+          steps.push(text(this.source.slice(this.i, end)));
+          this.i = end + 1;
+        } else {
+          this.fail('Expected a Path step');
+        }
+        if (!this.peek('/')) {
+          break;
+        }
+        this.eat('/');
+      }
+    }
+    const value = pathOf(steps);
+    if (value.toString() !== this.source.slice(start, this.i)) {
+      this.fail('Expected a canonical display Path');
     }
     return value;
   }
@@ -640,6 +687,29 @@ export const fromJson = (
             invalidValue(`No Host Object ${data[0]} ${data[1]}`);
           }
           assign(v);
+          return;
+        }
+        if (tag === '$path' && Array.isArray(data)) {
+          // Each key a JSON string, each position a JSON number (ADR 0184).
+          assign(
+            path(
+              data.map(step => {
+                if (typeof step === 'string') {
+                  return step;
+                }
+                if (
+                  step === null ||
+                  typeof step !== 'object' ||
+                  Array.isArray(step) ||
+                  step.kind !== 'number' ||
+                  !/^-?[1-9]\d*$/.test(step.source)
+                ) {
+                  return invalidValue('Malformed $path step');
+                }
+                return Number(step.source);
+              }),
+            ),
+          );
           return;
         }
         if (tag === '$range' && Array.isArray(data) && data.length === 2) {

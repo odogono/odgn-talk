@@ -1,0 +1,10 @@
+# Unblessed: the Value Encoding of a Path (#2366); first blessing awaits human review.
+# value-encoding: a Path is `$path`, its steps in order, each key a JSON
+# string and each position a JSON number (spec chapter 9, JSON and the Value
+# Encoding; ADR 0184).
+
+kind = "encoding"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"

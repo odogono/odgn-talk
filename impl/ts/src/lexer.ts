@@ -22,6 +22,7 @@ export type TokType =
   | 'patopen'
   | 'patclose'
   | 'binopen'
+  | 'path'
   | 'nl'
   | 'eof'
   | 'error';
@@ -38,6 +39,7 @@ export type Token = {
   parts?: TextPart[];
   pos: number;
   raw: string;
+  segments?: PathSegment[]; // for "path"
   spaceBefore: boolean;
   t: TokType;
   v: string;
@@ -49,6 +51,12 @@ export type TextPart = {
   start: number;
   value: string;
 };
+
+/** One segment of a Path Literal (ADR 0184). A hole's `start`..`end` is its expression. */
+export type PathSegment =
+  | { k: 'index'; v: string }
+  | { k: 'key'; v: string }
+  | { at: number; end: number; k: 'hole' | 'splice'; start: number };
 
 export const RESERVED = new Set<string>(grammar.reserved);
 
@@ -555,6 +563,9 @@ export class Lexer {
       // Fall through without rescanning trivia or changing the requested mode.
     }
 
+    if (c === '/' && mode === 'operand') {
+      return { ...this.path(pos, sp, mode), leadingTrivia: trivia };
+    }
     if (c === '`' || rest.startsWith('"""')) {
       return { ...runTask(this.fenced(pos, sp, mode)), leadingTrivia: trivia };
     }
@@ -629,5 +640,135 @@ export class Lexer {
       ch.length,
       'bad character',
     );
+  }
+
+  // A Path Literal (chapter 1): `/` and segments, with no space inside. A
+  // lone `/` is the empty Path. A segment that runs straight into another
+  // segment's characters is `bad path`, at that character.
+  private path(pos: number, sp: boolean, mode: Mode): Token {
+    const s = this.src;
+    const segments: PathSegment[] = [];
+    const bad = (at: number, why: string): Token =>
+      this.tok(
+        'error',
+        why,
+        at,
+        Math.min(s.length, at + 1),
+        sp,
+        mode,
+        'bad path',
+      );
+    const starts = (i: number) =>
+      /[\w"]/.test(s[i] ?? '') ||
+      s.startsWith('${', i) ||
+      (s[i] === '-' && /\d/.test(s[i + 1] ?? ''));
+    const runsOn = (i: number) =>
+      /[\w"]/.test(s[i] ?? '') || s.startsWith('${', i);
+    const word = /[A-Z_a-z]\w*/y;
+    const digits = /-?\d+/y;
+    let i = pos + 1;
+    if (!starts(i)) {
+      return { ...this.tok('path', '/', pos, i, sp, mode), segments };
+    }
+    for (;;) {
+      let m: RegExpExecArray | null;
+      digits.lastIndex = i;
+      word.lastIndex = i;
+      if ((m = digits.exec(s))) {
+        segments.push({ k: 'index', v: m[0] });
+        i += m[0].length;
+      } else if ((m = word.exec(s))) {
+        segments.push({ k: 'key', v: m[0] });
+        i += m[0].length;
+      } else if (s[i] === '"') {
+        let j = i + 1;
+        while (j < s.length && s[j] !== '"' && s[j] !== '\n' && s[j] !== '\r') {
+          j++;
+        }
+        if (s[j] !== '"') {
+          return this.tok(
+            'error',
+            'text has no closing quote on its line',
+            i,
+            j,
+            sp,
+            mode,
+            'unterminated text',
+          );
+        }
+        segments.push({ k: 'key', v: s.slice(i + 1, j) });
+        i = j + 1;
+      } else if (s.startsWith('${', i)) {
+        const at = i;
+        const splice = s.startsWith('...', i + 2);
+        const start = i + 2 + (splice ? 3 : 0);
+        const end = this.holeEnd(start);
+        if (typeof end !== 'number') {
+          return end;
+        }
+        if (end < 0) {
+          return this.tok(
+            'error',
+            'unterminated interpolation',
+            at,
+            Math.min(s.length, at + 2),
+            sp,
+            mode,
+            'unterminated interpolation',
+          );
+        }
+        segments.push({ k: splice ? 'splice' : 'hole', at, start, end });
+        i = end + 1;
+      } else {
+        return bad(
+          i,
+          'a Path Literal segment is a word, an integer, quoted text or a hole',
+        );
+      }
+      if (runsOn(i)) {
+        return bad(
+          i,
+          'a Path Literal segment is one word, integer, text or hole',
+        );
+      }
+      if (s[i] !== '/') {
+        return {
+          ...this.tok('path', s.slice(pos, i), pos, i, sp, mode),
+          segments,
+        };
+      }
+      if (!starts(i + 1)) {
+        return bad(i, 'a Path Literal ends with a segment, not `/`');
+      }
+      i++;
+    }
+  }
+
+  // Where a Path hole's `}` is, -1 at the end of the source, or the error
+  // token inside it. Tokens are read as an Interpolation Hole reads them.
+  private holeEnd(cursor: number): number | Token {
+    let depth = 0;
+    for (;;) {
+      const next = this.trivia(cursor).pos;
+      const t =
+        this.src[next] === '`' || this.src.startsWith('"""', next)
+          ? runTask(this.fenced(next, true, 'operand'))
+          : this.lex(cursor, 'operand');
+      if (t.t === 'eof') {
+        return -1;
+      }
+      if (t.t === 'error') {
+        return t;
+      }
+      if (t.t === 'op' && t.v === '}') {
+        if (depth === 0) {
+          return t.pos;
+        }
+        depth--;
+      } else if (t.t === 'op' && t.v === '{') {
+        depth++;
+      }
+      cursor = t.end;
+    }
   }
 }

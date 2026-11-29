@@ -146,11 +146,11 @@ describe('the stdlib Libraries', () => {
     ['[lookup({a: 1}, []), lookup(nothing, [], 0)]', '[{a: 1}, 0]'],
     [
       'lookup({a: {b: "x"}}, ["a", "b", "c"], 0)',
-      'error {code: "wrong kind", expected: "map", got: "text", value: "x", path: ["a", "b"]}',
+      'error {code: "wrong kind", expected: "map", got: "text", value: "x", path: /a/b}',
     ],
     [
       'lookup({a: {b: 1}}, ["a", 1])',
-      'error {code: "wrong kind", expected: "list", got: "map", value: {b: 1}, path: ["a"]}',
+      'error {code: "wrong kind", expected: "list", got: "map", value: {b: 1}, path: /a}',
     ],
     [
       'lookup({}, "a")',
@@ -170,11 +170,11 @@ describe('the stdlib Libraries', () => {
     ],
     [
       'withPath({}, ["a", "b"], 1)',
-      'error {code: "wrong kind", expected: "map", got: "nothing", value: nothing, path: ["a"]}',
+      'error {code: "wrong kind", expected: "map", got: "nothing", value: nothing, path: /a}',
     ],
     [
       'withPath({a: [1]}, ["a", "b"], 1)',
-      'error {code: "wrong kind", expected: "map", got: "list", value: [1], path: ["a"]}',
+      'error {code: "wrong kind", expected: "map", got: "list", value: [1], path: /a}',
     ],
     [
       '[withoutPath({a: {b: 1, c: 2}}, ["a", "b"]), withoutPath({a: [1, 2, 3]}, ["a", 2]), withoutPath({a: 1}, ["b", "c"]), withoutPath({a: [1]}, ["a", 5])]',
@@ -186,7 +186,7 @@ describe('the stdlib Libraries', () => {
     ],
     [
       'withoutPath({a: "x"}, ["a", "b"])',
-      'error {code: "wrong kind", expected: "map", got: "text", value: "x", path: ["a"]}',
+      'error {code: "wrong kind", expected: "map", got: "text", value: "x", path: /a}',
     ],
     [
       '[hasPath({a: {b: 1}}, ["a", "b"]), hasPath({a: nothing}, ["a"]), hasPath({a: [1]}, ["a", 2])]',
@@ -195,7 +195,7 @@ describe('the stdlib Libraries', () => {
     // json
     [
       '[pointerPath(""), pointerPath("/a/0/b"), pointerPath("/a~1b/~0/01/"), pointerPath("/10")]',
-      '[[], ["a", 1, "b"], ["a/b", "~", "01", ""], [11]]',
+      '[/, /a/1/b, /"a/b"/"~"/"01"/"", /11]',
     ],
     [
       'pointerPath("a")',
@@ -298,7 +298,7 @@ describe('the stdlib Libraries', () => {
     ],
     [
       'encodeJson({total: 5 kg})',
-      'error {code: "not encodable", kind: "quantity", path: ["total"]}',
+      'error {code: "not encodable", kind: "quantity", path: /total}',
     ],
     // date
     [

@@ -72,6 +72,16 @@ export const encodeValue = (value: Value, adapter?: AdapterEncoder): string => {
         );
         break;
       }
+      case 'path':
+        output.push(
+          `{"$path":[${next
+            .asPath()!
+            .map(step =>
+              typeof step === 'string' ? quoteJSON(step) : String(step),
+            )
+            .join(',')}]}`,
+        );
+        break;
       case 'range': {
         const { from, to } = next.asRange()!;
         output.push('{"$range":[');

@@ -12,6 +12,7 @@ import {
   requireValue,
   text,
   type Value,
+  path as pathFrom,
 } from './values';
 
 type Frame =
@@ -355,6 +356,10 @@ export const encodeJson = (value: Value): string => {
       case 'text':
         output.push(quoteJson(v.asText()!));
         break;
+      case 'path':
+        // A Path is its text form (chapter 7, ADR 0184).
+        output.push(quoteJson(v.toString()));
+        break;
       case 'list':
         output.push('[');
         pending.push(']');
@@ -385,9 +390,9 @@ export const encodeJson = (value: Value): string => {
         break;
       }
       default: {
-        const keys: Value[] = [];
+        const keys: (string | number)[] = [];
         for (let p = path; p; p = p.parent) {
-          keys.push(typeof p.key === 'string' ? text(p.key) : num(p.key));
+          keys.push(p.key);
         }
         throw new ScriptError(
           'not encodable',
@@ -397,7 +402,7 @@ export const encodeJson = (value: Value): string => {
           ),
           map([
             ['kind', text(v.kind)],
-            ['path', listValues(keys.reverse())],
+            ['path', pathFrom(keys.reverse())],
           ]),
         );
       }

@@ -42,6 +42,7 @@ export type Kind =
   | 'list'
   | 'map'
   | 'range'
+  | 'path'
   | 'instant'
   | 'civil date'
   | 'pattern'
@@ -98,6 +99,7 @@ type Payload =
   | ListStorage
   | MapStorage
   | readonly [Value, Value]
+  | readonly Value[]
   | FunctionRef
   | ObjectRef;
 const valueToken = Symbol('Value');
@@ -330,6 +332,21 @@ export class Value {
     const [from, to] = this.#data as readonly [Value, Value];
     return { from, to };
   }
+  /** A Path's steps (ADR 0184): keys as strings, 1-based positions as numbers. */
+  asPath(): (string | number)[] | undefined {
+    if (this.kind !== 'path') {
+      return undefined;
+    }
+    return (this.#data as readonly Value[]).map(step =>
+      step.kind === 'text'
+        ? step.asText()!
+        : Number(step.asDecimal()!.toString()),
+    );
+  }
+  /** The Abstract Machine's view of a Path: text keys and number positions. */
+  pathSteps(): readonly Value[] | undefined {
+    return this.kind === 'path' ? (this.#data as readonly Value[]) : undefined;
+  }
   /** A Function Value's Home Script, its only Host-visible read. */
   homeScript(): string | undefined {
     return this.kind === 'function'
@@ -478,6 +495,22 @@ export class Value {
             return false;
           }
           break;
+        case 'path': {
+          const a = left.#data as readonly Value[];
+          const b = right.#data as readonly Value[];
+          if (a.length !== b.length) {
+            return false;
+          }
+          for (let i = 0; i < a.length; i++) {
+            if (
+              a[i]!.kind !== b[i]!.kind ||
+              a[i]!.toString() !== b[i]!.toString()
+            ) {
+              return false;
+            }
+          }
+          break;
+        }
         case 'range': {
           const a = left.asRange()!;
           const b = right.asRange()!;
@@ -568,6 +601,9 @@ export class Value {
           pending.push(to, '..', from);
           break;
         }
+        case 'path':
+          output.push(pathText(next.#data as readonly Value[]));
+          break;
         case 'pattern':
           output.push(next.patternSource()!);
           break;
@@ -788,6 +824,112 @@ const numericIdentity = (d: Decimal): string =>
     .replace(/\.$/, '');
 
 export const list = (...vs: Value[]): Value => listValues(vs);
+
+/** The largest magnitude a Path position may have, 2^31 - 1 (chapter 3). */
+export const POSITION_LIMIT = 2_147_483_647;
+/** A Path the Abstract Machine made of checked steps: texts and positions. */
+export const pathOf = (steps: readonly Value[]): Value =>
+  makeValue('path', Object.freeze([...steps]));
+/**
+ * A Path from its steps (ADR 0184): keys as strings, positions as non-zero
+ * integers of magnitude at most 2^31 - 1. Anything else is refused.
+ */
+export const path = (steps: readonly (string | number)[]): Value => {
+  if (!Array.isArray(steps)) {
+    invalidValue('A Path needs an array of steps');
+  }
+  return pathOf(
+    steps.map(step => {
+      if (typeof step === 'string') {
+        return text(step);
+      }
+      if (
+        typeof step !== 'number' ||
+        !Number.isInteger(step) ||
+        step === 0 ||
+        Math.abs(step) > POSITION_LIMIT
+      ) {
+        return invalidValue(
+          'A Path step is a key, or a non-zero integer position of magnitude at most 2147483647',
+        );
+      }
+      return smallNumber(step);
+    }),
+  );
+};
+const PATH_WORD = /^[A-Z_a-z]\w*$/;
+/** A Path's Path Literal form (chapter 3): `/reviews/2/"first name"`, or `/`. */
+export const pathText = (steps: readonly Value[]): string => {
+  if (!steps.length) {
+    return '/';
+  }
+  let out = '';
+  for (const step of steps) {
+    if (step.kind !== 'text') {
+      out += `/${step.asDecimal()!.toString()}`;
+      continue;
+    }
+    const key = step.asText()!;
+    out += PATH_WORD.test(key)
+      ? `/${key}`
+      : quoteOrHidden.test(key)
+        ? `/\${${displayText(key)}}`
+        : `/"${key}"`;
+  }
+  return out;
+};
+/**
+ * The steps the Path Literal form `t` spells, with no hole and no space, or
+ * a reason it doesn't: `bad` for text that isn't the form, `range` for a
+ * position past the limit (chapter 3, `as path`).
+ */
+export const parsePathText = (t: string): Value[] | 'bad' | 'range' => {
+  if (t === '/') {
+    return [];
+  }
+  const steps: Value[] = [];
+  let i = 0;
+  const word = /[A-Z_a-z]\w*/y;
+  const digits = /-?\d+/y;
+  while (i < t.length) {
+    if (t[i] !== '/') {
+      return 'bad';
+    }
+    i++;
+    word.lastIndex = digits.lastIndex = i;
+    let m: RegExpExecArray | null;
+    if ((m = digits.exec(t))) {
+      const d = m[0];
+      if (/^-?0/.test(d)) {
+        return 'bad';
+      }
+      if (
+        d.replace('-', '').length > 10 ||
+        Math.abs(Number(d)) > POSITION_LIMIT
+      ) {
+        return 'range';
+      }
+      steps.push(smallNumber(Number(d)));
+      i += d.length;
+    } else if ((m = word.exec(t))) {
+      steps.push(text(m[0]));
+      i += m[0].length;
+    } else if (t[i] === '"') {
+      const end = t.indexOf('"', i + 1);
+      if (end < 0 || /[\n\r]/.test(t.slice(i + 1, end))) {
+        return 'bad';
+      }
+      steps.push(text(t.slice(i + 1, end)));
+      i = end + 1;
+    } else {
+      return 'bad';
+    }
+    if (i < t.length && t[i] !== '/') {
+      return 'bad';
+    }
+  }
+  return steps;
+};
 /** Two numbers, or two Quantities of one dimension, kept as given (ADR 0034). */
 export const range = (from: Value, to: Value): Value => {
   requireValue(from);

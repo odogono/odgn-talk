@@ -82,6 +82,8 @@ import {
   musicalCount,
   waitUs,
   wrongKind,
+  pathJoin,
+  pathSegment,
   randomBound,
   smallArithmetic,
   smallCoefficientOf,
@@ -124,6 +126,7 @@ import {
   mapOfLayout,
   nothing,
   num,
+  pathOf,
   quantity,
   smallCoefficient,
   smallExponent,
@@ -131,8 +134,10 @@ import {
   Value,
   type Decimal,
   type FunctionRef,
+  path as pathFrom,
 } from './values';
 import type { PatternElement } from './view';
+import { pathDelete, pathGet, pathSet } from './paths';
 import { stateOf, type ObjectState } from './objects';
 import { callSites, nextCallOrder, waitOrders } from './save-marks';
 import {
@@ -1023,9 +1028,6 @@ const resultDetail = (
   return 'its result breaks its Standard Capability’s rules';
 };
 
-// A path's step: a map key, or a 1-based list index.
-const keyValue = (k: string | number): Value =>
-  typeof k === 'number' ? dec(String(k)) : text(k);
 // The sends that pop a computed message name (ADR 0057).
 // A spreading send pops its name, as text, and its arguments as one list
 // (ADR 0064).
@@ -1097,6 +1099,9 @@ const iteratorItem = (source: Value | null, at: number): Value => {
   if (source.kind === 'list') {
     return source.index(at);
   }
+  if (source.kind === 'path') {
+    return source.pathSteps()![at - 1]!;
+  }
   let start = rangeStarts.get(source);
   if (start === undefined) {
     start = integerOf(decimalParts(source.asRange()!.from.asDecimal()!));
@@ -1110,6 +1115,9 @@ const iteratorItem = (source: Value | null, at: number): Value => {
 const iteratorOver = (v: Value): Iterator => {
   if (v.kind === 'list') {
     return { k: 'iterator', source: v, at: 0, count: v.length };
+  }
+  if (v.kind === 'path') {
+    return { k: 'iterator', source: v, at: 0, count: v.pathSteps()!.length };
   }
   if (v.kind !== 'range') {
     throw wrongKind('list', v);
@@ -5035,14 +5043,14 @@ export class Run {
         return;
       }
       const path = bad.path.length
-        ? [['path', listValues(bad.path.map(keyValue))] as [string, Value]]
+        ? [['path', pathFrom(bad.path)] as [string, Value]]
         : [];
       throw bad.unencodable
         ? new ScriptError(
             'not encodable',
             [
               ['kind', text(bad.got)],
-              ['path', listValues([i + 1, ...bad.path].map(keyValue))],
+              ['path', pathFrom([i + 1, ...bad.path])],
             ],
             true,
           )
@@ -5791,6 +5799,35 @@ export class Run {
         );
         return this.replace(2, rate);
 
+      // Paths (ADR 0184)
+      case Op.PathGet:
+        m.result = pathGet(this.peek(1), this.peek(), m)!;
+        return this.replace(2, rate);
+      case Op.PathSet:
+        // Deepest first: the Path, the whole, then the new part.
+        m.input = this.peek();
+        m.result = pathSet(this.peek(1), this.peek(2), m.input, m);
+        return this.replace(3, rate);
+      case Op.PathDelete:
+        // Deepest first: the Path, then the whole.
+        m.result = pathDelete(this.peek(), this.peek(1), m);
+        m.input = nothing;
+        return this.replace(2, rate);
+      case Op.MakePath: {
+        const n = a as number;
+        m.count = n;
+        const segments: Value[] = [];
+        for (let i = n - 1; i >= 0; i--) {
+          segments.push(pathSegment(this.peek(i)));
+        }
+        m.result = pathOf(segments);
+        return this.replace(n, rate);
+      }
+      case Op.PathJoin: {
+        // `count` is 0: path-join has no count operand (chapter 8).
+        m.result = pathJoin(this.peek(1), this.peek());
+        return this.replace(2, rate);
+      }
       // Building values
       case Op.List: {
         const n = a as number;
@@ -6594,6 +6631,17 @@ export class Run {
           ),
         );
         return this.replace(1, rate);
+      }
+      case Op.TestPath: {
+        // A Path Pattern (ADR 0184): a missing or wrong-kind step jumps.
+        const v = pathGet(this.peek(1), this.peek(), m, true);
+        this.pay(rate);
+        this.popN(2);
+        if (v === undefined) {
+          return jump(frame, a as number);
+        }
+        frame.stack.push(v);
+        return next(frame);
       }
       case Op.TestMap: {
         const ok = this.peek().kind === 'map';

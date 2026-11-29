@@ -195,3 +195,33 @@ describe('Result Targets (ADR 0112)', () => {
     expect([error!.tok.line, error!.tok.col]).toEqual([l, c]);
   });
 });
+
+// ADR 0184: directly in a Command Call's arguments, `at` is Path Access only
+// before a Path Literal, so an `at` label still reads as one.
+const statement = (source: string) => {
+  const result = parseSource(`on t ship, bay\n  ${source}\nend t\n`);
+  expect(result.error).toBeNull();
+  return rules(result.tree!);
+};
+const labels = (source: string) =>
+  statement(source).filter(rule => rule === 'Label').length;
+describe('`at` in a labelled call', () => {
+  test('`dock ship at bay` passes `bay` after the label `at`', () => {
+    const parsed = statement('dock ship at bay');
+    expect(parsed).not.toContain('PathAccess');
+    expect(labels('dock ship at bay')).toBe(1);
+  });
+
+  test('`dock ship at /bay` reads Path Access, with no label', () => {
+    const parsed = statement('dock ship at /bay');
+    expect(parsed).toContain('PathAccess');
+    expect(parsed).toContain('PathLiteral');
+    expect(labels('dock ship at /bay')).toBe(0);
+  });
+
+  test('in brackets, `at` takes any operand', () => {
+    expect(statement('dock (ship at bay)')).toContain('PathAccess');
+    expect(labels('ask world to dock ship at bay')).toBe(1);
+    expect(statement('ask world to dock ship at /bay')).toContain('PathAccess');
+  });
+});

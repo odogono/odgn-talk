@@ -23,6 +23,7 @@ import {
   text,
   Value,
   type Decimal,
+  path as pathFrom,
 } from './values';
 import { unitKinds } from './generated/syntax';
 import type { Group } from './embedding';
@@ -78,6 +79,7 @@ export const shape = {
   instant: kind('instant') as Shape<bigint>,
   civilDate: kind('civil date') as Shape<Value>,
   range: kind('range') as Shape<Value>,
+  path: kind('path') as Shape<Value>,
   pattern: kind('pattern') as Shape<Value>,
   function: kind('function') as Shape<Value>,
   object: <N>(kind: ObjectKind<N>): Shape<HostObject<N>> => ({
@@ -310,6 +312,7 @@ const scalarKinds = new Set([
   'list',
   'map',
   'range',
+  'path',
   'instant',
   'civil date',
   'pattern',
@@ -971,9 +974,8 @@ export const shapeDiagnostics = (
   return { diags: root.diags, scanned };
 };
 
-/** A Value Path as a Script value: text keys and 1-based positions. */
-export const pathValue = (path: Path): Value =>
-  listValues(path.map(p => (typeof p === 'number' ? dec(String(p)) : text(p))));
+/** A Shape path as a Script value: a Path of text keys and positions (ADR 0184). */
+export const pathValue = (steps: Path): Value => pathFrom(steps);
 
 /** One `explain` record: the error's fields as a plain map, without `message` or `at`. */
 export const diagnosticRecord = (d: ShapeDiagnostic): Value => {

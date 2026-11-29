@@ -1,0 +1,15 @@
+# values: a Path Literal's display form (Words bare, positions, `-1`, quoted
+# keys such as "first name" and "2024", the empty `/`, and a key holding `"`
+# shown as a hole); `as list`, `as path` from a list and from text, and
+# `can't convert`; equality, ordering, `is a path` and `kindOf`; and reading a
+# Path like a list (spec chapter 3, Paths; ADR 0184).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"
+
+[[scripts]]
+name = "s"
+source = "s.talk"

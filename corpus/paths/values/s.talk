@@ -1,0 +1,94 @@
+-- s.talk: the values case's Script.
+
+script variable log = []
+script variable kept = nothing
+
+on go
+  put /reviews/2/reviewerName after log
+  put /to/end/-1 after log
+  put /"first name"/"2024" after log
+  put / after log
+  put ["say " & quote & "hi" & quote] as path after log
+  put ["a", tab & "b"] as path after log
+  put /a/2 as list after log
+  put ["a", "first name", "2024", 2] as path after log
+  put ("/x/" & quote & "y z" & quote & "/-3") as path after log
+  put "/" as path after log
+  put /a/2 as path after log
+  put /a/"b c"/3 as text after log
+  try
+    put ([0] as path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put ([1.5] as path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put ([["a"]] as path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put ("/${x}" as path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put ("/a/" as path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put ("a" as path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put ("/007" as path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (3 as path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put ("x" as list) after log
+  catch e
+    put e after log
+  end try
+  put [/a/1 = ["a", 1], /a/1 = /a/1, /a/1 = /a/"1", /a <> /b] after log
+  try
+    put (/a < /b) after log
+  catch e
+    put e after log
+  end try
+  put [/a is a path, ["a"] is a path, kindOf(/a)] after log
+  put /a/-2/c into p
+  put [item 1 of p, item 2 of p, item -1 of p, item 9 of p] after log
+  put [the length of p, the length of /, the items of p] after log
+  put [items 1..-2 of p, items 2..3 of p, items 3..1 of p] after log
+  repeat for each step in p
+    put step after log
+  end repeat
+  try
+    put (p can be a list) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (["a", 0] can be a path) after log
+  catch e
+    put e after log
+  end try
+  try
+    put "x" into item 1 of p
+  catch e
+    put e after log
+  end try
+  put p into kept
+end go

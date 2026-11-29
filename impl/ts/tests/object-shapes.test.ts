@@ -182,7 +182,7 @@ test.each(['immediate', 'suspending', 'fire-and-forget'] as const)(
     expect(report.error?.data.get('expected').asText()).toBe('shape-door');
     expect(report.error?.data.get('got').asText()).toBe('object');
     expect(report.error?.data.get('argument').toString()).toBe('1');
-    expect(report.error?.data.get('path').toString()).toBe('["doors", 1]');
+    expect(report.error?.data.get('path').toString()).toBe('/doors/1');
   },
 );
 

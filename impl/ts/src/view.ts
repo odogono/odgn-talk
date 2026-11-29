@@ -54,6 +54,8 @@ export type Expr =
   | { base: Expr; index: Expr | number; k: 'element'; pos: Pos }
   | { base: Expr; k: 'element-count'; pos: Pos }
   | { items: { e: Expr; spread: boolean }[]; k: 'list'; pos: Pos }
+  | { k: 'path'; pos: Pos; segments: PathSegment[] }
+  | { base: Expr; k: 'path-get'; path: Expr; pos: Pos }
   | { entries: { key: string; value: Expr }[]; k: 'map'; pos: Pos }
   | { k: 'pattern'; pattern: TextPattern; pos: Pos }
   | { fields: BuildField[]; k: 'build'; pos: Pos }
@@ -97,6 +99,12 @@ export type Lambda = {
   scope: number;
 };
 
+/** One segment of a Path Literal (ADR 0184): a key, a position, or a hole. */
+export type PathSegment =
+  | { k: 'key'; value: string }
+  | { k: 'index'; text: string }
+  | { e: Expr; k: 'hole' | 'splice'; pos: Pos };
+
 export type TextPattern = { els: PatternElement[]; pos: Pos };
 export type PatternElement =
   | { k: 'text'; value: string }
@@ -138,6 +146,7 @@ export type Pattern =
     }
   | { entries: { key: string; value: Pattern }[]; k: 'map'; pos: Pos }
   | { k: 'text'; pattern: TextPattern; pos: Pos }
+  | { k: 'path'; p: Pattern | null; path: Expr; pos: Pos }
   | { fields: BinaryField[]; k: 'binary'; pos: Pos };
 
 export type Size =
@@ -894,6 +903,46 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
       }
       return e;
     }
+    case 'PathAccess': {
+      let e = of<Expr>(first);
+      for (let i = 1; i + 1 < children.length; i += 2) {
+        e = {
+          k: 'path-get',
+          pos: pos(children[i]!),
+          base: e,
+          path: of<Expr>(children[i + 1]),
+        };
+      }
+      return e;
+    }
+    case 'PathLiteral': {
+      const segments: PathSegment[] = [];
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i]!;
+        if (child.kind !== 'token') {
+          continue;
+        }
+        if (child.type === 'str') {
+          segments.push({ k: 'key', value: child.text });
+        } else if (child.type === 'path' && child.text) {
+          segments.push({ k: 'index', text: child.text });
+        } else if (child.text === '${' || child.text === '${...') {
+          segments.push({
+            k: child.text === '${' ? 'hole' : 'splice',
+            pos: pos(child),
+            e: of<Expr>(children[i + 1]),
+          });
+        }
+      }
+      return { k: 'path', pos: at, segments } satisfies Expr;
+    }
+    case 'PathPattern':
+      return {
+        k: 'path',
+        pos: at,
+        path: of<Expr>(first),
+        p: children.length > 2 ? of<Pattern>(children[2]) : null,
+      } satisfies Pattern;
     case 'Kind':
     case 'Key':
       return words(node);

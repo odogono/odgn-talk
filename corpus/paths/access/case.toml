@@ -1,0 +1,29 @@
+# access: `x at p` reads like `lookup`: a present value, Nothing at a
+# missing key, a position out of range or Nothing mid-path, `otherwise` for a
+# default, and the whole value at the empty Path. A key step at anything but a
+# map, or a position step at anything but a list, raises `wrong kind` with the
+# Path that reached it as `path`: text, a range, Bytes and a Host Object, which
+# is never called, so no `prop` record. A computed Path or a Value Path works
+# too. Path Access is allowed in a Guard; `at` binds looser than `of` and
+# tighter than `as`; `dock ship at bay` still sends `dock:at:` and
+# `dock ship at /bay` reads Path Access (spec chapter 4, Path Access; ADR 0184).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"
+
+[[objectKinds]]
+name = "light"
+props = [{ name = "state", shape = "text" }]
+
+[[objects]]
+kind = "light"
+id = "bulb-1"
+props = { state = '"off"' }
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+objects = { bulb = { kind = "light", id = "bulb-1" } }

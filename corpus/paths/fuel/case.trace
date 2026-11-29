@@ -1,0 +1,28 @@
+# Unblessed: Path Fuel boundaries (#2366); first blessing awaits human review.
+> load getfull identity=5bce3dc277bf7213772351de8b1556006d2989306b798eead971225501d600ce
+> load getshort identity=e7b29227fcb4f5b00e8bd0d3261246be35b48a3248877e02dbebef5552ce92b5
+> load setfull identity=add7f98a60e29876a630231676c687686f3f0029449de89c5a617d458c4e3409
+> load setshort identity=39264a21df551c94f65798dfc00a63b30b2a8cc9c8cd0fe3062ac76f4ab77e9c
+> deliver d1 to=getfull message=go
+> deliver d2 to=getshort message=go
+> deliver d3 to=setfull message=go
+> deliver d4 to=setshort message=go
+> pump clock=2026-11-29T09:00:00Z
+fault getfull/r1 limit=fuel at=getfull:15 pos=7:3
+seg getfull/r1 start delivery=d1 handler=go clause=1 fuel=41 alloc=567 state=8 end=fault
+run getfull/r1 outcome=limit-fault delivery=d1 handler=go limit=fuel fuel=41 alloc=567
+fault getshort/r1 limit=fuel at=getshort:14 pos=7:9
+seg getshort/r1 start delivery=d2 handler=go clause=1 fuel=28 alloc=567 state=8 end=fault
+run getshort/r1 outcome=limit-fault delivery=d2 handler=go limit=fuel fuel=28 alloc=567
+fault setfull/r1 limit=fuel at=setfull:20 pos=6:3
+seg setfull/r1 start delivery=d3 handler=go clause=1 fuel=46 alloc=396 state=211 end=fault
+run setfull/r1 outcome=limit-fault delivery=d3 handler=go limit=fuel fuel=46 alloc=396
+fault setshort/r1 limit=fuel at=setshort:19 pos=6:16
+seg setshort/r1 start delivery=d4 handler=go clause=1 fuel=13 alloc=0 state=211 end=fault
+run setshort/r1 outcome=limit-fault delivery=d4 handler=go limit=fuel fuel=13 alloc=0
+pumped state=idle fuel=128
+> vars
+vars getfull got=nothing
+vars getshort got=nothing
+vars setfull m={a: {b: [1, 2, {c: 3}]}}
+vars setshort m={a: {b: [1, 2, {c: 3}]}}

@@ -1,0 +1,7 @@
+-- setfull.talk: the fuel case's Script.
+
+script variable m = {a: {b: [1, 2, {c: 3}]}}
+
+on go
+  put 4 into m at /a/b/3/c
+end go

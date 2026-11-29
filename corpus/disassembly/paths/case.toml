@@ -1,0 +1,19 @@
+# Unblessed: Path Literals, `at` reads and writes, and Path Patterns (#2366); first blessing awaits human review.
+# paths: one Disassembly that emits every Path instruction (ADR 0184): a
+# constant Path Literal, holes with `make-path` and `path-join`, a splice,
+# `path-get`, a write's `path-set`, a delete's `test-path` and `path-delete`,
+# and a Path Pattern's `test-path`.
+
+kind = "disassembly"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"
+
+[[scripts]]
+name = "paths"
+source = "paths.talk"
+
+[[disassembly]]
+unit = "paths"
+expected = "paths.dis"

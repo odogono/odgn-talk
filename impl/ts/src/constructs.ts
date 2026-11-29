@@ -23,15 +23,15 @@ export const kindNames: ReadonlySet<string> = new Set([
   'list',
   'map',
   'range',
+  'path',
   'instant',
   'civil date',
   'pattern',
   'function',
   'object',
 ]);
-/** Chapter 3's kinds that `as` can't convert to. */
+/** Chapter 3's kinds that `as` can't convert to; `as list` converts a Path. */
 export const unconvertibleKinds: ReadonlySet<string> = new Set([
-  'list',
   'map',
   'boolean',
   'range',
@@ -147,6 +147,52 @@ const checkConversion = (node: SemanticNode, report: ConstructReport) => {
     if (name && unconvertibleKinds.has(name)) {
       report('no conversion', as);
     }
+  }
+};
+
+// `bad position` (ADR 0184): a literal position `0`, `-0`, one with a
+// leading zero, or one past the position limit, at the Path Literal.
+const checkPathLiteral = (node: SemanticNode, report: ConstructReport) => {
+  for (const child of node.children) {
+    if (
+      child.kind === 'token' &&
+      child.type === 'path' &&
+      child.text &&
+      (/^-?0/.test(child.text) ||
+        child.text.replace('-', '').length > 10 ||
+        Math.abs(Number(child.text)) > 2_147_483_647)
+    ) {
+      // The Path Literal is one token: its range runs to its end.
+      const first = firstLeaf(node);
+      return void report('bad position', {
+        ...first,
+        span: { ...first.span, end: node.span.end },
+      });
+    }
+  }
+};
+
+// `delete c at /` is `can't write` at the `/` (ADR 0184).
+const checkDeletePath = (node: SemanticNode, report: ConstructReport) => {
+  const head = node.children[0];
+  if (head?.kind !== 'token' || head.text !== 'delete') {
+    return;
+  }
+  const container = nodes(node)[0];
+  const access = container && unwrap(container);
+  if (access?.rule !== 'PathAccess') {
+    return;
+  }
+  const leaf = unwrap(access.children.at(-1) as SemanticNode);
+  const only = leaf.children[0];
+  if (
+    leaf.rule === 'PathLiteral' &&
+    leaf.children.length === 1 &&
+    only?.kind === 'token' &&
+    only.type === 'path' &&
+    !only.text
+  ) {
+    report("can't write", only);
   }
 };
 
@@ -473,6 +519,12 @@ export const checkConstructs = (
         break;
       case 'Map':
         checkMap(node, report);
+        break;
+      case 'PathLiteral':
+        checkPathLiteral(node, report);
+        break;
+      case 'SimpleStatement':
+        checkDeletePath(node, report);
         break;
       case 'ChunkLevel':
       case 'EveryHead':

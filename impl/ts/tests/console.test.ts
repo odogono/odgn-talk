@@ -169,7 +169,7 @@ test('value Shapes admit Function Values while any data Shapes still refuse them
   )!;
   expect(seen).toHaveLength(1);
   expect(report.error?.code).toBe('not encodable');
-  expect(report.error?.data.get('path').toString()).toBe('[1, 1, "callback"]');
+  expect(report.error?.data.get('path').toString()).toBe('/1/1/callback');
 });
 
 test('read suspends and resumes on a queued text answer, including an empty line and late Fuel', () => {

@@ -15,6 +15,7 @@ import {
   nothing,
   num,
   objectValue,
+  path,
   patternValue,
   text,
 } from '../src/values';
@@ -154,4 +155,24 @@ test('binary Functions use the same three-item tokens as JSON adapters', () => {
         `{"$function":[${payload.map(v => quoteJSON(v.asText()!)).join(',')}]`,
     ),
   ).toContain('$function');
+});
+
+// ADR 0184: a Path is 0x11, a count, then a text item per key and an integer
+// or negative integer item per position.
+test('a Path is item 0x11, its keys and positions in order', () => {
+  const p = path(['a', 2, -1]);
+  expect(hex(encodeBinaryValue(p))).toBe('110305016103021001');
+  const back = decodeBinaryValue(encodeBinaryValue(p));
+  expect(back.equals(p)).toBe(true);
+  expect(hex(encodeBinaryValue(path([])))).toBe('1100');
+  // A 0, a position past the limit or another item is refused.
+  for (const wire of [
+    '110103' + '00',
+    '1101' + '0380808080' + '08',
+    '110101',
+  ]) {
+    expect(() => decodeBinaryValue(Uint8Array.fromHex(wire).buffer)).toThrow();
+  }
+  // A frame that marks core errors keeps 0x11 for them, so it carries no Path.
+  expect(() => encodeBinaryValue(p, { coreErrors: true })).toThrow();
 });

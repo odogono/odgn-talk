@@ -248,6 +248,7 @@ private function encodeValue v, path
   if v is nothing then return "null"
   if v is a boolean or v is a number then return v as text
   if v is a text then return encodeString(v)
+  if v is a path then return encodeString(v as text)
   if v is a list then
     put [] into parts
     put 1 into k
@@ -265,7 +266,7 @@ private function encodeValue v, path
     return "{" & join(parts, ",") & "}"
   end if
   put kindOf(v) into kind
-  throw {code: "not encodable", kind: kind, path: path}
+  throw {code: "not encodable", kind: kind, path: path as path}
 end encodeValue
 
 private function encodeString s
@@ -336,7 +337,7 @@ end needFunction
 
 -- JSON Pointer -------------------------------------------------------------
 
---| The Value Path the JSON Pointer text `t` locates, with each array index as a 1-based position
+--| The Path the JSON Pointer text `t` locates, with each array index as a 1-based position
 function pointerPath t
   needText(t)
   put pointerTokens(t) into tokens
@@ -349,7 +350,7 @@ function pointerPath t
       put token after path
     end if
   end repeat
-  return path
+  return path as path
 end pointerPath
 
 -- The reference tokens of the JSON Pointer text `t`, unescaped, or Nothing if
