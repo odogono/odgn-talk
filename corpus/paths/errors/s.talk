@@ -58,4 +58,26 @@ on go
   catch e
     put e after log
   end try
+  put ["" can be path, "/" can be path] after log
+  try
+    put ([{a: 1}] at [1.0, "a", "z"]) after log
+  catch e
+    put e after log
+  end try
+  put {l: [1, 2, 3]} into c
+  try
+    put 5 into c at ["l", 0, "x"]
+  catch e
+    put e after log
+  end try
+  try
+    put (withPath({l: [1]}, ["l", 0, "x"], 5)) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (withPath([[1]], [99999999999, 1], 5)) after log
+  catch e
+    put e after log
+  end try
 end go

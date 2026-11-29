@@ -1781,27 +1781,39 @@ Fuel estimate: 37..76
 
 map.hasPath
 Fuel estimate: 55..115
-+ 14..175 per pass of the loop at line 451
-+ 33..81 per pass of the loop at line 79
++ 14..175 per pass of the loop at line 466
++ 16..38 per pass of the loop at line 113
++ 16..38 per pass of the loop at line 113
++ 33..122 per pass of the loop at line 79
 + more with larger values:
-    convert (line 449)
+    convert (line 464)
     list (line 78)
     compare (line 80)
-    convert (line 105)
+    list (line 112)
+    compare (line 115)
+    builtin.round (line 116)
+    append (line 118)
+    convert (line 120)
     chunk-get (line 86)
     append (line 88)
     compare (line 90)
-    compare (line 443)
+    compare (line 458)
 
 map.lookup
 Fuel estimate: 40..100
-+ 14..175 per pass of the loop at line 451
-+ 33..81 per pass of the loop at line 79
++ 14..175 per pass of the loop at line 466
++ 16..38 per pass of the loop at line 113
++ 16..38 per pass of the loop at line 113
++ 33..122 per pass of the loop at line 79
 + more with larger values:
-    convert (line 449)
+    convert (line 464)
     list (line 78)
     compare (line 80)
-    convert (line 105)
+    list (line 112)
+    compare (line 115)
+    builtin.round (line 116)
+    append (line 118)
+    convert (line 120)
     chunk-get (line 86)
     append (line 88)
     compare (line 90)
@@ -1833,202 +1845,208 @@ Fuel estimate: 72..150
 
 map.transform
 Fuel estimate: 113..1011
-+ 11..62 per pass of the loop at line 287
-+ 11..62 per pass of the loop at line 287
-+ 32..40 per pass of the loop at line 312
-+ 31..93 per pass of the loop at line 239
-+ 18..65 per pass of the loop at line 248
-+ 12..24 per pass of the loop at line 252
-+ 41..62 per pass of the loop at line 276
-+ 210..696 per pass of the loop at line 230
-+ 67 per pass of the loop at line 324
-+ 103 per pass of the loop at line 324
-+ 59..60 per pass of the loop at line 351
-+ 79..93 per pass of the loop at line 324
-+ 105 per pass of the loop at line 324
-+ 97 per pass of the loop at line 324
-+ 105 per pass of the loop at line 324
-+ 101..122 per pass of the loop at line 324
-+ 117..139 per pass of the loop at line 324
-+ 8 per pass of the loop at line 304
-+ 8 per pass of the loop at line 304
-+ 40..43 per pass of the loop at line 410
-+ 40 per pass of the loop at line 418
-+ 40..43 per pass of the loop at line 410
-+ 40 per pass of the loop at line 418
-+ 130..159 per pass of the loop at line 164
-+ 106..140 per pass of the loop at line 164
-+ 164..198 per pass of the loop at line 164
-+ 47 per pass of the loop at line 186
-+ 126..181 per pass of the loop at line 164
-+ 0 per pass of the loop at line 164
-+ 47 per pass of the loop at line 203
-+ 142..240 per pass of the loop at line 164
-+ 130..244 per pass of the loop at line 164
-+ 91..163 per pass of the loop at line 158
++ 11..62 per pass of the loop at line 302
++ 11..62 per pass of the loop at line 302
++ 32..40 per pass of the loop at line 327
++ 31..93 per pass of the loop at line 254
++ 18..65 per pass of the loop at line 263
++ 12..24 per pass of the loop at line 267
++ 41..62 per pass of the loop at line 291
++ 210..696 per pass of the loop at line 245
++ 67 per pass of the loop at line 339
++ 103 per pass of the loop at line 339
++ 59..60 per pass of the loop at line 366
++ 79..93 per pass of the loop at line 339
++ 105 per pass of the loop at line 339
++ 97 per pass of the loop at line 339
++ 105 per pass of the loop at line 339
++ 101..122 per pass of the loop at line 339
++ 117..139 per pass of the loop at line 339
++ 8 per pass of the loop at line 319
++ 8 per pass of the loop at line 319
++ 40..43 per pass of the loop at line 425
++ 40 per pass of the loop at line 433
++ 40..43 per pass of the loop at line 425
++ 40 per pass of the loop at line 433
++ 130..159 per pass of the loop at line 179
++ 106..140 per pass of the loop at line 179
++ 164..198 per pass of the loop at line 179
++ 47 per pass of the loop at line 201
++ 126..181 per pass of the loop at line 179
++ 0 per pass of the loop at line 179
++ 47 per pass of the loop at line 218
++ 142..240 per pass of the loop at line 179
++ 130..244 per pass of the loop at line 179
++ 91..163 per pass of the loop at line 173
 + more with larger values:
-    list (line 224)
-    convert (line 293)
-    list (line 225)
-    property (line 287)
+    list (line 239)
+    convert (line 308)
+    list (line 240)
+    property (line 302)
+    member (line 303)
+    list (line 303)
+    property (line 241)
+    member (line 241)
+    list (line 241)
+    list (line 242)
+    list (line 243)
+    arithmetic (line 246)
+    list (line 247)
+    list (line 249)
+    property (line 250)
+    member (line 250)
+    list (line 251)
+    arithmetic (line 255)
+    compare (line 313)
+    compare (line 314)
+    list (line 256)
+    property (line 258)
+    member (line 258)
+    list (line 259)
+    arithmetic (line 264)
+    list (line 265)
+    list (line 267)
+    property (line 268)
+    member (line 268)
+    builtin.conforms (line 270)
+    list (line 272)
+    convert (line 272)
+    property (line 276)
+    member (line 276)
+    list (line 277)
+    member (line 278)
+    list (line 278)
+    property (line 281)
+    member (line 281)
+    list (line 283)
+    member (line 283)
+    compare (line 285)
+    property (line 286)
+    member (line 286)
+    property (line 288)
     member (line 288)
     list (line 288)
-    property (line 226)
-    member (line 226)
-    list (line 226)
-    list (line 227)
-    list (line 228)
-    arithmetic (line 231)
-    list (line 232)
-    list (line 234)
-    property (line 235)
-    member (line 235)
-    list (line 236)
-    arithmetic (line 240)
-    compare (line 298)
-    compare (line 299)
-    list (line 241)
-    property (line 243)
-    member (line 243)
-    list (line 244)
-    arithmetic (line 249)
-    list (line 250)
-    list (line 252)
-    property (line 253)
-    member (line 253)
-    builtin.conforms (line 255)
-    list (line 257)
-    convert (line 257)
-    property (line 261)
-    member (line 261)
-    list (line 262)
-    member (line 263)
-    list (line 263)
-    property (line 266)
-    member (line 266)
-    list (line 268)
-    member (line 268)
-    compare (line 270)
-    property (line 271)
-    member (line 271)
-    property (line 273)
-    member (line 273)
-    list (line 273)
-    arithmetic (line 277)
-    property (line 312)
-    compare (line 312)
-    chunk-get (line 313)
-    compare (line 313)
-    arithmetic (line 314)
-    convert (line 279)
-    append (line 282)
-    unwind (line 255)
-    list (line 156)
-    arithmetic (line 159)
-    list (line 322)
-    list (line 323)
-    chunk-get (line 325)
-    chunk-set (line 326)
-    property (line 330)
-    compare (line 330)
-    append (line 331)
-    chunk-get (line 334)
-    property (line 337)
-    list (line 341)
-    property (line 343)
+    arithmetic (line 292)
+    property (line 327)
+    compare (line 327)
+    chunk-get (line 328)
+    compare (line 328)
+    arithmetic (line 329)
+    convert (line 294)
+    append (line 297)
+    unwind (line 270)
+    list (line 171)
+    arithmetic (line 174)
+    list (line 337)
+    list (line 338)
+    chunk-get (line 340)
+    chunk-set (line 341)
+    property (line 345)
+    compare (line 345)
     append (line 346)
-    property (line 350)
-    compare (line 351)
-    chunk-get (line 352)
-    chunk-get (line 356)
-    list (line 358)
-    arithmetic (line 358)
-    append (line 358)
-    arithmetic (line 359)
-    append (line 365)
-    property (line 368)
-    member (line 368)
-    append (line 369)
-    append (line 376)
-    compare (line 380)
-    property (line 380)
-    arithmetic (line 380)
-    compare (line 381)
-    property (line 381)
-    append (line 382)
-    chunk-get (line 385)
-    list (line 387)
-    arithmetic (line 387)
-    append (line 387)
-    list (line 161)
-    arithmetic (line 165)
-    set-key (line 394)
+    chunk-get (line 349)
+    property (line 352)
+    list (line 356)
+    property (line 358)
+    append (line 361)
+    property (line 365)
+    compare (line 366)
+    chunk-get (line 367)
+    chunk-get (line 371)
+    list (line 373)
+    arithmetic (line 373)
+    append (line 373)
+    arithmetic (line 374)
+    append (line 380)
+    property (line 383)
+    member (line 383)
+    append (line 384)
+    append (line 391)
+    compare (line 395)
     property (line 395)
-    member (line 395)
-    set-key (line 395)
-    property (line 167)
-    member (line 167)
-    set-key (line 400)
-    set-key (line 401)
-    append (line 168)
-    property (line 173)
-    member (line 173)
-    compare (line 174)
-    compare (line 175)
-    append (line 176)
-    property (line 183)
-    member (line 183)
-    builtin.explain (line 184)
-    append (line 187)
-    property (line 192)
-    member (line 192)
-    append (line 196)
-    property (line 200)
-    member (line 200)
-    builtin.explain (line 201)
-    append (line 204)
-    append (line 209)
-    list (line 407)
+    arithmetic (line 395)
+    compare (line 396)
+    property (line 396)
+    append (line 397)
+    chunk-get (line 400)
+    list (line 402)
+    arithmetic (line 402)
+    append (line 402)
+    list (line 176)
+    arithmetic (line 180)
+    set-key (line 409)
     property (line 410)
-    compare (line 410)
-    append (line 411)
-    chunk-get (line 412)
-    compare (line 413)
-    arithmetic (line 414)
-    chunk-get (line 416)
+    member (line 410)
+    set-key (line 410)
+    property (line 182)
+    member (line 182)
+    set-key (line 415)
     set-key (line 416)
-    arithmetic (line 417)
-    compare (line 418)
-    chunk-get (line 419)
-    chunk-get (line 420)
-    set-key (line 420)
-    arithmetic (line 422)
-    chunk-get (line 215)
-    unwind (line 194)
+    append (line 183)
+    property (line 188)
+    member (line 188)
+    compare (line 189)
+    compare (line 190)
+    append (line 191)
+    property (line 198)
+    member (line 198)
+    builtin.explain (line 199)
+    append (line 202)
+    property (line 207)
+    member (line 207)
+    append (line 211)
+    property (line 215)
+    member (line 215)
+    builtin.explain (line 216)
+    append (line 219)
+    append (line 224)
+    list (line 422)
+    property (line 425)
+    compare (line 425)
+    append (line 426)
+    chunk-get (line 427)
+    compare (line 428)
+    arithmetic (line 429)
+    chunk-get (line 431)
+    set-key (line 431)
+    arithmetic (line 432)
+    compare (line 433)
+    chunk-get (line 434)
+    chunk-get (line 435)
+    set-key (line 435)
+    arithmetic (line 437)
+    chunk-get (line 230)
+    unwind (line 209)
 
 map.withPath
-Fuel estimate: 46..224
-+ 14..175 per pass of the loop at line 451
+Fuel estimate: 46..265
++ 14..175 per pass of the loop at line 466
++ 16..38 per pass of the loop at line 113
++ 16..38 per pass of the loop at line 113
 + more with larger values:
-    convert (line 449)
-    list (line 431)
-    property (line 461)
-    compare (line 461)
-    chunk-get (line 462)
-    append (line 464)
-    convert (line 105)
-    property (line 467)
-    compare (line 467)
-    arithmetic (line 467)
-    set-key (line 468)
-    property (line 471)
-    compare (line 471)
-    chunk-get (line 471)
-    arithmetic (line 471)
-    chunk-set (line 472)
+    convert (line 464)
+    list (line 446)
+    property (line 476)
+    compare (line 476)
+    chunk-get (line 477)
+    append (line 479)
+    list (line 112)
+    compare (line 115)
+    builtin.round (line 116)
+    append (line 118)
+    convert (line 120)
+    property (line 482)
+    compare (line 482)
+    arithmetic (line 482)
+    set-key (line 483)
+    property (line 486)
+    compare (line 486)
+    chunk-get (line 486)
+    arithmetic (line 486)
+    chunk-set (line 487)
 + calls not counted:
-    placeAt (line 467)
-    placeAt (line 471)
+    placeAt (line 482)
+    placeAt (line 486)
 
 map.without
 Fuel estimate: 72..150
@@ -2040,34 +2058,40 @@ Fuel estimate: 72..150
     set-key (line 22)
 
 map.withoutPath
-Fuel estimate: 52..268
-+ 14..175 per pass of the loop at line 451
+Fuel estimate: 52..309
++ 14..175 per pass of the loop at line 466
++ 16..38 per pass of the loop at line 113
++ 16..38 per pass of the loop at line 113
 + more with larger values:
-    convert (line 449)
-    property (line 437)
-    compare (line 437)
-    list (line 438)
-    compare (line 480)
-    chunk-get (line 481)
-    append (line 483)
-    convert (line 105)
-    compare (line 486)
-    property (line 487)
-    compare (line 487)
-    set-key (line 488)
-    arithmetic (line 490)
-    set-key (line 490)
-    chunk-get (line 494)
-    compare (line 494)
-    property (line 495)
+    convert (line 464)
+    property (line 452)
+    compare (line 452)
+    list (line 453)
     compare (line 495)
-    chunk-set (line 496)
-    chunk-get (line 498)
-    arithmetic (line 498)
-    chunk-set (line 498)
+    chunk-get (line 496)
+    append (line 498)
+    list (line 112)
+    compare (line 115)
+    builtin.round (line 116)
+    append (line 118)
+    convert (line 120)
+    compare (line 501)
+    property (line 502)
+    compare (line 502)
+    set-key (line 503)
+    arithmetic (line 505)
+    set-key (line 505)
+    chunk-get (line 509)
+    compare (line 509)
+    property (line 510)
+    compare (line 510)
+    chunk-set (line 511)
+    chunk-get (line 513)
+    arithmetic (line 513)
+    chunk-set (line 513)
 + calls not counted:
-    removeAt (line 490)
-    removeAt (line 498)
+    removeAt (line 505)
+    removeAt (line 513)
 
 text.format
 Fuel estimate: 82..209

@@ -52,13 +52,29 @@ export type TextPart = {
   value: string;
 };
 
+/** A Path Literal's key or position segment, as written (ADR 0184). */
+export type PathStep = { k: 'index'; v: string } | { k: 'key'; v: string };
 /** One segment of a Path Literal (ADR 0184). A hole's `start`..`end` is its expression. */
 export type PathSegment =
-  | { k: 'index'; v: string }
-  | { k: 'key'; v: string }
-  | { at: number; end: number; k: 'hole' | 'splice'; start: number };
+  PathStep | { at: number; end: number; k: 'hole' | 'splice'; start: number };
 
 export const RESERVED = new Set<string>(grammar.reserved);
+
+/**
+ * The mode the token after `t` is lexed in while scanning an Interpolation
+ * Hole for its `}`: after an operand an operator, so `${a/b}` divides, and
+ * otherwise an operand, so `${/a/b}` is a Path Literal (chapter 1).
+ */
+export const modeAfter = (t: Token): Mode =>
+  t.t === 'num' ||
+  t.t === 'str' ||
+  t.t === 'template' ||
+  t.t === 'unit' ||
+  t.t === 'path' ||
+  (t.t === 'word' && !RESERVED.has(t.v)) ||
+  (t.t === 'op' && (t.v === ')' || t.v === ']' || t.v === '}'))
+    ? 'operator'
+    : 'operand';
 
 // A Compound Unit's shape: factors joined by `*`, one `/`, exponents after `^`.
 // The lexer takes the longest run of this shape, then checks it.
@@ -309,12 +325,14 @@ export class Lexer {
         const at = i;
         let cursor = i + 2;
         let depth = 0;
+        let mode: Mode = 'operand';
         for (;;) {
           const next = this.trivia(cursor).pos;
           const t =
             s[next] === '`' || s.startsWith('"""', next)
               ? ((yield this.fenced(next, true, 'operand')) as Token)
-              : this.lex(cursor, 'operand');
+              : this.lex(cursor, mode);
+          mode = modeAfter(t);
           if (t.t === 'error') {
             return {
               ...t,
@@ -748,12 +766,14 @@ export class Lexer {
   // token inside it. Tokens are read as an Interpolation Hole reads them.
   private holeEnd(cursor: number): number | Token {
     let depth = 0;
+    let mode: Mode = 'operand';
     for (;;) {
       const next = this.trivia(cursor).pos;
       const t =
         this.src[next] === '`' || this.src.startsWith('"""', next)
           ? runTask(this.fenced(next, true, 'operand'))
-          : this.lex(cursor, 'operand');
+          : this.lex(cursor, mode);
+      mode = modeAfter(t);
       if (t.t === 'eof') {
         return -1;
       }

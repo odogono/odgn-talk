@@ -10,6 +10,7 @@ import {
   bytesOf,
   path,
   pathOf,
+  pathPosition,
   civilDate,
   instant,
   dec,
@@ -247,7 +248,13 @@ class DisplayReader extends Reader {
         const word =
           position === undefined ? this.match(/[A-Z_a-z]\w*/y) : undefined;
         if (position !== undefined) {
-          steps.push(dec(position));
+          const n = pathPosition(position);
+          if (typeof n !== 'number') {
+            this.fail(
+              'Expected a Path position, non-zero and within 2147483647',
+            );
+          }
+          steps.push(dec(String(n)));
         } else if (word !== undefined) {
           steps.push(text(word));
         } else if (this.peek('${')) {

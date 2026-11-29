@@ -125,7 +125,7 @@ const jsonValueItem = (j: Json, o: BinaryValueOptions): BinaryItem => {
         }
         item.tag = 17;
       }
-      if (item.tag === 7 || (item.tag === 17 && coreErrorNodes.has(node))) {
+      if (item.tag === 7 || item.tag === 17) {
         const escaped = field(node, '$map');
         const pairs = Array.isArray(escaped)
           ? (escaped as [string, Json][])
@@ -252,7 +252,7 @@ const itemJson = (
         if (tag === 6) {
           return assign(xs);
         }
-        if (tag === 17 && !o.coreErrors) {
+        if (tag === 20) {
           // A Path (ADR 0184): keys as strings, positions as numbers.
           return assign(
             new JsonObject([
@@ -270,6 +270,9 @@ const itemJson = (
           );
         }
         if (tag === 7 || tag === 17) {
+          if (tag === 17 && !o.coreErrors) {
+            return binaryFailure();
+          }
           const pairs: [string, Json][] = [];
           const seen = new Set<string>();
           for (let i = 0; i < xs.length; i += 2) {
@@ -950,7 +953,7 @@ const decode = (
   o: BinaryValueOptions,
   value: (item: BinaryItem) => Json,
 ): Json => {
-  const r = new BinaryReader(new Uint8Array(buffer), o.coreErrors);
+  const r = new BinaryReader(new Uint8Array(buffer));
   for (const b of prefix) {
     if (r.byte() !== b) {
       binaryFailure();

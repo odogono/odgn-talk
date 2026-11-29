@@ -7,7 +7,7 @@ import type {
   SemanticToken,
 } from './semantic';
 import { normalizeNFC } from './unicode';
-import { literalDigits } from './values';
+import { literalDigits, pathPosition } from './values';
 
 type Leaf = SemanticName | SemanticToken;
 export type ConstructReport = (code: DiagnosticCode, at: Leaf) => void;
@@ -158,9 +158,7 @@ const checkPathLiteral = (node: SemanticNode, report: ConstructReport) => {
       child.kind === 'token' &&
       child.type === 'path' &&
       child.text &&
-      (/^-?0/.test(child.text) ||
-        child.text.replace('-', '').length > 10 ||
-        Math.abs(Number(child.text)) > 2_147_483_647)
+      typeof pathPosition(child.text) !== 'number'
     ) {
       // The Path Literal is one token: its range runs to its end.
       const first = firstLeaf(node);

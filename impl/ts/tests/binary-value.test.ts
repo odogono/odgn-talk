@@ -157,22 +157,24 @@ test('binary Functions use the same three-item tokens as JSON adapters', () => {
   ).toContain('$function');
 });
 
-// ADR 0184: a Path is 0x11, a count, then a text item per key and an integer
+// ADR 0184: a Path is 0x14, a count, then a text item per key and an integer
 // or negative integer item per position.
-test('a Path is item 0x11, its keys and positions in order', () => {
+test('a Path is item 0x14, its keys and positions in order', () => {
   const p = path(['a', 2, -1]);
-  expect(hex(encodeBinaryValue(p))).toBe('110305016103021001');
+  expect(hex(encodeBinaryValue(p))).toBe('140305016103021001');
   const back = decodeBinaryValue(encodeBinaryValue(p));
   expect(back.equals(p)).toBe(true);
-  expect(hex(encodeBinaryValue(path([])))).toBe('1100');
+  expect(hex(encodeBinaryValue(path([])))).toBe('1400');
   // A 0, a position past the limit or another item is refused.
   for (const wire of [
-    '110103' + '00',
-    '1101' + '0380808080' + '08',
-    '110101',
+    '140103' + '00',
+    '1401' + '0380808080' + '08',
+    '140101',
   ]) {
     expect(() => decodeBinaryValue(Uint8Array.fromHex(wire).buffer)).toThrow();
   }
-  // A frame that marks core errors keeps 0x11 for them, so it carries no Path.
-  expect(() => encodeBinaryValue(p, { coreErrors: true })).toThrow();
+  // A core-error frame carries errors whose `path` is a Path.
+  expect(hex(encodeBinaryValue(p, { coreErrors: true }))).toBe(
+    '140305016103021001',
+  );
 });

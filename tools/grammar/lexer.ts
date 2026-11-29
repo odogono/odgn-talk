@@ -6,7 +6,11 @@
 // decision. Only `<`, `>`, `<<`, `>>` and the word after a numeric literal or
 // `as` change with the mode.
 
-import { Lexer as FencedLexer, type TextPart } from '../../impl/ts/src/lexer';
+import {
+  Lexer as FencedLexer,
+  modeAfter,
+  type TextPart,
+} from '../../impl/ts/src/lexer';
 import grammar from '../../spec/data/grammar.toml';
 import units from '../../spec/data/units.toml';
 
@@ -402,8 +406,11 @@ export class Lexer {
   // hole can't close it.
   private holeEnd(cursor: number): number {
     let depth = 0;
+    let mode: Mode = 'operand';
     for (;;) {
-      const t = this.fenced.lex(cursor, 'operand');
+      // After an operand a `/` divides, as in an Interpolation Hole.
+      const t = this.fenced.lex(cursor, mode);
+      mode = modeAfter(t);
       if (t.t === 'eof') {
         return -1;
       }

@@ -1,10 +1,11 @@
 # fuel: the Fuel boundaries of `path-get` and `path-set` (spec chapter 8,
 # Cost Model 0). Each step is charged as the matching key or item read, and a
-# write's as the read and write of its level, so a Run with exactly the Fuel it
-# needs for its Path instruction gets past it, and one with a unit less faults
-# there. `path-get` of /a/b/3/c is 3 + 3 + (3 + 3 / 8) + 3 = 13 Fuel, and
-# `path-set` there is those reads and the writes, set-key 5, chunk-set 5,
-# set-key 5 and set-key 5, 33 Fuel.
+# write's as the read and write of its level, with no read of the leaf, so a
+# Run with exactly the Fuel it needs for its Path instruction gets past it, and
+# one with a unit less faults there. `path-get` of /a/b/3/c is
+# 3 + 3 + (3 + 3 / 8) + 3 = 13 Fuel, and `path-set` there is the reads above
+# the leaf, 10, and the writes, set-key 5, chunk-set 5, set-key 5 and set-key 5,
+# 30 Fuel.
 
 kind = "trace"
 
@@ -25,9 +26,9 @@ limits = { fuelPerRun = 40 }
 [[scripts]]
 name = "setfull"
 source = "setfull.talk"
-limits = { fuelPerRun = 46 }
+limits = { fuelPerRun = 43 }
 
 [[scripts]]
 name = "setshort"
 source = "setshort.talk"
-limits = { fuelPerRun = 45 }
+limits = { fuelPerRun = 42 }

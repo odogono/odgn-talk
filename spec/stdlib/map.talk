@@ -99,11 +99,26 @@ private function needKeys keys
   end repeat
 end needKeys
 
--- `wrong kind` for the value `lookup` reached at the Value Path `path`.
-private function wrongKindAt expected, v, path
+-- `wrong kind` for the value `lookup` reached by the steps `taken`.
+private function wrongKindAt expected, v, taken
   put kindOf(v) into got
-  throw {code: "wrong kind", expected: expected, got: got, value: v, path: path as path}
+  throw {code: "wrong kind", expected: expected, got: got, value: v, path: takenPath(taken)}
 end wrongKindAt
+
+-- The longest prefix of the steps `taken` that is a Path: it stops before
+-- a `0` or a position past the position limit, and writes `1.0` as `1`
+-- (chapter 3, Paths). So the error keeps its code (ADR 0184).
+private function takenPath taken
+  put [] into steps
+  repeat for each step in taken
+    if step is a number then
+      if step = 0 or abs(step) > 2147483647 then exit repeat
+      put round(step) into step
+    end if
+    put step after steps
+  end repeat
+  return steps as path
+end takenPath
 
 -- The helpers below are the same in every stdlib Library. They raise the
 -- catalogue errors of chapter 6. The Core adds each one's `message` and

@@ -974,16 +974,13 @@ export const shapeDiagnostics = (
   return { diags: root.diags, scanned };
 };
 
-/** A Shape path as a Script value: a Path of text keys and positions (ADR 0184). */
-export const pathValue = (steps: Path): Value => pathFrom(steps);
-
 /** One `explain` record: the error's fields as a plain map, without `message` or `at`. */
 export const diagnosticRecord = (d: ShapeDiagnostic): Value => {
   if (d.unencodable) {
     return mapValue([
       ['code', text('not encodable')],
       ['kind', text(d.got)],
-      ['path', pathValue(d.path)],
+      ['path', pathFrom(d.path)],
     ]);
   }
   const fields: [string, Value][] = [
@@ -993,7 +990,7 @@ export const diagnosticRecord = (d: ShapeDiagnostic): Value => {
     ['value', d.value],
   ];
   if (d.path.length) {
-    fields.push(['path', pathValue(d.path)]);
+    fields.push(['path', pathFrom(d.path)]);
   }
   if (d.alternatives) {
     fields.push([

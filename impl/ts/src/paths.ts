@@ -7,14 +7,23 @@ import { charge, rateOf, type Measured } from './costs';
 import {
   chunkDelete,
   chunkGet,
+  checkedSegment,
   chunkSet,
   deleteKey,
   ScriptError,
   setKey,
   wrongKind,
 } from './operations';
-import { decimalParts, nothing, pathOf, text, type Value } from './values';
-import { integerOf, isInteger } from './decimal';
+import {
+  decimalParts,
+  nothing,
+  pathOf,
+  POSITION_LIMIT,
+  smallNumber,
+  text,
+  type Value,
+} from './values';
+import { integerOf } from './decimal';
 
 const GET_KEY = rateOf('get-key');
 const CHUNK_GET = rateOf('chunk-get');
@@ -37,25 +46,59 @@ export const pathStepsOf = (p: Value): readonly Value[] => {
   }
   const out: Value[] = [];
   for (let i = 1; i <= p.length; i++) {
+    // A Value Path step may be any integer: a `0` or one past the limit is
+    // taken, and reaches Nothing or raises as the step would.
     const step = p.index(i);
-    if (step.kind === 'number') {
-      if (!isInteger(decimalParts(step.asDecimal()!))) {
-        throw wrongKind('integer', step);
-      }
-    } else if (step.kind !== 'text') {
+    const segment = checkedSegment(step);
+    if (segment === 'kind') {
       throw wrongKind('text', step);
+    }
+    if (segment === 'fraction') {
+      throw wrongKind('integer', step);
     }
     out.push(step);
   }
   return out;
 };
 
+/**
+ * The error `path` for the steps taken (chapter 3, Paths): the longest
+ * prefix of them a Path can hold, stopping before a `0` or a position past
+ * the limit, with an integral position such as `1.0` written `1`.
+ */
+const takenPath = (taken: readonly Value[]): Value => {
+  const out: Value[] = [];
+  for (const step of taken) {
+    if (step.kind === 'text') {
+      out.push(step);
+      continue;
+    }
+    const n = integerOf(decimalParts(step.asDecimal()!));
+    if (n === 0n || n > BigInt(POSITION_LIMIT) || n < -BigInt(POSITION_LIMIT)) {
+      break;
+    }
+    out.push(smallNumber(Number(n)));
+  }
+  return pathOf(out);
+};
+
 const wrongKindAt = (expected: string, v: Value, taken: readonly Value[]) => {
   const error = wrongKind(expected, v);
   return new ScriptError(error.code, [
     ...error.fields,
-    ['path', pathOf(taken)],
+    ['path', takenPath(taken)],
   ]);
+};
+
+// Charges one write's Fuel into `scanned` and its allocation into `steps`.
+const chargeInto = (
+  m: Measured,
+  rate: number,
+  operands: Parameters<typeof charge>[1],
+) => {
+  const cost = charge(rate, operands);
+  m.scanned! += cost.fuel;
+  m.steps! += cost.alloc;
 };
 
 // The read of one step, charged as `get-key` or `chunk-get` of an `item`.
@@ -135,16 +178,44 @@ export const pathGet = (
 const writeStep = (c: Value, step: Value, part: Value, m: Measured): Value => {
   if (step.kind === 'text') {
     const result = setKey(c, step.asText()!, part);
-    const cost = charge(SET_KEY, { input: part, result });
-    m.scanned! += cost.fuel;
-    m.steps! += cost.alloc;
+    chargeInto(m, SET_KEY, { input: part, result });
     return result;
   }
   const result = chunkSet('item', step, c, part, null);
-  const cost = charge(CHUNK_SET, { input: part, result });
-  m.scanned! += cost.fuel;
-  m.steps! += cost.alloc;
+  chargeInto(m, CHUNK_SET, { input: part, result });
   return result;
+};
+
+/**
+ * The wholes a write through `steps` rebuilds, `c` and each level's down to
+ * the leaf's parent, each read as the Container write reads its level
+ * (chapter 8): the leaf itself is only written, never read. A step at the
+ * wrong kind raises `wrong kind`; with `keepOnNothing`, reaching Nothing
+ * gives undefined instead, as `withoutPath` leaves the value as it was.
+ */
+const parentWholes = (
+  c: Value,
+  steps: readonly Value[],
+  m: Measured,
+  keepOnNothing: boolean,
+): Value[] | undefined => {
+  const wholes: Value[] = [c];
+  const last = steps.length - 1;
+  for (let i = 0; i <= last; i++) {
+    const whole = wholes[i]!;
+    const step = steps[i]!;
+    if (keepOnNothing && whole.kind === 'nothing') {
+      return undefined;
+    }
+    const expected = step.kind === 'text' ? 'map' : 'list';
+    if (whole.kind !== expected) {
+      throw wrongKindAt(expected, whole, steps.slice(0, i));
+    }
+    if (i < last) {
+      wholes.push(readStep(whole, step, m)!);
+    }
+  }
+  return wholes;
 };
 
 /**
@@ -155,17 +226,7 @@ export const pathSet = (c: Value, p: Value, v: Value, m: Measured): Value => {
   const steps = pathStepsOf(p);
   m.scanned = 0;
   m.steps = 0;
-  const wholes: Value[] = [c];
-  for (let i = 0; i < steps.length; i++) {
-    const whole = wholes[i]!;
-    const step = steps[i]!;
-    const expected = step.kind === 'text' ? 'map' : 'list';
-    if (whole.kind !== expected) {
-      throw wrongKindAt(expected, whole, steps.slice(0, i));
-    }
-    // Each step's read, as the Container write reads its level.
-    wholes.push(readStep(whole, step, m)!);
-  }
+  const wholes = parentWholes(c, steps, m, false)!;
   let part = v;
   for (let i = steps.length - 1; i >= 0; i--) {
     part = writeStep(wholes[i]!, steps[i]!, part, m);
@@ -188,23 +249,11 @@ export const pathDelete = (c: Value, p: Value, m: Measured): Value => {
       ['value', p],
     ]);
   }
-  const wholes: Value[] = [c];
-  const last = steps.length - 1;
-  for (let i = 0; i < steps.length; i++) {
-    const whole = wholes[i]!;
-    const step = steps[i]!;
-    if (whole.kind === 'nothing') {
-      return c;
-    }
-    const expected = step.kind === 'text' ? 'map' : 'list';
-    if (whole.kind !== expected) {
-      throw wrongKindAt(expected, whole, steps.slice(0, i));
-    }
-    if (i === last) {
-      break;
-    }
-    wholes.push(readStep(whole, step, m)!);
+  const wholes = parentWholes(c, steps, m, true);
+  if (!wholes) {
+    return c;
   }
+  const last = steps.length - 1;
   const leaf = wholes[last]!;
   const step = steps[last]!;
   let part: Value;
@@ -213,17 +262,13 @@ export const pathDelete = (c: Value, p: Value, m: Measured): Value => {
       return c;
     }
     part = deleteKey(leaf, step.asText()!);
-    const cost = charge(SET_KEY, { result: part });
-    m.scanned! += cost.fuel;
-    m.steps! += cost.alloc;
+    chargeInto(m, SET_KEY, { result: part });
   } else {
     if (chunkGet('item', step, leaf, null).result.kind === 'nothing') {
       return c;
     }
     part = chunkDelete('item', step, leaf, null);
-    const cost = charge(CHUNK_SET, { result: part });
-    m.scanned! += cost.fuel;
-    m.steps! += cost.alloc;
+    chargeInto(m, CHUNK_SET, { result: part });
   }
   for (let i = last - 1; i >= 0; i--) {
     part = writeStep(wholes[i]!, steps[i]!, part, m);

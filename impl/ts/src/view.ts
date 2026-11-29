@@ -1,3 +1,4 @@
+import type { PathStep } from './lexer';
 // The constructs chapter 8 lowers, read from a checked semantic tree. Each
 // production keeps its tokens' positions and resolved names; parentheses,
 // trivia and the precedence ladder are gone. Conversion is post-order over an
@@ -101,9 +102,7 @@ export type Lambda = {
 
 /** One segment of a Path Literal (ADR 0184): a key, a position, or a hole. */
 export type PathSegment =
-  | { k: 'key'; value: string }
-  | { k: 'index'; text: string }
-  | { e: Expr; k: 'hole' | 'splice'; pos: Pos };
+  PathStep | { e: Expr; k: 'hole' | 'splice'; pos: Pos };
 
 export type TextPattern = { els: PatternElement[]; pos: Pos };
 export type PatternElement =
@@ -923,9 +922,9 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
           continue;
         }
         if (child.type === 'str') {
-          segments.push({ k: 'key', value: child.text });
+          segments.push({ k: 'key', v: child.text });
         } else if (child.type === 'path' && child.text) {
-          segments.push({ k: 'index', text: child.text });
+          segments.push({ k: 'index', v: child.text });
         } else if (child.text === '${' || child.text === '${...') {
           segments.push({
             k: child.text === '${' ? 'hole' : 'splice',

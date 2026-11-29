@@ -1563,19 +1563,7 @@ class Parser {
       let root: Node | undefined = e;
       // `c at p` writes through a Path; `set` writes Host properties only.
       if (!propertyTarget && this.atOperatorWord('at')) {
-        const frame = this.enter('PathAccess', 1);
-        try {
-          while (this.atOperatorWord('at')) {
-            const op = this.next('operator');
-            e = this.at(op, {
-              k: 'At',
-              base: e,
-              path: (yield this.chunkLevel()) as Node,
-            });
-          }
-        } finally {
-          this.leave(frame);
-        }
+        e = (yield this.pathSteps(e, () => this.atOperatorWord('at'))) as Node;
       }
       // `set` may read through an Object Element Reference; nothing writes one.
       const path = ['Chunk', 'OrdinalChunk', 'Key', 'Group'];
@@ -2929,13 +2917,18 @@ class Parser {
   // `x at p` (ADR 0184): left-associative, tighter than `as`, looser than an
   // `of` chain. Only an `at` makes a PathAccess node.
   *pathAccess(): ParseTask<Node> {
-    let e = (yield this.chunkLevel()) as Node;
-    if (!this.atPath()) {
-      return e;
-    }
+    const e = (yield this.chunkLevel()) as Node;
+    return this.atPath()
+      ? ((yield this.pathSteps(e, () => this.atPath())) as Node)
+      : e;
+  }
+
+  // The `at` steps of a PathAccess after `e`, while `more` says one follows:
+  // each an `At` node over the next chunk level.
+  *pathSteps(e: Node, more: () => boolean): ParseTask<Node> {
     const frame = this.enter('PathAccess', 1);
     try {
-      while (this.atPath()) {
+      while (more()) {
         const op = this.next('operator');
         e = this.at(op, {
           k: 'At',

@@ -20,6 +20,7 @@ import {
   instantOf,
   listValues,
   path,
+  POSITION_LIMIT,
   map,
   nothing,
   bool,
@@ -310,7 +311,7 @@ export class ValueReader implements ValueIO<Value> {
             steps.push(r.name());
           } else if (tag === 1) {
             const position = r.sint();
-            if (position === 0 || Math.abs(position) > 2_147_483_647) {
+            if (position === 0 || Math.abs(position) > POSITION_LIMIT) {
               invalid();
             }
             steps.push(position);

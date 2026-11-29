@@ -827,6 +827,21 @@ export const list = (...vs: Value[]): Value => listValues(vs);
 
 /** The largest magnitude a Path position may have, 2^31 - 1 (chapter 3). */
 export const POSITION_LIMIT = 2_147_483_647;
+/**
+ * The position the digits `d` (an optional `-`, then digits) spell in a
+ * Path's text form, or why they can't: `bad` for `0`, `-0` or a leading
+ * zero, `range` past the position limit. The lexer, `as path`, the display
+ * reader and the load check share it (chapter 3).
+ */
+export const pathPosition = (d: string): number | 'bad' | 'range' => {
+  if (/^-?0/.test(d)) {
+    return 'bad';
+  }
+  const n = Number(d);
+  return d.replace('-', '').length > 10 || Math.abs(n) > POSITION_LIMIT
+    ? 'range'
+    : n;
+};
 /** A Path the Abstract Machine made of checked steps: texts and positions. */
 export const pathOf = (steps: readonly Value[]): Value =>
   makeValue('path', Object.freeze([...steps]));
@@ -887,6 +902,9 @@ export const parsePathText = (t: string): Value[] | 'bad' | 'range' => {
   if (t === '/') {
     return [];
   }
+  if (t === '') {
+    return 'bad';
+  }
   const steps: Value[] = [];
   let i = 0;
   const word = /[A-Z_a-z]\w*/y;
@@ -900,16 +918,11 @@ export const parsePathText = (t: string): Value[] | 'bad' | 'range' => {
     let m: RegExpExecArray | null;
     if ((m = digits.exec(t))) {
       const d = m[0];
-      if (/^-?0/.test(d)) {
-        return 'bad';
+      const position = pathPosition(d);
+      if (typeof position !== 'number') {
+        return position;
       }
-      if (
-        d.replace('-', '').length > 10 ||
-        Math.abs(Number(d)) > POSITION_LIMIT
-      ) {
-        return 'range';
-      }
-      steps.push(smallNumber(Number(d)));
+      steps.push(smallNumber(position));
       i += d.length;
     } else if ((m = word.exec(t))) {
       steps.push(text(m[0]));

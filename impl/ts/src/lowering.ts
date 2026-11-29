@@ -64,17 +64,18 @@ import {
 } from './view';
 import { grammar } from './generated/syntax';
 import { pathOf, smallNumber, text as textValue } from './values';
+import type { PathStep } from './lexer';
 import type { PathSegment } from './view';
 
 /** A run of a Path Literal's keys and positions, as its constant's display. */
-const pathDisplay = (segments: readonly PathSegment[]): string =>
+const pathDisplay = (segments: readonly PathStep[]): string =>
   pathOf(
     segments.map(g =>
-      g.k === 'key'
-        ? textValue(g.value)
-        : smallNumber(Number((g as { text: string }).text)),
+      g.k === 'key' ? textValue(g.v) : smallNumber(Number(g.v)),
     ),
   ).toString();
+const isPathStep = (g: PathSegment): g is PathStep =>
+  g.k === 'key' || g.k === 'index';
 
 /** A construct whose lowering the Spec leaves unsettled; not a load diagnostic. */
 export class LoweringError extends Error {
@@ -1604,11 +1605,11 @@ class BodyLowering {
   // is checked before the next is evaluated.
   *pathLiteral(e: Expr & { k: 'path' }): Task {
     const at = e.pos;
-    if (e.segments.every(g => g.k === 'key' || g.k === 'index')) {
+    if (e.segments.every(isPathStep)) {
       return void this.constant(at, pathDisplay(e.segments));
     }
     let started = false;
-    let run: PathSegment[] = [];
+    let run: PathStep[] = [];
     const flush = () => {
       if (!run.length) {
         return;
@@ -1621,7 +1622,7 @@ class BodyLowering {
       run = [];
     };
     for (const g of e.segments) {
-      if (g.k === 'key' || g.k === 'index') {
+      if (isPathStep(g)) {
         run.push(g);
         continue;
       }

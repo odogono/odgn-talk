@@ -90,5 +90,6 @@ on go
   catch e
     put e after log
   end try
+  put [/A/b = /a/B ignoring case, /A/b = /a/B, /A/2 = /a/2 ignoring case] after log
   put p into kept
 end go

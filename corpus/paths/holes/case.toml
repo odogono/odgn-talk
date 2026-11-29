@@ -4,7 +4,10 @@
 # `out of range` for a `0` or a position past the limit; "a/b" stays one key.
 # `${...e}` splices a Path or a list at the start, middle and end, and raises
 # `wrong kind` with `expected` "path". Holes are evaluated left to right and
-# the first error stops the Path (spec chapter 4, Making a Path; ADR 0184).
+# the first error stops the Path. Inside a hole, of text or of a Path, a `/`
+# after an operand divides, so `${a/2.5}` and `${a/b/ c}` divide, and one
+# before an operand starts a Path Literal (spec chapter 1, Path Literals;
+# chapter 4, Making a Path; ADR 0184).
 
 kind = "trace"
 

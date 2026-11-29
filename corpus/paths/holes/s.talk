@@ -6,6 +6,10 @@ on go
   put 2 into i
   put "first name" into k
   put [/${k}/${i}, /${"a/b"}, /${-1}/x] after log
+  put 5 into a
+  put 2 into b
+  put 1 into c
+  put [`half: ${a/2.5}`, `r: ${a/b/ c}`, /x/${a/2.5}, /x/${(a + 1)/b/c}, `p: ${/a/b}`] after log
   put [1, "b"] into xs
   put /c/d into q
   put [/${...xs}/end, /start/${...xs}/end, /start/${...q}, /${...q}/${...xs}, /${...[]}] after log

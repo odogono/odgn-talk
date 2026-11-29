@@ -6,7 +6,6 @@ import { HostError } from './errors';
 import { Sha256, sha256Bytes } from './sha256';
 
 export const saveMagic = 'NTSV';
-/** The save format this Core reads and writes; it reads no other. */
 /** The save format this Core writes; it also reads version 1 (chapter 10). */
 export const saveFormat = 2;
 

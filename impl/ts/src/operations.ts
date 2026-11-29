@@ -23,7 +23,6 @@ import { functionHead } from './code-unit';
 import {
   decodeShapeCached,
   diagnosticRecord,
-  pathValue,
   shapeDiagnostics,
 } from './capabilities';
 import {
@@ -117,6 +116,7 @@ import {
   smallExponent,
   smallInteger,
   parsePathText,
+  path as pathFrom,
   pathOf,
   POSITION_LIMIT,
 } from './values';
@@ -284,6 +284,14 @@ class Comparer {
         for (let i = 1; i <= x.length; i++) {
           pending.push([x.index(i), y.index(i), false]);
         }
+      } else if (x.kind === 'path') {
+        // Segment by segment, so `ignoring case` folds keys (chapter 4).
+        const p = x.pathSteps()!;
+        const q = y.pathSteps()!;
+        if (p.length !== q.length) {
+          return false;
+        }
+        p.forEach((step, i) => pending.push([step, q[i]!, false]));
       } else if (x.kind === 'map') {
         const rhs = new Map(y.entries());
         if (x.mapSize !== rhs.size) {
@@ -1225,8 +1233,13 @@ const convertToUnit = (v: Value, { unit, to }: UnitConversion): Value => {
 };
 /** `out of range` for a Path position past the limit (chapter 3). */
 const positionOutOfRange = (v: Value) => outOfRange('position', v);
-/** Whether a number Value is a non-zero integer position within the limit. */
-const positionOf = (v: Value): 'ok' | 'fraction' | 'zero' | 'range' => {
+/**
+ * What keeps a number Value from being a Path position: a fraction, `0`, or
+ * a magnitude past the limit; undefined for a position.
+ */
+const positionProblem = (
+  v: Value,
+): 'fraction' | 'zero' | 'range' | undefined => {
   const d = decOfValue(v);
   if (!isInteger(d)) {
     return 'fraction';
@@ -1237,30 +1250,40 @@ const positionOf = (v: Value): 'ok' | 'fraction' | 'zero' | 'range' => {
   }
   return n > BigInt(POSITION_LIMIT) || n < -BigInt(POSITION_LIMIT)
     ? 'range'
-    : 'ok';
+    : undefined;
 };
-/** A position as the small integer a Path holds. */
-const positionValue = (v: Value): Value =>
-  integerValue(integerOf(decOfValue(v)));
+/**
+ * A step as a Path segment, a text key or a position as the small integer a
+ * Path holds, or what keeps it from being one: `kind` for neither text nor
+ * a number, else its position problem. Each caller raises its own error.
+ */
+export const checkedSegment = (
+  step: Value,
+): Value | 'kind' | 'fraction' | 'zero' | 'range' => {
+  if (step.kind === 'text') {
+    return step;
+  }
+  if (step.kind !== 'number') {
+    return 'kind';
+  }
+  return positionProblem(step) ?? integerValue(integerOf(decOfValue(step)));
+};
 /**
  * One segment from a hole's value (chapter 4, Making a Path): text is a key,
  * a non-zero integer a position, and anything else raises.
  */
 export const pathSegment = (v: Value): Value => {
-  if (v.kind === 'text') {
-    return v;
-  }
-  if (v.kind !== 'number') {
-    throw wrongKind('text', v);
-  }
-  switch (positionOf(v)) {
+  const segment = checkedSegment(v);
+  switch (segment) {
+    case 'kind':
+      throw wrongKind('text', v);
     case 'fraction':
       throw wrongKind('integer', v);
     case 'zero':
     case 'range':
       throw positionOutOfRange(v);
   }
-  return positionValue(v);
+  return segment;
 };
 /** A Path with the segments of the Path or list `e` after `p`'s (`${...e}`). */
 export const pathJoin = (p: Value, e: Value): Value => {
@@ -1285,21 +1308,14 @@ const toPath = (v: Value): Value => {
     const steps: Value[] = [];
     for (let i = 1; i <= v.length; i++) {
       const step = v.index(i);
-      if (step.kind === 'text') {
-        steps.push(step);
-        continue;
-      }
-      if (step.kind !== 'number') {
-        throw cantConvert(v, 'path');
-      }
-      const p = positionOf(step);
-      if (p === 'range') {
+      const segment = checkedSegment(step);
+      if (segment === 'range') {
         throw positionOutOfRange(step);
       }
-      if (p !== 'ok') {
+      if (typeof segment === 'string') {
         throw cantConvert(v, 'path');
       }
-      steps.push(positionValue(step));
+      steps.push(segment);
     }
     return pathOf(steps);
   }
@@ -1309,7 +1325,7 @@ const toPath = (v: Value): Value => {
       throw cantConvert(v, 'path');
     }
     if (steps === 'range') {
-      throw outOfRange('position', v);
+      throw positionOutOfRange(v);
     }
     return pathOf(steps);
   }
@@ -2708,7 +2724,7 @@ export const builtin = (
       if (decoded.error) {
         throw new ScriptError('invalid shape', [
           ['reason', text(decoded.error.reason)],
-          ['path', pathValue(decoded.error.path)],
+          ['path', pathFrom(decoded.error.path)],
           ['value', decoded.error.value],
         ]);
       }
@@ -2732,14 +2748,14 @@ export const builtin = (
       throw d.unencodable
         ? new ScriptError('not encodable', [
             ['kind', text(d.got)],
-            ['path', pathValue(d.path)],
+            ['path', pathFrom(d.path)],
           ])
         : new ScriptError('wrong kind', [
             ['expected', text(d.expected)],
             ['got', text(d.got)],
             ['value', d.value],
             ...(d.path.length
-              ? [['path', pathValue(d.path)] as [string, Value]]
+              ? [['path', pathFrom(d.path)] as [string, Value]]
               : []),
           ]);
     }
