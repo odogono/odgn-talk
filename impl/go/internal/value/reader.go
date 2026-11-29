@@ -348,7 +348,11 @@ func (r *Reader) path() (Value, error) {
 			r.At++
 			start := r.At
 			for r.At < len(r.Text) && r.Text[r.At] != '"' {
-				r.At++
+				cp, size := utf8.DecodeRuneInString(r.Text[r.At:])
+				if cp == utf8.RuneError && size == 1 || hidden(cp) {
+					return Value{}, r.Error()
+				}
+				r.At += size
 			}
 			if r.At == len(r.Text) {
 				return Value{}, r.Error()
@@ -372,7 +376,7 @@ func (r *Reader) path() (Value, error) {
 			s := r.Text[start:r.At]
 			n, e := decimal.Parse(s)
 			v := Fields{Kind: Number, Number: n}.Value()
-			if e != nil || n.String() != s || !PathStep(v) {
+			if e != nil || n.String() != s || !IsPathStep(v) {
 				return Value{}, r.Error()
 			}
 			steps = append(steps, v)

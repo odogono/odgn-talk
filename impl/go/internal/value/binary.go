@@ -226,7 +226,7 @@ func DecodeBinary(data []byte, resolve func(string, string) (Value, error), func
 		case 0x14:
 			// Keys are texts, positions non-zero integers within the limit.
 			for _, s := range x {
-				if !PathStep(s) {
+				if !IsPathStep(s) {
 					return invalid()
 				}
 			}

@@ -49,7 +49,7 @@ func TestZigBackendRestoreRejectsMalformedSaves(t *testing.T) {
 	// each mutation so rejection tests the format, rather than its checksum.
 	for old := uint64(0); old < z.format; old++ {
 		if old == 1 {
-			continue // format 2 still reads format 1, which holds no Path (ADR 0184)
+			continue // format 2 still reads format 1; see TestZigBackendRestoresFormat1
 		}
 		prior := z
 		prior.format = old
@@ -141,5 +141,21 @@ func TestZigBackendSaveRefusesLiveEffects(t *testing.T) {
 	_, err = g.Save()
 	if host, ok := err.(*HostError); !ok || host.Code != EffectsPending || !strings.Contains(strings.Join(trace, "\n"), "> save s2") {
 		t.Fatal(trace, err)
+	}
+}
+
+// Chapter 10: version 2 readers also read version 1, which holds no Path.
+func TestZigBackendRestoresFormat1(t *testing.T) {
+	g := New().NewGroup(GroupOptions{})
+	joinLoad(t, g, "s", "script variable distance = 3 m", Limits{})
+	saved, err := g.Save()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := parseZigSave(t, saved)
+	prior.format = 1
+	restored, _, err := New().Restore(prior.encode(), RestoreOptions{})
+	if err != nil || restored == nil {
+		t.Fatalf("format 1 save refused: %v", err)
 	}
 }

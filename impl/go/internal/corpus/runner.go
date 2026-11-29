@@ -356,16 +356,12 @@ func constructWith(v value.Value, resolve func(value.Value) (talk.Value, error))
 		}
 		return talk.Map(pairs...)
 	case value.Path:
-		steps := make([]talk.PathStep, len(v.Items()))
-		for i, s := range v.Items() {
-			if s.Kind == value.Text {
-				steps[i] = talk.PathKey(s.Text())
-			} else {
-				n, _ := s.Number().SmallInteger()
-				steps[i] = talk.PathPos(int(n))
-			}
+		// The Value Encoding round trip leaves talk.Value.AsPath the one step conversion.
+		b, e := value.Encode(v, false)
+		if e != nil {
+			return talk.Nothing, e
 		}
-		return talk.Path(steps...)
+		return talk.DecodeValue(b, nil)
 	case value.Pattern:
 		return talk.DecodeValue([]byte(`{"$pattern":`+value.JSONString(v.Text(), false)+`}`), nil)
 	}

@@ -340,7 +340,7 @@ const PositionLimit = 1<<31 - 1
 
 // PathStep reports whether v can be a Path segment: text, a key, or a
 // non-zero integer position within PositionLimit.
-func PathStep(v Value) bool {
+func IsPathStep(v Value) bool {
 	if v.Kind == Text {
 		return true
 	}
@@ -362,7 +362,7 @@ func ErrorPath(steps []Value) Value {
 				s = Fields{Kind: Number, Number: decimal.FromInt(i.Int64())}.Value()
 			}
 		}
-		if !PathStep(s) {
+		if !IsPathStep(s) {
 			break
 		}
 		out = append(out, s)
@@ -375,7 +375,7 @@ func ErrorPath(steps []Value) Value {
 func NewPath(steps []Value) (Value, error) {
 	out := make([]Value, len(steps))
 	for i, s := range steps {
-		if !PathStep(s) {
+		if !IsPathStep(s) {
 			return Value{}, fmt.Errorf("invalid Path step %s", s.Display())
 		}
 		if s.Kind == Text {

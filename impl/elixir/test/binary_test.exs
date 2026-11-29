@@ -42,6 +42,25 @@ defmodule NorthTalk.BinaryTest do
     end
   end
 
+  # An op-result frame whose result is the item between prefix and suffix.
+  @op_result_prefix "4e5442010106060703011201671206726573756c74"
+  @op_result_suffix "000000"
+
+  test "a Path result round-trips as tag 0x14 with its steps" do
+    frame = %{"m" => "op-result", "ref" => 1, "group" => "g", "result" => %{"$path" => ["a", 2, -1]}}
+    bytes = Base.decode16!(@op_result_prefix <> "140305016103021001" <> @op_result_suffix, case: :lower)
+    assert Binary.encode(frame) == bytes
+    assert plain(Binary.decode(bytes)) == frame
+  end
+
+  test "a Path refuses a zero, out-of-range or non-step item" do
+    # 0, 2147483648, -2147483648 and an empty List
+    for step <- ["0300", "038080808008", "108080808008", "0600"] do
+      bytes = Base.decode16!(@op_result_prefix <> "1401" <> step <> @op_result_suffix, case: :lower)
+      assert_raise HostError, fn -> Binary.decode(bytes) end
+    end
+  end
+
   test "callback results use the specified tags and preserve Nothing and failure Data" do
     for {tag, m, result} <- [
           {6, "op-result", %{"result" => nil}},

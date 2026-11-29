@@ -615,7 +615,7 @@ func (r *jsonReader) tag(p Pair) (Value, error) {
 			return bad()
 		}
 		for _, s := range v.Items() {
-			if !PathStep(s) {
+			if !IsPathStep(s) {
 				return bad()
 			}
 		}

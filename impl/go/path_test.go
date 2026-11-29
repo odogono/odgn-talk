@@ -44,4 +44,3 @@ func TestPathBuildReadAndEncode(t *testing.T) {
 		t.Fatal("a Path equals a list")
 	}
 }
-

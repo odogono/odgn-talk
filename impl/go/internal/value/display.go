@@ -58,7 +58,7 @@ func pathText(steps []Value) string {
 			continue
 		}
 		t := s.Text()
-		if pathWord(t) {
+		if Word(t) { // Reserved Words included: a Path key written bare
 			out.WriteString(t)
 			continue
 		}
@@ -70,9 +70,6 @@ func pathText(steps []Value) string {
 	}
 	return out.String()
 }
-
-// pathWord is a Word, Reserved Words included: a Path key written bare.
-func pathWord(s string) bool { return Word(s) }
 
 func Word(s string) bool {
 	if s == "" {

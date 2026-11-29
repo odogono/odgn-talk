@@ -763,8 +763,12 @@ JSON white space and string escapes are syntax, and text is normalised to NFC.
 Malformed UTF-8, lone surrogates and duplicate NFC keys are refused. Text
 Patterns are re-parsed and Object tags resolved through the Host's resolver.
 The same decoding rules apply to Message Layer inputs, Session object actions
-and Store file members; outer Store keys remain literal. Plain JSON refuses non-JSON
-kinds with `not encodable`, including `kind` and the first depth-first `path`.
+and Store file members; outer Store keys remain literal. A Path is `talk.Path`
+(`PathKey` and `PathPos` steps, read back with `AsPath`), tagged `{"$path": [...]}`
+and binary item `0x14` ([ADR 0184](../../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)).
+Plain JSON writes a Path as its text form, `/a/2`, and refuses the other non-JSON
+kinds with `not encodable`, including `kind` and the first depth-first `path`, which
+is itself a Path.
 Function Values have Home identity, capture equality and accessors, and are
 refused by storage encoding. Group-scoped Host Objects can be registered and
 resolved by the Host. Group-owned parent relationships route messages to the
