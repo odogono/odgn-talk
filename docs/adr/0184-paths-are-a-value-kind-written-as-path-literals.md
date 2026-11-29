@@ -34,6 +34,6 @@ Reaching into decoded JSON took either a chain of `the k of item n of …`, whic
 
 ## Consequences
 
-- Breaking in a language prerelease revision, through error `path` fields and `pointerPath`'s result; the rest is additive. Cost Model 0 is unchanged in shape, each `at` step charged flat at a key read's 3 Fuel, a position step included, since a Path step reaches its item directly; `item n of` still pays for the items it scans.
+- Breaking in a language prerelease revision, through error `path` fields and `pointerPath`'s result; the rest is additive. Cost Model 0 is unchanged in shape, each `at`, Path Pattern, `path-set` and `path-delete` step charged exactly as the matching step is today: a key step as `the k of`, and a position step as `item n of` on a list, with its scanning term.
 - Every Core, every Host's Value Encoding and codecs, the Save format, the Trace and the tooling change.
 - Clause Shapes don't take Path Patterns yet.

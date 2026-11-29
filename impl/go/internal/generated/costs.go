@@ -126,7 +126,7 @@ var Costs = CostsTable{
 		},
 		CostsTableChangeEntry{
 			Issue:  "#2365",
-			Change: "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged flat at a key read's 3 Fuel, a position step included",
+			Change: "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write",
 		},
 	},
 	Measure: CostsTableMeasure{
@@ -140,7 +140,7 @@ var Costs = CostsTable{
 		Entries:    "the number of keys, for a map; 0 for any other value",
 		Digits:     "the number of digits in the coefficient, 1 for a zero, for a number or the number of a Quantity; 0 for any other value",
 		Scanned:    "what the instruction examines, as its rate's `input` says",
-		Steps:      "at Join completion, the target-write Fuel defined by the join rate input; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running)",
+		Steps:      "at Join completion, the target-write Fuel defined by the join rate input; for `path-set` and `path-delete`, the summed allocation of their steps' writes, as their rate's input says; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running)",
 		Program:    "the number of instructions in a Text Pattern's compiled program (chapter 8, Compiling)",
 		Frames:     "the number of frames a catch search leaves or an offer lookup examines",
 		Clauses:    "the number of Handler Clauses a dispatch tries",
@@ -368,14 +368,14 @@ var Costs = CostsTable{
 		},
 		CostsTableRateEntry{
 			Key:   "path-get",
-			Fuel:  "1 + 3 * scanned",
-			Input: "the Path; `scanned` is the steps taken, up to the first missing one; each step, a key or a position, is charged flat, as a key read is, since a Path step reaches its item directly; `test-path` uses this rate",
+			Fuel:  "scanned",
+			Input: "the Path; `scanned` is the summed Fuel of the steps taken, up to the first missing one, each charged exactly as the matching read is: a key step as `get-key`, and a position step as `chunk-get` of an `item` of that list, with its `scanned` term; `test-path` uses this rate",
 		},
 		CostsTableRateEntry{
 			Key:   "path-set",
-			Fuel:  "4 + 4 * scanned + entries(result) / 16",
-			Alloc: "8 * scanned + size(input)",
-			Input: "the new part, or Nothing for `path-delete`; `scanned` is the Path's steps",
+			Fuel:  "scanned",
+			Alloc: "steps",
+			Input: "the new part, or Nothing for `path-delete`; `scanned` is the summed Fuel of each step charged exactly as the matching Container write charges its level: a key step's read and write as `get-key` and `set-key`, a position step's as `chunk-get` and `chunk-set` of an `item`, and for `path-delete` the leaf as `delete-key` or `chunk-delete`; `steps` is the sum of those writes' allocations, each as its rate gives it",
 		},
 		CostsTableRateEntry{
 			Key:   "make-path",

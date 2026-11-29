@@ -141,17 +141,16 @@ export const fuelRates = [
   },
   {
     "key": "path-get",
-    "fixed": 1,
+    "fixed": 0,
     "open": [
-      "3 * scanned"
+      "scanned"
     ]
   },
   {
     "key": "path-set",
-    "fixed": 4,
+    "fixed": 0,
     "open": [
-      "4 * scanned",
-      "entries(result) / 16"
+      "scanned"
     ]
   },
   {

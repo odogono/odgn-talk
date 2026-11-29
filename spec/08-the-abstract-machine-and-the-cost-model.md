@@ -989,7 +989,7 @@ A formula is a sum of terms: a whole number, or a measure, optionally multiplied
 | `entries` | the number of keys, for a map; 0 for any other value |
 | `digits` | the number of digits in the coefficient, 1 for a zero, for a number or the number of a Quantity; 0 for any other value |
 | `scanned` | what the instruction examines, as its rate's `input` says |
-| `steps` | at Join completion, the target-write Fuel defined by the join rate input; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running) |
+| `steps` | at Join completion, the target-write Fuel defined by the join rate input; for `path-set` and `path-delete`, the summed allocation of their steps' writes, as their rate's input says; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running) |
 | `program` | the number of instructions in a Text Pattern's compiled program (chapter 8, Compiling) |
 | `frames` | the number of frames a catch search leaves or an offer lookup examines |
 | `clauses` | the number of Handler Clauses a dispatch tries |
@@ -1122,8 +1122,8 @@ Cost Model **0**.
 | `chunk-get` | `3 + scanned / 8` | `size(result)` | the value read; `scanned` is the Characters or items from its start to the end of the chunk, code points for a `code point` chunk, and all of them when the chunk isn't there; `test-chunk` measures as a read of the chunk it tests |
 | `chunk-set` | `4 + scalars(result) / 8 + items(result) / 8` | `size(input)` | the new part; the Fuel counts the whole rebuilt value, and the allocation only the new part (ADR 0010) |
 | `set-key` | `4 + entries(result) / 16` | `8 + size(input)` | the new value |
-| `path-get` | `1 + 3 * scanned` | 0 | the Path; `scanned` is the steps taken, up to the first missing one; each step, a key or a position, is charged flat, as a key read is, since a Path step reaches its item directly; `test-path` uses this rate |
-| `path-set` | `4 + 4 * scanned + entries(result) / 16` | `8 * scanned + size(input)` | the new part, or Nothing for `path-delete`; `scanned` is the Path's steps |
+| `path-get` | `scanned` | 0 | the Path; `scanned` is the summed Fuel of the steps taken, up to the first missing one, each charged exactly as the matching read is: a key step as `get-key`, and a position step as `chunk-get` of an `item` of that list, with its `scanned` term; `test-path` uses this rate |
+| `path-set` | `scanned` | `steps` | the new part, or Nothing for `path-delete`; `scanned` is the summed Fuel of each step charged exactly as the matching Container write charges its level: a key step's read and write as `get-key` and `set-key`, a position step's as `chunk-get` and `chunk-set` of an `item`, and for `path-delete` the leaf as `delete-key` or `chunk-delete`; `steps` is the sum of those writes' allocations, each as its rate gives it |
 | `make-path` | `2 + count + items(result) / 16` | `size(result)` |  |
 | `append` | `3 + scalars(result) / 16` | `8 + size(input)` | the value appended |
 | `set-property` | `10 + size(input) / 32` | 0 | the value set |
@@ -1260,7 +1260,7 @@ Cost Model 0 is provisional, so it changes in place, and each change is listed i
 | [#1627](https://github.com/odogono/odgn-talk/issues/1627) | Add list-elements for `the elements of o` and element Whose Clauses, at a 3-Fuel base, then each collection callback's declared cost and result conversion, then items(result) Fuel and size(result) allocation for the list; Cost Model 0 remains provisional. |
 | [#1754](https://github.com/odogono/odgn-talk/issues/1754) | A fired `wait for` writes its bound values into their slots when it fires, and while its Run is ready its event retains only its message, so Persistent State counts each bound value once, in place of what its slot held, with no extra slot per bind; Cost Model 0 remains provisional |
 | [#2252](https://github.com/odogono/odgn-talk/issues/2252) | `toCivil` and `toInstant` charge 2 Fuel per change in Zone Rules given as their offset, on top of their base; a fixed offset costs as before; Cost Model 0 remains provisional |
-| [#2365](https://github.com/odogono/odgn-talk/issues/2365) | Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged flat at a key read's 3 Fuel, a position step included |
+| [#2365](https://github.com/odogono/odgn-talk/issues/2365) | Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write |
 
 <!-- end -->
 
