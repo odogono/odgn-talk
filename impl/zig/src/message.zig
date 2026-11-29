@@ -2373,6 +2373,7 @@ fn kindName(v: *const Value) []const u8 {
         .pattern => "pattern",
         .object => "object",
         .function => "function",
+        .path => "path",
     };
 }
 

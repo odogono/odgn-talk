@@ -18,6 +18,7 @@ const parser = @import("../syntax/parser.zig");
 const lexer = @import("../syntax/lexer.zig");
 const ast = @import("../syntax/ast.zig");
 const chunks = @import("chunks.zig");
+const paths = @import("paths.zig");
 const scratch_arena = @import("scratch.zig");
 const precise = @import("../precise_arena.zig");
 pub const costs = @import("costs.zig");
@@ -8302,7 +8303,7 @@ pub const Group = struct {
         const before: ChargeState = .of(g, run);
         if (!bounds.charge(run, costs.chargeUnmeasured(.next))) return null;
         const item: *Value = switch (subject.data) {
-            .list => |list| if (it.position >= list.len) return @as(?u32, exit) else list[it.position].retain(),
+            .list, .path => |list| if (it.position >= list.len) return @as(?u32, exit) else list[it.position].retain(),
             .range => |r| blk: {
                 const from = r.from.data.number.integer(i64) catch unreachable;
                 const to = r.to.data.number.integer(i64) catch unreachable;
@@ -9865,6 +9866,11 @@ pub const Group = struct {
                 const descriptor = if (ops[0] == .unit_target) &ops[0].unit_target.descriptor else null;
                 const r = conversions.prepared(a, gpa, v, target, descriptor) catch |e| switch (e) {
                     error.OutOfMemory => return error.OutOfMemory,
+                    error.PositionOutOfRange => if (ins.op == .can_convert) null else {
+                        const f = try model.text(gpa, "position");
+                        defer f.release();
+                        return g.raise("out of range", &.{ .{ .key = "field", .value = f }, .{ .key = "value", .value = conversions.positionPastLimit(v) } });
+                    },
                     else => null,
                 };
                 if (ins.op == .can_convert) {
@@ -10323,6 +10329,85 @@ pub const Group = struct {
                 };
                 if (!there) frame.pc = @intCast(ops[1].int);
             },
+            .path_get, .test_path => {
+                const p = pop(frame);
+                defer p.release();
+                const x = pop(frame);
+                defer x.release();
+                var fault: paths.Fault = undefined;
+                const strict = ins.op == .test_path;
+                const segs = paths.steps(p, &fault) catch {
+                    if (strict) {
+                        frame.pc = @intCast(ops[0].int);
+                        return .next;
+                    }
+                    return g.raisePath(fault, &.{});
+                };
+                var fuel: u64 = 0;
+                const r = paths.get(x, segs, strict, &fuel);
+                m.scanned = fuel;
+                switch (r) {
+                    .value => |v| try g.push(frame, v),
+                    .missing => if (strict) {
+                        frame.pc = @intCast(ops[0].int);
+                    } else try g.push(frame, try nothing(gpa)),
+                    .fault => |f| return g.raisePath(f, segs),
+                }
+            },
+            .path_set, .path_delete => {
+                const part: ?*Value = if (ins.op == .path_set) pop(frame) else null;
+                defer if (part) |v| v.release();
+                const whole = pop(frame);
+                defer whole.release();
+                const p = pop(frame);
+                defer p.release();
+                var fault: paths.Fault = undefined;
+                const segs = paths.steps(p, &fault) catch return g.raisePath(fault, &.{});
+                var charge: paths.Charge = .{};
+                const r = if (part) |v|
+                    try paths.set(a, gpa, whole, segs, v, &charge, &fault)
+                else
+                    try paths.delete(a, gpa, whole, segs, &charge, &fault);
+                m.scanned = charge.fuel;
+                m.steps = charge.alloc;
+                const out = r orelse {
+                    if (fault == .empty_delete) {
+                        const function = try model.text(gpa, "withoutPath");
+                        defer function.release();
+                        return g.raise("out of domain", &.{ .{ .key = "function", .value = function }, .{ .key = "value", .value = p } });
+                    }
+                    return g.raisePath(fault, segs);
+                };
+                m.result = out.retain();
+                try g.push(frame, out);
+            },
+            .make_path => {
+                const n: usize = @intCast(ops[0].int);
+                const items = try a.alloc(*Value, n);
+                for (0..n) |i| items[n - 1 - i] = pop(frame);
+                defer for (items) |v| v.release();
+                var fault: paths.Fault = undefined;
+                const r = paths.build(gpa, items, &fault) catch |e| switch (e) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.Fault => return g.raisePath(fault, &.{}),
+                };
+                m.count = n;
+                m.result = r.retain();
+                try g.push(frame, r);
+            },
+            .path_join => {
+                const more = pop(frame);
+                defer more.release();
+                const so_far = pop(frame);
+                defer so_far.release();
+                var fault: paths.Fault = undefined;
+                const r = paths.join(gpa, so_far, more, &fault) catch |e| switch (e) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.Fault => return g.raisePath(fault, &.{}),
+                };
+                m.result = r.retain();
+                try g.push(frame, r);
+            },
             .test_key, .test_key_computed => {
                 const base = pop(frame);
                 defer base.release();
@@ -10443,7 +10528,7 @@ pub const Group = struct {
                     it.* = .{ .subject = null, .left = v.data.number.integer(u64) catch 0 };
                 } else {
                     switch (v.data) {
-                        .list => {},
+                        .list, .path => {},
                         .range => |r| if (!chunks.integerRange(r)) {
                             gpa.destroy(it);
                             defer v.release();
@@ -10468,7 +10553,7 @@ pub const Group = struct {
                         break :blk try nothing(gpa);
                     };
                     switch (subject.data) {
-                        .list => |items| {
+                        .list, .path => |items| {
                             if (it.position >= items.len) break :blk null;
                             it.position += 1;
                             break :blk items[it.position - 1].retain();
@@ -11972,7 +12057,7 @@ pub const Group = struct {
                 var path: ?*Value = null;
                 defer if (path) |p| p.release();
                 if (w.path.len > 0) {
-                    path = model.list(gpa, @constCast(w.path)) catch return error.OutOfMemory;
+                    path = model.path(gpa, @constCast(w.path)) catch return error.OutOfMemory;
                     fields.append(gpa, .{ .key = "path", .value = path.? }) catch return error.OutOfMemory;
                 }
                 return g.raise("wrong kind", fields.items);
@@ -11985,7 +12070,7 @@ pub const Group = struct {
                 items[0] = chunks.numberValue(gpa, @intCast(position)) catch return error.OutOfMemory;
                 defer items[0].release();
                 @memcpy(items[1..], e.path);
-                const path = model.list(gpa, items) catch return error.OutOfMemory;
+                const path = model.path(gpa, items) catch return error.OutOfMemory;
                 defer path.release();
                 return g.raise("not encodable", &.{ .{ .key = "kind", .value = kind }, .{ .key = "path", .value = path } });
             },
@@ -12024,6 +12109,30 @@ pub const Group = struct {
         const to = model.text(g.gpa, "number") catch return error.OutOfMemory;
         defer to.release();
         return g.raise("can't convert", &.{ .{ .key = "value", .value = v }, .{ .key = "to", .value = to } });
+    }
+
+    /// Raises a Path operation's fault; a step's `path` is the Path of the
+    /// steps of `segs` that reached its value.
+    fn raisePath(g: *Group, fault: paths.Fault, segs: []const *Value) error{ Raised, OutOfMemory } {
+        switch (fault) {
+            .operand => |o| return g.wrongKind(o.expected, o.value),
+            .step => |s| {
+                const e = model.text(g.gpa, s.expected) catch return error.OutOfMemory;
+                defer e.release();
+                const k = model.text(g.gpa, kindName(s.value)) catch return error.OutOfMemory;
+                defer k.release();
+                const at = try paths.prefix(g.gpa, segs, s.depth);
+                defer at.release();
+                return g.raise("wrong kind", &.{ .{ .key = "expected", .value = e }, .{ .key = "got", .value = k }, .{ .key = "value", .value = @constCast(s.value) }, .{ .key = "path", .value = at } });
+            },
+            .out_of_range => |o| {
+                defer o.value.release();
+                const f = model.text(g.gpa, o.field) catch return error.OutOfMemory;
+                defer f.release();
+                return g.raise("out of range", &.{ .{ .key = "field", .value = f }, .{ .key = "value", .value = o.value } });
+            },
+            .empty_delete => unreachable,
+        }
     }
 
     fn wrongKind(g: *Group, expected: []const u8, got: *const Value) error{ Raised, OutOfMemory } {
@@ -12246,6 +12355,7 @@ pub fn kindName(v: *const Value) []const u8 {
         .civil_date => "civil date",
         .pattern => "pattern",
         .function => "function",
+        .path => "path",
         .object => "object",
     };
 }

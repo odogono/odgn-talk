@@ -3609,7 +3609,7 @@ static int shape_check_test(void) {
     bad |= talk_conforms(items, list, &fits) != TALK_OK || fits;
     bad |= talk_explain(items, list, &report) != TALK_OK;
     talk_owned_bytes buffer = {0};
-    const char *want = "[{\"code\":\"wrong kind\",\"expected\":\"number\",\"got\":\"text\",\"value\":\"x\",\"path\":[2]}]";
+    const char *want = "[{\"code\":\"wrong kind\",\"expected\":\"number\",\"got\":\"text\",\"value\":\"x\",\"path\":{\"$path\":[2]}}]";
     bad |= talk_encode_value(report, &buffer) != TALK_OK;
     bad |= buffer.len != strlen(want) || memcmp(buffer.data, want, buffer.len) != 0;
     if (bad && buffer.data) fprintf(stderr, "%.*s\n", (int)buffer.len, buffer.data);

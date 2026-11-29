@@ -489,6 +489,7 @@ fn diagnostics(c: *Ctx, v: *Value, s: *const Shape, first: bool) ![]Diagnostic {
                                 .bytes => f.v.data == .bytes,
                                 .instant => f.v.data == .instant,
                                 .range => f.v.data == .range,
+                                .path => f.v.data == .path,
                                 .civil_date => f.v.data == .civil_date,
                                 .pattern => f.v.data == .pattern,
                                 .function => f.v.data == .function,
@@ -630,7 +631,7 @@ pub fn check(a: Allocator, gpa: Allocator, v: *Value, s: *const Shape, first: bo
 
 /// A Value Path as a Script list value.
 pub fn pathList(gpa: Allocator, path: []*Value) !*Value {
-    return try model.list(gpa, path);
+    return try model.path(gpa, path);
 }
 
 /// One `explain` record: the error's fields as a plain map, without

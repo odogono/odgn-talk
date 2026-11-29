@@ -174,6 +174,22 @@ fn writeOne(w: *std.Io.Writer, v: *const Value, gpa: std.mem.Allocator, steps: *
             try quoted(w, o.id);
             try w.writeAll("]}");
         },
+        .path => |segs| {
+            try tag(w, "path");
+            try w.writeByte('[');
+            for (segs, 0..) |seg, i| {
+                if (i > 0) try w.writeByte(',');
+                switch (seg.data) {
+                    .text => |k| try quoted(w, k),
+                    else => {
+                        const n = try seg.data.number.string(a);
+                        defer a.free(n);
+                        try w.writeAll(n);
+                    },
+                }
+            }
+            try w.writeAll("]}");
+        },
         .function => {
             const f = functions orelse return error.NotEncodable;
             try f.write(f.context, w, v);
@@ -423,6 +439,33 @@ fn taggedLeaf(a: std.mem.Allocator, name: []const u8, payload: Json, r: display.
         const resolve = r.session_function orelse return error.InvalidValue;
         return resolve(r.context, try string(payload));
     }
+    if (std.mem.eql(u8, name, "$path")) {
+        if (payload != .array) return error.InvalidValue;
+        var segs: std.ArrayList(*Value) = .empty;
+        defer {
+            for (segs.items) |v| v.release();
+            segs.deinit(a);
+        }
+        for (payload.array.items) |step| {
+            const seg = switch (step) {
+                .string => |k| try model.text(a, k),
+                .number_string => |n| blk: {
+                    // A position is written as a plain JSON integer.
+                    for (n, 0..) |c, k| if (!(std.ascii.isDigit(c) or (k == 0 and c == '-'))) return error.InvalidValue;
+                    const p = std.fmt.parseInt(i64, n, 10) catch return error.InvalidValue;
+                    if (p == 0 or p > model.position_limit or p < -model.position_limit) return error.InvalidValue;
+                    const v = try model.scalar(a, .{ .number = model.Decimal.fromInt(p) });
+                    break :blk v;
+                },
+                else => return error.InvalidValue,
+            };
+            segs.append(a, seg) catch {
+                seg.release();
+                return error.OutOfMemory;
+            };
+        }
+        return model.path(a, segs.items);
+    }
     if (std.mem.eql(u8, name, "$pattern")) {
         return canonical(a, try @import("pattern.zig").parse(a, try string(payload)), name, payload);
     }
@@ -488,6 +531,12 @@ fn writePlain(w: *std.Io.Writer, root: *const Value) Error!void {
                 try w.writeAll(s);
             },
             .text => |s| try plainQuoted(w, s),
+            // A Path is a JSON string of its text form (chapter 7).
+            .path => {
+                const s = display.string(v.allocator, v) catch |e| return if (e == error.WriteFailed) error.OutOfMemory else e;
+                defer v.allocator.free(s);
+                try plainQuoted(w, s);
+            },
             .list => |xs| {
                 try w.writeByte('[');
                 try steps.ensureUnusedCapacity(gpa, 2 * xs.len + 1);
@@ -627,7 +676,7 @@ test "lossless encoding, escaping, map tags and strict Base64" {
         defer a.free(again);
         try std.testing.expectEqualStrings(s, again);
     }
-    for ([_][]const u8{ "{\"$bytes\":\"AB==\"}", "{\"$bytes\":\"AQ\"}", "{\"$bytes\":\"AQ===\"}", "{\"$wat\":0}", "{\"a\":1,\"a\":2}", "{\"$range\":[1,true]}" }) |s| try std.testing.expectError(error.InvalidValue, decode(a, s, .{}));
+    for ([_][]const u8{ "{\"$path\":[0]}", "{\"$path\":[1.0]}", "{\"$path\":[2147483648]}", "{\"$path\":[true]}", "{\"$path\":\"/a\"}", "{\"$bytes\":\"AB==\"}", "{\"$bytes\":\"AQ\"}", "{\"$bytes\":\"AQ===\"}", "{\"$wat\":0}", "{\"a\":1,\"a\":2}", "{\"$range\":[1,true]}" }) |s| try std.testing.expectError(error.InvalidValue, decode(a, s, .{}));
     const unclosed = try a.alloc(u8, 300);
     defer a.free(unclosed);
     @memset(unclosed, '[');
@@ -752,7 +801,7 @@ test "every encodable kind round trips through encode and decode" {
     const object = try model.object(gpa, "item", "slot-1", 1);
     defer object.release();
     const resolver: display.Resolver = .{ .context = object, .object = testResolveObject };
-    const sources = [_][]const u8{ "nothing", "true", "false", "42", "-9007199254740991", "7.50", "2.50 GBP", "\"Café\"", "<<0x00, 0xFF>>", "[1, [\"a\"]]", "{a: 1, \"$b\": [nothing]}", "1..10", "1970-01-01T00:00:00.5Z", "2026-09-27", "2026-09-27T14:30:00.25" };
+    const sources = [_][]const u8{ "nothing", "true", "false", "42", "-9007199254740991", "7.50", "2.50 GBP", "\"Café\"", "<<0x00, 0xFF>>", "[1, [\"a\"]]", "{a: 1, \"$b\": [nothing]}", "1..10", "1970-01-01T00:00:00.5Z", "2026-09-27", "2026-09-27T14:30:00.25", "/", "/a/-1/\"first name\"" };
     var seen = std.EnumSet(model.Kind).empty;
     var values: std.ArrayList(*Value) = .empty;
     defer {

@@ -9,7 +9,7 @@ pub const dates = @import("dates.zig");
 /// Every refusal a value operation can report.
 pub const Error = units.Error || error{ CantCompare, NotEncodable };
 /// talk.h's `talk_kind`, in the same order.
-pub const Kind = enum(c_int) { nothing, bool, number, quantity, text, bytes, list, map, range, instant, civil_date, pattern, function, object };
+pub const Kind = enum(c_int) { nothing, bool, number, quantity, text, bytes, list, map, range, instant, civil_date, pattern, function, object, path };
 /// One map entry. A key is NFC text, unique within its map.
 pub const Pair = struct { key: []const u8, value: *Value };
 /// Ordered borrowed access to a Map. Storage and key ownership stay here;
@@ -124,6 +124,9 @@ pub const Data = union(Kind) {
     pattern: []const u8,
     function: Function,
     object: Object,
+    /// Segments: NFC text keys and non-zero integer positions within the
+    /// position limit (chapter 3, Paths). Owned like a list's items.
+    path: []*Value,
 };
 /// One reference-counted, immutable node. Release each owned reference once.
 pub const Value = struct {
@@ -196,6 +199,10 @@ pub const Value = struct {
                     }
                 },
                 .map => |pairs| pairs.release(gpa, &pending),
+                .path => |items| {
+                    for (items) |v| queueRelease(v, &pending);
+                    gpa.free(items);
+                },
                 .range => |r| {
                     queueRelease(r.from, &pending);
                     queueRelease(r.to, &pending);
@@ -252,6 +259,7 @@ pub const Value = struct {
             .list => |xs| if (xs.len != y.data.list.len) false else if (xs.len == 0) true else null,
             .map => |xs| if (xs.len != y.data.map.len) false else if (xs.len == 0) true else null,
             .range => null,
+            .path => |xs| pathsEqual(xs, y.data.path),
             .instant => |t| t.seconds == y.data.instant.seconds and t.micros == y.data.instant.micros,
             .civil_date => |f| std.meta.eql(f, y.data.civil_date),
             .object => |o| o.identity == y.data.object.identity,
@@ -440,7 +448,7 @@ pub const Comparer = struct {
                     }
                 },
                 .bytes => |b| total = b.len,
-                .list => |items| for (items) |child| {
+                .list, .path => |items| for (items) |child| {
                     total +|= 1 +| self.self_scans.get(@intFromPtr(child)).?;
                 },
                 .map => |pairs| for (0..pairs.len) |map_index| {
@@ -489,8 +497,8 @@ pub const Comparer = struct {
                     for (0..@min(s.len, t.len)) |k| if (s[k] != t[k]) return total +| (k + 1);
                     return total +| @min(s.len, t.len);
                 },
-                .list => |xs| {
-                    const ys = y.data.list;
+                .list, .path => |xs| {
+                    const ys = if (y.data == .path) y.data.path else y.data.list;
                     const n = @min(xs.len, ys.len);
                     var descended = false;
                     for (xs[0..n], ys[0..n]) |p, q| {
@@ -547,7 +555,7 @@ pub const Comparer = struct {
 };
 fn appendScanChildren(gpa: std.mem.Allocator, v: *const Value, out: *std.ArrayList(*const Value)) Error!void {
     switch (v.data) {
-        .list => |items| try out.appendSlice(gpa, items),
+        .list, .path => |items| try out.appendSlice(gpa, items),
         .map => |pairs| for (0..pairs.len) |map_index| {
             const p = pairs.at(map_index);
             try out.append(gpa, p.value);
@@ -622,7 +630,7 @@ pub fn logicalSize(v: *const Value) u64 {
         .quantity => 24,
         .text => |t| 16 +| t.len,
         .bytes => |b| 16 +| b.len,
-        .list => |l| 16 +| (8 *| l.len) +| v.measure,
+        .list, .path => |l| 16 +| (8 *| l.len) +| v.measure,
         .map => |m| 16 +| (8 *| m.len) +| v.measure,
         .range => 16 +| v.measure,
         .instant, .civil_date, .object => 16,
@@ -635,7 +643,7 @@ pub fn logicalSize(v: *const Value) u64 {
 /// captured values, without their names.
 pub fn contentsSize(v: *const Value) u64 {
     return switch (v.data) {
-        .list, .map, .range, .function => v.measure,
+        .list, .map, .range, .function, .path => v.measure,
         else => 0,
     };
 }
@@ -672,7 +680,7 @@ fn queueRelease(node: *Value, pending: *?*Value) void {
 fn ownershipRank(data: Data) error{OutOfMemory}!u64 {
     var child_rank: u64 = 0;
     switch (data) {
-        .list => |items| for (items) |item| {
+        .list, .path => |items| for (items) |item| {
             child_rank = @max(child_rank, item.ownership_rank);
         },
         .map => |pairs| for (0..pairs.len) |map_index| {
@@ -961,6 +969,31 @@ pub fn bytes(gpa: std.mem.Allocator, s: []const u8) Error!*Value {
     const copy = try gpa.dupe(u8, s);
     errdefer gpa.free(copy);
     return scalar(gpa, .{ .bytes = copy });
+}
+/// The largest magnitude a Path position may have (chapter 3).
+pub const position_limit: i64 = 2147483647;
+/// A Path that retains each segment. Callers check that each is NFC
+/// text or a non-zero integer within `position_limit`.
+pub fn path(gpa: std.mem.Allocator, segments: []const *Value) Error!*Value {
+    const copy = try gpa.dupe(*Value, segments);
+    errdefer gpa.free(copy);
+    const v = try scalar(gpa, .{ .path = copy });
+    v.measure = itemsSize(segments);
+    for (segments) |s| _ = s.retain();
+    return v;
+}
+/// Segment-wise Path equality: a text key never equals a position.
+fn pathsEqual(xs: []const *Value, ys: []const *Value) bool {
+    if (xs.len != ys.len) return false;
+    for (xs, ys) |x, y| {
+        if (x.kind() != y.kind()) return false;
+        switch (x.data) {
+            .text => |t| if (!std.mem.eql(u8, t, y.data.text)) return false,
+            .number => |n| if (Decimal.order(n, y.data.number) != .eq) return false,
+            else => return false,
+        }
+    }
+    return true;
 }
 /// A list that retains each item.
 pub fn list(gpa: std.mem.Allocator, items: []const *Value) Error!*Value {

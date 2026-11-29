@@ -133,6 +133,9 @@ fn appendInner(a: Allocator, out: *std.ArrayList(u8), root: *const Value, option
                 try taggedText(out, a, o.kind);
                 try taggedText(out, a, o.id);
             },
+            // The binary Request/Pump proposal has no Path item yet; such a
+            // value takes the JSON Value Encoding instead (ADR 0184).
+            .path => return error.InvalidValue,
             .function => {
                 const f = options.functions orelse return error.InvalidValue;
                 const payload = try f.payload(f.context, a, v);
