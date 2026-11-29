@@ -1,0 +1,17 @@
+# writes: `x at p` is a Container for `put … into`, `before` and `after`,
+# `add`, `subtract`, `multiply`, `divide` and `delete`, writing as `withPath`
+# and deleting as `withoutPath`: a list item deleted moves the rest up, a
+# missing key changes nothing, a missing parent raises `wrong kind` with `path`,
+# only the last step pads a list, a write goes through an `of` chain, and an
+# empty Path built with holes raises `out of domain` on `delete` (spec chapter
+# 4, Writing through a Path; ADR 0184).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"
+
+[[scripts]]
+name = "s"
+source = "s.talk"

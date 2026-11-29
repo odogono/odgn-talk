@@ -1,0 +1,16 @@
+# patterns: a Path Pattern `when /a/b is 3` matches the value at a Path, a
+# bare `/a/b` tests that the Path exists, `is nothing` matches only a present
+# key holding Nothing, a Path Pattern nests in a map pattern relative to that
+# part, `let /a is {name} be m` binds, a hole is evaluated like a pin and never
+# binds, and a step through a missing key, a position out of range or the
+# wrong kind fails quietly (spec chapter 4, Destructuring; ADR 0184).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"
+
+[[scripts]]
+name = "s"
+source = "s.talk"

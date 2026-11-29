@@ -1,0 +1,14 @@
+# paths: the load diagnostics of Path Literals: `bad position` for a
+# literal position `0`, `-0`, one with a leading zero or one past the position
+# limit, at the Path Literal, and `can't write` for `delete c at /`, at the `/`
+# (spec chapter 2, Load-time diagnostics; ADR 0184).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"
+
+[[scripts]]
+name = "bad"
+source = "bad.talk"

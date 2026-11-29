@@ -26,7 +26,7 @@ Also raises: [`not encodable`](../../../spec/06-errors-and-limits.md#the-error-c
 
 `pointerPath(t)`
 
-The Value Path the JSON Pointer text `t` locates, with each array index as a 1-based position.
+The Path the JSON Pointer text `t` locates, with each array index as a 1-based position.
 
 ### applyPatch
 

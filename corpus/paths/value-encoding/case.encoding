@@ -1,0 +1,14 @@
+# value-encoding: each value is read in the display form, built through the
+# Host's constructors, and encoded.
+#
+# The empty Path, keys, positions from either end, and quoted keys.
+/ => {"$path":[]}
+/reviews/2/reviewerName => {"$path":["reviews",2,"reviewerName"]}
+/tags/-1 => {"$path":["tags",-1]}
+/"first name"/"2024" => {"$path":["first name","2024"]}
+# A key holding a quote, shown as a hole in the display form.
+/${"a" & quote} => {"$path":["a\""]}
+# The largest position, and a key that starts with `$`.
+/2147483647/"$x" => {"$path":[2147483647,"$x"]}
+# Inside a list and a map.
+[/a, {at: /b/1}] => [{"$path":["a"]},{"at":{"$path":["b",1]}}]

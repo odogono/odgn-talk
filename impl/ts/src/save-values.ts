@@ -19,6 +19,8 @@ import {
   functionValue,
   instantOf,
   listValues,
+  path,
+  POSITION_LIMIT,
   map,
   nothing,
   bool,
@@ -117,6 +119,16 @@ export const skipValue = (r: SaveReader): void => {
         break;
       case 13:
         r.uint();
+        break;
+      case 14:
+        // A Path: each step a key name or a position.
+        for (let n = r.count(); n > 0; n--) {
+          if (r.byte() === 0) {
+            r.name();
+          } else {
+            r.sint();
+          }
+        }
         break;
       default:
         invalid();
@@ -289,6 +301,26 @@ export class ValueReader implements ValueIO<Value> {
       case 8:
         stack.push({ k: 'range', items: [] });
         return undefined;
+      case 14: {
+        // A Path (ADR 0184): keys and non-zero positions within the limit.
+        const n = r.count();
+        const steps: (string | number)[] = [];
+        for (let i = 0; i < n; i++) {
+          const tag = r.byte();
+          if (tag === 0) {
+            steps.push(r.name());
+          } else if (tag === 1) {
+            const position = r.sint();
+            if (position === 0 || Math.abs(position) > POSITION_LIMIT) {
+              invalid();
+            }
+            steps.push(position);
+          } else {
+            invalid();
+          }
+        }
+        return path(steps);
+      }
       case 9: {
         const seconds = r.bigSint();
         const micros = r.uint();

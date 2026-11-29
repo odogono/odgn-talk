@@ -90,6 +90,9 @@ class Reader {
     if (this.peek('<')) {
       return this.pattern();
     }
+    if (this.peek('/')) {
+      return this.path();
+    }
     if (this.peek('[')) {
       return this.list(() => this.value());
     }
@@ -114,6 +117,37 @@ class Reader {
       return;
     }
     this.fail('expected a value');
+  }
+
+  // A Path (trace.ebnf PathValue): `/` and steps, each a Word, a position,
+  // quoted text or a hole holding text; `/` alone is the empty Path.
+  path() {
+    this.eat('/');
+    if (!/^[\w"$-]/.test(this.s.slice(this.i))) {
+      return;
+    }
+    for (;;) {
+      if (this.peek('${')) {
+        this.i += 2;
+        this.text();
+        this.eat('}');
+      } else if (this.peek('"')) {
+        const end = this.s.indexOf('"', this.i + 1);
+        if (end < 0) {
+          this.fail('unterminated Path key');
+        }
+        this.i = end + 1;
+      } else if (
+        !this.match(/-?[1-9]\d*(?![\w"])/y) &&
+        !this.match(/[A-Z_a-z]\w*/y)
+      ) {
+        this.fail('expected a Path step');
+      }
+      if (!this.peek('/')) {
+        return;
+      }
+      this.i++;
+    }
   }
 
   number() {

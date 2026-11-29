@@ -108,6 +108,7 @@ export {
   civilDate,
   instant,
   quantity,
+  path,
   range,
   record,
 } from './values';

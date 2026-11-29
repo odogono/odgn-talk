@@ -46,25 +46,25 @@ The map with the entries of the list of pairs `pairs`, where a later pair wins f
 
 `lookup(m, path, default = nothing)`
 
-The value the Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing.
+The value the Path or Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing.
 
 ### withPath
 
 `withPath(m, path, v)`
 
-`m` with `v` at the Value Path `path`.
+`m` with `v` at the Path or Value Path `path`.
 
 ### withoutPath
 
 `withoutPath(m, path)`
 
-`m` with the key or item at the Value Path `path` removed.
+`m` with the key or item at the Path or Value Path `path` removed.
 
 ### hasPath
 
 `hasPath(m, path)`
 
-Whether the Value Path `path` locates a value inside `m` that isn't Nothing.
+Whether the Path or Value Path `path` locates a value inside `m` that isn't Nothing.
 
 ### transform
 

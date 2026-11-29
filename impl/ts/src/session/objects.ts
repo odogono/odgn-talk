@@ -438,6 +438,7 @@ export const decodeShape = (raw: unknown): Shape => {
         'instant',
         'civil date',
         'range',
+        'path',
         'pattern',
         'function',
       ].includes(raw)

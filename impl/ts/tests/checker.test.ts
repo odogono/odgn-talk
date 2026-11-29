@@ -986,7 +986,7 @@ describe('Core construct and Guard checks', () => {
       ['unknown kind', 'integer'],
       ['unknown kind', 'widget'],
       ['unknown kind', 'integer', 2],
-      ['no conversion', 'as list'],
+      // `as list` converts a Path (ADR 0184).
       ['no conversion', 'as map'],
     ]);
     // `nothing` is reserved, so `as nothing` is already a syntax error.
@@ -1164,7 +1164,7 @@ describe('Core construct and Guard checks', () => {
   });
 
   test('construct diagnostics keep scalar columns, UTF-16 spans and catalogue order', () => {
-    const source = `private on t\r\n\tput ["😀", {a: 1, a: 2}, x as list, 1${'0'.repeat(34)}] into y\r\nend t`;
+    const source = `private on t\r\n\tput ["😀", {a: 1, a: 2}, x as map, 1${'0'.repeat(34)}] into y\r\nend t`;
     const result = checkSource(source);
     expect(result.error).toBeNull();
     expect(
@@ -1174,7 +1174,7 @@ describe('Core construct and Guard checks', () => {
       ['duplicate key', 2, 19],
       ['unknown name', 2, 26],
       ['no conversion', 2, 28],
-      ['bad number', 2, 37],
+      ['bad number', 2, 36],
     ]);
     const key = source.indexOf('a: 2');
     expect(

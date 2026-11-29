@@ -664,10 +664,10 @@ A Guard may use the Built-in Constants, and a Script's own name may shadow them 
 | `entries(m)` | The list of pairs `[key, value]` of `m`, in order |  |
 | `fromEntries(pairs)` | The map with the entries of the list of pairs `pairs`, where a later pair wins for a repeated key |  |
 | `mapValues(m, f)` | `m` with each value replaced by what `f` gives for it, keys and order kept |  |
-| `lookup(m, path, default = nothing)` | The value the Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing |  |
-| `withPath(m, path, v)` | `m` with `v` at the Value Path `path` |  |
-| `withoutPath(m, path)` | `m` with the key or item at the Value Path `path` removed |  |
-| `hasPath(m, path)` | Whether the Value Path `path` locates a value inside `m` that isn't Nothing |  |
+| `lookup(m, path, default = nothing)` | The value the Path or Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing |  |
+| `withPath(m, path, v)` | `m` with `v` at the Path or Value Path `path` |  |
+| `withoutPath(m, path)` | `m` with the key or item at the Path or Value Path `path` removed |  |
+| `hasPath(m, path)` | Whether the Path or Value Path `path` locates a value inside `m` that isn't Nothing |  |
 | `transform(value, mapping)` | A complete fresh mapped value, or ordered diagnostics without partial output | `invalid mapping` |
 
 <!-- end -->
@@ -878,7 +878,7 @@ work and active callback boundaries; no additional snapshot format is needed.
 | --- | --- | --- |
 | `decodeJson(t)` | The value the JSON text `t` holds | `can't decode` |
 | `encodeJson(v)` | The value `v` as compact JSON text | `not encodable` |
-| `pointerPath(t)` | The Value Path the JSON Pointer text `t` locates, with each array index as a 1-based position |  |
+| `pointerPath(t)` | The Path the JSON Pointer text `t` locates, with each array index as a 1-based position |  |
 | `applyPatch(doc, patch)` | `doc` with the RFC 6902 JSON Patch `patch`, a list of operations, applied in order | `can't patch` |
 
 <!-- end -->

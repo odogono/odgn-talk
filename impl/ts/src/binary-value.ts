@@ -19,8 +19,12 @@ import {
   patternValue,
   quantity,
   range,
+  path,
+  POSITION_LIMIT,
   text,
 } from './values';
+
+const POSITION_LIMIT_N = BigInt(POSITION_LIMIT);
 
 export type BinaryItem = {
   data?: string | bigint | Uint8Array | BinaryItem[];
@@ -110,7 +114,7 @@ export class BinaryWriter {
         }
       } else {
         const xs = children(item);
-        if ([6, 7, 17, 19].includes(tag)) {
+        if ([6, 7, 17, 19, 20].includes(tag)) {
           this.uint(
             BigInt(tag === 7 || tag === 17 ? xs.length / 2 : xs.length),
           );
@@ -195,7 +199,7 @@ export class BinaryReader {
         }
       } else {
         let n: number;
-        if ([6, 7, 17, 19].includes(tag)) {
+        if ([6, 7, 17, 19, 20].includes(tag)) {
           n = this.count();
           if (tag === 19 && n !== 6 && n !== 7) {
             binaryFailure();
@@ -306,6 +310,11 @@ export const valueItem = (
         case 'map':
           item = { tag: coreErrors.has(v) && o.coreErrors ? 17 : 7 };
           xs = v.entries().flatMap(([k, v]) => [text(k), v]);
+          break;
+        case 'path':
+          // 0x14 (ADR 0184).
+          item = { tag: 20 };
+          xs = [...v.pathSteps()!];
           break;
         case 'range': {
           const r = v.asRange()!;
@@ -419,6 +428,25 @@ export const itemValue = (
           case 6:
             v = listValues(xs);
             break;
+          case 20: {
+            // A Path: text keys and integer positions (ADR 0184).
+            v = path(
+              items.map((step, i) => {
+                if (step.tag === 5) {
+                  return xs[i]!.asText()!;
+                }
+                if (step.tag !== 3 && step.tag !== 16) {
+                  return binaryFailure();
+                }
+                const n = itemInteger(step);
+                if (n === 0n || n > POSITION_LIMIT_N || n < -POSITION_LIMIT_N) {
+                  return binaryFailure();
+                }
+                return Number(n);
+              }),
+            );
+            break;
+          }
           case 7:
           case 17: {
             const pairs: [string, Value][] = [];

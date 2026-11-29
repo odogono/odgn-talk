@@ -1,0 +1,13 @@
+# Unblessed: writes through a Path (#2366); first blessing awaits human review.
+> load s identity=ca6e20fe589b2fdd957828325ba488c849aed4f857a06f069012f9be6056910a
+> deliver d1 to=s message=go
+> pump clock=2026-11-29T09:00:00Z
+raise s/r1 code="wrong kind" at=s:249 pos=32:21
+raise s/r1 code="wrong kind" at=s:274 pos=37:21
+raise s/r1 code="out of range" at=s:299 pos=42:18
+raise s/r1 code="out of domain" at=s:323 pos=48:14
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=562 alloc=4646 state=2998 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=562 alloc=4646
+pumped state=idle fuel=562
+> vars
+vars s log=[{title: ">T!", stock: 6, price: 15, tags: ["b", "c", nothing, "d"], reviews: [{}], new: true}, {config: {door: {locked: true}}}, [0], 1, {code: "wrong kind", expected: "map", got: "nothing", value: nothing, path: /missing, at: {unit: "s", handler: "go", line: 32, column: 21}}, {code: "wrong kind", expected: "map", got: "text", value: ">T!", path: /title, at: {unit: "s", handler: "go", line: 37, column: 21}}, {code: "out of range", field: "item", value: -9, at: {unit: "s", handler: "go", line: 42, column: 18}}, {code: "out of domain", function: "withoutPath", value: /, at: {unit: "s", handler: "go", line: 48, column: 14}}, 7] game={config: {door: {locked: true}}}

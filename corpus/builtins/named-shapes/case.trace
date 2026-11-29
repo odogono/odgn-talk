@@ -8,4 +8,4 @@ seg checks/r1 start delivery=d1 handler=go clause=1 fuel=566 alloc=3507 state=18
 run checks/r1 outcome=completed delivery=d1 handler=go fuel=566 alloc=3507
 pumped state=idle fuel=566
 > vars
-vars checks log=[{map: [{key: "type", shape: "text"}, {key: "amount", shape: {oneOf: [{quantity: "GBP"}, {quantity: "USD"}]}}, {key: "ref", shape: "text", optional: true}, {key: "lines", shape: {list: {map: [{key: "sku", shape: "text"}, {key: "qty", shape: "number"}]}}}], open: true}, [true, false, true, true], {sku: "a", qty: 2}, [{code: "wrong kind", expected: "text", got: "number", value: 1, path: ["lines", 1, "sku"]}], ["invoice", "other"]]
+vars checks log=[{map: [{key: "type", shape: "text"}, {key: "amount", shape: {oneOf: [{quantity: "GBP"}, {quantity: "USD"}]}}, {key: "ref", shape: "text", optional: true}, {key: "lines", shape: {list: {map: [{key: "sku", shape: "text"}, {key: "qty", shape: "number"}]}}}], open: true}, [true, false, true, true], {sku: "a", qty: 2}, [{code: "wrong kind", expected: "text", got: "number", value: 1, path: /lines/1/sku}], ["invoice", "other"]]

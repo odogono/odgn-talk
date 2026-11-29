@@ -209,6 +209,19 @@ export class ValueWriter implements ValueIO<Value> {
           w.byte(13).index(at ?? invalid());
           break;
         }
+        case 'path': {
+          // Tag 14 (ADR 0184): each step a key or a position.
+          const steps = v.asPath()!;
+          w.byte(14).uint(steps.length);
+          for (const step of steps) {
+            if (typeof step === 'string') {
+              w.byte(0).name(step);
+            } else {
+              w.byte(1).sint(step);
+            }
+          }
+          break;
+        }
       }
     }
   }

@@ -404,7 +404,7 @@ test('Locale enforces Grants, modes, arities and option Shapes at load and runti
   }
   const result = run('put ["a", 1] into badTexts\nask loc to rank badTexts');
   expect(result.report.error?.code).toBe('wrong kind');
-  expect(result.report.error?.data.get('path').toString()).toBe('[2]');
+  expect(result.report.error?.data.get('path').toString()).toBe('/2');
   expect(result.lines.some(line => line.startsWith('call '))).toBe(false);
 });
 

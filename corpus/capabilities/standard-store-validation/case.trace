@@ -24,7 +24,7 @@ pumped state=idle fuel=10
 > pump clock=2026-10-07T12:00:00Z
 raise s/r4 code="not encodable" at=s:36 pos=17:3
 seg s/r4 start delivery=d4 handler=keep clause=1 fuel=17 alloc=88 state=8 end=error
-run s/r4 outcome=errored delivery=d4 handler=keep error={code: "not encodable", kind: "function", path: [2, 1], at: {unit: "s", handler: "keep", line: 17, column: 3}} fuel=17 alloc=88
+run s/r4 outcome=errored delivery=d4 handler=keep error={code: "not encodable", kind: "function", path: /2/1, at: {unit: "s", handler: "keep", line: 17, column: 3}} fuel=17 alloc=88
 pumped state=idle fuel=17
 > stub-effect s.st phase=begin status=ok
 > stub store.increment value="one"

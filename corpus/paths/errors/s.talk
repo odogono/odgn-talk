@@ -1,0 +1,83 @@
+-- s.talk: the errors case's Script.
+
+use lookup, withPath, withoutPath, hasPath, transform from map
+use pointerPath, encodeJson, decodeJson, applyPatch from json
+
+script variable log = []
+
+on go
+  put {a: [1, {b: 2}]} into m
+  put [lookup(m, /a/2/b), lookup(m, ["a", 2, "b"]), lookup(m, /a/9, 0)] after log
+  put [hasPath(m, /a/1), hasPath(m, /z)] after log
+  put [withPath(m, /a/1, 5), withoutPath(m, /a/1)] after log
+  put [pointerPath(""), pointerPath("/a/0/b"), pointerPath("/a~1b/~0")] after log
+  put encodeJson({at: /reviews/2, root: /}) after log
+  put decodeJson(encodeJson(/x/1)) as path after log
+  try
+    put (lookup(m, /a/2/b/c)) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (withPath(m, /z/y, 1)) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (withoutPath(m, /)) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (encodeJson(3 kg)) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (encodeJson({x: [1, 2 kg]})) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (check(3, 42)) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (check([1, "x"], {list: "number"})) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (transform(1, {rules: [{from: [0], to: []}]})) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (applyPatch({}, [{op: "remove", path: "/x"}])) after log
+  catch e
+    put e after log
+  end try
+  put ["" can be path, "/" can be path] after log
+  try
+    put ([{a: 1}] at [1.0, "a", "z"]) after log
+  catch e
+    put e after log
+  end try
+  put {l: [1, 2, 3]} into c
+  try
+    put 5 into c at ["l", 0, "x"]
+  catch e
+    put e after log
+  end try
+  try
+    put (withPath({l: [1]}, ["l", 0, "x"], 5)) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (withPath([[1]], [99999999999, 1], 5)) after log
+  catch e
+    put e after log
+  end try
+end go
