@@ -1682,3 +1682,68 @@ suspends = false
 cost = "send"
 errors = ["restricted operation"]
 does = "Ends the Run and sends its message on up the Message Path; a Fallback Handler's operand is `any message`"
+
+[[instruction]]
+name = "path-get"
+group = "access"
+operands = []
+pops = 2
+pushes = 1
+suspends = false
+cost = "path-get"
+errors = ["wrong kind"]
+does = "`x at p`: pops the Path and the value below it, and pushes the value the Path locates, or Nothing when a step is missing or reaches Nothing"
+
+[[instruction]]
+name = "path-set"
+group = "access"
+operands = []
+pops = 3
+pushes = 1
+suspends = false
+cost = "path-set"
+errors = ["wrong kind"]
+does = "A Path level of a write: pops the new part, the whole and the Path, and pushes the new whole, as `withPath` builds it"
+
+[[instruction]]
+name = "path-delete"
+group = "access"
+operands = []
+pops = 2
+pushes = 1
+suspends = false
+cost = "path-set"
+errors = ["wrong kind", "out of domain"]
+does = "`delete` of a Path level: pops the whole and the Path, and pushes the new whole, as `withoutPath` builds it"
+
+[[instruction]]
+name = "make-path"
+group = "building"
+operands = ["count"]
+pops = "count"
+pushes = 1
+suspends = false
+cost = "make-path"
+errors = ["wrong kind", "out of range"]
+does = "A run of a Path Literal's segments: pops `count` keys and positions, the first deepest, and pushes the Path of them"
+
+[[instruction]]
+name = "path-join"
+group = "building"
+operands = []
+pops = 2
+pushes = 1
+suspends = false
+cost = "make-path"
+errors = ["wrong kind", "out of range"]
+does = "`${...e}` in a Path Literal, and joining runs: pops a Path or list and the Path so far, and pushes them joined"
+
+[[instruction]]
+name = "test-path"
+group = "patterns"
+operands = ["label"]
+pops = 2
+pushes = 1
+suspends = false
+cost = "test-path"
+does = "A Path Pattern: pops the Path and the value below it, and pushes the value the Path locates, or jumps if a step is missing or of the wrong kind"

@@ -140,6 +140,20 @@ func List(vs ...Value) Value
 // kept as given (ADR 0034). Any other pair is refused.
 func Range(from, to Value) (Value, error)
 
+// Path builds a Path from its steps (ADR 0184). A position must be a non-zero
+// integer, or the Path is refused.
+func Path(steps ...PathStep) (Value, error)
+
+// PathStep is one segment of a Path: a key, or a 1-based position.
+type PathStep struct {
+	Key   string
+	Pos   int  // counted from 1, or from the end when negative
+	IsPos bool // a position, not a key
+}
+
+func PathKey(k string) PathStep
+func PathPos(i int) PathStep
+
 // Map builds a map from pairs, in the order given. A duplicate key, compared
 // after NFC, is refused.
 func Map(pairs ...Pair) (Value, error)
@@ -183,6 +197,7 @@ const (
 	KindPattern
 	KindFunction
 	KindObject
+	KindPath
 )
 
 func (v Value) Kind() Kind
@@ -195,6 +210,7 @@ func (v Value) AsInstant() (seconds int64, micros int32, ok bool)
 func (v Value) AsBytes() ([]byte, bool) // a copy
 func (v Value) AsObject() (*Object, bool)
 func (v Value) AsRange() (from, to Value, ok bool)
+func (v Value) AsPath() ([]PathStep, bool)
 func (v Value) Len() int          // list length; 0 for anything else
 func (v Value) Index(i int) Value // 1-based; Nothing past the end
 func (v Value) Get(key string) Value
@@ -265,6 +281,7 @@ var (
 	BytesShape     Shape
 	InstantShape   Shape
 	RangeShape     Shape
+	PathShape      Shape
 	CivilDateShape Shape
 	PatternShape   Shape
 	FunctionShape  Shape // a Function Value; any data Shape refuses one with `not encodable`

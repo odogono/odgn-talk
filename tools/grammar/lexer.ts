@@ -27,6 +27,7 @@ export type TokType =
   | 'patopen'
   | 'patclose'
   | 'binopen'
+  | 'path'
   | 'nl'
   | 'eof'
   | 'error';
@@ -39,12 +40,20 @@ export type Token = {
   mode: Mode;
   parts?: TextPart[];
   pos: number;
+  segments?: PathSegment[]; // for "path"
+
   spaceBefore: boolean;
   t: TokType;
   v: string;
 };
 
 export const RESERVED = new Set<string>(grammar.reserved);
+
+// One segment of a Path Literal. A hole's `start`..`end` is its expression.
+export type PathSegment =
+  | { k: 'key'; v: string }
+  | { k: 'index'; v: string }
+  | { at: number; end: number; k: 'hole' | 'splice'; start: number };
 
 type Unit = { kind: string; name: string; plural?: string };
 const kinds = new Map<string, any>(units.kind.map((k: any) => [k.name, k]));
@@ -227,6 +236,10 @@ export class Lexer {
       return this.lex(start, mode === 'unit' ? 'operator' : 'operand');
     }
 
+    if (c === '/' && mode === 'operand') {
+      return this.path(pos, sp, mode);
+    }
+
     if (c === '"') {
       let i = pos + 1;
       while (i < s.length && s[i] !== '"' && s[i] !== '\n' && s[i] !== '\r') {
@@ -287,5 +300,119 @@ export class Lexer {
       ch.length,
       'bad character',
     );
+  }
+
+  // A Path Literal: `/` and segments, with no space inside. A lone `/` is the
+  // empty Path. A segment is a Word, an integer, `-` and an integer, quoted
+  // text, or a `${…}` hole, alone: one that runs straight into another
+  // segment's characters is `bad path`.
+  private path(pos: number, sp: boolean, mode: Mode): Token {
+    const s = this.src;
+    const segments: PathSegment[] = [];
+    const bad = (at: number, why: string): Token =>
+      this.tok('error', why, at, at + 1, sp, mode, 'bad path');
+    const starts = (i: number) =>
+      /[\w"-]/.test(s[i] ?? '') || s.startsWith('${', i);
+    let i = pos + 1;
+    if (!starts(i)) {
+      return { ...this.tok('path', '/', pos, i, sp, mode), segments };
+    }
+    for (;;) {
+      const rest = s.slice(i, i + 256);
+      let m: RegExpExecArray | null;
+      if ((m = /^-?\d+/.exec(rest))) {
+        segments.push({ k: 'index', v: m[0] });
+        i += m[0].length;
+      } else if ((m = NAME.exec(rest))) {
+        segments.push({ k: 'key', v: m[0] });
+        i += m[0].length;
+      } else if (s[i] === '"') {
+        let j = i + 1;
+        while (j < s.length && s[j] !== '"' && s[j] !== '\n' && s[j] !== '\r') {
+          j++;
+        }
+        if (s[j] !== '"') {
+          return this.tok(
+            'error',
+            'text has no closing quote on its line',
+            i,
+            i + 1,
+            sp,
+            mode,
+            'unterminated text',
+          );
+        }
+        segments.push({ k: 'key', v: s.slice(i + 1, j) });
+        i = j + 1;
+      } else if (s.startsWith('${', i)) {
+        const at = i;
+        const splice = s.startsWith('...', i + 2);
+        const start = i + 2 + (splice ? 3 : 0);
+        const end = this.holeEnd(start);
+        if (end < 0) {
+          return this.tok(
+            'error',
+            'a hole has no closing `}`',
+            at,
+            at + 2,
+            sp,
+            mode,
+            'unterminated interpolation',
+          );
+        }
+        segments.push({ k: splice ? 'splice' : 'hole', at, start, end });
+        i = end + 1;
+      } else {
+        return bad(
+          i,
+          'a Path Literal segment is a word, an integer, quoted text or a hole',
+        );
+      }
+      if (starts(i)) {
+        return bad(
+          i,
+          'a Path Literal segment is one word, integer, text or hole',
+        );
+      }
+      if (s[i] !== '/') {
+        return {
+          ...this.tok('path', s.slice(pos, i), pos, i, sp, mode),
+          segments,
+        };
+      }
+      if (!starts(i + 1)) {
+        return bad(i, 'a Path Literal ends with a segment, not `/`');
+      }
+      i++;
+    }
+  }
+
+  // Where a hole's `}` is, skipping nested brackets and text; -1 if none.
+  private holeEnd(i: number): number {
+    const s = this.src;
+    let depth = 0;
+    while (i < s.length) {
+      const c = s[i]!;
+      if (c === '`' || s.startsWith('\"\"\"', i)) {
+        const t = this.fenced.lex(i, 'operand');
+        i = t.end;
+        continue;
+      }
+      if (c === '"') {
+        i = s.indexOf('"', i + 1);
+        if (i < 0) {
+          return -1;
+        }
+      } else if (c === '{') {
+        depth++;
+      } else if (c === '}') {
+        if (depth === 0) {
+          return i;
+        }
+        depth--;
+      }
+      i++;
+    }
+    return -1;
   }
 }

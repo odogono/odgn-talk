@@ -151,4 +151,10 @@ pub const Opcode = enum(u8) {
     timeout_end,
     veto,
     pass,
+    path_get,
+    path_set,
+    path_delete,
+    make_path,
+    path_join,
+    test_path,
 };

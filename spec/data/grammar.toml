@@ -104,7 +104,7 @@ positions = ["after the value in `put`", "after a catch pattern, before `unwind`
 
 [[contextual]]
 word = "at"
-positions = ["after `is` or `is not`, before `least` or `most`"]
+positions = ["after `is` or `is not`, before `least` or `most`", "operator position, before a Path Literal (Path Access, `x at /a`)"]
 
 [[contextual]]
 word = "begins"
@@ -442,12 +442,17 @@ ops = ["as"]
 
 [[operator]]
 level = 13
+assoc = "left"
+ops = ["at"]
+
+[[operator]]
+level = 14
 assoc = "postfix"
 ops = ["of", "'s", "f(…)"]
 
 [[modifier]]
 name = "as"
-attaches = "the operand before it, as a postfix operator above every binary operator and below chunk `of`, `'s` and calls"
+attaches = "the operand before it, as a postfix operator above every binary operator but `at`, and below `at`, chunk `of`, `'s` and calls"
 
 [[modifier]]
 name = "ignoring case"
@@ -484,6 +489,10 @@ rule = "after `on`, `pass` or a Handler's `end`, `any` followed by `message` nam
 [[decision]]
 name = "as-in-build"
 rule = "inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` ends the value and gives the field type"
+
+[[decision]]
+name = "at-path"
+rule = "in operator position, `at` followed by a Path Literal is Path Access; otherwise the word ends the expression, so it may be an Argument Label"
 
 [[decision]]
 name = "begins-with"
@@ -658,6 +667,10 @@ beginner = "a policy callback that returns a decision to a local catch"
 construct = "A spread in `send … with`"
 written = "`...e` in a receiver-last `send`'s `with` list, e.g. `send (the name of m) with ...(the args of m) to other`"
 beginner = "the arguments listed one by one in `with`"
+
+[[syntax_error]]
+code = "bad path"
+raised_when = "A Path Literal ends with `/`, or a segment runs straight into another segment's characters, such as `/user${id}` or `/2a`"
 
 [[syntax_error]]
 code = "bad character"

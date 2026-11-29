@@ -456,7 +456,9 @@ export class Parser {
 
   // Can this token, in operand position, start an expression?
   startsExpr(t: Token): boolean {
-    if (['num', 'str', 'template', 'patopen', 'binopen'].includes(t.t)) {
+    if (
+      ['num', 'str', 'template', 'patopen', 'binopen', 'path'].includes(t.t)
+    ) {
       return true;
     }
     if (t.t === 'op') {
@@ -1025,8 +1027,14 @@ export class Parser {
     if (!this.startsExpr(t)) {
       this.fail(t, 'a Container');
     }
-    const e = this.chunkLevel();
-    let root = e;
+    let e = this.chunkLevel();
+    const base = e;
+    // `x at p` writes through a Path; `set` writes Host properties only.
+    while (!propertyTarget && this.atPath()) {
+      const op = this.next('operator');
+      e = this.at(op, { k: 'At', base: e, path: this.primary() });
+    }
+    let root = base;
     // `set` may read through an Object Element Reference; nothing writes one.
     const path = ['Chunk', 'OrdinalChunk', 'Key', 'Group'];
     if (propertyTarget) {
@@ -1871,7 +1879,7 @@ export class Parser {
 
   // Postfix `as`: tighter than every binary operator, looser than `of` and `'s`.
   conversion(): Node {
-    let e = this.chunkLevel();
+    let e = this.atLevel();
     for (;;) {
       if (!this.atOperatorWord('as')) {
         return e;
@@ -1899,6 +1907,50 @@ export class Parser {
   // Word that names a kind.
   isKindWord(t: Token): boolean {
     return this.isName(t) || this.isWord(t, 'function');
+  }
+
+  // `x at p`: left-associative, tighter than `as`, looser than an `of` chain.
+  atLevel(): Node {
+    let e = this.chunkLevel();
+    while (this.atPath()) {
+      const op = this.next('operator');
+      e = this.at(op, { k: 'At', base: e, path: this.primary() });
+    }
+    return e;
+  }
+
+  // `at` is the Path Access operator only before a Path Literal, so an `at`
+  // Argument Label still reads as one.
+  atPath(): boolean {
+    return (
+      this.atOperatorWord('at') && this.la2('at-path', 'operand').t === 'path'
+    );
+  }
+
+  // A Path Literal's segments; each hole is an ordinary nested expression.
+  pathLiteral(t: Token): Node {
+    const segments = t.segments!.map(g => {
+      if (g.k === 'key' || g.k === 'index') {
+        return g;
+      }
+      const inner = new Parser(this.lx.src, this.stats);
+      inner.offset = g.start;
+      inner.brackets = ['{'];
+      const first = this.lx.lex(g.start, 'operand');
+      if (first.pos === g.end) {
+        throw new SyntaxError(
+          { ...first, ...this.lx.where(g.at), pos: g.at },
+          'empty interpolation',
+          'empty interpolation',
+        );
+      }
+      const e = inner.expr();
+      if (inner.peek(0, 'operator').pos !== g.end) {
+        inner.fail(inner.peek(0, 'operator'), 'end of interpolation');
+      }
+      return { k: g.k, e };
+    });
+    return { k: 'Path', segments, line: t.line, col: t.col };
   }
 
   // A kind or Unit name: any word but a Reserved Word, `function`, or `civil date`.
@@ -2070,6 +2122,9 @@ export class Parser {
       case 'str':
         this.next();
         return { k: 'Text', v: t.v };
+      case 'path':
+        this.next();
+        return this.pathLiteral(t);
       case 'patopen':
         this.next();
         return this.textPattern();
@@ -2451,6 +2506,17 @@ export class Parser {
     if (t.t === 'patopen') {
       this.next();
       return this.textPattern();
+    }
+    if (t.t === 'path') {
+      // A Path Pattern: the value there matches the pattern after `is`, or
+      // without `is`, the Path only has to exist.
+      this.next();
+      const path = this.pathLiteral(t);
+      if (!this.atOperatorWord('is')) {
+        return { k: 'PathPattern', path, p: null };
+      }
+      this.next('operator');
+      return { k: 'PathPattern', path, p: this.pattern() };
     }
     if (t.t === 'binopen') {
       this.next();

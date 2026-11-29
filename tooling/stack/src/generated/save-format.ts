@@ -1371,6 +1371,41 @@ export const saveSchema = {
               "type": "index"
             }
           ]
+        },
+        {
+          "tag": 14,
+          "name": "path",
+          "fields": [
+            {
+              "name": "steps",
+              "type": "list of path step"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "path step",
+      "variants": [
+        {
+          "tag": 0,
+          "name": "key",
+          "fields": [
+            {
+              "name": "key",
+              "type": "name"
+            }
+          ]
+        },
+        {
+          "tag": 1,
+          "name": "position",
+          "fields": [
+            {
+              "name": "position",
+              "type": "sint"
+            }
+          ]
         }
       ]
     },

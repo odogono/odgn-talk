@@ -104,6 +104,7 @@ export declare class Value {
   asBytes(): Uint8Array | undefined; // a copy
   asObject(): HostObject | undefined;
   asRange(): { from: Value; to: Value } | undefined;
+  asPath(): (string | number)[] | undefined; // keys as strings, 1-based positions as numbers (ADR 0184)
   readonly length: number; // list length; 0 for anything else
   index(i: number): Value; // 1-based; nothing past the end
   get(key: string): Value;
@@ -121,7 +122,7 @@ export declare class Value {
 
 export type Kind =
   | "nothing" | "boolean" | "number" | "quantity" | "text" | "bytes"
-  | "list" | "map" | "range" | "instant" | "civil date" | "pattern" | "function" | "object";
+  | "list" | "map" | "range" | "path" | "instant" | "civil date" | "pattern" | "function" | "object";
 
 export declare class Decimal {
   toString(): string;                  // canonical, trailing zeros kept
@@ -148,6 +149,8 @@ export declare function bytes(b: Uint8Array): Value;              // copied in
 export declare function list(...vs: Value[]): Value;
 /** Two numbers, or two Quantities of one dimension, kept as given (ADR 0034). */
 export declare function range(from: Value, to: Value): Value;
+/** Keys as strings, positions as non-zero integers (ADR 0184). Anything else throws. */
+export declare function path(steps: readonly (string | number)[]): Value;
 /** Insertion order. A duplicate key after NFC throws. */
 export declare function map(m: Map<string, Value> | Iterable<[string, Value]>): Value;
 /** Literal records in Host code. Throws on integer-like keys, which JS reorders. */
@@ -217,7 +220,7 @@ export type FieldShape = Shape | { shape: Shape; optional: true };
 export declare const shape: {
   any: Shape<Value>; nothing: Shape<null>; bool: Shape<boolean>; number: Shape<Decimal>; text: Shape<string>;
   value: Shape<Value>; // every value, including nested Function Values; not a storage encoding
-  bytes: Shape<Uint8Array>; instant: Shape<bigint>; civilDate: Shape<Value>; range: Shape<Value>; pattern: Shape<Value>;
+  bytes: Shape<Uint8Array>; instant: Shape<bigint>; civilDate: Shape<Value>; range: Shape<Value>; path: Shape<Value>; pattern: Shape<Value>;
   function: Shape<Value>; // a Function Value; any data Shape refuses one with `not encodable`
   quantityOf(unit: string): Shape<Value>;
   quantityKind(kind: string): Shape<Value>;

@@ -14,7 +14,7 @@
 
 /* ## tokens */
 
-Token          ::= Word | Number | Text | InterpolatedText | Unit | Punctuator | LineBreak
+Token          ::= Word | Number | Text | InterpolatedText | PathLiteral | Unit | Punctuator | LineBreak
 Word           ::= [A-Za-z_] [A-Za-z0-9_]*
 Name           ::= Word  /* not a Reserved Word, and not `_` alone */
 Number         ::= [0-9]+ ( '.' [0-9]+ )? | '0x' [0-9A-Fa-f]+
@@ -37,6 +37,10 @@ HexDigit       ::= [0-9A-Fa-f]
 LineContinuation ::= LineBreak | #x2028 | #x2029
 IdentityEscapeCharacter ::= [^0-9bfnrtvxu#xA#xD#x2028#x2029]
 InterpolationHole ::= '${' Expression '}'  /* ordinary nested expression syntax */
+PathLiteral    ::= '/' ( PathSegment ( '/' PathSegment )* )?
+                   /* in operand position, with no space inside; a lone `/` is the empty Path */
+PathSegment    ::= Word | '-'? [0-9]+ | QuotedText | '${' '...'? Expression '}'
+                   /* a segment may not run straight into another segment's characters */
 Punctuator     ::= '...' | '..' | '&' | '=' | '<>' | '<=' | '>=' | '<<' | '>>'
                  | '<' | '>' | '+' | '-' | '*' | '/' | '^' | '(' | ')' | '['
                  | ']' | '{' | '}' | ',' | ':' | "'s"
@@ -117,7 +121,8 @@ Subtract       ::= 'subtract' Expression 'from' Container
 Multiply       ::= 'multiply' Container 'by' Expression
 Divide         ::= 'divide' Container 'by' Expression
 Delete         ::= 'delete' Container
-Container      ::= ChunkLevel  /* only chunks and keys on the path to a root Name, or else `not a container` */
+Container      ::= ChunkLevel ( 'at' PathLiteral )*
+                   /* only chunks and keys on the path to a root Name, or else `not a container` */
 PropertyTarget ::= ChunkLevel  /* a Container, or a key target with only chunks and keys on the path to me, it or the target; see chapter 4 */
 Send           ::= 'send' ( ( MessageName | '(' Expression ')' ) ( 'with' SendList )? 'to' Expression
                           | 'to' Expression ':' CommandPhrase ) ResultTarget? AndWait?
@@ -193,9 +198,10 @@ Additive       ::= Multiplicative ( ( '+' | '-' ) Multiplicative )*
 Multiplicative ::= Power ( ( '*' | '/' | 'mod' | 'div' ) Power )*
 Power          ::= Unary ( '^' Power )?
 Unary          ::= '-' Unary | Conversion
-Conversion     ::= ChunkLevel ( 'as' ( Unit | Kind ) )*
+Conversion     ::= PathAccess ( 'as' ( Unit | Kind ) )*
                    /* inside a BuildField, `as` before an integer type, a number, `(` or `^` ends the value */
 Kind           ::= 'civil' 'date' | 'function' | Name
+PathAccess     ::= ChunkLevel ( 'at' PathLiteral )*
 
 /* ## operands */
 
@@ -203,7 +209,7 @@ ChunkLevel     ::= Postfix ( 'delimited' 'by' Postfix )?
                    /* `delimited by` only after a Chunk Expression or a plural chunk property */
 Postfix        ::= Primary ( "'s" Key )*
 Key            ::= 'code' 'points' | Word
-Primary        ::= Number Unit? | Text | InterpolatedText | TextPattern | BinaryBuild | '(' Expression ')'
+Primary        ::= Number Unit? | Text | InterpolatedText | PathLiteral | TextPattern | BinaryBuild | '(' Expression ')'
                  | List | Map | 'true' | 'false' | 'nothing' | 'it' | 'me'
                  | The | ReplaceExpression | MatchSearch | ObjectElement | Chunk | Call | Name
 Call           ::= Name CallOpen ExpressionList? ')'
@@ -232,7 +238,8 @@ MapKey         ::= ( Word | Text ) ':'  /* a Word key may not be `offer` */
 /* ## patterns */
 
 Pattern        ::= PatternPrimary ( 'as' Name )?
-PatternPrimary ::= ListPattern | MapPattern | TextPattern | BinaryPattern | Pin | Literal | '_' | Name
+PatternPrimary ::= ListPattern | MapPattern | PathPattern | TextPattern | BinaryPattern | Pin | Literal | '_' | Name
+PathPattern    ::= PathLiteral ( 'is' Pattern )?
 ListPattern    ::= '[' ( ListPatternItem ( ',' ListPatternItem )* )? ']'
 ListPatternItem ::= '...' Name? | Pattern
 MapPattern     ::= '{' ( MapPatternEntry ( ',' MapPatternEntry )* )? '}'

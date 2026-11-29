@@ -140,6 +140,36 @@ export const fuelRates = [
     ]
   },
   {
+    "key": "path-get",
+    "fixed": 1,
+    "open": [
+      "3 * scanned"
+    ]
+  },
+  {
+    "key": "path-set",
+    "fixed": 4,
+    "open": [
+      "4 * scanned",
+      "entries(result) / 16"
+    ]
+  },
+  {
+    "key": "make-path",
+    "fixed": 2,
+    "open": [
+      "count",
+      "items(result) / 16"
+    ]
+  },
+  {
+    "key": "test-path",
+    "fixed": 1,
+    "open": [
+      "3 * scanned"
+    ]
+  },
+  {
     "key": "append",
     "fixed": 3,
     "open": [
@@ -695,7 +725,8 @@ export const jumping = [
   "bin-bytes",
   "bin-rest",
   "bin-end",
-  "next"
+  "next",
+  "test-path"
 ] as const;
 export const ending = [
   "jump",
@@ -735,5 +766,6 @@ export const countAt = {
   "send-up-wait": 1,
   "join-ask": 2,
   "join-send": 1,
-  "join-send-named": 0
+  "join-send-named": 0,
+  "make-path": 0
 } as Readonly<Record<string, number>>;

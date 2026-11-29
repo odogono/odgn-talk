@@ -6,7 +6,7 @@
 /* ## display-form */
 
 Value          ::= 'nothing' | 'true' | 'false' | Number | Quantity | TextValue
-                 | BytesValue | ListValue | MapValue | RangeValue | CivilDate
+                 | BytesValue | ListValue | MapValue | RangeValue | PathValue | CivilDate
                  | Instant | PatternValue | FunctionValue | ObjectValue
 Number         ::= '-'? Digits ( '.' Digits )?
                    /* canonical text: no leading zeros, and no `-` on a zero */
@@ -29,6 +29,10 @@ MapKey         ::= Word | TextValue
 Word           ::= [A-Za-z_] [A-Za-z0-9_]*
 RangeValue     ::= RangeEnd '..' RangeEnd
 RangeEnd       ::= Number | Quantity
+PathValue      ::= '/' ( PathStep ( '/' PathStep )* )?
+PathStep       ::= Word | '-'? [0-9]+ | '"' Plain* '"' | '${' TextValue '}'
+                   /* a key is a Word when it is one, Reserved Words included; otherwise quoted,
+                      or a hole holding its TextValue when it holds `"` or a line break */
 CivilDate      ::= Date ( 'T' Time )?
 Instant        ::= Date 'T' Time 'Z'
 Date           ::= [0-9] [0-9] [0-9] [0-9] '-' [0-9] [0-9] '-' [0-9] [0-9]

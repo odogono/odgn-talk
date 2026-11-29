@@ -336,6 +336,16 @@ A Script value. Text and Map values carry a mark byte: bit 0 for a core message,
 | 11 | pattern | A Text Pattern. | source: `text` |
 | 12 | function | A Function Value. | code: `ref`; display: `name`; home: `name`; captures: `value` |
 | 13 | object | A Host Object. | object: `index` |
+| 14 | path | A Path. | steps: `list of path step` |
+
+#### path step
+
+One segment of a Path.
+
+| Tag | Variant | Is | Then |
+| --- | --- | --- | --- |
+| 0 | key | A key. | key: `name` |
+| 1 | position | A position, never 0. | position: `sint` |
 
 #### unit
 

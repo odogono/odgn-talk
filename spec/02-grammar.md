@@ -50,7 +50,7 @@ A Reserved Word is never a Name, anywhere. Each one is reserved for a reason:
 | `an` | as `a` |
 | `any` | after `on`, `pass` or a Handler's `end`, before `message` (the Fallback Handler) |
 | `as` | after an operand (a conversion); after a pattern (binding the whole value); after the Library name in `use`, before the new name; after a Text Pattern element; after the value of a Binary Pattern build field |
-| `at` | after `is` or `is not`, before `least` or `most` |
+| `at` | after `is` or `is not`, before `least` or `most`; operator position, before a Path Literal (Path Access, `x at /a`) |
 | `before` | after the value in `put`; after a catch pattern, before `unwind`; after `comes` |
 | `begin` | after `does not`, before `with` |
 | `begins` | operator position, before `with` |
@@ -256,7 +256,7 @@ An Argument Label names the parameter after it, in a Handler's head and at its c
 
 - **The Selector:** the message name and its labels make the message's Selector, written with a colon after each part. `on move piece to square` handles `move:to:`, and `on move piece` handles `move`, a different message. A message with no labels keeps its plain name.
 - **Where labels go:** one leading parameter or argument, then any number of `label parameter` pairs. There is no comma after a label, no label before the first parameter, and no labels after a comma-separated list. The same shape holds in a Handler head, a Command Call, an event of `wait for`, the phrase of a target-first `send`, and the arguments of an Operation call (`ask`, the one-line `tell` and a `tell` block line).
-- **Decided on one token:** after a complete parameter or argument, a label word in operator position starts a label. Any reading that continues the expression comes first, so `as`, `mod`, `div`, `contains` and `matches`, and `begins`, `ends`, `can`, `does`, `comes`, `ignoring` and `delimited` when their [two-token decision](#two-token-decisions) gives the operator, are never labels there.
+- **Decided on one token:** after a complete parameter or argument, a label word in operator position starts a label. Any reading that continues the expression comes first, so `as`, `mod`, `div`, `contains` and `matches`, and `at`, `begins`, `ends`, `can`, `does`, `comes`, `ignoring` and `delimited` when their [two-token decision](#two-token-decisions) gives the operator, are never labels there. So `dock ship at bay` keeps its label, and `dock ship at /bay` reads Path Access.
 - **Lines:** a label at the end of a line doesn't continue the line. A long labelled call goes in brackets.
 - **Traps:** the existing reading wins. A chunk word before an open label starts a Chunk Expression (`move word toward x` reads `word toward …`), and a number before a Unit-named label is a Quantity (`scale 3 m 4`). Brackets avoid both: `move (word) toward x`, `scale (3) m 4`.
 - **Errors:** a word in operator position after an argument is now a label, so a mistake such as `log error rest` fails at the end of the line, where `rest` has no argument.
@@ -295,7 +295,8 @@ Subtract       ::= 'subtract' Expression 'from' Container
 Multiply       ::= 'multiply' Container 'by' Expression
 Divide         ::= 'divide' Container 'by' Expression
 Delete         ::= 'delete' Container
-Container      ::= ChunkLevel  /* only chunks and keys on the path to a root Name, or else `not a container` */
+Container      ::= ChunkLevel ( 'at' PathLiteral )*
+                   /* only chunks and keys on the path to a root Name, or else `not a container` */
 PropertyTarget ::= ChunkLevel  /* a Container, or a key target with only chunks and keys on the path to me, it or the target; see chapter 4 */
 Send           ::= 'send' ( ( MessageName | '(' Expression ')' ) ( 'with' SendList )? 'to' Expression
                           | 'to' Expression ':' CommandPhrase ) ResultTarget? AndWait?
@@ -459,9 +460,10 @@ Additive       ::= Multiplicative ( ( '+' | '-' ) Multiplicative )*
 Multiplicative ::= Power ( ( '*' | '/' | 'mod' | 'div' ) Power )*
 Power          ::= Unary ( '^' Power )?
 Unary          ::= '-' Unary | Conversion
-Conversion     ::= ChunkLevel ( 'as' ( Unit | Kind ) )*
+Conversion     ::= PathAccess ( 'as' ( Unit | Kind ) )*
                    /* inside a BuildField, `as` before an integer type, a number, `(` or `^` ends the value */
 Kind           ::= 'civil' 'date' | 'function' | Name
+PathAccess     ::= ChunkLevel ( 'at' PathLiteral )*
 ```
 
 <!-- end -->
@@ -484,7 +486,8 @@ The operators, lowest precedence first:
 | 10 | right | `^` |
 | 11 | prefix | `-` |
 | 12 | postfix | `as` |
-| 13 | postfix | `of`, `'s`, `f(…)` |
+| 13 | left | `at` |
+| 14 | postfix | `of`, `'s`, `f(…)` |
 
 <!-- end -->
 
@@ -502,7 +505,7 @@ Each trailing modifier attaches to its own construct:
 
 | Modifier | Attaches to |
 | --- | --- |
-| `as` | the operand before it, as a postfix operator above every binary operator and below chunk `of`, `'s` and calls |
+| `as` | the operand before it, as a postfix operator above every binary operator but `at`, and below `at`, chunk `of`, `'s` and calls |
 | `ignoring case` | the nearest comparison before it, a `match` subject, or a Text Pattern element |
 | `delimited by` | the outermost Chunk Expression of an `of` chain |
 | `whose` | an Every Head, or an ordinal Chunk Expression or ordinal Object Element Reference that is a whole operand, and ends the expression, as a Lambda does |
@@ -525,7 +528,7 @@ ChunkLevel     ::= Postfix ( 'delimited' 'by' Postfix )?
                    /* `delimited by` only after a Chunk Expression or a plural chunk property */
 Postfix        ::= Primary ( "'s" Key )*
 Key            ::= 'code' 'points' | Word
-Primary        ::= Number Unit? | Text | InterpolatedText | TextPattern | BinaryBuild | '(' Expression ')'
+Primary        ::= Number Unit? | Text | InterpolatedText | PathLiteral | TextPattern | BinaryBuild | '(' Expression ')'
                  | List | Map | 'true' | 'false' | 'nothing' | 'it' | 'me'
                  | The | ReplaceExpression | MatchSearch | ObjectElement | Chunk | Call | Name
 Call           ::= Name CallOpen ExpressionList? ')'
@@ -615,7 +618,8 @@ The Built-in property names, which `the <name> of x` reads instead of a key:
 
 ```ebnf
 Pattern        ::= PatternPrimary ( 'as' Name )?
-PatternPrimary ::= ListPattern | MapPattern | TextPattern | BinaryPattern | Pin | Literal | '_' | Name
+PatternPrimary ::= ListPattern | MapPattern | PathPattern | TextPattern | BinaryPattern | Pin | Literal | '_' | Name
+PathPattern    ::= PathLiteral ( 'is' Pattern )?
 ListPattern    ::= '[' ( ListPatternItem ( ',' ListPatternItem )* )? ']'
 ListPatternItem ::= '...' Name? | Pattern
 MapPattern     ::= '{' ( MapPatternEntry ( ',' MapPatternEntry )* )? '}'
@@ -719,6 +723,7 @@ These are the only places where the parser reads a second token before it choose
 | `and-wait` | `and` followed by `wait` ends the expression before it, and is never a boolean `and` |
 | `any-message` | after `on`, `pass` or a Handler's `end`, `any` followed by `message` names the Fallback Handler; otherwise `any` is a Name |
 | `as-in-build` | inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` ends the value and gives the field type |
+| `at-path` | in operator position, `at` followed by a Path Literal is Path Access; otherwise the word ends the expression, so it may be an Argument Label |
 | `begins-with` | `begins` or `ends` followed by `with` is the operator; otherwise the word ends the expression |
 | `binary-field` | in a Binary Pattern, a word followed by `:` names a field |
 | `can-be` | `can` followed by `be` is the kind test; otherwise the word ends the expression |
@@ -784,6 +789,7 @@ Every Core accepts every construct. These are tagged Advanced for tooling only, 
 
 | Code | Raised when |
 | --- | --- |
+| `bad path` | A Path Literal ends with `/`, or a segment runs straight into another segment's characters, such as `/user${id}` or `/2a` |
 | `bad character` | A character outside a text literal or comment starts no token |
 | `unterminated text` | An ordinary text literal is unclosed at its line end, or a fenced literal is unclosed at EOF; reported at its opener |
 | `bad unit` | A Unit after a numeric literal names a factor the Unit Catalogue doesn't have, has a malformed or negative exponent, or names two Units of one Unit Kind |
@@ -857,7 +863,7 @@ A local Handler may share a Script Variable's or Constant's name without a `name
 | `wrong message` | `pass m` names a message other than the one its Handler handles, `pass any message` is outside a Fallback Handler, or a Fallback Handler's `pass` names a message | the message's name, or `any` | [ADR 0064](../docs/adr/0064-a-fallback-handler-receives-messages-no-clause-matches.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `negated shape` | A Handler head's Clause Shape is written `is not a` or `is not an`; write the test as a Guard | `not` | [ADR 0171](../docs/adr/0171-a-handler-clause-may-require-a-shape-of-a-parameter.md), [#2056](https://github.com/odogono/odgn-talk/issues/2056) |
 | `bad suffixes` | A Handler head has more than one of `queued`, `dropping` and `replacing`, a suffix twice, `, queued` with `, deciding`, `, during` on a Handler other than `on error`, or `, deciding` on a Fallback Handler | the first suffix that breaks the rule | [ADR 0031](../docs/adr/0031-a-decisions-verdict-is-sealed-at-the-end-of-its-first-segment.md), [ADR 0064](../docs/adr/0064-a-fallback-handler-receives-messages-no-clause-matches.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
-| `can't write` | A Container or Result Target writes a Constant, a Lambda puts into a captured local, the body of a `repeat` that collects writes its collecting target, through a Container rooted in it, a Result Target, a pattern that binds it or an inner loop that collects into it, or `set` writes a read-only property of a Host Object whose kind and key are known at load | the Container's root, the Result Target's Name, the binding, the inner loop's collecting target, or `set` | [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md), [#115](https://github.com/odogono/odgn-talk/issues/115), [ADR 0114](../docs/adr/0114-result-targets-apply-to-result-producing-calls.md), [#1350](https://github.com/odogono/odgn-talk/issues/1350) |
+| `can't write` | A Container or Result Target writes a Constant, a Lambda puts into a captured local, the body of a `repeat` that collects writes its collecting target, through a Container rooted in it, a Result Target, a pattern that binds it or an inner loop that collects into it, or `set` writes a read-only property of a Host Object whose kind and key are known at load, or `delete` names the empty Path Literal `/` | the Container's root, the Result Target's Name, the binding, the inner loop's collecting target, `set`, or the `/` | [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md), [#115](https://github.com/odogono/odgn-talk/issues/115), [ADR 0114](../docs/adr/0114-result-targets-apply-to-result-producing-calls.md), [#1350](https://github.com/odogono/odgn-talk/issues/1350), [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md) |
 | `not a property` | `set` writes a bare variable or an Object Element Reference, not a key of a Host Object | `set` | [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `not constant` | The initialiser of a Constant or a Script Variable, or a parameter's default, uses anything but literals, Constants declared above it and Built-ins, calls `random`, or holds an Object Element Reference or Element Count | the first token that isn't allowed | [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `default order` | A parameter without a default follows one with a default | the parameter | [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
@@ -867,6 +873,7 @@ A local Handler may share a Script Variable's or Constant's name without a `name
 | `capture in repetition` | A Text Pattern's Capture is inside a repetition | the Capture's name | [ADR 0007](../docs/adr/0007-text-patterns-are-linear-time.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `rest not last` | A `...` or `...rest` is anywhere but last in a list pattern or a Binary Pattern | the `...` | [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `bits not whole bytes` | A run of bit fields in a Binary Pattern or a `<< … >>` build doesn't add up to whole bytes | the run's first field | [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
+| `zero position` | A Path Literal has the position `0`; positions count from 1, or from the end when negative | the Path Literal | [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md) |
 
 <!-- end -->
 

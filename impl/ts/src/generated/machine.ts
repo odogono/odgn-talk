@@ -1437,6 +1437,58 @@ export const instructions = [
     "pops": 0,
     "pushes": 0,
     "suspends": false
+  },
+  {
+    "name": "path-get",
+    "cost": "path-get",
+    "operands": [],
+    "pops": 2,
+    "pushes": 1,
+    "suspends": false
+  },
+  {
+    "name": "path-set",
+    "cost": "path-set",
+    "operands": [],
+    "pops": 3,
+    "pushes": 1,
+    "suspends": false
+  },
+  {
+    "name": "path-delete",
+    "cost": "path-set",
+    "operands": [],
+    "pops": 2,
+    "pushes": 1,
+    "suspends": false
+  },
+  {
+    "name": "make-path",
+    "cost": "make-path",
+    "operands": [
+      "count"
+    ],
+    "pops": "count",
+    "pushes": 1,
+    "suspends": false
+  },
+  {
+    "name": "path-join",
+    "cost": "make-path",
+    "operands": [],
+    "pops": 2,
+    "pushes": 1,
+    "suspends": false
+  },
+  {
+    "name": "test-path",
+    "cost": "test-path",
+    "operands": [
+      "label"
+    ],
+    "pops": 2,
+    "pushes": 1,
+    "suspends": false
   }
 ] as const;
 export const languageVersion = "1.0-rc.3";
@@ -1554,6 +1606,11 @@ export const costModel = {
     ],
     "range": [
       [0, 0, 16, 1],
+      [2, 3, 1, 1]
+    ],
+    "path": [
+      [0, 0, 16, 1],
+      [7, 3, 8, 1],
       [2, 3, 1, 1]
     ],
     "instant": [
@@ -1806,6 +1863,45 @@ export const costModel = {
         [0, 0, 8, 1],
         [1, 1, 1, 1]
       ]
+    },
+    {
+      "key": "path-get",
+      "fuel": [
+        [0, 0, 1, 1],
+        [10, 0, 3, 1]
+      ],
+      "alloc": []
+    },
+    {
+      "key": "path-set",
+      "fuel": [
+        [0, 0, 4, 1],
+        [10, 0, 4, 1],
+        [8, 2, 1, 16]
+      ],
+      "alloc": [
+        [10, 0, 8, 1],
+        [1, 1, 1, 1]
+      ]
+    },
+    {
+      "key": "make-path",
+      "fuel": [
+        [0, 0, 2, 1],
+        [15, 0, 1, 1],
+        [7, 2, 1, 16]
+      ],
+      "alloc": [
+        [1, 2, 1, 1]
+      ]
+    },
+    {
+      "key": "test-path",
+      "fuel": [
+        [0, 0, 1, 1],
+        [10, 0, 3, 1]
+      ],
+      "alloc": []
     },
     {
       "key": "append",

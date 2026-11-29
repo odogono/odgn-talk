@@ -399,8 +399,8 @@ pub const diagnostics: DiagnosticsTable = .{
         },
         .{
             .code = "can't write",
-            .raised_when = "A Container or Result Target writes a Constant, a Lambda puts into a captured local, the body of a `repeat` that collects writes its collecting target, through a Container rooted in it, a Result Target, a pattern that binds it or an inner loop that collects into it, or `set` writes a read-only property of a Host Object whose kind and key are known at load",
-            .at = "the Container's root, the Result Target's Name, the binding, the inner loop's collecting target, or `set`",
+            .raised_when = "A Container or Result Target writes a Constant, a Lambda puts into a captured local, the body of a `repeat` that collects writes its collecting target, through a Container rooted in it, a Result Target, a pattern that binds it or an inner loop that collects into it, or `set` writes a read-only property of a Host Object whose kind and key are known at load, or `delete` names the empty Path Literal `/`",
+            .at = "the Container's root, the Result Target's Name, the binding, the inner loop's collecting target, `set`, or the `/`",
             .sources = &.{
                 "ADR 0016",
                 "ADR 0025",
@@ -408,6 +408,7 @@ pub const diagnostics: DiagnosticsTable = .{
                 "#115",
                 "ADR 0114",
                 "#1350",
+                "ADR 0184",
             },
         },
         .{
@@ -486,6 +487,14 @@ pub const diagnostics: DiagnosticsTable = .{
             .sources = &.{
                 "ADR 0013",
                 "#115",
+            },
+        },
+        .{
+            .code = "zero position",
+            .raised_when = "A Path Literal has the position `0`; positions count from 1, or from the end when negative",
+            .at = "the Path Literal",
+            .sources = &.{
+                "ADR 0184",
             },
         },
     },

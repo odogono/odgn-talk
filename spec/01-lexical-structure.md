@@ -1,6 +1,6 @@
 # 1. Lexical structure
 
-_Draws on:_ [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md).
+_Draws on:_ [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md).
 
 This chapter turns source text into tokens. [Chapter 2](02-grammar.md) turns tokens into a parse. The lexical productions are the `tokens` and `units` sections of [`grammar.ebnf`](data/grammar.ebnf), shown below.
 
@@ -44,7 +44,7 @@ The pinned Unicode version is **18.0.0**.
 <!-- generated: ebnf.tokens -->
 
 ```ebnf
-Token          ::= Word | Number | Text | InterpolatedText | Unit | Punctuator | LineBreak
+Token          ::= Word | Number | Text | InterpolatedText | PathLiteral | Unit | Punctuator | LineBreak
 Word           ::= [A-Za-z_] [A-Za-z0-9_]*
 Name           ::= Word  /* not a Reserved Word, and not `_` alone */
 Number         ::= [0-9]+ ( '.' [0-9]+ )? | '0x' [0-9A-Fa-f]+
@@ -67,6 +67,10 @@ HexDigit       ::= [0-9A-Fa-f]
 LineContinuation ::= LineBreak | #x2028 | #x2029
 IdentityEscapeCharacter ::= [^0-9bfnrtvxu#xA#xD#x2028#x2029]
 InterpolationHole ::= '${' Expression '}'  /* ordinary nested expression syntax */
+PathLiteral    ::= '/' ( PathSegment ( '/' PathSegment )* )?
+                   /* in operand position, with no space inside; a lone `/` is the empty Path */
+PathSegment    ::= Word | '-'? [0-9]+ | QuotedText | '${' '...'? Expression '}'
+                   /* a segment may not run straight into another segment's characters */
 Punctuator     ::= '...' | '..' | '&' | '=' | '<>' | '<=' | '>=' | '<<' | '>>'
                  | '<' | '>' | '+' | '-' | '*' | '/' | '^' | '(' | ')' | '['
                  | ']' | '{' | '}' | ',' | ':' | "'s"
@@ -133,6 +137,25 @@ Both forms are operands wherever an expression may start under the normal contin
 
 At final EOF report `unterminated text` at the unfinished fence, or `unterminated interpolation` at `${`, choosing the innermost unfinished construct. Ordinary quoted text retains its line-local error rule. Recovery after the first diagnostic is non-normative.
 
+## Path Literals
+
+A Path Literal writes a Path ([chapter 3](03-values.md#paths), [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)). It is one token, lexed only in operand position, so `x / y` and `x/y` stay division.
+
+- **Segments:** `/` and then a segment, repeated. A segment is a Word, which is a key, Reserved Words included, so `/to/end` is two keys; digits, or `-` and digits, which is a position; quoted text, which is a key, for keys with spaces or keys made of digits, such as `/"first name"/"2024"`; or a hole.
+- **Holes:** `${e}` gives one whole segment, and `${...e}` splices every segment of a Path or list. Inside the hole is an ordinary expression, as in an Interpolation Hole, so it may nest brackets, text and other holes. Its value is never read as Path text, so a key holding `/` stays one key ([chapter 4](04-expressions-and-statements.md#paths)).
+- **No space inside:** the token ends at the first character after a segment that isn't `/`. Space, a line break, a comment or an operator ends it.
+- **One segment at a time:** a segment that runs straight into another segment's characters, such as `/user${id}`, `/2a` or `/"a"b`, is `bad path`, at the first such character. So is `/` with no segment after it, unless it is the first: a lone `/` is the empty Path, and `/a/` is `bad path` at its last `/`.
+- **No escapes:** quoted text in a segment follows the [text literal](#text-literals) rules. JSON Pointer's `~0` and `~1` mean nothing here, and `-` alone isn't a segment.
+
+> **Example.**
+>
+> ```talk
+> put product at /reviews/2/reviewerName into name
+> put /reviews/${i}/"first name" into p
+> put /orders/${...rest}/-1 into q
+> put product at / into whole       -- the empty Path
+> ```
+
 ## Lines
 
 - **A line break ends a statement,** unless its line continues. There is no continuation character.
@@ -158,8 +181,8 @@ At final EOF report `unterminated text` at the unfinished fence, or `unterminate
 
 The lexer is modal, and the parser drives it. For each token, the parser names the mode it is lexed in, which it always knows, since it knows whether it expects an operand or an operator. Only these characters change with the mode:
 
-- **Operand position:** `<` opens a Text Pattern and `<<` opens a Binary Pattern, and both are brackets. `...` is spread or rest.
-- **Operator position:** `<` is less-than, alongside `<=` and `<>`. `<<` is lexed, but no production accepts it, since there are no shift operators, so `put a << b into c` fails at `<<`. `>>` closes a Binary Pattern.
+- **Operand position:** `<` opens a Text Pattern and `<<` opens a Binary Pattern, and both are brackets. `/` starts a Path Literal ([below](#path-literals)). `...` is spread or rest.
+- **Operator position:** `/` is division. `<` is less-than, alongside `<=` and `<>`. `<<` is lexed, but no production accepts it, since there are no shift operators, so `put a << b into c` fails at `<<`. `>>` closes a Binary Pattern.
 - **Inside a Text Pattern:** `<` opens a nested Text Pattern, and `>` closes one, always one character at a time, so `<one or more of <letter or digit>>` closes twice.
 - **After a Number:** a Unit, if one starts there (below). Otherwise the token is lexed as in operator position.
 - **After `as`:** a Compound Unit, if one starts there. Otherwise the token is lexed as in operand position.
@@ -199,7 +222,7 @@ UnitName       ::= [A-Za-z]+  /* a Unit's name or plural in units.toml; a Calend
 
 ## Lexical errors
 
-A lexical error is a syntax error, with one of the codes in [chapter 2](02-grammar.md#syntax-errors): `bad character`, `unterminated text` or `bad unit`. It is reported where its token starts, and the parse stops there.
+A lexical error is a syntax error, with one of the codes in [chapter 2](02-grammar.md#syntax-errors): `bad character`, `unterminated text`, `bad unit` or `bad path`. It is reported where its token starts, and the parse stops there.
 
 ## Outside parity
 

@@ -123,15 +123,19 @@ pub const costs: CostsTable = .{
             .issue = "#2252",
             .change = "`toCivil` and `toInstant` charge 2 Fuel per change in Zone Rules given as their offset, on top of their base; a fixed offset costs as before; Cost Model 0 remains provisional",
         },
+        .{
+            .issue = "#2365",
+            .change = "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get, path-set, make-path and test-path, each step charged as a key or item read",
+        },
     },
     .measure = .{
         .size = "the logical size of the value, as the [[size]] table gives it",
-        .contents = "the sum of the logical sizes of the values the value holds: a list's items, a map's keys and values, a range's ends, a Function Value's captures",
+        .contents = "the sum of the logical sizes of the values the value holds: a list's items, a map's keys and values, a range's ends, a Path's segments, a Function Value's captures",
         .characters = "the number of Characters, for text; 0 for any other value",
         .scalars = "the number of Unicode scalar values, for text; 0 for any other value",
         .utf8 = "the length of the UTF-8 encoding, for text; 0 for any other value",
         .bytes = "the number of bytes, for Bytes; 0 for any other value",
-        .items = "the number of items, for a list, and of integers, for an integer range; 0 for any other value",
+        .items = "the number of items, for a list, of integers, for an integer range, and of segments, for a Path; 0 for any other value",
         .entries = "the number of keys, for a map; 0 for any other value",
         .digits = "the number of digits in the coefficient, 1 for a zero, for a number or the number of a Quantity; 0 for any other value",
         .scanned = "what the instruction examines, as its rate's `input` says",
@@ -184,6 +188,10 @@ pub const costs: CostsTable = .{
         .{
             .of = "range",
             .size = "16 + contents(v)",
+        },
+        .{
+            .of = "path",
+            .size = "16 + 8 * items(v) + contents(v)",
         },
         .{
             .of = "instant",
@@ -356,6 +364,27 @@ pub const costs: CostsTable = .{
             .fuel = "4 + entries(result) / 16",
             .alloc = "8 + size(input)",
             .input = "the new value",
+        },
+        .{
+            .key = "path-get",
+            .fuel = "1 + 3 * scanned",
+            .input = "the Path; `scanned` is the steps taken, up to the first missing one; `test-path` measures the same",
+        },
+        .{
+            .key = "path-set",
+            .fuel = "4 + 4 * scanned + entries(result) / 16",
+            .alloc = "8 * scanned + size(input)",
+            .input = "the new part, or Nothing for `path-delete`; `scanned` is the Path's steps",
+        },
+        .{
+            .key = "make-path",
+            .fuel = "2 + count + items(result) / 16",
+            .alloc = "size(result)",
+        },
+        .{
+            .key = "test-path",
+            .fuel = "1 + 3 * scanned",
+            .input = "the Path; `scanned` is the steps taken, up to the first missing one",
         },
         .{
             .key = "append",
