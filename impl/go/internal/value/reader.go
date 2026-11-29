@@ -81,6 +81,9 @@ func (r *Reader) single() (Value, error) {
 		}
 		return NewText(s)
 	}
+	if r.peek("/") {
+		return r.path()
+	}
 	if r.Take("nothing") {
 		return Value{}, nil
 	}
@@ -325,4 +328,65 @@ func (r *Reader) TextValue() (string, error) {
 			return out.String(), nil
 		}
 	}
+}
+
+func pathSegmentStart(c byte) bool {
+	return c == '"' || c == '$' || c == '-' || c == '_' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+}
+
+// path reads a Path's display form, its holes holding display-form text.
+func (r *Reader) path() (Value, error) {
+	r.Take("/")
+	var steps []Value
+	if r.At >= len(r.Text) || !pathSegmentStart(r.Text[r.At]) {
+		return NewPath(nil)
+	}
+	for {
+		c := r.Text[r.At]
+		switch {
+		case c == '"':
+			r.At++
+			start := r.At
+			for r.At < len(r.Text) && r.Text[r.At] != '"' {
+				r.At++
+			}
+			if r.At == len(r.Text) {
+				return Value{}, r.Error()
+			}
+			steps = append(steps, Fields{Kind: Text, Text: r.Text[start:r.At]}.Value())
+			r.At++
+		case r.Take("${"):
+			s, e := r.TextValue()
+			if e != nil || !r.Take("}") {
+				return Value{}, r.Error()
+			}
+			steps = append(steps, Fields{Kind: Text, Text: s}.Value())
+		case c == '-' || c >= '0' && c <= '9':
+			start := r.At
+			if c == '-' {
+				r.At++
+			}
+			for r.At < len(r.Text) && r.Text[r.At] >= '0' && r.Text[r.At] <= '9' {
+				r.At++
+			}
+			s := r.Text[start:r.At]
+			n, e := decimal.Parse(s)
+			v := Fields{Kind: Number, Number: n}.Value()
+			if e != nil || n.String() != s || !PathStep(v) {
+				return Value{}, r.Error()
+			}
+			steps = append(steps, v)
+		default:
+			w := r.word()
+			if w == "" {
+				return Value{}, r.Error()
+			}
+			steps = append(steps, Fields{Kind: Text, Text: w}.Value())
+		}
+		if !(r.At+1 < len(r.Text) && r.Text[r.At] == '/' && pathSegmentStart(r.Text[r.At+1])) {
+			break
+		}
+		r.At++
+	}
+	return NewPath(steps)
 }

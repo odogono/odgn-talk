@@ -393,7 +393,7 @@ func (o *operationReplay) grants(setup Setup) (map[string]*talk.Grant, error) {
 }
 func setupShape(raw any) (talk.Shape, error) {
 	if name, ok := raw.(string); ok {
-		shapes := map[string]talk.Shape{"any": talk.AnyShape, "value": talk.ValueShape, "nothing": talk.NothingShape, "boolean": talk.BoolShape, "number": talk.NumberShape, "text": talk.TextShape, "bytes": talk.BytesShape, "instant": talk.InstantShape, "range": talk.RangeShape, "civil date": talk.CivilDateShape, "pattern": talk.PatternShape, "function": talk.FunctionShape}
+		shapes := map[string]talk.Shape{"any": talk.AnyShape, "value": talk.ValueShape, "nothing": talk.NothingShape, "boolean": talk.BoolShape, "number": talk.NumberShape, "text": talk.TextShape, "bytes": talk.BytesShape, "instant": talk.InstantShape, "range": talk.RangeShape, "path": talk.PathShape, "civil date": talk.CivilDateShape, "pattern": talk.PatternShape, "function": talk.FunctionShape}
 		if s, ok := shapes[name]; ok {
 			return s, nil
 		}

@@ -137,6 +137,24 @@ func encode(out *strings.Builder, root Value, plain bool, function func(*Functio
 					text(",")
 				}
 			}
+		case Path:
+			// encodeJson writes a Path as its text form (chapter 7).
+			if plain {
+				out.WriteString(JSONString(v.Display(), plain))
+				continue
+			}
+			out.WriteString(`{"$path":[`)
+			for i, s := range v.Items() {
+				if i > 0 {
+					out.WriteByte(',')
+				}
+				if s.Kind == Text {
+					out.WriteString(JSONString(s.Text(), plain))
+				} else {
+					out.WriteString(s.Number().String())
+				}
+			}
+			out.WriteString("]}")
 		case Range:
 			if plain {
 				return encodingFailure(v.Kind, step.path)
@@ -592,6 +610,16 @@ func (r *jsonReader) tag(p Pair) (Value, error) {
 			return bad()
 		}
 		return q, nil
+	case "$path":
+		if v.Kind != List {
+			return bad()
+		}
+		for _, s := range v.Items() {
+			if !PathStep(s) {
+				return bad()
+			}
+		}
+		return Fields{Kind: Path, Items: v.Items()}.Value(), nil
 	case "$range":
 		if v.Kind != List || len(v.Items()) != 2 {
 			return bad()

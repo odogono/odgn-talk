@@ -95,6 +95,9 @@ func AppendBinary(dst []byte, root Value, functions BinaryOptions) ([]byte, erro
 		case Range:
 			dst = append(dst, 10)
 			push(v.Items())
+		case Path:
+			dst = binary.AppendUvarint(append(dst, 0x14), uint64(len(v.Items())))
+			push(v.Items())
 		case Instant:
 			n := v.Seconds()*1000000 + int64(v.Micros())
 			dst = binary.AppendUvarint(append(dst, 11), uint64(n<<1)^uint64(n>>63))
@@ -220,6 +223,14 @@ func DecodeBinary(data []byte, resolve func(string, string) (Value, error), func
 			return Fields{Kind: Quantity, Number: x[0].Number(), Unit: u}.Value(), nil
 		case 10:
 			return NewRange(x[0], x[1])
+		case 0x14:
+			// Keys are texts, positions non-zero integers within the limit.
+			for _, s := range x {
+				if !PathStep(s) {
+					return invalid()
+				}
+			}
+			return Fields{Kind: Path, Items: x}.Value(), nil
 		case 14:
 			if x[0].Kind != Text || x[1].Kind != Text || resolve == nil {
 				return invalid()
@@ -299,7 +310,7 @@ func DecodeBinary(data []byte, resolve func(string, string) (Value, error), func
 			var s string
 			s, err = r.text()
 			v = Fields{Kind: Text, Text: s}.Value()
-		case 6, 7, 17, 19:
+		case 6, 7, 17, 19, 0x14:
 			n, e := r.uint()
 			if e != nil || n > uint64(len(data)-r.at) {
 				return invalid()

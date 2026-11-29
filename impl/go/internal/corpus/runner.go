@@ -355,6 +355,17 @@ func constructWith(v value.Value, resolve func(value.Value) (talk.Value, error))
 			pairs[i] = talk.KV(p.Key, item)
 		}
 		return talk.Map(pairs...)
+	case value.Path:
+		steps := make([]talk.PathStep, len(v.Items()))
+		for i, s := range v.Items() {
+			if s.Kind == value.Text {
+				steps[i] = talk.PathKey(s.Text())
+			} else {
+				n, _ := s.Number().SmallInteger()
+				steps[i] = talk.PathPos(int(n))
+			}
+		}
+		return talk.Path(steps...)
 	case value.Pattern:
 		return talk.DecodeValue([]byte(`{"$pattern":`+value.JSONString(v.Text(), false)+`}`), nil)
 	}

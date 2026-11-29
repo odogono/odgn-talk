@@ -29,13 +29,14 @@ const (
 	Pattern
 	Function
 	Object
+	Path
 	Iterator
 	BinaryReader
 	Replacement
 	Deadline
 )
 
-var KindNames = []string{"nothing", "boolean", "number", "quantity", "text", "bytes", "list", "map", "range", "instant", "civil date", "pattern", "function", "object", "iterator", "reader", "replacement", "deadline"}
+var KindNames = []string{"nothing", "boolean", "number", "quantity", "text", "bytes", "list", "map", "range", "instant", "civil date", "pattern", "function", "object", "path", "iterator", "reader", "replacement", "deadline"}
 
 type DateFields struct {
 	Year, Month, Day                  int
@@ -167,7 +168,7 @@ func (f Fields) Value() Value {
 		v.data = quantityData{f.Number, f.Unit}
 	case Text, Pattern:
 		v.data = f.Text
-	case List, Range:
+	case List, Range, Path:
 		v.data = f.Items
 	case Bytes:
 		v.data = f.Bytes
@@ -247,7 +248,7 @@ func (v Value) CachedContents() (int64, bool) {
 	return cached - 1, cached != 0
 }
 func (v Value) WithItems(x []Value) Value {
-	if v.Kind == List || v.Kind == Range {
+	if v.Kind == List || v.Kind == Range || v.Kind == Path {
 		v.data = x
 	}
 	return v
@@ -333,6 +334,62 @@ func NewRange(a, b Value) (Value, error) {
 	}
 	return Fields{Kind: Range, Items: []Value{a, b}}.Value(), nil
 }
+
+// PositionLimit is the largest magnitude of a Path position (chapter 3, Paths).
+const PositionLimit = 1<<31 - 1
+
+// PathStep reports whether v can be a Path segment: text, a key, or a
+// non-zero integer position within PositionLimit.
+func PathStep(v Value) bool {
+	if v.Kind == Text {
+		return true
+	}
+	if v.Kind != Number || v.Number().Exponent() != 0 {
+		return false
+	}
+	i, ok := v.Number().SmallInteger()
+	return ok && i != 0 && i >= -PositionLimit && i <= PositionLimit
+}
+
+// ErrorPath is an error's `path` field (ADR 0184): the longest leading
+// prefix of the steps taken that is a Path, an integral position such as
+// 1.0 written 1.
+func ErrorPath(steps []Value) Value {
+	out := make([]Value, 0, len(steps))
+	for _, s := range steps {
+		if s.Kind == Number {
+			if i, ok := s.Number().Integer(); ok && i.IsInt64() {
+				s = Fields{Kind: Number, Number: decimal.FromInt(i.Int64())}.Value()
+			}
+		}
+		if !PathStep(s) {
+			break
+		}
+		out = append(out, s)
+	}
+	return Fields{Kind: Path, Items: out}.Value()
+}
+
+// NewPath builds a Path from its segments (ADR 0184), refusing any step a
+// Path can't hold. Keys are normalised to NFC.
+func NewPath(steps []Value) (Value, error) {
+	out := make([]Value, len(steps))
+	for i, s := range steps {
+		if !PathStep(s) {
+			return Value{}, fmt.Errorf("invalid Path step %s", s.Display())
+		}
+		if s.Kind == Text {
+			t, e := NewText(s.Text())
+			if e != nil {
+				return Value{}, e
+			}
+			s = t
+		}
+		out[i] = s
+	}
+	return Fields{Kind: Path, Items: out}.Value(), nil
+}
+
 func (v Value) Get(key string) Value {
 	key, e := coreunicode.NFC(key)
 	if e != nil {

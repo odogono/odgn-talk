@@ -129,7 +129,7 @@ func TestPlainJSON(t *testing.T) {
 	m, _ := Map(KV("total", List(Int(1), quantity(t, "5", "kg"))))
 	_, e = EncodeJSON(m)
 	var se *ScriptError
-	if !errors.As(e, &se) || se.Code != "not encodable" || se.Data.Get("kind").String() != `"quantity"` || se.Data.Get("path").String() != `["total", 2]` {
+	if !errors.As(e, &se) || se.Code != "not encodable" || se.Data.Get("kind").String() != `"quantity"` || se.Data.Get("path").String() != `/total/2` {
 		t.Fatal(e)
 	}
 }

@@ -45,9 +45,12 @@ func TestZigBackendRestoreRejectsMalformedSaves(t *testing.T) {
 		{"extra state", extra.encode()},
 		{"zig format 17", legacy.encode()},
 	}
-	// Every prior format must remain invalid even under VariablesOnly. Re-sign
+	// Every other prior format must remain invalid even under VariablesOnly. Re-sign
 	// each mutation so rejection tests the format, rather than its checksum.
 	for old := uint64(0); old < z.format; old++ {
+		if old == 1 {
+			continue // format 2 still reads format 1, which holds no Path (ADR 0184)
+		}
 		prior := z
 		prior.format = old
 		cases = append(cases, malformedSave{fmt.Sprintf("format %d", old), prior.encode()})
