@@ -9784,12 +9784,11 @@ pub const Group = struct {
                 defer x.release();
                 var comparer = model.Comparer.initFolded(a, ops.len == 1);
                 defer comparer.deinit();
-                // A pair that can't be ordered raises with nothing scanned,
-                // as the TS Core charges it.
+                // A pair that can't be ordered still charges what it scanned.
+                m.scanned = comparer.scanned(x, y) catch 0;
                 const order = comparer.order(x, y) catch {
                     return g.raise("can't compare", &.{ .{ .key = "left", .value = x }, .{ .key = "right", .value = y } });
                 };
-                m.scanned = comparer.scanned(x, y) catch 0;
                 const r = switch (ins.op) {
                     .less => order == .lt,
                     .greater => order == .gt,
