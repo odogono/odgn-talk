@@ -174,3 +174,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0181: The Peer Router owns Peer Exposure Lifetime, guarded by peer-kit](0181-the-peer-router-owns-peer-exposure-lifetime-guarded-by-peer-kit.md)
 - [0182: @northtalk/editor publishes framework-free CodeMirror extensions](0182-northtalk-editor-publishes-framework-free-codemirror-extensions.md)
 - [0183: Every Host's Message Layer codecs are generated from one catalogue](0183-every-hosts-message-layer-codecs-are-generated-from-one-catalogue.md)
+- [0184: Paths are a value kind written as Path Literals](0184-paths-are-a-value-kind-written-as-path-literals.md)
