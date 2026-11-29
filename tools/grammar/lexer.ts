@@ -393,7 +393,7 @@ export class Lexer {
     let depth = 0;
     while (i < s.length) {
       const c = s[i]!;
-      if (c === '`' || s.startsWith('\"\"\"', i)) {
+      if (c === '`' || s.startsWith('"""', i)) {
         const t = this.fenced.lex(i, 'operand');
         i = t.end;
         continue;
