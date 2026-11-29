@@ -23,6 +23,16 @@ pub fn prepared(a: Allocator, gpa: Allocator, v: *Value, target: []const u8, des
         .bytes => |b| if (unicode.utf8.validate(b)) try model.text(gpa, b) else null,
         else => try model.text(gpa, try chunks.textForm(a, v)),
     };
+    if (std.mem.eql(u8, target, "list")) return switch (v.data) {
+        .path => |segs| try model.list(gpa, segs),
+        else => null,
+    };
+    if (std.mem.eql(u8, target, "path")) return switch (v.data) {
+        .path => v.retain(),
+        .list => |items| try pathOfList(gpa, items),
+        .text => |t| try pathOfText(gpa, t),
+        else => null,
+    };
     if (std.mem.eql(u8, target, "number")) return switch (v.data) {
         .number => v.retain(),
         .text => |t| blk: {
@@ -153,4 +163,102 @@ test "prepared targets preserve conversion outcomes for numbers Quantities and t
     const planned = (try prepared(a, a, quantity, "degC", &descriptor)).?;
     defer planned.release();
     try std.testing.expectEqual(original.data.quantity.number, planned.data.quantity.number);
+}
+
+/// A non-zero integer's position, null for any other number, or
+/// `PositionOutOfRange` past the Path position limit: `out of range`, not
+/// `can't convert` (chapter 3, Paths).
+fn positionOf(n: Decimal) error{PositionOutOfRange}!?i64 {
+    const i = n.integer(i64) catch {
+        // A whole number past every i64 is past the limit too.
+        var c = n.coefficient;
+        var e = n.exponent;
+        while (e < 0) : (e += 1) {
+            if (c % 10 != 0) return null;
+            c /= 10;
+        }
+        return error.PositionOutOfRange;
+    };
+    if (i == 0) return null;
+    if (i > model.position_limit or i < -model.position_limit) return error.PositionOutOfRange;
+    return i;
+}
+
+/// `xs as path`: each element text, a key, or a non-zero integer, a
+/// position.
+fn pathOfList(gpa: Allocator, items: []const *Value) !?*Value {
+    var segs: std.ArrayList(*Value) = .empty;
+    defer {
+        for (segs.items) |x| x.release();
+        segs.deinit(gpa);
+    }
+    for (items) |item| {
+        const seg: *Value = switch (item.data) {
+            .text => item.retain(),
+            .number => |n| blk: {
+                const i = try positionOf(n) orelse return null;
+                break :blk if (n.exponent == 0) item.retain() else try model.scalar(gpa, .{ .number = Decimal.fromInt(i) });
+            },
+            else => return null,
+        };
+        segs.append(gpa, seg) catch |e| {
+            seg.release();
+            return e;
+        };
+    }
+    return try model.path(gpa, segs.items);
+}
+
+/// `t as path`: the Path Literal form with no holes and no space inside.
+fn pathOfText(gpa: Allocator, t: []const u8) !?*Value {
+    if (t.len == 0 or t[0] != '/') return null;
+    var segs: std.ArrayList(*Value) = .empty;
+    defer {
+        for (segs.items) |x| x.release();
+        segs.deinit(gpa);
+    }
+    if (t.len == 1) return try model.path(gpa, &.{});
+    var i: usize = 0;
+    while (i < t.len) {
+        if (t[i] != '/') return null;
+        i += 1;
+        if (i >= t.len) return null;
+        const c = t[i];
+        var seg: *Value = undefined;
+        if (c == '"') {
+            const close = std.mem.indexOfScalarPos(u8, t, i + 1, '"') orelse return null;
+            if (std.mem.indexOfAny(u8, t[i + 1 .. close], "\n\r") != null) return null;
+            seg = try model.text(gpa, t[i + 1 .. close]);
+            i = close + 1;
+        } else if (c == '-' or std.ascii.isDigit(c)) {
+            const start = i;
+            if (c == '-') i += 1;
+            const digits = i;
+            while (i < t.len and std.ascii.isDigit(t[i])) i += 1;
+            if (i == digits or t[digits] == '0') return null;
+            const n = Decimal.parse(t[start..i]) catch return null;
+            const p = try positionOf(n) orelse return null;
+            seg = try model.scalar(gpa, .{ .number = Decimal.fromInt(p) });
+        } else if (std.ascii.isAlphabetic(c) or c == '_') {
+            const start = i;
+            while (i < t.len and (std.ascii.isAlphanumeric(t[i]) or t[i] == '_')) i += 1;
+            seg = try model.text(gpa, t[start..i]);
+        } else return null;
+        segs.append(gpa, seg) catch |e| {
+            seg.release();
+            return e;
+        };
+        // A segment runs only to the next `/`.
+        if (i < t.len and t[i] != '/') return null;
+    }
+    return try model.path(gpa, segs.items);
+}
+
+/// The value an `as path` past the position limit names: the list element
+/// past it, or the text.
+pub fn positionPastLimit(v: *Value) *Value {
+    if (v.data == .list) for (v.data.list) |item| {
+        if (item.data == .number) _ = positionOf(item.data.number) catch return item;
+    };
+    return v;
 }

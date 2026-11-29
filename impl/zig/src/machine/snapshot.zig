@@ -39,8 +39,10 @@ const Slot = machine.Slot;
 const Pending = machine.Pending;
 
 const magic = "NTSV";
-/// The save format this Core reads and writes; it reads no other.
-pub const format_version: u32 = 1;
+/// The save format this Core writes. Version 2 adds the `path` value tag
+/// (ADR 0184); it also reads version 1 saves, which hold no Path, and no
+/// other.
+pub const format_version: u32 = 2;
 
 /// The sections, by tag; every one but `sources` and `suspension` is
 /// required.
@@ -481,6 +483,19 @@ fn writeValue(o: *Out, t: Tables, root: *const Value) !void {
                 try steps.append(o.gpa, .{ .value = f.captures });
             },
             .object => |x| try o.int(t.objectIndex(x.identity) orelse return error.OutOfMemory),
+            .path => |segs| {
+                try o.int(segs.len);
+                for (segs) |seg| switch (seg.data) {
+                    .text => |k| {
+                        try o.byte(0);
+                        try o.name(k);
+                    },
+                    else => {
+                        try o.byte(1);
+                        try o.signed(seg.data.number.integer(i64) catch unreachable);
+                    },
+                };
+            },
         }
     }
 }
@@ -653,6 +668,30 @@ fn readOne(i: *In, gpa: Allocator, t: Tables, stack: *std.ArrayList(Reading)) Er
             break :blk null;
         },
         .object => t.objects[try i.index(t.objects.len)].value.retain(),
+        .path => blk: {
+            const n = try i.count();
+            var segs: std.ArrayList(*Value) = .empty;
+            defer {
+                for (segs.items) |v| v.release();
+                segs.deinit(gpa);
+            }
+            for (0..n) |_| {
+                const seg = switch (try i.byte()) {
+                    0 => model.text(gpa, try i.name()) catch |e| return valueError(e),
+                    1 => seg: {
+                        const p = try i.signed(i64);
+                        if (p == 0 or p > model.position_limit or p < -model.position_limit) return error.InvalidSave;
+                        break :seg model.scalar(gpa, .{ .number = model.Decimal.fromInt(p) }) catch |e| return valueError(e);
+                    },
+                    else => return error.InvalidSave,
+                };
+                segs.append(gpa, seg) catch {
+                    seg.release();
+                    return error.OutOfMemory;
+                };
+            }
+            break :blk model.path(gpa, segs.items) catch |e| return valueError(e);
+        },
     };
 }
 
@@ -1185,7 +1224,8 @@ fn readFrame(bytes: []const u8, bodies: bool) error{ InvalidSave, Mismatch }!Hea
     var i: In = .{ .bytes = bytes };
     if (bytes.len < magic.len or !std.mem.eql(u8, bytes[0..magic.len], magic)) return error.InvalidSave;
     i.pos = magic.len;
-    if ((i.int() catch return error.InvalidSave) != format_version) return error.Mismatch;
+    const saved = i.int() catch return error.InvalidSave;
+    if (saved != format_version and saved != 1) return error.Mismatch;
     var f: Header = .{ .language = undefined, .costs = undefined, .print = undefined, .saves = undefined, .state = undefined };
     f.language = i.str() catch return error.InvalidSave;
     f.costs = i.int() catch return error.InvalidSave;
@@ -4460,13 +4500,13 @@ test "a Partial Restore rebuilds only the Scripts whose code changed (ADR 0143)"
     }
 }
 
-test "Numbers, Quantities, Ranges, dates and Patterns save as structured values and restore exactly" {
+test "Numbers, Quantities, Ranges, Paths, dates and Patterns save as structured values and restore exactly" {
     const gpa = testing.allocator;
     var g: Group = .init(gpa, null);
     defer g.deinit();
     try testing.expect(try g.load("s", "script variable kept = []\non keep x\n  put x after kept\nend keep\n", .{}) == .loaded);
     const exact = try model.Decimal.parse("1.50");
-    var made: [9]*Value = undefined;
+    var made: [10]*Value = undefined;
     made[0] = try model.scalar(gpa, .{ .number = exact });
     made[1] = try model.scalar(gpa, .{ .number = try model.Decimal.parse("-1.5") });
     made[2] = try model.quantity(gpa, try model.Decimal.parse("3"), "inches");
@@ -4476,6 +4516,7 @@ test "Numbers, Quantities, Ranges, dates and Patterns save as structured values 
     made[6] = try model.scalar(gpa, .{ .civil_date = .{ .year = 2026, .month = 10, .day = 28 } });
     made[7] = try model.scalar(gpa, .{ .civil_date = .{ .year = 1, .month = 2, .day = 3, .has_time = true, .hour = 4, .minute = 5, .second = 6, .microsecond = 7 } });
     made[8] = try @import("../pattern.zig").parse(gpa, "<\"ID-\", 4 digits>");
+    made[9] = try display.parse(gpa, "/a/-2/\"first name\"", .{});
     for (made) |v| {
         var args = [_]*Value{v};
         _ = try g.deliver("s", "keep", &args, false);
@@ -4499,7 +4540,7 @@ test "Numbers, Quantities, Ranges, dates and Patterns save as structured values 
     var shown: std.Io.Writer.Allocating = .init(gpa);
     defer shown.deinit();
     try display.write(&shown.writer, restored.scripts.items[0].variables[0]);
-    try testing.expectEqualStrings("[1.50, -1.5, 3 inches, 1 inch, 1.50..-1.5, 1969-12-31T23:59:59.000005Z, 2026-10-28, 0001-02-03T04:05:06.000007, <\"ID-\", 4 digits>]", shown.written());
+    try testing.expectEqualStrings("[1.50, -1.5, 3 inches, 1 inch, 1.50..-1.5, 1969-12-31T23:59:59.000005Z, 2026-10-28, 0001-02-03T04:05:06.000007, <\"ID-\", 4 digits>, /a/-2/\"first name\"]", shown.written());
 }
 
 test "an External-source Snapshot has the same State Fingerprint, and restores only as a missing bundle" {
@@ -4539,7 +4580,7 @@ test "a save's header and section frames follow the save format" {
     const bytes = try save(&g, gpa, try g.groupFingerprint());
     defer gpa.free(bytes);
     try testing.expectEqualStrings("NTSV", bytes[0..4]);
-    try testing.expectEqual(@as(u8, 1), bytes[4]);
+    try testing.expectEqual(@as(u8, format_version), bytes[4]);
     const header = try readFrame(bytes, true);
     for (header.bodies[1..], 1..) |b, t| try testing.expect(b != null or t > @backingInt(Section.sources));
     // The Group's name leads the `group` section.

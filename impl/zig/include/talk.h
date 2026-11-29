@@ -92,7 +92,8 @@ typedef enum talk_kind {
     TALK_KIND_CIVIL_DATE,
     TALK_KIND_PATTERN,
     TALK_KIND_FUNCTION,
-    TALK_KIND_OBJECT
+    TALK_KIND_OBJECT,
+    TALK_KIND_PATH
 } talk_kind;
 
 /* All constructors return an owned reference through out and clear it on

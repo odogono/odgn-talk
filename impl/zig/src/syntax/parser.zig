@@ -201,6 +201,10 @@ const Parser = struct {
     size: usize = 0,
     /// The offset of a Whose Clause condition's first token.
     whose_key_at: ?usize = null,
+    /// The open brackets when a Command Call's or Operation call's
+    /// arguments started, while one is parsed directly in them; there `at`
+    /// is Path Access only before a Path Literal (ADR 0184).
+    arg_brackets: ?usize = null,
     depth: usize = 0,
     failure: ?Diagnostic = null,
 
@@ -449,7 +453,7 @@ const Parser = struct {
 
     fn startsExpr(p: *Parser, t: Token) bool {
         return switch (t.kind) {
-            .number, .text, .template, .pattern_open, .binary_open, .left_paren, .left_bracket, .left_brace, .minus => true,
+            .number, .text, .template, .path, .pattern_open, .binary_open, .left_paren, .left_bracket, .left_brace, .minus => true,
             .word => p.isName(t) or among(p.word(t), &operand_words),
             else => false,
         };
@@ -937,6 +941,9 @@ const Parser = struct {
     }
 
     fn commandPhrase(p: *Parser, n: Tok) Error!ast.Command {
+        const saved_args = p.arg_brackets;
+        p.arg_brackets = p.brackets.items.len;
+        defer p.arg_brackets = saved_args;
         var args: std.ArrayList(*Expr) = .empty;
         var labels: std.ArrayList(Tok) = .empty;
         if (p.startsExpr(try p.peek(.operand))) {
@@ -1017,7 +1024,15 @@ const Parser = struct {
                 else => return p.failCode(.not_a_container, t),
             };
         }
-        return e;
+        // Then any `at` Path levels; `set` takes none (ADR 0184).
+        if (property_target) return e;
+        var c = e;
+        while (try p.atWord("at", .operator)) {
+            const op = try p.next(.operator);
+            const path = try p.chunkLevel();
+            c = try p.mk(op, .{ .at = .{ .base = c, .path = path } }, &.{ c, path });
+        }
+        return c;
     }
 
     fn andWait(p: *Parser) Error!?Tok {
@@ -1446,6 +1461,10 @@ const Parser = struct {
     }
 
     fn lambda(p: *Parser) Error!*Expr {
+        // A Lambda's body isn't directly in any call's arguments.
+        const saved_args = p.arg_brackets;
+        p.arg_brackets = null;
+        defer p.arg_brackets = saved_args;
         const given = try p.next(.operand);
         try p.nl_base.append(p.a, p.brackets.items.len);
         var params: std.ArrayList(*Pattern) = .empty;
@@ -1687,7 +1706,7 @@ const Parser = struct {
     /// Postfix `as`: tighter than every binary operator, looser than `of`,
     /// `'s` and calls.
     fn conversion(p: *Parser) Error!*Expr {
-        var e = try p.chunkLevel();
+        var e = try p.pathAccess();
         while (try p.atWord("as", .operator)) {
             if (p.build > 0) {
                 // A field type starts with an integer type or a size.
@@ -1705,6 +1724,27 @@ const Parser = struct {
             }
         }
         return e;
+    }
+
+    /// Path Access, `x at p`: looser than an `of` chain, tighter than `as`,
+    /// and left-associative. Directly in a call's arguments, only a Path
+    /// Literal after `at` makes it access; otherwise `at` is a label.
+    fn pathAccess(p: *Parser) Error!*Expr {
+        var e = try p.chunkLevel();
+        while (try p.atPathAccess()) {
+            const op = try p.next(.operator);
+            const path = try p.chunkLevel();
+            e = try p.mk(op, .{ .at = .{ .base = e, .path = path } }, &.{ e, path });
+        }
+        return e;
+    }
+
+    fn atPathAccess(p: *Parser) Allocator.Error!bool {
+        if (!try p.atWord("at", .operator)) return false;
+        if (p.arg_brackets) |depth| if (depth == p.brackets.items.len) {
+            return (try p.peek2("at-path", .operand)).kind == .path;
+        };
+        return true;
     }
 
     fn isKindWord(p: *Parser, t: Token) bool {
@@ -1840,6 +1880,7 @@ const Parser = struct {
                 return p.mk(n, .{ .text = n }, &.{});
             },
             .template => return p.template(),
+            .path => return p.pathLiteral(),
             .pattern_open => {
                 const tp = try p.textPattern();
                 return p.mk(tp.open, .{ .text_pattern = tp }, &.{});
@@ -1879,6 +1920,9 @@ const Parser = struct {
         const saved_prev = p.prev;
         const saved_build = p.build;
         const saved_whose = p.whose_key_at;
+        const saved_args = p.arg_brackets;
+        p.arg_brackets = null;
+        defer p.arg_brackets = saved_args;
         var holes = try p.a.alloc(*Expr, lit.holes.len);
         var open: Tok = undefined;
         var start = t.start;
@@ -1918,6 +1962,85 @@ const Parser = struct {
         p.build = saved_build;
         p.whose_key_at = saved_whose;
         const e = try p.mk(open, .{ .template = .{ .open = open, .holes = holes } }, &.{});
+        e.depth = depth + 1;
+        if (e.depth > max_depth) return p.failCode(.source_nesting_too_deep, t);
+        return e;
+    }
+
+    /// A Path Literal. With holes, its text becomes tokens around each
+    /// hole's, as a backtick literal's does.
+    fn pathLiteral(p: *Parser) Error!*Expr {
+        const t = try p.peek(.operand);
+        const scan = try p.lex.pathLiteral(t.start);
+        const source = p.lex.shared.source;
+        var has_holes = false;
+        for (scan.segments) |g| {
+            if (g.kind == .hole or g.kind == .splice) has_holes = true;
+        }
+        const segments = try p.a.alloc(ast.PathSegment, scan.segments.len);
+        if (!has_holes) {
+            const n = try p.next(.operand);
+            for (scan.segments, segments) |g, *out| out.* = switch (g.kind) {
+                .position => .{ .position = source[g.start..g.end] },
+                else => .{ .key = source[g.start..g.end] },
+            };
+            return p.mk(n, .{ .path = .{ .segments = segments } }, &.{});
+        }
+        _ = try p.next(.operand);
+        _ = p.tokens.pop();
+        p.buffered = 0;
+        const outer = p.lex;
+        const saved_brackets = p.brackets;
+        const saved_base = p.nl_base;
+        const saved_prev = p.prev;
+        const saved_build = p.build;
+        const saved_whose = p.whose_key_at;
+        const saved_args = p.arg_brackets;
+        p.arg_brackets = null;
+        defer p.arg_brackets = saved_args;
+        var open: ?Tok = null;
+        var start = t.start;
+        var depth: u16 = 0;
+        for (scan.segments, segments) |g, *out| {
+            if (g.kind != .hole and g.kind != .splice) {
+                out.* = if (g.kind == .position) .{ .position = source[g.start..g.end] } else .{ .key = source[g.start..g.end] };
+                continue;
+            }
+            const h = g.hole;
+            const piece = try p.push(.{ .kind = .path, .start = start, .end = h.start, .space_before = open == null and t.space_before });
+            if (open == null) open = piece;
+            p.lex = outer.hole(h);
+            p.offset = h.start;
+            p.buffered = 0;
+            p.prev = null;
+            p.build = 0;
+            p.brackets = .empty;
+            try p.brackets.append(p.a, .left_brace);
+            p.nl_base = .empty;
+            try p.nl_base.append(p.a, 0);
+            const e = try p.expr();
+            depth = @max(depth, e.depth);
+            const end = try p.peek(.operator);
+            if (end.kind != .eof) return p.failAt(end);
+            while (p.offset < h.end) {
+                const nl = try p.lex.next(p.offset, .operator);
+                if (nl.kind != .newline) break;
+                _ = try p.push(nl);
+                p.offset = nl.end;
+            }
+            start = h.end;
+            out.* = if (g.kind == .splice) .{ .splice = e } else .{ .hole = e };
+        }
+        _ = try p.push(.{ .kind = .path, .start = start, .end = scan.end, .space_before = false });
+        p.lex = outer;
+        p.offset = scan.end;
+        p.buffered = 0;
+        p.brackets = saved_brackets;
+        p.nl_base = saved_base;
+        p.prev = saved_prev;
+        p.build = saved_build;
+        p.whose_key_at = saved_whose;
+        const e = try p.mk(open.?, .{ .path = .{ .segments = segments } }, &.{});
         e.depth = depth + 1;
         if (e.depth > max_depth) return p.failCode(.source_nesting_too_deep, t);
         return e;
@@ -2218,6 +2341,15 @@ const Parser = struct {
             .caret => {
                 const caret = try p.next(.operand);
                 return p.newPattern(caret, .{ .pin = try p.name(.operand) });
+            },
+            .path => {
+                const path = try p.pathLiteral();
+                var inner: ?*Pattern = null;
+                if (try p.atWord("is", .operator)) {
+                    _ = try p.next(.operator);
+                    inner = try p.pattern();
+                }
+                return p.newPattern(path.pos, .{ .path = .{ .path = path, .pattern = inner } });
             },
             .text => {
                 const v = try p.next(.operand);
@@ -2697,6 +2829,8 @@ test "first syntax errors" {
     try expectOutcome("script ?\n", "unexpected token at 1:1");
     try expectOutcome("on t\n  put \"abc into x\nend t\n", "unterminated text at 2:7");
     try expectOutcome("constant x = `${}`\n", "empty interpolation at 1:15");
+    try expectOutcome("on go\n  put /${...} into p\nend go\n", "empty interpolation at 2:8");
+    try expectOutcome("on go\n  put /a/${... } into p\nend go\n", "empty interpolation at 2:10");
     try expectOutcome("constant x = `${1 2}`\n", "unexpected token at 1:19");
     try expectOutcome("put 1 into x\n", "unexpected token at 1:1");
     try expectOutcome("on t\n  put 5 s^-1 into x\nend t\n", "bad unit at 2:9");
@@ -3087,4 +3221,31 @@ test "walking an Object Collection (#1627)" {
     try expectOutcome("on t\n  put every element of p whose it is 1 into x\nend t\n", "parses");
     try expectOutcome("on t\n  repeat for each e in the elements of p\n  end repeat\nend t\n", "parses");
     try expectOutcome("on t\n  put every element of p delimited by \";\" whose it is 1 into x\nend t\n", "unexpected token at 2:26");
+}
+
+test "Path Literals, `at` and Path Patterns parse; in call arguments `at` reads a Path only before a literal (ADR 0184)" {
+    try expectOutcome(
+        \\on t m, i
+        \\  put m at /reviews/${i}/"first name" otherwise "anon" into name
+        \\  put /a/${...rest}/-1 into q
+        \\  put x / y into r
+        \\  put 3 into m at /a/2 at p
+        \\  delete m at /tags/1
+        \\  match m
+        \\    when /customer/tier is "gold" then put 1 into g
+        \\    when {c: /d} then put 2 into g
+        \\  end match
+        \\end t
+    , "parses");
+    var parsed = try parseForTest("on t\n dock ship at bay\n dock ship at /bay\n dock (ship at p) at bay\nend t\n");
+    defer parsed.deinit();
+    const body = parsed.result.tree.declarations[0].data.handler.body;
+    try testing.expectEqual(@as(usize, 1), body[0].data.command.labels.len);
+    try testing.expectEqual(@as(usize, 0), body[1].data.command.labels.len);
+    try testing.expect(body[1].data.command.args[0].data == .at);
+    try testing.expectEqual(@as(usize, 1), body[2].data.command.labels.len);
+    try expectOutcome("on t\n put /a/ into p\nend t\n", "bad path at 2:8");
+    try expectOutcome("on t\n put /user${id} into p\nend t\n", "bad path at 2:11");
+    try expectOutcome("on t\n put /2a into p\nend t\n", "bad path at 2:8");
+    try expectOutcome("on t\n set x at /a to 1\nend t\n", "unexpected token at 2:8");
 }

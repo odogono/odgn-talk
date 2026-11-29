@@ -34,6 +34,8 @@ pub const Kind = enum {
     text,
     /// A backtick literal with at least one Interpolation Hole.
     template,
+    /// A Path Literal, in operand position (chapter 1, Path Literals).
+    path,
     /// A line break, ending its line.
     newline,
     /// The end of the source, or of an Interpolation Hole at its `}`.
@@ -97,6 +99,7 @@ pub const Token = struct {
 pub const Code = enum {
     bad_character,
     unterminated_text,
+    bad_path,
     bad_unit,
     unit_without_number,
     unexpected_token,
@@ -188,12 +191,27 @@ pub const Fenced = struct {
     holes: []const Hole,
 };
 
+/// One segment of a Path Literal. A key's or position's text runs from
+/// `start` to `end`, a quoted key's without its quotes; a hole's expression
+/// is `hole`, after any `...`.
+pub const PathSegment = struct {
+    kind: enum { word, position, quoted, hole, splice },
+    start: usize,
+    end: usize,
+    hole: Hole = undefined,
+};
+
+/// A Path Literal, scanned whole.
+pub const PathScan = struct { end: usize, segments: []const PathSegment };
+
 /// What every Lexer over one source shares: hole lexers included.
 pub const Shared = struct {
     source: []const u8,
     /// Owns every Fenced literal.
     arena: Allocator,
     fenced: std.AutoHashMapUnmanaged(usize, Fenced) = .empty,
+    /// Every Path Literal, by its `/`'s offset.
+    paths: std.AutoHashMapUnmanaged(usize, PathScan) = .empty,
     /// The error a failed scan found, until `next` turns it into a token.
     diagnostic: ?Diagnostic = null,
     /// The exclusive end of each lexical error's range, by its offset.
@@ -326,6 +344,10 @@ pub const Lexer = struct {
             if (std.mem.startsWith(u8, rest, ">>")) return tok(.binary_close, at, 2, space);
             if (std.mem.startsWith(u8, rest, ">=")) return tok(.greater_equal, at, 2, space);
             return tok(.greater, at, 1, space);
+        }
+        if (c == '/' and mode == .operand) {
+            const scan = try self.pathLiteral(at);
+            return tok(.path, at, scan.end - at, space);
         }
         if (std.mem.startsWith(u8, rest, "...")) return tok(.ellipsis, at, 3, space);
         if (std.mem.startsWith(u8, rest, "..")) return tok(.dot_dot, at, 2, space);
@@ -462,12 +484,65 @@ pub const Lexer = struct {
         return self.fail(.unterminated_text, at);
     }
 
+    /// The Path Literal whose `/` is at `at`, holes and all.
+    pub fn pathLiteral(self: Lexer, at: usize) Error!PathScan {
+        if (self.shared.paths.get(at)) |scan| return scan;
+        const s = self.shared.source;
+        const a = self.shared.arena;
+        var segments: std.ArrayList(PathSegment) = .empty;
+        var i = at + 1;
+        // A lone `/` is the empty Path.
+        if (!(i < self.limit and segmentStart(s, i, self.limit))) {
+            const scan: PathScan = .{ .end = i, .segments = &.{} };
+            try self.shared.paths.put(a, at, scan);
+            return scan;
+        }
+        while (true) {
+            const c = s[i];
+            if (c == '"') {
+                const end = try self.quoted(i);
+                try segments.append(a, .{ .kind = .quoted, .start = i + 1, .end = end - 1 });
+                i = end;
+            } else if (c == '$') {
+                // A splice's `...` isn't content: `${...}` is empty.
+                const splice = std.mem.startsWith(u8, s[i + 2 .. self.limit], "...");
+                const start = if (splice) i + 5 else i + 2;
+                const close = try self.holeEndFrom(i, start);
+                try segments.append(a, .{ .kind = if (splice) .splice else .hole, .start = i, .end = close + 1, .hole = .{ .dollar = i, .start = start, .end = close } });
+                i = close + 1;
+            } else if (c == '-' or std.ascii.isDigit(c)) {
+                const start = i;
+                i += 1;
+                while (i < self.limit and std.ascii.isDigit(s[i])) i += 1;
+                try segments.append(a, .{ .kind = .position, .start = start, .end = i });
+            } else {
+                const start = i;
+                i += wordLength(s[i..self.limit]);
+                try segments.append(a, .{ .kind = .word, .start = start, .end = i });
+            }
+            if (i >= self.limit) break;
+            // A segment can't run into another segment's characters.
+            if (isWordChar(s[i]) or s[i] == '"' or (s[i] == '$' and i + 1 < self.limit and s[i + 1] == '{')) return self.fail(.bad_path, i);
+            if (s[i] != '/') break;
+            if (!(i + 1 < self.limit and segmentStart(s, i + 1, self.limit))) return self.fail(.bad_path, i);
+            i += 1;
+        }
+        const scan: PathScan = .{ .end = i, .segments = segments.items };
+        try self.shared.paths.put(a, at, scan);
+        return scan;
+    }
+
     /// The `}` that closes the hole whose `${` is at `dollar`. Nested text
     /// is scanned (and remembered) whole, so its braces don't count.
     fn holeEnd(self: Lexer, dollar: usize) Error!usize {
+        return self.holeEndFrom(dollar, dollar + 2);
+    }
+
+    /// `holeEnd` with the hole's content starting at `from`.
+    fn holeEndFrom(self: Lexer, dollar: usize, from: usize) Error!usize {
         const s = self.shared.source;
         var depth: usize = 0;
-        var i = dollar + 2;
+        var i = from;
         var empty = true;
         while (i < self.limit) {
             const c = s[i];
@@ -701,6 +776,15 @@ fn quoteRun(s: []const u8, at: usize, limit: usize) usize {
     var i = at;
     while (i < limit and s[i] == '"') i += 1;
     return i - at;
+}
+
+/// Whether a Path segment starts at `i`: a Word, digits, `-` and digits,
+/// quoted text or a hole.
+fn segmentStart(s: []const u8, i: usize, limit: usize) bool {
+    const c = s[i];
+    if (std.ascii.isAlphanumeric(c) or c == '_' or c == '"') return true;
+    if (c == '-') return i + 1 < limit and std.ascii.isDigit(s[i + 1]);
+    return c == '$' and i + 1 < limit and s[i + 1] == '{';
 }
 
 pub fn isWordChar(c: u8) bool {
