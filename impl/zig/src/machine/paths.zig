@@ -6,6 +6,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const model = @import("../value.zig");
 const chunks = @import("chunks.zig");
+const costs = @import("costs.zig");
 const Value = model.Value;
 
 pub const Error = error{OutOfMemory};
@@ -13,8 +14,10 @@ pub const Error = error{OutOfMemory};
 /// What a Path operation raises. Borrowed values stay alive while the
 /// operation's inputs do; `depth` counts the steps that reached `value`.
 pub const Fault = union(enum) {
-    /// `wrong kind` at a step, with `path` the steps before it.
-    step: struct { expected: []const u8, value: *const Value, depth: usize },
+    /// `wrong kind` at a step, with `path` the steps before it. `owned`
+    /// when `value` is a Nothing made for a missing step, which the raiser
+    /// releases.
+    step: struct { expected: []const u8, value: *const Value, depth: usize, owned: bool = false },
     /// `wrong kind` for the Path operand or a segment, with no `path`.
     operand: struct { expected: []const u8, value: *const Value },
     /// `out of range`, owning its value.
@@ -25,10 +28,6 @@ pub const Fault = union(enum) {
 
 /// A step's charges, summed over the steps an operation takes.
 pub const Charge = struct { fuel: u64 = 0, alloc: u64 = 0 };
-
-fn ceilDiv(x: u64, d: u64) u64 {
-    return (x + d - 1) / d;
-}
 
 /// The segment a hole's value gives: text is a key, a non-zero integer
 /// within the position limit a position. Returns an owned reference.
@@ -129,7 +128,9 @@ pub fn steps(p: *const Value, fault: *Fault) error{Fault}![]const *Value {
     }
 }
 
-/// The Path of the first `depth` steps, for an error's `path` field.
+/// The longest prefix of the first `depth` steps that is a Path, for an
+/// error's `path` field (chapter 3): it stops before the first step a Path
+/// can't hold, such as a Value Path's `0` or a position past the limit.
 pub fn prefix(gpa: Allocator, segs: []const *Value, depth: usize) Error!*Value {
     var out: std.ArrayList(*Value) = .empty;
     defer {
@@ -137,14 +138,12 @@ pub fn prefix(gpa: Allocator, segs: []const *Value, depth: usize) Error!*Value {
         out.deinit(gpa);
     }
     for (segs[0..depth]) |s| {
-        var ignored: Fault = undefined;
-        // A Value Path's steps were checked as texts and integers; a step
-        // a Path can't hold is kept as the integer it is.
-        try out.append(gpa, segment(gpa, @constCast(s), &ignored) catch |e| switch (e) {
+        var refused: Fault = undefined;
+        try out.append(gpa, segment(gpa, @constCast(s), &refused) catch |e| switch (e) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Fault => blk: {
-                if (ignored == .out_of_range) ignored.out_of_range.value.release();
-                break :blk s.retain();
+            error.Fault => {
+                if (refused == .out_of_range) refused.out_of_range.value.release();
+                break;
             },
         });
     }
@@ -167,9 +166,17 @@ fn slot(i: ?i64, n: usize) ?usize {
 
 /// The Fuel of reading one step, as `get-key` or `chunk-get` of an item.
 fn readFuel(s: *const Value, n: usize) u64 {
-    if (s.data == .text) return 3;
+    if (s.data == .text) return costs.charge("get-key", &.{}).fuel;
     const scanned: u64 = slot(position(s), n) orelse n;
-    return 3 + ceilDiv(scanned, 8);
+    return costs.charge("chunk-get", &.{ .scanned = scanned }).fuel;
+}
+
+/// Adds a level's write, as `set-key` or `chunk-set` of an item charges
+/// it, with `part` the new part (null for a delete) and `whole` the result.
+fn addWrite(charge: *Charge, key_step: bool, part: ?*Value, whole: *Value) void {
+    const c = costs.charge(if (key_step) "set-key" else "chunk-set", &.{ .input = part, .result = whole });
+    charge.fuel += c.fuel;
+    charge.alloc += c.alloc;
 }
 
 pub const Read = union(enum) { value: *Value, missing, fault: Fault };
@@ -183,7 +190,7 @@ pub fn get(x: *Value, segs: []const *Value, strict: bool, fuel: *u64) Read {
         if (cur.data == .nothing and !strict) return .{ .value = cur.retain() };
         if (s.data == .text) {
             if (cur.data != .map) return if (strict) .missing else .{ .fault = .{ .step = .{ .expected = "map", .value = cur, .depth = depth } } };
-            fuel.* += 3;
+            fuel.* += readFuel(s, 0);
             cur = cur.get(s.data.text) orelse return .missing;
         } else {
             if (cur.data != .list) return if (strict) .missing else .{ .fault = .{ .step = .{ .expected = "list", .value = cur, .depth = depth } } };
@@ -205,39 +212,34 @@ pub fn set(a: Allocator, gpa: Allocator, x: *Value, segs: []const *Value, v: *Va
     if (segs.len == 0) return v.retain();
     var levels: std.ArrayList(Level) = .empty;
     defer levels.deinit(a);
-    var cur = x;
+    // A missing step reaches Nothing, which the next step refuses.
+    var cur: ?*Value = x;
     for (segs, 0..) |s, depth| {
-        if (s.data == .text) {
-            if (cur.data != .map) {
-                fault.* = .{ .step = .{ .expected = "map", .value = cur, .depth = depth } };
-                return null;
-            }
-        } else if (cur.data != .list) {
-            fault.* = .{ .step = .{ .expected = "list", .value = cur, .depth = depth } };
+        const expected = if (s.data == .text) "map" else "list";
+        const here = cur orelse {
+            const missing = model.scalar(gpa, .nothing) catch return error.OutOfMemory;
+            fault.* = .{ .step = .{ .expected = expected, .value = missing, .depth = depth, .owned = true } };
+            return null;
+        };
+        const fits = if (s.data == .text) here.data == .map else here.data == .list;
+        if (!fits) {
+            fault.* = .{ .step = .{ .expected = expected, .value = here, .depth = depth } };
             return null;
         }
-        try levels.append(a, .{ .whole = cur, .step = s });
-        // Each level is read, the leaf's included, as the Container write
-        // reads its level, then written once the level below is.
-        if (depth + 1 == segs.len) {
-            charge.fuel += if (s.data == .text) 3 else readFuel(s, cur.data.list.len);
-            break;
-        }
+        try levels.append(a, .{ .whole = here, .step = s });
+        // Each level above the leaf is read, as the Container write reads
+        // it; the leaf is only written (chapter 8, `path-set`).
+        if (depth + 1 == segs.len) break;
         if (s.data == .text) {
-            charge.fuel += 3;
-            cur = cur.get(s.data.text) orelse try sharedNothing(a);
+            charge.fuel += readFuel(s, 0);
+            cur = here.get(s.data.text);
         } else {
-            const items = cur.data.list;
+            const items = here.data.list;
             charge.fuel += readFuel(s, items.len);
-            cur = if (slot(position(s), items.len)) |k| items[k - 1] else try sharedNothing(a);
+            cur = if (slot(position(s), items.len)) |k| items[k - 1] else null;
         }
     }
     return writeBack(a, gpa, levels.items, v.retain(), charge, fault);
-}
-
-/// A Nothing for a missing step, freed with the operation's scratch.
-fn sharedNothing(a: Allocator) Error!*Value {
-    return model.scalar(a, .nothing) catch error.OutOfMemory;
 }
 
 /// Writes `part` into each level from the leaf back to the root, charging
@@ -257,8 +259,7 @@ fn writeBack(a: Allocator, gpa: Allocator, levels: []const Level, part: *Value, 
                 root.release();
                 return error.OutOfMemory;
             };
-            charge.fuel += 4 + ceilDiv(root.data.map.len, 16);
-            charge.alloc += 8 + model.logicalSize(below);
+            addWrite(charge, true, below, root);
             v = root;
         } else {
             var effect: chunks.Effect = .{};
@@ -273,8 +274,7 @@ fn writeBack(a: Allocator, gpa: Allocator, levels: []const Level, part: *Value, 
                     return null;
                 },
             };
-            charge.fuel += 4 + ceilDiv(r.data.list.len, 8);
-            charge.alloc += model.logicalSize(below);
+            addWrite(charge, false, below, r);
             v = r;
         }
         below.release();
@@ -310,8 +310,7 @@ pub fn delete(a: Allocator, gpa: Allocator, x: *Value, segs: []const *Value, cha
             // The leaf is deleted as `delete-key` or `chunk-delete` charges.
             const removed: *Value = if (s.data == .text) blk: {
                 const r = model.mapDelete(gpa, cur, s.data.text) catch return error.OutOfMemory;
-                charge.fuel += 4 + ceilDiv(r.data.map.len, 16);
-                charge.alloc += 8;
+                addWrite(charge, true, null, r);
                 break :blk r;
             } else blk: {
                 var effect: chunks.Effect = .{};
@@ -319,12 +318,12 @@ pub fn delete(a: Allocator, gpa: Allocator, x: *Value, segs: []const *Value, cha
                     error.OutOfMemory => return error.OutOfMemory,
                     error.Raised => unreachable,
                 };
-                charge.fuel += 4 + ceilDiv(r.data.list.len, 8);
+                addWrite(charge, false, null, r);
                 break :blk r;
             };
             return writeBack(a, gpa, levels.items, removed, charge, fault);
         }
-        charge.fuel += if (s.data == .text) 3 else readFuel(s, cur.data.list.len);
+        charge.fuel += readFuel(s, if (s.data == .text) 0 else cur.data.list.len);
         try levels.append(a, .{ .whole = cur, .step = s });
         cur = child orelse return x.retain();
     }
@@ -362,4 +361,36 @@ test "reads, writes and deletes follow lookup, withPath and withoutPath" {
     defer deleted.release();
     try std.testing.expectEqual(@as(usize, 1), deleted.data.map.at(0).value.data.list.len);
     try std.testing.expect(try m.data.map.at(0).value.equal(list));
+}
+
+test "a missing step's Nothing outlives the scratch, and error paths stop at a step a Path can't hold" {
+    const gpa = std.testing.allocator;
+    const name = try model.text(gpa, "x");
+    defer name.release();
+    const product = try model.map(gpa, &.{.{ .key = "name", .value = name }});
+    defer product.release();
+    const missing = try model.text(gpa, "missing");
+    defer missing.release();
+    const flag = try model.text(gpa, "flag");
+    defer flag.release();
+    const yes = try model.scalar(gpa, .{ .bool = true });
+    defer yes.release();
+    var fault: Fault = undefined;
+    var charge: Charge = .{};
+    {
+        var arena: std.heap.ArenaAllocator = .init(gpa);
+        defer arena.deinit();
+        try std.testing.expectEqual(@as(?*Value, null), try set(arena.allocator(), gpa, product, &.{ missing, flag }, yes, &charge, &fault));
+    }
+    // The scratch is gone; the fault's Nothing is still the raiser's.
+    try std.testing.expect(fault.step.owned and fault.step.value.data == .nothing);
+    @constCast(fault.step.value).release();
+
+    const xs = try model.text(gpa, "xs");
+    defer xs.release();
+    const zero = try model.scalar(gpa, .{ .number = model.Decimal.fromInt(0) });
+    defer zero.release();
+    const at = try prefix(gpa, &.{ xs, zero, flag }, 2);
+    defer at.release();
+    try std.testing.expectEqual(@as(usize, 1), at.data.path.len);
 }

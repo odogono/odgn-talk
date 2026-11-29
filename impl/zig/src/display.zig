@@ -507,6 +507,7 @@ pub const Reader = struct {
                 const start = self.pos;
                 if (c == '-') self.pos += 1;
                 while (self.pos < self.input.len and std.ascii.isDigit(self.input[self.pos])) : (self.pos += 1) {}
+                if (model.badPosition(self.input[start..self.pos])) return error.InvalidValue;
                 const v = try model.scalar(a, .{ .number = try model.Decimal.parse(self.input[start..self.pos]) });
                 segs.append(a, v) catch |e| {
                     v.release();
@@ -584,4 +585,14 @@ test "every data kind display round trips, hidden scalars and quoted keys" {
         defer copy.release();
         try std.testing.expect(try v.equal(copy));
     }
+}
+
+test "display reading refuses positions a Path can't hold" {
+    const gpa = std.testing.allocator;
+    for ([_][]const u8{ "/0", "/-0", "/01", "/a/2147483648", "/-99999999999" }) |s| {
+        try std.testing.expectError(error.InvalidValue, parse(gpa, s, .{}));
+    }
+    const v = try parse(gpa, "/a/-2147483647", .{});
+    defer v.release();
+    try std.testing.expectEqual(@as(usize, 2), v.data.path.len);
 }

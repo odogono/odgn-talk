@@ -30,7 +30,7 @@ pub fn prepared(a: Allocator, gpa: Allocator, v: *Value, target: []const u8, des
     if (std.mem.eql(u8, target, "path")) return switch (v.data) {
         .path => v.retain(),
         .list => |items| try pathOfList(gpa, items),
-        .text => |t| try pathOfText(a, gpa, t),
+        .text => |t| try pathOfText(gpa, t),
         else => null,
     };
     if (std.mem.eql(u8, target, "number")) return switch (v.data) {
@@ -165,10 +165,9 @@ test "prepared targets preserve conversion outcomes for numbers Quantities and t
     try std.testing.expectEqual(original.data.quantity.number, planned.data.quantity.number);
 }
 
-/// A position past the Path position limit: `out of range`, not `can't
-/// convert` (chapter 3, Paths).
-pub const PositionOutOfRange = error.PositionOutOfRange;
-
+/// A non-zero integer's position, null for any other number, or
+/// `PositionOutOfRange` past the Path position limit: `out of range`, not
+/// `can't convert` (chapter 3, Paths).
 fn positionOf(n: Decimal) error{PositionOutOfRange}!?i64 {
     const i = n.integer(i64) catch {
         // A whole number past every i64 is past the limit too.
@@ -211,7 +210,7 @@ fn pathOfList(gpa: Allocator, items: []const *Value) !?*Value {
 }
 
 /// `t as path`: the Path Literal form with no holes and no space inside.
-fn pathOfText(a: Allocator, gpa: Allocator, t: []const u8) !?*Value {
+fn pathOfText(gpa: Allocator, t: []const u8) !?*Value {
     if (t.len == 0 or t[0] != '/') return null;
     var segs: std.ArrayList(*Value) = .empty;
     defer {
@@ -252,7 +251,6 @@ fn pathOfText(a: Allocator, gpa: Allocator, t: []const u8) !?*Value {
         // A segment runs only to the next `/`.
         if (i < t.len and t[i] != '/') return null;
     }
-    _ = a;
     return try model.path(gpa, segs.items);
 }
 

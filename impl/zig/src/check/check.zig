@@ -513,14 +513,7 @@ pub fn exportsWithScratch(arena: Allocator, scratch: Allocator, tree: *const ast
 
 // ---------------------------------------------------------------- word lists
 
-/// A literal Path position that is `0`, `-0`, written with a leading zero,
-/// or past the position limit (chapter 3).
-fn badPosition(digits: []const u8) bool {
-    const d = if (digits[0] == '-') digits[1..] else digits;
-    if (d[0] == '0') return true;
-    if (d.len > 10) return true;
-    return (std.fmt.parseInt(u64, d, 10) catch return true) > 2147483647;
-}
+const badPosition = @import("../value.zig").badPosition;
 
 const kind_names = [_][]const u8{ "nothing", "boolean", "number", "quantity", "text", "bytes", "list", "map", "range", "path", "instant", "pattern", "function", "object" };
 const convertible = [_][]const u8{ "text", "number", "bytes", "instant", "path", "list" };

@@ -366,7 +366,7 @@ pub const Reader = struct {
                 0x03, 0x0b => _ = try r.uint(),
                 0x10 => _ = try r.negativeMagnitude(),
                 0x04, 0x05, 0x08, 0x0c, 0x0d, 0x12 => _ = try r.bytes(),
-                0x06, 0x07, 0x11, 0x13 => {
+                0x06, 0x07, 0x11, 0x13, 0x14 => {
                     const n = try r.uint();
                     // Every item is at least one byte: a larger count is truncated.
                     const items = if (t == 0x07 or t == 0x11) n *| 2 else n;
@@ -522,7 +522,7 @@ test "envelope reader refuses malformed records" {
         &.{ 7, 1, 5, 1, 'c', 0 }, // unknown key
         &.{ 7, 2, 5, 1, 'a', 0, 5, 1, 'a', 0 }, // repeated key
         &.{ 7, 1, 0x12, 1, 'a', 0 }, // key not a text item
-        &.{ 7, 1, 5, 1, 'a', 0x14 }, // unknown tag
+        &.{ 7, 1, 5, 1, 'a', 0x15 }, // unknown tag
         &.{ 7, 1, 5, 1, 'a', 3, 128, 0 }, // overlong LEB128
         &.{ 7, 1, 5, 1, 'a', 6, 200, 1 }, // truncated list
     }) |data| {

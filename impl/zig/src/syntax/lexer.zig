@@ -504,9 +504,10 @@ pub const Lexer = struct {
                 try segments.append(a, .{ .kind = .quoted, .start = i + 1, .end = end - 1 });
                 i = end;
             } else if (c == '$') {
-                const close = try self.holeEnd(i);
-                const splice = std.mem.startsWith(u8, s[i + 2 .. close], "...");
+                // A splice's `...` isn't content: `${...}` is empty.
+                const splice = std.mem.startsWith(u8, s[i + 2 .. self.limit], "...");
                 const start = if (splice) i + 5 else i + 2;
+                const close = try self.holeEndFrom(i, start);
                 try segments.append(a, .{ .kind = if (splice) .splice else .hole, .start = i, .end = close + 1, .hole = .{ .dollar = i, .start = start, .end = close } });
                 i = close + 1;
             } else if (c == '-' or std.ascii.isDigit(c)) {
@@ -534,9 +535,14 @@ pub const Lexer = struct {
     /// The `}` that closes the hole whose `${` is at `dollar`. Nested text
     /// is scanned (and remembered) whole, so its braces don't count.
     fn holeEnd(self: Lexer, dollar: usize) Error!usize {
+        return self.holeEndFrom(dollar, dollar + 2);
+    }
+
+    /// `holeEnd` with the hole's content starting at `from`.
+    fn holeEndFrom(self: Lexer, dollar: usize, from: usize) Error!usize {
         const s = self.shared.source;
         var depth: usize = 0;
-        var i = dollar + 2;
+        var i = from;
         var empty = true;
         while (i < self.limit) {
             const c = s[i];

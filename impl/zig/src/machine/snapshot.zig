@@ -39,9 +39,9 @@ const Slot = machine.Slot;
 const Pending = machine.Pending;
 
 const magic = "NTSV";
-/// The save format this Core reads and writes; it reads no other.
-/// Version 2 adds the `path` value tag (ADR 0184); version 1 saves, which
-/// hold no Path, still read.
+/// The save format this Core writes. Version 2 adds the `path` value tag
+/// (ADR 0184); it also reads version 1 saves, which hold no Path, and no
+/// other.
 pub const format_version: u32 = 2;
 
 /// The sections, by tag; every one but `sources` and `suspension` is

@@ -2829,6 +2829,8 @@ test "first syntax errors" {
     try expectOutcome("script ?\n", "unexpected token at 1:1");
     try expectOutcome("on t\n  put \"abc into x\nend t\n", "unterminated text at 2:7");
     try expectOutcome("constant x = `${}`\n", "empty interpolation at 1:15");
+    try expectOutcome("on go\n  put /${...} into p\nend go\n", "empty interpolation at 2:8");
+    try expectOutcome("on go\n  put /a/${... } into p\nend go\n", "empty interpolation at 2:10");
     try expectOutcome("constant x = `${1 2}`\n", "unexpected token at 1:19");
     try expectOutcome("put 1 into x\n", "unexpected token at 1:1");
     try expectOutcome("on t\n  put 5 s^-1 into x\nend t\n", "bad unit at 2:9");

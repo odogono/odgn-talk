@@ -266,7 +266,7 @@ pub fn shapeCall(a: Allocator, gpa: Allocator, name: []const u8, args: []*Value,
     if (outcome.definition_error) |e| {
         raised.code = "invalid shape";
         raised.fields[0] = .{ .key = "reason", .value = model.text(gpa, e.reason) catch return error.OutOfMemory };
-        raised.fields[1] = .{ .key = "path", .value = shape_check.pathList(gpa, e.path) catch return error.OutOfMemory };
+        raised.fields[1] = .{ .key = "path", .value = shape_check.pathValue(gpa, e.path) catch return error.OutOfMemory };
         raised.fields[2] = .{ .key = "value", .value = e.value.retain() };
         raised.len = 3;
         return error.Raised;
@@ -289,7 +289,7 @@ pub fn shapeCall(a: Allocator, gpa: Allocator, name: []const u8, args: []*Value,
     if (d.unencodable) {
         raised.code = "not encodable";
         raised.fields[0] = .{ .key = "kind", .value = model.text(gpa, d.got) catch return error.OutOfMemory };
-        raised.fields[1] = .{ .key = "path", .value = shape_check.pathList(gpa, d.path) catch return error.OutOfMemory };
+        raised.fields[1] = .{ .key = "path", .value = shape_check.pathValue(gpa, d.path) catch return error.OutOfMemory };
         raised.len = 2;
         return error.Raised;
     }
@@ -299,7 +299,7 @@ pub fn shapeCall(a: Allocator, gpa: Allocator, name: []const u8, args: []*Value,
     raised.fields[2] = .{ .key = "value", .value = d.value.retain() };
     raised.len = 3;
     if (d.path.len > 0) {
-        raised.fields[3] = .{ .key = "path", .value = shape_check.pathList(gpa, d.path) catch return error.OutOfMemory };
+        raised.fields[3] = .{ .key = "path", .value = shape_check.pathValue(gpa, d.path) catch return error.OutOfMemory };
         raised.len = 4;
     }
     return error.Raised;

@@ -629,8 +629,8 @@ pub fn check(a: Allocator, gpa: Allocator, v: *Value, s: *const Shape, first: bo
     return .{ .scanned = c.scanned, .diagnostics = diags, .kept = c.kept.items };
 }
 
-/// A Value Path as a Script list value.
-pub fn pathList(gpa: Allocator, path: []*Value) !*Value {
+/// A diagnostic's steps as a Path value, for an error's `path` field.
+pub fn pathValue(gpa: Allocator, path: []*Value) !*Value {
     return try model.path(gpa, path);
 }
 
@@ -662,14 +662,14 @@ pub fn record(gpa: Allocator, d: Diagnostic) !*Value {
     if (d.unencodable) {
         try textPair(gpa, &fields, &owned, "code", "not encodable");
         try textPair(gpa, &fields, &owned, "kind", d.got);
-        try valuePair(gpa, &fields, &owned, "path", try pathList(gpa, d.path), true);
+        try valuePair(gpa, &fields, &owned, "path", try pathValue(gpa, d.path), true);
         return try model.map(gpa, fields.items);
     }
     try textPair(gpa, &fields, &owned, "code", "wrong kind");
     try textPair(gpa, &fields, &owned, "expected", d.expected);
     try textPair(gpa, &fields, &owned, "got", d.got);
     try valuePair(gpa, &fields, &owned, "value", d.value, false);
-    if (d.path.len > 0) try valuePair(gpa, &fields, &owned, "path", try pathList(gpa, d.path), true);
+    if (d.path.len > 0) try valuePair(gpa, &fields, &owned, "path", try pathValue(gpa, d.path), true);
     if (d.alternatives) |alts| {
         var lists: std.ArrayList(*Value) = .empty;
         defer lists.deinit(gpa);

@@ -9784,10 +9784,12 @@ pub const Group = struct {
                 defer x.release();
                 var comparer = model.Comparer.initFolded(a, ops.len == 1);
                 defer comparer.deinit();
-                m.scanned = comparer.scanned(x, y) catch 0;
+                // A pair that can't be ordered raises with nothing scanned,
+                // as the TS Core charges it.
                 const order = comparer.order(x, y) catch {
                     return g.raise("can't compare", &.{ .{ .key = "left", .value = x }, .{ .key = "right", .value = y } });
                 };
+                m.scanned = comparer.scanned(x, y) catch 0;
                 const r = switch (ins.op) {
                     .less => order == .lt,
                     .greater => order == .gt,
@@ -9875,7 +9877,10 @@ pub const Group = struct {
                 };
                 if (ins.op == .can_convert) {
                     if (r) |x| x.release();
-                    try g.push(frame, try boolean(gpa, r != null));
+                    // The `convert` rate measures the boolean as its result.
+                    const b = try boolean(gpa, r != null);
+                    m.result = b.retain();
+                    try g.push(frame, b);
                 } else {
                     const out = r orelse {
                         const to = try model.text(gpa, target);
@@ -10386,12 +10391,13 @@ pub const Group = struct {
                 const items = try a.alloc(*Value, n);
                 for (0..n) |i| items[n - 1 - i] = pop(frame);
                 defer for (items) |v| v.release();
+                // The `make-path` rate counts its holes even when one raises.
+                m.count = n;
                 var fault: paths.Fault = undefined;
                 const r = paths.build(gpa, items, &fault) catch |e| switch (e) {
                     error.OutOfMemory => return error.OutOfMemory,
                     error.Fault => return g.raisePath(fault, &.{}),
                 };
-                m.count = n;
                 m.result = r.retain();
                 try g.push(frame, r);
             },
@@ -12117,6 +12123,7 @@ pub const Group = struct {
         switch (fault) {
             .operand => |o| return g.wrongKind(o.expected, o.value),
             .step => |s| {
+                defer if (s.owned) @constCast(s.value).release();
                 const e = model.text(g.gpa, s.expected) catch return error.OutOfMemory;
                 defer e.release();
                 const k = model.text(g.gpa, kindName(s.value)) catch return error.OutOfMemory;

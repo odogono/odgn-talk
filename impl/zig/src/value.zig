@@ -337,19 +337,24 @@ pub const Comparer = struct {
                 if (!std.mem.eql(u8, try self.text(x), try self.text(y))) return false;
                 continue;
             }
-            if (try x.shallowEqual(y)) |same| {
+            // Folded, a Path pair compares its key segments as texts.
+            const folded_paths = self.fold and x.data == .path and y.data == .path;
+            if (folded_paths) {
+                if (x.data.path.len != y.data.path.len) return false;
+            } else if (try x.shallowEqual(y)) |same| {
                 if (!same) return false;
                 continue;
             }
             try stack.append(gpa, .{ .x = x, .y = y, .finish = true });
             // Children are pushed last first, so they compare in order.
             switch (x.data) {
-                .list => |xs| {
+                .list, .path => |xs| {
+                    const ys = if (x.data == .list) y.data.list else y.data.path;
                     try stack.ensureUnusedCapacity(gpa, xs.len);
                     var i = xs.len;
                     while (i > 0) {
                         i -= 1;
-                        stack.appendAssumeCapacity(.{ .x = xs[i], .y = y.data.list[i] });
+                        stack.appendAssumeCapacity(.{ .x = xs[i], .y = ys[i] });
                     }
                 },
                 .map => |xs| {
@@ -972,6 +977,14 @@ pub fn bytes(gpa: std.mem.Allocator, s: []const u8) Error!*Value {
 }
 /// The largest magnitude a Path position may have (chapter 3).
 pub const position_limit: i64 = 2147483647;
+/// Whether `digits`, a position written as `-`? and digits, is one a Path
+/// can't hold: empty, `0` or `-0`, a leading zero, or past the position
+/// limit (chapter 3). The load check and display reading share it.
+pub fn badPosition(digits: []const u8) bool {
+    const d = if (digits.len > 0 and digits[0] == '-') digits[1..] else digits;
+    if (d.len == 0 or d[0] == '0' or d.len > 10) return true;
+    return (std.fmt.parseInt(u64, d, 10) catch return true) > position_limit;
+}
 /// A Path that retains each segment. Callers check that each is NFC
 /// text or a non-zero integer within `position_limit`.
 pub fn path(gpa: std.mem.Allocator, segments: []const *Value) Error!*Value {
@@ -1613,6 +1626,10 @@ test "folded comparisons scan folded Characters and keep keys and Patterns exact
         .{ "{key: [\"A\"]}", "{key: [\"a\"]}", true, 3 },
         .{ "{A: \"X\"}", "{a: \"x\"}", false, 1 },
         .{ "<\"A\">", "<\"a\">", false, 0 },
+        .{ "/A/b", "/a/B", true, 4 },
+        .{ "/A/2", "/a/2", true, 3 },
+        .{ "/A/2", "/a/3", false, 3 },
+        .{ "/A", "/a/2", false, 2 },
     };
     inline for (examples) |example| {
         const x = try display.parse(gpa, example[0], .{});
