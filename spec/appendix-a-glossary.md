@@ -848,8 +848,20 @@ Somewhere a value can be put: a variable, or a chain of chunks and keys rooted i
 _Avoid_: slot, lvalue, reference
 
 **Value Path**:
-A list of keys and 1-based positions that locates a value inside nested maps and lists, e.g. `["orders", 1, "total"]`. An error's `path` field is one, and `lookup`, `withPath`, `withoutPath` and `hasPath` follow one.
-_Avoid_: key path, keypath, path (unqualified; that's a Message Path)
+A list of keys and 1-based positions that locates a value inside nested maps and lists, e.g. `["orders", 1, "total"]`. It is the list form of a Path; `lookup`, `withPath`, `withoutPath` and `hasPath` follow one.
+_Avoid_: key path, keypath, path (unqualified; that's the Path kind)
+
+**Path**:
+A value kind that locates a value inside nested maps and lists: a sequence of keys and 1-based positions, written as a Path Literal and shown in that form. It converts to and from a Value Path with `as list` and `as path`.
+_Avoid_: JSON Pointer, pointer, key path
+
+**Path Literal**:
+The source form of a Path, `/`-separated segments such as `/reviews/2/reviewerName`, where a Word or quoted text is a key, an integer is a 1-based position, `${e}` supplies one whole segment and `${...e}` splices several. `/` alone is the empty Path.
+_Avoid_: JSON Pointer, pointer expression, path expression
+
+**Path Pattern**:
+A pattern that tests the value a Path locates inside the value being matched, e.g. `/customer/tier is "gold"`. A missing path fails the match; without `is` it tests only that the path exists.
+_Avoid_: pointer pattern, path guard
 
 **Selection Path**:
 A sequence of map keys, list positions and optional wildcards that selects values from nested maps and lists. Each selected value has its own concrete Value Path.
