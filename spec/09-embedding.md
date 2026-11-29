@@ -106,7 +106,7 @@ Each Core gives the Host one opaque, tagged `Value` type. A Host builds values o
   - **A Civil Date** is built from fields, or from text in the `as civil date` syntax, and an invalid date is refused. **An Instant** is built from seconds since the Unix epoch and microseconds from 0 to 999999, and anything outside that range is refused. In Go it can also be built from a `time.Time`, dropping its monotonic reading and zone, and truncating toward the past to the microsecond ([ADR 0091](../docs/adr/0091-time-has-microsecond-resolution.md)). No native type is ever read as a Civil Date.
   - **Bytes** are copied in both directions.
   - **A range** is built from two ends as `..` builds one, and reads back as its two ends ([ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md)).
-  - **A Path** is built from its steps, each a key or a non-zero integer position, and reads back as them, so a Host can hold it as its own path type. Any other step is refused ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)).
+  - **A Path** is built from its steps, each a key or a non-zero integer position within the [position limit](03-values.md#paths), 2³¹ − 1, and reads back as them, so a Host can hold it as its own path type. Any other step is refused ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)).
   - **A Text Pattern** can only be passed back unchanged. Its canonical source can be read, for display.
   - **A Function Value** is opaque. Its Home Script and display form can be read ([Function Values](#function-values)).
   - **A Host Object** is its own handle type, with the Host's id.

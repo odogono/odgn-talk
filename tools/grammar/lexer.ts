@@ -311,19 +311,29 @@ export class Lexer {
     const segments: PathSegment[] = [];
     const bad = (at: number, why: string): Token =>
       this.tok('error', why, at, at + 1, sp, mode, 'bad path');
+    // A segment starts after a `/`; `-` only before a digit.
     const starts = (i: number) =>
-      /[\w"-]/.test(s[i] ?? '') || s.startsWith('${', i);
+      /[\w"]/.test(s[i] ?? '') ||
+      s.startsWith('${', i) ||
+      (s[i] === '-' && /\d/.test(s[i + 1] ?? ''));
+    // A completed segment can't run straight into another one; `-` there is
+    // subtraction or a comment, an ordinary token boundary.
+    const runsOn = (i: number) =>
+      /[\w"]/.test(s[i] ?? '') || s.startsWith('${', i);
+    const word = /[A-Z_a-z]\w*/y;
+    const digits = /-?\d+/y;
     let i = pos + 1;
     if (!starts(i)) {
       return { ...this.tok('path', '/', pos, i, sp, mode), segments };
     }
     for (;;) {
-      const rest = s.slice(i, i + 256);
       let m: RegExpExecArray | null;
-      if ((m = /^-?\d+/.exec(rest))) {
+      digits.lastIndex = i;
+      word.lastIndex = i;
+      if ((m = digits.exec(s))) {
         segments.push({ k: 'index', v: m[0] });
         i += m[0].length;
-      } else if ((m = NAME.exec(rest))) {
+      } else if ((m = word.exec(s))) {
         segments.push({ k: 'key', v: m[0] });
         i += m[0].length;
       } else if (s[i] === '"') {
@@ -368,7 +378,7 @@ export class Lexer {
           'a Path Literal segment is a word, an integer, quoted text or a hole',
         );
       }
-      if (starts(i)) {
+      if (runsOn(i)) {
         return bad(
           i,
           'a Path Literal segment is one word, integer, text or hole',
@@ -387,32 +397,33 @@ export class Lexer {
     }
   }
 
-  // Where a hole's `}` is, skipping nested brackets and text; -1 if none.
-  private holeEnd(i: number): number {
-    const s = this.src;
+  // Where a hole's `}` is, -1 if none. It reads tokens as an Interpolation
+  // Hole does, with the Core lexer's trivia, so a comment or text inside the
+  // hole can't close it.
+  private holeEnd(cursor: number): number {
     let depth = 0;
-    while (i < s.length) {
-      const c = s[i]!;
-      if (c === '`' || s.startsWith('"""', i)) {
-        const t = this.fenced.lex(i, 'operand');
-        i = t.end;
-        continue;
+    for (;;) {
+      const t = this.fenced.lex(cursor, 'operand');
+      if (t.t === 'eof') {
+        return -1;
       }
-      if (c === '"') {
-        i = s.indexOf('"', i + 1);
-        if (i < 0) {
+      if (t.t === 'error') {
+        if (!this.src.startsWith('${', t.pos)) {
           return -1;
         }
-      } else if (c === '{') {
-        depth++;
-      } else if (c === '}') {
+        depth++; // a nested Path hole
+        cursor = t.pos + 2;
+        continue;
+      }
+      if (t.t === 'op' && t.v === '}') {
         if (depth === 0) {
-          return i;
+          return t.pos;
         }
         depth--;
+      } else if (t.t === 'op' && t.v === '{') {
+        depth++;
       }
-      i++;
+      cursor = t.end;
     }
-    return -1;
   }
 }

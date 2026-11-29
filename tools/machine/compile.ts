@@ -400,6 +400,7 @@ export class UnitCompiler {
       'list',
       'map',
       'range',
+      'path',
       'instant',
       'civil date',
       'pattern',
@@ -1539,36 +1540,40 @@ export class BodyCompiler {
     if (segs.every(g => g.k === 'key' || g.k === 'index')) {
       return void this.constant(pathDisplay(segs));
     }
-    let runs = 0;
-    let run = 0;
-    const end = () => {
-      this.at(n);
-      this.emit('make-path', [run]);
-      if (runs++) {
-        this.emit('path-join');
-      }
-      run = 0;
-    };
-    segs.forEach((g, i) => {
-      if (g.k === 'splice') {
-        if (run || !runs) {
-          end();
-        }
-        this.expr(g.e);
-        this.at(n);
-        this.emit('path-join');
+    // Each hole is made into a Path, so it is checked, before the next
+    // segment is evaluated (chapter 8).
+    let started = false;
+    let run: Node[] = [];
+    const flush = () => {
+      if (!run.length) {
         return;
       }
+      this.constant(pathDisplay(run));
+      if (started) {
+        this.at(n);
+        this.emit('path-join');
+      }
+      started = true;
+      run = [];
+    };
+    for (const g of segs) {
+      if (g.k === 'key' || g.k === 'index') {
+        run.push(g);
+        continue;
+      }
+      flush();
+      if (!started) {
+        this.constant('/');
+        started = true;
+      }
+      this.expr(g.e);
+      this.at(n);
       if (g.k === 'hole') {
-        this.expr(g.e);
-      } else {
-        this.constant(g.k === 'index' ? g.v : textConstant(g.v));
+        this.emit('make-path', [1]);
       }
-      run++;
-      if (i === segs.length - 1) {
-        end();
-      }
-    });
+      this.emit('path-join');
+    }
+    flush();
   }
 
   // The levels of a Container, from its root out: [root name, levels…].
@@ -1607,9 +1612,17 @@ export class BodyCompiler {
     }
     before?.();
     const delim = delimiter ?? levels.at(-1)!.delimiter;
-    // The indexes and keys, outermost level first, as the source has them.
+    // The indexes and keys, outermost chunk or key level first, as the
+    // source has them, then each Path level's Path, from the root out.
     const idx: (number | null)[] = [];
-    for (let i = levels.length - 1; i >= 0; i--) {
+    const order = [
+      ...levels
+        .map((_, i) => i)
+        .filter(i => levels[i]!.k !== 'At')
+        .reverse(),
+      ...levels.map((_, i) => i).filter(i => levels[i]!.k === 'At'),
+    ];
+    for (const i of order) {
       const l = levels[i]!;
       this.pos(l, () => {
         if (l.k === 'Key' && !l.computed) {
@@ -1697,7 +1710,11 @@ export class BodyCompiler {
     skip: Label,
   ) {
     if (l.k === 'At') {
-      return; // a missing Path reads as Nothing; nothing to test
+      this.emit('load', [whole]);
+      this.emit('load', [idx!]);
+      this.emit('test-path', [skip]);
+      this.emit('pop');
+      return;
     }
     if (l.k === 'Key') {
       if (l.computed) {
@@ -1862,12 +1879,14 @@ export class BodyCompiler {
     if (leaf.k === 'At') {
       // `delete c at p`: the write of the Container `c`, whose new part is
       // the whole without the Path's target, as `withoutPath` builds it.
+      // A missing ancestor jumps past the store, so nothing is written back.
       let p = -1;
+      const skip = this.label();
       this.update(
         leaf.base,
         old => {
-          old();
           this.emit('load', [p]);
+          old();
           this.at(leaf);
           this.emit('path-delete');
         },
@@ -1876,7 +1895,10 @@ export class BodyCompiler {
           p = this.temp();
           this.emit('store', [p]);
         },
+        undefined,
+        skip,
       );
+      this.place(skip);
       this.release(p);
       return;
     }

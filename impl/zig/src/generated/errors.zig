@@ -126,7 +126,7 @@ pub const errors: ErrorsTable = .{
                 "got",
                 "value",
             },
-            .raised_when = "An operand or argument has the wrong kind, e.g. `\"007\" + 1`, `if 0` or a Text Pattern search on a value that isn't text; for a Capability argument that breaks its Shape, the fields describe the first node that doesn't match, `argument` is its 1-based position and `path` locates the node inside it",
+            .raised_when = "An operand or argument has the wrong kind, e.g. `\"007\" + 1`, `if 0` or a Text Pattern search on a value that isn't text; for a Capability argument that breaks its Shape, the fields describe the first node that doesn't match, `argument` is its 1-based position and `path` is the Path that locates the node inside it",
             .sources = &.{
                 "ADR 0003",
                 "ADR 0015",
@@ -292,7 +292,7 @@ pub const errors: ErrorsTable = .{
                 "kind",
                 "path",
             },
-            .raised_when = "JSON encoding, a data-Shaped Capability argument or a Shape check meets a value plain data can't hold, such as a Quantity or Bytes, or a Remote Send's arguments hold a Host Object that isn't a Peer, with `kind` `\"object\"`; `path` locates it inside the value being encoded or checked",
+            .raised_when = "JSON encoding, a data-Shaped Capability argument or a Shape check meets a value plain data can't hold, such as a Quantity or Bytes, or a Remote Send's arguments hold a Host Object that isn't a Peer, with `kind` `\"object\"`; `path` is the Path that locates it inside the value being encoded or checked, the empty Path at its root",
             .sources = &.{
                 "ADR 0017",
                 "ADR 0021",
@@ -547,7 +547,7 @@ pub const errors: ErrorsTable = .{
                 "path",
                 "value",
             },
-            .raised_when = "A Shape check Built-in is given data that isn't a Shape; `reason` is the chapter 7 reason for the first definition error, `path` locates it inside the Shape data, and `value` is the offending part",
+            .raised_when = "A Shape check Built-in is given data that isn't a Shape; `reason` is the chapter 7 reason for the first definition error, `path` is the Path that locates it inside the Shape data, the empty Path at its root, and `value` is the offending part",
             .sources = &.{
                 "ADR 0080",
                 "#695",
@@ -561,7 +561,7 @@ pub const errors: ErrorsTable = .{
                 "path",
                 "value",
             },
-            .raised_when = "map.transform receives an invalid Mapping definition; reason and precedence are fixed in chapter 7, path is definition-relative, an embedded Shape failure is preserved in error, and an overlap names the earliest otherRule",
+            .raised_when = "map.transform receives an invalid Mapping definition; reason and precedence are fixed in chapter 7, path is a definition-relative Path, an embedded Shape failure is preserved in error, and an overlap names the earliest otherRule",
             .sources = &.{
                 "ADR 0081",
                 "#697",

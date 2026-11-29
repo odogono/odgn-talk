@@ -149,7 +149,7 @@ export declare function bytes(b: Uint8Array): Value;              // copied in
 export declare function list(...vs: Value[]): Value;
 /** Two numbers, or two Quantities of one dimension, kept as given (ADR 0034). */
 export declare function range(from: Value, to: Value): Value;
-/** Keys as strings, positions as non-zero integers (ADR 0184). Anything else throws. */
+/** Keys as strings, positions as non-zero integers of magnitude at most 2^31 - 1 (ADR 0184). Anything else throws. */
 export declare function path(steps: readonly (string | number)[]): Value;
 /** Insertion order. A duplicate key after NFC throws. */
 export declare function map(m: Map<string, Value> | Iterable<[string, Value]>): Value;

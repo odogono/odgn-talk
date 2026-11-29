@@ -109,7 +109,7 @@ RangeEnd       ::= Number | Quantity
 PathValue      ::= '/' ( PathStep ( '/' PathStep )* )?
 PathStep       ::= Word | '-'? [0-9]+ | '"' Plain* '"' | '${' TextValue '}'
                    /* a key is a Word when it is one, Reserved Words included; otherwise quoted,
-                      or a hole holding its TextValue when it holds `"` or a line break */
+                      or a hole holding its TextValue when it holds a character Plain excludes */
 CivilDate      ::= Date ( 'T' Time )?
 Instant        ::= Date 'T' Time 'Z'
 Date           ::= [0-9] [0-9] [0-9] [0-9] '-' [0-9] [0-9] '-' [0-9] [0-9]

@@ -309,7 +309,7 @@ The test instructions never raise on a value of the wrong kind: they jump. A tes
 
 | Instruction | Operands | Pops | Pushes | Does | Raises |
 | --- | --- | --- | --- | --- | --- |
-| `iterate` |  | 1 | 1 | Pops a list or an integer range, and pushes an iterator over a snapshot of it | `wrong kind` |
+| `iterate` |  | 1 | 1 | Pops a list, a Path or an integer range, and pushes an iterator over a snapshot of it | `wrong kind` |
 | `iterate-times` |  | 1 | 1 | Pops a count, and pushes an iterator that runs that many times | `wrong kind`, `out of range` |
 | `next` | `label` | 1 | 2, 1 on a jump | Pushes the iterator's next item above it, or jumps to the label, leaving the iterator, when there are none |  |
 
@@ -496,7 +496,7 @@ In the rules, ⟦e⟧ is the lowering of `e`. For an expression, it pushes one v
 | a list with a `...` item | `list 0`, then for each item ⟦item⟧ `list-append`, or ⟦e⟧ `list-extend` for `...e` |
 | `{k1: a, k2: b, …}` | ⟦a⟧ ⟦b⟧ … `map` of the key list's constant and `n` |
 | a Path Literal with no holes | `const` of its Path |
-| a Path Literal with holes | for each run of segments up to a splice: each key or position as its `const`, each hole `${e}` as ⟦e⟧, then `make-path n` of the run's length, and `path-join` after every run but the first; each splice `${...e}` as ⟦e⟧ `path-join`. One that starts with a splice starts with `make-path 0` |
+| a Path Literal with holes | the `const` of the Path of its leading keys and positions, `/` if there are none; then, in order, each hole `${e}` as ⟦e⟧ `make-path 1` `path-join`, each splice `${...e}` as ⟦e⟧ `path-join`, and each run of keys and positions as the `const` of its Path and `path-join`. So each hole is checked before the next is evaluated |
 | `x at p` | ⟦x⟧ ⟦p⟧ `path-get` |
 | a Text Pattern with no splices | `const` of it |
 | a Text Pattern with splices | ⟦s1⟧ ⟦s2⟧ … `make-pattern` of its template and `n` |
@@ -619,7 +619,7 @@ Only chunk, key and Path levels occur on a Container’s path to its root Name. 
 A write into a Container rooted in a name, with levels `l1` (next to the root) to `lk` (the leaf), lowers to one store to the root ([ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md)):
 
 1. Anything the statement evaluates before the Container, such as the value in `put e into c`, into a temp `v`.
-2. Each level's index or computed key, from `lk` back to `l1`, as the source has them, each into a temp.
+2. Each chunk or key level's index or computed key, from the leaf-most back to `l1`, as the source has them, then each Path level's Path, from the one next to the root out, as the source has them too, each into a temp.
 3. The delimiter of `delimited by`, if any, into a temp.
 4. The root's value, with its `load`, into a temp `w0`, then each level's whole down to `lk-1`: its index or key temp, `load w(i-1)`, its `chunk-get` or `get-key`, into a temp `wi`.
 5. The write, from `l1` out to the leaf: for each level, its index or key temp and `load w(i-1)`, then the next level's write, or at the leaf the new part, then its `chunk-set` or `set-key`, or for an `item` level with a delimiter, `load` of the delimiter's temp and `chunk-set-delimited`.
@@ -636,7 +636,7 @@ The new part depends on the statement:
 | `multiply c by e`, `divide c by e` | the leaf's old value, then ⟦e⟧ into `v` and `load v`, then `multiply` or `divide` |
 | `replace p in c with e` | `load v` (holding ⟦p⟧), the leaf's old value, then [the replacement loop](#replace) |
 
-- **A Path level,** `at p`, is a level like a key level. Its temp holds ⟦p⟧, its read is `path-get`, its write `path-set`, and its `delete` is `path-delete`, with no test before it, since a missing Path leaves the value as it was. `put e into c at p`, written as `chunk-set` would be, gives the new whole as `withPath` does ([chapter 4](04-expressions-and-statements.md#writing-through-a-path)).
+- **A Path level,** `at p`, is a level like a key level. Its temp holds ⟦p⟧, its read is ⟦whole⟧ ⟦p⟧ `path-get`, and its write `path-set`. Under `delete`, a Path level above the leaf is tested as the others are, with ⟦whole⟧ ⟦p⟧ `test-path S` `pop`, so a missing ancestor jumps past the store and nothing is written back. A Path leaf is deleted with ⟦p⟧ ⟦whole⟧ `path-delete`. `put e into c at p`, written as `chunk-set` would be, gives the new whole as `withPath` does ([chapter 4](04-expressions-and-statements.md#writing-through-a-path)).
 
 The leaf's old value is its index or key temp, the whole above it and its `chunk-get`, `get-key` or `path-get`. A Container that is only a name skips steps 2 to 5, and its old value is its `load`: `add e to x` is ⟦e⟧ `store v`, the `load` of `x`, `load v`, `add` and the `store` of `x`. `put e into x` needs no temp: it is ⟦e⟧ and the `store` of `x`.
 

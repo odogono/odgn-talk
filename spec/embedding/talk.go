@@ -141,7 +141,7 @@ func List(vs ...Value) Value
 func Range(from, to Value) (Value, error)
 
 // Path builds a Path from its steps (ADR 0184). A position must be a non-zero
-// integer, or the Path is refused.
+// integer of magnitude at most 2^31 - 1, or the Path is refused.
 func Path(steps ...PathStep) (Value, error)
 
 // PathStep is one segment of a Path: a key, or a 1-based position.

@@ -109,7 +109,7 @@ This one equality is used everywhere: by Destructuring literals, map keys, `is i
 | `civil date` | a Civil Date | the same Civil Date |
 | `instant` | text | the Instant it spells, converted to UTC |
 | `instant` | an Instant | the same Instant |
-| `path` | a list | the Path with those segments: each element must be text, a key, or a non-zero integer, a position |
+| `path` | a list | the Path with those segments: each element must be text, a key, or a non-zero integer within the position limit, a position |
 | `path` | text | the Path its [Path Literal form](#paths) spells |
 | `path` | a Path | the same Path |
 | `list` | a Path | its Value Path: a list of its segments, keys as text and positions as integers |
@@ -438,10 +438,10 @@ A range is two ends made with `..`, both numbers, or both Quantities of one dime
 A Path locates a value inside nested maps and lists: a sequence of segments, each a key or a position ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)). Its list form is a Value Path.
 
 - **Making one:** a Path Literal such as `/reviews/2/reviewerName` ([chapter 1](01-lexical-structure.md#path-literals)), `as path` from a list or text, or `pointerPath` from JSON Pointer text ([chapter 7](07-libraries-and-the-standard-library.md#json)). `/` alone is the empty Path.
-- **Segments:** a key is text, and a position is a non-zero integer, counted from 1, or from the end when negative, as `item n of` counts. A Path never holds a `0`, a fractional number or any other kind.
+- **Segments:** a key is text, and a position is a non-zero integer, counted from 1, or from the end when negative, as `item n of` counts. Its magnitude is at most 2147483647 (2³¹ − 1), the **position limit**, so every position is exact in every Host's integer type and encoding. A literal past it is a load error, a hole, `as path` or `pointerPath` past it raises `out of range` with `field` `"position"`, and a Host refuses one with `invalid value`. A Path never holds a `0`, a fractional number or any other kind.
 - **Reading it like a list:** `item n of p` gives the n-th segment, `the length of p` the number of segments, a range of items a Path, so `items 1..-2 of p` is its parent, and `repeat for each` walks its segments. A Path can't be written into: a chunk of one is `not a container`. A list pattern doesn't match a Path.
-- **Its text form** is the Path Literal form: `/` before each segment, a key written as a Word when it is one, a position as its digits, and any other key as quoted text. So `["a", "first name", "2024", 2] as path` shows as `/a/"first name"/"2024"/2`. A key holding `"` or a line break, which quoted text can't hold, is written as a hole holding its display form, such as `/${"say " & quote & "hi" & quote}`.
-- **Reading text:** `t as path` reads that form, with no space inside. A hole, or text that isn't the form, raises `can't convert`, with `to` `"path"`. So the text form of any Path whose keys quoted text can hold reads back as that Path.
+- **Its text form** is the Path Literal form: `/` before each segment, a key written as a Word when it is one, a position as its digits, and any other key as quoted text. So `["a", "first name", "2024", 2] as path` shows as `/a/"first name"/"2024"/2`. A key holding a Character that quoted text in the Trace can't show, `"`, a control character or one of the other characters chapter 11's `Plain` leaves out, is written as a hole holding its [display form](11-the-trace-and-conformance.md), such as `/${"say " & quote & "hi" & quote}` or `/${"a" & tab & "b"}`.
+- **Reading text:** `t as path` reads that form, with no space inside. A hole, or text that isn't the form, raises `can't convert`, with `to` `"path"`. So the text form of a Path reads back as that Path unless a key needed a hole.
 - **Comparison:** Paths are equal when their segments are, and they aren't ordered.
 - **Using one:** `x at p` reads and writes through a Path, and a Path Pattern matches through one ([chapter 4](04-expressions-and-statements.md#paths)). `lookup` and the other Value Path functions take a Path or a list.
 - **At the Host,** a Path is its own kind, `path` ([chapter 9](09-embedding.md)).

@@ -490,8 +490,8 @@ pub const diagnostics: DiagnosticsTable = .{
             },
         },
         .{
-            .code = "zero position",
-            .raised_when = "A Path Literal has the position `0`; positions count from 1, or from the end when negative",
+            .code = "bad position",
+            .raised_when = "A Path Literal has the position `0`, or one whose magnitude is past the Path position limit, 2147483647 (chapter 3)",
             .at = "the Path Literal",
             .sources = &.{
                 "ADR 0184",

@@ -291,8 +291,8 @@ A Path Literal makes a Path, and `x at p` reads through one ([ADR 0184](../docs/
 
 ### Making a Path
 
-- **Segments** are taken left to right. A Word or quoted text is a key, and digits a position. A literal position `0` is the load error `zero position`.
-- **A hole** `${e}` evaluates `e` and gives one segment: text is a key, and a non-zero integer a position. Any other value raises `wrong kind`, with `expected` `"text"`, or `"integer"` for a number that isn't one, and a `0` raises `out of range` with `field` `"position"`. A Path or a list there raises `wrong kind` too: splicing is written `${...e}`. The value is never read as Path text, so `/${"a/b"}` has one key.
+- **Segments** are taken left to right. A Word or quoted text is a key, and digits a position. A literal position `0`, or one past the [position limit](03-values.md#paths), is the load error `bad position`.
+- **A hole** `${e}` evaluates `e` and gives one segment: text is a key, and a non-zero integer a position. Any other value raises `wrong kind`, with `expected` `"text"`, or `"integer"` for a number that isn't one, and a `0` or a position past the limit raises `out of range` with `field` `"position"`. A Path or a list there raises `wrong kind` too: splicing is written `${...e}`. The value is never read as Path text, so `/${"a/b"}` has one key.
 - **A splice** `${...e}` evaluates `e`, which must be a Path or a list, and adds every segment of it. Each element of a list is checked as a hole's value is. Any other value raises `wrong kind` with `expected` `"path"`.
 - **Order:** holes are evaluated in source order, and the first error stops the Path. A hole-free Path Literal is a constant.
 
@@ -627,7 +627,7 @@ checks happen at run time. The existing Library and Lambda restrictions on
 
 ### `repeat`
 
-- **`repeat for each p in e`** evaluates `e` once and walks a snapshot of it, so changing the variable inside the loop doesn't change the walk. `e` must be a list, whose elements are walked in order, or an integer range, whose integers are walked from its first end up to its second. A range whose ends aren't integers raises `wrong kind` with `expected` `"integer"`, and anything else with `expected` `"list"`. Each element is matched against `p`, and one that doesn't match raises `no match`.
+- **`repeat for each p in e`** evaluates `e` once and walks a snapshot of it, so changing the variable inside the loop doesn't change the walk. `e` must be a list, whose elements are walked in order, a Path, whose segments are walked in order, keys as text and positions as integers, or an integer range, whose integers are walked from its first end up to its second. A range whose ends aren't integers raises `wrong kind` with `expected` `"integer"`, and anything else with `expected` `"list"`. Each element is matched against `p`, and one that doesn't match raises `no match`.
 - **`repeat while c`** tests `c` before each pass and stops when it is `false`. **`repeat until c`** tests `c` before each pass and stops when it is `true`.
 - **`repeat forever`** runs until something leaves it.
 - **`repeat e times`** evaluates `e` once. It must be an integer of 0 or more: a non-integer raises `wrong kind`, and a negative one `out of range` with `field` `"times"`.

@@ -842,7 +842,7 @@ The Script a Function Value was made in, and the only one it ever runs in: a cal
 _Avoid_: owner, origin, owning script (that's for Host Objects)
 
 **Container**:
-Somewhere a value can be put: a variable, or a chain of chunks and keys rooted in one, with no Built-in property along that path. Value mutation through a Container rebinds its root variable; a Host Object property target used by `set` instead identifies a property to change and may also be rooted in `me`, `it` or `the target`.
+Somewhere a value can be put: a variable, or a chain of chunks and keys rooted in one, with no Built-in property along that path, optionally followed by `at` Path levels (`product at /reviews/2/rating`). Value mutation through a Container rebinds its root variable; a Host Object property target used by `set` instead identifies a property to change and may also be rooted in `me`, `it` or `the target`.
 _Avoid_: slot, lvalue, reference
 
 **Value Path**:

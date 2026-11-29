@@ -11,7 +11,7 @@ Reaching into decoded JSON took either a chain of `the k of item n of …`, whic
 - **Reading like a list:** `item n of p`, `the length of p`, ranges of items (giving a Path, so `items 1..-2 of p` is the parent) and `repeat for each` work read-only; writing a chunk of a Path is `not a container`. List patterns don't match a Path.
 - **Name:** the kind is `path` everywhere: `is a path`, the Shape term, the Host tag and `kind` in errors. Bare "path" now means this kind; the message chain is always "Message Path".
 - **At the Host:** a new tagged kind `path` in the Value Encoding, Save format and generated codecs.
-- **Errors:** an error's `path` field becomes a Path, so it prints as `/reviews/2`. Scripts that destructured it as a list write `err's path as list`.
+- **Errors:** an error's `path` field becomes a Path, so it prints as `/reviews/2`, and a root error's is the empty Path `/`. Scripts that destructured it as a list write `err's path as list`. The exception is `can't patch`, whose `path` stays the JSON Pointer text of the failed operation, as RFC 6902 writes it. This amends [ADR 0033](0033-the-error-catalogue-settles-its-fields-and-codes.md), and `pointerPath`'s result amends [ADR 0136](0136-value-path-writes-are-pure-map-functions-that-never-create-parents.md).
 
 ## Using one
 

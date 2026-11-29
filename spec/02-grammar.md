@@ -296,7 +296,7 @@ Multiply       ::= 'multiply' Container 'by' Expression
 Divide         ::= 'divide' Container 'by' Expression
 Delete         ::= 'delete' Container
 Container      ::= ChunkLevel ( 'at' ChunkLevel )*
-                   /* only chunks and keys on the path to a root Name, or else `not a container` */
+                   /* only chunks and keys on the path to a root Name, then any `at` Path levels, or else `not a container` */
 PropertyTarget ::= ChunkLevel  /* a Container, or a key target with only chunks and keys on the path to me, it or the target; see chapter 4 */
 Send           ::= 'send' ( ( MessageName | '(' Expression ')' ) ( 'with' SendList )? 'to' Expression
                           | 'to' Expression ':' CommandPhrase ) ResultTarget? AndWait?
@@ -874,7 +874,7 @@ A local Handler may share a Script Variable's or Constant's name without a `name
 | `capture in repetition` | A Text Pattern's Capture is inside a repetition | the Capture's name | [ADR 0007](../docs/adr/0007-text-patterns-are-linear-time.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `rest not last` | A `...` or `...rest` is anywhere but last in a list pattern or a Binary Pattern | the `...` | [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `bits not whole bytes` | A run of bit fields in a Binary Pattern or a `<< … >>` build doesn't add up to whole bytes | the run's first field | [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
-| `zero position` | A Path Literal has the position `0`; positions count from 1, or from the end when negative | the Path Literal | [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md) |
+| `bad position` | A Path Literal has the position `0`, or one whose magnitude is past the Path position limit, 2147483647 (chapter 3) | the Path Literal | [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md) |
 
 <!-- end -->
 

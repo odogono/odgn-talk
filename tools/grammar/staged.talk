@@ -67,3 +67,13 @@ on t product, order, p, ship
   put max(product at p, 1) into m
   return product at p
 end t
+-- case: a comment or subtraction ends a Path Literal (ADR 0184)
+-- expect: parses
+on t n
+  put (/a--note
+    ) into p
+  put /a-1 into x
+  put /${n -- a } here
+    + 2} into q
+  put /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa into long
+end t

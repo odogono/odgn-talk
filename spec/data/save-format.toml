@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 1
+version = 2
 
 [[primitive]]
 name = "magic"

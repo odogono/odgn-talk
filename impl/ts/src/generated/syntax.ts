@@ -799,7 +799,7 @@ export const diagnosticCodes = [
   "capture in repetition",
   "rest not last",
   "bits not whole bytes",
-  "zero position"
+  "bad position"
 ] as const;
 export const builtins = [
   {

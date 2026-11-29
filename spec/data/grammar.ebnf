@@ -122,7 +122,7 @@ Multiply       ::= 'multiply' Container 'by' Expression
 Divide         ::= 'divide' Container 'by' Expression
 Delete         ::= 'delete' Container
 Container      ::= ChunkLevel ( 'at' ChunkLevel )*
-                   /* only chunks and keys on the path to a root Name, or else `not a container` */
+                   /* only chunks and keys on the path to a root Name, then any `at` Path levels, or else `not a container` */
 PropertyTarget ::= ChunkLevel  /* a Container, or a key target with only chunks and keys on the path to me, it or the target; see chapter 4 */
 Send           ::= 'send' ( ( MessageName | '(' Expression ')' ) ( 'with' SendList )? 'to' Expression
                           | 'to' Expression ':' CommandPhrase ) ResultTarget? AndWait?

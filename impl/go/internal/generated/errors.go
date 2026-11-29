@@ -127,7 +127,7 @@ var Errors = ErrorsTable{
 				"got",
 				"value",
 			},
-			RaisedWhen: "An operand or argument has the wrong kind, e.g. `\"007\" + 1`, `if 0` or a Text Pattern search on a value that isn't text; for a Capability argument that breaks its Shape, the fields describe the first node that doesn't match, `argument` is its 1-based position and `path` locates the node inside it",
+			RaisedWhen: "An operand or argument has the wrong kind, e.g. `\"007\" + 1`, `if 0` or a Text Pattern search on a value that isn't text; for a Capability argument that breaks its Shape, the fields describe the first node that doesn't match, `argument` is its 1-based position and `path` is the Path that locates the node inside it",
 			Sources: []string{
 				"ADR 0003",
 				"ADR 0015",
@@ -293,7 +293,7 @@ var Errors = ErrorsTable{
 				"kind",
 				"path",
 			},
-			RaisedWhen: "JSON encoding, a data-Shaped Capability argument or a Shape check meets a value plain data can't hold, such as a Quantity or Bytes, or a Remote Send's arguments hold a Host Object that isn't a Peer, with `kind` `\"object\"`; `path` locates it inside the value being encoded or checked",
+			RaisedWhen: "JSON encoding, a data-Shaped Capability argument or a Shape check meets a value plain data can't hold, such as a Quantity or Bytes, or a Remote Send's arguments hold a Host Object that isn't a Peer, with `kind` `\"object\"`; `path` is the Path that locates it inside the value being encoded or checked, the empty Path at its root",
 			Sources: []string{
 				"ADR 0017",
 				"ADR 0021",
@@ -548,7 +548,7 @@ var Errors = ErrorsTable{
 				"path",
 				"value",
 			},
-			RaisedWhen: "A Shape check Built-in is given data that isn't a Shape; `reason` is the chapter 7 reason for the first definition error, `path` locates it inside the Shape data, and `value` is the offending part",
+			RaisedWhen: "A Shape check Built-in is given data that isn't a Shape; `reason` is the chapter 7 reason for the first definition error, `path` is the Path that locates it inside the Shape data, the empty Path at its root, and `value` is the offending part",
 			Sources: []string{
 				"ADR 0080",
 				"#695",
@@ -562,7 +562,7 @@ var Errors = ErrorsTable{
 				"path",
 				"value",
 			},
-			RaisedWhen: "map.transform receives an invalid Mapping definition; reason and precedence are fixed in chapter 7, path is definition-relative, an embedded Shape failure is preserved in error, and an overlap names the earliest otherRule",
+			RaisedWhen: "map.transform receives an invalid Mapping definition; reason and precedence are fixed in chapter 7, path is a definition-relative Path, an embedded Shape failure is preserved in error, and an overlap names the earliest otherRule",
 			Sources: []string{
 				"ADR 0081",
 				"#697",

@@ -44,7 +44,7 @@ bytes of UTF-8 in NFC.
 | `0x0E` | object | the kind item, then the id item |
 | `0x0F` | function | the `$function` payload's three items |
 | `0x10` | negative integer | an unsigned LEB128 of the value's magnitude, from 1 to 2⁶⁴ |
-| `0x11` | path | a count, then that many steps: a text item for a key, or an integer or negative integer item for a position, never 0 ([ADR 0184](../../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)) |
+| `0x11` | path | a count, then that many steps: a text item for a key, or an integer or negative integer item for a position, never 0 and of magnitude at most 2³¹ − 1, the [position limit](../03-values.md#paths); any other is refused as `invalid value` ([ADR 0184](../../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)) |
 
 The items map onto [the Value Encoding](../09-embedding.md#json-and-the-value-encoding)
 one for one. A number whose canonical text has no fraction digits is an integer
