@@ -125,7 +125,7 @@ pub const costs: CostsTable = .{
         },
         .{
             .issue = "#2365",
-            .change = "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write",
+            .change = "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write, a path-set leaf written but not read; `compare` scans a Path pair as a list pair of its segments",
         },
     },
     .measure = .{
@@ -302,7 +302,7 @@ pub const costs: CostsTable = .{
         .{
             .key = "compare",
             .fuel = "2 + scanned / 16",
-            .input = "the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, and a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared",
+            .input = "the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts, and a Path pair is scanned as a list pair of its segments; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared",
         },
         .{
             .key = "member",
@@ -374,7 +374,7 @@ pub const costs: CostsTable = .{
             .key = "path-set",
             .fuel = "scanned",
             .alloc = "steps",
-            .input = "the new part, or Nothing for `path-delete`; `scanned` is the summed Fuel of each step charged exactly as the matching Container write charges its level: a key step's read and write as `get-key` and `set-key`, a position step's as `chunk-get` and `chunk-set` of an `item`, and for `path-delete` the leaf as `delete-key` or `chunk-delete`; `steps` is the sum of those writes' allocations, each as its rate gives it",
+            .input = "the new part, or Nothing for `path-delete`; `scanned` is the summed Fuel of each step charged exactly as the matching Container write charges its level: a key step's read and write as `get-key` and `set-key`, a position step's as `chunk-get` and `chunk-set` of an `item`, with no read of the leaf, which is only written, and for `path-delete` the leaf as `delete-key` or `chunk-delete`; `steps` is the sum of those writes' allocations, each as its rate gives it",
         },
         .{
             .key = "make-path",
