@@ -3629,7 +3629,34 @@ static int shape_check_test(void) {
     return bad;
 }
 
+/* Paths are built from steps, read back step by step, and encoded with
+ * the $path tag (ADR 0184). */
+static void path_test(void) {
+    talk_path_step steps[] = {talk_path_key("a", 1), talk_path_pos(-1), talk_path_key("first name", 10)};
+    talk_value *p = NULL;
+    expect(talk_path(steps, 3, &p) == TALK_OK && talk_value_kind(p) == TALK_KIND_PATH, "talk_path builds a Path");
+    talk_path_step step;
+    expect(talk_value_as_path(p, 0, &step) && !step.is_pos && step.key_len == 1 && memcmp(step.key, "a", 1) == 0, "a Path key reads back");
+    expect(talk_value_as_path(p, 1, &step) && step.is_pos && step.pos == -1, "a Path position reads back");
+    expect(!talk_value_as_path(p, 3, &step), "Path steps end");
+    talk_owned_bytes out = {0};
+    expect(talk_value_string(p, &out) == TALK_OK && out.len == 18 && memcmp(out.data, "/a/-1/\"first name\"", 18) == 0, "a Path displays as its text form");
+    talk_owned_bytes_release(&out);
+    expect(talk_encode_value(p, &out) == TALK_OK && out.len == 31 && memcmp(out.data, "{\"$path\":[\"a\",-1,\"first name\"]}", 31) == 0, "a Path encodes as $path");
+    talk_owned_bytes_release(&out);
+    bool fits = false;
+    expect(talk_conforms(p, talk_path_shape(), &fits) == TALK_OK && fits, "a Path fits talk_path_shape");
+    talk_value_release(p);
+    talk_path_step zero = talk_path_pos(0), past = talk_path_pos(2147483648LL);
+    p = (talk_value *)1;
+    expect(talk_path(&zero, 1, &p) == TALK_INVALID_VALUE && p == NULL, "a 0 position is refused");
+    expect(talk_path(&past, 1, &p) == TALK_INVALID_VALUE, "a position past the limit is refused");
+    expect(talk_path(NULL, 0, &p) == TALK_OK && !talk_value_as_path(p, 0, &step), "the empty Path");
+    talk_value_release(p);
+}
+
 int main(void) {
+    path_test();
     expect_text("", 0, "");
     expect_text("cat", 3, "cat");
     /* NFC applies at the constructor: e and a combining acute become é. */
