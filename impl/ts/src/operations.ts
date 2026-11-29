@@ -601,6 +601,9 @@ export const comparison = (
   a: Value,
   b: Value,
   fold: boolean,
+  // Told the pairs scanned before an ordering can raise `can't compare`,
+  // which the `compare` rate still charges.
+  measured: (scanned: number) => void = () => {},
 ): { result: Value; scanned: number } => {
   if (op === 'equal' || op === 'not-equal') {
     const { equal, scanned } = equals(a, b, fold);
@@ -615,6 +618,7 @@ export const comparison = (
   } else {
     const comparer = new Comparer(fold);
     scanned = comparer.scanned(a, b);
+    measured(scanned);
     o = orderBy(comparer, a, b);
   }
   const result =

@@ -5611,7 +5611,13 @@ export class Run {
       case Op.Greater:
       case Op.LessOrEqual:
       case Op.GreaterOrEqual: {
-        const out = comparison(ins.op, this.peek(1), this.peek(), a === 'fold');
+        const out = comparison(
+          ins.op,
+          this.peek(1),
+          this.peek(),
+          a === 'fold',
+          scanned => (m.scanned = scanned),
+        );
         m.scanned = out.scanned;
         m.result = out.result;
         return this.replace(2, rate);
