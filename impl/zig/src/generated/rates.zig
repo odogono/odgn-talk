@@ -163,7 +163,6 @@ pub const cost_rates = [_]CostRate{
     .{ .key = "stack", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 1, .divisor = 1 }}, .alloc = &.{}, .formula = .f3 },
     .{ .key = "store-var", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 2, .divisor = 1 }}, .alloc = &.{}, .formula = .f25 },
     .{ .key = "test", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 1, .divisor = 1 }}, .alloc = &.{}, .formula = .f3 },
-    .{ .key = "test-path", .fuel = &.{ .{ .measure = 0, .subject = 0, .factor = 1, .divisor = 1 }, .{ .measure = 10, .subject = 0, .factor = 3, .divisor = 1 } }, .alloc = &.{}, .formula = .f27 },
     .{ .key = "throw", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 10, .divisor = 1 }}, .alloc = &.{.{ .measure = 0, .subject = 0, .factor = 48, .divisor = 1 }}, .formula = .f35 },
     .{ .key = "timeout", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 2, .divisor = 1 }}, .alloc = &.{.{ .measure = 0, .subject = 0, .factor = 40, .divisor = 1 }}, .formula = .f36 },
     .{ .key = "unwind", .fuel = &.{.{ .measure = 13, .subject = 0, .factor = 4, .divisor = 1 }}, .alloc = &.{}, .formula = null },

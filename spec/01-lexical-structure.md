@@ -222,7 +222,7 @@ UnitName       ::= [A-Za-z]+  /* a Unit's name or plural in units.toml; a Calend
 
 ## Lexical errors
 
-A lexical error is a syntax error, with one of the codes in [chapter 2](02-grammar.md#syntax-errors): `bad character`, `unterminated text`, `bad unit` or `bad path`. It is reported where its token starts, and the parse stops there.
+A lexical error is a syntax error, with one of the codes in [chapter 2](02-grammar.md#syntax-errors): `bad character`, `unterminated text`, `bad unit` or `bad path`. It is reported where its token starts, except `bad path`, which is reported at the character that breaks the Path Literal ([above](#path-literals)), and the parse stops there.
 
 ## Outside parity
 

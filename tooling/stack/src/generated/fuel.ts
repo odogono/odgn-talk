@@ -163,13 +163,6 @@ export const fuelRates = [
     ]
   },
   {
-    "key": "test-path",
-    "fixed": 1,
-    "open": [
-      "3 * scanned"
-    ]
-  },
-  {
     "key": "append",
     "fixed": 3,
     "open": [

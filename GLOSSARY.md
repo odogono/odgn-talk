@@ -857,6 +857,10 @@ _Avoid_: JSON Pointer, pointer, key path
 The source form of a Path, `/`-separated segments such as `/reviews/2/reviewerName`, where a Word or quoted text is a key, an integer is a 1-based position, `${e}` supplies one whole segment and `${...e}` splices several. `/` alone is the empty Path.
 _Avoid_: JSON Pointer, pointer expression, path expression
 
+**Path Access**:
+Reading or writing the value a Path locates inside another value, written `x at p`. A missing step reads as Nothing, and a write never makes a missing parent.
+_Avoid_: pointer lookup, path lookup
+
 **Path Pattern**:
 A pattern that tests the value a Path locates inside the value being matched, e.g. `/customer/tier is "gold"`. A missing path fails the match; without `is` it tests only that the path exists.
 _Avoid_: pointer pattern, path guard

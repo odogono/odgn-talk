@@ -46,3 +46,10 @@ test('deleting through a missing ancestor writes nothing back', () => {
   expect(test).toBeGreaterThan(-1);
   expect(test).toBeLessThan(del);
 });
+
+test('a zero, zero-padded or too large literal position is bad position', () => {
+  for (const p of ['/0', '/-0', '/007', '/2147483648']) {
+    expect(() => ops(`  put ${p} into q`)).toThrow('bad position');
+  }
+  expect(() => ops('  put /2147483647 into q')).not.toThrow();
+});

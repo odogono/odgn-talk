@@ -318,6 +318,6 @@ sources = ["ADR 0013", "#115"]
 
 [[diagnostic]]
 code = "bad position"
-raised_when = "A Path Literal has the position `0`, or one whose magnitude is past the Path position limit, 2147483647 (chapter 3)"
+raised_when = "A Path Literal has the position `0` or `-0`, a position written with a leading zero such as `007`, or one whose magnitude is past the Path position limit, 2147483647 (chapter 3)"
 at = "the Path Literal"
 sources = ["ADR 0184"]

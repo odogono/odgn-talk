@@ -223,7 +223,7 @@ Each operator does what [chapter 3](03-values.md) and [chapter 4](04-expressions
 | `set-property` | `key` | 2 | 0 | `set the p of o to e`: pops the value and the Host Object, and calls the Host's `Set` | `wrong kind`, `read only`, `object gone`, `restricted operation` |
 | `set-property-computed` |  | 3 | 0 | `set the (k) of o to e`: pops the value, the Host Object and the key | `wrong kind`, `read only`, `object gone`, `restricted operation` |
 | `path-get` |  | 2 | 1 | `x at p`: pops the Path and the value below it, and pushes the value the Path locates, or Nothing when a step is missing or reaches Nothing | `wrong kind` |
-| `path-set` |  | 3 | 1 | A Path level of a write: pops the new part, the whole and the Path, and pushes the new whole, as `withPath` builds it | `wrong kind` |
+| `path-set` |  | 3 | 1 | A Path level of a write: pops the new part, the whole and the Path, and pushes the new whole, as `withPath` builds it | `wrong kind`, `out of range` |
 | `path-delete` |  | 2 | 1 | `delete` of a Path level: pops the whole and the Path, and pushes the new whole, as `withoutPath` builds it | `wrong kind`, `out of domain` |
 
 <!-- end -->
@@ -1122,10 +1122,9 @@ Cost Model **0**.
 | `chunk-get` | `3 + scanned / 8` | `size(result)` | the value read; `scanned` is the Characters or items from its start to the end of the chunk, code points for a `code point` chunk, and all of them when the chunk isn't there; `test-chunk` measures as a read of the chunk it tests |
 | `chunk-set` | `4 + scalars(result) / 8 + items(result) / 8` | `size(input)` | the new part; the Fuel counts the whole rebuilt value, and the allocation only the new part (ADR 0010) |
 | `set-key` | `4 + entries(result) / 16` | `8 + size(input)` | the new value |
-| `path-get` | `1 + 3 * scanned` | 0 | the Path; `scanned` is the steps taken, up to the first missing one; `test-path` measures the same |
+| `path-get` | `1 + 3 * scanned` | 0 | the Path; `scanned` is the steps taken, up to the first missing one; each step, a key or a position, is charged flat, as a key read is, since a Path step reaches its item directly; `test-path` uses this rate |
 | `path-set` | `4 + 4 * scanned + entries(result) / 16` | `8 * scanned + size(input)` | the new part, or Nothing for `path-delete`; `scanned` is the Path's steps |
 | `make-path` | `2 + count + items(result) / 16` | `size(result)` |  |
-| `test-path` | `1 + 3 * scanned` | 0 | the Path; `scanned` is the steps taken, up to the first missing one |
 | `append` | `3 + scalars(result) / 16` | `8 + size(input)` | the value appended |
 | `set-property` | `10 + size(input) / 32` | 0 | the value set |
 | `list` | `2 + count + items(result) / 16` | `size(result)` |  |
@@ -1261,7 +1260,7 @@ Cost Model 0 is provisional, so it changes in place, and each change is listed i
 | [#1627](https://github.com/odogono/odgn-talk/issues/1627) | Add list-elements for `the elements of o` and element Whose Clauses, at a 3-Fuel base, then each collection callback's declared cost and result conversion, then items(result) Fuel and size(result) allocation for the list; Cost Model 0 remains provisional. |
 | [#1754](https://github.com/odogono/odgn-talk/issues/1754) | A fired `wait for` writes its bound values into their slots when it fires, and while its Run is ready its event retains only its message, so Persistent State counts each bound value once, in place of what its slot held, with no extra slot per bind; Cost Model 0 remains provisional |
 | [#2252](https://github.com/odogono/odgn-talk/issues/2252) | `toCivil` and `toInstant` charge 2 Fuel per change in Zone Rules given as their offset, on top of their base; a fixed offset costs as before; Cost Model 0 remains provisional |
-| [#2365](https://github.com/odogono/odgn-talk/issues/2365) | Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): the path size, Paths counted by items and contents, and the rates path-get, path-set, make-path and test-path, each step charged as a key or item read |
+| [#2365](https://github.com/odogono/odgn-talk/issues/2365) | Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged flat at a key read's 3 Fuel, a position step included |
 
 <!-- end -->
 

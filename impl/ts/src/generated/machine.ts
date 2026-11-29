@@ -1482,7 +1482,7 @@ export const instructions = [
   },
   {
     "name": "test-path",
-    "cost": "test-path",
+    "cost": "path-get",
     "operands": [
       "label"
     ],
@@ -1894,14 +1894,6 @@ export const costModel = {
       "alloc": [
         [1, 2, 1, 1]
       ]
-    },
-    {
-      "key": "test-path",
-      "fuel": [
-        [0, 0, 1, 1],
-        [10, 0, 3, 1]
-      ],
-      "alloc": []
     },
     {
       "key": "append",

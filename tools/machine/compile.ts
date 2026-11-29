@@ -1537,6 +1537,15 @@ export class BodyCompiler {
   // segments made with `make-path` and joined, with each splice joined in.
   pathLiteral(n: Node) {
     const segs: Node[] = n.segments;
+    for (const g of segs) {
+      // `bad position`: 0, -0, a leading zero, or past 2^31 - 1 (chapter 3).
+      if (
+        g.k === 'index' &&
+        (/^-?0/.test(g.v) || Math.abs(Number(g.v)) > 2_147_483_647)
+      ) {
+        this.fail(n, 'bad position');
+      }
+    }
     if (segs.every(g => g.k === 'key' || g.k === 'index')) {
       return void this.constant(pathDisplay(segs));
     }

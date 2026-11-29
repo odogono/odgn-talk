@@ -291,20 +291,20 @@ A Path Literal makes a Path, and `x at p` reads through one ([ADR 0184](../docs/
 
 ### Making a Path
 
-- **Segments** are taken left to right. A Word or quoted text is a key, and digits a position. A literal position `0`, or one past the [position limit](03-values.md#paths), is the load error `bad position`.
+- **Segments** are taken left to right. A Word or quoted text is a key, and digits a position. A literal position `0` or `-0`, one written with a leading zero such as `/007`, or one past the [position limit](03-values.md#paths), is the load error `bad position`, so a literal's position is always written as its text form writes it.
 - **A hole** `${e}` evaluates `e` and gives one segment: text is a key, and a non-zero integer a position. Any other value raises `wrong kind`, with `expected` `"text"`, or `"integer"` for a number that isn't one, and a `0` or a position past the limit raises `out of range` with `field` `"position"`. A Path or a list there raises `wrong kind` too: splicing is written `${...e}`. The value is never read as Path text, so `/${"a/b"}` has one key.
 - **A splice** `${...e}` evaluates `e`, which must be a Path or a list, and adds every segment of it. Each element of a list is checked as a hole's value is. Any other value raises `wrong kind` with `expected` `"path"`.
 - **Order:** holes are evaluated in source order, and the first error stops the Path. A hole-free Path Literal is a constant.
 
 ### Path Access
 
-`x at p` reads the value `p` locates inside `x`, as `lookup(x, p)` does ([chapter 7](07-libraries-and-the-standard-library.md#map)). `p` is any expression that gives a Path or a Value Path, checked before any step. Any other value raises `wrong kind` with `expected` `"path"`, and a list holding anything but texts and non-zero integers raises as `lookup` does.
+`x at p` reads the value `p` locates inside `x`, as `lookup(x, p)` does ([chapter 7](07-libraries-and-the-standard-library.md#map)). `p` is any expression that gives a Path or a Value Path, checked before any step. Any other value raises `wrong kind` with `expected` `"path"`, and a list is checked as `lookup` checks it: texts and integers, so a `0` step reads as `item 0 of` does and gives Nothing.
 
 - **Each step:** a key reads that key of a map, and a position reads that item of a list, counted as `item n of` counts.
 - **Missing:** a missing key, a position out of range, or Nothing reached at any step gives Nothing, and `otherwise` gives a default: `product at /reviews/2/reviewerName otherwise "anon"`. The empty Path gives `x`.
 - **Wrong kind:** a key step at anything but a map, or a position step at anything but a list, raises `wrong kind` with `expected` `"map"` or `"list"`, `value` the value it reached and `path` the Path that reached it. So text, a range, Bytes and a Host Object are never stepped into, and Path Access never calls the Host. It is allowed in Guards.
 - **Binding:** `at` binds looser than an `of` chain and tighter than `as`, and associates left: `the reviews of product at /1 as text` is `((the reviews of product) at /1) as text`.
-- **In a call's arguments:** directly in a Command Call's or Operation call's arguments, `at` is Path Access only when a Path Literal follows it, so `dock ship at bay` keeps its Argument Label ([chapter 2](02-grammar.md#argument-labels)). There a computed Path goes in brackets, `dock (ship at p)`, or is spliced, `dock ship at /${...p}`. Everywhere else `x at p` takes any operand: `put product at p into name`.
+- **In a call's arguments:** directly in a Command Call's or Operation call's arguments, `at` is Path Access only when a Path Literal follows it, so `dock ship at bay` keeps its Argument Label ([chapter 2](02-grammar.md#argument-labels)). There a computed Path goes in brackets, `dock (ship at p)`, or is spliced, `dock ship at /${...p}`. Everywhere else `x at p` takes any operand: `put product at p into name`. A Lambda's body, a block Lambda's statements included, isn't directly in the arguments, so it follows the general rule.
 - **Writing** through a Path is a [Container](#containers), and **matching** through one is a [Path Pattern](#destructuring).
 
 > **Example.**

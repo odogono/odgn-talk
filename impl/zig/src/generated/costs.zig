@@ -125,7 +125,7 @@ pub const costs: CostsTable = .{
         },
         .{
             .issue = "#2365",
-            .change = "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get, path-set, make-path and test-path, each step charged as a key or item read",
+            .change = "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged flat at a key read's 3 Fuel, a position step included",
         },
     },
     .measure = .{
@@ -368,7 +368,7 @@ pub const costs: CostsTable = .{
         .{
             .key = "path-get",
             .fuel = "1 + 3 * scanned",
-            .input = "the Path; `scanned` is the steps taken, up to the first missing one; `test-path` measures the same",
+            .input = "the Path; `scanned` is the steps taken, up to the first missing one; each step, a key or a position, is charged flat, as a key read is, since a Path step reaches its item directly; `test-path` uses this rate",
         },
         .{
             .key = "path-set",
@@ -380,11 +380,6 @@ pub const costs: CostsTable = .{
             .key = "make-path",
             .fuel = "2 + count + items(result) / 16",
             .alloc = "size(result)",
-        },
-        .{
-            .key = "test-path",
-            .fuel = "1 + 3 * scanned",
-            .input = "the Path; `scanned` is the steps taken, up to the first missing one",
         },
         .{
             .key = "append",

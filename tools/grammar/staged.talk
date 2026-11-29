@@ -77,3 +77,12 @@ on t n
     + 2} into q
   put /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa into long
 end t
+-- case: a block Lambda's statements take `at` as an expression (ADR 0184)
+-- expect: parses
+on go xs, p
+  forEach xs with given x
+    put x at p into y
+    return x at p
+  end given
+  forEach xs with given x: x at p
+end go

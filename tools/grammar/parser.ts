@@ -789,6 +789,18 @@ export class Parser {
   // ---------------------------------------------------------------- statements
 
   block(terms: string[]): Node[] {
+    // A block's statements, a block Lambda's included, are never directly in
+    // a call's arguments.
+    const c = this.callArgs;
+    this.callArgs = 0;
+    try {
+      return this.statements(terms);
+    } finally {
+      this.callArgs = c;
+    }
+  }
+
+  statements(terms: string[]): Node[] {
     const out: Node[] = [];
     for (;;) {
       this.skipNL();
@@ -1660,7 +1672,8 @@ export class Parser {
     if (this.isOp(t, ':')) {
       this.next('operator');
       this.nlBase.pop();
-      return { k: 'Lambda', params, body: this.expr() };
+      // A Lambda ends its expression, so no label can follow its body.
+      return { k: 'Lambda', params, body: this.nested(() => this.expr()) };
     }
     if (t.t !== 'nl') {
       this.fail(t, '`,`, `:` or end of line after a Lambda parameter');

@@ -2288,6 +2288,7 @@ pub const machine: MachineTable = .{
             .does = "A Path level of a write: pops the new part, the whole and the Path, and pushes the new whole, as `withPath` builds it",
             .errors = &.{
                 "wrong kind",
+                "out of range",
             },
         },
         .{
@@ -2343,7 +2344,7 @@ pub const machine: MachineTable = .{
             .pops = .{ .int = 2 },
             .pushes = .{ .int = 1 },
             .suspends = false,
-            .cost = "test-path",
+            .cost = "path-get",
             .does = "A Path Pattern: pops the Path and the value below it, and pushes the value the Path locates, or jumps if a step is missing or of the wrong kind",
         },
     },
