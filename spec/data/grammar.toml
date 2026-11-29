@@ -104,7 +104,7 @@ positions = ["after the value in `put`", "after a catch pattern, before `unwind`
 
 [[contextual]]
 word = "at"
-positions = ["after `is` or `is not`, before `least` or `most`", "operator position, before a Path Literal (Path Access, `x at /a`)"]
+positions = ["after `is` or `is not`, before `least` or `most`", "operator position, Path Access `x at p`; directly in a Command Call's or Operation call's arguments, only before a Path Literal"]
 
 [[contextual]]
 word = "begins"
@@ -492,7 +492,7 @@ rule = "inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` e
 
 [[decision]]
 name = "at-path"
-rule = "in operator position, `at` followed by a Path Literal is Path Access; otherwise the word ends the expression, so it may be an Argument Label"
+rule = "directly in a Command Call's or Operation call's arguments, `at` followed by a Path Literal is Path Access, and otherwise the word ends the argument, so it may be an Argument Label; everywhere else `at` in operator position is Path Access"
 
 [[decision]]
 name = "begins-with"

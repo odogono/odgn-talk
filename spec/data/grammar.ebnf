@@ -121,7 +121,7 @@ Subtract       ::= 'subtract' Expression 'from' Container
 Multiply       ::= 'multiply' Container 'by' Expression
 Divide         ::= 'divide' Container 'by' Expression
 Delete         ::= 'delete' Container
-Container      ::= ChunkLevel ( 'at' PathLiteral )*
+Container      ::= ChunkLevel ( 'at' ChunkLevel )*
                    /* only chunks and keys on the path to a root Name, or else `not a container` */
 PropertyTarget ::= ChunkLevel  /* a Container, or a key target with only chunks and keys on the path to me, it or the target; see chapter 4 */
 Send           ::= 'send' ( ( MessageName | '(' Expression ')' ) ( 'with' SendList )? 'to' Expression
@@ -201,7 +201,8 @@ Unary          ::= '-' Unary | Conversion
 Conversion     ::= PathAccess ( 'as' ( Unit | Kind ) )*
                    /* inside a BuildField, `as` before an integer type, a number, `(` or `^` ends the value */
 Kind           ::= 'civil' 'date' | 'function' | Name
-PathAccess     ::= ChunkLevel ( 'at' PathLiteral )*
+PathAccess     ::= ChunkLevel ( 'at' ChunkLevel )*
+                   /* directly in a Command Call's or Operation call's arguments, `at` must be followed by a PathLiteral */
 
 /* ## operands */
 

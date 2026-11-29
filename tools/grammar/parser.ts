@@ -142,6 +142,7 @@ export class Parser {
   brackets: string[] = []; // the open brackets, innermost last
   build = 0; // inside a `<< … >>` build value, where `as uint16` is a field type
   size = 0; // inside a parenthesised Binary Pattern size, where `^n` is allowed
+  callArgs = 0; // directly in a labelled call's arguments, where `at` may be a label
   whoseKeyAt = -1; // the offset of a Whose Clause condition's first token
   // A newline is skipped only while more brackets are open than the top of
   // this stack. A Lambda head and a block Lambda body push their own depth.
@@ -979,15 +980,29 @@ export class Parser {
   // A Command Call's arguments: a list, or one argument and then `label arg`
   // pairs.
   commandPhrase(name: string): Node {
-    const args = this.startsExpr(this.peek(0)) ? [this.expr()] : [];
-    const labels: string[] = [];
-    if (args.length && this.isOp(this.peek(0, 'operator'), ',')) {
-      this.next('operator');
-      args.push(...this.exprList());
-    } else if (args.length) {
-      this.labelled(() => this.expr(), labels, args);
-    }
+    const { args, labels } = this.callArguments();
     return { k: 'Command', name: this.selector(name, labels), args };
+  }
+
+  // A call's arguments: a list, or one argument and then `label arg` pairs.
+  // Directly in them, `at` is Path Access only before a Path Literal, so an
+  // `at` label still reads as one (ADR 0184).
+  callArguments(): { args: Node[]; labels: string[] } {
+    const c = this.callArgs;
+    this.callArgs = 1;
+    try {
+      const args = this.startsExpr(this.peek(0)) ? [this.expr()] : [];
+      const labels: string[] = [];
+      if (args.length && this.isOp(this.peek(0, 'operator'), ',')) {
+        this.next('operator');
+        args.push(...this.exprList());
+      } else if (args.length) {
+        this.labelled(() => this.expr(), labels, args);
+      }
+      return { args, labels };
+    } finally {
+      this.callArgs = c;
+    }
   }
 
   // A receiver-last `send`'s `with` list, whose items may spread a list as a
@@ -1032,7 +1047,7 @@ export class Parser {
     // `x at p` writes through a Path; `set` writes Host properties only.
     while (!propertyTarget && this.atPath()) {
       const op = this.next('operator');
-      e = this.at(op, { k: 'At', base: e, path: this.primary() });
+      e = this.at(op, { k: 'At', base: e, path: this.chunkLevel() });
     }
     let root = base;
     // `set` may read through an Object Element Reference; nothing writes one.
@@ -1202,14 +1217,7 @@ export class Parser {
       this.fail(t, 'an Operation name');
     }
     const op = this.next().v;
-    const args = this.startsExpr(this.peek(0)) ? [this.expr()] : [];
-    const labels: string[] = [];
-    if (args.length && this.isOp(this.peek(0, 'operator'), ',')) {
-      this.next('operator');
-      args.push(...this.exprList());
-    } else if (args.length) {
-      this.labelled(() => this.expr(), labels, args);
-    }
+    const { args, labels } = this.callArguments();
     const into = targets ? this.resultTarget() : undefined;
     return { op, args, labels, into, wait: waits ? this.andWait() : false };
   }
@@ -1914,16 +1922,17 @@ export class Parser {
     let e = this.chunkLevel();
     while (this.atPath()) {
       const op = this.next('operator');
-      e = this.at(op, { k: 'At', base: e, path: this.primary() });
+      e = this.at(op, { k: 'At', base: e, path: this.chunkLevel() });
     }
     return e;
   }
 
-  // `at` is the Path Access operator only before a Path Literal, so an `at`
-  // Argument Label still reads as one.
+  // `at` is Path Access, except directly in a labelled call's arguments,
+  // where it is only before a Path Literal, so an `at` label reads as one.
   atPath(): boolean {
     return (
-      this.atOperatorWord('at') && this.la2('at-path', 'operand').t === 'path'
+      this.atOperatorWord('at') &&
+      (!this.callArgs || this.la2('at-path', 'operand').t === 'path')
     );
   }
 
@@ -2042,11 +2051,14 @@ export class Parser {
   // Brackets end a build value, so `as uint16` inside them is a conversion.
   nested<T>(f: () => T): T {
     const b = this.build;
+    const c = this.callArgs;
     this.build = 0;
+    this.callArgs = 0;
     try {
       return f();
     } finally {
       this.build = b;
+      this.callArgs = c;
     }
   }
 

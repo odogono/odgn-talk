@@ -240,7 +240,7 @@ var Grammar = GrammarTable{
 			Word: "at",
 			Positions: []string{
 				"after `is` or `is not`, before `least` or `most`",
-				"operator position, before a Path Literal (Path Access, `x at /a`)",
+				"operator position, Path Access `x at p`; directly in a Command Call's or Operation call's arguments, only before a Path Literal",
 			},
 		},
 		GrammarTableContextualEntry{
@@ -867,7 +867,7 @@ var Grammar = GrammarTable{
 		},
 		GrammarTableDecisionEntry{
 			Name: "at-path",
-			Rule: "in operator position, `at` followed by a Path Literal is Path Access; otherwise the word ends the expression, so it may be an Argument Label",
+			Rule: "directly in a Command Call's or Operation call's arguments, `at` followed by a Path Literal is Path Access, and otherwise the word ends the argument, so it may be an Argument Label; everywhere else `at` in operator position is Path Access",
 		},
 		GrammarTableDecisionEntry{
 			Name: "begins-with",

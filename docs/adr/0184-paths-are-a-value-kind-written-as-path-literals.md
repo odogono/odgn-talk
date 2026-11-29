@@ -15,6 +15,7 @@ Reaching into decoded JSON took either a chain of `the k of item n of …`, whic
 
 ## Using one
 
+- **`at` and Argument Labels:** `at` was already an Argument Label (`dock ship at bay`, `ask world to dock ship at "red hangar"`). So directly in a Command Call's or Operation call's arguments, `at` is Path Access only before a Path Literal, and a computed Path there is written `dock (ship at p)` or `dock ship at /${...p}`. Everywhere else, brackets and a function call's `( … )` included, `x at p` takes any operand. The parser knows when it is in such arguments, so the grammar stays predictive.
 - **`x at p` reads like `lookup`:** Nothing as soon as a step is missing or Nothing, `wrong kind` on a wrong-kind step, never a Host call, so it is allowed in Guards; `otherwise` gives a default. It binds looser than an `of` chain and associates left. `at`, `lookup`, `withPath`, `withoutPath` and `hasPath` each accept a Path or a list; that is two defined operand kinds, not coercion ([ADR 0003](0003-no-implicit-coercion.md)).
 - **`x at p` is a Container** for `put … into/before/after`, `add`, `subtract`, `multiply`, `divide` and `delete`, writing as `withPath` and deleting as `withoutPath` ([ADR 0136](0136-value-path-writes-are-pure-map-functions-that-never-create-parents.md)): missing parents raise, only the last step adds. `set` stays Host-only. Deleting a literal `/` is a load error.
 - **Path Patterns** are an ordinary pattern form wherever Destructuring is allowed, and nest inside other patterns, relative to that part of the value. After `is` comes any pattern, binding as usual; without `is`, the pattern tests that the path exists. A missing path or wrong-kind step fails the match without raising, as a map pattern's missing key does, so `is nothing` matches only a path that exists and holds Nothing. Holes are evaluated, as a pin is, and never bind. One path per pattern; more go in a map pattern or a Guard. To match a subject that is itself a given Path, use a pin or a Guard.
@@ -25,6 +26,9 @@ Reaching into decoded JSON took either a chain of `the k of item n of …`, whic
 - **RFC 6901 syntax or a `~p` sigil:** rejected. JSON Pointer counts from 0 and the language from 1, and the language has no sigils (it keeps Text Patterns rather than regexes, [ADR 0007](0007-text-patterns-are-linear-time.md)).
 - **Holes as `( e )`, like Text Pattern splices:** rejected for `${e}`, so one interpolation syntax covers text and paths.
 - **A join operator:** rejected; `/` after an operand is division, and `${...p}` already joins.
+- **`at` only before a Path Literal, everywhere:** rejected; every computed Path would pay `/${...p}`, not only those in labelled calls.
+- **`at` no longer a label:** rejected; it breaks the tour, the corpus and Host Operations that declare an `at` label.
+- **A second keyword for computed Paths:** rejected; two spellings for one operation.
 - **`when x at /a/b is 3`:** rejected for `when /a/b is 3`; the subject is already in scope.
 - **`encodeJson` refusing Paths, like Quantities:** rejected; a Path has one obvious JSON form, its text.
 

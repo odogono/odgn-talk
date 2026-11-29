@@ -298,13 +298,13 @@ A Path Literal makes a Path, and `x at p` reads through one ([ADR 0184](../docs/
 
 ### Path Access
 
-`x at p` reads the value `p` locates inside `x`, as `lookup(x, p)` does ([chapter 7](07-libraries-and-the-standard-library.md#map)). `p` is a Path Literal.
+`x at p` reads the value `p` locates inside `x`, as `lookup(x, p)` does ([chapter 7](07-libraries-and-the-standard-library.md#map)). `p` is any expression that gives a Path or a Value Path, checked before any step. Any other value raises `wrong kind` with `expected` `"path"`, and a list holding anything but texts and non-zero integers raises as `lookup` does.
 
 - **Each step:** a key reads that key of a map, and a position reads that item of a list, counted as `item n of` counts.
 - **Missing:** a missing key, a position out of range, or Nothing reached at any step gives Nothing, and `otherwise` gives a default: `product at /reviews/2/reviewerName otherwise "anon"`. The empty Path gives `x`.
 - **Wrong kind:** a key step at anything but a map, or a position step at anything but a list, raises `wrong kind` with `expected` `"map"` or `"list"`, `value` the value it reached and `path` the Path that reached it. So text, a range, Bytes and a Host Object are never stepped into, and Path Access never calls the Host. It is allowed in Guards.
 - **Binding:** `at` binds looser than an `of` chain and tighter than `as`, and associates left: `the reviews of product at /1 as text` is `((the reviews of product) at /1) as text`.
-- **Before a Path Literal only:** `at` is Path Access only when a Path Literal follows it ([chapter 2](02-grammar.md#two-token-decisions)), so `dock ship at bay` keeps its Argument Label. A Path held in a variable is spliced: `x at /${...p}`.
+- **In a call's arguments:** directly in a Command Call's or Operation call's arguments, `at` is Path Access only when a Path Literal follows it, so `dock ship at bay` keeps its Argument Label ([chapter 2](02-grammar.md#argument-labels)). There a computed Path goes in brackets, `dock (ship at p)`, or is spliced, `dock ship at /${...p}`. Everywhere else `x at p` takes any operand: `put product at p into name`.
 - **Writing** through a Path is a [Container](#containers), and **matching** through one is a [Path Pattern](#destructuring).
 
 > **Example.**
@@ -529,7 +529,7 @@ In operand position, `<< … >>` builds Bytes from its fields, in order:
 
 ## Containers
 
-A Container is a variable, or a chain of chunks and keys rooted in one: `item 2 of totals`, `the age of person`. Either may be followed by `at` and a Path Literal: `product at /reviews/2/rating` ([chapter 2](02-grammar.md#statements) has the syntax).
+A Container is a variable, or a chain of chunks and keys rooted in one: `item 2 of totals`, `the age of person`. Either may be followed by `at` and a Path: `product at /reviews/2/rating`, or `product at p` ([chapter 2](02-grammar.md#statements) has the syntax).
 
 Built-in properties are read-only: a Container cannot end in or pass through one. Such a target is `not a container` at its first token, including on a `set` property target. A quoted key such as `the "length" of x` or a computed key remains a key; property reads inside computed keys, chunk indexes, delimiters and value expressions remain allowed.
 

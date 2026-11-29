@@ -50,7 +50,7 @@ A Reserved Word is never a Name, anywhere. Each one is reserved for a reason:
 | `an` | as `a` |
 | `any` | after `on`, `pass` or a Handler's `end`, before `message` (the Fallback Handler) |
 | `as` | after an operand (a conversion); after a pattern (binding the whole value); after the Library name in `use`, before the new name; after a Text Pattern element; after the value of a Binary Pattern build field |
-| `at` | after `is` or `is not`, before `least` or `most`; operator position, before a Path Literal (Path Access, `x at /a`) |
+| `at` | after `is` or `is not`, before `least` or `most`; operator position, Path Access `x at p`; directly in a Command Call's or Operation call's arguments, only before a Path Literal |
 | `before` | after the value in `put`; after a catch pattern, before `unwind`; after `comes` |
 | `begin` | after `does not`, before `with` |
 | `begins` | operator position, before `with` |
@@ -256,7 +256,7 @@ An Argument Label names the parameter after it, in a Handler's head and at its c
 
 - **The Selector:** the message name and its labels make the message's Selector, written with a colon after each part. `on move piece to square` handles `move:to:`, and `on move piece` handles `move`, a different message. A message with no labels keeps its plain name.
 - **Where labels go:** one leading parameter or argument, then any number of `label parameter` pairs. There is no comma after a label, no label before the first parameter, and no labels after a comma-separated list. The same shape holds in a Handler head, a Command Call, an event of `wait for`, the phrase of a target-first `send`, and the arguments of an Operation call (`ask`, the one-line `tell` and a `tell` block line).
-- **Decided on one token:** after a complete parameter or argument, a label word in operator position starts a label. Any reading that continues the expression comes first, so `as`, `mod`, `div`, `contains` and `matches`, and `at`, `begins`, `ends`, `can`, `does`, `comes`, `ignoring` and `delimited` when their [two-token decision](#two-token-decisions) gives the operator, are never labels there. So `dock ship at bay` keeps its label, and `dock ship at /bay` reads Path Access.
+- **Decided on one token:** after a complete parameter or argument, a label word in operator position starts a label. Any reading that continues the expression comes first, so `as`, `mod`, `div`, `contains` and `matches`, and `at`, `begins`, `ends`, `can`, `does`, `comes`, `ignoring` and `delimited` when their [two-token decision](#two-token-decisions) gives the operator, are never labels there. `at` is the one operator that yields to a label: directly in a Command Call's or Operation call's arguments it is Path Access only before a Path Literal, so `dock ship at bay` keeps its label and `dock ship at /bay` reads Path Access. Everywhere else, inside brackets and a function call's `( … )` included, `at` takes any operand, so `dock (ship at p)` passes a computed Path. The parser always knows when it is in such arguments, so one token still decides ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)).
 - **Lines:** a label at the end of a line doesn't continue the line. A long labelled call goes in brackets.
 - **Traps:** the existing reading wins. A chunk word before an open label starts a Chunk Expression (`move word toward x` reads `word toward …`), and a number before a Unit-named label is a Quantity (`scale 3 m 4`). Brackets avoid both: `move (word) toward x`, `scale (3) m 4`.
 - **Errors:** a word in operator position after an argument is now a label, so a mistake such as `log error rest` fails at the end of the line, where `rest` has no argument.
@@ -295,7 +295,7 @@ Subtract       ::= 'subtract' Expression 'from' Container
 Multiply       ::= 'multiply' Container 'by' Expression
 Divide         ::= 'divide' Container 'by' Expression
 Delete         ::= 'delete' Container
-Container      ::= ChunkLevel ( 'at' PathLiteral )*
+Container      ::= ChunkLevel ( 'at' ChunkLevel )*
                    /* only chunks and keys on the path to a root Name, or else `not a container` */
 PropertyTarget ::= ChunkLevel  /* a Container, or a key target with only chunks and keys on the path to me, it or the target; see chapter 4 */
 Send           ::= 'send' ( ( MessageName | '(' Expression ')' ) ( 'with' SendList )? 'to' Expression
@@ -463,7 +463,8 @@ Unary          ::= '-' Unary | Conversion
 Conversion     ::= PathAccess ( 'as' ( Unit | Kind ) )*
                    /* inside a BuildField, `as` before an integer type, a number, `(` or `^` ends the value */
 Kind           ::= 'civil' 'date' | 'function' | Name
-PathAccess     ::= ChunkLevel ( 'at' PathLiteral )*
+PathAccess     ::= ChunkLevel ( 'at' ChunkLevel )*
+                   /* directly in a Command Call's or Operation call's arguments, `at` must be followed by a PathLiteral */
 ```
 
 <!-- end -->
@@ -723,7 +724,7 @@ These are the only places where the parser reads a second token before it choose
 | `and-wait` | `and` followed by `wait` ends the expression before it, and is never a boolean `and` |
 | `any-message` | after `on`, `pass` or a Handler's `end`, `any` followed by `message` names the Fallback Handler; otherwise `any` is a Name |
 | `as-in-build` | inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` ends the value and gives the field type |
-| `at-path` | in operator position, `at` followed by a Path Literal is Path Access; otherwise the word ends the expression, so it may be an Argument Label |
+| `at-path` | directly in a Command Call's or Operation call's arguments, `at` followed by a Path Literal is Path Access, and otherwise the word ends the argument, so it may be an Argument Label; everywhere else `at` in operator position is Path Access |
 | `begins-with` | `begins` or `ends` followed by `with` is the operator; otherwise the word ends the expression |
 | `binary-field` | in a Binary Pattern, a word followed by `:` names a field |
 | `can-be` | `can` followed by `be` is the kind test; otherwise the word ends the expression |
