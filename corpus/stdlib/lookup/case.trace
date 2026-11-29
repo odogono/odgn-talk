@@ -1,21 +1,21 @@
 # lookup: the first Delivery reads the order and probes the live bulb, the
 # second probes it once disposed. Neither probe makes a `prop` record.
 
-> load orders identity=343f29ec9291b814d26f61c4b7e09825fb2ae90d369add31732cd59a9093ee0a
+> load orders identity=a10843e04733a831305cd0b62e832a20993cc42d6181455b8aec75ac5e12c5c5
 > deliver d1 to=orders message=go
 > pump clock=2026-09-30T09:00:00Z
 raise orders/r1 code="wrong kind" at=map:311 pos=105:3
 raise orders/r1 code="wrong kind" at=map:311 pos=105:3
-seg orders/r1 start delivery=d1 handler=go clause=1 fuel=15701 alloc=41503 state=1472 end=return
-run orders/r1 outcome=completed delivery=d1 handler=go fuel=15701 alloc=41503
-pumped state=idle fuel=15701
+seg orders/r1 start delivery=d1 handler=go clause=1 fuel=15789 alloc=41695 state=1472 end=return
+run orders/r1 outcome=completed delivery=d1 handler=go fuel=15789 alloc=41695
+pumped state=idle fuel=15789
 > dispose object=<object light "bulb-1">
 > deliver d2 to=orders message=later
 > pump clock=2026-09-30T09:00:01Z
 raise orders/r2 code="wrong kind" at=map:311 pos=105:3
-seg orders/r2 start delivery=d2 handler=later clause=1 fuel=280 alloc=1411 state=2105 end=return
-run orders/r2 outcome=completed delivery=d2 handler=later fuel=280 alloc=1411
-pumped state=idle fuel=280
+seg orders/r2 start delivery=d2 handler=later clause=1 fuel=316 alloc=1487 state=2105 end=return
+run orders/r2 outcome=completed delivery=d2 handler=later fuel=316 alloc=1487
+pumped state=idle fuel=316
 
 > vars
 vars orders found=["Ann", "none", "unknown", "b2", "none", []] failed=[{code: "wrong kind", expected: "map", got: "text", value: "Ann", path: /customer/name, at: {unit: "orders", handler: "go", line: 18, column: 9}}, {code: "wrong kind", expected: "map", got: "object", value: <object light "bulb-1">, path: /lamp, at: {unit: "orders", handler: "probe", line: 31, column: 9}}, {code: "wrong kind", expected: "map", got: "object", value: <object light "bulb-1">, path: /lamp, at: {unit: "orders", handler: "probe", line: 31, column: 9}}]

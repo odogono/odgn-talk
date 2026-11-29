@@ -1,38 +1,38 @@
 
-> load s identity=66de68ca0fcc9645fcc2a789dac743300e64264fb413ca249656ce880c04f531
+> load s identity=df3c8c1a5753b57e4016cf28092891ea8d5d7bd38d986989a12d5db500b328e1
 > deliver d1 to=s message=go
 > pump clock=2026-10-14T00:00:00Z
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid shape" at=map:862 pos=255:15
-raise s/r1 code="invalid mapping" at=map:883 pos=257:11
-raise s/r1 code="invalid shape" at=map:862 pos=255:15
-raise s/r1 code="invalid mapping" at=map:883 pos=257:11
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1053 pos=293:3
-raise s/r1 code="invalid mapping" at=map:1008 pos=279:9
-raise s/r1 code="invalid mapping" at=map:1008 pos=279:9
-raise s/r1 code="invalid mapping" at=map:1008 pos=279:9
-raise s/r1 code="invalid shape" at=map:862 pos=255:15
-raise s/r1 code="invalid mapping" at=map:883 pos=257:11
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid shape" at=map:900 pos=270:15
+raise s/r1 code="invalid mapping" at=map:921 pos=272:11
+raise s/r1 code="invalid shape" at=map:900 pos=270:15
+raise s/r1 code="invalid mapping" at=map:921 pos=272:11
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1091 pos=308:3
+raise s/r1 code="invalid mapping" at=map:1046 pos=294:9
+raise s/r1 code="invalid mapping" at=map:1046 pos=294:9
+raise s/r1 code="invalid mapping" at=map:1046 pos=294:9
+raise s/r1 code="invalid shape" at=map:900 pos=270:15
+raise s/r1 code="invalid mapping" at=map:921 pos=272:11
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=13359 alloc=97773 state=20053 end=return
 run s/r1 outcome=completed delivery=d1 handler=go fuel=13359 alloc=97773
 pumped state=idle fuel=13359

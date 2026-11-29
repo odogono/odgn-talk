@@ -13,8 +13,8 @@ raise s/r1 code="can't convert" at=s:261 pos=55:12
 raise s/r1 code="can't convert" at=s:282 pos=60:14
 raise s/r1 code="can't compare" at=s:324 pos=66:13
 raise s/r1 code="wrong kind" at=s:477 pos=89:18
-seg s/r1 start delivery=d1 handler=go clause=1 fuel=753 alloc=9776 state=7328 end=return
-run s/r1 outcome=completed delivery=d1 handler=go fuel=753 alloc=9776
-pumped state=idle fuel=753
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=754 alloc=9776 state=7328 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=754 alloc=9776
+pumped state=idle fuel=754
 > vars
 vars s log=[/reviews/2/reviewerName, /to/end/-1, /"first name"/"2024", /, /${"say " & quote & "hi" & quote}, /a/${tab & "b"}, ["a", 2], /a/"first name"/"2024"/2, /x/"y z"/-3, /, /a/2, "/a/" & quote & "b c" & quote & "/3", {code: "can't convert", value: [0], to: "path", at: {unit: "s", handler: "go", line: 20, column: 14}}, {code: "can't convert", value: [1.5], to: "path", at: {unit: "s", handler: "go", line: 25, column: 16}}, {code: "can't convert", value: [["a"]], to: "path", at: {unit: "s", handler: "go", line: 30, column: 18}}, {code: "can't convert", value: "/${x}", to: "path", at: {unit: "s", handler: "go", line: 35, column: 18}}, {code: "can't convert", value: "/a/", to: "path", at: {unit: "s", handler: "go", line: 40, column: 16}}, {code: "can't convert", value: "a", to: "path", at: {unit: "s", handler: "go", line: 45, column: 14}}, {code: "can't convert", value: "/007", to: "path", at: {unit: "s", handler: "go", line: 50, column: 17}}, {code: "can't convert", value: 3, to: "path", at: {unit: "s", handler: "go", line: 55, column: 12}}, {code: "can't convert", value: "x", to: "list", at: {unit: "s", handler: "go", line: 60, column: 14}}, [false, true, false, true], {code: "can't compare", left: /a, right: /b, at: {unit: "s", handler: "go", line: 66, column: 13}}, [true, false, "path"], ["a", -2, "c", nothing], [3, 0, ["a", -2, "c"]], [/a/-2, /-2/c, /], "a", -2, "c", true, false, {code: "wrong kind", expected: "list", got: "path", value: /a/-2/c, at: {unit: "s", handler: "go", line: 89, column: 18}}, [true, false, true]] kept=/a/-2/c
