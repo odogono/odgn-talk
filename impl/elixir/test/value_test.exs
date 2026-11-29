@@ -49,7 +49,7 @@ end
 
 defmodule NorthTalk.ValueKindsTest do
   use ExUnit.Case, async: true
-  alias NorthTalk.{Bytes, CivilDate, HostError, Instant, Object, Pattern, Quantity, Range, Value}
+  alias NorthTalk.{Bytes, CivilDate, HostError, Instant, Object, Path, Pattern, Quantity, Range, Value}
 
   defp wire(term), do: term |> Value.encode() |> Jason.encode!()
   defp read(json), do: json |> Jason.decode!(objects: :ordered_objects, floats: :decimals) |> Value.decode()
@@ -69,6 +69,8 @@ defmodule NorthTalk.ValueKindsTest do
           {Quantity.new(Decimal.new("2.50"), "GBP"), ~s({"$quantity":["2.50","GBP"]})},
           {Quantity.new(3, "day"), ~s({"$quantity":["3","day"]})},
           {Range.new(1, Decimal.new("2.5")), ~s({"$range":[1,{"$dec":"2.5"}]})},
+          {Path.new(["a", -1, "first name"]), ~s({"$path":["a",-1,"first name"]})},
+          {Path.new([]), ~s({"$path":[]})},
           {%Instant{unix_us: 1_704_160_000_500_000}, ~s({"$instant":"2024-01-02T01:46:40.5Z"})},
           {%Instant{unix_us: -1}, ~s({"$instant":"1969-12-31T23:59:59.999999Z"})},
           {%CivilDate{year: 2024, month: 1, day: 2}, ~s({"$date":"2024-01-02"})},
@@ -111,6 +113,11 @@ defmodule NorthTalk.ValueKindsTest do
           ~s({"$instant":"1970-01-01T00:00:00.0000001Z"}),
           ~s({"$date":"2026-09-27T14:30:00.1234567"}),
           ~s({"$range":[1]}),
+          ~s({"$path":[0]}),
+          ~s({"$path":[1.0]}),
+          ~s({"$path":[2147483648]}),
+          ~s({"$path":[true]}),
+          ~s({"$path":"/a"}),
           ~s({"$nope":1}),
           ~s({"$function":["s","f","t"]})
         ] do
