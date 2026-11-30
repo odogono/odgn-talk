@@ -57,6 +57,7 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 		op.SegmentBound, _ = row["segmentBound"].(bool)
 		op.Metering, _ = row["metering"].(string)
 		op.Command, _ = row["command"].(bool)
+		op.Ask, _ = row["ask"].(string)
 		if labels, ok := row["labels"].([]any); ok {
 			for _, label := range labels {
 				text, ok := label.(string)
@@ -184,7 +185,7 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 		switch name {
 		case "clock":
 			def, err = core.ClockCapability(costs)
-			out.declarations[name] = map[string]talk.OperationCheck{"now": {Mode: talk.Immediate}}
+			out.declarations[name] = map[string]talk.OperationCheck{"now": {Mode: talk.Immediate, Ask: "for"}}
 		case "timer":
 			def, err = core.TimerCapability(replayTimer{out}, costs)
 			out.declarations[name] = map[string]talk.OperationCheck{
@@ -201,12 +202,12 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 			def, err = core.CalendarCapability(replayCalendar{out}, costs)
 			optionalText := talk.Optional(talk.TextShape)
 			out.declarations[name] = map[string]talk.OperationCheck{
-				"today":     {Mode: talk.Immediate, Args: []talk.Shape{optionalText}},
-				"now":       {Mode: talk.Immediate, Args: []talk.Shape{optionalText}},
+				"today":     {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{optionalText}},
+				"now":       {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{optionalText}},
 				"toCivil":   {Mode: talk.Immediate, Args: []talk.Shape{talk.InstantShape, optionalText}},
 				"toInstant": {Mode: talk.Immediate, Args: []talk.Shape{talk.CivilDateShape, optionalText, optionalText}},
-				"offset":    {Mode: talk.Immediate, Args: []talk.Shape{talk.InstantShape, optionalText}},
-				"zone":      {Mode: talk.Immediate, Args: []talk.Shape{optionalText}},
+				"offset":    {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{talk.InstantShape, optionalText}},
+				"zone":      {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{optionalText}},
 			}
 		case "store":
 			def, err = core.StoreCapability(replayStore{out}, costs)
@@ -218,7 +219,7 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 				"get":       {Mode: talk.Immediate, Args: []talk.Shape{talk.TextShape, talk.Optional(talk.AnyShape)}},
 				"set":       {Mode: talk.Immediate, Args: []talk.Shape{talk.TextShape, talk.AnyShape}},
 				"delete":    {Mode: talk.Immediate, Args: []talk.Shape{talk.TextShape}},
-				"keys":      {Mode: talk.Immediate, Args: []talk.Shape{talk.Optional(talk.TextShape)}},
+				"keys":      {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{talk.Optional(talk.TextShape)}},
 				"increment": {Mode: talk.Immediate, Args: []talk.Shape{talk.TextShape, talk.Optional(talk.AnyShape)}},
 				"swap":      {Mode: talk.Immediate, Args: []talk.Shape{talk.TextShape, talk.AnyShape, talk.AnyShape}},
 			}
@@ -262,7 +263,7 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 				"reach":    {Mode: talk.Suspending, Args: []talk.Shape{talk.TextShape}},
 				"post":     {Mode: talk.FireAndForget, Args: sent},
 				"call":     {Mode: talk.Suspending, Args: sent},
-				"caller":   {Mode: talk.Immediate, Args: []talk.Shape{}},
+				"caller":   {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{}},
 			}
 		case "sqlite":
 			if _, old := row["perRow"]; old {
@@ -297,10 +298,10 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 				"rank":          {Mode: talk.Immediate, Args: []talk.Shape{talk.ListOf(talk.TextShape), collation, tag}},
 				"upper":         {Mode: talk.Immediate, Args: []talk.Shape{talk.TextShape, tag}},
 				"lower":         {Mode: talk.Immediate, Args: []talk.Shape{talk.TextShape, tag}},
-				"numberSymbols": {Mode: talk.Immediate, Args: []talk.Shape{tag}},
-				"monthNames":    {Mode: talk.Immediate, Args: []talk.Shape{names, tag}},
-				"dayNames":      {Mode: talk.Immediate, Args: []talk.Shape{names, tag}},
-				"tag":           {Mode: talk.Immediate, Args: []talk.Shape{tag}},
+				"numberSymbols": {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{tag}},
+				"monthNames":    {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{names, tag}},
+				"dayNames":      {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{names, tag}},
+				"tag":           {Mode: talk.Immediate, Ask: "for", Args: []talk.Shape{tag}},
 			}
 		default:
 			return nil, fmt.Errorf("unsupported Standard Capability %s", name)
@@ -315,7 +316,7 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 	for name, ops := range byName {
 		out.declarations[name] = map[string]talk.OperationCheck{}
 		for _, op := range ops {
-			out.declarations[name][op.Name] = talk.OperationCheck{Mode: op.Mode, Args: op.Args, Command: op.Command, Labels: op.Labels}
+			out.declarations[name][op.Name] = talk.OperationCheck{Mode: op.Mode, Ask: op.Ask, Args: op.Args, Command: op.Command, Labels: op.Labels}
 		}
 		var d *talk.CapabilityDef
 		var e error

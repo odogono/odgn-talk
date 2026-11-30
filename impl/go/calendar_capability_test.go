@@ -134,7 +134,7 @@ func TestCalendarFactoryOperationsUseCallerAndCopiedCosts(t *testing.T) {
 		costs[name] = Cost{Fuel: 100000, Alloc: 100000}
 	}
 	g := core.NewGroup(GroupOptions{})
-	source := "on go i, c\n ask cal to today\n ask cal to now \"Europe/London\"\n ask cal to toCivil i, nothing\n ask cal to toInstant c, \"later\", \"UTC\"\n ask cal to offset i\n ask cal to zone nothing\n return it\nend go\n"
+	source := "on go i, c\n ask cal for today\n ask cal for now \"Europe/London\"\n ask cal to toCivil i, nothing\n ask cal to toInstant c, \"later\", \"UTC\"\n ask cal for offset i\n ask cal for zone nothing\n return it\nend go\n"
 	s, err := g.Load(LoadOptions{Name: "s", Source: source, Grants: map[string]*Grant{"cal": def.GrantAll("default-zone")}, Limits: Limits{FuelPerRun: 500, AllocPerRun: 500}})
 	if err != nil {
 		t.Fatal(err)
@@ -294,12 +294,16 @@ func TestCalendarFactoryResultRefinementsAndCatalogueFailures(t *testing.T) {
 			}
 			arg := ""
 			values := []Value{}
+			word := "for" // the Operations named for what they give (ADR 0185)
 			switch tc.op {
-			case "toCivil", "offset":
+			case "toCivil":
+				arg, word = " x", "to"
+				values = []Value{instant}
+			case "offset":
 				arg = " x"
 				values = []Value{instant}
 			case "toInstant":
-				arg = " x"
+				arg, word = " x", "to"
 				values = []Value{civil}
 			}
 			params := ""
@@ -307,7 +311,7 @@ func TestCalendarFactoryResultRefinementsAndCatalogueFailures(t *testing.T) {
 				params = " x"
 			}
 			g := core.NewGroup(GroupOptions{})
-			s, err := g.Load(LoadOptions{Name: "s", Source: "on go" + params + "\n ask cal to " + tc.op + arg + "\nend go\n", Grants: map[string]*Grant{"cal": def.GrantAll(nil)}})
+			s, err := g.Load(LoadOptions{Name: "s", Source: "on go" + params + "\n ask cal " + word + " " + tc.op + arg + "\nend go\n", Grants: map[string]*Grant{"cal": def.GrantAll(nil)}})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -78,7 +78,7 @@ func (c *Core) StoreCapability(impl StoreImpl, costs Costs) (*CapabilityDef, err
 		{Name: "get", Args: []Shape{TextShape, Optional(AnyShape)}, Result: AnyShape, Errors: errors(), Do: func(c *Call, a []Value) (Value, error) { return impl.Get(c, key(a), optional(a, 1)) }},
 		{Name: "set", Args: []Shape{TextShape, AnyShape}, Result: NothingShape, SegmentBound: true, Errors: errors("can't store", "store full", "store busy"), Do: func(c *Call, a []Value) (Value, error) { return Nothing, impl.Set(c, key(a), a[1]) }},
 		{Name: "delete", Args: []Shape{TextShape}, Result: NothingShape, SegmentBound: true, Errors: errors("store busy"), Do: func(c *Call, a []Value) (Value, error) { return Nothing, impl.Delete(c, key(a)) }},
-		{Name: "keys", Args: []Shape{Optional(TextShape)}, Result: ListOf(TextShape), Errors: errors(), Do: func(c *Call, a []Value) (Value, error) {
+		{Name: "keys", Ask: "for", Args: []Shape{Optional(TextShape)}, Result: ListOf(TextShape), Errors: errors(), Do: func(c *Call, a []Value) (Value, error) {
 			prefix, _ := optional(a, 0).AsText()
 			return impl.Keys(c, prefix)
 		}},

@@ -34,7 +34,7 @@ on note line
   say "note " & line & " from " & sender()
 end note
 function sender
-  ask peer to caller
+  ask peer for caller
   if it = nothing then
     return "nobody"
   end if

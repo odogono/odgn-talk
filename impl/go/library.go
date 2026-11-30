@@ -11,12 +11,13 @@ const (
 
 type OperationCheck struct {
 	Mode    Mode
+	Ask     string // "" or "for", the call's Ask Word (ADR 0185)
 	Args    []Shape
 	Command bool     // also a Host Command (ADR 0094)
 	Labels  []string // the Argument Labels a call may write (ADR 0115)
 }
 
-// GrantDecls supplies compile-time modes, argument Shapes, labels and `command` flags by source Grant name.
+// GrantDecls supplies compile-time modes, Ask Words, argument Shapes, labels and `command` flags by source Grant name.
 type GrantDecls map[string]map[string]OperationCheck
 type LibrarySource struct {
 	Name    string

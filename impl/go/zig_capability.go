@@ -124,6 +124,9 @@ func zigDeclaration(d *CapabilityDef) ([]any, error) {
 		if len(op.Labels) > 0 {
 			fields["labels"] = op.Labels
 		}
+		if op.Ask != "" {
+			fields["ask"] = op.Ask
+		}
 		if op.Result.inner.Kind != "" {
 			encoded, err := zigShape(op.Result.inner, 0)
 			if err != nil {

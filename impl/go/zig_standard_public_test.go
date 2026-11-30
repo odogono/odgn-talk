@@ -135,7 +135,7 @@ func runStandardBridgeCases(t *testing.T) []bridgeObservation {
 			switch strings.Fields(name)[0] {
 			case "calendar":
 				def, err = core.CalendarCapability(bridgeCalendar{calls: &o.Calls}, costs("now", "offset", "toCivil", "toInstant", "today", "zone"))
-				body = "ask api to today"
+				body = "ask api for today"
 				if name == "calendar domain" {
 					body = "ask api to toInstant 2026-10-16"
 				}

@@ -26,7 +26,7 @@ var scripts = map[string]string{
 	"boom.talk":  "on start args\n  say \"before\"\n  throw {code: \"boom\", n: 1}\nend start\n",
 	"later.talk": strings.Join([]string{
 		"on start args",
-		"  ask clock to now",
+		"  ask clock for now",
 		"  tell timer to schedule \"t\", it + 200 ms, \"tick\", [5]",
 		"  say \"set\"",
 		"end start",
@@ -95,24 +95,24 @@ func TestRunnerStandardCapabilities(t *testing.T) {
 		want  string
 	}{
 		{"calendar", []string{
-			`ask calendar to zone`,
+			`ask calendar for zone`,
 			`ask calendar to toCivil "2021-03-28T01:30:00Z" as instant, "Europe/London"`,
 			// In the spring gap, `compatible` moves forward past it.
 			`ask calendar to toInstant "2021-03-28T01:30:00" as civil date, "Europe/London"`,
 			// In the autumn overlap, `later` takes the second reading.
 			`ask calendar to toInstant "2021-10-31T01:30:00" as civil date, "later", "Europe/London"`,
-			`ask calendar to offset "2021-07-01T00:00:00Z" as instant, "America/New_York"`,
-			"try\n    ask calendar to zone \"Nowhere/Else\"\n  catch e\n    say the code of e\n  end try",
+			`ask calendar for offset "2021-07-01T00:00:00Z" as instant, "America/New_York"`,
+			"try\n    ask calendar for zone \"Nowhere/Else\"\n  catch e\n    say the code of e\n  end try",
 		}, "UTC\n2021-03-28T02:30:00\n2021-03-28T01:30:00Z\n2021-10-31T01:30:00Z\n-14400 s\nunknown zone\n"},
 		{"locale", []string{
-			`ask locale to tag`,
-			`ask locale to tag "de-CH"`,
+			`ask locale for tag`,
+			`ask locale for tag "de-CH"`,
 			`ask locale to rank ["b", "a", "B", "ä"], {sensitivity: "base"}, "de"`,
 			`ask locale to compare "file 10", "file 9", {numeric: true}`,
 			`ask locale to upper "istanbul", "tr"`,
-			`ask locale to monthNames {width: "short"}, "fr"`,
-			`ask locale to dayNames`,
-			`ask locale to numberSymbols "de"`,
+			`ask locale for monthNames {width: "short"}, "fr"`,
+			`ask locale for dayNames`,
+			`ask locale for numberSymbols "de"`,
 		}, strings.Join([]string{
 			"und",
 			"de",
