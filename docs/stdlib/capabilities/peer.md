@@ -48,6 +48,6 @@ Errors: [`send failed`](../../../spec/06-errors-and-limits.md#the-error-code-cat
 
 ### caller
 
-`caller`, immediate
+`for caller`, immediate
 
 The Caller Identity of the Remote Send that started the calling Run: the data the receiving Host vouches for about who made it, or Nothing.

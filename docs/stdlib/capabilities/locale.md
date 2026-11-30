@@ -38,7 +38,7 @@ Errors: [`bad locale`](../../../spec/06-errors-and-limits.md#the-error-code-cata
 
 ### numberSymbols
 
-`numberSymbols [tag]`, immediate
+`for numberSymbols [tag]`, immediate
 
 The map `{decimal, group, minus, digits, primaryGroup, secondaryGroup, minGrouping}` for the Locale.
 
@@ -46,7 +46,7 @@ Errors: [`bad locale`](../../../spec/06-errors-and-limits.md#the-error-code-cata
 
 ### monthNames
 
-`monthNames [options] [, tag]`, immediate
+`for monthNames [options] [, tag]`, immediate
 
 The Locale's 12 month names, January first.
 
@@ -54,7 +54,7 @@ Errors: [`bad locale`](../../../spec/06-errors-and-limits.md#the-error-code-cata
 
 ### dayNames
 
-`dayNames [options] [, tag]`, immediate
+`for dayNames [options] [, tag]`, immediate
 
 The Locale's 7 day names, Monday first.
 
@@ -62,7 +62,7 @@ Errors: [`bad locale`](../../../spec/06-errors-and-limits.md#the-error-code-cata
 
 ### tag
 
-`tag [tag]`, immediate
+`for tag [tag]`, immediate
 
 The BCP 47 tag of the Locale in use, after fallback.
 

@@ -33,6 +33,8 @@
 #   capability   the Capability
 #   name         the Operation
 #   mode         immediate, suspending or fire-and-forget
+#   ask          optional: "for" when the call's Ask Word is `for` (ADR 0185);
+#                immediate and suspending only
 #   call         its arguments; [ … ] marks an optional one
 #   gives        one sentence: its result or effect
 #   errors       optional: the Error Codes it declares or the Core raises for it
@@ -1005,6 +1007,7 @@ bytes = "The windows-1252 index of the WHATWG Encoding Standard: bytes 0x80 to 0
 capability = "clock"
 name = "now"
 mode = "immediate"
+ask = "for"
 call = "now"
 gives = "The Pump's Clock reading, as an Instant"
 
@@ -1012,6 +1015,7 @@ gives = "The Pump's Clock reading, as an Instant"
 capability = "calendar"
 name = "today"
 mode = "immediate"
+ask = "for"
 call = "today [zone]"
 gives = "The date-only Civil Date in the zone at the Pump's Clock reading"
 errors = ["unknown zone"]
@@ -1020,6 +1024,7 @@ errors = ["unknown zone"]
 capability = "calendar"
 name = "now"
 mode = "immediate"
+ask = "for"
 call = "now [zone]"
 gives = "The date-time in the zone at the Pump's Clock reading"
 errors = ["unknown zone"]
@@ -1044,6 +1049,7 @@ errors = ["unknown zone", "ambiguous time"]
 capability = "calendar"
 name = "offset"
 mode = "immediate"
+ask = "for"
 call = "offset i [, zone]"
 gives = "The zone's offset from UTC at the Instant `i`, as an exact duration"
 errors = ["unknown zone"]
@@ -1052,6 +1058,7 @@ errors = ["unknown zone"]
 capability = "calendar"
 name = "zone"
 mode = "immediate"
+ask = "for"
 call = "zone [zone]"
 gives = "The IANA id of the zone in use"
 errors = ["unknown zone"]
@@ -1092,6 +1099,7 @@ errors = ["bad locale"]
 capability = "locale"
 name = "numberSymbols"
 mode = "immediate"
+ask = "for"
 call = "numberSymbols [tag]"
 gives = "The map `{decimal, group, minus, digits, primaryGroup, secondaryGroup, minGrouping}` for the Locale"
 errors = ["bad locale"]
@@ -1100,6 +1108,7 @@ errors = ["bad locale"]
 capability = "locale"
 name = "monthNames"
 mode = "immediate"
+ask = "for"
 call = "monthNames [options] [, tag]"
 gives = "The Locale's 12 month names, January first"
 errors = ["bad locale"]
@@ -1108,6 +1117,7 @@ errors = ["bad locale"]
 capability = "locale"
 name = "dayNames"
 mode = "immediate"
+ask = "for"
 call = "dayNames [options] [, tag]"
 gives = "The Locale's 7 day names, Monday first"
 errors = ["bad locale"]
@@ -1116,6 +1126,7 @@ errors = ["bad locale"]
 capability = "locale"
 name = "tag"
 mode = "immediate"
+ask = "for"
 call = "tag [tag]"
 gives = "The BCP 47 tag of the Locale in use, after fallback"
 errors = ["bad locale"]
@@ -1181,6 +1192,7 @@ errors = ["invalid key", "store busy"]
 capability = "store"
 name = "keys"
 mode = "immediate"
+ask = "for"
 call = "keys [prefix]"
 gives = "The keys the Segment sees that begin with `prefix`, in Unicode code-point order"
 
@@ -1365,5 +1377,6 @@ errors = ["send failed", "out of domain", "wrong kind", "bad message name", "not
 capability = "peer"
 name = "caller"
 mode = "immediate"
+ask = "for"
 call = "caller"
 gives = "The Caller Identity of the Remote Send that started the calling Run: the data the receiving Host vouches for about who made it, or Nothing"

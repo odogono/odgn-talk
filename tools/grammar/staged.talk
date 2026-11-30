@@ -86,3 +86,25 @@ on go xs, p
   end given
   forEach xs with given x: x at p
 end go
+-- case: the Ask Word `for` (ADR 0185)
+-- expect: parses
+on t
+  ask clock for now
+  ask calendar for offset it, "Europe/Paris" into o
+  ask feed for latest into item and wait
+  ask files for delete path
+  wait for all
+    ask feed for latest and wait
+  end
+  tell console to write "done"
+end t
+-- case: `tell` takes no Ask Word `for`
+-- expect: unexpected token at 2:16
+on t
+  tell console for write "x"
+end t
+-- case: `ask` with neither Ask Word
+-- expect: unexpected token at 2:13
+on t
+  ask clock now
+end t

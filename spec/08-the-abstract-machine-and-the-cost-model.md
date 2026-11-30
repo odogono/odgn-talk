@@ -678,7 +678,7 @@ With the pattern and the text on the stack: `replace-start` of 1 for `replace fi
 | `pass m` | with `finally` blocks open, those blocks innermost first; then `pass m` |
 | a Command Call `h a, …` | ⟦a⟧ … `call-handler h n` `store 0`, or `call-handler-wait h n` `store 0` with `and wait`. With no such Handler, a Host Command lowers as its Operation call below; otherwise `send-up h n`, or `send-up-wait h n` `store 0` with `and wait` |
 | a call statement `f(a)` | the call, `call-value-wait` in place of `call-value` with `and wait`, then `store 0` |
-| `ask g to op a, …` | ⟦a⟧ … `ask`, or `ask-wait` with `and wait`, then `store 0`, or `join-ask` in a Join. Result Targets lower as [below](#result-targets) |
+| `ask g to op a, …` or `ask g for op a, …` | ⟦a⟧ … `ask`, or `ask-wait` with `and wait`, then `store 0`, or `join-ask` in a Join. Result Targets lower as [below](#result-targets) |
 | `tell g to op a, …` | ⟦a⟧ … `tell` |
 | a `tell g` block | each line as the one-line call its Operation's mode allows: `tell g to op a, …`, `ask g to op a, …`, or `ask g to op a, … and wait`, in order. The block itself emits nothing |
 | `say e` | ⟦e⟧ `tell console write 1` |

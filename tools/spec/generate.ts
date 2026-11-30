@@ -675,6 +675,11 @@ const stdlibCheck = (d: Data) => {
     fail(`Operation "${o}" is listed twice`);
   }
   for (const o of s.operation ?? []) {
+    if (o.ask !== undefined && o.mode === 'fire-and-forget') {
+      fail(
+        `Operation "${o.capability} ${o.name}" is fire-and-forget, so it can't declare an Ask Word`,
+      );
+    }
     if (!s.capabilities.includes(o.capability)) {
       fail(
         `Operation "${o.name}" is on "${o.capability}", which isn't a Standard Capability`,
@@ -1529,10 +1534,13 @@ const stdlibViews = (d: Data) => {
         ['Operation', 'Mode', 'Gives', 'Errors'],
         (s.operation ?? [])
           .filter((o: any) => o.capability === c)
-          .map((o: any) => [code(o.call), o.mode, o.gives, raises(o)]),
+          .map((o: any) => [code(askCall(o)), o.mode, o.gives, raises(o)]),
       );
   }
 };
+
+/** An Operation's call, led by `for` when that is its Ask Word (ADR 0185). */
+const askCall = (o: any): string => (o.ask ? `${o.ask} ${o.call}` : o.call);
 
 // ---------------------------------------------------------------------------
 // Standard Library reference pages (#1860)
@@ -1665,7 +1673,7 @@ const stdlibPages = (d: Data): Map<string, string> => {
       ...ops.flatMap((o: any) => [
         `### ${o.name}`,
         '',
-        `${code(o.call)}, ${o.mode}`,
+        `${code(askCall(o))}, ${o.mode}`,
         '',
         `${o.gives}.`,
         ...raises(o.errors, 'Errors'),

@@ -765,6 +765,7 @@ export const diagnosticCodes = [
   "wrong argument count",
   "wrong argument",
   "wrong labels",
+  "wrong ask word",
   "unknown operation",
   "wrong mode",
   "missing and wait",

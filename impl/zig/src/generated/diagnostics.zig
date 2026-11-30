@@ -164,6 +164,15 @@ pub const diagnostics: DiagnosticsTable = .{
             },
         },
         .{
+            .code = "wrong ask word",
+            .raised_when = "An `ask` of an immediate or suspending Operation writes `to` where its Operation Declaration gives `ask: \"for\"`, or `for` where it gives none; also reported at a `use` line for an imported Library's call, naming that call",
+            .at = "the `to` or `for`, or the `use` line",
+            .sources = &.{
+                "ADR 0185",
+                "#2386",
+            },
+        },
+        .{
             .code = "unknown operation",
             .raised_when = "`ask`, `tell` or a `tell` block names a Grant the Script doesn't hold, including one revoked before a Reload, or an Operation its Grant doesn't declare",
             .at = "the Grant's name, or the Operation's",
