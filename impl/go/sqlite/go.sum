@@ -10,5 +10,5 @@ golang.org/x/sys v0.48.0 h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo=
 golang.org/x/sys v0.48.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/text v0.43.0 h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc=
 golang.org/x/text v0.43.0/go.mod h1:hbSIYA/amXcRXTFSZqh8tWHEoqRvvbKPJ2uz/KU+a+s=
-northtalk.org/go v0.5.0 h1:xAkG4RW/H5Y2mu17AwJ6qaCQvp6YxnVxsrjZysLZKtk=
-northtalk.org/go v0.5.0/go.mod h1:Os+6PinfsNFVZPvZoDrflYB56TG/zUcjtoLjYG9NHZs=
+northtalk.org/go v0.6.0 h1:6dMiFtc45v0kOO5esLmwbXeBmvsMsZnNoRxetGw2cSI=
+northtalk.org/go v0.6.0/go.mod h1:Os+6PinfsNFVZPvZoDrflYB56TG/zUcjtoLjYG9NHZs=
