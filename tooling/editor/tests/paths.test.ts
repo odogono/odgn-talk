@@ -55,3 +55,31 @@ test('highlights the empty Path and leaves division alone', () => {
     expect(tokens(source)).toContainEqual(['/', 'operator']);
   }
 });
+
+test('closes a hole straight after a Path inside it', () => {
+  const result = tokens('say /${.../a}/b');
+  expect(result).toEqual([
+    ['say', 'keyword'],
+    ['/', 'string.special'],
+    ['${...', 'operator'],
+    ['/a', 'string.special'],
+    ['}', 'operator'],
+    ['/b', 'string.special'],
+  ]);
+  expect(tokens('say `path ${/a} text`')).toContainEqual([' text', 'string']);
+});
+
+test('divides after operand words and a parameter named at', () => {
+  for (const source of [
+    'put it / 2 into x',
+    'put at /2 into x',
+    'put x at at /2 into y',
+  ]) {
+    expect(tokens(source)).toContainEqual(['/', 'operator']);
+  }
+  expect(tokens('put x at /2 into y')).toContainEqual(['/2', 'string.special']);
+});
+
+test('ends a Path at the line break', () => {
+  expect(tokens('put /a/b')).toContainEqual(['/b', 'string.special']);
+});
