@@ -1,26 +1,26 @@
 # First blessing approved for #1143 on 2026-10-17; see docs/reviews/object-element-references/README.md.
-> load guard-reference identity=f559ffe6080c9b1e05f10e3cea57b07a2f3ebab391065c1d4655e7ea55a8f426
+> load guard-reference identity=0dec5ab0a9a9596455b12eb9eb26c3a49dc94735aa51f134b39ce2a46d118bd9
 diag guard-reference code="not in a guard" pos=1:15 end=1:22
-> load guard-count identity=0982f53163b7af778bf11e17cb4979d7842ddc9f7b385506bd9c8216c4458d23
+> load guard-count identity=924158807e14ef61ba8d794e5f1f3c7983aa3e2f0cd22ed7d5570d91fe3a8dce
 diag guard-count code="not in a guard" pos=1:15 end=1:18
-> load guard-ordinal identity=8913e506a135cc8bd56471b348b56bf61fbcb4a964db89b27f99b50a2a7c8db0
+> load guard-ordinal identity=8985ec960b104fcabfa9967ea8e152e689a53933a0bca31e54303110b7fa871f
 diag guard-ordinal code="not in a guard" pos=1:15 end=1:18
-> load constant-reference identity=3279193809a668b37c5311375b5b7bb9b5e2ca981dfdb815c543c7b9b32691c8
+> load constant-reference identity=e6207e173a062d4729eb6833fda50cfaa1f6253454988753cc9f248f66e75c7c
 diag constant-reference code="not constant" pos=1:18 end=1:25
-> load variable-count identity=99a71f41c718907f9c1b0339ac1d13ba7986771ff54f885c7026dff506765c70
+> load variable-count identity=e0543111af09cd01ec8fb462d61e5794c4229bd138a3504b74edb8fc67d5dca2
 diag variable-count code="not constant" pos=1:21 end=1:24
-> load default-ordinal identity=86dd303aab2f961da814569853c889adb979ad213328d99f7c078263819bbdc5
+> load default-ordinal identity=127ff62afc2cffbb99abdb617d07ef11dd5f6a49a9254a87edc65060963cbda5
 diag default-ordinal code="not constant" pos=1:19 end=1:22
-> load set-reference identity=3e9c8a7570ae04ef7cb1b57f015ca0c1a767cac7ac0394cb8bf4b3c382262b2f
+> load set-reference identity=cf8d61b323da17baa2544a63ed98ee03e1a689b01bb7b731cfe566063f6053a6
 diag set-reference code="not a property" pos=2:3 end=2:6
-> load set-ordinal identity=507dd8bf39cf016815f62ca725012b575e568553aef16392792ba08abc27ea0d
+> load set-ordinal identity=82e767b2c5faefc45fd7e8c6bc9a81b83824be022a24574e9d73c461f994e38b
 diag set-ordinal code="not a property" pos=2:3 end=2:6
-> load put-reference identity=95aefaf5134e425eaf89e4f07d80ff2be961946a04761de6b1921eaa01471d91
+> load put-reference identity=a3a8b5452068f03e824155630b4a85fbb11766f613e8c932a9e3a86bbe0acfa6
 diag put-reference code="not a container" pos=2:14 end=2:21
-> load add-key-reference identity=1e527407bff6aa258efe1eedfcb2963863c29bcc5a1da4a0147ef59d76a4557b
+> load add-key-reference identity=d61be47a182e63e1c4cc932f2a6b0f62442d0ea7637a4b4638c75246dddcbaaa
 diag add-key-reference code="not a container" pos=2:12 end=2:15
-> load delete-reference identity=b64586ea3b877923abf1402552b3b58df9398f51e9763ec9f85ba90338857101
+> load delete-reference identity=893ce06ef58425c062e9680cf83da5dd8de17d6e2c1e3dd7753d747582df75bc
 diag delete-reference code="not a container" pos=2:10 end=2:13
-> load subtract-name identity=24096fd9f105896622afefea18e0c1df016c2da13c960dd6105e0efa3423bcce
+> load subtract-name identity=ad1e8318d606006e1e415abcf5e8f8633f32ccec4f37984a1996e227a4563b02
 diag subtract-name code="unexpected token" pos=2:19 end=2:23
 > vars

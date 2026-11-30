@@ -128,6 +128,10 @@ var Costs = CostsTable{
 			Issue:  "#2365",
 			Change: "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write, a path-set leaf written but not read; `compare` scans a Path pair as a list pair of its segments",
 		},
+		CostsTableChangeEntry{
+			Issue:  "#2364",
+			Change: "Language 1.0-rc.4 activates Paths (ADR 0184) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration.",
+		},
 	},
 	Measure: CostsTableMeasure{
 		Size:       "the logical size of the value, as the [[size]] table gives it",

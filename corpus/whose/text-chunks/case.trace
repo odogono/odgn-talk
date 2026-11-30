@@ -1,5 +1,5 @@
 # Unblessed: Whose Clauses over lines, words, items and Characters (#547); first blessing awaits human review.
-> load s identity=289a12f1f724b4ade532f4997598261ec96a4b10ca6c0ff9d5facdbf6a3436a5
+> load s identity=625888f094fb3ad28d4a426255d08182279a94687f32b479f88e0c588835ef7a
 > request d1 to=s message=lines
 > pump clock=2026-10-10T12:00:01Z
 seg s/r1 start delivery=d1 handler=lines clause=1 fuel=158 alloc=832 state=43 end=return

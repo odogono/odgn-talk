@@ -1,6 +1,6 @@
 # Unblessed: Store watch Operations (#620); first blessing awaits human review.
 # Expected behavior derived from Store Notifications, Core scenarios; see docs/reviews/store-watch-blessings.
-> load s identity=6b619a5fd2b215833a5a6587c564efbd8aeae505d12413d08541a4a55613d84a
+> load s identity=726f00eee33ab912aae11b10565d9f7393f63e1f0920077428ee53eb6a1eccc4
 > stub store.watch value=nothing
 > stub store.watch value=nothing
 > stub store.watch value=nothing

@@ -5,10 +5,10 @@
 # Then a wait in a Library that menu calls, a Script's waiting Lambda called
 # from Library code, and a Library Join of two `ask` calls.
 
-> add-library dialogue identity=1132aac00e53bbd6793c5884102b3131090f466ab1ef0fb727614652dfa28927
-> add-library menu identity=cfa2f3b1832924727100540725fa5391eef718926389eac466b4dfff0eba683e
-> load shop identity=91d1d047021360c81de1f1b96796e99c20eee8a6848360e20fc2bfaa2cc0c95d
-> load other identity=8165ad58f13ede431d030180804e9f285f2d206d6af5f6595335c246d088f1b7
+> add-library dialogue identity=cb281328439b73c2d3c123a8620cba79fc8eaeeae2cdb29722cede001280c0eb
+> add-library menu identity=0e64280f607f559a1e57be2ee4b40576df77127b710c02def63f1278c56bc930
+> load shop identity=723b63b2d30e5cf60019d909c20a4de285db59c6f3c083e88960e1e3e716503d
+> load other identity=424f52c1dad76b2b51ea4a41f686fc599a696bbe27c422db829698e1ef9087eb
 > deliver d1 to=shop message=buy args=["DART"]
 > deliver d2 to=shop message=buy args=["SHIELD"]
 > deliver d3 to=other message=buy args=["DART"]

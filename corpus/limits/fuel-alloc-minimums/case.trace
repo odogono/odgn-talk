@@ -19,7 +19,7 @@
 # At its end, ticks counts 16 and d2 is still a 32-byte mailbox message,
 # so state is 48. After d2 faults the mailbox is empty and state is 16.
 
-> load ticker identity=f323825d7a394d5cfbd43b6f160e44e136669d9ec4b5c2ad2494daef17ba9c49
+> load ticker identity=473fe39dd7b3c36387719f371534fa85320ebb49d2f2e1502b3a45a12a53ce65
 
 > deliver to=ticker message=tick limits={fuelPerRun: 1000000001}
 refused code="invalid value"

@@ -2,7 +2,7 @@
 # between the two Deliveries. Its Fuel, allocation and state figures are
 # Cost Model 0's, as the TS Core blessed them.
 
-> load router identity=caf2bd1673611faf31dc4be07aae090cd158402ed2b031a9803e6231cb2e2f90
+> load router identity=bb28c0252b232ef25c20d24c66c199f5fa398049d0cef6e3b3dc9d9c4636a2c0
 > deliver d1 to=router message=go
 > pump clock=2026-10-02T09:00:00Z
 raise router/r1 code="wrong kind" at=router:59 pos=11:9

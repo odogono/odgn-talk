@@ -1,5 +1,5 @@
 # Unblessed: Path load diagnostics (#2366); first blessing awaits human review.
-> load bad identity=c3b1b01abac862c98f5ec30ae686524b359a75cfa6c2924ea607abc8a7a5aa88
+> load bad identity=6eba931f72843efa1ccbaf3044f61f3b70dae13e145477c2baee3555639c5da0
 diag bad code="bad position" pos=4:7 end=4:9
 diag bad code="bad position" pos=5:7 end=5:10
 diag bad code="bad position" pos=6:7 end=6:13

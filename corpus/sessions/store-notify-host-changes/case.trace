@@ -1,14 +1,14 @@
 # Unblessed: :store load and :store clear routing, and checkpoints (#621); first blessing awaits human review.
-> load session identity=bbefe6a30bcfc3d8ea6e7b0d9938ad18a5f8d41649523f5a1b892d3d3b4ec4c6
-> extend session source="on changed change, queued" & newline & "  say change" & newline & "end changed" identity=048382e1beef9e9b32992da32820bd1a19c5148cbb2d606fc1118c84114567df
-> extend session source="on entry1" & newline & "ask scores to watch " & quote & "scores" & quote & ", " & quote & "score/" & quote & ", " & quote & "changed" & quote & newline & "end entry1" & newline identity=fdda5824dd823d3692348405886579e2c5bac44484f822df6cde85e9e848791a
+> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
+> extend session source="on changed change, queued" & newline & "  say change" & newline & "end changed" identity=1a086ecb5a0cbb98b275724e99aca6d11f1a430704dee09f4196ab12d6e45929
+> extend session source="on entry1" & newline & "ask scores to watch " & quote & "scores" & quote & ", " & quote & "score/" & quote & ", " & quote & "changed" & quote & newline & "end entry1" & newline identity=27b1247e28c2d561cb47bd96ea32bbe9b1d81fc1ef1b56313ab906deabf8529a
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 call session/r1.c1 op=scores.watch args=["scores", "score/", "changed"] result=nothing
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=26 alloc=8 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=26 alloc=8
 pumped state=idle fuel=26
-> extend session source="on entry2" & newline & "ask other to watch " & quote & "everything" & quote & ", " & quote & quote & ", " & quote & "changed" & quote & newline & "end entry2" & newline identity=5c830d6a22c5c8040997c6928aa84d720c0404f902c22e94408d95720d81ce08
+> extend session source="on entry2" & newline & "ask other to watch " & quote & "everything" & quote & ", " & quote & quote & ", " & quote & "changed" & quote & newline & "end entry2" & newline identity=d33db8989bd01eda22798e6ab4531491d7a6e86e6723643bf64c62153592f52d
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 call session/r2.c1 op=other.watch args=["everything", "", "changed"] result=nothing
@@ -40,8 +40,8 @@ seg session/r6 start delivery=d6 handler=changed clause=1 fuel=18 alloc=0 state=
 run session/r6 outcome=completed delivery=d6 handler=changed fuel=18 alloc=0
 pumped state=idle fuel=18
 > save s1
-> restore from=s1 fingerprint=f6d7f9e03167f3f834042fed590ab5b20cd5688ea74ef29420decf762b03ee92 mode=full
-> extend session source="on entry3" & newline & "ask scores to set " & quote & "score/ann" & quote & ", 5" & newline & "end entry3" & newline identity=8f72ccb70a20e34d17ffdfd08fee6205f213460c823f64be7f7285db69121e55
+> restore from=s1 fingerprint=f59cb86ec19aab17d06ebd809efc0ca5788348172b8d42522421dd63fe6a1213 mode=full
+> extend session source="on entry3" & newline & "ask scores to set " & quote & "score/ann" & quote & ", 5" & newline & "end entry3" & newline identity=bf5e53561c668c7f3c5c89688e311dd75a167a7ccc87b2f11898f95b2fbdc473
 > request d7 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 effect session/r7.s1 grant=scores phase=begin status=ok
@@ -63,7 +63,7 @@ call session/r9.c1 op=console.write args=[{grant: "other", watch: "everything", 
 seg session/r9 start delivery=d9 handler=changed clause=1 fuel=18 alloc=0 state=0 end=return
 run session/r9 outcome=completed delivery=d9 handler=changed fuel=18 alloc=0
 pumped state=idle fuel=18
-> restore from=s2 fingerprint=7efcaf5588275c490a3e4a2f5b8cbfa1801b05565f76146e2c36b37dfef7326f mode=full
+> restore from=s2 fingerprint=fef0941122a46644de6d836686e72db1188d6f43d19522ccc5bdb0ef9565d339 mode=full
 > deliver d9 to=session message=changed args=[{grant: "other", watch: "everything", prefix: "", keys: [], resync: true}]
 > pump clock=2026-09-30T10:00:00Z
 call session/r9.c1 op=console.write args=[{grant: "other", watch: "everything", prefix: "", keys: [], resync: true}]

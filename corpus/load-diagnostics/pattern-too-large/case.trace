@@ -1,4 +1,4 @@
 # Pins `pattern too large` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=14c3d8dfb4d24ab890ab57c2de76cfcc106da8d8f2e70e5c997816f1cdd25c9f
+> load bad identity=03db69211e14d8b031f13edabdf474731c0c83ce09d37985ddaf241670a48914
 diag bad code="pattern too large" pos=2:8 end=2:9
 > vars

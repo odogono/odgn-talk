@@ -1,5 +1,5 @@
 # Console read has its fixed human-input deadline, despite Script MaxWait.
-> load s identity=c9afb7918aaa582555cbce7c2ac24af5a9e94804aca83fed89639e07c5490d0c
+> load s identity=18f0ec321c87329503e2221c82cc1b85e5630c087c7b87f407ab5a1b48279c72
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T12:00:00Z
 call s/r1.c1 op=console.read args=[]

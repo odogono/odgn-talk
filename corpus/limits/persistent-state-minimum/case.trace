@@ -20,7 +20,7 @@
 # The Run-ending return checks Persistent State before its 2-Fuel charge;
 # that charge is not made when the cap is exceeded (chapter 8, Charging).
 
-> load hoard identity=2430c52963052c8325f3059dfb2916d9f0f5d0f81c03a4866747452813c5fefd
+> load hoard identity=1ca5b0b069d20373ae485cb9bb051c5b70f81f7db0880170ee8ad45c0efab258
 
 > deliver d1 to=hoard message=fill
 > pump clock=2026-09-28T09:00:00Z

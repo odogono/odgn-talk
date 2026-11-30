@@ -2,7 +2,7 @@
 # Text keys retain spaces/punctuation; inserted placeholders are not reparsed.
 # Bare braces, dollar doubling, widths, fractional seconds and NFC are pinned.
 # Invalid templates retain their error fields and caller source positions.
-> load templates identity=d576cd4c29730f9d05b814e41beb4ad633e73434e22a6a2a3ad78d32165442db
+> load templates identity=4f3cfc678895886d77b7566dcc51e356954e752a3c699572f76b8ea59a722246
 > deliver d1 to=templates message=go
 > deliver d2 to=templates message=invalid
 > pump clock=2026-10-04T09:00:00Z

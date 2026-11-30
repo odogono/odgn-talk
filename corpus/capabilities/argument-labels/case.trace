@@ -3,8 +3,8 @@
 # and both fetches are answered with 3. d3 and d4 gather through a Join of
 # two labelled or positional fetches, answered with 4 and 5.
 
-> load labelled identity=eb2af2641048e459c91f31b426a73f0120e4f7670a6a34878b17d5a26368d980
-> load positional identity=bdda54a20943f6a8e615c3098a2c76576fc80afa11977a540ec223255bb659c5
+> load labelled identity=c4d58b5ed3dd826b514291804080703e27a4c8ced2eccf81768518086a0e0389
+> load positional identity=be98c189d9833964007f40de8c47868dd60ab1b4fa89f0d313f4eee0f902f925
 > stub world.move value="red hangar"
 > stub world.move value="red hangar"
 > deliver d1 to=labelled message=ring args=["pass", "red hangar"]

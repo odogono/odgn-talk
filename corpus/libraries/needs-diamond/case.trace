@@ -1,17 +1,17 @@
 # Each use checks top's private call and base's shared call once, even though
 # base is reached through both left and right. Missing Operations are once per use.
-> add-library base identity=db7a70cd633da4303d1ce9c54dc33e7953c7911f296c80f6d1ab42d645a0258d
-> add-library left identity=ce0547fb953529f937a1587437a41969bac3317a105f6f3d914b613e5b0838ab
-> add-library right identity=1cfe10dcf35513cf42805dfc263937e349579c05ec7a06b3b687041c1cafc9dd
-> add-library top identity=db394703e4d3bdd31e80205ebaef3017be736d8c86c6dffbfb8ab99cc6236c16
-> load missing identity=581178b5ac2dc647186aae98053c9e277ee6729646c6805911a1535468ef092a
+> add-library base identity=44ff26cbd83a866538f7e6167e71a9e49e8bad3b8e0ba196250b6253622501d3
+> add-library left identity=c9460fb09c201a23408b02badb9fae3de6a1a491e3126cd64e40914a296d5c10
+> add-library right identity=16cfdf55d5d87fe2973f2ab87d542db26a14aa7a5f722f3d231c13533066977c
+> add-library top identity=9c2ac5acff2ce942f983fecd1d6e64b534991746efacfe2754493e7e876fa61d
+> load missing identity=96df2abe7d70ecda640d364d3d51a2b4844c16cbe4c7a1769231dd8a53fc8cd0
 diag missing code="missing grant" pos=1:1 end=1:4
 diag missing code="missing grant" pos=2:1 end=2:4
-> load wrong identity=c0b844b757d66c59597b51702398d4c0a38f26b2a196c619a98bd0922634f57b
+> load wrong identity=201365725dc26705bf4fe1b9d8ba51ee35e76aad2f23189003d6dd7d8f17df19
 diag wrong code="wrong argument" pos=1:1 end=1:4
 diag wrong code="wrong argument" pos=1:1 end=1:4
 diag wrong code="wrong argument" pos=2:1 end=2:4
 diag wrong code="wrong argument" pos=2:1 end=2:4
-> load valid identity=d28199029066dbf23a70abfc2642bd298e19141fdd699208dee8aac28600494d
+> load valid identity=35f4517eecf7f7a15d6fc0977d44b545424ef826e1d8c5b36c2a9b8ff6bd9452
 > vars
 vars valid

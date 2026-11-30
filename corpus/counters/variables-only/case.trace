@@ -1,6 +1,6 @@
 # A variables-only restore preserves charged dispatch and wait work from discarded Runs.
-> add-library helper identity=7d86f8249b18be22b6b0b06622469d89d9aad62b6e8d8c2a4dfbc6d192cbf9c6
-> load s identity=5dc80fcd87f4c42afbd13fae4afc2dbeebdf0ff6e6b0e8d6e90b26d336b258a7
+> add-library helper identity=64915f96b3428e5de64a9d4d5140faac2bcf9ff9f9a1ef451ee1b6aede775293
+> load s identity=9aa3110abae869118233cd5842623d5fe7610e3cc1cb8c167d4ff5f9f125e2a9
 > deliver d1 to=s message=go args=[1]
 > deliver d2 to=s message=go args=[2]
 > deliver d3 to=s message=go args=[3]
@@ -11,11 +11,11 @@ pumped state=sliced fuel=19 next=2026-10-02T09:00:01Z
 > counters s
 counters s fuel=19 alloc=0 runs=2 faults=0 state=448 mailbox=1
 > save s1
-> restore from=s1 mismatch=variables-only withheld=[helper] fingerprint=04f534a07e055e6309fa2c6c99b5bc30d750ecb6ac52e0ade85ae7c0d162a846 mode=variables-only discarded=[s/r1, s/r2] dropped=[d3]
+> restore from=s1 mismatch=variables-only withheld=[helper] fingerprint=e19db736c1866bcf7d8e93ec1afdc82f9e61e76cff5667d49a66a3fe63ffcfc0 mode=variables-only discarded=[s/r1, s/r2] dropped=[d3]
 > counters s
 counters s fuel=19 alloc=0 runs=2 faults=0 state=0 mailbox=0
 > save s2
-> restore from=s2 fingerprint=c6f63172a7c5d3eb271bdde38fcc863e9816f9395ef6d60c07f22dbca40653b7 mode=full
+> restore from=s2 fingerprint=dea7bde48f88ce800546ae8c9ad95bb033c5e5d8c98320e684e12721da2a4097 mode=full
 > counters s
 counters s fuel=19 alloc=0 runs=2 faults=0 state=0 mailbox=0
 > deliver d4 to=s message=go args=[4]

@@ -3,8 +3,8 @@
 # A full mailbox raises at the paid send; errors precede later send records.
 # Missing receivers and wrong-kind Values are caught; an already sent message
 # survives the sender's error. The receiver uses its own limits.
-> load a identity=e47fa42e8b308f733c83dce10c2d90dc25138a8eb591d3f946a5241baf64ce75
-> load b identity=8bf2338e29a98bbeaff0bc7f81f2ae5770003b9e97886f8e76e19d9a5bd59d03
+> load a identity=c80803ee203aba9d6397e6335ecc58489f8a13dac6a6e4e8165687dfc99439a6
+> load b identity=0b13dec036e591dde3d91635b31701bf8b9f2496f95c8eca6a5661e1e6804ca3
 > deliver d1 to=a message=fire args=[1]
 > deliver d2 to=a message=missing
 > deliver d3 to=a message=wrong args=[42]

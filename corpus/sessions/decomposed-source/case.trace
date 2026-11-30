@@ -1,20 +1,20 @@
 # Decomposed Session source preserves Code identity (#456).
-> load session identity=bbefe6a30bcfc3d8ea6e7b0d9938ad18a5f8d41649523f5a1b892d3d3b4ec4c6
-> extend session source="on entry1" & newline & "return " & quote & "é" & quote & newline & "end entry1" & newline identity=1ec509694e07e33655dbf02a8120693946d36d9309b4884e64b80fb76282e825
+> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
+> extend session source="on entry1" & newline & "return " & quote & "é" & quote & newline & "end entry1" & newline identity=eb2e23ec4c54de04aa054f88fdefb8d43bec1a9df8aa17ac2bd16d6cc96b183d
 > request d1 to=session message=entry1
 > pump clock=2026-10-09T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=7 alloc=0 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 value="é" fuel=7 alloc=0
 pumped state=idle fuel=7
-> extend session source="script variable source" & newline & "on entry2" & newline & "put " & quote & "é" & quote & " into source" & newline & "end entry2" & newline identity=9f57b5098f3037b35437d78119d46e12889db1346c0cb6f7b198cd24ca24525a
+> extend session source="script variable source" & newline & "on entry2" & newline & "put " & quote & "é" & quote & " into source" & newline & "end entry2" & newline identity=3a9c6ad873d2116a92debbe8420b458ff7b65651bbc503606ef555576a8259b0
 > request d2 to=session message=entry2
 > pump clock=2026-10-09T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=10 alloc=0 state=18 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=10 alloc=0
 pumped state=idle fuel=10
 > save s1
-> restore from=s1 fingerprint=77ce81526afde1c9f238b8f9504b3c13c392e0f2ed42c0ea3c8a5644f497a1a9 mode=full
-> extend session source="on entry3" & newline & "return source" & newline & "end entry3" & newline identity=1dcd59cd095ccaf304323327ef99c948561c372c713a0566012512838048ff90
+> restore from=s1 fingerprint=0d1d1d7fd50f9b33c69ec32ae66336c1a0f1d2099e4f786392c6542cac3f3e48 mode=full
+> extend session source="on entry3" & newline & "return source" & newline & "end entry3" & newline identity=58b43b6c16d7c30ee975397146b51524720d9392087456a212fa3ca3e6ab2ce4
 > request d3 to=session message=entry3
 > pump clock=2026-10-09T10:00:00Z
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=7 alloc=0 state=18 end=return

@@ -1,12 +1,12 @@
 # Unblessed: `bad shape` and its source positions (#2105); first blessing awaits human review.
-> load unknown identity=2f8715e680cf12cda06ab3cbe2dc6378ff5a40fa05a9623c93fdf38d96a35d37
+> load unknown identity=53899767b382d86f262d59ae5fd86da6ca6eb4c175b8d5847469a2dd28acf68a
 diag unknown code="bad shape" pos=1:32 end=1:36
-> load unit-kind identity=887d2baf430bdea01a7c3ba43c4ee5be2f3426af3e09c306efdc7027833c3c1f
+> load unit-kind identity=0bfa9549419aacc60edd77e91313462304de78065311a29feab261c568756e7e
 diag unit-kind code="bad shape" pos=1:30 end=1:36
-> load duplicate identity=db10b2d6614e9a9857fd278e4cf2e16cce9bca00c22381e5dc42636fbf706c87
+> load duplicate identity=0666cebbed0fb0b293544dfefad088aa4b96a7500924ee5108ba414e9ef87b4a
 diag duplicate code="bad shape" pos=1:36 end=1:37
-> load cycle identity=54e1cccd5e73c88fc62482364093b36ff552daae1f1136b5ca88c2722812a2c3
+> load cycle identity=844a7039bbde096e38bd931385479a18a55e9278d8d5116be13e82be067f43d7
 diag cycle code="bad shape" pos=1:34 end=1:40
-> load named-like-unit-kind identity=7d41a92b5c6d3e15bd6180302eb8df433181d2ae16459a99111e29d8810a9e9f
+> load named-like-unit-kind identity=0bee82c8d6b73af99bc5023d19da7ca03b43da58f3b4927e968cb3457c321979
 diag named-like-unit-kind code="bad shape" pos=1:7 end=1:13
 > vars

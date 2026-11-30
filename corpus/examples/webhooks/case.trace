@@ -3,7 +3,7 @@
 # The Host recorded the `stub` lines from what its immediate Host functions
 # returned. Its Fuel, allocation and state figures are Cost Model 0's.
 
-> load rules identity=c414293f6f13dcb6416a87b26725eeb270daeec4a8bc19de5524f000e18d05d1
+> load rules identity=6570bd4e216f087dc288aa1ae3750883ae09466ec1f837f3661b2f48866faaff
 
 # No rule matches, so the Run records the event and replies at once.
 > stub rules.match

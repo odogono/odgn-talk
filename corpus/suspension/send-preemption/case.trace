@@ -1,8 +1,8 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134.
 # Preemption after load-object retains a receiver Name, with zero Value size.
 # Continuing the sender commits exactly one send in the next Pump.
-> load a identity=4147f59d7d0cbeb7f76864294f51707a6883923bd2536334219b198285de6c9e
-> load b identity=9e93ed55b972d7f06f3a6e777eee4c82135afd77028b9ccc534cc0843f701040
+> load a identity=32be9b2b211e8184e214b6dd08fed428826b89340aa200a9c726595be1b1e5ea
+> load b identity=d4870f6e6d68300d46058697f58c3564985f3b1b1d1825c6b6ac76d9a8495539
 > deliver d1 to=a message=go
 > pump clock=2026-10-04T12:00:00Z fuel-slice=6
 preempt a/r1 start delivery=d1 handler=go clause=1 by=slice fuel=6 alloc=0

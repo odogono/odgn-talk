@@ -1,6 +1,6 @@
 # json-patch: one Delivery applies a patch, then a patch whose test fails.
 
-> load patch identity=7cfaf8a17494e651204d08f792606d24827b3a4f10d5e7f723fe38f9f283d6a0
+> load patch identity=2f87760aa765fa3a3eb3126cae967cb5c490f710920b181c4d03b1e88de9c36a
 > deliver d1 to=patch message=go
 > pump clock=2026-10-27T09:00:00Z
 raise patch/r1 code="can't patch" at=json:2557 pos=544:3

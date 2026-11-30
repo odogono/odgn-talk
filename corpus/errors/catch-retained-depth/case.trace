@@ -4,7 +4,7 @@
 # `callDepth` 8 `down(5)` faults: `go`, six held frames and `down(5)` make 8,
 # and `down(5)`'s own call would pass it.
 
-> load board identity=6bed3cda1ed85372330864894feb667b841c719dfbb18415f48af2a2d5c353e4
+> load board identity=41bb63ba28192fc41dd212aa4ff655e0508df780b897925ecf458507885a7c8b
 
 > request d1 to=board message=go
 > pump clock=2026-09-30T09:00:00Z

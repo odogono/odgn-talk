@@ -1,9 +1,9 @@
 # Unblessed: Session Store Grant bindings and replay (#538), updated Store Fingerprint (#620); first blessing awaits human review.
 # See docs/reviews/store-watch-blessings for the changed restore Fingerprint.
-> load session identity=bbefe6a30bcfc3d8ea6e7b0d9938ad18a5f8d41649523f5a1b892d3d3b4ec4c6
-> extend session source="on score" & newline & "  ask scores to increment " & quote & "plays" & quote & ", 3" & newline & "  say it" & newline & "end score" identity=56f8d1726eeedf4bc5c86ba32d179d201bfab2414be67179445dc068b9047fe4
-> extend session source="on peek" & newline & "  ask same to get " & quote & "plays" & quote & newline & "  say it" & newline & "  ask other to get " & quote & "plays" & quote & newline & "  say it" & newline & "end peek" identity=67f649fc1062866bd4132dd85ae3b79606ccbda2644689e73489b899d267f6ba
-> extend session source="on entry1" & newline & "score" & newline & "end entry1" & newline identity=d7c5ee370ebc08b3da157234c65a84d3451e832bae13e877f983b86c03ce2f59
+> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
+> extend session source="on score" & newline & "  ask scores to increment " & quote & "plays" & quote & ", 3" & newline & "  say it" & newline & "end score" identity=12392041a8ce8a83ea7a96440f43a9f5e0c4b049316dae3178325213706294e0
+> extend session source="on peek" & newline & "  ask same to get " & quote & "plays" & quote & newline & "  say it" & newline & "  ask other to get " & quote & "plays" & quote & newline & "  say it" & newline & "end peek" identity=6779e1613eb2f5119e827081fef9c492a96d81ba4a7ad9d174eb8dbab7149660
+> extend session source="on entry1" & newline & "score" & newline & "end entry1" & newline identity=335c78fa072447efaf44c2b1fea396fffc7afbf2dcd8a64194037f7beb3e9a58
 > request d1 to=session message=entry1
 > pump clock=2026-10-09T10:00:00Z
 effect session/r1.s1 grant=scores phase=begin status=ok
@@ -14,7 +14,7 @@ seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=52 alloc=16 state=
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=52 alloc=16
 pumped state=idle fuel=52
 > save s1
-> extend session source="on entry2" & newline & "score" & newline & "end entry2" & newline identity=3ed205cdd696941f4c8aaf04d30966f6dd290155415801f2a63d482c489142cf
+> extend session source="on entry2" & newline & "score" & newline & "end entry2" & newline identity=ee795748b00d610a16f3f05992a1247ab24a2fcd5cdcabb4e883206b3c45304c
 > request d2 to=session message=entry2
 > pump clock=2026-10-09T10:00:01Z
 effect session/r2.s1 grant=scores phase=begin status=ok
@@ -24,8 +24,8 @@ effect session/r2.s1 grant=scores phase=commit status=ok
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=52 alloc=16 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=52 alloc=16
 pumped state=idle fuel=52
-> restore from=s1 fingerprint=3412e53b8ed0002b503d9a7385b6be188e96cca4de206c8ef4237173eea7d0fa mode=full
-> extend session source="on entry2" & newline & "peek" & newline & "end entry2" & newline identity=1e843959c7dc2fd002ff13dcf59dac92552db11bd85e8df20930a49421fff860
+> restore from=s1 fingerprint=a4d45d8f281ccb71ffb4fbdbbb0414d7c4076c7762f8b5238b95e7f4a71ec4b8 mode=full
+> extend session source="on entry2" & newline & "peek" & newline & "end entry2" & newline identity=dc3f850338b0987daaa7ef71af665507bb3172d8cb4f8188705598ec40f9ae33
 > request d2 to=session message=entry2
 > pump clock=2026-10-09T10:00:02Z
 call session/r2.c1 op=same.get args=["plays"] result=6

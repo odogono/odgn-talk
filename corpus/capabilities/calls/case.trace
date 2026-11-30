@@ -3,7 +3,7 @@
 # and succeeds. Its Fuel, allocation and
 # state figures are Cost Model 0's, as the TS Core blessed them.
 
-> load till identity=a770d16959864d4e7eb7e87fcc42e02ce68c5e2902bbd91bd8749c9963051aee
+> load till identity=7faadb4724ba7b80b3fb3a5c253408353d7e6b2f2ba58c9f76e0c24d17f30ffd
 > stub fx.rate value=1.17 EUR/GBP
 > stub catalogue.price value=2.50 GBP charge=7
 > stub fx.rate value=1.18 EUR/GBP

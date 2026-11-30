@@ -1,5 +1,5 @@
 # Unblessed: user busy (#527); first blessing awaits human review.
-> load s identity=a442eb440db7195fc918491b3731f929fcb86c1ab3a008f03661bdbbf4f01cd6
+> load s identity=33a3234a3f8d8b300345ffeca756dab1b0a6bd1e9ec3dd65a8f280fb7f060e22
 > deliver d1 to=s message=confirmIt
 > pump clock=2026-10-10T12:00:00Z
 call s/r1.c1 op=user.confirm args=["Delete?"]

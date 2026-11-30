@@ -3,8 +3,8 @@
 # faults in `spin` and rolls `count` back. Its Fuel, allocation and state
 # figures are Cost Model 0's, as the TS Core blessed them.
 
-> add-library checks identity=18491b415b85ec800873a4f5c2c1bff80d197bbf1500440e78b763f0105ccddd
-> load meter identity=7568f0156ae738e339e5648fcfa62b6e78dfa69ff428e16f74efaa43f7bd98b7
+> add-library checks identity=4883f2662ea28de8d9884d883d633ea5e919b539a712cb444eee745c296bd9e9
+> load meter identity=19963178aba9288a5253c26427069f6aba8e5fc1ec530ed9ad5fe90f5a8fb1af
 > deliver d1 to=meter message=go
 > deliver d2 to=meter message=leak
 > deliver d3 to=meter message=burn

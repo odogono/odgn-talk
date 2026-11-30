@@ -8,10 +8,10 @@
 # Decision that no Script wants has no recipients, and is allowed as it is
 # drained.
 
-> load analytics identity=e3bca1d5e63c6750fc02e4dda800c3d19d779e3212bacb88ab3240cc8aec3948
-> load email identity=be4967b0c15563771ce143011174c155becc57dcb2f79ad6d4e65b966615b324
-> load password identity=92556514a8cc2db9af7554f1576f4873fbee5e5a6d4a53560c624a873987b445
-> load terms identity=72783a1e070091aae7369ee3e87baccd4f96455d7e947df530d22a2998f470cb
+> load analytics identity=cbca9b69827965255a15155060b355986602ff68e9cff0a8d29e21dde64db8da
+> load email identity=ff09025d337c84385805569a378ac4f1b0d6cb5d2caaf732ed8bb89234e8b777
+> load password identity=1362df5e69c871cb58a4d7ab6c535aac00f086ed2fe23ac758cd4231802dfbc2
+> load terms identity=b92dcee11309d45a3b316ad45c3d6a4bfc6c336c21dca76d5215513b77c8f1f6
 
 # A bad email and a short password: two vetoes, and one allow from terms.
 > decide-broadcast b1 message=submit args=[{email: "ann.example.com", password: "hunter2", terms: true}] recipients=[analytics:d1, email:d2, password:d3, terms:d4]

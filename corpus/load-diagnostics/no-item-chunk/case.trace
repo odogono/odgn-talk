@@ -1,4 +1,4 @@
 # Pins `no item chunk` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=69ac175a18b773686b5632f2255293848866b25977b07017ebced24cf1bfa577
+> load bad identity=f448c059e58ba66e46c9069e4bc737aa5b9b25303c8115acb53983efd3d2112d
 diag bad code="no item chunk" pos=2:20 end=2:29
 > vars

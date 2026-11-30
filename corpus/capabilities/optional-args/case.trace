@@ -1,8 +1,8 @@
 # A Library omits both trailing Optional positions; later calls supply
 # one and two. Explicit Nothing is distinct from an absent argument.
 # Every call pays its declared cost, including a zero-argument tell.
-> add-library helper identity=98737d9699a2d13d8daa9ee078a00d77635c090d6d7b4e1e923ea7e039920619
-> load s identity=974ef034b95509404a67b6c71a765d8141dea048680c31d12c9a6b5097bc7253
+> add-library helper identity=dacd0741a83e0282d3550482d7b8f28de2a2c80ecdd73ca597c8d84e552eb7a6
+> load s identity=68150a4735402cd0a4e49d83310a39be88809149d236066a3ed45b85ad57487e
 > stub api.count value=1
 > stub api.count value=2
 > stub api.count value=3

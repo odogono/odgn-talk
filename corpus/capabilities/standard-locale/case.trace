@@ -1,5 +1,5 @@
 # Locale data and fallback belong to the Host; the Core checks fixed declarations.
-> load s identity=9c5ba9a793affbde1d8fc9351ae9c4b307b4e60453f1e30f55733267a107fcc2
+> load s identity=36fc3707ac2b7283996aa432ac1878e80bed9efaeb76d86300473432c7bc5ff5
 > stub locale.compare value=-1
 > stub locale.upper value="İ"
 > stub locale.lower value="ı"

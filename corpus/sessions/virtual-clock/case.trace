@@ -1,12 +1,12 @@
-> load session identity=bbefe6a30bcfc3d8ea6e7b0d9938ad18a5f8d41649523f5a1b892d3d3b4ec4c6
-> extend session source="script variable ticks" & newline & "on entry1" & newline & "put 0 into ticks" & newline & "end entry1" & newline identity=afe6fba4669510537cca45e0c8d30cf3bb262f7142cb74855125771d9a2389e9
+> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
+> extend session source="script variable ticks" & newline & "on entry1" & newline & "put 0 into ticks" & newline & "end entry1" & newline identity=ab7b62d5544cc76114b4227c2cb117d0e470f1dbdc2d5931999cc793c4e2982d
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=10 alloc=0 state=16 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=10 alloc=0
 pumped state=idle fuel=10
-> extend session source="on tick" & newline & "  wait 5 s" & newline & "  add 1 to ticks" & newline & "  say " & quote & "tick " & quote & " & ticks" & newline & "end tick" identity=5cf7385e8912b70d81e43efef2922638c3dbbc22798a8b88e1a36b460bb2f156
-> extend session source="on entry2" & newline & "tick and wait" & newline & "end entry2" & newline identity=727ff7ed88cceabc4541490fd87614a47fd28391a0923edec5f2178887883c4e
+> extend session source="on tick" & newline & "  wait 5 s" & newline & "  add 1 to ticks" & newline & "  say " & quote & "tick " & quote & " & ticks" & newline & "end tick" identity=789ae74964a543535b9db0ea0762eb6c04a141b39fae42894efdbd24eb18a4eb
+> extend session source="on entry2" & newline & "tick and wait" & newline & "end entry2" & newline identity=18c60ae4a59c024b06be6a767f94209a921575edea29e0dc20d05c551125f3e1
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=27 alloc=0 state=288 end=wait until=2026-09-30T10:00:05Z
@@ -18,7 +18,7 @@ call session/r2.c1 op=console.write args=["tick 1"]
 seg session/r2 resume fuel=33 alloc=38 state=16 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=60 alloc=38
 pumped state=idle fuel=33
-> extend session source="on entry3" & newline & "send tick to session" & newline & "end entry3" & newline identity=bd0f2709e0ff010868bb824904ec8a7c0a55e5131e6c92b7a13ed5634af896fe
+> extend session source="on entry3" & newline & "send tick to session" & newline & "end entry3" & newline identity=69f411d0b4562709299822e6c4929182e82414fc361f2ec52707409d4fb7cb00
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:05Z
 send session/r3 to=session message=tick
@@ -26,7 +26,7 @@ seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=29 alloc=32 state=
 run session/r3 outcome=completed delivery=d3 handler=entry3 fuel=29 alloc=32
 seg session/r4 start from=session/r3 handler=tick clause=1 fuel=15 alloc=0 state=208 end=wait until=2026-09-30T10:00:10Z
 pumped state=idle fuel=44 next=2026-09-30T10:00:10Z
-> extend session source="on entry4" & newline & "send tick to session" & newline & "end entry4" & newline identity=1e20872189a4bb15c01e8adeafc804243bda52be7be43999f6128a35da8d084b
+> extend session source="on entry4" & newline & "send tick to session" & newline & "end entry4" & newline identity=0054f113202f0d1bc549431f94295523127f57284d835fc6e57c4ba8b3a5d1fe
 > request d4 to=session message=entry4
 > pump clock=2026-09-30T10:00:05Z
 send session/r5 to=session message=tick
@@ -42,7 +42,7 @@ call session/r6.c1 op=console.write args=["tick 3"]
 seg session/r6 resume fuel=29 alloc=38 state=16 end=return
 run session/r6 outcome=completed handler=tick fuel=44 alloc=38
 pumped state=idle fuel=58
-> extend session source="on entry5" & newline & "send tick to session" & newline & "end entry5" & newline identity=a754be62b5407dac9fdd0ee8bfeab3ee004d619e58cfe7ac0608da65ddcc8467
+> extend session source="on entry5" & newline & "send tick to session" & newline & "end entry5" & newline identity=18199a1431d9e6abf180997d88f4885b9b2117fa43cf503d5cb132b633eb5eb2
 > request d5 to=session message=entry5
 > pump clock=2026-09-30T10:00:10Z
 send session/r7 to=session message=tick
@@ -50,17 +50,17 @@ seg session/r7 start delivery=d5 handler=entry5 clause=1 fuel=29 alloc=32 state=
 run session/r7 outcome=completed delivery=d5 handler=entry5 fuel=29 alloc=32
 seg session/r8 start from=session/r7 handler=tick clause=1 fuel=15 alloc=0 state=208 end=wait until=2026-09-30T10:00:15Z
 pumped state=idle fuel=44 next=2026-09-30T10:00:15Z
-> reload session carry=yes source="script variable ticks" & newline & "on tick" & newline & "  add 10 to ticks" & newline & "end tick" & newline identity=8361ef2e62bc1796e0064616fbc168cefebec5ae7d7c41a74b23fcf0b53f2be1
+> reload session carry=yes source="script variable ticks" & newline & "on tick" & newline & "  add 10 to ticks" & newline & "end tick" & newline identity=e90072920c1bd2db6364cea763abca886182a21c05411a3304894244208a7b6c
 stopped session reason="reload" discarded=[session/r8]
 > pump clock=2026-09-30T10:00:20Z
 pumped state=idle fuel=0
-> extend session source="on entry6" & newline & "tick" & newline & "end entry6" & newline identity=71ebace9b7432c26755a06d2dd96744b8002983fc4dc12e7590f5d818a86b07f
+> extend session source="on entry6" & newline & "tick" & newline & "end entry6" & newline identity=7906b078c644caeea8e230c09e919d7338e1d1bd8aae9033b1b2e780ef59d231
 > request d6 to=session message=entry6
 > pump clock=2026-09-30T10:00:20Z
 seg session/r9 start delivery=d6 handler=entry6 clause=1 fuel=33 alloc=16 state=16 end=return
 run session/r9 outcome=completed delivery=d6 handler=entry6 fuel=33 alloc=16
 pumped state=idle fuel=33
-> extend session source="on entry7" & newline & "return ticks" & newline & "end entry7" & newline identity=323bda293b27d40373d4c3890fcd34077257df3c305b1d113784aa2a738fd958
+> extend session source="on entry7" & newline & "return ticks" & newline & "end entry7" & newline identity=4eb6fee5888d984a115c33aa82119d66193647c1bf69dcacf8df6f753ed679b1
 > request d7 to=session message=entry7
 > pump clock=2026-09-30T10:00:20Z
 seg session/r10 start delivery=d7 handler=entry7 clause=1 fuel=7 alloc=0 state=16 end=return

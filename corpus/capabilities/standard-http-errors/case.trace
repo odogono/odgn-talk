@@ -1,5 +1,5 @@
 # Unblessed: http Host failures and answer checks (ADR 0124); first blessing awaits human review.
-> load s identity=ec1a758361ae6b0dcf42fe9a83d1d557e187fa1d0ca27187248261077e3553fe
+> load s identity=961dd93f992b47bf1defc8c3e20354b2009a2a20178d1d22ba6959dd08e6d338
 > stub http.serve error={code: "address in use"}
 > deliver d1 to=s message=serve
 > pump clock=2026-10-22T12:00:00Z

@@ -1,6 +1,6 @@
 # Unblessed: an Operation makes a parented Host Object and the same Run sends to it (#1876); first blessing awaits human review.
-> load zone identity=6446bb27379770bcf0c40edb3cf9f4348f890599a9314cf1e2b03d066721cefa
-> load walker identity=65bd895640573425581decde506b8f19e801e81d096734f7c4d2e446c8b444a9
+> load zone identity=e920c4e8197417e823ca058cb33320a3ded1f2d7a9b0b02b190a47f1434b95bb
+> load walker identity=3895f1228209ac93bc17f3df85e136b3290bf52c873f1d79730629524e284cd2
 > stub world.resolve value=<object room "hall">
 > request d1 to=walker message=go
 > pump clock=2026-11-01T00:00:00Z

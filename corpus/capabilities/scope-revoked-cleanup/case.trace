@@ -1,7 +1,7 @@
 # scope-revoked-cleanup: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=a860236fa0f62b59b07912cd72fdfab9df26c8f012a160cff1413142dfdc10a5
+> load s identity=0880f4d8ca36cb9b7862acd8458588804157bb7f34496577e2899a60188a013e
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > deliver d1 to=s message=go

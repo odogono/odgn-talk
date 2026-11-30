@@ -4,8 +4,8 @@
 # the knight's first Fallback clause. `jump` reaches the knight's second
 # Fallback clause, which passes it up unchanged to the board's Fallback, so
 # the Request's reply comes from the board.
-> load board identity=432fbd3d741b303337337f8488962ad1d738cedbc3bae69ded60a03cb0c3546b
-> load piece identity=98b112adc36d717d8eb26be2e1edcffc83189517ab2f47408aac886df3ef36f3
+> load board identity=e08ea702b3fb414259b16e844dcec9844e517a7770870ba803599b89ae31cc8d
+> load piece identity=0892b40be0c8750da24ee9c213eeb8fdabc103cf55b574e60da8a4310b19c2bb
 > set-parent object=<object piece "knight"> parent=<object board "board">
 > deliver d1 to=<object piece "knight"> message=keypress args=["x"]
 > deliver d2 to=<object piece "knight"> message=keypress args=["escape"]

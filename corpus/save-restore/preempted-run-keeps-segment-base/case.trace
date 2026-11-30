@@ -17,7 +17,7 @@
 # Allocation is the one number `add` builds (16), and the state figure is
 # `n` alone once the Run has ended (a number, 16).
 
-> load counter identity=0e5d57235092e12905bd32ad169e330cea4cf285c91895d43dffb90616b3e22c
+> load counter identity=8a9cff4effea0c83801d9d725c522366e2b3d9bb1f9f0d0dda55507c4c2dfbfc
 
 # The slice cuts the Run in the middle of its first Segment.
 > deliver d1 to=counter message=spin
@@ -28,7 +28,7 @@ pumped state=sliced fuel=100
 # Saved while preempted. Nothing is pending, so the restore lists nothing to
 # settle.
 > save s1
-> restore from=s1 fingerprint=df1c3b58e69f39ab363f6d53f0dd7585abfc9b88a238a3c090e35b9e32d87e8e mode=full
+> restore from=s1 fingerprint=f6f9667747bda59c7c44b2760de2a29f4677ff88c7a29c47217ca76dc30cc9b4 mode=full
 
 # No slice now. The Run continues from the instruction it was cut before, on
 # the Fuel it had left (1000 - 100), and faults. `rollback=[n]` shows the

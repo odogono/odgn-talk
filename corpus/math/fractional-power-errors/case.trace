@@ -1,7 +1,7 @@
 # No result means only the power base rate (8 Fuel), no result allocation.
 # The negative operand in base and reciprocal adds negate (2 Fuel, 16 bytes).
 # Each error pops one frame (4 Fuel), and dispatch costs 4 Fuel.
-> load domains identity=f16f644d07a85b08fba668d21bb04536b38a040c9766d570f000f12180c1f0f8
+> load domains identity=b60509a16f7c994bfc9690cddf6f8fd3a769ea09ec44afcb83cd33886b29c5ab
 > deliver d1 to=domains message=base
 > deliver d2 to=domains message=reciprocal
 > deliver d3 to=domains message=large

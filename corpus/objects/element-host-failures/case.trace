@@ -1,6 +1,6 @@
 # First blessing approved for #1143 on 2026-10-17; see docs/reviews/object-element-references/README.md.
 
-> load s identity=5d9f3f98ba5780b3f830171a8d36f267c72e1bfbc3bd288a015ce51a3f159cd5
+> load s identity=9f98240b29a34f75ece338a0d7c4fc08cd672351c969c6040b0da003f5bfe2dd
 > deliver d1 to=s message=go
 > pump clock=2026-10-17T09:00:00Z
 prop s/r1 object=<object page "main"> name=elements op=find selector="a" error={code: "page locked", page: "main"}

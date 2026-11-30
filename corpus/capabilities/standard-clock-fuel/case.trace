@@ -1,6 +1,6 @@
 # A standard clock call pays its declared cost before producing an answer.
 # Fuel cutoff rolls back the Segment, and no call record reaches the Host.
-> load s identity=bc8bbffc1cdd7f397d9ec9687f4cc936ebf61f8bd0602e908fa0cd23283a1303
+> load s identity=5c7df6f958a987fd6579c96528fa04370548c8f759b75189fda2e1f7a58701b7
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T10:00:00Z
 fault s/r1 limit=fuel at=s:10 pos=4:3 rollback=[touched]

@@ -3,7 +3,7 @@
 # times out at 5 s with Nothing. A later confirm waits again, and "Y" ends
 # it with the message.
 
-> load keys identity=cc0f61caef8c332a3b4e5bf6e46e2e59e94b505156b9b49f01217b74710906e2
+> load keys identity=a8dfa8adebd4ff6404cd4ad4aa8725b32394501e917c54e52458cde7220e084e
 > deliver d1 to=keys message=answer
 > deliver d2 to=keys message=confirm
 > pump clock=2026-09-30T09:00:00Z

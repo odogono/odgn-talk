@@ -1,8 +1,8 @@
 # Unblessed: Argument Labels on Operations (#1341); first blessing awaits human review.
 # host-commands-labels: both and shadow each go once.
 
-> load both identity=59161164577607ca33b01b2e4401af0775e4f75876660d6b2f688bd09a2e054a
-> load shadow identity=62be5d3edba7d89d6dba68cf74a3c4ca6f0184bcc3f2b365a2e23732fd008b50
+> load both identity=20fd6ecb362e85472e915bbd2fde3e394b77583a902f52e408571928ca420e3b
+> load shadow identity=93f1cd82d4ef8da131d8761ef211562524f557ee2353055f67f0d7f602626e7d
 > stub world.move value="moved"
 > stub world.move value="moved"
 > stub world.move value="moved"

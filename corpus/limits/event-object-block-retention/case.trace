@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-10-07 for #141.
-> load below identity=16feb5996d84e9a562369c533182a6dddaf8874abf1cfc7bfe311e40cb40e6fc
-> load exact identity=a2e2066a1ce4f7b3117422aa4c52aa90c068e7f31b41deb13f605f9dbb0fcf9e
+> load below identity=729dc31fbd129ca39c85217f64f8f20db83817c5c16fcdd17af1d6244eb71982
+> load exact identity=a3d9bbc6e77d7f810e68283519296837d4541ac8f9c4e6312ff9874083ed74c1
 > set-parent object=<object door "d"> parent=<object door "root">
 > deliver d1 to=below message=go
 > deliver d2 to=exact message=go

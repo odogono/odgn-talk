@@ -1,7 +1,7 @@
 # scope-slots: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=4688bdc630c97593fae575a3429d180c6a116bbb6d6c619baed03055cdb294c1
+> load s identity=c20e885929d81723c1a3bf464b9c604a7da78f839fb723962a4fa0e59d9bd51b
 > stub resource.open value=nothing
 > stub resource.openlock value=nothing
 > stub resource.close value=nothing

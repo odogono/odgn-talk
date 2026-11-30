@@ -1,7 +1,7 @@
 # Folded comparison results, exact map keys and logical visit charges (#903, #909).
 kind = "trace"
 [versions]
-language = "1.0-rc.3"
+language = "1.0-rc.4"
 costModel = "0"
 [[scripts]]
 name = "s"

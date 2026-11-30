@@ -1,6 +1,6 @@
 # Rollback keeps spent Fuel; queued cancellation starts no Run; failed cleanup is cancellation.
 # First blessing approved by the maintainer on 2026-10-07 for #141.
-> load s identity=df5178a6d90d4f7a33ba387f282bee3fa1b7b66200f628a10af4c8c4cc3967bd
+> load s identity=b072d0f6759bac596ebd6a311ead9d69a06ce4ce48b79d126916a9153525a0d1
 > counters s
 counters s fuel=0 alloc=0 runs=0 faults=0 state=16 mailbox=0
 > deliver d1 to=s message=spin

@@ -1,8 +1,8 @@
 # effect-replace-library: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> add-library user identity=bc50d73e41bbce92993702e20fb8d41df5ab40a562ac9298e7c4ed32fe53d3a3
-> load s identity=e4115ba3b9b4e2ad0af6fa0f1a4c7549f312e05e3a0a7fcb8b6551cfb0a2ce4b
+> add-library user identity=76005ca154ac9068cac62bf1064ec3bb2b400a4f3468b7a29a8d21c6facaad5b
+> load s identity=ab23bc1c571a15d677dd7dafb10448e503c919b153a02679d5ef00d819a04ce4
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > stub-effect s.r phase=begin status=ok
@@ -14,10 +14,10 @@ call s/r1.c1 op=r.open args=[] result=nothing
 scope s/r1.c1 grant=r name=file action=opened
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=40 alloc=8
 pumped state=sliced fuel=40
-> replace-library user carry=yes source="function other" & newline & "return 1" & newline & "end other" identity=550ad6e72d34a1fbd75b4f5e8562a969d792ea70e52107aa4d287647833da511
+> replace-library user carry=yes source="function other" & newline & "return 1" & newline & "end other" identity=3982928b536505bb2e04d74e9567beca4e10e4509f8c6765fedb2615e6749689
 diag s code="unknown import" pos=1:5 end=1:8
 diag s code="unknown name" pos=5:5 end=5:8
-> replace-library user carry=yes source="function one" & newline & "return 2" & newline & "end one" identity=56037a115d109e5669e4e1d31d0feb39f4a95a833b500ebad964c0bab79d8e7c
+> replace-library user carry=yes source="function one" & newline & "return 2" & newline & "end one" identity=30d9544874c40fbd5687d3804427d19d82ca12f78de606147a9fde39479d2d55
 call s/r1.c2 op=r.close args=[] result=nothing automatic=yes
 scope s/r1.c2 grant=r name=file action=abandoned
 effect s/r1.s1 grant=r phase=rollback status=ok

@@ -1,9 +1,9 @@
 # scope-disabled-variables-only: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> add-library unused identity=d29298f32fef4c2392ac64b7153513712fa3085be5029952fc033e26e4b15024
-> add-library user identity=bc50d73e41bbce92993702e20fb8d41df5ab40a562ac9298e7c4ed32fe53d3a3
-> load s identity=d4503c6480e70594561b981f1436b9976842f739cfd8e111fc1107e82f0b3616
+> add-library unused identity=6d7b63d92ea136fcaf0fd425b29887cf2c2cfc1a7bf70740afc787ad1f88fe52
+> add-library user identity=76005ca154ac9068cac62bf1064ec3bb2b400a4f3468b7a29a8d21c6facaad5b
+> load s identity=e4b2794927970a02df3386ed0edfb76d9a88db3a44364aa2ea459820b7d1a84e
 > stub resource.open value=nothing
 > stub resource.close error={}
 > deliver d1 to=s message=go
@@ -17,16 +17,16 @@ seg s/r1 start delivery=d1 handler=go clause=1 fuel=20 alloc=8 state=16 end=retu
 run s/r1 outcome=completed delivery=d1 handler=go fuel=20 alloc=8
 pumped state=idle fuel=20
 > save s1
-> restore from=s1 mismatch=variables-only withheld=[unused] fingerprint=b2099ec0412c1c29841bd4cc7328aaf13c5ab0a467fe171352f2fb72fc63297b mode=variables-only
+> restore from=s1 mismatch=variables-only withheld=[unused] fingerprint=58950c9f191b5e3e7cfc822dca6b22dcaa7f71bbee1d9f46de262416714ce412 mode=variables-only
 > deliver d2 to=s message=go
 > pump clock=2026-10-02T00:00:00Z
 raise s/r2 code="capability disabled" at=s:4 pos=4:1
 seg s/r2 start delivery=d2 handler=go clause=1 fuel=8 alloc=0 state=16 end=error
 run s/r2 outcome=errored delivery=d2 handler=go error={code: "capability disabled", capability: "r", operation: "open", at: {unit: "s", handler: "go", line: 4, column: 1}} fuel=8 alloc=0
 pumped state=idle fuel=8
-> reload s carry=yes source="use one from user" & newline & "script variable count = 0" & newline & "on go" & newline & "ask r to open" & newline & "end go" identity=4c7361ff286638423370d10514540fd9430c354c09d60e66ac64d07a3c1aee85
+> reload s carry=yes source="use one from user" & newline & "script variable count = 0" & newline & "on go" & newline & "ask r to open" & newline & "end go" identity=e39cdb25a4948a4e3e3bb1c46aac196137d48254bfd672e368eb05854ed3f1e9
 stopped s reason="reload"
-> replace-library user carry=yes source="function one" & newline & "return 2" & newline & "end one" identity=56037a115d109e5669e4e1d31d0feb39f4a95a833b500ebad964c0bab79d8e7c
+> replace-library user carry=yes source="function one" & newline & "return 2" & newline & "end one" identity=30d9544874c40fbd5687d3804427d19d82ca12f78de606147a9fde39479d2d55
 stopped s reason="reload"
 > deliver d3 to=s message=go
 > pump clock=2026-10-02T00:00:00Z

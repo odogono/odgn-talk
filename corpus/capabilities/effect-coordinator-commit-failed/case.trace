@@ -2,7 +2,7 @@
 # The one commit fails, so one rollback covers both Grants' writes and count
 # returns to its Segment base.
 
-> load s identity=7c41234d3ad46349bdce3b14ff1cef495ec8b67e641c8f29914f95051935e96e
+> load s identity=6713c43aa906c7e2ad2e8d8aee8b29d8a0f6fdd1747a6462c8018e442aa311a0
 > stub resource.write value=nothing
 > stub resource.write value=nothing
 > stub-effect s.r phase=begin status=ok

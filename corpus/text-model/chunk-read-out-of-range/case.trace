@@ -8,7 +8,7 @@
 # Its Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load reads identity=bc24eff96fa105cb9ae546273eb2f725df52181ea5b4eba887f2094d57d09eeb
+> load reads identity=1aa25c4a8b3156ed336992073488a100d5d2f1946529a05a8ab6793eb3343f32
 > deliver d1 to=reads message=go
 > pump clock=2026-09-30T09:00:00Z
 seg reads/r1 start delivery=d1 handler=go clause=1 fuel=131 alloc=640 state=172 end=return

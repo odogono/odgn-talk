@@ -1,5 +1,5 @@
 # Declared Calendar failures are checked against catalogue fields.
-> load s identity=e16886d51d8cd7700872d646a0b9a74c36b770ecb8aeb500ef1bb38bca47c21a
+> load s identity=5f38b187ba8a409dceb4933327aad800ad7b4f089a5c1b165fdd628d2befec82
 > stub calendar.toInstant error={code: "ambiguous time", civil: 2026-10-25T01:30:00, zone: "Europe/London"}
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T12:00:00Z
