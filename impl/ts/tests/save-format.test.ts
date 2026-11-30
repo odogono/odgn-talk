@@ -145,7 +145,7 @@ describe('frames', () => {
   // was written (ADR 0184); re-framing writes version 2.
   test('a Zig version 1 save reads, and re-frames at version 2', () => {
     const read = readSave(zigSave);
-    expect(read.language).toBe('1.0-rc.4');
+    expect(read.language).toBe('1.0-rc.3');
     expect(read.sections.map(s => s.tag)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
     ]);
