@@ -3,6 +3,7 @@ package northtalk
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,12 @@ func runLocale(t *testing.T, op string, args []Value, binding string, answer Val
 		params[i] = fmt.Sprintf("p%d", i)
 	}
 	argText := strings.Join(params, ", ")
-	source := "on go " + argText + "\n ask loc to " + op + " " + argText + "\n return it\nend go\n"
+	// The Operations named for what they give are asked `for` (ADR 0185).
+	word := "to"
+	if slices.Contains([]string{"numberSymbols", "monthNames", "dayNames", "tag"}, op) {
+		word = "for"
+	}
+	source := "on go " + argText + "\n ask loc " + word + " " + op + " " + argText + "\n return it\nend go\n"
 	limit := int64(10000)
 	if answer.Equal(Nothing) && failure == nil {
 		limit = 500
@@ -177,13 +183,13 @@ func TestLocaleFactoryDefaultsCallerAndCopiedCosts(t *testing.T) {
  ask loc to upper "i", "tr"
  put it into normalized
  ask loc to lower "I", "tr"
- ask loc to numberSymbols nothing
- ask loc to monthNames {width: "short"}
- ask loc to dayNames {form: "standalone"}, "fr"
- ask loc to dayNames "fr"
+ ask loc for numberSymbols nothing
+ ask loc for monthNames {width: "short"}
+ ask loc for dayNames {form: "standalone"}, "fr"
+ ask loc for dayNames "fr"
  ask loc to compare "a", "b", "dE"
  ask loc to rank ["a"], nothing, "de"
- ask loc to tag
+ ask loc for tag
  return [normalized, it]
 end go`, Grants: map[string]*Grant{"loc": def.GrantAll("en-GB")}, Limits: Limits{FuelPerRun: 1000}})
 	if err != nil {
@@ -345,7 +351,7 @@ func TestLocaleFactoryResultRefinementsAndHostFailures(t *testing.T) {
 func TestLocaleFactoryLibraryCallsUseCallerBindingAndDefaults(t *testing.T) {
 	core := New()
 	optionShape := Optional(OneOf(MapShape(Field{Key: "width", Shape: TextShape, Optional: true}, Field{Key: "form", Shape: TextShape, Optional: true}), TextShape))
-	lib, err := core.CompileLibrary(LibrarySource{Name: "helper", Source: "function names tag\n ask loc to dayNames nothing, tag\n return it\nend names\n"}, nil, GrantDecls{"loc": {"dayNames": {Mode: Immediate, Args: []Shape{optionShape, Optional(TextShape)}}}})
+	lib, err := core.CompileLibrary(LibrarySource{Name: "helper", Source: "function names tag\n ask loc for dayNames nothing, tag\n return it\nend names\n"}, nil, GrantDecls{"loc": {"dayNames": {Mode: Immediate, Ask: "for", Args: []Shape{optionShape, Optional(TextShape)}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -51,7 +51,12 @@ func (c *Core) LocaleCapability(impl LocaleImpl, costs Costs) (*CapabilityDef, e
 			args = append(args, Optional(OneOf(optionShape, TextShape)))
 		}
 		args = append(args, Optional(TextShape))
-		ops = append(ops, Operation{Name: name, Mode: Immediate, Args: args, Result: result, Cost: cost, Errors: []ErrorDecl{}, Do: func(call *Call, values []Value) (Value, error) {
+		// The Operations named for what they give are asked `for` (ADR 0185).
+		ask := ""
+		if slices.Contains([]string{"numberSymbols", "monthNames", "dayNames", "tag"}, name) {
+			ask = "for"
+		}
+		ops = append(ops, Operation{Name: name, Mode: Immediate, Ask: ask, Args: args, Result: result, Cost: cost, Errors: []ErrorDecl{}, Do: func(call *Call, values []Value) (Value, error) {
 			given, tag := localeParts(values, required, options)
 			return do(call, values, localeDefaults(given, defaults), tag)
 		}})

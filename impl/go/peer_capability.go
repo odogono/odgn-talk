@@ -92,7 +92,7 @@ func (c *Core) PeerCapability(impl PeerImpl, costs Costs) (*CapabilityDef, error
 				return impl.Call(call, o, message, items)
 			},
 		},
-		{Name: "caller", Mode: Immediate, Args: []Shape{}, Result: AnyShape, Cost: cost["caller"], Errors: errors(),
+		{Name: "caller", Mode: Immediate, Ask: "for", Args: []Shape{}, Result: AnyShape, Cost: cost["caller"], Errors: errors(),
 			Do: func(call *Call, _ []Value) (Value, error) { return impl.Caller(call) },
 		},
 		{Name: "expose", Mode: Suspending, Args: []Shape{Optional(TextShape)}, Result: peer, Cost: cost["expose"], Errors: errors("bad address", "name in use"),

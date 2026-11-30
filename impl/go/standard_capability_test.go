@@ -63,7 +63,7 @@ func TestClockFactoryUsesPumpReadingAndCopiesCost(t *testing.T) {
 	delete(costs, "now")
 	var trace lines
 	g := core.NewGroup(GroupOptions{Trace: &trace})
-	s, err := g.Load(LoadOptions{Name: "s", Source: "on go\n ask stamp to now\n return it\nend go\n", Grants: map[string]*Grant{"stamp": def.GrantAll(nil)}, Limits: Limits{FuelPerRun: 100, AllocPerRun: 100}})
+	s, err := g.Load(LoadOptions{Name: "s", Source: "on go\n ask stamp for now\n return it\nend go\n", Grants: map[string]*Grant{"stamp": def.GrantAll(nil)}, Limits: Limits{FuelPerRun: 100, AllocPerRun: 100}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestClockFactoryUsesPumpReadingAndCopiesCost(t *testing.T) {
 	if !strings.Contains(strings.Join(trace, "\n"), "op=stamp.now args=[] result=2026-10-02T09:00:00.123456Z") {
 		t.Fatal(trace)
 	}
-	if _, err := g.Load(LoadOptions{Name: "missing", Source: "on go\n ask clock to now\nend go\n"}); err == nil {
+	if _, err := g.Load(LoadOptions{Name: "missing", Source: "on go\n ask clock for now\nend go\n"}); err == nil {
 		t.Fatal("ungranted clock loaded")
 	}
 	if _, err := g.Load(LoadOptions{Name: "wrong", Source: "on go\n tell stamp to now\nend go\n", Grants: map[string]*Grant{"stamp": def.GrantAll(nil)}}); err == nil {

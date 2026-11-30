@@ -27,8 +27,8 @@ func (c *Core) CalendarCapability(impl CalendarImpl, costs Costs) (*CapabilityDe
 	optionalText := Optional(TextShape)
 	unknownZone := ErrorDecl{Code: "unknown zone", Fields: []Field{{Key: "zone", Shape: TextShape}}}
 	ops := []Operation{
-		{Name: "today", Args: []Shape{optionalText}, Result: CivilDateShape, Do: func(call *Call, args []Value) (Value, error) { return impl.Today(call, calendarText(args, 0)) }},
-		{Name: "now", Args: []Shape{optionalText}, Result: CivilDateShape, Do: func(call *Call, args []Value) (Value, error) { return impl.Now(call, calendarText(args, 0)) }},
+		{Name: "today", Ask: "for", Args: []Shape{optionalText}, Result: CivilDateShape, Do: func(call *Call, args []Value) (Value, error) { return impl.Today(call, calendarText(args, 0)) }},
+		{Name: "now", Ask: "for", Args: []Shape{optionalText}, Result: CivilDateShape, Do: func(call *Call, args []Value) (Value, error) { return impl.Now(call, calendarText(args, 0)) }},
 		{Name: "toCivil", Args: []Shape{InstantShape, optionalText}, Result: CivilDateShape, Do: func(call *Call, args []Value) (Value, error) {
 			return impl.ToCivil(call, args[0], calendarText(args, 1))
 		}},
@@ -36,10 +36,10 @@ func (c *Core) CalendarCapability(impl CalendarImpl, costs Costs) (*CapabilityDe
 			word, zone := calendarInstantOptions(args)
 			return impl.ToInstant(call, args[0], word, zone)
 		}},
-		{Name: "offset", Args: []Shape{InstantShape, optionalText}, Result: QuantityOf("s"), Do: func(call *Call, args []Value) (Value, error) {
+		{Name: "offset", Ask: "for", Args: []Shape{InstantShape, optionalText}, Result: QuantityOf("s"), Do: func(call *Call, args []Value) (Value, error) {
 			return impl.Offset(call, args[0], calendarText(args, 1))
 		}},
-		{Name: "zone", Args: []Shape{optionalText}, Result: TextShape, Do: func(call *Call, args []Value) (Value, error) { return impl.Zone(call, calendarText(args, 0)) }},
+		{Name: "zone", Ask: "for", Args: []Shape{optionalText}, Result: TextShape, Do: func(call *Call, args []Value) (Value, error) { return impl.Zone(call, calendarText(args, 0)) }},
 	}
 	for i := range ops {
 		cost, err := standardCost(costs, ops[i].Name)

@@ -96,6 +96,9 @@ func (b *zigGroup) compileLibrary(l *Library) (zigReply, error) {
 				if len(check.Labels) > 0 {
 					decl["labels"] = check.Labels
 				}
+				if check.Ask != "" {
+					decl["ask"] = check.Ask
+				}
 				declared[op] = decl
 			}
 			decls[grant] = declared
