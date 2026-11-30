@@ -7,6 +7,14 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
+### Breaking
+
+- **spec:** Activate language 1.0-rc.4 for Paths, keeping provisional Cost Model 0 (#2364). Code identities and Group Fingerprints change, so recompile Libraries and regenerate pinned identities; an error's `path` field is now a Path, and a 1.0-rc.3 save is a mismatch.
+- **spec:** Specify Paths: a `path` value kind written as Path Literals such as `/reviews/2/reviewerName`, read and written with `x at p`, and matched with Path Patterns such as `when /customer/tier is "gold"` (#2365). Error `path` fields and `pointerPath` now give a Path, so code that reads either as a list writes `err's path as list` or `pointerPath(t) as list`.
+- **ts:** The TS Core runs Paths: Path Literals such as `/reviews/${i}/rating`, `x at p` reads and writes, Path Patterns, and a `path` kind that Hosts build with `path([...])`, read with `asPath()`, and pass as `{"$path": [...]}` or binary item `0x11`. Saves are now format 2, which still reads format 1 saves, and error `path` fields are Paths, so a Host reading one as a list reads `asPath()` (#2366).
+
 ## [0.11.0] - 2026-11-20
 
 ### Added
