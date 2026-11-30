@@ -209,6 +209,9 @@ pub const Send = struct {
 /// A one-line `ask` or `tell`, or a line of a `tell` block.
 pub const Operation = struct {
     target: ?*Expr,
+    /// An `ask`'s Ask Word, `to` or `for` (ADR 0185); a `tell` and a `tell`
+    /// block line write none, so null there.
+    ask_word: ?Tok = null,
     operation: Tok,
     args: []const *Expr,
     /// The Argument Labels between the arguments, one before each after the

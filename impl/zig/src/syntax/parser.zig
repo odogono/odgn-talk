@@ -883,10 +883,12 @@ const Parser = struct {
         if (std.mem.eql(u8, w, "ask") or std.mem.eql(u8, w, "tell")) {
             const first = try p.next(.operand);
             const target = try p.expr();
-            _ = try p.expectWord("to", .operator);
             const ask = std.mem.eql(u8, w, "ask");
+            // `ask` takes either Ask Word, `tell` only `to` (ADR 0185).
+            const ask_word = if (ask and try p.atWord("for", .operator)) try p.next(.operator) else try p.expectWord("to", .operator);
             var op = try p.operation(ask, ask);
             op.target = target;
+            if (ask) op.ask_word = ask_word;
             return p.stmt(first, if (ask) .{ .ask = op } else .{ .tell = op });
         }
         if (std.mem.eql(u8, w, "wait")) return p.wait(false);
@@ -2851,6 +2853,20 @@ test "an ask may name a Result Target, before and wait (ADR 0112)" {
     try expectOutcome("on t x\n  ask g to op x and wait into y\nend t\n", "unexpected token at 2:26");
     try expectOutcome("on t x\n  ask g to op into it\nend t\n", "reserved word at 2:20");
     try expectOutcome("on t x\n  tell g to op x into y\nend t\n", "unexpected token at 2:18");
+}
+
+test "an ask writes its Ask Word, to or for; a tell only to (ADR 0185)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const parsed = try parse(a, "on t\n  ask clock for now into n\n  ask g to op and wait\n  tell console to write 1\nend t\n");
+    const body = parsed.tree.declarations[0].data.handler.body;
+    try testing.expectEqualStrings("for", parsed.tree.text(body[0].data.ask.ask_word.?));
+    try testing.expectEqualStrings("now", parsed.tree.text(body[0].data.ask.operation));
+    try testing.expectEqualStrings("to", parsed.tree.text(body[1].data.ask.ask_word.?));
+    try testing.expect(body[2].data.tell.ask_word == null);
+    try expectOutcome("on t\n  tell console for write \"x\"\nend t\n", "unexpected token at 2:16");
+    try expectOutcome("on t\n  ask clock now\nend t\n", "unexpected token at 2:13");
 }
 
 test "Operation calls take Argument Labels between their arguments (ADR 0115)" {

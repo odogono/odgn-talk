@@ -384,6 +384,12 @@ typedef struct talk_operation {
     const char *const *labels;
     const size_t *labels_lens;
     size_t labels_len;
+    /* Its Ask Word (ADR 0185): ask_len 0 is `to`, and "for" makes a call
+     * `ask g for op`; any other text, or "for" on a fire-and-forget
+     * Operation, is refused. Last, so positional initialisers that stop
+     * before it leave `to`. */
+    const char *ask;
+    size_t ask_len;
 } talk_operation;
 
 /* A Segment Coordinator's hooks report one of these
@@ -1597,7 +1603,7 @@ typedef struct talk_library_source {
 /* An Operation's compile-time mode and argument Shapes, by its name,
  * whether it is a Host Command, which a Library's Command Calls resolve
  * against, and its Argument Labels, which its labelled calls are checked
- * against (ADR 0115), as in talk_operation. */
+ * against (ADR 0115), and its Ask Word (ADR 0185), as in talk_operation. */
 typedef struct talk_operation_check {
     const char *name;
     size_t name_len;
@@ -1608,6 +1614,8 @@ typedef struct talk_operation_check {
     const char *const *labels;
     const size_t *labels_lens;
     size_t labels_len;
+    const char *ask;
+    size_t ask_len;
 } talk_operation_check;
 /* One Grant's Operation checks, by the name the source uses for the Grant.
  * An array of them is talk.go's GrantDecls. */
