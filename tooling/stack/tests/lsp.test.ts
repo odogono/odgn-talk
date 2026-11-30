@@ -2649,6 +2649,15 @@ describe('Path key completion (#2376)', () => {
         'on go\n put {reviews: {name: "A"}} at /reviews/| into x\nend go\n',
       ),
     ).toEqual(['name']);
+    // The cursor inside or before a key already written.
+    expect(
+      keysAt('on go\n put {abc: 1, abd: 2} at /ab|c into x\nend go\n'),
+    ).toEqual(['abc', 'abd']);
+    expect(
+      keysAt('on go\n put {abc: 1, abd: 2} at /|abc into x\nend go\n'),
+    ).toEqual(['abc', 'abd']);
+    // A real text with a `/` in it is still not a Path.
+    expect(keysAt('on go\n put "a/b|" into x\nend go\n')).toEqual([]);
     const quoted = completeAt(
       `on go\n put ${map} at /reviews/| into x\nend go\n`,
     ).find(i => i.label === '"first name"');
@@ -2728,6 +2737,15 @@ describe('Path key completion (#2376)', () => {
     ]) {
       expect(keysAt(text)).toEqual([]);
     }
+    // A negative position has no keys, and offers no Names either.
+    expect(keysAt('on go\n put [{a: 1}] at /-| into x\nend go\n')).toEqual([]);
+    expect(keysAt('on go\n put [{a: 1}] at /-1| into x\nend go\n')).toEqual([]);
+    // A parameter written to may no longer have its Clause Shape.
+    expect(
+      keysAt(
+        'shape P is {a: text}\non go p is a P\n put {z: 1} into p\n put p at /| into x\nend go\n',
+      ),
+    ).toEqual([]);
     // `x /` divides, so ordinary completion still runs.
     expect(keysAt('on go total\n put total /| into x\nend go\n')).toContain(
       'total',

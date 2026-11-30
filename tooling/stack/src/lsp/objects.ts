@@ -1,6 +1,5 @@
 import {
   checkSyntax,
-  exportsOf,
   parseSourceRecovering,
   type SemanticNode,
 } from '@northtalk/ts';
@@ -13,6 +12,7 @@ import {
   receiverKinds,
   word,
 } from './properties';
+import { libraryExports } from './paths';
 import { rangeAt } from './protocol';
 import { semanticElements, type Analysis } from './workspace';
 
@@ -131,13 +131,7 @@ export const objectProperties = (
   const end = offset + after[0].length - after[1]!.length;
   const repaired = source.slice(0, start) + 'propertySlot' + source.slice(end);
   const checked = checkSyntax(parseSourceRecovering(repaired).tree, {
-    libraries: Object.fromEntries(
-      [...all.values()].flatMap(a =>
-        a.document.library
-          ? [[a.document.library, exportsOf(a.checked.tree)]]
-          : [],
-      ),
-    ),
+    libraries: libraryExports(all),
     ...(analysis.document.library
       ? {}
       : { grants: grantDeclarations(manifest), objects: manifest.objects }),

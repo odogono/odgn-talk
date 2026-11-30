@@ -4,6 +4,7 @@ import {
   checkSyntax,
   exportsOf,
   parseSourceRecovering,
+  path,
   type SemanticElement,
   type SemanticNode,
   type SemanticResult,
@@ -16,6 +17,25 @@ import { elements, semanticElements, type Analysis } from './workspace';
 
 /** A key the cursor stands in for, so the unfinished Path parses. */
 const PROBE = 'northtalkPathProbe';
+const exported = new WeakMap<
+  SemanticResult['tree'],
+  ReturnType<typeof exportsOf>
+>();
+/** Each workspace Library's exports, kept per checked tree. */
+export const libraryExports = (all: Map<string, Analysis>) =>
+  Object.fromEntries(
+    [...all.values()].flatMap(a => {
+      if (!a.document.library) {
+        return [];
+      }
+      let exports = exported.get(a.checked.tree);
+      if (!exports) {
+        exports = exportsOf(a.checked.tree);
+        exported.set(a.checked.tree, exports);
+      }
+      return [[a.document.library, exports]];
+    }),
+  );
 /** How many named Shapes one key lookup may pass through. */
 const DEPTH = 16;
 
@@ -245,9 +265,17 @@ const literal = (
   if (inner.kind === 'node' && inner.rule === 'PathAccess') {
     return reachThrough(home, inner, inner.children.length, all);
   }
-  return inner.kind === 'name' && inner.binding?.initial === 'parameter'
-    ? clauseShape(home, inner.binding.id, all)
-    : [];
+  if (inner.kind !== 'name' || inner.binding?.initial !== 'parameter') {
+    return [];
+  }
+  // A parameter put into as a whole may no longer have its Clause Shape; a
+  // write through it, such as `put 3 into p at /a`, keeps it.
+  const { id } = inner.binding;
+  const written = semanticElements(home.result.tree.root).some(e => {
+    const whole = e.kind === 'node' && e.rule === 'Container' && expression(e);
+    return whole && whole.kind === 'name' && whole.binding?.id === id;
+  });
+  return written ? [] : clauseShape(home, id, all);
 };
 
 const segmentsOf = (path: SemanticNode, end = Infinity): Segment[] => {
@@ -282,9 +310,9 @@ const reachThrough = (
   const [base, ...rest] = access.children.slice(0, count);
   let known = node(base) ? literal(home, node(base)!, all) : [];
   for (const level of rest) {
-    const path = pathLiteral(level);
-    if (path) {
-      known = walk(known, segmentsOf(path), all);
+    const literalPath = pathLiteral(level);
+    if (literalPath) {
+      known = walk(known, segmentsOf(literalPath), all);
     } else if (level.kind === 'node') {
       return [];
     }
@@ -302,16 +330,12 @@ const walk = (
     start,
   );
 
-// A key as a Path Literal writes it (`pathText` in the Core), or null for
-// one only a hole can spell.
-const PATH_WORD = /^[A-Z_a-z]\w*$/;
-const keyLabel = (key: string) =>
-  PATH_WORD.test(key)
-    ? key
-    : // eslint-disable-next-line no-control-regex
-      /[\u0000-\u001f"\u007f]/.test(key)
-      ? null
-      : `"${key}"`;
+// A key as the Core's Path Literal form writes it, or null for one only a
+// hole can spell.
+const keyLabel = (key: string) => {
+  const form = String(path([key])).slice(1);
+  return form.startsWith('${') ? null : form;
+};
 
 /**
  * Keys after a `/` in a Path Literal: those of the receiver `at` reads
@@ -325,16 +349,20 @@ export const pathKeyCompletion = (
   all: Map<string, Analysis>,
 ) => {
   const source = analysis.document.text;
-  const typed = /\/([\p{L}\p{N}_]*)$/u.exec(source.slice(0, offset));
+  const typed = /\/(-?)([\p{L}\p{N}_]*)$/u.exec(source.slice(0, offset));
   if (!typed) {
     return null;
   }
-  const start = offset - typed[1]!.length;
+  // A negative position has no keys to offer, but is still in a Path.
+  const negative = typed[1] === '-';
+  const start = offset - typed[1]!.length - typed[2]!.length;
   const rest = /^[\p{L}\p{N}_]*/u.exec(source.slice(offset))![0];
   // The Core lexer decides whether this `/` starts a Path: only in operand
   // position does it, so the probe text says which.
   const text =
-    source.slice(0, start) + PROBE + source.slice(offset + rest.length);
+    source.slice(0, start) +
+    (negative ? '-1' : PROBE) +
+    source.slice(offset + rest.length);
   const parsed = parseSourceRecovering(text);
   // A PathLiteral node, or a Path token left whole where the parse failed.
   const inPath = elements<SyntaxElement>(parsed.tree).some(e =>
@@ -342,16 +370,10 @@ export const pathKeyCompletion = (
       ? e.rule === 'PathLiteral' && e.start < start && start < e.end
       : e.t === 'path' && e.pos < start && start < e.end,
   );
-  if (!inPath) {
-    return null;
+  if (!inPath || negative) {
+    return inPath ? [] : null;
   }
-  const libraries = Object.fromEntries(
-    [...all.values()].flatMap(a =>
-      a.document.library
-        ? [[a.document.library, exportsOf(a.checked.tree)]]
-        : [],
-    ),
-  );
+  const libraries = libraryExports(all);
   const result = checkSyntax(
     parsed.tree,
     analysis.document.library
@@ -366,7 +388,7 @@ export const pathKeyCompletion = (
   const home: Home = { result, text };
   const tree = semanticElements(result.tree.root);
   // The innermost, when one Path is in another's hole.
-  const path = tree
+  const target = tree
     .filter(
       (e): e is SemanticNode =>
         e.kind === 'node' &&
@@ -376,20 +398,20 @@ export const pathKeyCompletion = (
     )
     .at(-1);
   const access =
-    path &&
+    target &&
     tree.find(
       (e): e is SemanticNode =>
         e.kind === 'node' &&
         e.rule === 'PathAccess' &&
-        e.children.some(c => pathLiteral(c) === path),
+        e.children.some(c => pathLiteral(c) === target),
     );
-  if (!path || !access) {
+  if (!target || !access) {
     return [];
   }
-  const level = access.children.findIndex(c => pathLiteral(c) === path);
+  const level = access.children.findIndex(c => pathLiteral(c) === target);
   const known = walk(
     reachThrough(home, access, level, all),
-    segmentsOf(path, start - 1),
+    segmentsOf(target, start - 1),
     all,
   );
   const seen = new Set<string>();
