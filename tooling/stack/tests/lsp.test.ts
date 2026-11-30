@@ -20,6 +20,7 @@ type Results = {
     documentation?: string | { kind: string; value: string };
     insertText?: string;
     insertTextFormat?: number;
+    kind?: number;
     label: string;
   }[];
   'textDocument/definition': Location;
@@ -2606,6 +2607,148 @@ describe('Paths (ADR 0184)', () => {
           end: { line: 1, character: 27 },
         },
       }),
+    );
+  });
+});
+
+// Completion at `|` in `text`, which the document holds without it.
+const completeAt = (text: string, withManifest: boolean | object = true) => {
+  const before = text.slice(0, text.indexOf('|')).split('\n');
+  return setup(text.replace('|', ''), withManifest).request(
+    'textDocument/completion',
+    at(before.length - 1, before.at(-1)!.length),
+  );
+};
+const keysAt = (text: string, withManifest: boolean | object = true) =>
+  completeAt(text, withManifest).map(i => i.label);
+
+describe('Path key completion (#2376)', () => {
+  test('offers `/` as a completion trigger', () => {
+    const { sent } = setup('');
+    expect(
+      (sent[0]!.result as { capabilities: Record<string, unknown> })
+        .capabilities.completionProvider,
+    ).toEqual({ triggerCharacters: [' ', '.', '/'] });
+  });
+
+  test("offers a map literal receiver's keys after each `/`", () => {
+    const map = '{reviews: {name: "A", "first name": "B"}, total: 2}';
+    expect(keysAt(`on go\n put ${map} at /| into x\nend go\n`)).toEqual([
+      'reviews',
+      'total',
+    ]);
+    expect(keysAt(`on go\n put ${map} at /reviews/| into x\nend go\n`)).toEqual(
+      ['name', '"first name"'],
+    );
+    // A partly typed key, and the issue's own example.
+    expect(
+      keysAt(`on go\n put ${map} at /reviews/na| into x\nend go\n`),
+    ).toEqual(['name', '"first name"']);
+    expect(
+      keysAt(
+        'on go\n put {reviews: {name: "A"}} at /reviews/| into x\nend go\n',
+      ),
+    ).toEqual(['name']);
+    // The cursor inside or before a key already written.
+    expect(
+      keysAt('on go\n put {abc: 1, abd: 2} at /ab|c into x\nend go\n'),
+    ).toEqual(['abc', 'abd']);
+    expect(
+      keysAt('on go\n put {abc: 1, abd: 2} at /|abc into x\nend go\n'),
+    ).toEqual(['abc', 'abd']);
+    // A real text with a `/` in it is still not a Path.
+    expect(keysAt('on go\n put "a/b|" into x\nend go\n')).toEqual([]);
+    const quoted = completeAt(
+      `on go\n put ${map} at /reviews/| into x\nend go\n`,
+    ).find(i => i.label === '"first name"');
+    expect(quoted).toMatchObject({ kind: 10, filterText: 'first name' });
+  });
+
+  test('steps through list positions, holes and earlier `at` levels', () => {
+    const list = '[{a: 1}, {b: 2}]';
+    expect(keysAt(`on go\n put ${list} at /2/| into x\nend go\n`)).toEqual([
+      'b',
+    ]);
+    expect(keysAt(`on go\n put ${list} at /-2/| into x\nend go\n`)).toEqual([
+      'a',
+    ]);
+    expect(
+      keysAt(`on go n\n put ${list} at /\${n}/| into x\nend go\n`),
+    ).toEqual(['a', 'b']);
+    expect(keysAt(`on go\n put ${list} at /3/| into x\nend go\n`)).toEqual([]);
+    expect(
+      keysAt(`on go q\n put [{a: 1}, ...q, {b: 2}] at /3/| into x\nend go\n`),
+    ).toEqual([]);
+    expect(
+      keysAt('on go\n put {a: {b: {c: 1}}} at /a at /b/| into x\nend go\n'),
+    ).toEqual(['c']);
+    // A Path in another Path's hole reads its own receiver.
+    expect(
+      keysAt('on go m\n put m at /${{k: 1} at /|} into x\nend go\n'),
+    ).toEqual(['k']);
+  });
+
+  test("offers a parameter's Clause Shape keys, through named Shapes", () => {
+    const shapes = [
+      'shape Review is {name: text, rating: optional number}',
+      'shape Product is {reviews: list of Review, title: text}',
+    ].join('\n');
+    const items = completeAt(
+      `${shapes}\non rate product is a Product\n put product at /| into x\nend rate\n`,
+    );
+    expect(items).toEqual([
+      { label: 'reviews', kind: 10, detail: 'list of Review' },
+      { label: 'title', kind: 10, detail: 'text' },
+    ]);
+    expect(
+      keysAt(
+        `${shapes}\non rate product is a Product\n put product at /reviews/1/| into x\nend rate\n`,
+      ),
+    ).toEqual(['name', 'rating']);
+    // A Container's Path, and `… as` binding the whole argument.
+    expect(
+      keysAt(
+        `${shapes}\non rate {title: t} as p is a Product\n put 3 into p at /reviews/1/| \nend rate\n`,
+      ),
+    ).toEqual(['name', 'rating']);
+  });
+
+  test('offers an imported Shape’s keys', () => {
+    const library = {
+      name: 'orders',
+      version: '1',
+      source: 'shape Money is {amount: number, currency: text}\n',
+      needs: [],
+    };
+    expect(
+      keysAt(
+        'use Money from orders\non pay m is a Money\n put m at /| into x\nend pay\n',
+        { ...manifest, libraries: [...manifest.libraries, library] },
+      ),
+    ).toEqual(['amount', 'currency']);
+  });
+
+  test('offers nothing in a Path without a known receiver, and leaves division alone', () => {
+    for (const text of [
+      'on go m\n put m at /| into x\nend go\n',
+      'on go m\n if m is a list then put m at /| into x\nend go\n',
+      'constant p = /|\n',
+      'on go\n put {a: 1} at /b/| into x\nend go\n',
+    ]) {
+      expect(keysAt(text)).toEqual([]);
+    }
+    // A negative position has no keys, and offers no Names either.
+    expect(keysAt('on go\n put [{a: 1}] at /-| into x\nend go\n')).toEqual([]);
+    expect(keysAt('on go\n put [{a: 1}] at /-1| into x\nend go\n')).toEqual([]);
+    // A parameter written to may no longer have its Clause Shape.
+    expect(
+      keysAt(
+        'shape P is {a: text}\non go p is a P\n put {z: 1} into p\n put p at /| into x\nend go\n',
+      ),
+    ).toEqual([]);
+    // `x /` divides, so ordinary completion still runs.
+    expect(keysAt('on go total\n put total /| into x\nend go\n')).toContain(
+      'total',
     );
   });
 });

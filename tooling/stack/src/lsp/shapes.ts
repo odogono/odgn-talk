@@ -27,10 +27,12 @@ const shapeDeclaration = (node: SemanticNode): SemanticNode | null => {
   return first?.kind === 'token' && first.text === 'shape' ? node : null;
 };
 
-// A Shape's source spelling, with its Declaration Documentation, from the
-// unit that declares it.
-const declarationText = (home: Analysis, name: string) => {
-  const declarations = home.checked.tree.root.children.filter(
+/**
+ * The Declaration of the Shape `name` that `root` declares, its index among
+ * the Declarations (for its documentation) and its Shape Expression.
+ */
+const namedDeclaration = (root: SemanticNode, name: string) => {
+  const declarations = root.children.filter(
     (c): c is SemanticNode => c.kind === 'node' && c.rule === 'Declaration',
   );
   for (const [index, declaration] of declarations.entries()) {
@@ -40,14 +42,31 @@ const declarationText = (home: Analysis, name: string) => {
       semanticElements(shape).some(
         e => e.kind === 'name' && e.role === 'declaration' && e.text === name,
       );
+    const expression = shape?.children.find(
+      (c): c is SemanticNode => c.kind === 'node' && c.rule === 'ShapeExpr',
+    );
     if (named) {
-      const { start, end } = declaration.span;
-      const doc = home.checked.tree.docs?.[index] ?? '';
-      const source = home.document.text.slice(start, end).trimEnd();
-      return doc ? `${source}\n\n${doc}` : source;
+      return { declaration, index, expression };
     }
   }
-  return null;
+  return undefined;
+};
+
+/** The Shape Expression of the Shape `name` that `root` declares. */
+export const shapeExpression = (root: SemanticNode, name: string) =>
+  namedDeclaration(root, name)?.expression;
+
+// A Shape's source spelling, with its Declaration Documentation, from the
+// unit that declares it.
+const declarationText = (home: Analysis, name: string) => {
+  const found = namedDeclaration(home.checked.tree.root, name);
+  if (!found) {
+    return null;
+  }
+  const { start, end } = found.declaration.span;
+  const doc = home.checked.tree.docs?.[found.index] ?? '';
+  const source = home.document.text.slice(start, end).trimEnd();
+  return doc ? `${source}\n\n${doc}` : source;
 };
 
 // The Shape name under the cursor: a declared or imported name, or a Name

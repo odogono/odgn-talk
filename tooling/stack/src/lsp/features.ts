@@ -52,6 +52,7 @@ import {
 import { collectionHover, objectProperties, propertyHover } from './objects';
 import { interfaceText, sendHover, workspaceMessages } from './interface';
 import { shapeCompletion, shapeHover } from './shapes';
+import { pathKeyCompletion } from './paths';
 import {
   argumentPhrase,
   callSignature,
@@ -583,6 +584,12 @@ export const completion = (
   const tokens = elements<SyntaxElement>(analysis.syntax).filter(
     (e): e is Token => e.kind === 'token',
   );
+  // In a Path Literal, only the receiver's keys (#2376). Its keys lex as
+  // text, so this comes before the text guard.
+  const keys = pathKeyCompletion(analysis, offset, manifest, all);
+  if (keys) {
+    return keys;
+  }
   if (
     unfinishedLiteral(before) ||
     tokens.some(
