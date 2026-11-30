@@ -27,6 +27,28 @@ const shapeDeclaration = (node: SemanticNode): SemanticNode | null => {
   return first?.kind === 'token' && first.text === 'shape' ? node : null;
 };
 
+/** The Shape Expression of the Shape `name` that `root` declares. */
+export const shapeExpression = (
+  root: SemanticNode,
+  name: string,
+): SemanticNode | undefined => {
+  for (const declaration of root.children) {
+    const shape =
+      declaration.kind === 'node' && declaration.rule === 'Declaration'
+        ? shapeDeclaration(declaration)
+        : null;
+    const [, named, , expr] = shape?.children ?? [];
+    if (
+      named?.kind === 'node' &&
+      named.children.some(n => n.kind === 'name' && n.text === name) &&
+      expr?.kind === 'node'
+    ) {
+      return expr;
+    }
+  }
+  return undefined;
+};
+
 // A Shape's source spelling, with its Declaration Documentation, from the
 // unit that declares it.
 const declarationText = (home: Analysis, name: string) => {

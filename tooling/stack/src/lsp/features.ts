@@ -52,6 +52,7 @@ import {
 import { collectionHover, objectProperties, propertyHover } from './objects';
 import { interfaceText, sendHover, workspaceMessages } from './interface';
 import { shapeCompletion, shapeHover } from './shapes';
+import { pathKeyCompletion } from './paths';
 import {
   argumentPhrase,
   callSignature,
@@ -594,6 +595,11 @@ export const completion = (
     )
   ) {
     return [];
+  }
+  // In a Path Literal, only the receiver's keys (#2376).
+  const keys = pathKeyCompletion(analysis, offset, manifest, all);
+  if (keys) {
+    return keys;
   }
 
   const rest = source.slice(offset).split(/\r\n|\r|\n/)[0]!;

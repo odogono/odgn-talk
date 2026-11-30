@@ -219,7 +219,7 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
             change: 2,
             save: { includeText: true },
           },
-          completionProvider: { triggerCharacters: [' ', '.'] },
+          completionProvider: { triggerCharacters: [' ', '.', '/'] },
           hoverProvider: true,
           signatureHelpProvider: { triggerCharacters: [' ', ','] },
           definitionProvider: true,
