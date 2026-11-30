@@ -20,6 +20,24 @@ An optional read works the same on a Host Object, such as an entity whose compon
 
 `otherwise` replaces only Nothing. False, `0` and `""` are kept. See [Nothing defaults](../spec/04-expressions-and-statements.md#nothing-defaults) and [optional key reads](../spec/04-expressions-and-statements.md#optional-key-reads).
 
+## Reach into decoded JSON
+
+Use a Path: `x at /a/2/b` reads through maps and lists in one step, counting list items from 1. A missing key or item, or Nothing on the way, gives Nothing, so `otherwise` supplies a default. A `${e}` hole puts a computed key or position in the Path.
+
+```talk
+put {reviews: [{by: "Ann"}, {by: "Bo"}]} into product
+say product at /reviews/2/by
+--> Bo
+put 3 into i
+say product at /reviews/${i}/by otherwise "anon"
+--> anon
+put "Cy" into product at /reviews/1/by
+say product at /reviews/1/by
+--> Cy
+```
+
+Writing through a Path makes no parents: a missing step before the last raises `wrong kind`. See [Paths](../spec/04-expressions-and-statements.md#paths) and [writing through a Path](../spec/04-expressions-and-statements.md#writing-through-a-path).
+
 ## Write a computed key
 
 To write to a key held in a variable, put the key expression in parentheses: `put v into the (k) of m`. Missing keys are added, so the map needs no `withPath`.
