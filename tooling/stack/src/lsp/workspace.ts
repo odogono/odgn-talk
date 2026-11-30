@@ -23,6 +23,45 @@ import { addSendLints } from './interface';
 import { grantDeclarations, type HostManifest } from './manifest';
 import { rangeAt, type LspDiagnostic } from './protocol';
 
+const offsetAt = (
+  text: string,
+  { line, col }: { col: number; line: number },
+): number | undefined => {
+  let offset = 0;
+  for (let n = 1; n < line; n++) {
+    const next = text.indexOf('\n', offset);
+    if (next < 0) {
+      return undefined;
+    }
+    offset = next + 1;
+  }
+  return offset + col - 1;
+};
+const lineEnd = (text: string, offset: number) => {
+  const end = text.indexOf('\n', offset);
+  return end < 0 ? text.length : end;
+};
+
+/**
+ * A load error's message with the error it carries: its code, its `path` in
+ * Path Literal form (ADR 0184) and its message.
+ */
+export const loadErrorMessage = (error: UnitLoadError): string => {
+  const value = error.error;
+  if (value?.kind !== 'map') {
+    return error.message;
+  }
+  const code = value.get('code');
+  const path = value.get('path');
+  const message = value.get('message');
+  return [
+    `${error.code}: `,
+    code.kind === 'text' ? code.asText() : String(code),
+    path.kind === 'path' ? ` at ${path}` : '',
+    message.kind === 'text' ? `: ${message.asText()}` : '',
+  ].join('');
+};
+
 export type WorkspaceSource = { library?: string; text: string; uri: string };
 export type Document = WorkspaceSource & { version?: number };
 export type Analysis = {
@@ -339,7 +378,12 @@ const analyze = (
           severity: 1,
           code: d.code,
           source: 'northtalk',
-          message: d.message,
+          // `bad position` names the whole Path Literal (ADR 0184), not
+          // its first segment.
+          message:
+            d.code === 'bad position'
+              ? `bad position: ${document.text.slice(d.span.start, d.span.end)}`
+              : d.message,
         })),
       );
     }
@@ -441,16 +485,17 @@ const analyze = (
           const node = analysis.nodes.find(
             n => n.span.line === error.line && n.span.col === error.col,
           );
+          // A failed initialiser's position is where its error was raised,
+          // which need not start a node: mark from there to the line's end.
+          const start = node?.span.start ?? offsetAt(document.text, error);
+          const end =
+            node?.span.end ?? lineEnd(document.text, start ?? 0) ?? start;
           analysis.diagnostics.push({
-            range: rangeAt(
-              document.text,
-              node?.span.start ?? 0,
-              node?.span.end ?? 0,
-            ),
+            range: rangeAt(document.text, start ?? 0, end ?? 0),
             severity: 1,
             code: error.code,
             source: 'northtalk',
-            message: error.message,
+            message: loadErrorMessage(error),
           });
         }
       }

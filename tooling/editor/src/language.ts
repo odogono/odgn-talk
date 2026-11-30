@@ -24,11 +24,25 @@ const KEYWORDS = new Set([
   'contains',
   'otherwise',
   'optional',
+  'at',
 ]);
+
+// A Path Literal (ADR 0184) is lexed only where an operand starts, so `/`
+// after a Name, a Number, text or a closer divides.
+const operandPosition = (before: string) => {
+  const text = before.trimEnd();
+  const word = /[\p{L}\p{N}_]+$/u.exec(text)?.[0];
+  if (word) {
+    return KEYWORDS.has(word) && !/^\d/.test(word);
+  }
+  return !/[")\]`}]$/.test(text);
+};
+const PATH_SEGMENT = /^\/(?:-?\d+|[\p{L}_][\p{L}\p{N}_]*|"[^"\n]*"?)/u;
 
 type Region =
   | { kind: 'raw'; width: number }
   | { kind: 'template' }
+  | { kind: 'path' }
   | { depth: number; kind: 'hole' };
 type State = { labels: Set<number>; pending: string; regions: Region[] };
 
@@ -121,6 +135,27 @@ export const northtalkParser: StreamParser<State> = {
         }
       }
       return 'string';
+    }
+    if (region?.kind === 'path') {
+      if (stream.match(/^\/?\${(?:\.{3})?/)) {
+        state.regions.push({ kind: 'hole', depth: 0 });
+        return 'operator';
+      }
+      if (stream.match(PATH_SEGMENT)) {
+        return 'string.special';
+      }
+      state.regions.pop();
+    }
+    if (
+      stream.peek() === '/' &&
+      operandPosition(stream.string.slice(0, stream.pos))
+    ) {
+      if (stream.match(/^\/(?=\${)/) || stream.match(PATH_SEGMENT)) {
+        state.regions.push({ kind: 'path' });
+      } else {
+        stream.next();
+      }
+      return 'string.special';
     }
     if (stream.eatSpace()) {
       return null;

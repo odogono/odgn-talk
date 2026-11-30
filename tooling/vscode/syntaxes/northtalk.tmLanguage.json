@@ -27,6 +27,12 @@
           "include": "#quoted-text"
         },
         {
+          "include": "#path"
+        },
+        {
+          "include": "#empty-path"
+        },
+        {
           "include": "#number"
         },
         {
@@ -125,6 +131,57 @@
           ]
         }
       ]
+    },
+    "path": {
+      "name": "constant.other.path.northtalk",
+      "begin": "(?<![A-Za-z0-9_)\\]}\"\\x60])/(?=[A-Za-z0-9_\"]|\\$\\{|-[0-9])",
+      "end": "(?<=[A-Za-z0-9_\"}])(?!/)",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.separator.path.northtalk"
+        }
+      },
+      "patterns": [
+        {
+          "name": "punctuation.separator.path.northtalk",
+          "match": "/"
+        },
+        {
+          "name": "string.quoted.double.northtalk",
+          "match": "\"[^\"]*\""
+        },
+        {
+          "name": "meta.embedded.line.northtalk",
+          "contentName": "source.northtalk",
+          "begin": "\\$\\{(?:\\.\\.\\.)?",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.northtalk"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.northtalk"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#braces"
+            },
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "match": "-?[0-9]+|[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "empty-path": {
+      "name": "constant.other.path.northtalk",
+      "match": "(?:(?<=(?:^|[^A-Za-z0-9_])at[ \\t])|(?<=[(\\[{,:])|(?<=[(\\[{,:][ \\t]))/(?=[ \\t]*(?:[)\\]},]|--|$)|[ \\t]+into(?![A-Za-z0-9_]))"
     },
     "braces": {
       "begin": "\\{",
@@ -295,7 +352,7 @@
         },
         {
           "name": "keyword.operator.word.northtalk",
-          "match": "(?<![A-Za-z0-9_])(?:otherwise|contains|matches|begins|comes|does|ends|and|div|mod|not|in|is|of|or)(?![A-Za-z0-9_])"
+          "match": "(?<![A-Za-z0-9_])(?:otherwise|contains|matches|begins|comes|does|ends|and|div|mod|not|at|in|is|of|or)(?![A-Za-z0-9_])"
         },
         {
           "name": "storage.modifier.northtalk",

@@ -97,20 +97,30 @@ const leaves = (tree: SyntaxNode, source: string): Leaf[] => {
       continue;
     }
     if (element.rule === 'PathLiteral') {
-      // A Path Literal is one token with no space inside (ADR 0184), so it
-      // is kept as written, its holes included.
-      const first = element.children[0] as Token;
-      out.push({
-        token: {
-          ...first,
-          raw: source.slice(first.pos, element.end),
-          end: element.end,
-        },
-        depth,
-        attachRight,
-        attachLeft,
-        group,
+      // A Path Literal is one token with no space inside (ADR 0184): its
+      // segments stay as written, and each hole's expression is formatted
+      // as ordinary code, so `/a/${ i+1 }` becomes `/a/${i + 1}`.
+      const last = element.children.length - 1;
+      const children: typeof stack = element.children.map((child, index) => {
+        const ends = {
+          attachLeft: index > 0 || attachLeft,
+          attachRight: index < last || attachRight,
+        };
+        if (child.kind === 'node') {
+          return { element: child, depth, attachRight: false };
+        }
+        const raw =
+          child.t === 'op' && child.v === '}'
+            ? '}'
+            : source.slice(child.pos, child.end).trim();
+        return {
+          element: { ...child, raw },
+          depth,
+          group: index === 0 ? group : undefined,
+          ...ends,
+        };
       });
+      stack.push(...children.reverse());
       continue;
     }
     if (element.rule === 'Interpolated') {

@@ -344,3 +344,40 @@ test('prints one spelling of a named Shape, spacing its grouping brackets', () =
   const after = compileSource(formatted.source, { name: 'shapes' }).unit!;
   expect(canonical(disassemble(after))).toBe(canonical(disassemble(before)));
 });
+
+// The same code, at the columns the formatter moved it to.
+const code = (text: string) =>
+  disassemble(compileSource(text, { name: 's' }).unit!).replaceAll(
+    / \d+:\d+ /g,
+    ' ',
+  );
+
+test('keeps Path Literals whole and formats their holes (ADR 0184)', () => {
+  const source = [
+    'on go p, i',
+    '  put  {a: 1}  at /a/2/"first name"/to/-1 into x',
+    '  put x at /${ i+1 }/${...  p}/b into y',
+    '  put x at / into z',
+    '  put x / 2 into w',
+    '  match x',
+    '    when /customer/tier is "gold" then say 1',
+    '  end match',
+    'end go',
+    '',
+  ].join('\n');
+  const formatted = [
+    'on go p, i',
+    '  put {a: 1} at /a/2/"first name"/to/-1 into x',
+    '  put x at /${i + 1}/${...p}/b into y',
+    '  put x at / into z',
+    '  put x / 2 into w',
+    '  match x',
+    '    when /customer/tier is "gold" then say 1',
+    '  end match',
+    'end go',
+    '',
+  ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+  expect(code(formatted)).toBe(code(source));
+});

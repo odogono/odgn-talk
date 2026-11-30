@@ -77,6 +77,8 @@ const operatorWords = follow.filter(word =>
     'otherwise',
   ].includes(word),
 );
+// `at` reads through a Path (ADR 0184); it is also an Argument Label.
+operatorWords.push('at');
 // Contextual words worth colouring wherever they stand.
 const contextual = [
   ...follow.filter(word => !operatorWords.includes(word)),
@@ -113,6 +115,8 @@ const tmLanguage = {
         { include: '#raw-text' },
         { include: '#interpolated-text' },
         { include: '#quoted-text' },
+        { include: '#path' },
+        { include: '#empty-path' },
         { include: '#number' },
         { include: '#fallback' },
         { include: '#declaration' },
@@ -173,6 +177,47 @@ const tmLanguage = {
           patterns: [{ include: '#braces' }, { include: '#code' }],
         },
       ],
+    },
+    // A Path Literal (ADR 0184) is one token in operand position: `/` with
+    // a segment straight after it, or a lone `/` before space or a closer.
+    // After an operand `/` divides, so `x/y`, `(x)/2` and `x / y` are kept.
+    path: {
+      name: 'constant.other.path.northtalk',
+      begin: String.raw`(?<![A-Za-z0-9_)\]}"\x60])/(?=[A-Za-z0-9_"]|\$\{|-[0-9])`,
+      end: String.raw`(?<=[A-Za-z0-9_"}])(?!/)`,
+      beginCaptures: {
+        0: { name: 'punctuation.separator.path.northtalk' },
+      },
+      patterns: [
+        {
+          name: 'punctuation.separator.path.northtalk',
+          match: '/',
+        },
+        {
+          name: 'string.quoted.double.northtalk',
+          match: '"[^"]*"',
+        },
+        {
+          name: 'meta.embedded.line.northtalk',
+          contentName: 'source.northtalk',
+          begin: String.raw`\$\{(?:\.\.\.)?`,
+          end: String.raw`\}`,
+          beginCaptures: {
+            0: { name: 'punctuation.section.embedded.begin.northtalk' },
+          },
+          endCaptures: {
+            0: { name: 'punctuation.section.embedded.end.northtalk' },
+          },
+          patterns: [{ include: '#braces' }, { include: '#code' }],
+        },
+        { match: '-?[0-9]+|[A-Za-z_][A-Za-z0-9_]*' },
+      ],
+    },
+    // The empty Path, a lone `/`, after `at` or an opening bracket or comma
+    // and before a closer, `into`, a comment or the line's end.
+    'empty-path': {
+      name: 'constant.other.path.northtalk',
+      match: String.raw`(?:(?<=(?:^|[^A-Za-z0-9_])at[ \t])|(?<=[(\[{,:])|(?<=[(\[{,:][ \t]))/(?=[ \t]*(?:[)\]},]|--|$)|[ \t]+into(?![A-Za-z0-9_]))`,
     },
     braces: {
       begin: String.raw`\{`,

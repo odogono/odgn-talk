@@ -194,3 +194,68 @@ test('highlights Nothing defaults and optional map-key reads', () => {
     'keyword.other.northtalk',
   );
 });
+
+describe('Path Literals (ADR 0184)', () => {
+  const path = 'constant.other.path.northtalk';
+  test('scope segments as a path, and at as an operator', () => {
+    expect(tokenize('put product at /reviews/2/"first name" into x')).toEqual([
+      ['put', 'keyword.other.northtalk'],
+      ['product', 'variable.other.northtalk'],
+      ['at', 'keyword.operator.word.northtalk'],
+      ['/', 'punctuation.separator.path.northtalk'],
+      ['reviews', path],
+      ['/', 'punctuation.separator.path.northtalk'],
+      ['2', path],
+      ['/', 'punctuation.separator.path.northtalk'],
+      ['"first name"', 'string.quoted.double.northtalk'],
+      ['into', 'keyword.other.northtalk'],
+      ['x', 'variable.other.northtalk'],
+    ]);
+    // Reserved Words are keys inside a Path.
+    expect(scopeOf('put /to/end into p', 'end')).toBe(path);
+    expect(scopeOf('put /a/-1 into p', '-1')).toBe(path);
+  });
+
+  test('scope holes as code', () => {
+    const tokens = tokenize('put /orders/${...rest}/${i + 1}/b into q');
+    expect(tokens).toContainEqual([
+      '${...',
+      'punctuation.section.embedded.begin.northtalk',
+    ]);
+    expect(tokens).toContainEqual(['rest', 'variable.other.northtalk']);
+    expect(tokens).toContainEqual(['+', 'keyword.operator.northtalk']);
+    expect(tokens).toContainEqual(['b', path]);
+    expect(tokens.at(-1)).toEqual(['q', 'variable.other.northtalk']);
+  });
+
+  test('scope the empty Path and Path Patterns', () => {
+    expect(scopeOf('put product at / into whole', '/')).toBe(path);
+    expect(scopeOf('  when /customer/tier is "gold" then', 'tier')).toBe(path);
+  });
+
+  test('leave division alone', () => {
+    for (const source of [
+      'put a / b into c',
+      'put a/b into c',
+      'put (a)/2 into c',
+    ]) {
+      expect(scopeOf(source, '/')).toBe('keyword.operator.northtalk');
+    }
+  });
+
+  test('scope every Path Literal in the tour and the idioms', () => {
+    for (const doc of ['docs/tour.md', 'docs/idioms.md']) {
+      const text = readFileSync(
+        new URL(`../../../${doc}`, import.meta.url),
+        'utf8',
+      );
+      const lines = [...text.matchAll(/```talk\n([\S\s]*?)```/g)]
+        .flatMap(block => block[1]!.split('\n'))
+        .filter(line => /(?:at|put|when) \/\w/.test(line));
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) {
+        expect(scopeOf(line, '/')).toBe('punctuation.separator.path.northtalk');
+      }
+    }
+  });
+});
