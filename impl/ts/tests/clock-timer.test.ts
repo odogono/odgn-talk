@@ -50,7 +50,7 @@ test('clock.now returns each Pump Clock through an ordinary Grant and costs its 
   const g = newGroup({ name: 'g', trace: line => lines.push(line) });
   const s = g.load({
     name: 's',
-    source: 'on go\n  ask stamp to now\n  return it\nend go',
+    source: 'on go\n  ask stamp for now\n  return it\nend go',
     grants: {
       stamp: clockCapability({ now: { fuel: 7, alloc: 2 } }).grant(
         'all',
@@ -72,7 +72,7 @@ test('clock.now returns each Pump Clock through an ordinary Grant and costs its 
   cheap
     .load({
       name: 's',
-      source: 'on go\n  ask stamp to now\n  return it\nend go',
+      source: 'on go\n  ask stamp for now\n  return it\nend go',
       grants: {
         stamp: clockCapability({ now: { fuel: 0 } }).grant('all', undefined),
       },
@@ -97,7 +97,7 @@ test('clock and timer have fixed modes, arities and literal Shapes at load', () 
   };
   expect(
     codes(() =>
-      g.load({ name: 'missing', source: 'on go\n  ask clock to now\nend go' }),
+      g.load({ name: 'missing', source: 'on go\n  ask clock for now\nend go' }),
     ),
   ).toEqual(['unknown operation']);
   expect(
@@ -113,7 +113,7 @@ test('clock and timer have fixed modes, arities and literal Shapes at load', () 
     codes(() =>
       g.load({
         name: 'count',
-        source: 'on go\n  ask clock to now 1\nend go',
+        source: 'on go\n  ask clock for now 1\nend go',
         grants,
       }),
     ),
@@ -326,10 +326,10 @@ test('Clock Library needs and trimmed Grants survive Restore with new timer Host
     {
       name: 'helper',
       version: '1',
-      source: 'function stamp\n  ask time to now\n  return it\nend stamp',
+      source: 'function stamp\n  ask time for now\n  return it\nend stamp',
     },
     [],
-    { time: { now: { mode: 'immediate', args: [] } } },
+    { time: { now: { mode: 'immediate', ask: 'for', args: [] } } },
   );
   const original = newGroup({ name: 'g' });
   original.addLibrary(helper);

@@ -219,6 +219,7 @@ export class WasmCore implements Core {
               op,
               {
                 mode: d.mode,
+                ...(d.ask === 'for' ? { ask: 'for' } : {}),
                 args: d.args.map(a => shapeData(a) as Frame),
                 ...(d.labels?.length ? { labels: [...d.labels] } : {}),
                 command: d.command,

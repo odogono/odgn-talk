@@ -27,7 +27,7 @@ on start
   ask peer to expose "billing" and wait
 end start
 on charge amount
-  ask peer to caller
+  ask peer for caller
   put [amount, it] after seen
   if amount > 100 then
     throw {code: "too much", limit: 100}
@@ -35,7 +35,7 @@ on charge amount
   return amount + 1
 end charge
 on note line, claim
-  ask peer to caller
+  ask peer for caller
   put [line, it] after seen
 end note
 on subscribe inbox

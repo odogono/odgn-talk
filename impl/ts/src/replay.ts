@@ -281,6 +281,8 @@ const capabilitiesOf = (
           ? {}
           : { metering: op.metering as 'read-only' }),
         ...(op.labels === undefined ? {} : { labels: op.labels }),
+        // defineValueCapability refuses it on a fire-and-forget Operation.
+        ...(op.ask === undefined ? {} : { ask: op.ask }),
         cost: { fuel: op.cost?.fuel ?? 0, alloc: op.cost?.alloc ?? 0 },
         ...(op.result === undefined ? {} : { result: shapeOf(op.result) }),
         ...(op.errors

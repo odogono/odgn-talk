@@ -2,7 +2,12 @@
 // their bytes. Each reader and writer follows the format's field order; what
 // a record means to the TS Core is save-state.ts's. Values go through the
 // caller's `ValueIO`, which knows the save's objects and functions.
-import { invalidSave as invalid, SaveReader, SaveWriter } from './save-format';
+import {
+  invalidSave as invalid,
+  saveFormat,
+  SaveReader,
+  SaveWriter,
+} from './save-format';
 
 /** How a save's values are written and read. */
 export type ValueIO<V> = {
@@ -58,6 +63,7 @@ export type CallRecord<V> = {
 };
 export type OperationRecord = {
   args: number;
+  askFor: boolean;
   command: boolean;
   labels: string[];
   mode: string;
@@ -919,7 +925,8 @@ export class RecordWriter<V> {
             .uint(op.required)
             .uint(op.args)
             .bool(op.command)
-            .list(op.labels, (w, l) => w.name(l)),
+            .list(op.labels, (w, l) => w.name(l))
+            .bool(op.askFor),
         );
       },
     );
@@ -1052,6 +1059,8 @@ export class RecordReader<V> {
     public r: SaveReader,
     readonly values: ValueIO<V>,
     readonly tables: Tables,
+    /** The save's format version; fields it predates read as their defaults. */
+    readonly version: number = saveFormat,
   ) {}
 
   /** The `runs` section's segment bases, each read once. */
@@ -1624,6 +1633,8 @@ export class RecordReader<V> {
         args: r.uint(),
         command: r.bool(),
         labels: r.list(r => r.name()),
+        // Absent before version 3 (ADR 0185).
+        askFor: this.version >= 3 ? r.bool() : false,
       })),
     }));
     return this.r.list(r => ({

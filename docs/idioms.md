@@ -112,7 +112,7 @@ end repeat
 A later `ask` overwrites `it`. To keep an answer, name a Result Target with `into`. The answer goes into that name as well as into `it`.
 
 ```talk
-ask clock to now into started
+ask clock for now into started
 ask locale to compare "b", "a"
 say started is not nothing
 --> true

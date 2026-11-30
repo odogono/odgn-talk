@@ -1,6 +1,7 @@
 // The load-time checks of `ask`, `tell` and `say` against a Script's Grants
 // (chapter 2, Load-time diagnostics; chapter 9, Shapes): the Grant and
-// Operation exist, the call fits the Operation's mode, it passes as many
+// Operation exist, the call fits the Operation's mode, an `ask` writes its
+// Operation's Ask Word (ADR 0185), it passes as many
 // arguments as its required and Optional positions permit, any Argument
 // Labels it writes are the declared ones, and each literal argument fits its
 // Shape.
@@ -27,6 +28,7 @@ export type GrantDecls = Readonly<
         string,
         {
           args: readonly Shape[];
+          ask?: 'for';
           command?: boolean;
           labels?: readonly string[];
           mode: OperationMode;
@@ -276,6 +278,15 @@ export const checkEffectCall = (
   const fitsMode = asked
     ? decl.mode === (wait ? 'suspending' : 'immediate')
     : decl.mode === 'fire-and-forget';
+  // An `ask` writes its Operation's Ask Word, a rule of its own reported
+  // alongside the others; a fire-and-forget Operation has none, so asking
+  // one is only `wrong mode` (ADR 0185).
+  if (node.rule === 'AskTell' && asked && decl.mode !== 'fire-and-forget') {
+    const word = node.children[2];
+    if (isLeaf(word) && (word.text === 'for') !== (decl.ask === 'for')) {
+      report('wrong ask word', word);
+    }
+  }
   if (!fitsMode || (!asked && nodesOf(node, 'ResultTarget').length > 0)) {
     report('wrong mode', line ? op : (node.children[0] as Leaf));
     return;

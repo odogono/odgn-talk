@@ -65,6 +65,7 @@ export const shapeData = (shape: Shape): unknown => {
 export const operationData = (name: string, op: ValueOperation<unknown>) => ({
   name,
   mode: op.mode,
+  ...(op.mode !== 'fire-and-forget' && op.ask === 'for' ? { ask: 'for' } : {}),
   args: (op.args ?? []).map(shapeData),
   ...(op.labels?.length ? { labels: [...op.labels] } : {}),
   ...(op.result ? { result: shapeData(op.result) } : {}),
@@ -286,6 +287,7 @@ export const operationsOf = (
           { abandon: string; opens: string } | { closes: string } | undefined;
         const decl = {
           mode: op.mode,
+          ...(op.ask === 'for' ? { ask: 'for' } : {}),
           args: (op.args as unknown[]).map(shapeOf),
           ...(Array.isArray(op.labels) ? { labels: op.labels } : {}),
           ...(op.result === undefined ? {} : { result: shapeOf(op.result) }),

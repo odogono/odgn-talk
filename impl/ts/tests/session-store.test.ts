@@ -38,7 +38,7 @@ describe('The Session Store', () => {
     expect(host.input(':grant other store elsewhere')).toEqual([]);
     expect(host.input('ask scores to increment "plays", 3')).toEqual([]);
     host.input(
-      'on peek\n  ask same to get "plays"\n  say it\n  ask other to keys\n  say it\nend peek',
+      'on peek\n  ask same to get "plays"\n  say it\n  ask other for keys\n  say it\nend peek',
     );
     expect(host.input('peek')).toEqual(['3', '[]']);
     expect(host.input(':store')).toEqual(['"plays" = 3']);

@@ -190,7 +190,7 @@
   },
   {
     "name": "immediate operation permitted",
-    "source": "on t\ntry\ncatch e before unwind\n ask clock to now\nend try\nend t",
+    "source": "on t\ntry\ncatch e before unwind\n ask clock for now\nend try\nend t",
     "syntaxError": false,
     "diagnostics": [],
     "syntaxDiagnostic": []

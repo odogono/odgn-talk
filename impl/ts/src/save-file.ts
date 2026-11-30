@@ -106,7 +106,12 @@ const check = (v: ValueRecords<unknown>) => {
       const declared = operationsOf(grant.declarations);
       if (
         declared.capability !== grant.capability ||
-        grant.operations.some(op => !declared.operations.has(op.name))
+        grant.operations.some(
+          op =>
+            !declared.operations.has(op.name) ||
+            // A fire-and-forget Operation has no Ask Word (ADR 0185).
+            (op.askFor && op.mode === 'fire-and-forget'),
+        )
       ) {
         invalidSave();
       }
@@ -132,6 +137,7 @@ export const openSave = (bytes: Uint8Array): OpenSave => {
         new SaveReader(save.body(tag)!, textList),
         io,
         tables,
+        save.version,
       );
       const out = read(r);
       r.r.end();

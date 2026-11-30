@@ -21,6 +21,10 @@ import {
   type Value,
 } from '../src/index';
 
+// The conversions are verbs, asked `to`; the rest are asked `for` (ADR 0185).
+const askWord = (operation: string) =>
+  operation === 'toCivil' || operation === 'toInstant' ? 'to' : 'for';
+
 const now = parseInstant('2026-10-02T12:00:00Z');
 const date = civilDate('2026-10-02');
 const time = civilDate('2026-10-02T13:00:00');
@@ -106,7 +110,7 @@ test('Calendar forwards six operations with the Pump Clock, binding and optional
     zone: (call, zone) => text(zone ?? call.binding),
   };
   const result = run(
-    'ask cal to today\nask cal to now "UTC"\nask cal to toCivil "2026-10-02T12:00:00Z" as instant\nask cal to toInstant "2026-10-02T13:00:00" as civil date, "later", "Europe/London"\nask cal to offset "2026-10-02T12:00:00Z" as instant, "UTC"\nask cal to zone',
+    'ask cal for today\nask cal for now "UTC"\nask cal to toCivil "2026-10-02T12:00:00Z" as instant\nask cal to toInstant "2026-10-02T13:00:00" as civil date, "later", "Europe/London"\nask cal for offset "2026-10-02T12:00:00Z" as instant, "UTC"\nask cal for zone',
     host,
   );
   expect(result.report.outcome).toBe('completed');
@@ -180,7 +184,7 @@ test('Calendar enforces civil result refinements and exact seconds offsets', () 
           ? ' "2026-10-02T13:00:00" as civil date'
           : '';
     expect(
-      run(`ask cal to ${operation}${args}`, {
+      run(`ask cal ${askWord(operation)} ${operation}${args}`, {
         ...impl,
         [operation]: () => value,
       }).report.error?.code,
@@ -226,7 +230,7 @@ test('Calendar admits only its declared catalogue errors with valid fields', () 
     }
   }
   expect(
-    run('ask cal to today', {
+    run('ask cal for today', {
       ...impl,
       today: () => {
         throw new ScriptError(
@@ -244,7 +248,7 @@ test('Calendar admits only its declared catalogue errors with valid fields', () 
 
 test('Calendar rejects dynamic argument kinds without reaching the Host or charging a call', () => {
   let called = false;
-  const result = run('put 42 into badZone\nask cal to today badZone', {
+  const result = run('put 42 into badZone\nask cal for today badZone', {
     ...impl,
     today: () => {
       called = true;
@@ -263,7 +267,7 @@ test('Calendar pays declared costs before the Host and rolls back on insufficien
   g.load({
     name: 's',
     source:
-      'script variable touched = 0\non go\nadd 1 to touched\nask cal to today\nend',
+      'script variable touched = 0\non go\nadd 1 to touched\nask cal for today\nend',
     limits: { fuelPerRun: 40 },
     grants: {
       cal: calendarCapability(
@@ -293,6 +297,7 @@ test('ordinary Capabilities cannot impersonate Calendar catalogue failures', () 
   const calendar = defineCapability('calendar', {
     today: {
       mode: 'immediate',
+      ask: 'for',
       args: [],
       cost: { fuel: 0 },
       errors: [{ code: 'unknown zone' }],
@@ -307,7 +312,7 @@ test('ordinary Capabilities cannot impersonate Calendar catalogue failures', () 
   });
   g.load({
     name: 's',
-    source: 'on go\nask calendar to today\nend',
+    source: 'on go\nask calendar for today\nend',
     grants: { calendar: calendar.grant('all', undefined) },
   }).deliver({ name: 'go' });
   expect(
@@ -322,11 +327,17 @@ test('Calendar calls from a Library retain their refinements and grants across R
     {
       name: 'helper',
       version: '1',
-      source: 'function currentDay\nask cal to today\nreturn it\nend',
+      source: 'function currentDay\nask cal for today\nreturn it\nend',
     },
     [],
     {
-      cal: { today: { mode: 'immediate', args: [shape.optional(shape.text)] } },
+      cal: {
+        today: {
+          mode: 'immediate',
+          ask: 'for',
+          args: [shape.optional(shape.text)],
+        },
+      },
     },
   );
   const g = newGroup({ name: 'g' });

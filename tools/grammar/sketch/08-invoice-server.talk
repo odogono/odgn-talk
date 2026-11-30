@@ -44,7 +44,7 @@ end handle
 
 on record n, a, d
   tell ledger to add {ref: n, amount: a, due: d}
-  ask clock to today
+  ask clock for today
   if d - it < 7 days then
     notifyFinance n, "due within a week"
   end if

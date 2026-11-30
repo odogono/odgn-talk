@@ -9,7 +9,7 @@ on save name, points
 end save
 on look
   ask st to get "best"
-  ask st to keys "b"
+  ask st for keys "b"
   put it into seen
   ask st to delete "best"
 end look

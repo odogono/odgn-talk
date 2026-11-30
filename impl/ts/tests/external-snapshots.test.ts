@@ -352,6 +352,7 @@ test('invalid objects, references, declarations and old formats fail before Host
         args: 0,
         command: false,
         labels: [],
+        askFor: false,
       },
     ],
     revoked: false,

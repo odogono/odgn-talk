@@ -1,0 +1,40 @@
+# ask-word: Operations declared `ask = "for"` are called `ask g for op`, an
+# immediate one and a suspending one with `and wait`, and a Join's members are
+# spelled as they are outside one (ADR 0185; spec chapter 4, Capabilities).
+# The declaration is part of the Group Fingerprint, written as `"ask":"for"`
+# after `mode` (chapter 9, The Ask Word), so the restore's `fingerprint`
+# pins it; the save writes each Operation's
+# `ask for` (chapter 10). The Ask Word changes nothing at run time.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.4"
+costModel = "0"
+
+[[operations]]
+capability = "feed"
+name = "latest"
+mode = "immediate"
+ask = "for"
+result = "text"
+
+[[operations]]
+capability = "feed"
+name = "page"
+mode = "suspending"
+ask = "for"
+args = ["number"]
+result = "text"
+
+[[operations]]
+capability = "feed"
+name = "fetch"
+mode = "suspending"
+args = ["text"]
+result = "text"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { feed = { ops = "all" } }

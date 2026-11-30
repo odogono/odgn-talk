@@ -199,6 +199,7 @@ export const localeCapability = (
     }
   }
   const operations: Record<string, ValueOperation<string>> = {};
+  const askedFor = new Set(['numberSymbols', 'monthNames', 'dayNames', 'tag']);
   const add = (
     name: keyof LocaleImpl,
     args: Shape[],
@@ -217,6 +218,8 @@ export const localeCapability = (
       options === collationDefaults ? collationShape : nameShape;
     const op: ValueOperation<string> = {
       mode: 'immediate',
+      // An Operation named for what it gives is asked `for` (ADR 0185).
+      ...(askedFor.has(name) ? { ask: 'for' as const } : {}),
       args: [
         ...args,
         ...(options

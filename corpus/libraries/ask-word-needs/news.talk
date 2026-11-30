@@ -1,0 +1,4 @@
+function newest
+  ask feed for latest
+  return it
+end newest

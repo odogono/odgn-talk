@@ -26,7 +26,7 @@ const test = async () => {
       '  return result',
       'end go',
       'on confirm amount',
-      '  ask peer to caller',
+      '  ask peer for caller',
       '  return [amount + 1, the via of it, the name of it]',
       'end confirm',
       'on stall',

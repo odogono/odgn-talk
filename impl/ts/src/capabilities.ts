@@ -1128,6 +1128,11 @@ export type ImmediateOp<
   A extends readonly Shape[] = Shape[],
   R = Shape,
 > = OpBase<A, R> & {
+  /**
+   * The call's Ask Word: `for` writes `ask g for op`, and absent is `to`;
+   * checked at load only (ADR 0185).
+   */
+  ask?: 'for';
   do(call: Call<B, PlainResult<R>>, ...args: PlainArgs<A>): PlainResult<R>;
   metering?: Metering;
   mode: 'immediate';
@@ -1139,6 +1144,11 @@ export type SuspendingOp<
   A extends readonly Shape[] = Shape[],
   R = Shape,
 > = OpBase<A, R> & {
+  /**
+   * The call's Ask Word: `for` writes `ask g for op`, and absent is `to`;
+   * checked at load only (ADR 0185).
+   */
+  ask?: 'for';
   maxPendingMs?: number;
   metering?: 'read-only';
   mode: 'suspending';
@@ -1165,6 +1175,7 @@ export type Operation<B, A extends readonly Shape[] = Shape[], R = Shape> =
 
 /** The Core's own form: every argument and result is a Value. */
 export type ValueImmediateOp<B> = OpBase & {
+  ask?: 'for';
   do(call: Call<B>, ...args: Value[]): Value;
   metering?: Metering;
   mode: 'immediate';
@@ -1172,6 +1183,7 @@ export type ValueImmediateOp<B> = OpBase & {
   segmentBound?: boolean;
 };
 export type ValueSuspendingOp<B> = OpBase & {
+  ask?: 'for';
   maxPendingMs?: number;
   metering?: 'read-only';
   mode: 'suspending';
@@ -1333,6 +1345,17 @@ export const defineValueCapability = <B = void>(
       invalidValue(
         `\`${opName}\` is a Reserved Word, so it can't name a command`,
       );
+    }
+    // Only an asked Operation has an Ask Word, and only `for` is written
+    // (ADR 0185).
+    const ask = (op as { ask?: unknown }).ask;
+    if (ask !== undefined) {
+      if (ask !== 'for') {
+        invalidValue('ask must be "for"');
+      }
+      if (op.mode === 'fire-and-forget') {
+        invalidValue('A fire-and-forget Operation has no Ask Word');
+      }
     }
     if (op.labels !== undefined) {
       if (
@@ -1704,6 +1727,7 @@ export const operationDeclarations = (
       string,
       {
         args: Shape[];
+        ask?: 'for';
         command?: boolean;
         labels?: string[];
         mode: ValueOperation<unknown>['mode'];
@@ -1717,6 +1741,9 @@ export const operationDeclarations = (
         {
           args: op.args ?? [],
           mode: op.mode,
+          ...(op.mode !== 'fire-and-forget' && op.ask === 'for'
+            ? { ask: 'for' as const }
+            : {}),
           ...(op.labels?.length ? { labels: op.labels } : {}),
           ...(op.command ? { command: true } : {}),
         },

@@ -1679,8 +1679,14 @@ class Parser {
   }
 
   *askTellRest(verb: string, target: Node): ParseTask<Node> {
-    this.expectWord('to', 'operator');
-    // The word after `to` is always an Operation name, reserved or not.
+    // `ask` takes its Ask Word, `to` or `for`; which one a call must write
+    // is a load rule (ADR 0185). The word after it is always an Operation
+    // name, reserved or not.
+    if (verb === 'ask' && this.atOperatorWord('for')) {
+      this.next('operator');
+    } else {
+      this.expectWord('to', 'operator');
+    }
     const call = (yield this.operation(verb === 'ask', verb === 'ask')) as Node;
     return { ...call, k: verb, target };
   }

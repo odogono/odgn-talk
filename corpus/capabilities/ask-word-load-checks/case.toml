@@ -1,0 +1,46 @@
+# ask-word-load-checks: an `ask` writes its Operation's Ask Word, `for` when
+# the declaration gives `ask = "for"` and `to` otherwise (ADR 0185; spec
+# chapter 4, Capabilities). The other word is `wrong ask word` at the `to` or
+# `for`, in both directions, on a labelled call and in a Join. It is a rule of
+# its own, so it is reported alongside `wrong mode`, `wrong argument count`
+# and `wrong labels` on the same call, and skipped when the Operation is
+# `unknown operation`. A fire-and-forget Operation has no Ask Word, so an
+# `ask` of one, with either word, is only `wrong mode`.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.4"
+costModel = "0"
+
+[[operations]]
+capability = "feed"
+name = "latest"
+mode = "immediate"
+ask = "for"
+args = [{ optional = "text" }, { optional = "text" }]
+labels = ["since"]
+result = "text"
+
+[[operations]]
+capability = "feed"
+name = "fetch"
+mode = "suspending"
+args = ["text"]
+result = "text"
+
+[[operations]]
+capability = "feed"
+name = "post"
+mode = "fire-and-forget"
+args = ["text"]
+
+[[scripts]]
+name = "checks"
+source = "checks.talk"
+grants = { feed = { ops = "all" } }
+
+[[scripts]]
+name = "fine"
+source = "fine.talk"
+grants = { feed = { ops = "all" } }

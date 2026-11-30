@@ -189,7 +189,7 @@ test('a Script keeps values in the Store across Deliveries', () => {
       'on look',
       '  ask s to get "total", 0',
       '  put it into total',
-      '  ask s to keys',
+      '  ask s for keys',
       '  put [total, it] into seen',
       'end',
     ].join('\n'),
@@ -240,7 +240,7 @@ test('an empty key raises invalid key before the call is charged', () => {
     ended(costs),
   );
   expect(calls).toEqual([]);
-  expect(run('ask s to keys ""', impl).outcome).toBe('completed');
+  expect(run('ask s for keys ""', impl).outcome).toBe('completed');
 });
 
 test('Function Values are not encodable, and Host Objects are the Store’s to refuse', () => {
@@ -429,7 +429,7 @@ test('the Core checks result kinds and declared failures', () => {
     increment: () => text('one'),
   };
   expect(run('ask s to get "k"', lying).outcome).toBe('completed');
-  expect(run('ask s to keys', lying).error?.code).toBe('host error');
+  expect(run('ask s for keys', lying).error?.code).toBe('host error');
   expect(run('ask s to increment "k"', lying).error?.code).toBe('host error');
   const failing = (code: string, data: string): StoreImpl => ({
     ...inert,
@@ -576,7 +576,7 @@ test('a Web Storage Store is one item per Store, read by the next page', () => {
   ]);
   const next = webStorageStores(storage, sessionQuotas);
   expect(
-    run('ask s to keys\nput it into seen', next, {
+    run('ask s for keys\nput it into seen', next, {
       name: 'scores',
     }).seen.toString(),
   ).toBe('["a", "b"]');

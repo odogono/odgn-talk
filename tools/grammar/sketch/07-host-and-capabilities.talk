@@ -31,7 +31,7 @@ on fetchPage url
 end fetchPage
 
 on stamp
-  ask clock to now                   -- immediate: no `and wait`, not a Suspension Point
+  ask clock for now                  -- immediate: no `and wait`, not a Suspension Point
   put it into t
   -- ?? Nothing in the source says whether a call suspends. ADR 0004 says Hosts
   --    declare it, so the loader knows. Should the syntax show it? `ask` for

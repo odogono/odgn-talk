@@ -668,7 +668,7 @@ describe('Saves, Libraries and export', () => {
     expect(host.input(':mock clock.now immediate')).toEqual([
       '! bad arguments',
     ]);
-    host.input('function now\n  ask time to now\n  return it\nend now');
+    host.input('function now\n  ask time for now\n  return it\nend now');
     expect(host.input('now()')).toEqual(['2026-09-30T10:00:00Z']);
   });
 });

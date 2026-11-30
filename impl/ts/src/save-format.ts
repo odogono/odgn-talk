@@ -6,8 +6,8 @@ import { HostError } from './errors';
 import { Sha256, sha256Bytes } from './sha256';
 
 export const saveMagic = 'NTSV';
-/** The save format this Core writes; it also reads version 1 (chapter 10). */
-export const saveFormat = 2;
+/** The save format this Core writes; it also reads versions 1 and 2 (chapter 10). */
+export const saveFormat = 3;
 
 /** The sections, by tag. Every one but `sources` is required. */
 export const saveSections = {
@@ -498,6 +498,8 @@ export type ReadSave = SaveHeader & {
   /** Every section in tag order, unknown optional ones included. */
   sections: FramedSection[];
   stateFingerprint: Uint8Array;
+  /** The format version it was written in. */
+  version: number;
 };
 
 const headerFields = (w: SaveWriter, h: SaveHeader) =>
@@ -582,9 +584,10 @@ const readFrames = (bytes: Uint8Array, bodies: boolean): ReadSave => {
     invalid();
   }
   // Version 2 adds only the `path` value tag (ADR 0184), so a version 1
-  // save, which holds no Path, reads as it was written.
+  // save, which holds no Path, reads as it was written. Version 3 adds only
+  // an Operation's `ask for`, which an earlier save reads as false (ADR 0185).
   const version = r.uint();
-  if (version !== saveFormat && version !== 1) {
+  if (version !== saveFormat && version !== 1 && version !== 2) {
     throw new HostError('save mismatch');
   }
   const language = r.text();
@@ -638,6 +641,7 @@ const readFrames = (bytes: Uint8Array, bodies: boolean): ReadSave => {
     invalid();
   }
   return {
+    version,
     language,
     costModel,
     groupFingerprint,

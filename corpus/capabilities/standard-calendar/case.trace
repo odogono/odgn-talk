@@ -1,6 +1,6 @@
 # Calendar's fixed declarations, all six Operations and optional arguments.
 # Named-zone answers belong to the Host and are replayed as Stubs.
-> load s identity=d309dfb38df9bd33ea74480160444712fce87e4d13e44886803d10f7f4e91deb
+> load s identity=5dbcca9e9a65c7035f11984860098260a55cd565643dbb419e0cf4593ae9f56f
 > stub calendar.today value=2026-10-02
 > stub calendar.now value=2026-10-02T13:00:00
 > stub calendar.toCivil value=2026-10-02T13:00:00

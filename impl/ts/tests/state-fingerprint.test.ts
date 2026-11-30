@@ -137,7 +137,7 @@ describe('the State Fingerprint', () => {
     );
     // The format version follows the four magic bytes.
     const other = bytes.slice();
-    other[4] = 3;
+    other[4] = 4;
     expect(codeOf(() => core.stateFingerprint(other))).toBe('save mismatch');
     const magic = bytes.slice();
     magic[0] = 0x58;

@@ -33,7 +33,7 @@ test('a suspending ask takes its target before and wait', () => {
 
 test('a Script Variable target is stored from it', () => {
   const code = ops(
-    'script variable last\non t\n  ask clock to now into last\nend t\n',
+    'script variable last\non t\n  ask clock for now into last\nend t\n',
   );
   const i = code.findIndex(c => c.startsWith('ask clock'));
   expect(code.slice(i + 1, i + 4)).toEqual([
@@ -44,7 +44,7 @@ test('a Script Variable target is stored from it', () => {
 });
 
 test('no target lowers as before', () => {
-  const code = ops('on t\n  ask clock to now\nend t\n');
+  const code = ops('on t\n  ask clock for now\nend t\n');
   const i = code.findIndex(c => c.startsWith('ask clock'));
   expect(code[i + 1]).toBe('store 0');
   expect(code[i + 2]?.startsWith('move')).toBe(false);

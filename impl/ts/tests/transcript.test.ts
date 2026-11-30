@@ -214,7 +214,7 @@ describe('Built-in Capabilities', () => {
     });
     expect(host.input(':grant cal calendar UTC')).toEqual([]);
     expect(host.input(':grant loc locale')).toEqual([]);
-    host.input('function zone z\n  ask cal to zone z\n  return it\nend zone');
+    host.input('function zone z\n  ask cal for zone z\n  return it\nend zone');
     expect(host.input('zone(nothing)')).toEqual(['"UTC"']);
     expect(host.input('zone("Mars/Base")')).toEqual([
       '! error {code: "unknown zone", zone: "Mars/Base", capability: "cal", operation: "zone"} at session+1:2:3',

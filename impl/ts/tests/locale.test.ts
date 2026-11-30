@@ -18,6 +18,10 @@ import {
   restore,
 } from '../src/index';
 
+// The verbs are asked `to`; the rest are asked `for` (ADR 0185).
+const askWord = (op: string) =>
+  ['compare', 'rank', 'upper', 'lower'].includes(op) ? 'to' : 'for';
+
 const now = parseInstant('2026-10-02T12:00:00Z');
 const names = (count: number) =>
   list(...Array.from({ length: count }, (_, i) => text(String(i))));
@@ -126,7 +130,7 @@ test('Locale forwards all Operations, default options, binding and explicit tags
     },
   };
   const result = run(
-    'ask loc to compare "a", "b"\nask loc to rank ["a", "a"], {numeric: true}, "de"\nask loc to upper "i", "tr"\nask loc to lower "I", "tr"\nask loc to numberSymbols nothing\nask loc to monthNames {width: "short"}\nask loc to dayNames "fr"\nask loc to tag',
+    'ask loc to compare "a", "b"\nask loc to rank ["a", "a"], {numeric: true}, "de"\nask loc to upper "i", "tr"\nask loc to lower "I", "tr"\nask loc for numberSymbols nothing\nask loc for monthNames {width: "short"}\nask loc for dayNames "fr"\nask loc for tag',
     host,
   );
   expect(result.report.outcome).toBe('completed');
@@ -191,7 +195,7 @@ test('Locale accepts RFC 5646 syntax including private-use, grandfathered and un
     'en-1901-1901',
     'en-a-abc-a-def',
   ]) {
-    const result = run(`ask loc to tag "${tag}"`, {
+    const result = run(`ask loc for tag "${tag}"`, {
       ...impl,
       tag: (_call, t) => text(t!),
     });
@@ -219,7 +223,7 @@ test('Locale rejects malformed explicit and default tags before Host execution o
     for (const explicit of [true, false]) {
       let called = false;
       const result = run(
-        `ask loc to tag${explicit ? ' ' + (tag === 'en\n' ? '"en" & newline' : JSON.stringify(tag)) : ''}`,
+        `ask loc for tag${explicit ? ' ' + (tag === 'en\n' ? '"en" & newline' : JSON.stringify(tag)) : ''}`,
         {
           ...impl,
           tag: () => {
@@ -237,7 +241,7 @@ test('Locale rejects malformed explicit and default tags before Host execution o
   }
   expect(
     run(
-      'ask loc to tag "de"',
+      'ask loc for tag "de"',
       { ...impl, tag: (_call, tag) => text(tag!) },
       'bad_tag',
     ).report.outcome,
@@ -247,8 +251,8 @@ test('Locale rejects malformed explicit and default tags before Host execution o
 test('Locale checks option words and rejects two tag positions before reaching the Host', () => {
   for (const body of [
     'ask loc to compare "a", "b", {sensitivity: "wrong"}',
-    'ask loc to monthNames {width: "wrong"}',
-    'ask loc to dayNames {form: "wrong"}',
+    'ask loc for monthNames {width: "wrong"}',
+    'ask loc for dayNames {form: "wrong"}',
     'ask loc to compare "a", "b", "de", "fr"',
   ]) {
     const result = run(body);
@@ -348,8 +352,10 @@ test('Locale checks compare range, name counts, symbols and returned tag syntax'
     ['upper', ' "i"', num(1)],
   ] as const) {
     expect(
-      run(`ask loc to ${op}${args}`, { ...impl, [op]: () => answer }).report
-        .error?.code,
+      run(`ask loc ${askWord(op)} ${op}${args}`, {
+        ...impl,
+        [op]: () => answer,
+      }).report.error?.code,
     ).toBe('host error');
   }
   expect(
@@ -362,7 +368,7 @@ test('Locale checks compare range, name counts, symbols and returned tag syntax'
 
 test('Locale Host failures cannot claim bad locale or other catalogue errors', () => {
   expect(
-    run('ask loc to tag', {
+    run('ask loc for tag', {
       ...impl,
       tag: () => {
         throw new ScriptError(
@@ -393,11 +399,11 @@ test('Locale enforces Grants, modes, arities and option Shapes at load and runti
     ).toThrow(LoadError);
   }
   expect(() =>
-    g.load({ name: 's', source: 'on go\nask loc to tag\nend' }),
+    g.load({ name: 's', source: 'on go\nask loc for tag\nend' }),
   ).toThrow(LoadError);
   for (const body of [
     'put [1] into bad\nask loc to rank bad',
-    'put {unknown: "x"} into bad\nask loc to monthNames bad',
+    'put {unknown: "x"} into bad\nask loc for monthNames bad',
     'put {numeric: "yes"} into bad\nask loc to compare "a", "b", bad',
   ]) {
     expect(run(body).report.error?.code).toBe('wrong kind');
@@ -414,7 +420,7 @@ test('Locale pays declared and Host costs, and rolls back on Fuel exhaustion', (
   g.load({
     name: 's',
     source:
-      'script variable touched = 0\non go\nadd 1 to touched\nask loc to tag\nend',
+      'script variable touched = 0\non go\nadd 1 to touched\nask loc for tag\nend',
     limits: { fuelPerRun: 40 },
     grants: {
       loc: localeCapability(

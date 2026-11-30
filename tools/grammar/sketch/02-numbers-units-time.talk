@@ -72,7 +72,7 @@ on dates
   put renewal - launch into gap               -- 30 days (Civil - Civil)
   if later > stamp then say "time moves forward"
   -- `now` is a Capability, not a keyword:
-  ask clock to now                            -- immediate Operation: no `and wait`
+  ask clock for now                           -- immediate Operation: no `and wait`
   put it into t
   -- was: put the time from clock into t
 end dates
