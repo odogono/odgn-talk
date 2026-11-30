@@ -3505,8 +3505,9 @@ fn compileLibraryReply(s: *Session, msg: Json, ref: i64) []u8 {
                     x.* = l.ptr;
                     n.* = l.len;
                 }
-                // The Ask Word as written; the Core refuses any but "for".
-                const ask: []const u8 = if (field(decl, "ask")) |x| asText(x) orelse return hostError(s.gpa, ref, .invalid_value) else "";
+                // The Ask Word: absent is `to`, and only "for" may be written,
+                // as in `define-capability` (ADR 0185).
+                const ask: []const u8 = if (askOf(field(decl, "ask")) catch return hostError(s.gpa, ref, .invalid_value)) "for" else "";
                 slot.* = .{ .name = op.ptr, .name_len = op.len, .mode = std.meta.stringToEnum(talk.Mode, @tagName(mode)).?, .args = args.ptr, .args_len = args.len, .command = command, .labels = label_ptrs.ptr, .labels_lens = label_lens.ptr, .labels_len = labels.len, .ask = ask.ptr, .ask_len = ask.len };
             }
             g.* = .{ .name = grant.ptr, .name_len = grant.len, .operations = ops.ptr, .operations_len = ops.len };
@@ -7301,6 +7302,10 @@ test "compile-library gives identity and needs, add-library serves a load, and r
     const needs = asks.object.get("needs").?.array.items;
     try std.testing.expectEqual(@as(usize, 1), needs.len);
     try std.testing.expectEqualStrings("double", needs[0].object.get("operation").?.string);
+    // Only "for" may be written as an Ask Word, never "" (ADR 0185).
+    for ([_][]const u8{ "\"\"", "\"to\"", "1" }) |word| {
+        try std.testing.expectEqualStrings("host error", try errKind(try c.send("{{\"m\":\"compile-library\",\"ref\":{d},\"name\":\"asks\",\"version\":\"1\",\"declarations\":{{\"api\":{{\"double\":{{\"mode\":\"immediate\",\"ask\":{s},\"args\":[\"number\"]}}}}}},\"source\":\"function twice n\\n  ask api to double n\\n  return it\\nend twice\\n\"}}", .{ 90, word })));
+    }
     const broken = try c.send("{{\"m\":\"compile-library\",\"ref\":{d},\"name\":\"bad\",\"version\":\"1\",\"source\":\"function f\\n\"}}", .{4});
     try std.testing.expectEqualStrings("load error", try errKind(broken));
     try std.testing.expect(broken.object.get("err").?.object.get("diagnostics").?.array.items.len > 0);
