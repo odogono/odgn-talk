@@ -157,8 +157,8 @@ func TestSqliteArgumentErrorFields(t *testing.T) {
 		{`ask db to query "q", [], 1.5`, `field: "max", value: 1.5`},
 		{`ask db to query "q", [], -1`, `field: "max", value: -1`},
 		{`ask db to query "q", 3`, `expected: "list or map", got: "number", value: 3, capability: "db", operation: "query", argument: 2, at:`},
-		{`ask db to query "q", [1, [2]]`, `got: "list", value: [2], capability: "db", operation: "query", argument: 2, path: [2], at:`},
-		{`ask db to change "q", {k: {}}`, `got: "map", value: {}, capability: "db", operation: "change", argument: 2, path: ["k"], at:`},
+		{`ask db to query "q", [1, [2]]`, `got: "list", value: [2], capability: "db", operation: "query", argument: 2, path: /2, at:`},
+		{`ask db to change "q", {k: {}}`, `got: "map", value: {}, capability: "db", operation: "change", argument: 2, path: /k, at:`},
 	} {
 		core := New()
 		def, _ := core.SqliteCapability(h, sqliteCosts(), 0)

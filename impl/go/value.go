@@ -31,6 +31,7 @@ const (
 	KindPattern
 	KindFunction
 	KindObject
+	KindPath
 )
 
 type Pair struct {
@@ -112,6 +113,37 @@ func List(vs ...Value) Value {
 	return Value{corevalue.NewList(items)}
 }
 func Range(from, to Value) (Value, error) { return hostValue(corevalue.NewRange(from.inner, to.inner)) }
+
+// PathStep is one segment of a Path: a key, or a 1-based position.
+type PathStep struct {
+	Key   string
+	Pos   int  // counted from 1, or from the end when negative
+	IsPos bool // a position, not a key
+}
+
+func PathKey(k string) PathStep { return PathStep{Key: k} }
+func PathPos(i int) PathStep    { return PathStep{Pos: i, IsPos: true} }
+
+// Path builds a Path from its steps (ADR 0184). A position must be a non-zero
+// integer of magnitude at most 2^31 - 1, or the Path is refused.
+func Path(steps ...PathStep) (Value, error) {
+	items := make([]corevalue.Value, len(steps))
+	for i, s := range steps {
+		if s.IsPos {
+			if s.Pos == 0 || s.Pos > corevalue.PositionLimit || s.Pos < -corevalue.PositionLimit {
+				return Nothing, &HostError{InvalidValue, "a Path position must be a non-zero integer of magnitude at most 2147483647"}
+			}
+			items[i] = corevalue.Fields{Kind: corevalue.Number, Number: decimal.FromInt(int64(s.Pos))}.Value()
+			continue
+		}
+		k, e := normalizeHostText(s.Key)
+		if e != nil {
+			return Nothing, &HostError{InvalidValue, e.Error()}
+		}
+		items[i] = corevalue.Fields{Kind: corevalue.Text, Text: k}.Value()
+	}
+	return hostValue(corevalue.NewPath(items))
+}
 func Map(pairs ...Pair) (Value, error) {
 	ps := make([]corevalue.Pair, len(pairs))
 	for i, p := range pairs {
@@ -167,6 +199,21 @@ func (v Value) AsRange() (from, to Value, ok bool) {
 		return Nothing, Nothing, false
 	}
 	return Value{v.inner.Items()[0]}, Value{v.inner.Items()[1]}, true
+}
+func (v Value) AsPath() ([]PathStep, bool) {
+	if v.Kind() != KindPath {
+		return nil, false
+	}
+	out := make([]PathStep, len(v.inner.Items()))
+	for i, s := range v.inner.Items() {
+		if s.Kind == corevalue.Text {
+			out[i] = PathKey(s.Text())
+		} else {
+			n, _ := s.Number().SmallInteger()
+			out[i] = PathPos(int(n))
+		}
+	}
+	return out, true
 }
 func (v Value) Len() int {
 	if v.Kind() != KindList {

@@ -233,7 +233,7 @@ func sqliteCheckParams(params corevalue.Value, named []corevalue.Pair) *corevalu
 		if slices.Contains(sqliteKinds, item.Kind) {
 			return nil
 		}
-		return wrongKind(sqliteValueShape.inner.Expected(), item, corevalue.Pair{Key: "path", Val: corevalue.NewList([]corevalue.Value{at})})
+		return wrongKind(sqliteValueShape.inner.Expected(), item, corevalue.Pair{Key: "path", Val: corevalue.ErrorPath([]corevalue.Value{at})})
 	}
 	for i, item := range params.Items() {
 		if failure := check(Int(int64(i+1)).inner, item); failure != nil {

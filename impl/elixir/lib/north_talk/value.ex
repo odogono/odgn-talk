@@ -14,6 +14,7 @@ defmodule NorthTalk.Value do
   | map | `NorthTalk.Map`; a plain map with at most one key on input |
   | quantity | `NorthTalk.Quantity` |
   | range | `NorthTalk.Range` |
+  | path | `NorthTalk.Path` |
   | instant | `NorthTalk.Instant`; a `DateTime` on input |
   | civil date | `NorthTalk.CivilDate`; a `Date` or `NaiveDateTime` on input |
   | pattern | `NorthTalk.Pattern` |
@@ -29,7 +30,7 @@ defmodule NorthTalk.Value do
   Function Value crosses as a handle bound to its Group.
   """
 
-  alias NorthTalk.{Bytes, CivilDate, Instant, Object, Pattern, Quantity, Range}
+  alias NorthTalk.{Bytes, CivilDate, Instant, Object, Path, Pattern, Quantity, Range}
 
   @max_plain 9_007_199_254_740_992
 
@@ -73,6 +74,12 @@ defmodule NorthTalk.Value do
   end
 
   def encode(%Range{from: from, to: to}, ctx), do: %{"$range" => [encode(from, ctx), encode(to, ctx)]}
+
+  def encode(%Path{steps: steps}, ctx) when is_list(steps) do
+    Enum.each(steps, fn s -> Path.step?(s) || invalid("#{inspect(s)} is not a Path step") end)
+    %{"$path" => Enum.map(steps, fn s -> if is_binary(s), do: encode(s, ctx), else: s end)}
+  end
+
   def encode(%Instant{unix_us: us} = i, _) when is_integer(us), do: %{"$instant" => Instant.format(i)}
   def encode(%DateTime{} = dt, ctx), do: encode(Instant.from_datetime(dt), ctx)
   def encode(%CivilDate{} = c, _), do: %{"$date" => CivilDate.format(c)}
@@ -186,6 +193,12 @@ defmodule NorthTalk.Value do
 
   def decode(%Jason.OrderedObject{values: [{"$range", [from, to]}]}, ctx),
     do: Range.new(decode(from, ctx), decode(to, ctx))
+
+  def decode(%Jason.OrderedObject{values: [{"$path", steps}]}, _) when is_list(steps) do
+    if Enum.all?(steps, &Path.step?/1),
+      do: Path.new(Enum.map(steps, fn s -> if is_binary(s), do: :unicode.characters_to_nfc_binary(s), else: s end)),
+      else: invalid("#{inspect(steps)} is not a $path")
+  end
 
   def decode(%Jason.OrderedObject{values: [{"$instant", text}]}, _) when is_binary(text) do
     case Instant.parse(text) do

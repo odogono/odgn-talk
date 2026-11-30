@@ -501,6 +501,9 @@ defmodule NorthTalk.Binary do
       [{"$range", [from, to]}] ->
         [10, value_item(from), value_item(to)]
 
+      [{"$path", steps}] when is_list(steps) ->
+        [0x14, uint(length(steps)), Enum.map(steps, &value_item/1)]
+
       [{"$instant", s}] ->
         field_item(:instant, s)
 
@@ -696,6 +699,12 @@ defmodule NorthTalk.Binary do
     {from, rest} = read_value(rest)
     {to, rest} = read_value(rest)
     {tagged("$range", [from, to]), rest}
+  end
+
+  defp read_value(<<0x14, rest::binary>>) do
+    {steps, rest} = read_list(rest, &read_value/1)
+    unless Enum.all?(steps, &NorthTalk.Path.step?/1), do: malformed()
+    {tagged("$path", steps), rest}
   end
 
   defp read_value(<<11, rest::binary>>) do

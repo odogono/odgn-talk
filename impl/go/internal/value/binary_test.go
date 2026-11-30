@@ -219,3 +219,25 @@ func TestSharedBinaryVectors(t *testing.T) {
 		}
 	}
 }
+
+func TestBinaryPathRoundTripAndRefusals(t *testing.T) {
+	// /a/2/-1: tag 0x14, three items, key "a" and positions 2 and -1.
+	want := []byte{0x14, 3, 5, 1, 'a', 3, 2, 0x10, 1}
+	v, err := DecodeBinary(want, nil, BinaryOptions{})
+	if err != nil || v.Kind != Path || v.Display() != "/a/2/-1" {
+		t.Fatalf("%v %v", v, err)
+	}
+	if got, err := AppendBinary(nil, v, BinaryOptions{}); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("%x %v", got, err)
+	}
+	for name, step := range map[string][]byte{
+		"0":           {3, 0},
+		"2147483648":  {3, 0x80, 0x80, 0x80, 0x80, 0x08},
+		"-2147483648": {0x10, 0x80, 0x80, 0x80, 0x80, 0x08},
+		"a List":      {6, 0},
+	} {
+		if _, err := DecodeBinary(append([]byte{0x14, 1}, step...), nil, BinaryOptions{}); err == nil {
+			t.Errorf("accepted a Path step %s", name)
+		}
+	}
+}

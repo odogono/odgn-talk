@@ -138,6 +138,14 @@ talk_host_error_code talk_map(const talk_pair *pairs, size_t len, talk_value **o
 /* A map entry for talk_map, borrowing the key and the value as talk_map does. */
 talk_pair talk_kv(const char *key, size_t len, talk_value *value);
 talk_host_error_code talk_range(talk_value *from, talk_value *to, talk_value **out);
+/* One segment of a Path: a key of key_len bytes, or, when is_pos, a 1-based
+ * position, counted from the end when negative (ADR 0184). */
+typedef struct talk_path_step { const char *key; size_t key_len; int64_t pos; bool is_pos; } talk_path_step;
+talk_path_step talk_path_key(const char *key, size_t len);
+talk_path_step talk_path_pos(int64_t i);
+/* A Path from its steps, keys borrowed. A position that is 0 or of
+ * magnitude past 2^31 - 1, or a key that isn't UTF-8, is TALK_INVALID_VALUE. */
+talk_host_error_code talk_path(const talk_path_step *steps, size_t len, talk_value **out);
 
 talk_kind talk_value_kind(const talk_value *v);
 bool talk_value_as_bool(const talk_value *v, bool *out);
@@ -155,6 +163,9 @@ bool talk_value_as_instant(const talk_value *v, int64_t *seconds, int32_t *micro
 talk_host_error_code talk_value_as_bytes(const talk_value *v, talk_owned_bytes *out);
 /* Range ends and indexed/map values return owned references. */
 bool talk_value_as_range(const talk_value *v, talk_value **from, talk_value **to);
+/* 0-based iteration over a Path's steps, each key borrowing v. False at the
+ * end or for another kind. */
+bool talk_value_as_path(const talk_value *v, size_t index, talk_path_step *out);
 size_t talk_value_len(const talk_value *v);
 /* 1-based; out-of-range indexes and absent keys give Nothing. */
 talk_host_error_code talk_value_index(const talk_value *v, size_t index, talk_value **out);
@@ -226,6 +237,7 @@ const talk_shape *talk_text_shape(void);
 const talk_shape *talk_bytes_shape(void);
 const talk_shape *talk_instant_shape(void);
 const talk_shape *talk_range_shape(void);
+const talk_shape *talk_path_shape(void);
 const talk_shape *talk_civil_date_shape(void);
 const talk_shape *talk_pattern_shape(void);
 const talk_shape *talk_function_shape(void);

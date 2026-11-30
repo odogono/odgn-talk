@@ -20,9 +20,9 @@ func TestConformsAndExplain(t *testing.T) {
 	}
 	sku, _ := Map(KV("sku", Int(1)), KV("qty", Int(2)))
 	bad, _ := Map(KV("lines", List(sku, text("x"))))
-	want := `[{"code":"wrong kind","expected":"GBP","got":"nothing","value":null,"path":["amount"]},` +
-		`{"code":"wrong kind","expected":"text","got":"number","value":1,"path":["lines",1,"sku"]},` +
-		`{"code":"wrong kind","expected":"map","got":"text","value":"x","path":["lines",2]}]`
+	want := `[{"code":"wrong kind","expected":"GBP","got":"nothing","value":null,"path":{"$path":["amount"]}},` +
+		`{"code":"wrong kind","expected":"text","got":"number","value":1,"path":{"$path":["lines",1,"sku"]}},` +
+		`{"code":"wrong kind","expected":"map","got":"text","value":"x","path":{"$path":["lines",2]}}]`
 	if Conforms(bad, invoice) {
 		t.Fatal("a mismatch should not conform")
 	}

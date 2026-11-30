@@ -28,6 +28,7 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 ## Value Encoding
 
 - Implementation: [encoder and decoder](encoding.go)
+- Paths ([ADR 0184](../../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): `Path`, `PathKey`, `PathPos`, `Value.AsPath` and `PathShape` in [value.go](value.go) and [shape.go](shape.go); the core kind, `IsPathStep` and `NewPath` in [internal/value/value.go](internal/value/value.go); tests in [path_test.go](path_test.go)
 - Rules: [JSON and the Value Encoding](../../spec/09-embedding.md#json-and-the-value-encoding), [encoding cases](../../spec/11-the-trace-and-conformance.md#value-encoding-cases)
 - Tests and cases: [encoding tests](encoding_test.go), `corpus/*/value-encoding/` cases
 - First check: `go -C impl/go test . -run 'Encoding|Decode|JSON'`

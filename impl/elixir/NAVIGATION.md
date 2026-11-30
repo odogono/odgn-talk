@@ -48,6 +48,7 @@ Commands run from `impl/elixir/` unless they say otherwise.
 - Files: [`value.ex`](lib/north_talk/value.ex), [`types.ex`](lib/north_talk/types.ex), [`map.ex`](lib/north_talk/map.ex), [`clock.ex`](lib/north_talk/clock.ex)
 - Rules: [Values at the boundary](../../spec/09-embedding.md#values-at-the-boundary), [JSON and the Value Encoding](../../spec/09-embedding.md#json-and-the-value-encoding), [Shapes](../../spec/09-embedding.md#shapes), [ADR 0092](../../docs/adr/0092-the-elixir-host-represents-bytes-and-ordered-maps-as-structs.md)
 - Copy from: [`value_test.exs`](test/value_test.exs), and the round-trip test in [`function_test.exs`](test/function_test.exs)
+- Paths ([ADR 0184](../../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): `NorthTalk.Path` (`new/1`, `step?/1`) in [`types.ex`](lib/north_talk/types.ex); the binary item `0x14` in [`binary.ex`](lib/north_talk/binary.ex), tested in [`binary_test.exs`](test/binary_test.exs)
 - Check: `mix test test/value_test.exs`
 
 ## Function Values
