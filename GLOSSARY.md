@@ -73,8 +73,12 @@ An Operation that obtains Fuel authorization incrementally before doing each chu
 _Avoid_: streaming Operation (for charging), billable Operation
 
 **Operation Declaration**:
-The data form of an Operation: its name, argument and result shapes, per-call cost, mode (immediate, suspending or fire-and-forget), longest time pending, and optional metering, Capability Scope and Segment-bound behavior. A Host may add a description and examples, which only tooling reads. The same form serves Hosts, the Conformance Corpus and tooling.
+The data form of an Operation: its name, argument and result shapes, per-call cost, mode (immediate, suspending or fire-and-forget), Ask Word, longest time pending, and optional metering, Capability Scope and Segment-bound behavior. A Host may add a description and examples, which only tooling reads. The same form serves Hosts, the Conformance Corpus and tooling.
 _Avoid_: signature, schema, spec (unqualified)
+
+**Ask Word**:
+The word after an `ask`'s receiver: `to` by default, or `for` when the Operation Declaration says so, for an Operation named for what it gives, e.g. `ask clock for now` against `ask http to fetch url and wait`. Each immediate or suspending Operation has exactly one, and a call that writes the other fails to load. A fire-and-forget Operation has none, since it is never asked.
+_Avoid_: preposition, connective
 
 **Value Encoding**:
 The spec-defined, lossless JSON form of a value, with `$` tags for kinds that plain JSON can't hold (`{"$quantity": ["2.50", "GBP"]}`). The language-neutral message layer and Host storage use it. Scripts can't reach it, and the Conformance Corpus uses the display form instead.
