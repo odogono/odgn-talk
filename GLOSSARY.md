@@ -77,7 +77,7 @@ The data form of an Operation: its name, argument and result shapes, per-call co
 _Avoid_: signature, schema, spec (unqualified)
 
 **Ask Word**:
-The word after an `ask`'s receiver: `to` by default, or `for` when the Operation Declaration says so, for an Operation named for what it gives, e.g. `ask clock for now` against `ask http to fetch url and wait`. Each Operation has exactly one, and a call that writes the other fails to load.
+The word after an `ask`'s receiver: `to` by default, or `for` when the Operation Declaration says so, for an Operation named for what it gives, e.g. `ask clock for now` against `ask http to fetch url and wait`. Each immediate or suspending Operation has exactly one, and a call that writes the other fails to load. A fire-and-forget Operation has none, since it is never asked.
 _Avoid_: preposition, connective
 
 **Value Encoding**:
