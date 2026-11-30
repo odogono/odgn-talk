@@ -347,10 +347,7 @@ test('prints one spelling of a named Shape, spacing its grouping brackets', () =
 
 // The same code, at the columns the formatter moved it to.
 const code = (text: string) =>
-  disassemble(compileSource(text, { name: 's' }).unit!).replaceAll(
-    / \d+:\d+ /g,
-    ' ',
-  );
+  canonical(disassemble(compileSource(text, { name: 's' }).unit!));
 
 test('keeps Path Literals whole and formats their holes (ADR 0184)', () => {
   const source = [
@@ -377,6 +374,14 @@ test('keeps Path Literals whole and formats their holes (ADR 0184)', () => {
     'end go',
     '',
   ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+  expect(code(formatted)).toBe(code(source));
+});
+
+test('keeps trivia before a Path hole closer (ADR 0184)', () => {
+  const source = 'constant p = /${1 -- keep\n}/a\n';
+  const formatted = 'constant p = /${1 -- keep\n  }/a\n';
   expect(formatSource(source)).toEqual({ source: formatted, error: null });
   expect(formatSource(formatted).source).toBe(formatted);
   expect(code(formatted)).toBe(code(source));

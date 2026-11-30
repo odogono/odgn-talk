@@ -2589,7 +2589,21 @@ describe('Paths (ADR 0184)', () => {
           'initialiser failed: wrong kind at /a/1: Expected "map", but got "number": 1',
         range: {
           start: { line: 0, character: 22 },
-          end: { line: 0, character: 31 },
+          end: { line: 0, character: 24 },
+        },
+      }),
+    );
+  });
+  test('marks a failed initialiser at its token past non-BMP text and CR lines', () => {
+    const { sent } = setup(
+      'constant y = 1\rconstant x = {"😀": [1]} at /"😀"/1/b\r',
+    );
+    expect(diagnostics(sent)).toContainEqual(
+      expect.objectContaining({
+        code: 'initialiser failed',
+        range: {
+          start: { line: 1, character: 25 },
+          end: { line: 1, character: 27 },
         },
       }),
     );
