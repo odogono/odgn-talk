@@ -9,6 +9,14 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Breaking
+
+- **spec:** Activate language 1.0-rc.4 for Paths, keeping provisional Cost Model 0 (#2364). Code identities and Group Fingerprints change, so recompile Libraries and regenerate pinned identities; an error's `path` field is now a Path, and a 1.0-rc.3 save is a mismatch.
+- **go:** Go Hosts receive Paths as their own kind, `KindPath`, built with `Path(PathKey("a"), PathPos(2))`, read with `AsPath`, checked with `PathShape` and encoded as `{"$path": [...]}` (`EncodeJSON` writes the text form). An error's `path` field, such as a Shape mismatch's or `not encodable`'s, is now a Path, so it prints as `/a/2` rather than `["a", 2]`. The embedded Zig Core runs Path Literals, `at` and Path Patterns, and reads saves of format 1 and 2 (#2368).
+- **spec:** Specify Paths: a `path` value kind written as Path Literals such as `/reviews/2/reviewerName`, read and written with `x at p`, and matched with Path Patterns such as `when /customer/tier is "gold"` (#2365). Error `path` fields and `pointerPath` now give a Path, so code that reads either as a list writes `err's path as list` or `pointerPath(t) as list`.
+
 ## [0.5.0] - 2026-11-20
 
 ### Fixed
