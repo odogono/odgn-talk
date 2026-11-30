@@ -90,6 +90,22 @@ const contextual = [
   'optional',
 ];
 
+// Words after which an operand starts, so a following `/` opens a Path.
+// The Reserved Words that are operands themselves (`it`, `true`, ...) and
+// `end` are left out. A contextual word that is a Name here (a parameter
+// named `at`) can't be told apart by a regular expression.
+const introducers = [
+  ...operators,
+  ...control.filter(word => word !== 'end'),
+  ...statements,
+  ...operatorWords,
+  'say',
+  'with',
+];
+const operandStart = String.raw`(?:^|(?<=[(\[{,:=+*<>-])|${introducers
+  .map(word => String.raw`(?<=\b${word})`)
+  .join('|')})[ \t]*(/)`;
+
 const builtins = (group: (name: string) => boolean) =>
   stdlib.builtin.filter(b => group(b.group)).map(b => b.name);
 const unitNames = units.flatMap(unit =>
@@ -179,14 +195,18 @@ const tmLanguage = {
       ],
     },
     // A Path Literal (ADR 0184) is one token in operand position: `/` with
-    // a segment straight after it, or a lone `/` before space or a closer.
-    // After an operand `/` divides, so `x/y`, `(x)/2` and `x / y` are kept.
+    // a segment straight after it. TextMate can't track the parser's
+    // operand state, so operand position is approximated by what stands
+    // before the `/` (and any spaces): a line start, an opening bracket,
+    // comma, colon or operator character, or a word that introduces an
+    // operand. After anything else `/` divides, so `x/y`, `(x)/2`, `x / y`
+    // and `8 /2` are kept. A line break ends a Path outside a hole.
     path: {
       name: 'constant.other.path.northtalk',
-      begin: String.raw`(?<![A-Za-z0-9_)\]}"\x60])/(?=[A-Za-z0-9_"]|\$\{|-[0-9])`,
-      end: String.raw`(?<=[A-Za-z0-9_"}])(?!/)`,
+      begin: String.raw`${operandStart}(?=[A-Za-z0-9_"]|\$\{|-[0-9])`,
+      end: String.raw`(?<=[A-Za-z0-9_"}])(?!/)|$`,
       beginCaptures: {
-        0: { name: 'punctuation.separator.path.northtalk' },
+        1: { name: 'punctuation.separator.path.northtalk' },
       },
       patterns: [
         {
@@ -213,11 +233,11 @@ const tmLanguage = {
         { match: '-?[0-9]+|[A-Za-z_][A-Za-z0-9_]*' },
       ],
     },
-    // The empty Path, a lone `/`, after `at` or an opening bracket or comma
-    // and before a closer, `into`, a comment or the line's end.
+    // The empty Path, a lone `/` in operand position (as for `path`),
+    // before a closer, `into`, a comment or the line's end.
     'empty-path': {
       name: 'constant.other.path.northtalk',
-      match: String.raw`(?:(?<=(?:^|[^A-Za-z0-9_])at[ \t])|(?<=[(\[{,:])|(?<=[(\[{,:][ \t]))/(?=[ \t]*(?:[)\]},]|--|$)|[ \t]+into(?![A-Za-z0-9_]))`,
+      match: String.raw`${operandStart}(?=[ \t]*(?:[)\]},]|--|$)|[ \t]+into(?![A-Za-z0-9_]))`,
     },
     braces: {
       begin: String.raw`\{`,

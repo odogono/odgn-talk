@@ -230,6 +230,13 @@ describe('Path Literals (ADR 0184)', () => {
 
   test('scope the empty Path and Path Patterns', () => {
     expect(scopeOf('put product at / into whole', '/')).toBe(path);
+    for (const source of [
+      'constant p = /',
+      'put / into p',
+      'put x at    / into p',
+    ]) {
+      expect(scopeOf(source, '/')).toBe(path);
+    }
     expect(scopeOf('  when /customer/tier is "gold" then', 'tier')).toBe(path);
   });
 
@@ -238,9 +245,17 @@ describe('Path Literals (ADR 0184)', () => {
       'put a / b into c',
       'put a/b into c',
       'put (a)/2 into c',
+      'put 8 /2 into x',
+      'put a /b into c',
+      'put it /2 into c',
     ]) {
       expect(scopeOf(source, '/')).toBe('keyword.operator.northtalk');
     }
+  });
+
+  test('end a Path outside a hole at the line break', () => {
+    expect(scopeOf('put /a/\nsay 2', 'say')).toBe(scopeOf('say 2', 'say'));
+    expect(scopeOf('put /a/\nsay 2', '2')).toBe(scopeOf('say 2', '2'));
   });
 
   test('scope every Path Literal in the tour and the idioms', () => {

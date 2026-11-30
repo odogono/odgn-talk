@@ -134,10 +134,10 @@
     },
     "path": {
       "name": "constant.other.path.northtalk",
-      "begin": "(?<![A-Za-z0-9_)\\]}\"\\x60])/(?=[A-Za-z0-9_\"]|\\$\\{|-[0-9])",
-      "end": "(?<=[A-Za-z0-9_\"}])(?!/)",
+      "begin": "(?:^|(?<=[(\\[{,:=+*<>-])|(?<=\\band)|(?<=\\bin)|(?<=\\bis)|(?<=\\bnot)|(?<=\\bof)|(?<=\\bor)|(?<=\\bafter)|(?<=\\bcatch)|(?<=\\belse)|(?<=\\bexit)|(?<=\\bfinally)|(?<=\\bfor)|(?<=\\bgiven)|(?<=\\bif)|(?<=\\bmatch)|(?<=\\boffer)|(?<=\\bpass)|(?<=\\brepeat)|(?<=\\breturn)|(?<=\\bthen)|(?<=\\bthrow)|(?<=\\btry)|(?<=\\buntil)|(?<=\\bveto)|(?<=\\bwait)|(?<=\\bwhen)|(?<=\\bwhere)|(?<=\\bwhile)|(?<=\\badd)|(?<=\\bask)|(?<=\\bdelete)|(?<=\\bdivide)|(?<=\\blet)|(?<=\\bmultiply)|(?<=\\bput)|(?<=\\breplace)|(?<=\\bsend)|(?<=\\bset)|(?<=\\bsubtract)|(?<=\\btell)|(?<=\\bbe)|(?<=\\binto)|(?<=\\bthe)|(?<=\\bto)|(?<=\\bbegins)|(?<=\\bcomes)|(?<=\\bcontains)|(?<=\\bdiv)|(?<=\\bdoes)|(?<=\\bends)|(?<=\\bmatches)|(?<=\\bmod)|(?<=\\botherwise)|(?<=\\bat)|(?<=\\bsay)|(?<=\\bwith))[ \\t]*(/)(?=[A-Za-z0-9_\"]|\\$\\{|-[0-9])",
+      "end": "(?<=[A-Za-z0-9_\"}])(?!/)|$",
       "beginCaptures": {
-        "0": {
+        "1": {
           "name": "punctuation.separator.path.northtalk"
         }
       },
@@ -181,7 +181,7 @@
     },
     "empty-path": {
       "name": "constant.other.path.northtalk",
-      "match": "(?:(?<=(?:^|[^A-Za-z0-9_])at[ \\t])|(?<=[(\\[{,:])|(?<=[(\\[{,:][ \\t]))/(?=[ \\t]*(?:[)\\]},]|--|$)|[ \\t]+into(?![A-Za-z0-9_]))"
+      "match": "(?:^|(?<=[(\\[{,:=+*<>-])|(?<=\\band)|(?<=\\bin)|(?<=\\bis)|(?<=\\bnot)|(?<=\\bof)|(?<=\\bor)|(?<=\\bafter)|(?<=\\bcatch)|(?<=\\belse)|(?<=\\bexit)|(?<=\\bfinally)|(?<=\\bfor)|(?<=\\bgiven)|(?<=\\bif)|(?<=\\bmatch)|(?<=\\boffer)|(?<=\\bpass)|(?<=\\brepeat)|(?<=\\breturn)|(?<=\\bthen)|(?<=\\bthrow)|(?<=\\btry)|(?<=\\buntil)|(?<=\\bveto)|(?<=\\bwait)|(?<=\\bwhen)|(?<=\\bwhere)|(?<=\\bwhile)|(?<=\\badd)|(?<=\\bask)|(?<=\\bdelete)|(?<=\\bdivide)|(?<=\\blet)|(?<=\\bmultiply)|(?<=\\bput)|(?<=\\breplace)|(?<=\\bsend)|(?<=\\bset)|(?<=\\bsubtract)|(?<=\\btell)|(?<=\\bbe)|(?<=\\binto)|(?<=\\bthe)|(?<=\\bto)|(?<=\\bbegins)|(?<=\\bcomes)|(?<=\\bcontains)|(?<=\\bdiv)|(?<=\\bdoes)|(?<=\\bends)|(?<=\\bmatches)|(?<=\\bmod)|(?<=\\botherwise)|(?<=\\bat)|(?<=\\bsay)|(?<=\\bwith))[ \\t]*(/)(?=[ \\t]*(?:[)\\]},]|--|$)|[ \\t]+into(?![A-Za-z0-9_]))"
     },
     "braces": {
       "begin": "\\{",
