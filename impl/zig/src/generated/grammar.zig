@@ -239,6 +239,7 @@ pub const grammar: GrammarTable = .{
             .word = "at",
             .positions = &.{
                 "after `is` or `is not`, before `least` or `most`",
+                "operator position, Path Access `x at p`; directly in a Command Call's or Operation call's arguments, only before a Path Literal",
             },
         },
         .{
@@ -805,6 +806,13 @@ pub const grammar: GrammarTable = .{
         },
         .{
             .level = 13,
+            .assoc = "left",
+            .ops = &.{
+                "at",
+            },
+        },
+        .{
+            .level = 14,
             .assoc = "postfix",
             .ops = &.{
                 "of",
@@ -816,7 +824,7 @@ pub const grammar: GrammarTable = .{
     .modifier = &.{
         .{
             .name = "as",
-            .attaches = "the operand before it, as a postfix operator above every binary operator and below chunk `of`, `'s` and calls",
+            .attaches = "the operand before it, as a postfix operator above every binary operator but `at`, and below `at`, chunk `of`, `'s` and calls",
         },
         .{
             .name = "ignoring case",
@@ -855,6 +863,10 @@ pub const grammar: GrammarTable = .{
         .{
             .name = "as-in-build",
             .rule = "inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` ends the value and gives the field type",
+        },
+        .{
+            .name = "at-path",
+            .rule = "directly in a Command Call's or Operation call's arguments, `at` followed by a Path Literal is Path Access, and otherwise the word ends the argument, so it may be an Argument Label; everywhere else `at` in operator position is Path Access",
         },
         .{
             .name = "begins-with",
@@ -1034,6 +1046,10 @@ pub const grammar: GrammarTable = .{
         },
     },
     .syntax_error = &.{
+        .{
+            .code = "bad path",
+            .raised_when = "A Path Literal ends with `/`, or a segment runs straight into another segment's characters, such as `/user${id}` or `/2a`",
+        },
         .{
             .code = "bad character",
             .raised_when = "A character outside a text literal or comment starts no token",

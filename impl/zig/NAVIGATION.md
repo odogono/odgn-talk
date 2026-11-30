@@ -240,6 +240,7 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 ## The C API
 
 - Implementation: [`talk.h`](include/talk.h), [exports](src/talk.zig)
+- Paths ([ADR 0184](../../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): `talk_path` with `talk_path_key`/`talk_path_pos` steps builds one, `talk_value_as_path` reads a step back
 - Rules: [embedding](../../spec/09-embedding.md), [`talk.go`](../../spec/embedding/talk.go)
 - Tests and cases: [API check](../../tools/zig/api.ts) and [its tests](../../tools/zig/api.test.ts), [C Host tests](tests/talk_h_test.c); link a C Host with `zig cc`, not the system `cc` ([why](README.md#building-and-testing))
 - First check: `bun tools/zig/api.ts`

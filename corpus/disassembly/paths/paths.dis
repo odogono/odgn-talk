@@ -1,0 +1,138 @@
+unit paths script
+constants
+  0 nothing
+  1 /reviews/2/reviewerName
+  2 "anon"
+  3 /reviews
+  4 /"first name"
+  5 /orders
+  6 /-1
+  7 3
+  8 /rating
+  9 1
+  10 /stock
+  11 /tags/1
+  12 /reviews/1
+  13 /customer/tier
+  14 "gold"
+  15 /refund
+  16 "refund"
+  17 "other"
+bodies
+  0 init initialiser () locals 1 0000..0001
+  1 handler read clause 1 (product, i, rest) locals 7 0002..0028
+  2 handler write clause 1 (product, i) locals 7 0029..0085
+  3 handler pick clause 1 (order) locals 4 0086..0108
+code
+  0000 1:1 const 0 ; nothing
+  0001 1:1 return
+  0002 4:7 load 1 ; product
+  0003 4:18 const 1 ; /reviews/2/reviewerName
+  0004 4:15 path-get
+  0005 4:42 branch-not-nothing 0008
+  0006 4:42 pop
+  0007 4:52 const 2 ; "anon"
+  0008 4:3 store 4 ; name
+  0009 5:7 const 3 ; /reviews
+  0010 5:18 load 2 ; i
+  0011 5:7 make-path 1
+  0012 5:7 path-join
+  0013 5:7 const 4 ; /"first name"
+  0014 5:7 path-join
+  0015 5:3 store 5 ; p
+  0016 6:7 const 5 ; /orders
+  0017 6:20 load 3 ; rest
+  0018 6:7 path-join
+  0019 6:7 const 6 ; /-1
+  0020 6:7 path-join
+  0021 6:3 store 6 ; q
+  0022 7:10 load 1 ; product
+  0023 7:21 load 5 ; p
+  0024 7:18 path-get
+  0025 7:3 return
+  0026 8:1 const 0 ; nothing
+  0027 8:1 return
+  0028 8:1 clause-fail
+  0029 11:7 const 7 ; 3
+  0030 11:3 store 3 ; (3)
+  0031 11:25 const 3 ; /reviews
+  0032 11:36 load 2 ; i
+  0033 11:25 make-path 1
+  0034 11:25 path-join
+  0035 11:25 const 8 ; /rating
+  0036 11:25 path-join
+  0037 11:22 store 4 ; (4)
+  0038 11:3 load 1 ; product
+  0039 11:3 store 5 ; (5)
+  0040 11:22 load 4 ; (4)
+  0041 11:22 load 5 ; (5)
+  0042 11:3 load 3 ; (3)
+  0043 11:22 path-set
+  0044 11:3 store 1 ; product
+  0045 12:7 const 9 ; 1
+  0046 12:3 store 3 ; (3)
+  0047 12:23 const 10 ; /stock
+  0048 12:20 store 4 ; (4)
+  0049 12:3 load 1 ; product
+  0050 12:3 store 5 ; (5)
+  0051 12:20 load 4 ; (4)
+  0052 12:20 load 5 ; (5)
+  0053 12:20 load 5 ; (5)
+  0054 12:20 load 4 ; (4)
+  0055 12:20 path-get
+  0056 12:3 load 3 ; (3)
+  0057 12:3 add
+  0058 12:20 path-set
+  0059 12:3 store 1 ; product
+  0060 13:35 const 11 ; /tags/1
+  0061 13:32 store 3 ; (3)
+  0062 13:21 const 12 ; /reviews/1
+  0063 13:18 store 4 ; (4)
+  0064 13:3 load 1 ; product
+  0065 13:3 store 5 ; (5)
+  0066 13:18 load 5 ; (5)
+  0067 13:18 load 4 ; (4)
+  0068 13:18 test-path 0081
+  0069 13:18 pop
+  0070 13:18 load 5 ; (5)
+  0071 13:18 load 4 ; (4)
+  0072 13:18 path-get
+  0073 13:18 store 6 ; (6)
+  0074 13:18 load 4 ; (4)
+  0075 13:18 load 5 ; (5)
+  0076 13:32 load 3 ; (3)
+  0077 13:18 load 6 ; (6)
+  0078 13:32 path-delete
+  0079 13:18 path-set
+  0080 13:3 store 1 ; product
+  0081 14:10 load 1 ; product
+  0082 14:3 return
+  0083 15:1 const 0 ; nothing
+  0084 15:1 return
+  0085 15:1 clause-fail
+  0086 18:9 load 1 ; order
+  0087 18:3 store 2 ; (2)
+  0088 19:10 load 2 ; (2)
+  0089 19:10 const 13 ; /customer/tier
+  0090 19:10 test-path 0097
+  0091 19:28 store 3 ; (3)
+  0092 19:28 load 3 ; (3)
+  0093 19:28 test-constant 14 0097 ; "gold"
+  0094 19:47 const 14 ; "gold"
+  0095 19:40 return
+  0096 19:5 jump 0106
+  0097 20:10 load 2 ; (2)
+  0098 20:10 const 15 ; /refund
+  0099 20:10 test-path 0104
+  0100 20:10 pop
+  0101 20:30 const 16 ; "refund"
+  0102 20:23 return
+  0103 20:5 jump 0106
+  0104 21:17 const 17 ; "other"
+  0105 21:10 return
+  0106 23:1 const 0 ; nothing
+  0107 23:1 return
+  0108 23:1 clause-fail
+unwind
+  0088..0093 guard -> 0097 depth 0
+  0097..0100 guard -> 0104 depth 0

@@ -240,6 +240,7 @@ var Grammar = GrammarTable{
 			Word: "at",
 			Positions: []string{
 				"after `is` or `is not`, before `least` or `most`",
+				"operator position, Path Access `x at p`; directly in a Command Call's or Operation call's arguments, only before a Path Literal",
 			},
 		},
 		GrammarTableContextualEntry{
@@ -806,6 +807,13 @@ var Grammar = GrammarTable{
 		},
 		GrammarTableOperatorEntry{
 			Level: 13,
+			Assoc: "left",
+			Ops: []string{
+				"at",
+			},
+		},
+		GrammarTableOperatorEntry{
+			Level: 14,
 			Assoc: "postfix",
 			Ops: []string{
 				"of",
@@ -817,7 +825,7 @@ var Grammar = GrammarTable{
 	Modifier: []GrammarTableModifierEntry{
 		GrammarTableModifierEntry{
 			Name:     "as",
-			Attaches: "the operand before it, as a postfix operator above every binary operator and below chunk `of`, `'s` and calls",
+			Attaches: "the operand before it, as a postfix operator above every binary operator but `at`, and below `at`, chunk `of`, `'s` and calls",
 		},
 		GrammarTableModifierEntry{
 			Name:     "ignoring case",
@@ -856,6 +864,10 @@ var Grammar = GrammarTable{
 		GrammarTableDecisionEntry{
 			Name: "as-in-build",
 			Rule: "inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` ends the value and gives the field type",
+		},
+		GrammarTableDecisionEntry{
+			Name: "at-path",
+			Rule: "directly in a Command Call's or Operation call's arguments, `at` followed by a Path Literal is Path Access, and otherwise the word ends the argument, so it may be an Argument Label; everywhere else `at` in operator position is Path Access",
 		},
 		GrammarTableDecisionEntry{
 			Name: "begins-with",
@@ -1035,6 +1047,10 @@ var Grammar = GrammarTable{
 		},
 	},
 	SyntaxError: []GrammarTableSyntaxErrorEntry{
+		GrammarTableSyntaxErrorEntry{
+			Code:       "bad path",
+			RaisedWhen: "A Path Literal ends with `/`, or a segment runs straight into another segment's characters, such as `/user${id}` or `/2a`",
+		},
 		GrammarTableSyntaxErrorEntry{
 			Code:       "bad character",
 			RaisedWhen: "A character outside a text literal or comment starts no token",

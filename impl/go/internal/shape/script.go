@@ -28,7 +28,7 @@ var scalarKinds = map[string]bool{
 	"nothing": true, "boolean": true, "number": true, "quantity": true,
 	"text": true, "bytes": true, "list": true, "map": true, "range": true,
 	"instant": true, "civil date": true, "pattern": true, "function": true,
-	"object": true,
+	"object": true, "path": true,
 }
 var wrapperKeys = []string{"quantity", "unitKind", "object", "list", "oneOf", "optional", "map"}
 
@@ -444,7 +444,7 @@ func Record(d Diagnostic) value.Value {
 		v, _ := value.NewMap([]value.Pair{
 			{Key: "code", Val: text("not encodable")},
 			{Key: "kind", Val: text(d.Got)},
-			{Key: "path", Val: value.NewList(d.Path)},
+			{Key: "path", Val: value.ErrorPath(d.Path)},
 		})
 		return v
 	}
@@ -455,7 +455,7 @@ func Record(d Diagnostic) value.Value {
 		{Key: "value", Val: d.Value},
 	}
 	if len(d.Path) > 0 {
-		fields = append(fields, value.Pair{Key: "path", Val: value.NewList(d.Path)})
+		fields = append(fields, value.Pair{Key: "path", Val: value.ErrorPath(d.Path)})
 	}
 	if d.Alternatives != nil {
 		alts := make([]value.Value, len(d.Alternatives))

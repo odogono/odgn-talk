@@ -1,0 +1,20 @@
+# holes: `${e}` gives one segment, text as a key and an integer as a
+# position, and anything else raises `wrong kind` (`expected` "integer" for a
+# number that isn't one, "text" otherwise, a list and a Path included), with
+# `out of range` for a `0` or a position past the limit; "a/b" stays one key.
+# `${...e}` splices a Path or a list at the start, middle and end, and raises
+# `wrong kind` with `expected` "path". Holes are evaluated left to right and
+# the first error stops the Path. Inside a hole, of text or of a Path, a `/`
+# after an operand divides, so `${a/2.5}` and `${a/b/ c}` divide, and one
+# before an operand starts a Path Literal (spec chapter 1, Path Literals;
+# chapter 4, Making a Path; ADR 0184).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"
+
+[[scripts]]
+name = "s"
+source = "s.talk"

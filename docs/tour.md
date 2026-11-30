@@ -75,6 +75,22 @@ on valuesTour
   -- Nothing instead, and each step that may be missing says so:
   put the optional city of the address of person otherwise "unknown" into city
 
+  -- A Path names a place deep inside nested data (ADR 0184). It is a value
+  -- of its own kind, written like a JSON Pointer but counting from 1:
+  put {reviews: [{by: "Ann"}, {by: "Bo"}], stock: 4} into product
+  put product at /reviews/2/by into who          -- "Bo"
+  -- A missing step gives Nothing, never an error, so `otherwise` gives a default:
+  put product at /reviews/9/by otherwise "anon" into who2
+  put 2 into i
+  put /reviews/${i}/by into spot        -- `${e}` is one segment, as in text
+  put product at spot into who3         -- "Bo": a Path in a variable works too
+  put spot as list into steps           -- ["reviews", 2, "by"]; `as path` goes back
+  put "Cy" into product at /reviews/1/by -- writing through a Path is a Container
+  add 1 to product at /stock            -- 5
+  match product
+    when /reviews/1/by is name then say name   -- a Path Pattern: "Cy"
+  end match
+
   -- Value Semantics: changing a value through one name is never visible
   -- through another. Only Host Objects (opaque handles to things the Host
   -- owns) have identity.
@@ -475,7 +491,8 @@ on librariesTour body
   put join(split("a b c", " "), "-") into dashed   -- "a-b-c"
   put merge({a: 1}, {b: 2}) into ab
   put decodeJson(body) into data    -- JSON null becomes Nothing
-  put lookup(data, ["rows", 1, "id"], 0) into firstId  -- a path, with a default
+  put data at /rows/1/id otherwise 0 into firstId       -- a Path, with a default
+  put lookup(data, ["rows", 1, "id"], 0) into sameId    -- the same, with a Value Path list
   put withPath(data, ["meta", "seen"], true) into marked   -- a new map; parents must exist
   put withoutPath(marked, ["rows", 1]) into trimmed        -- rows after it move up
   if hasPath(data, ["meta"]) then say "has meta"

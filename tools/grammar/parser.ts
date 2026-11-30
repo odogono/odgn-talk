@@ -142,6 +142,7 @@ export class Parser {
   brackets: string[] = []; // the open brackets, innermost last
   build = 0; // inside a `<< … >>` build value, where `as uint16` is a field type
   size = 0; // inside a parenthesised Binary Pattern size, where `^n` is allowed
+  callArgs = 0; // directly in a labelled call's arguments, where `at` may be a label
   whoseKeyAt = -1; // the offset of a Whose Clause condition's first token
   // A newline is skipped only while more brackets are open than the top of
   // this stack. A Lambda head and a block Lambda body push their own depth.
@@ -456,7 +457,9 @@ export class Parser {
 
   // Can this token, in operand position, start an expression?
   startsExpr(t: Token): boolean {
-    if (['num', 'str', 'template', 'patopen', 'binopen'].includes(t.t)) {
+    if (
+      ['num', 'str', 'template', 'patopen', 'binopen', 'path'].includes(t.t)
+    ) {
       return true;
     }
     if (t.t === 'op') {
@@ -786,6 +789,18 @@ export class Parser {
   // ---------------------------------------------------------------- statements
 
   block(terms: string[]): Node[] {
+    // A block's statements, a block Lambda's included, are never directly in
+    // a call's arguments.
+    const c = this.callArgs;
+    this.callArgs = 0;
+    try {
+      return this.statements(terms);
+    } finally {
+      this.callArgs = c;
+    }
+  }
+
+  statements(terms: string[]): Node[] {
     const out: Node[] = [];
     for (;;) {
       this.skipNL();
@@ -977,15 +992,29 @@ export class Parser {
   // A Command Call's arguments: a list, or one argument and then `label arg`
   // pairs.
   commandPhrase(name: string): Node {
-    const args = this.startsExpr(this.peek(0)) ? [this.expr()] : [];
-    const labels: string[] = [];
-    if (args.length && this.isOp(this.peek(0, 'operator'), ',')) {
-      this.next('operator');
-      args.push(...this.exprList());
-    } else if (args.length) {
-      this.labelled(() => this.expr(), labels, args);
-    }
+    const { args, labels } = this.callArguments();
     return { k: 'Command', name: this.selector(name, labels), args };
+  }
+
+  // A call's arguments: a list, or one argument and then `label arg` pairs.
+  // Directly in them, `at` is Path Access only before a Path Literal, so an
+  // `at` label still reads as one (ADR 0184).
+  callArguments(): { args: Node[]; labels: string[] } {
+    const c = this.callArgs;
+    this.callArgs = 1;
+    try {
+      const args = this.startsExpr(this.peek(0)) ? [this.expr()] : [];
+      const labels: string[] = [];
+      if (args.length && this.isOp(this.peek(0, 'operator'), ',')) {
+        this.next('operator');
+        args.push(...this.exprList());
+      } else if (args.length) {
+        this.labelled(() => this.expr(), labels, args);
+      }
+      return { args, labels };
+    } finally {
+      this.callArgs = c;
+    }
   }
 
   // A receiver-last `send`'s `with` list, whose items may spread a list as a
@@ -1025,8 +1054,14 @@ export class Parser {
     if (!this.startsExpr(t)) {
       this.fail(t, 'a Container');
     }
-    const e = this.chunkLevel();
-    let root = e;
+    let e = this.chunkLevel();
+    const base = e;
+    // `x at p` writes through a Path; `set` writes Host properties only.
+    while (!propertyTarget && this.atPath()) {
+      const op = this.next('operator');
+      e = this.at(op, { k: 'At', base: e, path: this.chunkLevel() });
+    }
+    let root = base;
     // `set` may read through an Object Element Reference; nothing writes one.
     const path = ['Chunk', 'OrdinalChunk', 'Key', 'Group'];
     if (propertyTarget) {
@@ -1194,14 +1229,7 @@ export class Parser {
       this.fail(t, 'an Operation name');
     }
     const op = this.next().v;
-    const args = this.startsExpr(this.peek(0)) ? [this.expr()] : [];
-    const labels: string[] = [];
-    if (args.length && this.isOp(this.peek(0, 'operator'), ',')) {
-      this.next('operator');
-      args.push(...this.exprList());
-    } else if (args.length) {
-      this.labelled(() => this.expr(), labels, args);
-    }
+    const { args, labels } = this.callArguments();
     const into = targets ? this.resultTarget() : undefined;
     return { op, args, labels, into, wait: waits ? this.andWait() : false };
   }
@@ -1644,7 +1672,8 @@ export class Parser {
     if (this.isOp(t, ':')) {
       this.next('operator');
       this.nlBase.pop();
-      return { k: 'Lambda', params, body: this.expr() };
+      // A Lambda ends its expression, so no label can follow its body.
+      return { k: 'Lambda', params, body: this.nested(() => this.expr()) };
     }
     if (t.t !== 'nl') {
       this.fail(t, '`,`, `:` or end of line after a Lambda parameter');
@@ -1871,7 +1900,7 @@ export class Parser {
 
   // Postfix `as`: tighter than every binary operator, looser than `of` and `'s`.
   conversion(): Node {
-    let e = this.chunkLevel();
+    let e = this.atLevel();
     for (;;) {
       if (!this.atOperatorWord('as')) {
         return e;
@@ -1899,6 +1928,51 @@ export class Parser {
   // Word that names a kind.
   isKindWord(t: Token): boolean {
     return this.isName(t) || this.isWord(t, 'function');
+  }
+
+  // `x at p`: left-associative, tighter than `as`, looser than an `of` chain.
+  atLevel(): Node {
+    let e = this.chunkLevel();
+    while (this.atPath()) {
+      const op = this.next('operator');
+      e = this.at(op, { k: 'At', base: e, path: this.chunkLevel() });
+    }
+    return e;
+  }
+
+  // `at` is Path Access, except directly in a labelled call's arguments,
+  // where it is only before a Path Literal, so an `at` label reads as one.
+  atPath(): boolean {
+    return (
+      this.atOperatorWord('at') &&
+      (!this.callArgs || this.la2('at-path', 'operand').t === 'path')
+    );
+  }
+
+  // A Path Literal's segments; each hole is an ordinary nested expression.
+  pathLiteral(t: Token): Node {
+    const segments = t.segments!.map(g => {
+      if (g.k === 'key' || g.k === 'index') {
+        return g;
+      }
+      const inner = new Parser(this.lx.src, this.stats);
+      inner.offset = g.start;
+      inner.brackets = ['{'];
+      const first = this.lx.lex(g.start, 'operand');
+      if (first.pos === g.end) {
+        throw new SyntaxError(
+          { ...first, ...this.lx.where(g.at), pos: g.at },
+          'empty interpolation',
+          'empty interpolation',
+        );
+      }
+      const e = inner.expr();
+      if (inner.peek(0, 'operator').pos !== g.end) {
+        inner.fail(inner.peek(0, 'operator'), 'end of interpolation');
+      }
+      return { k: g.k, e };
+    });
+    return { k: 'Path', segments, line: t.line, col: t.col };
   }
 
   // A kind or Unit name: any word but a Reserved Word, `function`, or `civil date`.
@@ -1990,11 +2064,14 @@ export class Parser {
   // Brackets end a build value, so `as uint16` inside them is a conversion.
   nested<T>(f: () => T): T {
     const b = this.build;
+    const c = this.callArgs;
     this.build = 0;
+    this.callArgs = 0;
     try {
       return f();
     } finally {
       this.build = b;
+      this.callArgs = c;
     }
   }
 
@@ -2070,6 +2147,9 @@ export class Parser {
       case 'str':
         this.next();
         return { k: 'Text', v: t.v };
+      case 'path':
+        this.next();
+        return this.pathLiteral(t);
       case 'patopen':
         this.next();
         return this.textPattern();
@@ -2451,6 +2531,17 @@ export class Parser {
     if (t.t === 'patopen') {
       this.next();
       return this.textPattern();
+    }
+    if (t.t === 'path') {
+      // A Path Pattern: the value there matches the pattern after `is`, or
+      // without `is`, the Path only has to exist.
+      this.next();
+      const path = this.pathLiteral(t);
+      if (!this.atOperatorWord('is')) {
+        return { k: 'PathPattern', path, p: null };
+      }
+      this.next('operator');
+      return { k: 'PathPattern', path, p: this.pattern() };
     }
     if (t.t === 'binopen') {
       this.next();

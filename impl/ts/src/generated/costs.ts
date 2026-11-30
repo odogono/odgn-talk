@@ -47,6 +47,12 @@ export const makeCostRates = (measure: Measure): readonly ((m: Measured, into?: 
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 4 + Math.ceil((1 * measure(4, m.result)) / 8) + Math.ceil((1 * measure(7, m.result)) / 8); into.alloc = Math.ceil((1 * (m.inputSize ?? measure(1, m.input))) / 1); return into; },
   // set-key
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 4 + Math.ceil((1 * measure(8, m.result)) / 16); into.alloc = 8 + Math.ceil((1 * (m.inputSize ?? measure(1, m.input))) / 1); return into; },
+  // path-get
+  (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = Math.ceil((1 * (m.scanned ?? 0)) / 1); into.alloc = 0; return into; },
+  // path-set
+  (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = Math.ceil((1 * (m.scanned ?? 0)) / 1); into.alloc = Math.ceil((1 * (m.steps ?? 0)) / 1); return into; },
+  // make-path
+  (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 2 + Math.ceil((1 * (m.count ?? 0)) / 1) + Math.ceil((1 * measure(7, m.result)) / 16); into.alloc = Math.ceil((1 * (m.resultSize ?? measure(1, m.result))) / 1); return into; },
   // append
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 3 + Math.ceil((1 * measure(4, m.result)) / 16); into.alloc = 8 + Math.ceil((1 * (m.inputSize ?? measure(1, m.input))) / 1); return into; },
   // set-property

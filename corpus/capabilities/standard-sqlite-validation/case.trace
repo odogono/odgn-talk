@@ -25,13 +25,13 @@ pumped state=idle fuel=11
 > pump clock=2026-10-09T12:00:00Z
 raise s/r4 code="wrong kind" at=s:11 pos=5:3
 seg s/r4 start delivery=d4 handler=read clause=1 fuel=11 alloc=0 state=0 end=error
-run s/r4 outcome=errored delivery=d4 handler=read error={code: "wrong kind", expected: "nothing or number or text or bytes or boolean", got: "quantity", value: 2 m, capability: "db", operation: "query", argument: 2, path: [2], at: {unit: "s", handler: "read", line: 5, column: 3}} fuel=11 alloc=0
+run s/r4 outcome=errored delivery=d4 handler=read error={code: "wrong kind", expected: "nothing or number or text or bytes or boolean", got: "quantity", value: 2 m, capability: "db", operation: "query", argument: 2, path: /2, at: {unit: "s", handler: "read", line: 5, column: 3}} fuel=11 alloc=0
 pumped state=idle fuel=11
 > deliver d5 to=s message=read args=[{a: 1, when: 2026-10-09}, 0]
 > pump clock=2026-10-09T12:00:00Z
 raise s/r5 code="wrong kind" at=s:11 pos=5:3
 seg s/r5 start delivery=d5 handler=read clause=1 fuel=11 alloc=0 state=0 end=error
-run s/r5 outcome=errored delivery=d5 handler=read error={code: "wrong kind", expected: "nothing or number or text or bytes or boolean", got: "civil date", value: 2026-10-09, capability: "db", operation: "query", argument: 2, path: ["when"], at: {unit: "s", handler: "read", line: 5, column: 3}} fuel=11 alloc=0
+run s/r5 outcome=errored delivery=d5 handler=read error={code: "wrong kind", expected: "nothing or number or text or bytes or boolean", got: "civil date", value: 2026-10-09, capability: "db", operation: "query", argument: 2, path: /when, at: {unit: "s", handler: "read", line: 5, column: 3}} fuel=11 alloc=0
 pumped state=idle fuel=11
 > deliver d6 to=s message=read args=[[[1]], 11]
 > pump clock=2026-10-09T12:00:00Z
@@ -49,7 +49,7 @@ pumped state=idle fuel=11
 > pump clock=2026-10-09T12:00:00Z
 raise s/r8 code="not encodable" at=s:20 pos=8:3
 seg s/r8 start delivery=d8 handler=keep clause=1 fuel=18 alloc=88 state=0 end=error
-run s/r8 outcome=errored delivery=d8 handler=keep error={code: "not encodable", kind: "function", path: [2, 1], at: {unit: "s", handler: "keep", line: 8, column: 3}} fuel=18 alloc=88
+run s/r8 outcome=errored delivery=d8 handler=keep error={code: "not encodable", kind: "function", path: /2/1, at: {unit: "s", handler: "keep", line: 8, column: 3}} fuel=18 alloc=88
 pumped state=idle fuel=18
 > stub sqlite.query value={columns: ["1"], rows: [[1]]}
 > deliver d9 to=s message=read args=[[nothing, 1, 1.5, "t", <<0x00>>, false], 2.00]

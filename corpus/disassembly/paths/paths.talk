@@ -1,0 +1,23 @@
+-- paths.talk: every Path instruction (ADR 0184).
+
+on read product, i, rest
+  put product at /reviews/2/reviewerName otherwise "anon" into name
+  put /reviews/${i}/"first name" into p
+  put /orders/${...rest}/-1 into q
+  return product at p
+end read
+
+on write product, i
+  put 3 into product at /reviews/${i}/rating
+  add 1 to product at /stock
+  delete product at /reviews/1 at /tags/1
+  return product
+end write
+
+on pick order
+  match order
+    when /customer/tier is "gold" then return "gold"
+    when /refund then return "refund"
+    else return "other"
+  end match
+end pick

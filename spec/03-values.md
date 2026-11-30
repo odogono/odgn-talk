@@ -1,6 +1,6 @@
 # 3. Values
 
-_Draws on:_ [ADR 0001](../docs/adr/0001-value-semantics.md), [ADR 0002](../docs/adr/0002-single-decimal-number-type.md), [ADR 0003](../docs/adr/0003-no-implicit-coercion.md), [ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md), [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0018](../docs/adr/0018-the-trace-is-the-corpus-case.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0033](../docs/adr/0033-the-error-catalogue-settles-its-fields-and-codes.md), [ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md), [ADR 0036](../docs/adr/0036-a-ranges-ends-are-read-with-two-built-ins.md).
+_Draws on:_ [ADR 0001](../docs/adr/0001-value-semantics.md), [ADR 0002](../docs/adr/0002-single-decimal-number-type.md), [ADR 0003](../docs/adr/0003-no-implicit-coercion.md), [ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md), [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0018](../docs/adr/0018-the-trace-is-the-corpus-case.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0033](../docs/adr/0033-the-error-catalogue-settles-its-fields-and-codes.md), [ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md), [ADR 0036](../docs/adr/0036-a-ranges-ends-are-read-with-two-built-ins.md), [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md).
 
 This chapter says what values there are, how they compare and how they convert. [Chapter 4](04-expressions-and-statements.md) says how expressions compute them, and [chapter 11](11-the-trace-and-conformance.md) gives the display form every value prints in.
 
@@ -19,6 +19,7 @@ Every value has exactly one kind:
 | `list` | a sequence of values, counted from 1 | `[…]` |
 | `map` | values under text keys, in insertion order | `{…}` |
 | `range` | two ends, both numbers or both Quantities | `..` |
+| `path` | keys and 1-based positions that locate a value inside maps and lists | a Path Literal `/a/2`, `as path` |
 | `instant` | a point on the timeline, to the microsecond | `as instant`, the `clock` and `calendar` Capabilities |
 | `civil date` | a calendar date, with an optional time of day | `as civil date`, the `date` Library |
 | `pattern` | a Text Pattern | `<…>` |
@@ -57,6 +58,7 @@ Every value has exactly one kind:
 - **Lists** are equal when they have the same length and equal elements in order.
 - **Maps** are equal when they have the same keys and equal values under each key. Order doesn't count.
 - **Ranges** are equal when both ends are.
+- **Paths** are equal when they have the same segments in order, so a Path never equals a list, and `/a/1 = ["a", 1]` is `false`.
 - **Instants** are equal when they are the same point. **Civil Dates** are equal when every field is, so a date-only value never equals a date-time.
 - **Text Patterns** are equal when their canonical sources are ([chapter 11](11-the-trace-and-conformance.md)).
 - **Function Values** are equal when they have the same Home Script, come from the same Lambda or named function, and have equal captured values ([ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md)).
@@ -75,7 +77,7 @@ This one equality is used everywhere: by Destructuring literals, map keys, `is i
 - **Bytes** by byte, unsigned, with a prefix first.
 - **Instants** by time. **Civil Dates** by time, when both are date-only or both are date-times.
 - **Lists** element by element. The first pair of elements that aren't equal decides, by `<`, and a list that is a prefix of another comes first.
-- **Anything else** raises `can't compare`, with the two operands as `left` and `right`: values of two kinds, Quantities of two dimensions, a date-only value and a date-time, and any two values of a kind that isn't ordered (boolean, Nothing, map, range, pattern, function and object). For lists, it is raised for the first unequal pair, if that pair can't be ordered.
+- **Anything else** raises `can't compare`, with the two operands as `left` and `right`: values of two kinds, Quantities of two dimensions, a date-only value and a date-time, and any two values of a kind that isn't ordered (boolean, Nothing, map, range, path, pattern, function and object). For lists, it is raised for the first unequal pair, if that pair can't be ordered.
 - **`<=` and `>=`** raise exactly when `<` would, and otherwise mean `<` or `=`.
 
 > **Example.**
@@ -107,9 +109,13 @@ This one equality is used everywhere: by Destructuring literals, map keys, `is i
 | `civil date` | a Civil Date | the same Civil Date |
 | `instant` | text | the Instant it spells, converted to UTC |
 | `instant` | an Instant | the same Instant |
+| `path` | a list | the Path with those segments: each element must be text, a key, or a non-zero integer within the position limit, a position |
+| `path` | text | the Path its [Path Literal form](#paths) spells |
+| `path` | a Path | the same Path |
+| `list` | a Path | its Value Path: a list of its segments, keys as text and positions as integers |
 
 - **Failure:** any other value raises `can't convert` with `{value, to}`, where `to` is the kind name or the Unit's display form. So does text that doesn't spell a value of the target, and a Quantity whose dimension isn't the Unit's. A Quantity isn't a number: `5 kg as number` raises, and `q / 1 kg` gives the plain number.
-- **Kinds with no conversion:** `as` with any other kind name (`list`, `map`, `boolean`, `range`, `pattern`, `function`, `object`, `nothing` or `quantity`) is a load error. Text is never evaluated as code.
+- **Kinds with no conversion:** `as` with any other kind name (`map`, `boolean`, `range`, `pattern`, `function`, `object`, `nothing` or `quantity`) is a load error. `as list` converts only a Path, and any other value raises `can't convert`. Text is never evaluated as code.
 - **Quantities in text:** text read by `as` with a Unit is the number syntax, then optionally spaces and a Unit spelled as in source, such as `"5 kg"` or `"60 mi/hr"`. Without a Unit it reads as a plain number.
 - **White space:** converting text to a number, a Unit, a Civil Date or an Instant ignores White_Space Characters at either end.
 - **`can be`:** `x can be a K`, and `x can be U` with a single-word Unit, is `true` exactly when `x as K` or `x as U` would succeed, and it never raises.
@@ -138,6 +144,7 @@ This one equality is used everywhere: by Destructuring literals, map keys, `is i
   - Nothing is `nothing`, and the booleans are `true` and `false`.
   - A number is its [canonical text](#the-text-of-a-number), and a Quantity is that, one space, then its [Unit](#printing-quantities).
   - A range is its two ends joined by `..`, such as `3..7` or `3 m/s..7 m/s`.
+  - A Path is its [Path Literal form](#paths), such as `/reviews/2/"first name"`.
   - A Civil Date or an Instant is its [ISO 8601 form](#dates-and-times).
   - Bytes are their `<<…>>` build, such as `<<0x0D, 0x0A>>`.
   - Lists, maps, Text Patterns, Function Values and Host Objects print as chapter 11 says. Text inside them is quoted, so `"a" & ["b"]` gives `a["b"]`.
@@ -425,6 +432,28 @@ A range is two ends made with `..`, both numbers, or both Quantities of one dime
 > ```
 >
 > `3..7 m/s` is `3..(7 m/s)` ([chapter 1](01-lexical-structure.md#units)), which raises `wrong kind`.
+
+## Paths
+
+A Path locates a value inside nested maps and lists: a sequence of segments, each a key or a position ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)). Its list form is a Value Path.
+
+- **Making one:** a Path Literal such as `/reviews/2/reviewerName` ([chapter 1](01-lexical-structure.md#path-literals)), `as path` from a list or text, or `pointerPath` from JSON Pointer text ([chapter 7](07-libraries-and-the-standard-library.md#json)). `/` alone is the empty Path.
+- **Segments:** a key is text, and a position is a non-zero integer, counted from 1, or from the end when negative, as `item n of` counts. Its magnitude is at most 2147483647 (2³¹ − 1), the **position limit**, so every position is exact in every Host's integer type and encoding. A literal past it is a load error, a hole, `as path` or `pointerPath` past it raises `out of range` with `field` `"position"`, and a Host refuses one with `invalid value`. A Path never holds a `0`, a fractional number or any other kind. When the steps an error reports hold one a Path can't, a `0` or a position past the limit, its `path` is the longest prefix of them that is a Path, and an integral position such as `1.0` is written `1` ([chapter 7](07-libraries-and-the-standard-library.md#map)).
+- **Reading it like a list:** `item n of p` gives the n-th segment, `the length of p` the number of segments, a range of items a Path, so `items 1..-2 of p` is its parent, and `repeat for each` walks its segments. A Path can't be written into: writing or deleting a chunk of one, such as `put "x" into item 1 of p`, raises `wrong kind` with `expected` `"list"` when it runs. A list pattern doesn't match a Path.
+- **Its text form** is the Path Literal form: `/` before each segment, a key written as a Word when it is one, a position as its digits, and any other key as quoted text. So `["a", "first name", "2024", 2] as path` shows as `/a/"first name"/"2024"/2`. A key holding a Character that quoted text in the Trace can't show, `"`, a control character or one of the other characters chapter 11's `Plain` leaves out, is written as a hole holding its [display form](11-the-trace-and-conformance.md), such as `/${"say " & quote & "hi" & quote}` or `/${"a" & tab & "b"}`.
+- **Reading text:** `t as path` reads that form, with no space inside. A hole, or text that isn't the form, raises `can't convert`, with `to` `"path"`. So the text form of a Path reads back as that Path unless a key needed a hole.
+- **Comparison:** Paths are equal when their segments are, and they aren't ordered.
+- **Using one:** `x at p` reads and writes through a Path, and a Path Pattern matches through one ([chapter 4](04-expressions-and-statements.md#paths)). `lookup` and the other Value Path functions take a Path or a list.
+- **At the Host,** a Path is its own kind, `path` ([chapter 9](09-embedding.md)).
+
+> **Example.**
+>
+> ```talk
+> put /reviews/2/reviewerName into p
+> put p as list into steps              -- ["reviews", 2, "reviewerName"]
+> put items 1..-2 of p into parent      -- /reviews/2
+> put ["tags", -1] as path into last    -- /tags/-1
+> ```
 
 ## Dates and times
 

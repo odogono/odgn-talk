@@ -1,0 +1,80 @@
+-- s.talk: the holes case's Script.
+
+script variable log = []
+
+on go
+  put 2 into i
+  put "first name" into k
+  put [/${k}/${i}, /${"a/b"}, /${-1}/x] after log
+  put 5 into a
+  put 2 into b
+  put 1 into c
+  put [`half: ${a/2.5}`, `r: ${a/b/ c}`, /x/${a/2.5}, /x/${(a + 1)/b/c}, `p: ${/a/b}`] after log
+  put [1, "b"] into xs
+  put /c/d into q
+  put [/${...xs}/end, /start/${...xs}/end, /start/${...q}, /${...q}/${...xs}, /${...[]}] after log
+  try
+    put (/${2.5}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${0}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${2147483648}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${[1]}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${/a}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${true}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${...3}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${..."a"}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${...[0]}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put (/${...[1.5]}) after log
+  catch e
+    put e after log
+  end try
+  try
+    put /${note("first")}/${missing()}/${note("third")} after log
+  catch e
+    put e after log
+  end try
+end go
+
+function note t
+  put t after log
+  return t
+end note
+
+function missing
+  return nothing
+end missing

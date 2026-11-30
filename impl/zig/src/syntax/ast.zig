@@ -423,7 +423,25 @@ pub const Expr = struct {
         lambda: Lambda,
         /// `^n` in a parenthesised Binary Pattern size.
         pin: Tok,
+        /// A Path Literal, at its first token.
+        path: PathLiteral,
+        /// Path Access, `x at p`, at `at`; also a Container's Path level.
+        at: struct { base: *Expr, path: *Expr },
     };
+};
+
+/// A Path Literal: its segments, left to right (chapter 1, Path Literals).
+pub const PathLiteral = struct { segments: []const PathSegment };
+
+pub const PathSegment = union(enum) {
+    /// A Word or a quoted key: its text, without quotes, before NFC.
+    key: []const u8,
+    /// A position's digits, `-` included.
+    position: []const u8,
+    /// `${e}`.
+    hole: *Expr,
+    /// `${...e}`.
+    splice: *Expr,
 };
 
 pub const Binary = struct {
@@ -492,6 +510,9 @@ pub const Pattern = struct {
         map: []const MapPatternEntry,
         text: *TextPattern,
         binary: []const BinaryField,
+        /// A Path Pattern, `/a/b` or `/a/b is p`: its Path Literal, an
+        /// expression whose data is `path`.
+        path: struct { path: *Expr, pattern: ?*Pattern },
     },
 };
 

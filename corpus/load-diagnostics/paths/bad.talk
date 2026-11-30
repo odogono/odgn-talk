@@ -1,0 +1,10 @@
+-- bad.talk: the paths case's Script.
+
+on t c
+  put /0 into a
+  put /-0 into b
+  put /a/007 into d
+  put /2147483648 into e
+  put /-2147483647/2147483647 into f
+  delete c at /
+end t

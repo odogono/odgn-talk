@@ -1692,6 +1692,10 @@ const Frame = struct {
                 try out.insert(f.l.a, 0, .{ .expr = e });
                 e = k.base;
             },
+            .at => |at| {
+                try out.insert(f.l.a, 0, .{ .expr = e });
+                e = at.base;
+            },
             .group => |g| e = g,
             else => return e,
         };
@@ -1815,7 +1819,8 @@ const Frame = struct {
         if (v) |x| f.release(x);
     }
 
-    /// Each level's index or computed key, from the last level back.
+    /// Each chunk or key level's index or computed key, from the last level
+    /// back, then each Path level's Path, from the root out (chapter 8).
     fn indices(f: *Frame, items: []Level) Allocator.Error!void {
         var i = items.len;
         while (i > 0) {
@@ -1835,6 +1840,11 @@ const Frame = struct {
                 else => {},
             }
         }
+        for (items) |*level| if (level.expr.data == .at) {
+            try f.expr(level.expr.data.at.path);
+            level.index = try f.temp();
+            try f.store(level.index.?, level.expr.pos);
+        };
     }
 
     /// The delimiter of the outermost level's `delimited by`, into a temp.
@@ -1877,6 +1887,11 @@ const Frame = struct {
                     try f.emit(.get_key, &.{.{ .text = try f.keyText(k.key.?) }}, e.pos, "");
                 }
             },
+            .at => {
+                try f.load(whole, e.pos);
+                try f.load(level.index.?, e.pos);
+                try f.emit(.path_get, &.{}, e.pos, "");
+            },
             else => unreachable,
         }
     }
@@ -1886,7 +1901,7 @@ const Frame = struct {
     fn levelOperands(f: *Frame, level: Level, whole: u32) Allocator.Error!void {
         const e = level.expr;
         switch (e.data) {
-            .chunk => {
+            .chunk, .at => {
                 try f.load(level.index.?, e.pos);
                 try f.load(whole, e.pos);
             },
@@ -1912,11 +1927,65 @@ const Frame = struct {
                     try f.emit(.set_key_computed, &.{}, e.pos, "");
                 } else try f.emit(.set_key, &.{.{ .text = try f.keyText(k.key.?) }}, e.pos, "");
             },
+            .at => try f.emit(.path_set, &.{}, e.pos, ""),
             else => unreachable,
         }
     }
 
+    /// `delete c at p`: the write of the Container `c`, whose new part is
+    /// the whole without the Path's target, as `withoutPath` builds it.
+    /// Every level of `c` is tested before it is read, so a missing one
+    /// jumps past the store and nothing is written back (chapter 8).
+    fn deletePath(f: *Frame, first: Tok, target: *const Expr) Allocator.Error!void {
+        const leaf = target.data.at;
+        var lv: std.ArrayList(Level) = .empty;
+        const root = try f.levels(leaf.base, &lv);
+        const items = lv.items;
+        try f.expr(leaf.path);
+        const p = try f.temp();
+        try f.store(p, target.pos);
+        if (items.len == 0) {
+            try f.load(p, target.pos);
+            try f.rootLoad(root, first);
+            try f.emit(.path_delete, &.{}, target.pos, "");
+            try f.rootStore(root, first);
+            f.release(p);
+            return;
+        }
+        try f.indices(items);
+        const delim = try f.delimiter(items);
+        const skip = try f.newLabel();
+        var wholes: std.ArrayList(u32) = .empty;
+        const w0 = try f.temp();
+        try f.rootLoad(root, first);
+        try f.store(w0, first);
+        try wholes.append(f.l.a, w0);
+        for (items, 0..) |level, i| {
+            try f.testLevel(level, wholes.items[i], delim, skip);
+            try f.readLevel(level, wholes.items[i], delim);
+            const w = try f.temp();
+            try f.store(w, level.expr.pos);
+            try wholes.append(f.l.a, w);
+        }
+        for (items, 0..) |level, i| try f.levelOperands(level, wholes.items[i]);
+        try f.load(p, target.pos);
+        try f.load(wholes.items[items.len], items[items.len - 1].expr.pos);
+        try f.emit(.path_delete, &.{}, target.pos, "");
+        var k = items.len;
+        while (k > 0) {
+            k -= 1;
+            try f.setLevel(items[k], delim);
+        }
+        try f.rootStore(root, first);
+        try f.mark(skip);
+        for (items) |level| if (level.index) |x| f.release(x);
+        for (wholes.items) |w| f.release(w);
+        if (delim) |d| f.release(d);
+        f.release(p);
+    }
+
     fn delete(f: *Frame, first: Tok, target: *const Expr) Allocator.Error!void {
+        if (target.data == .at) return f.deletePath(first, target);
         var lv: std.ArrayList(Level) = .empty;
         const root = try f.levels(target, &lv);
         const items = lv.items;
@@ -2006,6 +2075,12 @@ const Frame = struct {
                     try f.load(whole, e.pos);
                     try f.emit(.test_key, &.{ .{ .text = try f.keyText(k.key.?) }, .{ .label = skip } }, e.pos, "");
                 }
+            },
+            .at => {
+                try f.load(whole, e.pos);
+                try f.load(level.index.?, e.pos);
+                try f.emit(.test_path, &.{.{ .label = skip }}, e.pos, "");
+                try f.emit(.pop, &.{}, e.pos, "");
             },
             else => unreachable,
         }
@@ -2185,6 +2260,12 @@ const Frame = struct {
                 try f.captures(tp, at, binding);
             },
             .binary => |fields| try f.binaryPattern(fields, s, fail, binding, at),
+            .path => |pp| {
+                try f.load(s, at);
+                try f.expr(pp.path);
+                try f.emit(.test_path, &.{.{ .label = fail }}, at, "");
+                if (pp.pattern) |q| try f.subPattern(q, fail, binding, fold) else try f.emit(.pop, &.{}, at, "");
+            },
         }
         if (p.bind_as) |n| {
             try f.load(s, at);
@@ -2397,6 +2478,67 @@ const Frame = struct {
         try f.emit(.map, &.{ .{ .int = c }, .{ .int = @intCast(keys.len) } }, at, l.constants.items[c]);
     }
 
+    /// A Path Literal (chapter 8): a constant with no holes, else runs of
+    /// keys and positions as constants, joined, with each hole made into
+    /// a Path, so checked, before the next is evaluated.
+    fn pathLiteral(f: *Frame, pl: ast.PathLiteral, at: Tok) Allocator.Error!void {
+        var run: std.ArrayList(ast.PathSegment) = .empty;
+        var started = false;
+        for (pl.segments) |g| {
+            switch (g) {
+                .key, .position => {
+                    try run.append(f.l.a, g);
+                    continue;
+                },
+                .hole, .splice => |h| {
+                    try f.pathRun(&run, &started, at);
+                    if (!started) {
+                        try f.constAt(try f.pathConstant(&.{}), at);
+                        started = true;
+                    }
+                    try f.expr(h);
+                    if (g == .hole) try f.emit(.make_path, &.{.{ .int = 1 }}, at, "");
+                    try f.emit(.path_join, &.{}, at, "");
+                },
+            }
+        }
+        if (!started) return f.constAt(try f.pathConstant(run.items), at);
+        try f.pathRun(&run, &started, at);
+    }
+
+    /// A run of keys and positions: its Path as a constant, joined to the
+    /// Path so far.
+    fn pathRun(f: *Frame, run: *std.ArrayList(ast.PathSegment), started: *bool, at: Tok) Allocator.Error!void {
+        if (run.items.len == 0) return;
+        try f.constAt(try f.pathConstant(run.items), at);
+        if (started.*) try f.emit(.path_join, &.{}, at, "");
+        started.* = true;
+        run.clearRetainingCapacity();
+    }
+
+    /// A Path of keys and positions, as a constant. A position the checker
+    /// refused as `bad position` never reaches here.
+    fn pathConstant(f: *Frame, segments: []const ast.PathSegment) Allocator.Error!u32 {
+        const va = f.l.va();
+        var made: std.ArrayList(*model.Value) = .empty;
+        defer {
+            for (made.items) |v| v.release();
+            made.deinit(f.l.a);
+        }
+        for (segments) |g| {
+            const v = switch (g) {
+                .key => |k| model.text(va, k) catch return error.OutOfMemory,
+                .position => |d| model.scalar(va, .{ .number = model.Decimal.fromInt(std.fmt.parseInt(i64, d, 10) catch unreachable) }) catch return error.OutOfMemory,
+                else => unreachable,
+            };
+            made.append(f.l.a, v) catch {
+                v.release();
+                return error.OutOfMemory;
+            };
+        }
+        return f.l.valueConstant(model.path(va, made.items) catch return error.OutOfMemory);
+    }
+
     fn textConstant(f: *Frame, raw: []const u8) Allocator.Error!u32 {
         const v = model.text(f.l.va(), raw) catch return error.OutOfMemory;
         return f.l.valueConstant(v);
@@ -2516,6 +2658,12 @@ const Frame = struct {
                 .me => try f.emit(.me, &.{}, at, ""),
             },
             .target => try f.emit(.target, &.{}, at, ""),
+            .path => |pl| try f.pathLiteral(pl, at),
+            .at => |pa| {
+                try f.expr(pa.base);
+                try f.expr(pa.path);
+                try f.emit(.path_get, &.{}, at, "");
+            },
             .name => |t| try f.nameValue(t, l.checked.refs.get(t).?),
             .whose_key => |t| {
                 try f.load(f.whose_it.?, t);
@@ -3049,6 +3197,7 @@ fn patternNames(l: *Lowerer, p: *const Pattern, out: *std.ArrayList(Tok)) Alloca
             .field => |fl| if (!std.mem.eql(u8, l.text(fl.name), "_")) try out.append(l.a, fl.name),
             .literal => {},
         },
+        .path => |pp| if (pp.pattern) |q| try patternNames(l, q, out),
         else => {},
     }
     if (p.bind_as) |n| try out.append(l.a, n);
@@ -3078,6 +3227,10 @@ fn patternReads(l: *Lowerer, p: *const Pattern, out: *std.ArrayList([]const u8))
             .rest => {},
         },
         .map => |entries| for (entries) |e| if (e.pattern) |q| try patternReads(l, q, out),
+        .path => |pp| {
+            try exprReads(l, pp.path, out);
+            if (pp.pattern) |q| try patternReads(l, q, out);
+        },
         .binary => |fields| for (fields) |f| switch (f.data) {
             .field => |fl| switch (fl.type) {
                 .sized => |sz| switch (sz.size) {
@@ -3131,6 +3284,14 @@ fn exprReads(l: *Lowerer, e: *const Expr, out: *std.ArrayList([]const u8)) Alloc
             for (c.args) |x| try exprReads(l, x, out);
         },
         .template => |t| for (t.holes) |h| try exprReads(l, h, out),
+        .path => |pl| for (pl.segments) |g| switch (g) {
+            .hole, .splice => |h| try exprReads(l, h, out),
+            else => {},
+        },
+        .at => |pa| {
+            try exprReads(l, pa.base, out);
+            try exprReads(l, pa.path, out);
+        },
         .match_search => |m| {
             try exprReads(l, m.pattern, out);
             try exprReads(l, m.source, out);

@@ -141,6 +141,7 @@ export const grammar = {
     "and-wait",
     "any-message",
     "as-in-build",
+    "at-path",
     "begins-with",
     "binary-field",
     "can-be",
@@ -797,7 +798,8 @@ export const diagnosticCodes = [
   "no item chunk",
   "capture in repetition",
   "rest not last",
-  "bits not whole bytes"
+  "bits not whole bytes",
+  "bad position"
 ] as const;
 export const builtins = [
   {

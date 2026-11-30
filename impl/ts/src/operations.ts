@@ -23,7 +23,6 @@ import { functionHead } from './code-unit';
 import {
   decodeShapeCached,
   diagnosticRecord,
-  pathValue,
   shapeDiagnostics,
 } from './capabilities';
 import {
@@ -116,6 +115,10 @@ import {
   smallDecimalNumber,
   smallExponent,
   smallInteger,
+  parsePathText,
+  path as pathFrom,
+  pathOf,
+  POSITION_LIMIT,
 } from './values';
 import {
   combine,
@@ -281,6 +284,14 @@ class Comparer {
         for (let i = 1; i <= x.length; i++) {
           pending.push([x.index(i), y.index(i), false]);
         }
+      } else if (x.kind === 'path') {
+        // Segment by segment, so `ignoring case` folds keys (chapter 4).
+        const p = x.pathSteps()!;
+        const q = y.pathSteps()!;
+        if (p.length !== q.length) {
+          return false;
+        }
+        p.forEach((step, i) => pending.push([step, q[i]!, false]));
       } else if (x.kind === 'map') {
         const rhs = new Map(y.entries());
         if (x.mapSize !== rhs.size) {
@@ -358,6 +369,7 @@ class Comparer {
       } else if (
         value.kind === 'list' ||
         value.kind === 'map' ||
+        value.kind === 'path' ||
         value.kind === 'function'
       ) {
         for (const child of scanChildren(value)) {
@@ -407,11 +419,15 @@ class Comparer {
       }
       return i;
     }
-    if (a.kind === 'list') {
+    if (a.kind === 'list' || a.kind === 'path') {
+      const xs = a.pathSteps();
+      const ys = b.pathSteps();
+      const n = xs ? xs.length : a.length;
+      const m = ys ? ys.length : b.length;
       let total = 0;
-      for (let i = 1; i <= a.length && i <= b.length; i++) {
-        const x = a.index(i);
-        const y = b.index(i);
+      for (let i = 1; i <= n && i <= m; i++) {
+        const x = xs ? xs[i - 1]! : a.index(i);
+        const y = ys ? ys[i - 1]! : b.index(i);
         total = scanAdd(total, 1);
         if (this.equal(x, y)) {
           total = scanAdd(total, this.selfScan(x));
@@ -491,6 +507,8 @@ const scanChildren = (v: Value): Value[] => {
       const { from, to } = v.asRange()!;
       return [from, to];
     }
+    case 'path':
+      return [...v.pathSteps()!];
     case 'function':
       return v.asFunction()!.captures.map(([, value]) => value);
   }
@@ -583,6 +601,9 @@ export const comparison = (
   a: Value,
   b: Value,
   fold: boolean,
+  // Told the pairs scanned before an ordering can raise `can't compare`,
+  // which the `compare` rate still charges.
+  measured: (scanned: number) => void = () => {},
 ): { result: Value; scanned: number } => {
   if (op === 'equal' || op === 'not-equal') {
     const { equal, scanned } = equals(a, b, fold);
@@ -597,6 +618,7 @@ export const comparison = (
   } else {
     const comparer = new Comparer(fold);
     scanned = comparer.scanned(a, b);
+    measured(scanned);
     o = orderBy(comparer, a, b);
   }
   const result =
@@ -1064,6 +1086,7 @@ const kindNames = new Set([
   'list',
   'map',
   'range',
+  'path',
   'instant',
   'civil date',
   'pattern',
@@ -1095,7 +1118,17 @@ const cantConvert = (value: Value, to: string) =>
 /** A verified static Unit target, owned by its loaded code unit. */
 export type UnitConversion = { readonly to: string; readonly unit: UnitSpec };
 export const prepareConversion = (kind: string): UnitConversion | undefined => {
-  if (['text', 'bytes', 'number', 'civil date', 'instant'].includes(kind)) {
+  if (
+    [
+      'text',
+      'bytes',
+      'number',
+      'civil date',
+      'instant',
+      'list',
+      'path',
+    ].includes(kind)
+  ) {
     return undefined;
   }
   const unit = parseUnit(kind);
@@ -1108,6 +1141,13 @@ export const convert = (
   prepared?: UnitConversion,
 ): Value => {
   switch (kind) {
+    case 'list':
+      if (v.kind !== 'path') {
+        throw cantConvert(v, 'list');
+      }
+      return listValues(v.pathSteps()!);
+    case 'path':
+      return toPath(v);
     case 'text':
       if (v.kind === 'bytes') {
         const decoded = decodeUtf8(v.bytesView()!);
@@ -1195,6 +1235,107 @@ const convertToUnit = (v: Value, { unit, to }: UnitConversion): Value => {
     throw error instanceof ArithmeticError ? cantConvert(v, to) : error;
   }
 };
+/** `out of range` for a Path position past the limit (chapter 3). */
+const positionOutOfRange = (v: Value) => outOfRange('position', v);
+/**
+ * What keeps a number Value from being a Path position: a fraction, `0`, or
+ * a magnitude past the limit; undefined for a position.
+ */
+const positionProblem = (
+  v: Value,
+): 'fraction' | 'zero' | 'range' | undefined => {
+  const d = decOfValue(v);
+  if (!isInteger(d)) {
+    return 'fraction';
+  }
+  const n = integerOf(d);
+  if (n === 0n) {
+    return 'zero';
+  }
+  return n > BigInt(POSITION_LIMIT) || n < -BigInt(POSITION_LIMIT)
+    ? 'range'
+    : undefined;
+};
+/**
+ * A step as a Path segment, a text key or a position as the small integer a
+ * Path holds, or what keeps it from being one: `kind` for neither text nor
+ * a number, else its position problem. Each caller raises its own error.
+ */
+export const checkedSegment = (
+  step: Value,
+): Value | 'kind' | 'fraction' | 'zero' | 'range' => {
+  if (step.kind === 'text') {
+    return step;
+  }
+  if (step.kind !== 'number') {
+    return 'kind';
+  }
+  return positionProblem(step) ?? integerValue(integerOf(decOfValue(step)));
+};
+/**
+ * One segment from a hole's value (chapter 4, Making a Path): text is a key,
+ * a non-zero integer a position, and anything else raises.
+ */
+export const pathSegment = (v: Value): Value => {
+  const segment = checkedSegment(v);
+  switch (segment) {
+    case 'kind':
+      throw wrongKind('text', v);
+    case 'fraction':
+      throw wrongKind('integer', v);
+    case 'zero':
+    case 'range':
+      throw positionOutOfRange(v);
+  }
+  return segment;
+};
+/** A Path with the segments of the Path or list `e` after `p`'s (`${...e}`). */
+export const pathJoin = (p: Value, e: Value): Value => {
+  const steps = [...p.pathSteps()!];
+  if (e.kind === 'path') {
+    steps.push(...e.pathSteps()!);
+  } else if (e.kind === 'list') {
+    for (let i = 1; i <= e.length; i++) {
+      steps.push(pathSegment(e.index(i)));
+    }
+  } else {
+    throw wrongKind('path', e);
+  }
+  return pathOf(steps);
+};
+/** `v as path` (chapter 3): a Path, a list of keys and positions, or its text form. */
+const toPath = (v: Value): Value => {
+  if (v.kind === 'path') {
+    return v;
+  }
+  if (v.kind === 'list') {
+    const steps: Value[] = [];
+    for (let i = 1; i <= v.length; i++) {
+      const step = v.index(i);
+      const segment = checkedSegment(step);
+      if (segment === 'range') {
+        throw positionOutOfRange(step);
+      }
+      if (typeof segment === 'string') {
+        throw cantConvert(v, 'path');
+      }
+      steps.push(segment);
+    }
+    return pathOf(steps);
+  }
+  if (v.kind === 'text') {
+    const steps = parsePathText(textOf(v));
+    if (steps === 'bad') {
+      throw cantConvert(v, 'path');
+    }
+    if (steps === 'range') {
+      throw positionOutOfRange(v);
+    }
+    return pathOf(steps);
+  }
+  throw cantConvert(v, 'path');
+};
+
 export const canConvert = (
   v: Value,
   kind: string,
@@ -1295,6 +1436,9 @@ export const property = (
       if (v.kind === 'bytes') {
         return integerValue(BigInt(v.bytesView()!.length));
       }
+      if (v.kind === 'path') {
+        return integerValue(BigInt(v.pathSteps()!.length));
+      }
       throw wrongKind('text', v);
     case 'keys':
     case 'values':
@@ -1315,6 +1459,9 @@ export const property = (
       }
       if (v.kind === 'list') {
         return v;
+      }
+      if (v.kind === 'path') {
+        return listValues(v.pathSteps()!);
       }
       if (isIntegerRange(v)) {
         return listValues(integersOf(v));
@@ -1518,6 +1665,20 @@ export const chunkGet = (
       result: sliceText(whole, chunks[at[0] - 1]!.from, chunks[at[1] - 1]!.to),
       scanned: chunks[at[1] - 1]!.to,
     };
+  }
+  if (kind === 'item' && whole.kind === 'path') {
+    // A Path reads like a list of its segments, and a range of them is a
+    // Path (chapter 3).
+    const steps = whole.pathSteps()!;
+    const n = steps.length;
+    const at = covered(index, n);
+    if (!at) {
+      return { result: index.range ? pathOf([]) : nothing, scanned: n };
+    }
+    const result = index.range
+      ? pathOf(steps.slice(at[0] - 1, at[1]))
+      : steps[at[0] - 1]!;
+    return { result, scanned: at[1] };
   }
   if (kind === 'item' && (whole.kind === 'list' || isIntegerRange(whole))) {
     const items = whole.kind === 'list' ? null : integersOf(whole);
@@ -2567,7 +2728,7 @@ export const builtin = (
       if (decoded.error) {
         throw new ScriptError('invalid shape', [
           ['reason', text(decoded.error.reason)],
-          ['path', pathValue(decoded.error.path)],
+          ['path', pathFrom(decoded.error.path)],
           ['value', decoded.error.value],
         ]);
       }
@@ -2591,14 +2752,14 @@ export const builtin = (
       throw d.unencodable
         ? new ScriptError('not encodable', [
             ['kind', text(d.got)],
-            ['path', pathValue(d.path)],
+            ['path', pathFrom(d.path)],
           ])
         : new ScriptError('wrong kind', [
             ['expected', text(d.expected)],
             ['got', text(d.got)],
             ['value', d.value],
             ...(d.path.length
-              ? [['path', pathValue(d.path)] as [string, Value]]
+              ? [['path', pathFrom(d.path)] as [string, Value]]
               : []),
           ]);
     }

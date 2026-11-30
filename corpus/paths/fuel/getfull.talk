@@ -1,0 +1,8 @@
+-- getfull.talk: the fuel case's Script.
+
+script variable got = nothing
+
+on go
+  put {a: {b: [1, 2, {c: 3}]}} into m
+  put m at /a/b/3/c into got
+end go

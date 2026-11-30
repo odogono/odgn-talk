@@ -318,14 +318,15 @@ still use. Check names against the installed source, under `lib_dir` from
 - `@typeInfo` of an enum gives `field_names` and `field_values`, not `fields`.
 
 The [Go adapter](../go/README.md#zig-backend), now the Go default, also
-uses Zig's saves, in the shared save format `zig/1` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)). Its `restore-bindings-v1` Message Layer feature
+uses Zig's saves, in the shared save format `zig/2` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)). Its `restore-bindings-v1` Message Layer feature
 permits Capability/Grant registration while answering resolution, keeps public
 Capability names separate from transport handles, and returns the restored
 Script/Object identities and pending Call metadata. Saves retain each
 pending Call's Segment id, including preempted open Joins and suspended waits. Saves retain each pending Call's original Clock for adoption,
 even after later Pumps; Reissue uses the first restored Pump's Clock. A save
 taken before a restored Group's first Pump keeps its queued settlements and how
-each settles, and restore requires their calls to still pend (#1055). `zig/1`
+each settles, and restore requires their calls to still pend (#1055). `zig/2`
+also reads `zig/1` saves, which hold no Path (ADR 0184), and
 rejects earlier save layouts, Zig's own `zig/17` among them, with `invalid save`, including under VariablesOnly;
 Hosts must drain existing Groups on their old runtime or start fresh Groups.
 Rejected mismatches retain their mandatory Trace mode and error-reply records.

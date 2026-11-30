@@ -18,7 +18,7 @@ import { ScriptError } from './operations';
 import { validComputedMessageName } from './selectors';
 import { costOf, fixed, type Costs } from './standard-capabilities';
 import { registerStandardChecks } from './standard-capability-checks';
-import { dec, listValues, nothing, text, type Value } from './values';
+import { dec, nothing, path as pathFrom, text, type Value } from './values';
 
 /** The Core-fixed Object Kind of a Peer: no properties, no collection. */
 export const PEER_KIND = 'peer';
@@ -142,16 +142,12 @@ const checkRemoteSend = (args: readonly Value[]) => {
       'not encodable',
       [
         ['kind', text('object')],
-        ['path', listValues(path.map(keyValue))],
+        ['path', pathFrom(path)],
       ],
       true,
     );
   }
 };
-
-// A path's step: a map key, or a 1-based list index.
-const keyValue = (k: string | number): Value =>
-  typeof k === 'number' ? dec(String(k)) : text(k);
 
 const nonEmpty = (fn: string, v: Value | undefined) => {
   if (v?.kind === 'text' && v.asText() === '') {

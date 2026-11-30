@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 1
+version = 2
 
 [[primitive]]
 name = "magic"
@@ -1878,6 +1878,16 @@ name = "object"
 type = "index"
 is = "The object, in `objects`."
 
+[[union.variant]]
+tag = 14
+name = "path"
+is = "A Path."
+
+[[union.variant.field]]
+name = "steps"
+type = "list of path step"
+is = "Its segments, in order."
+
 [[record]]
 name = "pair"
 holds = "A Map pair."
@@ -1891,6 +1901,30 @@ is = "Its key."
 name = "value"
 type = "value"
 is = "Its value."
+
+[[union]]
+name = "path step"
+holds = "One segment of a Path."
+
+[[union.variant]]
+tag = 0
+name = "key"
+is = "A key."
+
+[[union.variant.field]]
+name = "key"
+type = "name"
+is = "The key."
+
+[[union.variant]]
+tag = 1
+name = "position"
+is = "A position, never 0."
+
+[[union.variant.field]]
+name = "position"
+type = "sint"
+is = "The position, counted from 1, or from the end when negative."
 
 [[union]]
 name = "unit"

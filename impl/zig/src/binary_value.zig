@@ -133,6 +133,17 @@ fn appendInner(a: Allocator, out: *std.ArrayList(u8), root: *const Value, option
                 try taggedText(out, a, o.kind);
                 try taggedText(out, a, o.id);
             },
+            // A count, then each step as a text or integer item
+            // (binary-frames.md, tag 0x14; ADR 0184).
+            .path => |segs| {
+                try out.append(a, 0x14);
+                try uint(out, a, segs.len);
+                var i = segs.len;
+                while (i > 0) {
+                    i -= 1;
+                    try stack.append(a, .{ .value = segs[i] });
+                }
+            },
             .function => {
                 const f = options.functions orelse return error.InvalidValue;
                 const payload = try f.payload(f.context, a, v);
@@ -254,6 +265,18 @@ fn finish(a: Allocator, c: *Container, resolver: display.Resolver) !*Value {
             return v;
         },
         10 => return model.range(a, xs[0], xs[1]),
+        0x14 => {
+            // Keys are texts; positions non-zero integers within the limit.
+            for (xs) |x| switch (x.data) {
+                .text => {},
+                .number => |n| {
+                    const i = n.integer(i64) catch return error.InvalidValue;
+                    if (n.exponent != 0 or i == 0 or i > model.position_limit or i < -model.position_limit) return error.InvalidValue;
+                },
+                else => return error.InvalidValue,
+            };
+            return model.path(a, xs);
+        },
         14 => {
             if (xs[0].data != .text or xs[1].data != .text) return error.InvalidValue;
             const f = resolver.object orelse return error.InvalidValue;
@@ -307,7 +330,7 @@ fn decodeInner(a: Allocator, data: []const u8, options: DecodeOptions) !*Value {
                 v = try model.scalar(a, .{ .number = n });
             },
             5 => v = try model.text(a, try r.text()),
-            6, 7, 17, 19 => {
+            6, 7, 17, 19, 0x14 => {
                 var n = try r.uint();
                 if (tag == 19 and (!options.function_metadata or (n != 6 and n != 7))) return error.InvalidValue;
                 if (tag == 7 or tag == 17) n *= 2;
@@ -377,6 +400,21 @@ test "canonical binary integers and malformed input" {
         try std.testing.expectEqualSlices(u8, wire, back);
     }
     for ([_][]const u8{ &.{}, &.{ 3, 128, 0 }, &.{ 16, 0 }, &.{ 4, 1, '1' }, &.{ 0, 0 }, &.{ 5, 3, 'e', 0xcc, 0x81 }, &.{ 7, 2, 5, 1, 'a', 0, 5, 1, 'a', 0 }, &.{ 19, 3, 0, 0, 0 } }) |wire| {
+        try std.testing.expectError(error.InvalidValue, decode(a, wire, .{}));
+    }
+}
+
+test "binary Paths round-trip and refuse steps a Path can't hold" {
+    const a = std.testing.allocator;
+    for ([_][]const u8{ &.{ 0x14, 0 }, &.{ 0x14, 3, 5, 1, 'a', 3, 2, 16, 1 }, &.{ 0x14, 1, 3, 255, 255, 255, 255, 7 } }) |wire| {
+        const v = try decode(a, wire, .{});
+        defer v.release();
+        try std.testing.expect(v.data == .path);
+        const back = try encode(a, v, .{});
+        defer a.free(back);
+        try std.testing.expectEqualSlices(u8, wire, back);
+    }
+    for ([_][]const u8{ &.{ 0x14, 1, 3, 0 }, &.{ 0x14, 1, 3, 128, 128, 128, 128, 8 }, &.{ 0x14, 1, 16, 128, 128, 128, 128, 8 }, &.{ 0x14, 1, 0 }, &.{ 0x14, 1, 4, 3, '1', '.', '5' } }) |wire| {
         try std.testing.expectError(error.InvalidValue, decode(a, wire, .{}));
     }
 }

@@ -137,6 +137,47 @@ export fn talk_kv(key: ?[*]const u8, len: usize, value: *Value) Pair {
 export fn talk_range(from: *Value, to: *Value, out: *?*Value) HostErrorCode {
     return result(out, model.range(allocator, from, to));
 }
+/// talk.h's `talk_path_step`: a key, or a 1-based position when `is_pos`.
+pub const PathStep = extern struct { key: ?[*]const u8, key_len: usize, pos: i64, is_pos: bool };
+export fn talk_path_key(key: ?[*]const u8, len: usize) PathStep {
+    return .{ .key = key, .key_len = len, .pos = 0, .is_pos = false };
+}
+export fn talk_path_pos(i: i64) PathStep {
+    return .{ .key = null, .key_len = 0, .pos = i, .is_pos = true };
+}
+/// A Path from its steps (ADR 0184); a position that is 0 or past the
+/// position limit, or a key that isn't UTF-8, is refused.
+export fn talk_path(input: ?[*]const PathStep, len: usize, out: *?*Value) HostErrorCode {
+    out.* = null;
+    const steps: []const PathStep = if (len == 0) &.{} else (input orelse return .invalid_value)[0..len];
+    var segs: std.ArrayList(*Value) = .empty;
+    defer {
+        for (segs.items) |v| v.release();
+        segs.deinit(allocator);
+    }
+    for (steps) |s| {
+        const seg = if (s.is_pos) blk: {
+            if (s.pos == 0 or s.pos > model.position_limit or s.pos < -model.position_limit) return .invalid_value;
+            break :blk model.scalar(allocator, .{ .number = model.Decimal.fromInt(s.pos) }) catch |err| return status(err);
+        } else model.text(allocator, bytes(s.key, s.key_len) catch return .invalid_value) catch |err| return status(err);
+        segs.append(allocator, seg) catch {
+            seg.release();
+            return .out_of_memory;
+        };
+    }
+    return result(out, model.path(allocator, segs.items));
+}
+/// The Path step at a 0-based index, its key borrowed from v; false at the
+/// end or for another kind.
+export fn talk_value_as_path(v: *const Value, index: usize, out: *PathStep) bool {
+    if (v.data != .path or index >= v.data.path.len) return false;
+    const seg = v.data.path[index];
+    out.* = switch (seg.data) {
+        .text => |k| talk_path_key(k.ptr, k.len),
+        else => talk_path_pos(seg.data.number.integer(i64) catch unreachable),
+    };
+    return true;
+}
 export fn talk_value_kind(v: *const Value) Kind {
     return v.kind();
 }
@@ -2634,6 +2675,9 @@ export fn talk_instant_shape() *const Shape {
 }
 export fn talk_range_shape() *const Shape {
     return kindShape(.range);
+}
+export fn talk_path_shape() *const Shape {
+    return kindShape(.path);
 }
 export fn talk_civil_date_shape() *const Shape {
     return kindShape(.civil_date);

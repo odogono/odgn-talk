@@ -48,6 +48,50 @@ fn key(w: *std.Io.Writer, s: []const u8) !void {
     if (s.len > 0 and (s[0] == '"' or hidden(utf8.decode(s, 0)))) try w.writeAll("\"\" & ");
     try text(w, s);
 }
+/// Whether `s` is a Word, Reserved Words included: a Path key written bare.
+pub fn pathWord(s: []const u8) bool {
+    if (s.len == 0 or !(std.ascii.isAlphabetic(s[0]) or s[0] == '_')) return false;
+    for (s) |c| if (!(std.ascii.isAlphanumeric(c) or c == '_')) return false;
+    return true;
+}
+/// Writes a Path's text form (chapter 3, Paths): `/` before each segment,
+/// a Word key bare, a position as its digits, another key quoted, or as a
+/// hole holding its display form when quoted text can't show it.
+pub fn writePath(w: *std.Io.Writer, segments: []const *Value) Error!void {
+    if (segments.len == 0) return w.writeByte('/');
+    for (segments) |seg| {
+        try w.writeByte('/');
+        switch (seg.data) {
+            .number => |n| {
+                const s = try n.string(seg.allocator);
+                defer seg.allocator.free(s);
+                try w.writeAll(s);
+            },
+            .text => |t| {
+                if (pathWord(t)) {
+                    try w.writeAll(t);
+                    continue;
+                }
+                var plain = true;
+                var it = utf8.Iterator{ .bytes = t };
+                while (it.next()) |cp| if (cp == '"' or hidden(cp)) {
+                    plain = false;
+                    break;
+                };
+                if (plain) {
+                    try w.writeByte('"');
+                    try w.writeAll(t);
+                    try w.writeByte('"');
+                } else {
+                    try w.writeAll("${");
+                    try text(w, t);
+                    try w.writeByte('}');
+                }
+            },
+            else => unreachable,
+        }
+    }
+}
 /// Writes source text as display-form text, its scalars exactly as given,
 /// as a Trace's `source` field does.
 pub fn writeSource(w: *std.Io.Writer, s: []const u8) Error!void {
@@ -177,6 +221,7 @@ fn writeOne(w: *std.Io.Writer, v: *const Value, trace: bool, gpa: std.mem.Alloca
         },
         .pattern => |s| try w.writeAll(s),
         .function => |f| try w.writeAll(f.display),
+        .path => |segs| try writePath(w, segs),
         .object => |o| {
             try w.writeAll("<object ");
             try w.writeAll(o.kind);
@@ -369,6 +414,7 @@ pub const Reader = struct {
         const start = self.pos;
         if (self.pos >= self.input.len) return error.InvalidValue;
         if (self.input[self.pos] == '"' or std.mem.startsWith(u8, self.input[self.pos..], "quote") or std.mem.startsWith(u8, self.input[self.pos..], "newline") or std.mem.startsWith(u8, self.input[self.pos..], "tab") or std.mem.startsWith(u8, self.input[self.pos..], "fromCodePoint(")) return self.readText();
+        if (self.input[self.pos] == '/') return self.readPath();
         if (self.take("nothing")) return model.scalar(a, .nothing);
         if (self.take("true")) return model.scalar(a, .{ .bool = true });
         if (self.take("false")) return model.scalar(a, .{ .bool = false });
@@ -434,6 +480,62 @@ pub const Reader = struct {
         }
         return v;
     }
+    /// Reads a Path's display form, holes holding display-form text.
+    fn readPath(self: *Reader) model.Error!*Value {
+        const a = self.allocator;
+        var segs: std.ArrayList(*Value) = .empty;
+        defer {
+            for (segs.items) |v| v.release();
+            segs.deinit(a);
+        }
+        try self.expect("/");
+        if (self.pos >= self.input.len or !pathSegmentStart(self.input[self.pos])) return model.path(a, &.{});
+        while (true) {
+            const c = self.input[self.pos];
+            if (c == '"') {
+                const v = try self.readQuotedKey();
+                segs.append(a, v) catch |e| {
+                    v.release();
+                    return e;
+                };
+            } else if (self.take("${")) {
+                const v = try self.readText();
+                errdefer v.release();
+                try self.expect("}");
+                try segs.append(a, v);
+            } else if (c == '-' or std.ascii.isDigit(c)) {
+                const start = self.pos;
+                if (c == '-') self.pos += 1;
+                while (self.pos < self.input.len and std.ascii.isDigit(self.input[self.pos])) : (self.pos += 1) {}
+                if (model.badPosition(self.input[start..self.pos])) return error.InvalidValue;
+                const v = try model.scalar(a, .{ .number = try model.Decimal.parse(self.input[start..self.pos]) });
+                segs.append(a, v) catch |e| {
+                    v.release();
+                    return e;
+                };
+            } else {
+                const start = self.pos;
+                while (self.pos < self.input.len and (std.ascii.isAlphanumeric(self.input[self.pos]) or self.input[self.pos] == '_')) : (self.pos += 1) {}
+                if (!pathWord(self.input[start..self.pos])) return error.InvalidValue;
+                const v = try model.text(a, self.input[start..self.pos]);
+                segs.append(a, v) catch |e| {
+                    v.release();
+                    return e;
+                };
+            }
+            if (!(self.pos + 1 < self.input.len and self.input[self.pos] == '/' and pathSegmentStart(self.input[self.pos + 1]))) break;
+            self.pos += 1;
+        }
+        return model.path(a, segs.items);
+    }
+    fn readQuotedKey(self: *Reader) model.Error!*Value {
+        try self.expect("\"");
+        const start = self.pos;
+        while (self.pos < self.input.len and self.input[self.pos] != '"') : (self.pos += 1) {}
+        const s = self.input[start..self.pos];
+        try self.expect("\"");
+        return model.text(self.allocator, s);
+    }
     /// Reads a number, or a Quantity with its Unit.
     fn number(self: *Reader) model.Error!*Value {
         const a = self.allocator;
@@ -459,6 +561,9 @@ pub const Reader = struct {
         return model.scalar(a, .{ .number = n });
     }
 };
+fn pathSegmentStart(c: u8) bool {
+    return c == '"' or c == '$' or c == '-' or c == '_' or std.ascii.isAlphanumeric(c);
+}
 /// Reads `input` as exactly one display-form value.
 pub fn parse(a: std.mem.Allocator, input: []const u8, resolver: Resolver) model.Error!*Value {
     if (!utf8.validate(input)) return error.InvalidValue;
@@ -470,7 +575,7 @@ pub fn parse(a: std.mem.Allocator, input: []const u8, resolver: Resolver) model.
 }
 test "every data kind display round trips, hidden scalars and quoted keys" {
     const a = std.testing.allocator;
-    for ([_][]const u8{ "nothing", "true", "false", "7.50", "2.50 GBP", "3 days", "<<0x0D, 0x0A>>", "[nothing, {a: 1, \"offer\": 2}]", "3 m..7 cm", "2026-09-27T14:30:00.5", "1969-12-31T23:59:59.999999Z", "\"say \" & quote & \"hi\" & quote", "{\"\" & quote: newline & tab & fromCodePoint(13)}" }) |s| {
+    for ([_][]const u8{ "nothing", "true", "false", "7.50", "2.50 GBP", "3 days", "<<0x0D, 0x0A>>", "[nothing, {a: 1, \"offer\": 2}]", "3 m..7 cm", "/", "/a/-1/\"first name\"/${\"x\" & tab}/to", "2026-09-27T14:30:00.5", "1969-12-31T23:59:59.999999Z", "\"say \" & quote & \"hi\" & quote", "{\"\" & quote: newline & tab & fromCodePoint(13)}" }) |s| {
         const v = try parse(a, s, .{});
         defer v.release();
         const rendered = try string(a, v);
@@ -480,4 +585,14 @@ test "every data kind display round trips, hidden scalars and quoted keys" {
         defer copy.release();
         try std.testing.expect(try v.equal(copy));
     }
+}
+
+test "display reading refuses positions a Path can't hold" {
+    const gpa = std.testing.allocator;
+    for ([_][]const u8{ "/0", "/-0", "/01", "/a/2147483648", "/-99999999999" }) |s| {
+        try std.testing.expectError(error.InvalidValue, parse(gpa, s, .{}));
+    }
+    const v = try parse(gpa, "/a/-2147483647", .{});
+    defer v.release();
+    try std.testing.expectEqual(@as(usize, 2), v.data.path.len);
 }

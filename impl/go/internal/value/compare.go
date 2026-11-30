@@ -92,7 +92,7 @@ func (c *Comparer) equalNodes(v, w Value) bool {
 		return v.Text() == w.Text()
 	case Bytes:
 		return bytes.Equal(v.Bytes(), w.Bytes())
-	case List, Range:
+	case List, Range, Path:
 		if len(v.Items()) != len(w.Items()) {
 			return false
 		}
@@ -226,7 +226,7 @@ func (c *Comparer) Compare(v, w Value) (int, error) {
 // examines, each counted with its pair (a range's ends without).
 func scanChildren(v Value) []Value {
 	switch v.Kind {
-	case List, Range:
+	case List, Range, Path:
 		return v.Items()
 	case Map:
 		items := make([]Value, 0, v.MapLen())
@@ -267,7 +267,7 @@ func (c *Comparer) SelfScan(v Value) int64 {
 		total = int64(max(0, len(b)-1))
 	case Bytes:
 		total = int64(len(v.Bytes()))
-	case List, Map, Function:
+	case List, Map, Function, Path:
 		for _, child := range scanChildren(v) {
 			total = scanAdd(total, scanAdd(1, c.SelfScan(child)))
 		}
@@ -311,7 +311,7 @@ func (c *Comparer) Scanned(a, b Value) int64 {
 			}
 		}
 		return int64(min(len(a.Bytes()), len(b.Bytes())))
-	case List:
+	case List, Path:
 		var total int64
 		for j := 0; j < min(len(a.Items()), len(b.Items())); j++ {
 			total = scanAdd(total, 1)

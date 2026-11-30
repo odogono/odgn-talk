@@ -55,3 +55,5 @@ Every catalogue field has one meaning. `at` is always the source position the Co
   - `out of range` is a value outside the range its position allows, with `{field, value}`. It now also covers a `character` or `word` write past the end, at index 0 or over a reversed range (`field` is the chunk word, and `value` is the index or `[from, to]`). It also covers a Binary Pattern build value too large for its segment (`field` is the segment type, e.g. `"uint16"`). A non-integer or a Quantity there is `wrong kind`.
   - `call lost` is a restored wait that can't be kept. It now also covers a `send … and wait` whose partner is outside the restored set.
 - **The catalogue:** each entry in `errors.toml` lists the fields every raise carries and, separately, the optional ones. Chapter 6 writes the template messages.
+
+[ADR 0184](0184-paths-are-a-value-kind-written-as-path-literals.md) makes `path` a Path rather than a list, except in `can't patch`, where it stays the JSON Pointer text of the failed operation.

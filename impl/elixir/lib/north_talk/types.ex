@@ -32,6 +32,27 @@ defmodule NorthTalk.Range do
   def new(from, to), do: %__MODULE__{from: from, to: to}
 end
 
+defmodule NorthTalk.Path do
+  @moduledoc """
+  A Path (ADR 0184): its steps in order, each a text key or a non-zero
+  integer position, counted from 1, or from the end when negative, of
+  magnitude at most 2³¹ − 1.
+  """
+  @type step :: String.t() | integer()
+  @type t :: %__MODULE__{steps: [step()]}
+  @enforce_keys [:steps]
+  defstruct [:steps]
+
+  @position_limit 2_147_483_647
+
+  def new(steps), do: %__MODULE__{steps: steps}
+
+  @doc "Whether `step` can be a Path step."
+  def step?(s) when is_binary(s), do: true
+  def step?(n) when is_integer(n), do: n != 0 and abs(n) <= @position_limit
+  def step?(_), do: false
+end
+
 defmodule NorthTalk.Pattern do
   @moduledoc """
   A Text Pattern, by its canonical source, such as `<"ID-", 4 digits>`. The

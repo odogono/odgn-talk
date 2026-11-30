@@ -248,7 +248,7 @@ const powers_of_ten = blk: {
 
 fn items(v: *const Value) u64 {
     return switch (v.data) {
-        .list => |l| l.len,
+        .list, .path => |l| l.len,
         .range => |r| blk: {
             const from = if (r.from.data == .number) r.from.data.number.integer(i64) catch break :blk 0 else break :blk 0;
             const to = if (r.to.data == .number) r.to.data.number.integer(i64) catch break :blk 0 else break :blk 0;

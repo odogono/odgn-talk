@@ -190,7 +190,7 @@ describe('plain JSON: shared Host and Library cases', () => {
       const error = scriptError(encode);
       expect(error.code).toBe('not encodable');
       expect(error.data.get('kind').asText()).toBe(value.kind);
-      expect(error.data.get('path').toString()).toBe('["outer", 2, "bad"]');
+      expect(error.data.get('path').toString()).toBe('/outer/2/bad');
     }
   });
 });
@@ -222,13 +222,13 @@ describe('Host JSON boundary', () => {
     );
     const error = scriptError(() => encodeJson(object.value));
     expect(error.data.get('kind').asText()).toBe('object');
-    expect(error.data.get('path').toString()).toBe('[]');
+    expect(error.data.get('path').toString()).toBe('/');
     const library = scriptError(() =>
       libraryCodec('encodeJson', object.value, group),
     );
     expect(library.code).toBe(error.code);
     expect(library.data.get('kind').asText()).toBe('object');
-    expect(library.data.get('path').toString()).toBe('[]');
+    expect(library.data.get('path').toString()).toBe('/');
   });
   test('uses the same catalogue error messages as the Library', () => {
     for (const [name, value] of [
@@ -269,7 +269,7 @@ describe('Host JSON boundary', () => {
         const error = scriptError(encode);
         expect(error.code).toBe('not encodable');
         expect(error.data.get('kind').asText()).toBe(kind);
-        expect(error.data.get('path').toString()).toBe('[1]');
+        expect(error.data.get('path').toString()).toBe('/1');
       }
     }
   });

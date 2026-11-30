@@ -281,6 +281,7 @@ load-diagnostics/nothing-defaults
 load-diagnostics/nothing-to-fold
 load-diagnostics/object-properties
 load-diagnostics/outside-a-loop
+load-diagnostics/paths
 load-diagnostics/pattern-too-large
 load-diagnostics/ranges
 load-diagnostics/rest-not-last
@@ -325,6 +326,14 @@ objects/queued-parent-refusals
 objects/sends
 objects/unowned-sends
 objects/wait-target
+paths/access
+paths/errors
+paths/fuel
+paths/holes
+paths/patterns
+paths/value-encoding
+paths/values
+paths/writes
 peer/exposed
 peer/save-restore
 peer/send-checks

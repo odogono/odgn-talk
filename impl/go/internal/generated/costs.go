@@ -124,19 +124,23 @@ var Costs = CostsTable{
 			Issue:  "#2252",
 			Change: "`toCivil` and `toInstant` charge 2 Fuel per change in Zone Rules given as their offset, on top of their base; a fixed offset costs as before; Cost Model 0 remains provisional",
 		},
+		CostsTableChangeEntry{
+			Issue:  "#2365",
+			Change: "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write, a path-set leaf written but not read; `compare` scans a Path pair as a list pair of its segments",
+		},
 	},
 	Measure: CostsTableMeasure{
 		Size:       "the logical size of the value, as the [[size]] table gives it",
-		Contents:   "the sum of the logical sizes of the values the value holds: a list's items, a map's keys and values, a range's ends, a Function Value's captures",
+		Contents:   "the sum of the logical sizes of the values the value holds: a list's items, a map's keys and values, a range's ends, a Path's segments, a Function Value's captures",
 		Characters: "the number of Characters, for text; 0 for any other value",
 		Scalars:    "the number of Unicode scalar values, for text; 0 for any other value",
 		Utf8:       "the length of the UTF-8 encoding, for text; 0 for any other value",
 		Bytes:      "the number of bytes, for Bytes; 0 for any other value",
-		Items:      "the number of items, for a list, and of integers, for an integer range; 0 for any other value",
+		Items:      "the number of items, for a list, of integers, for an integer range, and of segments, for a Path; 0 for any other value",
 		Entries:    "the number of keys, for a map; 0 for any other value",
 		Digits:     "the number of digits in the coefficient, 1 for a zero, for a number or the number of a Quantity; 0 for any other value",
 		Scanned:    "what the instruction examines, as its rate's `input` says",
-		Steps:      "at Join completion, the target-write Fuel defined by the join rate input; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running)",
+		Steps:      "at Join completion, the target-write Fuel defined by the join rate input; for `path-set` and `path-delete`, the summed allocation of their steps' writes, as their rate's input says; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running)",
 		Program:    "the number of instructions in a Text Pattern's compiled program (chapter 8, Compiling)",
 		Frames:     "the number of frames a catch search leaves or an offer lookup examines",
 		Clauses:    "the number of Handler Clauses a dispatch tries",
@@ -185,6 +189,10 @@ var Costs = CostsTable{
 		CostsTableSizeEntry{
 			Of:   "range",
 			Size: "16 + contents(v)",
+		},
+		CostsTableSizeEntry{
+			Of:   "path",
+			Size: "16 + 8 * items(v) + contents(v)",
 		},
 		CostsTableSizeEntry{
 			Of:   "instant",
@@ -295,7 +303,7 @@ var Costs = CostsTable{
 		CostsTableRateEntry{
 			Key:   "compare",
 			Fuel:  "2 + scanned / 16",
-			Input: "the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, and a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared",
+			Input: "the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts, and a Path pair is scanned as a list pair of its segments; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared",
 		},
 		CostsTableRateEntry{
 			Key:   "member",
@@ -357,6 +365,22 @@ var Costs = CostsTable{
 			Fuel:  "4 + entries(result) / 16",
 			Alloc: "8 + size(input)",
 			Input: "the new value",
+		},
+		CostsTableRateEntry{
+			Key:   "path-get",
+			Fuel:  "scanned",
+			Input: "the Path; `scanned` is the summed Fuel of the steps taken, up to the first missing one, each charged exactly as the matching read is: a key step as `get-key`, and a position step as `chunk-get` of an `item` of that list, with its `scanned` term; `test-path` uses this rate",
+		},
+		CostsTableRateEntry{
+			Key:   "path-set",
+			Fuel:  "scanned",
+			Alloc: "steps",
+			Input: "the new part, or Nothing for `path-delete`; `scanned` is the summed Fuel of each step charged exactly as the matching Container write charges its level: a key step's read and write as `get-key` and `set-key`, a position step's as `chunk-get` and `chunk-set` of an `item`, with no read of the leaf, which is only written, and for `path-delete` the leaf as `delete-key` or `chunk-delete`; `steps` is the sum of those writes' allocations, each as its rate gives it",
+		},
+		CostsTableRateEntry{
+			Key:   "make-path",
+			Fuel:  "2 + count + items(result) / 16",
+			Alloc: "size(result)",
 		},
 		CostsTableRateEntry{
 			Key:   "append",

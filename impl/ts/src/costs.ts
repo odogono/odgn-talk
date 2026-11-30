@@ -107,6 +107,9 @@ export const itemsOf = (v: Value): number => {
   if (v.kind === 'list') {
     return v.length;
   }
+  if (v.kind === 'path') {
+    return v.pathSteps()!.length;
+  }
   if (v.kind === 'range') {
     const { from, to } = v.asRange()!;
     if (from.kind !== 'number') {
@@ -214,6 +217,8 @@ const contentsOf = (v: Value): number => {
       const { from, to } = v.asRange()!;
       return sizeOf(from) + sizeOf(to);
     }
+    case 'path':
+      return v.pathSteps()!.reduce((total, step) => total + sizeOf(step), 0);
     case 'function':
       return v
         .asFunction()!
@@ -344,6 +349,8 @@ const childrenOf = (v: Value): Value[] => {
       const { from, to } = v.asRange()!;
       return [from, to];
     }
+    case 'path':
+      return [...v.pathSteps()!];
     case 'function':
       return v.asFunction()!.captures.map(([, value]) => value);
   }

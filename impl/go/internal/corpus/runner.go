@@ -355,6 +355,13 @@ func constructWith(v value.Value, resolve func(value.Value) (talk.Value, error))
 			pairs[i] = talk.KV(p.Key, item)
 		}
 		return talk.Map(pairs...)
+	case value.Path:
+		// The Value Encoding round trip leaves talk.Value.AsPath the one step conversion.
+		b, e := value.Encode(v, false)
+		if e != nil {
+			return talk.Nothing, e
+		}
+		return talk.DecodeValue(b, nil)
 	case value.Pattern:
 		return talk.DecodeValue([]byte(`{"$pattern":`+value.JSONString(v.Text(), false)+`}`), nil)
 	}

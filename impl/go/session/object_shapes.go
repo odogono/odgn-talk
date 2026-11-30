@@ -53,6 +53,8 @@ func decodeEnvelopeShape(raw []byte) talk.Shape {
 			return talk.CivilDateShape
 		case "range":
 			return talk.RangeShape
+		case "path":
+			return talk.PathShape
 		case "pattern":
 			return talk.PatternShape
 		case "function":

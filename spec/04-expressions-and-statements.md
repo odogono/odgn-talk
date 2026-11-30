@@ -1,6 +1,6 @@
 # 4. Expressions and statements
 
-_Draws on:_ [ADR 0001](../docs/adr/0001-value-semantics.md), [ADR 0003](../docs/adr/0003-no-implicit-coercion.md), [ADR 0007](../docs/adr/0007-text-patterns-are-linear-time.md), [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0012](../docs/adr/0012-capabilities-are-called-through-tell-and-ask.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0033](../docs/adr/0033-the-error-catalogue-settles-its-fields-and-codes.md), [ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0042](../docs/adr/0042-block-ending-suffixes-are-optional-and-explicitness-is-lint-advice.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md), [ADR 0112](../docs/adr/0112-an-ask-may-name-a-result-target.md).
+_Draws on:_ [ADR 0001](../docs/adr/0001-value-semantics.md), [ADR 0003](../docs/adr/0003-no-implicit-coercion.md), [ADR 0007](../docs/adr/0007-text-patterns-are-linear-time.md), [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0012](../docs/adr/0012-capabilities-are-called-through-tell-and-ask.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0033](../docs/adr/0033-the-error-catalogue-settles-its-fields-and-codes.md), [ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0042](../docs/adr/0042-block-ending-suffixes-are-optional-and-explicitness-is-lint-advice.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md), [ADR 0112](../docs/adr/0112-an-ask-may-name-a-result-target.md), [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md).
 
 This chapter says what each expression computes and what each statement does. [Chapter 2](02-grammar.md) has their syntax, and [chapter 3](03-values.md) the values they work on. Handler dispatch, messages and waiting are in [chapter 5](05-handlers-messages-and-scheduling.md), and how an error unwinds is in [chapter 6](06-errors-and-limits.md).
 
@@ -178,11 +178,12 @@ put the optional ("city") of nothing otherwise "unknown" into city
 
 | Property | Of | Gives |
 | --- | --- | --- |
-| `length` | text, a list, a map, Bytes or an integer range | the number of Characters, elements, keys, bytes or integers |
+| `length` | text, a list, a map, Bytes, an integer range or a Path | the number of Characters, elements, keys, bytes, integers or segments |
 | `keys` | a map | its keys, as a list, in insertion order |
 | `values` | a map | its values, as a list, in the same order |
 | `items` | text | its items, as a list of texts |
 | `items` | a list or an integer range | its elements, as a list |
+| `items` | a Path | its segments, as a list: its Value Path |
 | `lines`, `words`, `characters` | text | its lines, words or Characters, as a list of texts |
 | `bytes` | Bytes | its bytes, as a list of numbers |
 | `code points` | text | its code points, as a list of one-code-point texts |
@@ -211,6 +212,7 @@ A Chunk Expression reads part of a value by kind and position: `word 2 of line 3
 | `item` | text | the Characters between commas, or between delimiters given by `delimited by` |
 | `item` | a list | one element |
 | `item` | an integer range | one of its integers |
+| `item` | a Path | one segment: a key as text, or a position as an integer |
 | `byte` | Bytes | one byte, as a number |
 | `code point` | text | one Unicode scalar value, as text |
 
@@ -229,7 +231,8 @@ A Chunk Expression reads part of a value by kind and position: `word 2 of line 3
 ### Reading
 
 - **Text:** a chunk of text is text. A range of chunks runs from the start of the first to the end of the last, with the delimiters between them, so `items 2..4 of "a,b,c,d,e"` is `"b,c,d"`.
-- **Out of range:** reading one chunk of text past its end, before its start or at index 0 gives empty text, so `character -4 of "abc"` is `""`. Reading a list, an integer range or Bytes that way gives Nothing.
+- **Out of range:** reading one chunk of text past its end, before its start or at index 0 gives empty text, so `character -4 of "abc"` is `""`. Reading a list, an integer range, a Path or Bytes that way gives Nothing.
+- **A Path:** a range of items of a Path is a Path, so `items 1..-2 of /a/2/b` is `/a/2`.
 - **A range's ends** are read as indexes first, each on its own, so `characters -1..1 of "abc"` is `characters 3..1`. A range whose first end is after its last is reversed, and gives empty text, an empty list or empty Bytes. Any other range is clipped to the chunks there are: `characters 2..10 of "abc"` is `"bc"`, `characters -5..2 of "abc"` is `"ab"`, and `characters 5..10 of "abc"` is `""`.
 - **Chains:** each `of` reads from the value the chunk to its right gives, so `word 2 of line 3 of s` reads line 3, then its second word.
 - **Chunks of text are text,** so arithmetic on them needs `as number` ([ADR 0003](../docs/adr/0003-no-implicit-coercion.md)).
@@ -281,6 +284,40 @@ A Whose Clause, `whose c`, keeps only the chunks for which `c` is `true` ([ADR 0
 
 - **A list literal** evaluates its items in order. `...xs` splices the elements of the list `xs` in, and any other value there raises `wrong kind` with `expected` `"list"`.
 - **A map literal** evaluates its values in order, and its keys are the words or texts before each `:`. A literal with the same key twice is a load error.
+
+## Paths
+
+A Path Literal makes a Path, and `x at p` reads through one ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md), [chapter 3](03-values.md#paths)).
+
+### Making a Path
+
+- **Segments** are taken left to right. A Word or quoted text is a key, and digits a position. A literal position `0` or `-0`, one written with a leading zero such as `/007`, or one past the [position limit](03-values.md#paths), is the load error `bad position`, so a literal's position is always written as its text form writes it.
+- **A hole** `${e}` evaluates `e` and gives one segment: text is a key, and a non-zero integer a position. Any other value raises `wrong kind`, with `expected` `"text"`, or `"integer"` for a number that isn't one, and a `0` or a position past the limit raises `out of range` with `field` `"position"`. A Path or a list there raises `wrong kind` too: splicing is written `${...e}`. The value is never read as Path text, so `/${"a/b"}` has one key.
+- **A splice** `${...e}` evaluates `e`, which must be a Path or a list, and adds every segment of it. Each element of a list is checked as a hole's value is. Any other value raises `wrong kind` with `expected` `"path"`.
+- **Order:** holes are evaluated in source order, and the first error stops the Path. A hole-free Path Literal is a constant.
+
+### Path Access
+
+`x at p` reads the value `p` locates inside `x`, as `lookup(x, p)` does ([chapter 7](07-libraries-and-the-standard-library.md#map)). `p` is any expression that gives a Path or a Value Path, checked before any step. Any other value raises `wrong kind` with `expected` `"path"`, and a list is checked as `lookup` checks it: texts and integers, so a `0` step reads as `item 0 of` does and gives Nothing.
+
+- **Each step:** a key reads that key of a map, and a position reads that item of a list, counted as `item n of` counts.
+- **Missing:** a missing key, a position out of range, or Nothing reached at any step gives Nothing, and `otherwise` gives a default: `product at /reviews/2/reviewerName otherwise "anon"`. The empty Path gives `x`.
+- **Wrong kind:** a key step at anything but a map, or a position step at anything but a list, raises `wrong kind` with `expected` `"map"` or `"list"`, `value` the value it reached and `path` the Path that reached it. So text, a range, Bytes and a Host Object are never stepped into, and Path Access never calls the Host. It is allowed in Guards.
+- **Binding:** `at` binds looser than an `of` chain and tighter than `as`, and associates left: `the reviews of product at /1 as text` is `((the reviews of product) at /1) as text`.
+- **In a call's arguments:** directly in a Command Call's or Operation call's arguments, `at` is Path Access only when a Path Literal follows it, so `dock ship at bay` keeps its Argument Label ([chapter 2](02-grammar.md#argument-labels)). There a computed Path goes in brackets, `dock (ship at p)`, or is spliced, `dock ship at /${...p}`. Everywhere else `x at p` takes any operand: `put product at p into name`. A Lambda's body, a block Lambda's statements included, isn't directly in the arguments, so it follows the general rule.
+- **Writing** through a Path is a [Container](#containers), and **matching** through one is a [Path Pattern](#destructuring).
+
+> **Example.**
+>
+> ```talk
+> use decodeJson from json
+>
+> on review body, i
+>   put decodeJson(body) into product
+>   put product at /reviews/${i}/reviewerName otherwise "anon" into name
+>   put product at /dimensions/width into width
+> end review
+> ```
 
 ## Calls
 
@@ -424,10 +461,11 @@ A pattern tests the shape of a value and binds its parts ([chapter 2](02-grammar
 - **List patterns** match a list with exactly as many elements, each matching in turn. A final `...rest` binds the elements left over as a list, and a final `...` ignores them. A rest anywhere but last is a load error.
 - **Map patterns** match a map that has every listed key, whatever other keys it has. A missing key is a failure, even under `_`. `{name}` is short for `{name: name}`.
 - **Text Patterns** match a text as a whole-text match, and bind its Captures. After `when contains`, they search instead.
+- **Path Patterns:** `/a/b is p` matches when the value has a value at the Path `/a/b`, and that value matches `p`, binding `p`'s names. Without `is`, `/a/b` matches when the Path exists, and binds nothing. Each step is taken as [Path Access](#path-access) takes it, but strictly: a missing key or a position out of range fails the match, as a map pattern's missing key does, so `/a is nothing` matches only a key `a` that holds Nothing, and a step through Nothing or a value of the wrong kind fails too. A Path Pattern nested inside another pattern starts from that part of the value. Holes are evaluated when the pattern is tested, as a pin is, and never bind. `as` after the inner pattern binds the inner value: `/a is x as y` binds both to the value at `/a`.
 - **Binary Patterns** match Bytes ([below](#binary-patterns)).
 - **The pin** `^name` matches a value `=` to the variable `name` as it stands. It is an Advanced Construct.
 - **`p as name`** binds the whole value that `p` matched.
-- **The wrong kind** never raises: a list pattern given text, or a Text Pattern given a number, simply fails.
+- **The wrong kind** never raises: a list pattern given text, a list pattern given a Path, a Text Pattern given a number, or a Path Pattern stepping into text, simply fails.
 - **Errors while testing,** such as a splice that isn't a pattern or a matched number too large to convert, are treated like an error in a Guard: a clause or branch is skipped, and in `let`, a Lambda parameter or `repeat for each` the error is raised.
 
 Where a failure goes depends on the pattern's place:
@@ -447,6 +485,7 @@ Where a failure goes depends on the pattern's place:
 > let {name: n, age} be {name: "Ann", age: 34, city: "Oslo"}
 > match reading
 >   when {kind: "wind", speed: s} where s > 30 km/hr then say "gusty"
+>   when /station/tier is "gold" then say "gold station"
 >   when [x, y] then say x & "," & y
 >   else say "something else"
 > end match
@@ -490,7 +529,7 @@ In operand position, `<< … >>` builds Bytes from its fields, in order:
 
 ## Containers
 
-A Container is a variable, or a chain of chunks and keys rooted in one: `item 2 of totals`, `the age of person` ([chapter 2](02-grammar.md#statements) has the syntax).
+A Container is a variable, or a chain of chunks and keys rooted in one: `item 2 of totals`, `the age of person`. Either may be followed by `at` and a Path: `product at /reviews/2/rating`, or `product at p` ([chapter 2](02-grammar.md#statements) has the syntax).
 
 Built-in properties are read-only: a Container cannot end in or pass through one. Such a target is `not a container` at its first token, including on a `set` property target. A quoted key such as `the "length" of x` or a computed key remains a key; property reads inside computed keys, chunk indexes, delimiters and value expressions remain allowed.
 
@@ -508,6 +547,24 @@ A [Whose Clause](#whose-clauses) is never a Container: `put 0 into the first ite
 - **Index 0, a reversed range or an index before the start** raises `out of range` for every chunk kind. A range's ends are read as for [reading](#reading), and one at 0 or before the start raises too. `field` is the chunk kind's singular word, even after a plural, and `value` is the index, or for a range the list `[from, to]` of its ends as written. So `put "x" into characters 3..2 of s` raises with `field` `"character"` and `value` `[3, 2]`.
 - **An item of a list** is replaced by the value. Writing past the end pads the list with Nothing. A range of items is replaced by the elements of a list, and any other value there raises `wrong kind`.
 - **A byte** is replaced by an integer from 0 to 255, and a range of bytes by Bytes. Writing past the end raises `out of range`. A value that isn't a number raises `wrong kind` with `expected` `"number"`, a non-integer raises it with `"integer"`, and an integer outside 0 to 255 raises `out of range` with `field` `"byte"` and the value. A range of bytes given anything but Bytes raises `wrong kind` with `expected` `"bytes"`.
+
+### Writing through a Path
+
+`c at p` names the value at the Path `p` inside the Container `c`. A write builds the new value as `withPath` does, and `delete` removes as `withoutPath` does ([chapter 7](07-libraries-and-the-standard-library.md#map), [ADR 0136](../docs/adr/0136-value-path-writes-are-pure-map-functions-that-never-create-parents.md)), then stores the root once, as every Container write does.
+
+- **Every writing statement** takes one: `put … into`, `before` and `after`, `add`, `subtract`, `multiply`, `divide` and `delete`. `put "!" after product at /title` appends to the value at the Path, as `put … after` does to a variable. `set` doesn't: it writes Host Object properties, and `set x at /a to 1` is a syntax error at `at`.
+- **No parents are made:** a step through a missing key, Nothing or a value of the wrong kind raises `wrong kind` with `expected` `"map"` or `"list"` and `path`. Only the last step may add a key, or write past a list's end, padding with Nothing. So reading a missing Path gives Nothing, but writing through a missing parent raises.
+- **The empty Path** names `c` itself, so `put v into c at /` is `put v into c`. `delete c at /` is the load error `can't write`, and deleting through an empty Path built with holes raises `out of domain`, as `withoutPath` does.
+- **Not a Host Object:** a step into a Host Object raises `wrong kind`, as reading does. A Path write never calls the Host.
+
+> **Example.**
+>
+> ```talk
+> put 3 into product at /reviews/2/rating
+> add 1 to product at /stock
+> delete product at /tags/1                 -- the rest move up
+> put true into product at /missing/flag    -- raises wrong kind: no parent
+> ```
 
 ### Writing keys
 
@@ -570,7 +627,7 @@ checks happen at run time. The existing Library and Lambda restrictions on
 
 ### `repeat`
 
-- **`repeat for each p in e`** evaluates `e` once and walks a snapshot of it, so changing the variable inside the loop doesn't change the walk. `e` must be a list, whose elements are walked in order, or an integer range, whose integers are walked from its first end up to its second. A range whose ends aren't integers raises `wrong kind` with `expected` `"integer"`, and anything else with `expected` `"list"`. Each element is matched against `p`, and one that doesn't match raises `no match`.
+- **`repeat for each p in e`** evaluates `e` once and walks a snapshot of it, so changing the variable inside the loop doesn't change the walk. `e` must be a list, whose elements are walked in order, a Path, whose segments are walked in order, keys as text and positions as integers, or an integer range, whose integers are walked from its first end up to its second. A range whose ends aren't integers raises `wrong kind` with `expected` `"integer"`, and anything else with `expected` `"list"`. Each element is matched against `p`, and one that doesn't match raises `no match`.
 - **`repeat while c`** tests `c` before each pass and stops when it is `false`. **`repeat until c`** tests `c` before each pass and stops when it is `true`.
 - **`repeat forever`** runs until something leaves it.
 - **`repeat e times`** evaluates `e` once. It must be an integer of 0 or more: a non-integer raises `wrong kind`, and a negative one `out of range` with `field` `"times"`.
@@ -733,7 +790,7 @@ Catch patterns and Guards run before deeper `finally` blocks. A Recovery Catch k
 A Guard is the `where` condition of a Handler Clause, a `match` branch, a `catch` clause or a `wait for` branch ([ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md)).
 
 - **When:** it is evaluated after its pattern matches, with the pattern's names bound.
-- **What it may use:** literals, operators, conversions, Chunk Expressions, keys and Built-in properties, Text Patterns, Built-in functions and Built-in Constants. It may read the pattern's names, the body's locals, Script Variables and a Host Object's `id`, and compare Host Objects by identity.
+- **What it may use:** literals, operators, conversions, Chunk Expressions, keys and Built-in properties, Path Literals and Path Access, Text Patterns, Built-in functions and Built-in Constants. It may read the pattern's names, the body's locals, Script Variables and a Host Object's `id`, and compare Host Objects by identity.
 - **What it may not use:** a call to anything but a Built-in, including a Script or Library function, a Handler and a Function Value (a call through a name that shadows a Built-in is one), a Lambda, and a Host Object property other than `id` where the object is known at load (`me`, `the target` or a well-known Object name). Any of these is a load error. A computed key on such an object is allowed only when it is the text literal `"id"`. So a Guard never runs Script code, never calls the Host and never suspends.
 - **Dynamic keys:** a key of a value whose kind is not known at load is evaluated without a Host call. Maps use their ordinary key lookup; an Object permits only `id`. Any other Object key raises `wrong kind` with `expected` `"map"`, charged as the key instruction, and skips the clause as any Guard error does. This applies to disposed Objects too, and to literal and computed keys.
 - **Its result:** the clause is chosen only when the Guard gives `true`. `false` skips it. So does any other value and any error, which is never raised into the Run. `try`, `on error` and the Run's report don't see it, and the Trace records the skip.

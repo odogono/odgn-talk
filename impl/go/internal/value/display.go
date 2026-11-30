@@ -42,6 +42,35 @@ func DisplayText(s string) string {
 	}
 	return strings.Join(pieces, " & ")
 }
+
+// pathText is a Path's text form (chapter 3, Paths): `/` before each
+// segment, a Word key bare, a position as its digits, another key quoted,
+// or as a hole holding its display form when quoted text can't show it.
+func pathText(steps []Value) string {
+	if len(steps) == 0 {
+		return "/"
+	}
+	var out strings.Builder
+	for _, s := range steps {
+		out.WriteByte('/')
+		if s.Kind == Number {
+			out.WriteString(s.Number().String())
+			continue
+		}
+		t := s.Text()
+		if Word(t) { // Reserved Words included: a Path key written bare
+			out.WriteString(t)
+			continue
+		}
+		if strings.ContainsFunc(t, func(cp rune) bool { return cp == '"' || hidden(cp) }) {
+			out.WriteString("${" + DisplayText(t) + "}")
+		} else {
+			out.WriteString(`"` + t + `"`)
+		}
+	}
+	return out.String()
+}
+
 func Word(s string) bool {
 	if s == "" {
 		return false
@@ -168,6 +197,8 @@ func (v Value) displayLeaf() string {
 		return v.Time().Format(time.RFC3339Nano)
 	case Pattern:
 		return v.Text()
+	case Path:
+		return pathText(v.Items())
 	case Object:
 		return "<object " + v.Object().Kind + " " + DisplayText(v.Object().ID) + ">"
 	case Function:

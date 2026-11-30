@@ -265,6 +265,17 @@ pub fn get(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
                 }
             }{ .items = items });
         },
+        // A Path reads like a list, and a range of its items is a Path.
+        .path => |items| {
+            if (kind != .item) return wrongKind(effect, "text");
+            const c = covered(index, items.len) orelse {
+                effect.scanned = items.len;
+                return if (index == .one) nothingValue(gpa) else model.path(gpa, &.{}) catch error.OutOfMemory;
+            };
+            effect.scanned = c.last;
+            if (index == .one) return items[c.first - 1].retain();
+            return model.path(gpa, items[c.first - 1 .. c.last]) catch error.OutOfMemory;
+        },
         .range => |r| {
             if (kind != .item or !integerRange(r)) return wrongKind(effect, "text");
             const from = r.from.data.number.integer(i64) catch unreachable;
@@ -455,6 +466,7 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             }
             return model.bytes(gpa, out.items) catch error.OutOfMemory;
         },
+        .path => return wrongKind(effect, "list"),
         else => return wrongKind(effect, "text"),
     }
 }
@@ -530,6 +542,7 @@ pub fn delete(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_val
             try out.appendSlice(a, b[c.last..]);
             return model.bytes(gpa, out.items) catch error.OutOfMemory;
         },
+        .path => return wrongKind(effect, "list"),
         else => return wrongKind(effect, "text"),
     }
 }
@@ -547,6 +560,7 @@ pub fn exists(a: Allocator, whole: *const Value, kind: Kind, index_value: *const
         .text => |text| (try segment(a, text, kind, delimiter)).spans.len,
         .list => |items| items.len,
         .bytes => |b| b.len,
+        .path => return wrongKind(effect, "list"),
         else => return wrongKind(effect, "text"),
     };
     return covered(index, n) != null;
@@ -557,7 +571,7 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
     if (std.mem.eql(u8, name, "length")) {
         return switch (v.data) {
             .text => numberValue(gpa, @intCast(model.textCharacters(v))),
-            .list => |l| numberValue(gpa, @intCast(l.len)),
+            .list, .path => |l| numberValue(gpa, @intCast(l.len)),
             .map => |m| numberValue(gpa, @intCast(m.len)),
             .bytes => |b| numberValue(gpa, @intCast(b.len)),
             .range => |r| if (integerRange(r)) numberValue(gpa, @intCast(rangeLength(r))) else wrongKind(effect, "text"),
@@ -588,7 +602,7 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
         return model.list(gpa, out.items) catch error.OutOfMemory;
     }
     if (std.mem.eql(u8, name, "items")) switch (v.data) {
-        .list => return model.list(gpa, v.data.list) catch error.OutOfMemory,
+        .list, .path => |l| return model.list(gpa, l) catch error.OutOfMemory,
         .range => |r| {
             if (!integerRange(r)) return wrongKind(effect, "list");
             const from = r.from.data.number.integer(i64) catch unreachable;

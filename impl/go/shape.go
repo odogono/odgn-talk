@@ -22,6 +22,7 @@ var (
 	BytesShape     Shape = kindShape("bytes")
 	InstantShape   Shape = kindShape("instant")
 	RangeShape     Shape = kindShape("range")
+	PathShape      Shape = kindShape("path")
 	CivilDateShape Shape = kindShape("civil date")
 	PatternShape   Shape = kindShape("pattern")
 	FunctionShape  Shape = kindShape("function")

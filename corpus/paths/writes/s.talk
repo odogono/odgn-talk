@@ -1,0 +1,54 @@
+-- s.talk: the writes case's Script.
+
+script variable log = []
+script variable game = {config: {door: {locked: false}}}
+
+on go
+  put {title: "T", stock: 5, price: 10, tags: ["a", "b", "c"], reviews: [{rating: 3}]} into p
+  put 4 into p at /reviews/1/rating
+  put "!" after p at /title
+  put ">" before p at /title
+  add 2 to p at /stock
+  subtract 1 from p at /stock
+  multiply p at /price by 3
+  divide p at /price by 2
+  put "d" into p at /tags/5
+  delete p at /tags/1
+  delete p at /nothere
+  delete p at /reviews/9/rating
+  delete p at /reviews/1/rating
+  put true into p at /new
+  put p after log
+  put true into the config of game at /door/locked
+  put game after log
+  put [1] into xs
+  put 0 into xs at /-1
+  put xs after log
+  put ["a"] into ks
+  put 1 into p at /${...ks}
+  put p at /a after log
+
+  try
+    put true into p at /missing/flag
+  catch e
+    put e after log
+  end try
+  try
+    put true into p at /title/x
+  catch e
+    put e after log
+  end try
+  try
+    put 1 into p at /tags/-9
+  catch e
+    put e after log
+  end try
+  try
+    put [] into empty
+    delete p at /${...empty}
+  catch e
+    put e after log
+  end try
+  put 7 into p at /
+  put p after log
+end go

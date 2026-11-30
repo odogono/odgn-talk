@@ -1,0 +1,49 @@
+-- s.talk: the patterns case's Script.
+
+script variable log = []
+
+on go
+  put {customer: {tier: "gold", name: "Ann"}, lines: [{sku: "x1"}, {sku: "x2"}], refund: nothing, note: "n"} into o
+  put [tier(o), tier({customer: {tier: "silver"}}), tier({})] after log
+  match o
+    when /customer/tier is 3 then put "three" after log
+    when /customer/tier is "gold" then put "gold" after log
+  end match
+  match o
+    when /missing is nothing then put "missing" after log
+    when /refund is nothing then put "refund nothing" after log
+  end match
+  match o
+    when /nope then put "nope" after log
+    when /refund then put "refund exists" after log
+  end match
+  match o
+    when /note/x then put "text step" after log
+    when /lines/9 then put "nine" after log
+    when /lines/-1/sku is s then put s after log
+  end match
+  match o
+    when {lines: /1 is {sku}} then put sku after log
+  end match
+  put 2 into i
+  match o
+    when /lines/${i}/sku is s as t then put [s, t] after log
+  end match
+  let /customer is {name} be o
+  put name after log
+  match /a/b
+    when /1 then put "a path is not stepped into" after log
+    else put "no match" after log
+  end match
+  match [/a]
+    when [x] where x = /a then put "pinned by a Guard" after log
+  end match
+end go
+
+on tier o where o at /customer/tier is "gold"
+  return "gold"
+end tier
+
+on tier o
+  return "other"
+end tier

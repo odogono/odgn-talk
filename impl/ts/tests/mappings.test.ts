@@ -96,7 +96,7 @@ describe('checked Mappings', () => {
     ],
     [
       'transform([1, "bad", false], {rules: [{from: [], to: ["x"], input: {list: "number"}, transform: given n: n / 0}]})',
-      '{ok: false, errors: [{rule: 1, sourcePath: [], destinationPath: ["x"], stage: "input", error: {code: "wrong kind", expected: "number", got: "text", value: "bad", path: [2]}}, {rule: 1, sourcePath: [], destinationPath: ["x"], stage: "input", error: {code: "wrong kind", expected: "number", got: "boolean", value: false, path: [3]}}]}',
+      '{ok: false, errors: [{rule: 1, sourcePath: [], destinationPath: ["x"], stage: "input", error: {code: "wrong kind", expected: "number", got: "text", value: "bad", path: /2}}, {rule: 1, sourcePath: [], destinationPath: ["x"], stage: "input", error: {code: "wrong kind", expected: "number", got: "boolean", value: false, path: /3}}]}',
     ],
     [
       'transform(2, {rules: [{from: [], to: ["x"], transform: given n: n + 1, output: "text"}]})',
@@ -111,22 +111,22 @@ test.each([
   [
     '{rules: [{from: [0], to: [], output: "bogus"}]}',
     'invalid selection step',
-    '["rules", 1, "from", 1]',
+    '/rules/1/from/1',
   ],
   [
     '{rules: [{from: [], to: ["x"], transform: given n: n / 0}, {from: [], to: ["y"], output: "bogus"}]}',
     'invalid shape',
-    '["rules", 2, "output"]',
+    '/rules/2/output',
   ],
   [
     '{rules: [{from: ["missing"], to: ["x"], missing: "skip"}, {from: [], to: ["x", "y"]}]}',
     'overlapping destination',
-    '["rules", 2, "to"]',
+    '/rules/2/to',
   ],
   [
     '{rules: [{from: [], to: ["x"], transform: given a, b: a}]}',
     'invalid transform arity',
-    '["rules", 1, "transform"]',
+    '/rules/1/transform',
   ],
 ])('definition validation: %s', (mapping, reason, path) => {
   const actual = result(`transform(1, ${mapping})`);

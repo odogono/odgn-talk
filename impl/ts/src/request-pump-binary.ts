@@ -252,6 +252,23 @@ const itemJson = (
         if (tag === 6) {
           return assign(xs);
         }
+        if (tag === 20) {
+          // A Path (ADR 0184): keys as strings, positions as numbers.
+          return assign(
+            new JsonObject([
+              [
+                '$path',
+                items.map(step =>
+                  step.tag === 5
+                    ? itemText(step)
+                    : step.tag === 3 || step.tag === 16
+                      ? new JsonNumber(itemInteger(step).toString())
+                      : binaryFailure(),
+                ),
+              ],
+            ]),
+          );
+        }
         if (tag === 7 || tag === 17) {
           if (tag === 17 && !o.coreErrors) {
             return binaryFailure();

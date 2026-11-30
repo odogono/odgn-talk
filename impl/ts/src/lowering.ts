@@ -63,6 +63,19 @@ import {
   type Whose,
 } from './view';
 import { grammar } from './generated/syntax';
+import { pathOf, smallNumber, text as textValue } from './values';
+import type { PathStep } from './lexer';
+import type { PathSegment } from './view';
+
+/** A run of a Path Literal's keys and positions, as its constant's display. */
+const pathDisplay = (segments: readonly PathStep[]): string =>
+  pathOf(
+    segments.map(g =>
+      g.k === 'key' ? textValue(g.v) : smallNumber(Number(g.v)),
+    ),
+  ).toString();
+const isPathStep = (g: PathSegment): g is PathStep =>
+  g.k === 'key' || g.k === 'index';
 
 /** A construct whose lowering the Spec leaves unsettled; not a load diagnostic. */
 export class LoweringError extends Error {
@@ -149,6 +162,11 @@ const patternNames = (p: Pattern): SemanticName[] => {
         break;
       case 'map':
         work.push(...q.entries.map(entry => entry.value).reverse());
+        break;
+      case 'path':
+        if (q.p) {
+          work.push(q.p);
+        }
         break;
       case 'text':
         out.push(...capturesOf(q.pattern));
@@ -1582,6 +1600,46 @@ class BodyLowering {
 
   // ------------------------------------------------------------- Containers
 
+  // A Path Literal (chapter 8): a constant with no holes, else runs of keys
+  // and positions as constants, each hole made into a Path and joined, so it
+  // is checked before the next is evaluated.
+  *pathLiteral(e: Expr & { k: 'path' }): Task {
+    const at = e.pos;
+    if (e.segments.every(isPathStep)) {
+      return void this.constant(at, pathDisplay(e.segments));
+    }
+    let started = false;
+    let run: PathStep[] = [];
+    const flush = () => {
+      if (!run.length) {
+        return;
+      }
+      this.constant(at, pathDisplay(run));
+      if (started) {
+        this.emit(at, 'path-join');
+      }
+      started = true;
+      run = [];
+    };
+    for (const g of e.segments) {
+      if (isPathStep(g)) {
+        run.push(g);
+        continue;
+      }
+      flush();
+      if (!started) {
+        this.constant(at, '/');
+        started = true;
+      }
+      yield this.expr(g.e);
+      if (g.k === 'hole') {
+        this.emit(at, 'make-path', 1);
+      }
+      this.emit(at, 'path-join');
+    }
+    flush();
+  }
+
   levels(c: Expr): { levels: Expr[]; root: SemanticName; rootPos: Pos } {
     const levels: Expr[] = [];
     let e = c;
@@ -1589,10 +1647,15 @@ class BodyLowering {
       if (e.k === 'name') {
         return { levels, root: e.name, rootPos: e.pos };
       }
-      if (e.k !== 'chunk' && e.k !== 'key' && e.k !== 'computed') {
+      if (
+        e.k !== 'chunk' &&
+        e.k !== 'key' &&
+        e.k !== 'computed' &&
+        e.k !== 'path-get'
+      ) {
         return this.unsupported(
           e.pos,
-          'a Container level that is not a chunk or key',
+          'a Container level that is not a chunk, key or Path',
         );
       }
       levels.unshift(e);
@@ -1625,10 +1688,24 @@ class BodyLowering {
       return;
     }
     const d = delimiter ?? (c.k === 'chunk' ? c.delimiter : null);
-    // The indexes and computed keys, from the leaf back, as the source has them.
+    // The indexes and computed keys, from the leaf back, as the source has
+    // them, then each Path level's Path, from the root out (chapter 8).
     const index: (number | null)[] = [];
-    for (let i = levels.length - 1; i >= 0; i--) {
+    const order = levels
+      .map((_, i) => i)
+      .filter(i => levels[i]!.k !== 'path-get')
+      .reverse();
+    order.push(
+      ...levels.map((_, i) => i).filter(i => levels[i]!.k === 'path-get'),
+    );
+    for (const i of order) {
       const level = levels[i]!;
+      if (level.k === 'path-get') {
+        yield this.expr(level.path);
+        index[i] = this.temp();
+        this.emit(level.pos, 'store', index[i]!);
+        continue;
+      }
       if (level.k === 'key') {
         index[i] = null;
         continue;
@@ -1702,6 +1779,12 @@ class BodyLowering {
     skip: Label,
   ) {
     const at = level.pos;
+    if (level.k === 'path-get') {
+      this.emit(at, 'load', whole);
+      this.emit(at, 'load', index!);
+      this.emit(at, 'test-path', skip);
+      return void this.emit(at, 'pop');
+    }
     if (level.k === 'key' || level.k === 'computed') {
       if (level.k === 'computed') {
         this.emit(at, 'load', index!);
@@ -1726,6 +1809,11 @@ class BodyLowering {
 
   getLevel(level: Expr, index: number | null, whole: number, d: number | null) {
     const at = level.pos;
+    if (level.k === 'path-get') {
+      this.emit(at, 'load', whole);
+      this.emit(at, 'load', index!);
+      return void this.emit(at, 'path-get');
+    }
     if (level.k === 'key' || level.k === 'computed') {
       if (level.k === 'computed') {
         this.emit(at, 'load', index!);
@@ -1750,6 +1838,9 @@ class BodyLowering {
 
   setLevel(level: Expr, d: number | null) {
     const at = level.pos;
+    if (level.k === 'path-get') {
+      return void this.emit(at, 'path-set');
+    }
     if (level.k === 'key') {
       return void this.emit(at, 'set-key', level.key);
     }
@@ -1957,7 +2048,9 @@ class BodyLowering {
       if (leaf.k === 'key') {
         return;
       }
-      if (leaf.k === 'chunk') {
+      if (leaf.k === 'path-get') {
+        yield self.expr(leaf.path);
+      } else if (leaf.k === 'chunk') {
         if (typeof leaf.index === 'number') {
           self.constant(leaf.pos, String(leaf.index));
         } else {
@@ -1980,6 +2073,9 @@ class BodyLowering {
       }
       if (leaf.k === 'computed') {
         return void self.emit(where, 'delete-key-computed');
+      }
+      if (leaf.k === 'path-get') {
+        return void self.emit(where, 'path-delete');
       }
       if (leaf.k !== 'chunk') {
         return;
@@ -2111,6 +2207,15 @@ class BodyLowering {
           yield this.subPattern(entry.value, failed, binds, fold);
         }
         return;
+      case 'path':
+        // A Path Pattern (ADR 0184): the value there, or the Path exists.
+        this.emit(at, 'load', sub);
+        yield this.expr(p.path);
+        this.emit(at, 'test-path', failed);
+        if (!p.p) {
+          return void this.emit(at, 'pop');
+        }
+        return yield* this.subPattern(p.p, failed, binds, fold);
       case 'text':
         this.emit(at, 'load', sub);
         yield this.textPatternValue(p.pattern, at);
@@ -2424,6 +2529,12 @@ class BodyLowering {
           e.entries.length,
         );
       }
+      case 'path':
+        return yield* this.pathLiteral(e);
+      case 'path-get':
+        yield this.expr(e.base);
+        yield this.expr(e.path);
+        return void this.emit(at, 'path-get');
       case 'pattern':
         return yield* this.textPatternValue(e.pattern, at);
       case 'build':

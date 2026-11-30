@@ -222,6 +222,9 @@ Each operator does what [chapter 3](03-values.md) and [chapter 4](04-expressions
 | `prepend-all` |  | 2 | 1 | `put ...e before c` | `wrong kind` |
 | `set-property` | `key` | 2 | 0 | `set the p of o to e`: pops the value and the Host Object, and calls the Host's `Set` | `wrong kind`, `read only`, `object gone`, `restricted operation` |
 | `set-property-computed` |  | 3 | 0 | `set the (k) of o to e`: pops the value, the Host Object and the key | `wrong kind`, `read only`, `object gone`, `restricted operation` |
+| `path-get` |  | 2 | 1 | `x at p`: pops the Path and the value below it, and pushes the value the Path locates, or Nothing when a step is missing or reaches Nothing | `wrong kind` |
+| `path-set` |  | 3 | 1 | A Path level of a write: pops the new part, the whole and the Path, and pushes the new whole, as `withPath` builds it | `wrong kind`, `out of range` |
+| `path-delete` |  | 2 | 1 | `delete` of a Path level: pops the whole and the Path, and pushes the new whole, as `withoutPath` builds it | `wrong kind`, `out of domain` |
 
 <!-- end -->
 
@@ -247,6 +250,8 @@ Each operator does what [chapter 3](03-values.md) and [chapter 4](04-expressions
 | `make-closure` | `body`, `count` | count | 1 | Pops `count` captured values and pushes a Function Value of the Lambda body |  |
 | `make-function` | `body` | 0 | 1 | Pushes a named function as a Function Value, with no captures |  |
 | `make-imported-function` | `import` | 0 | 1 | Pushes an imported function as a Function Value |  |
+| `make-path` | `count` | count | 1 | A run of a Path Literal's segments: pops `count` keys and positions, the first deepest, and pushes the Path of them | `wrong kind`, `out of range` |
+| `path-join` |  | 2 | 1 | `${...e}` in a Path Literal, and joining runs: pops a Path or list and the Path so far, and pushes them joined | `wrong kind`, `out of range` |
 
 <!-- end -->
 
@@ -294,6 +299,7 @@ The test instructions never raise on a value of the wrong kind: they jump. A tes
 | `bin-bytes` | `field`, `label` | 2 | 2 | Pops a size, and reads that many bytes, as Bytes or as text, above the reader, or pops the reader and jumps |  |
 | `bin-rest` | `field`, `label` | 1 | 1 | Pops the reader, and pushes the bytes left, as Bytes or as text, or jumps if they don't decode |  |
 | `bin-end` | `label` | 1 | 0 | Pops the reader, and jumps unless every byte was read |  |
+| `test-path` | `label` | 2 | 1 | A Path Pattern: pops the Path and the value below it, and pushes the value the Path locates, or jumps if a step is missing or of the wrong kind |  |
 
 <!-- end -->
 
@@ -303,7 +309,7 @@ The test instructions never raise on a value of the wrong kind: they jump. A tes
 
 | Instruction | Operands | Pops | Pushes | Does | Raises |
 | --- | --- | --- | --- | --- | --- |
-| `iterate` |  | 1 | 1 | Pops a list or an integer range, and pushes an iterator over a snapshot of it | `wrong kind` |
+| `iterate` |  | 1 | 1 | Pops a list, a Path or an integer range, and pushes an iterator over a snapshot of it | `wrong kind` |
 | `iterate-times` |  | 1 | 1 | Pops a count, and pushes an iterator that runs that many times | `wrong kind`, `out of range` |
 | `next` | `label` | 1 | 2, 1 on a jump | Pushes the iterator's next item above it, or jumps to the label, leaving the iterator, when there are none |  |
 
@@ -489,6 +495,9 @@ In the rules, ⟦e⟧ is the lowering of `e`. For an expression, it pushes one v
 | `[a, b, …]` | ⟦a⟧ ⟦b⟧ … `list n` |
 | a list with a `...` item | `list 0`, then for each item ⟦item⟧ `list-append`, or ⟦e⟧ `list-extend` for `...e` |
 | `{k1: a, k2: b, …}` | ⟦a⟧ ⟦b⟧ … `map` of the key list's constant and `n` |
+| a Path Literal with no holes | `const` of its Path |
+| a Path Literal with holes | the `const` of the Path of its leading keys and positions, `/` if there are none; then, in order, each hole `${e}` as ⟦e⟧ `make-path 1` `path-join`, each splice `${...e}` as ⟦e⟧ `path-join`, and each run of keys and positions as the `const` of its Path and `path-join`. So each hole is checked before the next is evaluated |
+| `x at p` | ⟦x⟧ ⟦p⟧ `path-get` |
 | a Text Pattern with no splices | `const` of it |
 | a Text Pattern with splices | ⟦s1⟧ ⟦s2⟧ … `make-pattern` of its template and `n` |
 | `<< f1, f2, … >>` | `const <<>>`, then for each field ⟦value⟧ `bytes-field` of its type, for each `v as n bytes` field ⟦v⟧ ⟦n⟧ `bytes-sized` of its size unit, and for each run of bit fields ⟦v1⟧ … `bytes-bits` of its widths and `n` |
@@ -581,6 +590,8 @@ A pattern tests the value in a slot `s`, and jumps to a fail label `F`.
 | `[p1, …, pk]` | `load s` `test-list k F`, then for each item `load s` `list-item i` and its sub-pattern |
 | `[p1, …, pk, ...r]` | `load s` `test-list-at-least k F`, the items as above, then `load s` `list-rest k+1`, and the `store` of `r`'s binding, or `pop` for a bare `...` |
 | `{k1: p1, …}` | `load s` `test-map F`, then for each entry `load s` `map-get k F` and its sub-pattern |
+| `/a/b is p` | `load s`, ⟦the Path Literal⟧, `test-path F`, then the sub-pattern `p` |
+| `/a/b` | `load s`, ⟦the Path Literal⟧, `test-path F` `pop` |
 | a Text Pattern | `load s`, ⟦the pattern⟧, `match-whole F`, then for each Capture the literal writes, `load t` `get-key name` and its binding, with the Captures map in `t`, or `pop` if there are none |
 | a Binary Pattern | [below](#binary-patterns) |
 
@@ -603,12 +614,12 @@ and, unless the pattern ended in `...`, `bin-end F`. A name bound by an earlier 
 
 ### Containers
 
-Only chunk and key levels occur on a Container’s path to its root Name. A Built-in property on that path is rejected during parsing ([chapter 2](02-grammar.md#statements)), so no property write, test or delete lowering exists. Property reads in the expressions computing indexes, keys or delimiters lower normally.
+Only chunk, key and Path levels occur on a Container’s path to its root Name. A Built-in property on that path is rejected during parsing ([chapter 2](02-grammar.md#statements)), so no property write, test or delete lowering exists. Property reads in the expressions computing indexes, keys or delimiters lower normally.
 
 A write into a Container rooted in a name, with levels `l1` (next to the root) to `lk` (the leaf), lowers to one store to the root ([ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md)):
 
 1. Anything the statement evaluates before the Container, such as the value in `put e into c`, into a temp `v`.
-2. Each level's index or computed key, from `lk` back to `l1`, as the source has them, each into a temp.
+2. Each chunk or key level's index or computed key, from the leaf-most back to `l1`, as the source has them, then each Path level's Path, from the one next to the root out, as the source has them too, each into a temp.
 3. The delimiter of `delimited by`, if any, into a temp.
 4. The root's value, with its `load`, into a temp `w0`, then each level's whole down to `lk-1`: its index or key temp, `load w(i-1)`, its `chunk-get` or `get-key`, into a temp `wi`.
 5. The write, from `l1` out to the leaf: for each level, its index or key temp and `load w(i-1)`, then the next level's write, or at the leaf the new part, then its `chunk-set` or `set-key`, or for an `item` level with a delimiter, `load` of the delimiter's temp and `chunk-set-delimited`.
@@ -625,7 +636,9 @@ The new part depends on the statement:
 | `multiply c by e`, `divide c by e` | the leaf's old value, then ⟦e⟧ into `v` and `load v`, then `multiply` or `divide` |
 | `replace p in c with e` | `load v` (holding ⟦p⟧), the leaf's old value, then [the replacement loop](#replace) |
 
-The leaf's old value is its index or key temp, the whole above it and its `chunk-get` or `get-key`. A Container that is only a name skips steps 2 to 5, and its old value is its `load`: `add e to x` is ⟦e⟧ `store v`, the `load` of `x`, `load v`, `add` and the `store` of `x`. `put e into x` needs no temp: it is ⟦e⟧ and the `store` of `x`.
+- **A Path level,** `at p`, is a level like a key level. Its temp holds ⟦p⟧, its read is ⟦whole⟧ ⟦p⟧ `path-get`, and its write `path-set`. Under `delete`, a Path level above the leaf is tested as the others are, with ⟦whole⟧ ⟦p⟧ `test-path S` `pop`, so a missing ancestor jumps past the store and nothing is written back. A Path leaf is deleted with ⟦p⟧ ⟦whole⟧ `path-delete`. `put e into c at p`, written as `chunk-set` would be, gives the new whole as `withPath` does ([chapter 4](04-expressions-and-statements.md#writing-through-a-path)).
+
+The leaf's old value is its index or key temp, the whole above it and its `chunk-get`, `get-key` or `path-get`. A Container that is only a name skips steps 2 to 5, and its old value is its `load`: `add e to x` is ⟦e⟧ `store v`, the `load` of `x`, `load v`, `add` and the `store` of `x`. `put e into x` needs no temp: it is ⟦e⟧ and the `store` of `x`.
 
 - **`delete c`** of a chunk or key is the write above for the Container one level up, with the chain's delimiter. The leaf's index or computed key is evaluated first, into a temp, as step 1. In step 4 every level, the last included, is first tested with `test-chunk`, `test-chunk-delimited`, `test-key` or `test-key-computed`, which jump to a label S after the root's `store` when the level isn't there, so nothing changes ([chapter 4](04-expressions-and-statements.md#delete)). The new part is `load` of the leaf's index temp, `load` of the last level's whole, then ⟦d⟧ for an `item` with `delimited by d`, and `chunk-delete`, `chunk-delete-delimited`, `delete-key` or `delete-key-computed`. `delete x` of a name is `const nothing` and its `store`.
 - **`set the k of o to e`**, where `o` is a Name, `me`, `it` or `the target`, is ⟦o⟧ ⟦e⟧ `set-property k`, and `set the (k) of o to e` is ⟦k⟧ ⟦o⟧ ⟦e⟧ `set-property-computed`. Parentheses do not change this lowering.
@@ -967,16 +980,16 @@ A formula is a sum of terms: a whole number, or a measure, optionally multiplied
 | Measure | Counts |
 | --- | --- |
 | `size` | the logical size of the value, as the [[size]] table gives it |
-| `contents` | the sum of the logical sizes of the values the value holds: a list's items, a map's keys and values, a range's ends, a Function Value's captures |
+| `contents` | the sum of the logical sizes of the values the value holds: a list's items, a map's keys and values, a range's ends, a Path's segments, a Function Value's captures |
 | `characters` | the number of Characters, for text; 0 for any other value |
 | `scalars` | the number of Unicode scalar values, for text; 0 for any other value |
 | `utf8` | the length of the UTF-8 encoding, for text; 0 for any other value |
 | `bytes` | the number of bytes, for Bytes; 0 for any other value |
-| `items` | the number of items, for a list, and of integers, for an integer range; 0 for any other value |
+| `items` | the number of items, for a list, of integers, for an integer range, and of segments, for a Path; 0 for any other value |
 | `entries` | the number of keys, for a map; 0 for any other value |
 | `digits` | the number of digits in the coefficient, 1 for a zero, for a number or the number of a Quantity; 0 for any other value |
 | `scanned` | what the instruction examines, as its rate's `input` says |
-| `steps` | at Join completion, the target-write Fuel defined by the join rate input; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running) |
+| `steps` | at Join completion, the target-write Fuel defined by the join rate input; for `path-set` and `path-delete`, the summed allocation of their steps' writes, as their rate's input says; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running) |
 | `program` | the number of instructions in a Text Pattern's compiled program (chapter 8, Compiling) |
 | `frames` | the number of frames a catch search leaves or an offer lookup examines |
 | `clauses` | the number of Handler Clauses a dispatch tries |
@@ -1013,6 +1026,7 @@ The Allocation Budget and Persistent State count values by their logical size, a
 | list | `16 + 8 * items(v) + contents(v)` |
 | map | `16 + 8 * entries(v) + contents(v)` |
 | range | `16 + contents(v)` |
+| path | `16 + 8 * items(v) + contents(v)` |
 | instant | `16` |
 | civil date | `16` |
 | pattern | `16 + 8 * program(v)` |
@@ -1096,7 +1110,7 @@ Cost Model **0**.
 | `arithmetic` | `3 + digits(result) / 8` | `size(result)` |  |
 | `power` | `8 + 2 * digits(result)` | `size(result)` |  |
 | `concat` | `3 + scalars(result) / 16` | `size(result)` |  |
-| `compare` | `2 + scanned / 16` | 0 | the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, and a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared |
+| `compare` | `2 + scanned / 16` | 0 | the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts, and a Path pair is scanned as a list pair of its segments; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared |
 | `member` | `2 + scanned` | 0 | the list or range; `scanned` is, for each item compared through the first equal one, 1 plus what comparing it with the sought value counts under `compare`; or 2 for a range |
 | `convert` | `4 + scalars(input) / 8 + scalars(result) / 8` | `size(result)` | the value converted |
 | `search` | `4 + steps` | 0 | the text searched |
@@ -1108,6 +1122,9 @@ Cost Model **0**.
 | `chunk-get` | `3 + scanned / 8` | `size(result)` | the value read; `scanned` is the Characters or items from its start to the end of the chunk, code points for a `code point` chunk, and all of them when the chunk isn't there; `test-chunk` measures as a read of the chunk it tests |
 | `chunk-set` | `4 + scalars(result) / 8 + items(result) / 8` | `size(input)` | the new part; the Fuel counts the whole rebuilt value, and the allocation only the new part (ADR 0010) |
 | `set-key` | `4 + entries(result) / 16` | `8 + size(input)` | the new value |
+| `path-get` | `scanned` | 0 | the Path; `scanned` is the summed Fuel of the steps taken, up to the first missing one, each charged exactly as the matching read is: a key step as `get-key`, and a position step as `chunk-get` of an `item` of that list, with its `scanned` term; `test-path` uses this rate |
+| `path-set` | `scanned` | `steps` | the new part, or Nothing for `path-delete`; `scanned` is the summed Fuel of each step charged exactly as the matching Container write charges its level: a key step's read and write as `get-key` and `set-key`, a position step's as `chunk-get` and `chunk-set` of an `item`, with no read of the leaf, which is only written, and for `path-delete` the leaf as `delete-key` or `chunk-delete`; `steps` is the sum of those writes' allocations, each as its rate gives it |
+| `make-path` | `2 + count + items(result) / 16` | `size(result)` |  |
 | `append` | `3 + scalars(result) / 16` | `8 + size(input)` | the value appended |
 | `set-property` | `10 + size(input) / 32` | 0 | the value set |
 | `list` | `2 + count + items(result) / 16` | `size(result)` |  |
@@ -1243,6 +1260,7 @@ Cost Model 0 is provisional, so it changes in place, and each change is listed i
 | [#1627](https://github.com/odogono/odgn-talk/issues/1627) | Add list-elements for `the elements of o` and element Whose Clauses, at a 3-Fuel base, then each collection callback's declared cost and result conversion, then items(result) Fuel and size(result) allocation for the list; Cost Model 0 remains provisional. |
 | [#1754](https://github.com/odogono/odgn-talk/issues/1754) | A fired `wait for` writes its bound values into their slots when it fires, and while its Run is ready its event retains only its message, so Persistent State counts each bound value once, in place of what its slot held, with no extra slot per bind; Cost Model 0 remains provisional |
 | [#2252](https://github.com/odogono/odgn-talk/issues/2252) | `toCivil` and `toInstant` charge 2 Fuel per change in Zone Rules given as their offset, on top of their base; a fixed offset costs as before; Cost Model 0 remains provisional |
+| [#2365](https://github.com/odogono/odgn-talk/issues/2365) | Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write, a path-set leaf written but not read; `compare` scans a Path pair as a list pair of its segments |
 
 <!-- end -->
 

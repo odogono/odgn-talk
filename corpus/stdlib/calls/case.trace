@@ -3,12 +3,12 @@
 # imports. Its Fuel, allocation and state figures are Cost Model 0's, as the
 # TS Core blessed them, so they pin the stdlib source's Fuel too.
 
-> load report identity=e310d9a2d2b960916fb7a99a1a7e7c7aefdba932e8dd13830caf26e5eba4d725
+> load report identity=10104252c69a90bdf74e275a25cec30f56d257d43522913014470add85431aab
 > deliver d1 to=report message=go
 > pump clock=2026-09-30T09:00:00Z
-seg report/r1 start delivery=d1 handler=go clause=1 fuel=9182 alloc=23951 state=391 end=return
-run report/r1 outcome=completed delivery=d1 handler=go fuel=9182 alloc=23951
-pumped state=idle fuel=9182
+seg report/r1 start delivery=d1 handler=go clause=1 fuel=9186 alloc=23959 state=391 end=return
+run report/r1 outcome=completed delivery=d1 handler=go fuel=9186 alloc=23959
+pumped state=idle fuel=9186
 
 > vars
 vars report rows=["a:1", "b:2", "c:3"] line="a:1..|b:2..|c:3.." total=1.75 m extra=[{a: 1, b: 2}, "cafe", "[1,null,true]", 98.6] stamp="30.09.2026"

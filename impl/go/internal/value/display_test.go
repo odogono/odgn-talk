@@ -206,3 +206,15 @@ func TestNamedExtensionFunctionDisplayRetainsCodeIdentity(t *testing.T) {
 		t.Fatal("display name collapsed defining code identity")
 	}
 }
+
+// A quoted Path key refuses what a quoted Text refuses (chapter 11 PathStep).
+func TestPathQuotedKeyRefusesHiddenCharacters(t *testing.T) {
+	for _, s := range []string{"/\"a\nb\"", "/\"a\tb\""} {
+		if v, err := ParseDisplay(s, nil); err == nil {
+			t.Errorf("%q read as %s", s, v.Display())
+		}
+	}
+	if v, err := ParseDisplay(`/"a b"`, nil); err != nil || v.Display() != `/"a b"` {
+		t.Fatalf("%v %v", v, err)
+	}
+}

@@ -15,3 +15,5 @@ We chose to raise rather than create parents because an integer step makes creat
 
 - **Creating missing parents**, by default, by an option or by a second function, as elixir-jsonpointer does: rejected for the ambiguity above.
 - **`update(m, path, f)`:** left out. `withPath(m, p, f(lookup(m, p)))` covers it, and it can be added later.
+
+[ADR 0184](0184-paths-are-a-value-kind-written-as-path-literals.md) makes `pointerPath` return a Path rather than a list; the path functions take either.

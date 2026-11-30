@@ -1,0 +1,18 @@
+# errors: `lookup`, `withPath`, `withoutPath` and `hasPath` take a Path or a
+# Value Path; `pointerPath` gives a Path; `encodeJson` writes a Path as its
+# text; and the `path` fields of `wrong kind`, `not encodable`, `invalid shape`
+# and `invalid mapping` are Paths, the empty Path at the root, while `can't
+# patch` keeps its JSON Pointer text. When the steps taken hold a `0` or a
+# position past the limit, `path` is their longest prefix that is a Path, with
+# `1.0` written `1`, and the code stays `wrong kind`. Empty text isn't a Path's
+# form (spec chapter 3, Paths; chapter 6; chapter 7, map and json; ADR 0184).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.3"
+costModel = "0"
+
+[[scripts]]
+name = "s"
+source = "s.talk"

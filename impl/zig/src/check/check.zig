@@ -70,6 +70,7 @@ pub const Code = enum {
     capture_in_repetition,
     rest_not_last,
     bits_not_whole_bytes,
+    bad_position,
 
     pub fn spelling(self: Code) []const u8 {
         return catalogue.diagnostic[@backingInt(self)].code;
@@ -512,8 +513,10 @@ pub fn exportsWithScratch(arena: Allocator, scratch: Allocator, tree: *const ast
 
 // ---------------------------------------------------------------- word lists
 
-const kind_names = [_][]const u8{ "nothing", "boolean", "number", "quantity", "text", "bytes", "list", "map", "range", "instant", "pattern", "function", "object" };
-const convertible = [_][]const u8{ "text", "number", "bytes", "instant" };
+const badPosition = @import("../value.zig").badPosition;
+
+const kind_names = [_][]const u8{ "nothing", "boolean", "number", "quantity", "text", "bytes", "list", "map", "range", "path", "instant", "pattern", "function", "object" };
+const convertible = [_][]const u8{ "text", "number", "bytes", "instant", "path", "list" };
 
 /// A kind name, `any` or `value`: a scalar Shape (ADR 0168).
 pub fn isScalarShape(name: []const u8) bool {
@@ -1076,6 +1079,7 @@ const Checker = struct {
         while (true) e = switch (e.data) {
             .chunk => |ch| ch.of,
             .key => |k| k.base,
+            .at => |at| at.base,
             .group => |g| g,
             .name => |t| {
                 if (c.rootBinds(s, c.text(t))) try c.bind(s, t, false);
@@ -1207,6 +1211,14 @@ const Checker = struct {
             },
             .lambda, .number, .quantity, .text, .word, .target, .name, .whose_key, .pin, .text_pattern => {},
             .template => |t| for (t.holes) |h| try c.collectExpr(s, h),
+            .path => |pl| for (pl.segments) |g| switch (g) {
+                .hole, .splice => |h| try c.collectExpr(s, h),
+                else => {},
+            },
+            .at => |at| {
+                try c.collectExpr(s, at.base);
+                try c.collectExpr(s, at.path);
+            },
             .group, .not, .negate => |x| try c.collectExpr(s, x),
             .binary => |b| {
                 try c.collectExpr(s, b.left);
@@ -1273,6 +1285,7 @@ const Checker = struct {
                 if (e.pattern) |q| try c.collectPattern(s, q, true) else try c.bind(s, e.key, true);
             },
             .text => |tp| for (tp.elements) |el| try c.collectElement(s, el),
+            .path => |pp| if (pp.pattern) |q| try c.collectPattern(s, q, true),
             .binary => |fields| for (fields) |f| switch (f.data) {
                 .rest => |r| if (r.name) |n| try c.bind(s, n, true),
                 .field => |fl| if (!std.mem.eql(u8, c.text(fl.name), "_")) try c.bind(s, fl.name, true),
@@ -1375,7 +1388,11 @@ const Checker = struct {
                 try c.expr(s, ar.value, .normal);
                 try c.container(s, ar.target, w);
             },
-            .delete => |e| try c.container(s, e, w),
+            .delete => |e| {
+                try c.container(s, e, w);
+                // `delete c at /` would delete the whole (ADR 0184).
+                if (e.data == .at and e.data.at.path.data == .path and e.data.at.path.data.path.segments.len == 0) try c.report(.cant_write, e.data.at.path.pos);
+            },
             .send => |snd| {
                 if (c.context.library) try c.report(.not_in_a_library, first);
                 if (snd.computed) |e| try c.expr(s, e, .normal);
@@ -1894,6 +1911,7 @@ const Checker = struct {
                 .field => |fl| if (!std.mem.eql(u8, c.text(fl.name), "_")) try out.append(c.a, fl.name),
                 .literal => {},
             },
+            .path => |pp| if (pp.pattern) |q| try c.patternNames(q, out),
             else => {},
         }
         if (p.bind_as) |n| try out.append(c.a, n);
@@ -1932,6 +1950,11 @@ const Checker = struct {
                 },
                 .group => |g| e = g,
                 .name => |t| return c.writeName(s, t, w),
+                // Path levels follow the root in source order.
+                .at => |at| {
+                    try c.container(s, at.base, w);
+                    return c.expr(s, at.path, .normal);
+                },
                 else => return c.expr(s, e, .normal),
             }
         }
@@ -2036,6 +2059,11 @@ const Checker = struct {
                 .rest => |r| if (i + 1 != items.len) try c.report(.rest_not_last, r.ellipsis),
             },
             .map => |entries| for (entries) |e| if (e.pattern) |q| try c.patternRules(s, q),
+            // Holes are evaluated, as a pin is, and never bind.
+            .path => |pp| {
+                try c.expr(s, pp.path, .normal);
+                if (pp.pattern) |q| try c.patternRules(s, q);
+            },
             .text => |tp| try c.textPattern(s, tp),
             .binary => |fields| try c.binaryPattern(s, fields),
             else => {},
@@ -2355,6 +2383,23 @@ const Checker = struct {
             .quantity => |q| try c.number(q.number),
             .text, .target => {},
             .template => |tm| for (tm.holes) |h| try c.expr(s, h, in),
+            .path => |pl| {
+                for (pl.segments) |g| switch (g) {
+                    .position => |digits| if (badPosition(digits)) {
+                        try c.report(.bad_position, e.pos);
+                        break;
+                    },
+                    else => {},
+                };
+                for (pl.segments) |g| switch (g) {
+                    .hole, .splice => |h| try c.expr(s, h, in),
+                    else => {},
+                };
+            },
+            .at => |at| {
+                try c.expr(s, at.base, in);
+                try c.expr(s, at.path, in);
+            },
             .word => |w| {
                 // Initialisers and defaults run outside a body, so `it`
                 // has no local binding. Lambda bodies use `.normal`.

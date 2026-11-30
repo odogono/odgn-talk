@@ -149,7 +149,7 @@ describe('the Shape check Built-ins', () => {
     ],
     [
       'explain([1, "x", true], {list: "number"})',
-      '[{code: "wrong kind", expected: "number", got: "text", value: "x", path: [2]}, {code: "wrong kind", expected: "number", got: "boolean", value: true, path: [3]}]',
+      '[{code: "wrong kind", expected: "number", got: "text", value: "x", path: /2}, {code: "wrong kind", expected: "number", got: "boolean", value: true, path: /3}]',
     ],
     [
       'explain("x", {list: "number"})',
@@ -157,11 +157,11 @@ describe('the Shape check Built-ins', () => {
     ],
     [
       'explain({}, {map: [{key: "a", shape: "number"}, {key: "b", shape: "text"}]})',
-      '[{code: "wrong kind", expected: "number", got: "nothing", value: nothing, path: ["a"]}, {code: "wrong kind", expected: "text", got: "nothing", value: nothing, path: ["b"]}]',
+      '[{code: "wrong kind", expected: "number", got: "nothing", value: nothing, path: /a}, {code: "wrong kind", expected: "text", got: "nothing", value: nothing, path: /b}]',
     ],
     [
       'explain({a: 1, z: 2, y: 3}, {map: [{key: "a", shape: "number"}]})',
-      '[{code: "wrong kind", expected: "nothing", got: "number", value: 2, path: ["z"]}, {code: "wrong kind", expected: "nothing", got: "number", value: 3, path: ["y"]}]',
+      '[{code: "wrong kind", expected: "nothing", got: "number", value: 2, path: /z}, {code: "wrong kind", expected: "nothing", got: "number", value: 3, path: /y}]',
     ],
     [
       'explain(true, {oneOf: ["text", {list: "number"}]})',
@@ -173,7 +173,7 @@ describe('the Shape check Built-ins', () => {
     ],
     [
       'explain([given x: x], "any")',
-      '[{code: "not encodable", kind: "function", path: [1]}]',
+      '[{code: "not encodable", kind: "function", path: /1}]',
     ],
     // `check` raises the first mismatch, with no Capability context.
     [
@@ -182,15 +182,15 @@ describe('the Shape check Built-ins', () => {
     ],
     [
       'check([1, "x", true], {list: "number"})',
-      'error {code: "wrong kind", expected: "number", got: "text", value: "x", path: [2]}',
+      'error {code: "wrong kind", expected: "number", got: "text", value: "x", path: /2}',
     ],
     [
       'check([given x: x], "any")',
-      'error {code: "not encodable", kind: "function", path: [1]}',
+      'error {code: "not encodable", kind: "function", path: /1}',
     ],
     [
       'check(given x: x, "any")',
-      'error {code: "not encodable", kind: "function", path: []}',
+      'error {code: "not encodable", kind: "function", path: /}',
     ],
     [
       'check(3, {optional: "text"})',
@@ -198,7 +198,7 @@ describe('the Shape check Built-ins', () => {
     ],
     [
       'check([3], {list: {optional: "text"}})',
-      'error {code: "wrong kind", expected: "text or nothing", got: "number", value: 3, path: [1]}',
+      'error {code: "wrong kind", expected: "text or nothing", got: "number", value: 3, path: /1}',
     ],
     [
       'check(true, {optional: {oneOf: ["text", "number"]}})',
@@ -215,31 +215,31 @@ describe('the Shape check Built-ins', () => {
     // Definition errors precede value checking, unused alternatives too.
     [
       'conforms(3, {oneOf: ["number", "bogus"]})',
-      'error {code: "invalid shape", reason: "unknown kind", path: ["oneOf", 2], value: "bogus"}',
+      'error {code: "invalid shape", reason: "unknown kind", path: /oneOf/2, value: "bogus"}',
     ],
     [
       'conforms(3, 42)',
-      'error {code: "invalid shape", reason: "not a shape", path: [], value: 42}',
+      'error {code: "invalid shape", reason: "not a shape", path: /, value: 42}',
     ],
     [
       'conforms(3, {list: "number", optional: "text"})',
-      'error {code: "invalid shape", reason: "ambiguous shape", path: [], value: {list: "number", optional: "text"}}',
+      'error {code: "invalid shape", reason: "ambiguous shape", path: /, value: {list: "number", optional: "text"}}',
     ],
     [
       'conforms(3, {oneOf: []})',
-      'error {code: "invalid shape", reason: "empty union", path: ["oneOf"], value: []}',
+      'error {code: "invalid shape", reason: "empty union", path: /oneOf, value: []}',
     ],
     [
       'conforms(3, {quantity: "furlongs"})',
-      'error {code: "invalid shape", reason: "invalid unit", path: ["quantity"], value: "furlongs"}',
+      'error {code: "invalid shape", reason: "invalid unit", path: /quantity, value: "furlongs"}',
     ],
     [
       'conforms(3, {unitKind: "weightiness"})',
-      'error {code: "invalid shape", reason: "unknown unit kind", path: ["unitKind"], value: "weightiness"}',
+      'error {code: "invalid shape", reason: "unknown unit kind", path: /unitKind, value: "weightiness"}',
     ],
     [
       'conforms(3, {map: [{key: "a", shape: "number"}, {key: "a", shape: "text"}]})',
-      'error {code: "invalid shape", reason: "duplicate field", path: ["map", 2, "key"], value: "a"}',
+      'error {code: "invalid shape", reason: "duplicate field", path: /map/2/key, value: "a"}',
     ],
     ['conforms(3, {map: [], opne: true})', 'false'],
   ])('%s', (expr, expected) => {

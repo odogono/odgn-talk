@@ -123,19 +123,23 @@ pub const costs: CostsTable = .{
             .issue = "#2252",
             .change = "`toCivil` and `toInstant` charge 2 Fuel per change in Zone Rules given as their offset, on top of their base; a fixed offset costs as before; Cost Model 0 remains provisional",
         },
+        .{
+            .issue = "#2365",
+            .change = "Paths (ADR 0184): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write, a path-set leaf written but not read; `compare` scans a Path pair as a list pair of its segments",
+        },
     },
     .measure = .{
         .size = "the logical size of the value, as the [[size]] table gives it",
-        .contents = "the sum of the logical sizes of the values the value holds: a list's items, a map's keys and values, a range's ends, a Function Value's captures",
+        .contents = "the sum of the logical sizes of the values the value holds: a list's items, a map's keys and values, a range's ends, a Path's segments, a Function Value's captures",
         .characters = "the number of Characters, for text; 0 for any other value",
         .scalars = "the number of Unicode scalar values, for text; 0 for any other value",
         .utf8 = "the length of the UTF-8 encoding, for text; 0 for any other value",
         .bytes = "the number of bytes, for Bytes; 0 for any other value",
-        .items = "the number of items, for a list, and of integers, for an integer range; 0 for any other value",
+        .items = "the number of items, for a list, of integers, for an integer range, and of segments, for a Path; 0 for any other value",
         .entries = "the number of keys, for a map; 0 for any other value",
         .digits = "the number of digits in the coefficient, 1 for a zero, for a number or the number of a Quantity; 0 for any other value",
         .scanned = "what the instruction examines, as its rate's `input` says",
-        .steps = "at Join completion, the target-write Fuel defined by the join rate input; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running)",
+        .steps = "at Join completion, the target-write Fuel defined by the join rate input; for `path-set` and `path-delete`, the summed allocation of their steps' writes, as their rate's input says; otherwise the Text Pattern matcher's steps: the threads in its list at each position, summed over the positions its runs reach (chapter 8, Running)",
         .program = "the number of instructions in a Text Pattern's compiled program (chapter 8, Compiling)",
         .frames = "the number of frames a catch search leaves or an offer lookup examines",
         .clauses = "the number of Handler Clauses a dispatch tries",
@@ -184,6 +188,10 @@ pub const costs: CostsTable = .{
         .{
             .of = "range",
             .size = "16 + contents(v)",
+        },
+        .{
+            .of = "path",
+            .size = "16 + 8 * items(v) + contents(v)",
         },
         .{
             .of = "instant",
@@ -294,7 +302,7 @@ pub const costs: CostsTable = .{
         .{
             .key = "compare",
             .fuel = "2 + scanned / 16",
-            .input = "the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, and a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared",
+            .input = "the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts, and a Path pair is scanned as a list pair of its segments; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared",
         },
         .{
             .key = "member",
@@ -356,6 +364,22 @@ pub const costs: CostsTable = .{
             .fuel = "4 + entries(result) / 16",
             .alloc = "8 + size(input)",
             .input = "the new value",
+        },
+        .{
+            .key = "path-get",
+            .fuel = "scanned",
+            .input = "the Path; `scanned` is the summed Fuel of the steps taken, up to the first missing one, each charged exactly as the matching read is: a key step as `get-key`, and a position step as `chunk-get` of an `item` of that list, with its `scanned` term; `test-path` uses this rate",
+        },
+        .{
+            .key = "path-set",
+            .fuel = "scanned",
+            .alloc = "steps",
+            .input = "the new part, or Nothing for `path-delete`; `scanned` is the summed Fuel of each step charged exactly as the matching Container write charges its level: a key step's read and write as `get-key` and `set-key`, a position step's as `chunk-get` and `chunk-set` of an `item`, with no read of the leaf, which is only written, and for `path-delete` the leaf as `delete-key` or `chunk-delete`; `steps` is the sum of those writes' allocations, each as its rate gives it",
+        },
+        .{
+            .key = "make-path",
+            .fuel = "2 + count + items(result) / 16",
+            .alloc = "size(result)",
         },
         .{
             .key = "append",

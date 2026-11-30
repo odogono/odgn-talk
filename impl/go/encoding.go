@@ -21,12 +21,8 @@ func encode(v Value, plain bool) ([]byte, error) {
 	}
 	var refusal *corevalue.EncodingError
 	if errors.As(e, &refusal) {
-		items := make([]Value, len(refusal.Path))
-		for i, p := range refusal.Path {
-			items[i] = Value{p}
-		}
 		kind, _ := Text(corevalue.KindNames[refusal.Kind])
-		data, _ := Map(KV("kind", kind), KV("path", List(items...)))
+		data, _ := Map(KV("kind", kind), KV("path", Value{corevalue.ErrorPath(refusal.Path)}))
 		return nil, &ScriptError{"not encodable", e.Error(), data}
 	}
 	return nil, &HostError{InvalidValue, e.Error()}

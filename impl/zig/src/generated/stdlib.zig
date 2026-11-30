@@ -1077,25 +1077,25 @@ pub const stdlib: StdlibTable = .{
             .library = "map",
             .name = "lookup",
             .call = "lookup(m, path, default = nothing)",
-            .gives = "The value the Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing",
+            .gives = "The value the Path or Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing",
         },
         .{
             .library = "map",
             .name = "withPath",
             .call = "withPath(m, path, v)",
-            .gives = "`m` with `v` at the Value Path `path`",
+            .gives = "`m` with `v` at the Path or Value Path `path`",
         },
         .{
             .library = "map",
             .name = "withoutPath",
             .call = "withoutPath(m, path)",
-            .gives = "`m` with the key or item at the Value Path `path` removed",
+            .gives = "`m` with the key or item at the Path or Value Path `path` removed",
         },
         .{
             .library = "map",
             .name = "hasPath",
             .call = "hasPath(m, path)",
-            .gives = "Whether the Value Path `path` locates a value inside `m` that isn't Nothing",
+            .gives = "Whether the Path or Value Path `path` locates a value inside `m` that isn't Nothing",
         },
         .{
             .library = "map",
@@ -1193,7 +1193,7 @@ pub const stdlib: StdlibTable = .{
             .library = "json",
             .name = "pointerPath",
             .call = "pointerPath(t)",
-            .gives = "The Value Path the JSON Pointer text `t` locates, with each array index as a 1-based position",
+            .gives = "The Path the JSON Pointer text `t` locates, with each array index as a 1-based position",
         },
         .{
             .library = "json",

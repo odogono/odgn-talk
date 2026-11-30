@@ -151,6 +151,21 @@ const SINGULAR: Record<string, string> = {
 
 const textConstant = (v: string) => `"${v}"`;
 
+// A Path's display form (chapter 3): Words bare, positions as digits, other
+// keys quoted.
+const pathDisplay = (segments: Node[]): string =>
+  segments.length
+    ? segments
+        .map(
+          (g: Node) =>
+            '/' +
+            (g.k === 'index' || /^[A-Z_a-z]\w*$/.test(g.v)
+              ? g.v
+              : textConstant(g.v)),
+        )
+        .join('')
+    : '/';
+
 const numberConstant = (v: string) =>
   v.startsWith('0x') ? BigInt(v).toString() : v;
 
@@ -256,6 +271,8 @@ const patternNames = (p: Node | null): string[] => {
       );
     case 'MapPattern':
       return p.entries.flatMap((e: Node) => patternNames(e.value));
+    case 'PathPattern':
+      return patternNames(p.p);
     case 'TextPattern':
       return capturesOf(p);
     case 'BinaryPattern':
@@ -383,6 +400,7 @@ export class UnitCompiler {
       'list',
       'map',
       'range',
+      'path',
       'instant',
       'civil date',
       'pattern',
@@ -1515,13 +1533,65 @@ export class BodyCompiler {
     this.fail(s, `no lowering for the statement ${s.k}`);
   }
 
+  // A Path Literal (chapter 8): a constant with no holes, else runs of
+  // segments made with `make-path` and joined, with each splice joined in.
+  pathLiteral(n: Node) {
+    const segs: Node[] = n.segments;
+    for (const g of segs) {
+      // `bad position`: 0, -0, a leading zero, or past 2^31 - 1 (chapter 3).
+      if (
+        g.k === 'index' &&
+        (/^-?0/.test(g.v) || Math.abs(Number(g.v)) > 2_147_483_647)
+      ) {
+        this.fail(n, 'bad position');
+      }
+    }
+    if (segs.every(g => g.k === 'key' || g.k === 'index')) {
+      return void this.constant(pathDisplay(segs));
+    }
+    // Each hole is made into a Path, so it is checked, before the next
+    // segment is evaluated (chapter 8).
+    let started = false;
+    let run: Node[] = [];
+    const flush = () => {
+      if (!run.length) {
+        return;
+      }
+      this.constant(pathDisplay(run));
+      if (started) {
+        this.at(n);
+        this.emit('path-join');
+      }
+      started = true;
+      run = [];
+    };
+    for (const g of segs) {
+      if (g.k === 'key' || g.k === 'index') {
+        run.push(g);
+        continue;
+      }
+      flush();
+      if (!started) {
+        this.constant('/');
+        started = true;
+      }
+      this.expr(g.e);
+      this.at(n);
+      if (g.k === 'hole') {
+        this.emit('make-path', [1]);
+      }
+      this.emit('path-join');
+    }
+    flush();
+  }
+
   // The levels of a Container, from its root out: [root name, levels…].
   levels(c: Node): { levels: Node[]; root: Node } {
     const levels: Node[] = [];
     let e: Node = c;
     while (e.k !== 'Name') {
       levels.unshift(e);
-      e = e.k === 'Key' || e.k === 'Property' ? e.base : e.of;
+      e = e.k === 'Key' || e.k === 'Property' || e.k === 'At' ? e.base : e.of;
       if (!e) {
         this.fail(c, 'not a Container');
       }
@@ -1551,9 +1621,17 @@ export class BodyCompiler {
     }
     before?.();
     const delim = delimiter ?? levels.at(-1)!.delimiter;
-    // The indexes and keys, outermost level first, as the source has them.
+    // The indexes and keys, outermost chunk or key level first, as the
+    // source has them, then each Path level's Path, from the root out.
     const idx: (number | null)[] = [];
-    for (let i = levels.length - 1; i >= 0; i--) {
+    const order = [
+      ...levels
+        .map((_, i) => i)
+        .filter(i => levels[i]!.k !== 'At')
+        .reverse(),
+      ...levels.map((_, i) => i).filter(i => levels[i]!.k === 'At'),
+    ];
+    for (const i of order) {
       const l = levels[i]!;
       this.pos(l, () => {
         if (l.k === 'Key' && !l.computed) {
@@ -1562,7 +1640,9 @@ export class BodyCompiler {
         if (l.k === 'Property') {
           this.fail(l, "a Built-in property isn't a Container");
         }
-        if (l.k === 'Chunk') {
+        if (l.k === 'At') {
+          this.expr(l.path);
+        } else if (l.k === 'Chunk') {
           this.expr(l.index);
         } else if (l.k === 'OrdinalChunk') {
           this.constant(String(ORDINAL_INDEX[l.ord]));
@@ -1638,6 +1718,13 @@ export class BodyCompiler {
     d: number | null,
     skip: Label,
   ) {
+    if (l.k === 'At') {
+      this.emit('load', [whole]);
+      this.emit('load', [idx!]);
+      this.emit('test-path', [skip]);
+      this.emit('pop');
+      return;
+    }
     if (l.k === 'Key') {
       if (l.computed) {
         this.emit('load', [idx!]);
@@ -1661,6 +1748,12 @@ export class BodyCompiler {
   }
 
   getLevel(l: Node, idx: number | null, whole: number, d: number | null) {
+    if (l.k === 'At') {
+      this.emit('load', [whole]);
+      this.emit('load', [idx!]);
+      this.emit('path-get');
+      return;
+    }
     if (l.k === 'Key') {
       if (l.computed) {
         this.emit('load', [idx!]);
@@ -1684,6 +1777,9 @@ export class BodyCompiler {
   }
 
   setLevel(l: Node, d: number | null) {
+    if (l.k === 'At') {
+      return void this.emit('path-set');
+    }
     if (l.k === 'Key') {
       this.emit(
         l.computed ? 'set-key-computed' : 'set-key',
@@ -1789,6 +1885,32 @@ export class BodyCompiler {
       return;
     }
     const leaf = levels.at(-1)!;
+    if (leaf.k === 'At') {
+      // `delete c at p`: the write of the Container `c`, whose new part is
+      // the whole without the Path's target, as `withoutPath` builds it.
+      // A missing ancestor jumps past the store, so nothing is written back.
+      let p = -1;
+      const skip = this.label();
+      this.update(
+        leaf.base,
+        old => {
+          this.emit('load', [p]);
+          old();
+          this.at(leaf);
+          this.emit('path-delete');
+        },
+        () => {
+          this.expr(leaf.path);
+          p = this.temp();
+          this.emit('store', [p]);
+        },
+        undefined,
+        skip,
+      );
+      this.place(skip);
+      this.release(p);
+      return;
+    }
     const kind = leaf.k === 'Key' ? null : (SINGULAR[leaf.kind] ?? leaf.kind);
     let i = -1;
     const index = () => {
@@ -2902,6 +3024,15 @@ export class BodyCompiler {
             this.sub(e.value, test, bindName);
           }
           return;
+        case 'PathPattern':
+          this.emit('load', [sub]);
+          this.expr(p.path);
+          this.emit('test-path', [failed]);
+          if (!p.p) {
+            return void this.emit('pop');
+          }
+          this.sub(p.p, test, bindName);
+          return;
         case 'TextPattern': {
           this.emit('load', [sub]);
           this.expr(p);
@@ -3220,6 +3351,14 @@ export class BodyCompiler {
         return this.whose(n);
       case 'List':
         return this.list(n);
+      case 'Path':
+        return this.pathLiteral(n);
+      case 'At':
+        this.expr(n.base);
+        this.expr(n.path);
+        this.at(n);
+        this.emit('path-get');
+        return;
       case 'Map': {
         n.entries.forEach((e: Node) => this.expr(e.value));
         this.at(n);

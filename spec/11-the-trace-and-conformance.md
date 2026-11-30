@@ -16,6 +16,7 @@ Every value has one display form: a single line of text that names its kind as w
 - **A list** is `[`, its items separated by `, `, then `]`: `[1, "a", [nothing]]`.
 - **A map** is `{`, its entries in order, separated by `, `, then `}`, as [below](#maps).
 - **A range** is its two ends joined by `..`: `3..7`, `-2..-1` or `3 m/s..7 m/s`.
+- **A Path** is its Path Literal form ([chapter 3](03-values.md#paths)): `/reviews/2/"first name"`, or `/` when empty.
 - **A Civil Date or an Instant** is its [ISO 8601 form](03-values.md#date-text): `2026-09-27`, `2026-09-27T14:30:00.5` or `2026-09-27T13:30:00Z`.
 - **A Text Pattern** is its [canonical source](#the-canonical-source-of-a-text-pattern), such as `<"ID-", 4 digits>`.
 - **A Function Value** is `<function …>`, as [below](#function-values).
@@ -82,7 +83,7 @@ A Text Pattern's canonical source is its source written on one line, with its sp
 
 ```ebnf
 Value          ::= 'nothing' | 'true' | 'false' | Number | Quantity | TextValue
-                 | BytesValue | ListValue | MapValue | RangeValue | CivilDate
+                 | BytesValue | ListValue | MapValue | RangeValue | PathValue | CivilDate
                  | Instant | PatternValue | FunctionValue | ObjectValue
 Number         ::= '-'? Digits ( '.' Digits )?
                    /* canonical text: no leading zeros, and no `-` on a zero */
@@ -105,6 +106,10 @@ MapKey         ::= Word | TextValue
 Word           ::= [A-Za-z_] [A-Za-z0-9_]*
 RangeValue     ::= RangeEnd '..' RangeEnd
 RangeEnd       ::= Number | Quantity
+PathValue      ::= '/' ( PathStep ( '/' PathStep )* )?
+PathStep       ::= Word | '-'? [0-9]+ | '"' Plain* '"' | '${' TextValue '}'
+                   /* a key is a Word when it is one, Reserved Words included; otherwise quoted,
+                      or a hole holding its TextValue when it holds a character Plain excludes */
 CivilDate      ::= Date ( 'T' Time )?
 Instant        ::= Date 'T' Time 'Z'
 Date           ::= [0-9] [0-9] [0-9] [0-9] '-' [0-9] [0-9] '-' [0-9] [0-9]
@@ -683,7 +688,7 @@ A Standard Capability supplies its fixed declarations, including when compiling 
 
 A Shape is written as one of these:
 
-- **A kind name,** as text: `"text"`, `"number"`, `"boolean"`, `"nothing"`, `"bytes"`, `"instant"`, `"civil date"`, `"range"`, `"pattern"` or `"function"`, or `"any"` or `"value"` ([chapter 9](09-embedding.md#shapes)).
+- **A kind name,** as text: `"text"`, `"number"`, `"boolean"`, `"nothing"`, `"bytes"`, `"instant"`, `"civil date"`, `"range"`, `"path"`, `"pattern"` or `"function"`, or `"any"` or `"value"` ([chapter 9](09-embedding.md#shapes)).
 - **`{quantity = "kg"}`** for a Quantity in exactly that Unit, and **`{unitKind = "mass"}`** for any Unit of that Unit Kind.
 - **`{list = <shape>}`**, **`{object = "<kind>"}`**, **`{oneOf = [<shape>, …]}`** and **`{optional = <shape>}`**.
 - **`{map = [<field>, …]}`**, a closed map, or with `open = true` an open one. A field is `{key, shape}`, with `optional = true` for a key that may be missing.

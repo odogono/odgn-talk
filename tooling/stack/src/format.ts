@@ -96,6 +96,23 @@ const leaves = (tree: SyntaxNode, source: string): Leaf[] => {
       out.push({ token, depth, attachRight, attachLeft, group });
       continue;
     }
+    if (element.rule === 'PathLiteral') {
+      // A Path Literal is one token with no space inside (ADR 0184), so it
+      // is kept as written, its holes included.
+      const first = element.children[0] as Token;
+      out.push({
+        token: {
+          ...first,
+          raw: source.slice(first.pos, element.end),
+          end: element.end,
+        },
+        depth,
+        attachRight,
+        attachLeft,
+        group,
+      });
+      continue;
+    }
     if (element.rule === 'Interpolated') {
       const first = element.children[0] as Token;
       const margin = marginOf(source, first.pos, element.end, 1);
