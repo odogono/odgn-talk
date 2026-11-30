@@ -180,6 +180,35 @@ defmodule NorthTalk.CapabilityTest do
              )
   end
 
+  test "an Ask Word is declared, sent and checked at load, for Scripts and Libraries (ADR 0185)", %{
+    owner: owner,
+    group: group
+  } do
+    latest = {[ask: "for", result: "text"], fn [], _ -> {:ok, "news"} end}
+    cap = Capability.from_functions("feed", %{"latest" => latest})
+    assert [%{"ask" => "for"}] = Capability.declarations(cap)
+
+    plain = Capability.from_functions("plain", %{"latest" => {[result: "text"], fn [], _ -> {:ok, nil} end}})
+    refute Map.has_key?(hd(Capability.declarations(plain)), "ask")
+
+    bad = Capability.from_functions("bad", %{"latest" => {[ask: "to"], fn _, _ -> {:ok, nil} end}})
+    assert {:error, %NorthTalk.HostError{code: "invalid value"}} = NorthTalk.define_capability(owner, bad)
+
+    :ok = NorthTalk.define_capability!(owner, cap)
+    grant = NorthTalk.grant!(owner, "feed")
+    NorthTalk.load!(group, "s", "on go\n  ask feed for latest\n  return it\nend go\n", grants: %{"feed" => grant})
+    assert {:ok, %Result{value: "news"}} = NorthTalk.request(group, "s", "go", [])
+
+    assert {:error, %NorthTalk.LoadError{diagnostics: [%{"code" => "wrong ask word", "line" => 2}]}} =
+             NorthTalk.load(group, "t", "on go\n  ask feed to latest\nend go\n", grants: %{"feed" => grant})
+
+    # A Library is compiled against the same declaration, Ask Word included.
+    assert {:ok, _} =
+             NorthTalk.compile_library(owner, "news", "1", "function newest\n  ask feed for latest\n  return it\nend newest\n",
+               capabilities: ["feed"]
+             )
+  end
+
   test "a Script can call only the Operations it was granted", %{owner: owner, group: group} do
     grant = NorthTalk.grant!(owner, Inventory, ops: ["count"], binding: 1)
     assert {:error, %NorthTalk.LoadError{}} = NorthTalk.load(group, "s", @source, grants: %{"stock" => grant})

@@ -1788,7 +1788,7 @@ defmodule NorthTalk.Owner do
         %Capability{} = capability ->
           ops =
             Map.new(Capability.declarations(capability), fn decl ->
-              {decl["name"], Map.take(decl, ["mode", "args", "command", "labels"])}
+              {decl["name"], Map.take(decl, ["mode", "ask", "args", "command", "labels"])}
             end)
 
           {:cont, {:ok, Map.put(acc, grant, ops)}}
