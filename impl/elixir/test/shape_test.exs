@@ -87,7 +87,13 @@ defmodule NorthTalk.ShapeTest do
       assert {:ok, [mismatch]} = NorthTalk.explain(group.owner, [1, "x"], %{"list" => "number"})
 
       assert %Map{
-               entries: [{"code", "wrong kind"}, {"expected", "number"}, {"got", "text"}, {"value", "x"}, {"path", [2]}]
+               entries: [
+                 {"code", "wrong kind"},
+                 {"expected", "number"},
+                 {"got", "text"},
+                 {"value", "x"},
+                 {"path", %NorthTalk.Path{steps: [2]}}
+               ]
              } =
                mismatch
     end
