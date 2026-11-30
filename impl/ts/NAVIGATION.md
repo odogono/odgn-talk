@@ -75,6 +75,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 ## Scheduling and Capabilities
 
 - Implementation: [Group](src/group.ts), [Capabilities](src/capabilities.ts)
+- Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): the parser's `askTellRest` in [parser.ts](src/parser.ts), `wrong ask word` in `checkEffectCall` in [effects.ts](src/effects.ts), `ask` validation in `defineValueCapability` in [capabilities.ts](src/capabilities.ts); tests in [ask-word.test.ts](tests/ask-word.test.ts)
 - Rules: [scheduling](../../spec/05-handlers-messages-and-scheduling.md), [embedding](../../spec/09-embedding.md)
 - Tests and cases: [Group tests](tests/group.test.ts), [Capability tests](tests/capabilities.test.ts), [Scope tests](tests/scopes.test.ts)
 - First check: `bun test impl/ts/tests/group.test.ts impl/ts/tests/capabilities.test.ts`

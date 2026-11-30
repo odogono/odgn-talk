@@ -759,7 +759,7 @@ describe.skipIf(!built)('@northtalk/ts/wasm', () => {
     const s = g.load({
       name: 's',
       source:
-        'script variable seen = 0\non tick\n  put seen + 1 into seen\n  ask clock to now\n  return it\nend tick',
+        'script variable seen = 0\non tick\n  put seen + 1 into seen\n  ask clock for now\n  return it\nend tick',
       grants: { clock: cap.grant('all', undefined) },
     });
     s.deliver({ name: 'tick' });

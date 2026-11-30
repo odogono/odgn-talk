@@ -43,6 +43,7 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 ## Capability Operations
 
 - Implementation: [definitions and Grants](capability.go), [Shapes](shape.go), [Operation invocation](group_operation.go), [Host Crossings and resumes](group_crossing.go)
+- Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `Operation.Ask` validation in [capability.go](capability.go), sent as `ask` by [zig_capability.go](zig_capability.go) and [zig_library.go](zig_library.go); tests in [operation_ask_test.go](operation_ask_test.go)
 - Rules: [Capabilities and Shapes](../../spec/09-embedding.md#capabilities), [costs](../../spec/08-the-abstract-machine-and-the-cost-model.md)
 - Tests and cases: [embedding tests](capability_test.go), [Capability cases](../../corpus/capabilities/)
 - First check: `go -C impl/go test .`
