@@ -40,7 +40,7 @@ seg session/r6 start delivery=d6 handler=changed clause=1 fuel=18 alloc=0 state=
 run session/r6 outcome=completed delivery=d6 handler=changed fuel=18 alloc=0
 pumped state=idle fuel=18
 > save s1
-> restore from=s1 fingerprint=f59cb86ec19aab17d06ebd809efc0ca5788348172b8d42522421dd63fe6a1213 mode=full
+> restore from=s1 fingerprint=65058c8198fee63a6642d3e65be057a35216cc8aa13c9e876b7e3150dcd0c685 mode=full
 > extend session source="on entry3" & newline & "ask scores to set " & quote & "score/ann" & quote & ", 5" & newline & "end entry3" & newline identity=bf5e53561c668c7f3c5c89688e311dd75a167a7ccc87b2f11898f95b2fbdc473
 > request d7 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
@@ -63,7 +63,7 @@ call session/r9.c1 op=console.write args=[{grant: "other", watch: "everything", 
 seg session/r9 start delivery=d9 handler=changed clause=1 fuel=18 alloc=0 state=0 end=return
 run session/r9 outcome=completed delivery=d9 handler=changed fuel=18 alloc=0
 pumped state=idle fuel=18
-> restore from=s2 fingerprint=fef0941122a46644de6d836686e72db1188d6f43d19522ccc5bdb0ef9565d339 mode=full
+> restore from=s2 fingerprint=c1e8620f68003bbb20f25e96f4484aca56fa83afb649f1c4fdd2c8724825b9a8 mode=full
 > deliver d9 to=session message=changed args=[{grant: "other", watch: "everything", prefix: "", keys: [], resync: true}]
 > pump clock=2026-09-30T10:00:00Z
 call session/r9.c1 op=console.write args=[{grant: "other", watch: "everything", prefix: "", keys: [], resync: true}]

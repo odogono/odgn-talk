@@ -1,0 +1,15 @@
+on go
+  ask feed to latest
+  ask feed for fetch "a" and wait
+  ask feed to latest "a" since "b"
+  ask feed to latest "a" by "b"
+  ask feed to latest and wait
+  ask feed to latest "a", "b", "c"
+  ask feed for post "a"
+  ask feed to post "a"
+  ask feed for never
+  wait for all
+    ask feed to fetch "a" and wait
+    ask feed for fetch "b" and wait
+  end wait
+end go

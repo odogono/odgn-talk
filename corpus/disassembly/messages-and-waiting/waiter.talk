@@ -11,7 +11,7 @@ on order id
   restock id and wait
   tell log to write "order " & id
   say price
-  ask clock to now
+  ask clock for now
   ask prices to lookup id and wait
   return the target
 end order
@@ -45,7 +45,7 @@ on joins ids
       ask prices to lookup id and wait
       send quote with id to pricing and wait
     end repeat
-    ask clock to now
+    ask clock for now
   end wait
   return it
 end joins

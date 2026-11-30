@@ -48,6 +48,8 @@ export type ShapeSpec =
     };
 export type OperationSpec = {
   args?: ShapeSpec[];
+  /** The call's Ask Word, when it is `for` (ADR 0185). */
+  ask?: 'for';
   capability: string;
   /** Also callable as a Host Command (ADR 0094). */
   command?: boolean;
@@ -244,6 +246,9 @@ export const capabilityOperations = (
       mode: op.mode,
       args: (op.args ?? []).map(shapeSpec),
       cost: { ...op.cost },
+      ...(op.mode !== 'fire-and-forget' && op.ask === 'for'
+        ? { ask: 'for' as const }
+        : {}),
       ...(op.labels?.length ? { labels: [...op.labels] } : {}),
       ...(op.command ? { command: true } : {}),
       ...(op.result ? { result: shapeSpec(op.result) } : {}),

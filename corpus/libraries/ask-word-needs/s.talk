@@ -1,0 +1,4 @@
+use newest from news
+on go
+  return newest()
+end go

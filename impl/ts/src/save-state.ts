@@ -267,6 +267,7 @@ export const operationRecord = (name: string, op: ValueOperation<unknown>) => {
     args: args.length,
     command: op.command === true,
     labels: [...(op.labels ?? [])],
+    askFor: op.mode !== 'fire-and-forget' && op.ask === 'for',
   };
 };
 

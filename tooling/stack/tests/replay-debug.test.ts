@@ -38,7 +38,7 @@ test('Trace fields inside quoted or nested Host results remain part of the value
 
 test('Trace Clock readings drive stepping over a deadline wait', () => {
   const source =
-    'on go\n ask clock to now\n wait 1 s\n ask clock to now\n return it\nend';
+    'on go\n ask clock for now\n wait 1 s\n ask clock for now\n return it\nend';
   const lines: string[] = [];
   const group = newGroup({ name: 'case', trace: l => lines.push(l) });
   group

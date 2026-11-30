@@ -844,7 +844,7 @@ test('store-race follows a read through locals to a set of the same key and Gran
     'ask s to get "best"\nask s to set "best", n',
     'ask s to get "best"\nput it into v\nput n into v\nask s to set "best", v',
     // A later `ask` replaces `it`.
-    'ask s to get "best"\nask s to keys\nask s to set "best", it',
+    'ask s to get "best"\nask s for keys\nask s to set "best", it',
     // The atomic Operations.
     'ask s to increment "best", n',
     // A nested Lambda is its own context.

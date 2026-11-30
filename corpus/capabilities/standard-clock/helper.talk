@@ -1,4 +1,4 @@
 function stamp
-  ask clock to now
+  ask clock for now
   return it
 end stamp

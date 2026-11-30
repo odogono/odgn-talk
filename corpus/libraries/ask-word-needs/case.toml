@@ -1,0 +1,41 @@
+# ask-word-needs: a Library's calls are checked against its compilation
+# declarations, Ask Words included, and rechecked against each importing
+# Script's own Grants (ADR 0185; spec chapter 7, Libraries). The Library asks
+# `feed` for `latest`, which the `feed` Capability declares `ask = "for"`.
+# A Script that grants the name `feed` to `plain`, whose `latest` declares no
+# Ask Word, gets `wrong ask word` at its `use` line, naming the Library's
+# call site; a Script that grants `feed` itself loads and runs the call.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.4"
+costModel = "0"
+
+[[operations]]
+capability = "feed"
+name = "latest"
+mode = "immediate"
+ask = "for"
+result = "text"
+
+[[operations]]
+capability = "plain"
+name = "latest"
+mode = "immediate"
+result = "text"
+
+[[libraries]]
+name = "news"
+version = "1"
+source = "news.talk"
+
+[[scripts]]
+name = "drift"
+source = "s.talk"
+grants = { feed = { capability = "plain", ops = "all" } }
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { feed = { ops = "all" } }

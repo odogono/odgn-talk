@@ -107,6 +107,7 @@ describe('defining and granting', () => {
     const stamp = defineCapability<string>()('stamp', {
       now: {
         mode: 'immediate',
+        ask: 'for',
         result: shape.text,
         cost: { fuel: 1 },
         do: call => {
@@ -116,7 +117,7 @@ describe('defining and granting', () => {
       },
     });
     const lines = run(
-      'script variable v\non go\n  ask clock to now\n  put it into v\nend go',
+      'script variable v\non go\n  ask clock for now\n  put it into v\nend go',
       {
         clock: stamp.grant('all', 'eu'),
       },
@@ -157,6 +158,7 @@ describe('load checks', () => {
   const clock = defineCapability('clock', {
     now: {
       mode: 'immediate',
+      ask: 'for',
       result: shape.number,
       cost: { fuel: 0 },
       do: () => dec('1'),
@@ -176,21 +178,35 @@ describe('load checks', () => {
   });
   const grants = { clock: clock.grant(['now', 'tick', 'later'], undefined) };
   test.each([
-    ['ask nobody to now', 'unknown operation'],
+    ['ask nobody for now', 'unknown operation'],
     ['ask clock to never', 'unknown operation'],
     ['tell clock to now', 'wrong mode'],
     ['ask clock to tick 1', 'wrong mode'],
-    ['ask clock to now and wait', 'wrong mode'],
+    ['ask clock for now and wait', 'wrong mode'],
     ['ask clock to later', 'wrong mode'],
     ['tell clock to tick', 'wrong argument count'],
     ['tell clock to tick "x"', 'wrong argument'],
     ['say 1', 'unknown operation'],
+    ['ask clock to now', 'wrong ask word'],
+    ['ask clock for later and wait', 'wrong ask word'],
+    // A fire-and-forget Operation has no Ask Word (ADR 0185).
+    ['ask clock for tick 1', 'wrong mode'],
+    ['ask nobody to now', 'unknown operation'],
   ])('%s', (line, code) => {
     expect(loadCodes(`on go\n  ${line}\nend go`, grants)).toEqual([code]);
   });
+  test('a wrong Ask Word is reported alongside the other call checks', () => {
+    expect(
+      loadCodes('on go\n  ask clock to now and wait\nend go', grants),
+    ).toEqual(['wrong mode', 'wrong ask word']);
+    expect(loadCodes('on go\n  ask clock to now 1\nend go', grants)).toEqual([
+      'wrong ask word',
+      'wrong argument count',
+    ]);
+  });
   test('an Operation the Grant leaves out is unknown', () => {
     expect(
-      loadCodes('on go\n  ask clock to now\nend go', {
+      loadCodes('on go\n  ask clock for now\nend go', {
         clock: clock.grant(['tick'], undefined),
       }),
     ).toEqual(['unknown operation']);

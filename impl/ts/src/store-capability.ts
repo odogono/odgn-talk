@@ -212,6 +212,7 @@ export const storeCapability = (
     },
     keys: {
       mode: 'immediate',
+      ask: 'for',
       args: [shape.optional(textShape)],
       result: shape.listOf(textShape),
       errors: [],

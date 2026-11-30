@@ -80,6 +80,7 @@ export const clockCapability = (costs: Costs): CapabilityDef<void> =>
     defineValueCapability('clock', {
       now: {
         mode: 'immediate',
+        ask: 'for',
         args: [],
         result: instantShape,
         errors: [],
@@ -278,6 +279,7 @@ export const calendarCapability = (
   const operations: Record<string, ValueOperation<string>> = {
     today: {
       mode: 'immediate',
+      ask: 'for',
       args: [optionalTextShape],
       result: civilShape,
       errors: unknownZone,
@@ -286,6 +288,7 @@ export const calendarCapability = (
     },
     now: {
       mode: 'immediate',
+      ask: 'for',
       args: [optionalTextShape],
       result: civilShape,
       errors: unknownZone,
@@ -328,6 +331,7 @@ export const calendarCapability = (
     },
     offset: {
       mode: 'immediate',
+      ask: 'for',
       args: [instantShape, optionalTextShape],
       result: secondsShape,
       errors: unknownZone,
@@ -336,6 +340,7 @@ export const calendarCapability = (
     },
     zone: {
       mode: 'immediate',
+      ask: 'for',
       args: [optionalTextShape],
       result: textShape,
       errors: unknownZone,

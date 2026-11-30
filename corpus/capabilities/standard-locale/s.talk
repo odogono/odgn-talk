@@ -6,12 +6,12 @@ on go
   put it after seen
   ask loc to lower "I", "tr"
   put it after seen
-  ask loc to numberSymbols
+  ask loc for numberSymbols
   put it after seen
-  ask loc to monthNames {width: "short"}
+  ask loc for monthNames {width: "short"}
   put it after seen
-  ask loc to dayNames nothing, "en"
+  ask loc for dayNames nothing, "en"
   put it after seen
-  ask loc to tag "qzz-QZ"
+  ask loc for tag "qzz-QZ"
   put it after seen
 end

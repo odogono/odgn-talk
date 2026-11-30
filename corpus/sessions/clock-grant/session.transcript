@@ -4,7 +4,7 @@
 > :grant time clock
 > :clock virtual 2026-09-30T10:00:00Z
 > on reading
-|   ask time to now
+|   ask time for now
 |   say it
 | end reading
 > reading

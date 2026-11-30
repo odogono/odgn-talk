@@ -24,7 +24,7 @@ effect session/r2.s1 grant=scores phase=commit status=ok
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=52 alloc=16 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=52 alloc=16
 pumped state=idle fuel=52
-> restore from=s1 fingerprint=a4d45d8f281ccb71ffb4fbdbbb0414d7c4076c7762f8b5238b95e7f4a71ec4b8 mode=full
+> restore from=s1 fingerprint=0ce866367962ffae45beea471a35206beecef25b2d3700a617f2a6ec14b766cc mode=full
 > extend session source="on entry2" & newline & "peek" & newline & "end entry2" & newline identity=dc3f850338b0987daaa7ef71af665507bb3172d8cb4f8188705598ec40f9ae33
 > request d2 to=session message=entry2
 > pump clock=2026-10-09T10:00:02Z

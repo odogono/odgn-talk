@@ -18,7 +18,7 @@ const script = group.load({
     'end go',
     'on charge amount, back',
     '  send confirm with amount to back into confirmed and wait',
-    '  ask peer to caller',
+    '  ask peer for caller',
     '  return [confirmed, the via of it, the name of it]',
     'end charge',
     'on hang',

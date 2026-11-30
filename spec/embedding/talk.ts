@@ -326,6 +326,7 @@ type PlainArgs<A extends readonly Shape[]> = { -readonly [K in keyof A]: PlainAr
 
 export interface ImmediateOp<B, A extends readonly Shape[] = Shape[], R = Shape> extends OpBase<A, R> {
   mode: "immediate";
+  ask?: "for"; // the Ask Word: `ask g for op`; absent is `to` (ADR 0185)
   scope?: ScopeDecl;
   segmentBound?: boolean; // absent/false: ordinary immediate effects
   metering?: "read-only" | "segment-bound"; // absent: up-front charging only
@@ -339,6 +340,7 @@ export interface ImmediateOp<B, A extends readonly Shape[] = Shape[], R = Shape>
  */
 export interface SuspendingOp<B, A extends readonly Shape[] = Shape[], R = Shape> extends OpBase<A, R> {
   mode: "suspending";
+  ask?: "for"; // the Ask Word: `ask g for op`; absent is `to` (ADR 0185)
   maxPendingMs?: number; // whole milliseconds; otherwise the Script's maxWaitMs
   metering?: "read-only"; // permits call.requestCharge
   start?(call: Call<B, PlainResult<R>>, ...args: PlainArgs<A>): void;
@@ -687,6 +689,7 @@ export interface GroupOptions {
 /** Compile-time Operation modes, argument Shapes and labels, by the Grant name in source. */
 export type GrantDecls = Readonly<Record<string, Readonly<Record<string, {
   mode: "immediate" | "suspending" | "fire-and-forget";
+  ask?: "for";
   args: readonly Shape[];
   labels?: readonly string[];
   command?: boolean;

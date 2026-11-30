@@ -1,0 +1,28 @@
+# Unblessed: the Ask Word (#2387); first blessing awaits human review.
+# ask-word: s asks for latest and for page 2, then joins page 3 with a
+# fetch; the save and restore after pin the Group Fingerprint.
+
+> load s identity=0ae14cd39d27428ca8ff0782d2ca4a71e905e03fc9f7293eb74592365ac70774
+> stub feed.latest value="new"
+> deliver d1 to=s message=go
+> pump clock=2026-09-30T09:00:00Z
+call s/r1.c1 op=feed.latest args=[] result="new"
+call s/r1.c2 op=feed.page args=[2]
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=36 alloc=46 state=321 end=ask-wait
+pumped state=idle fuel=36 next=2026-09-30T09:00:30Z
+> answer s/r1.c2 value="two"
+> pump clock=2026-09-30T09:00:01Z
+call s/r1.c3 op=feed.page args=[3]
+call s/r1.c4 op=feed.fetch args=["x"]
+seg s/r1 resume fuel=54 alloc=46 state=407 end=join-end
+pumped state=idle fuel=54 next=2026-09-30T09:00:31Z
+> answer s/r1.c3 value="three"
+> answer s/r1.c4 value="fetched"
+> pump clock=2026-09-30T09:00:02Z
+seg s/r1 resume fuel=15 alloc=204 state=154 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=105 alloc=296
+pumped state=idle fuel=15
+> save s1
+> restore from=s1 fingerprint=d46309a96a6b1d6b4c1b7483dd6449ff83d7a0f15dca1d17cb22de7763839665 mode=full
+> vars
+vars s seen=["new", "two", ["three", "fetched"]]

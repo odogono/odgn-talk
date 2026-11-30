@@ -995,6 +995,7 @@ export class SessionHost {
         cost: { ...spec.cost, fuel: spec.cost?.fuel ?? 0 },
         ...(spec.command === undefined ? {} : { command: spec.command }),
         ...(spec.labels === undefined ? {} : { labels: spec.labels }),
+        ...(spec.ask === undefined ? {} : { ask: spec.ask }),
       };
       const op: ValueOperation<unknown> =
         mode === 'immediate'
