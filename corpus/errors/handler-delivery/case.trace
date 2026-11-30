@@ -5,7 +5,7 @@
 # The first Pump ends just after throw: clause 4 + const 1 + throw 10 + unwind 4.
 # The retained error message is 32 + size(error); during is metadata, not an arg.
 
-> load s identity=37daddd43583cec1291a2a1435b9581603f62e99bbf312099186c30332150b36
+> load s identity=d7a834d5be39cb0be6aff90b817c8fa827213c459d5884e06b07a19dbf295695
 > request d1 to=s message=fail args=[7]
 > deliver d2 to=s message=next
 > pump clock=2026-09-30T10:00:00Z fuel-cap=19

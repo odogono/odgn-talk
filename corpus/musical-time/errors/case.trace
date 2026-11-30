@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-11-05 for #2064: Musical Units and the musical clock.
 # errors: each Run errors at its `wait`, or at the arithmetic before it.
 
-> load bad identity=1f649a4a17289402a423d6248706177fa0d32bbafa18d40fec412c64e1845a6e
+> load bad identity=cc93f2091f17f2b32ca672726b1f77854ef20c287321a360a7a89869510178a2
 > deliver d1 to=bad message=fraction
 > deliver d2 to=bad message=negative
 > deliver d3 to=bad message=mixed

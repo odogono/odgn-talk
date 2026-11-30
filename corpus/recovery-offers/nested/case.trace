@@ -1,6 +1,6 @@
 # Nested failure chains are isolated; escaping policy skips siblings and preserves during.
 # nested recovery: nested policy catch cannot see original offers; expected result false.
-> load isolated identity=a158fe4bf83af73d9bca5e0ed0bd39806641e4444933cdb11e846acbbc8dc6cc
+> load isolated identity=db40aef1a78094eeef5549c7e5d43fcfcf56a400c6fb6b8c2f7e035d8c0ed5ea
 > request d1 to=isolated message=go
 > pump clock=2026-10-06T09:00:00Z
 raise isolated/r1 code="original" at=isolated:3 pos=3:3
@@ -11,7 +11,7 @@ seg isolated/r1 start delivery=d1 handler=go clause=1 fuel=78 alloc=96 state=0 e
 run isolated/r1 outcome=completed delivery=d1 handler=go value=false fuel=78 alloc=96
 pumped state=idle fuel=78
 # nested recovery: nested policy cannot choose an original offer; expected result 7.
-> load unavailable identity=4e13f2e34bd5be59ee951e0e46738569cdbd051ed05ed0dc22b1a1a9d4423b53
+> load unavailable identity=eb7b64953eeec7a0a6da45e9c54b4db6ba6a9d16170749732932485b6263dac7
 > request d2 to=unavailable message=go
 > pump clock=2026-10-06T09:00:00Z
 raise unavailable/r1 code="original" at=unavailable:3 pos=3:3
@@ -23,7 +23,7 @@ seg unavailable/r1 start delivery=d2 handler=go clause=1 fuel=94 alloc=96 state=
 run unavailable/r1 outcome=completed delivery=d2 handler=go value=7 fuel=94 alloc=96
 pumped state=idle fuel=94
 # nested recovery: helper failure exposes its own offers and resumes outer policy; expected result [9, [true, false]].
-> load helper identity=4b2e80f202d9ec20d18ffa669b3af91e9c38994e2c39b70b0b7fb0ce2f605779
+> load helper identity=03f8f0948eb1185168b6ac521de3e2eee907c54dc283cab5cb826af9e0600649
 > request d3 to=helper message=go
 # Restore with both outer and nested dispatch active, just before inner choice.
 > pump clock=2026-10-06T09:00:00Z fuel-cap=96
@@ -40,7 +40,7 @@ seg helper/r1 continue fuel=43 alloc=96 state=48 end=return
 run helper/r1 outcome=completed delivery=d3 handler=go value=[9, [true, false]] fuel=139 alloc=240
 pumped state=idle fuel=43
 # nested recovery: locally handled policy error preserves writes and resumes selection; expected result 7.
-> load local identity=a582a95d1e5579a8ac5dd3275c29f86b131130b4d24541d4f06be974f9efc80f
+> load local identity=6656cac40a7828f1e61c3be22bb7bccbb60092e7a587f0baa5dcb1c43e762c6a
 > request d4 to=local message=go
 > pump clock=2026-10-06T09:00:00Z
 raise local/r1 code="original" at=local:3 pos=3:3
@@ -51,7 +51,7 @@ seg local/r1 start delivery=d4 handler=go clause=1 fuel=72 alloc=112 state=0 end
 run local/r1 outcome=completed delivery=d4 handler=go value=7 fuel=72 alloc=112
 pumped state=idle fuel=72
 # nested recovery: escaping policy skips siblings and cleans policy before retained scopes; expected result ["policy", "original", "policy;work;catching;"].
-> load escape identity=406f7aa03466c8044f6e29b1f97697aeb0791bc02d6122e37f4d53d73e0a28d1
+> load escape identity=4c2333730c3745e69e8d32a4397b1362af1501c50f52d1b8826ce3c8deccb95c
 > request d5 to=escape message=go
 > pump clock=2026-10-06T09:00:00Z
 raise escape/r1 code="original" at=escape:5 pos=4:3
@@ -60,7 +60,7 @@ seg escape/r1 start delivery=d5 handler=go clause=1 fuel=108 alloc=312 state=37 
 run escape/r1 outcome=completed delivery=d5 handler=go value=["policy", "original", "policy;work;catching;"] fuel=108 alloc=312
 pumped state=idle fuel=108
 # nested recovery: escaping policy preserves existing during; expected result ["policy", "prior"].
-> load prior identity=89be56b5e0a1682a446c114a189d892ad61c9668c41a1ee68859e13a9aab997c
+> load prior identity=d006dd948f6d545c592ef6aff1314102224810dadae5ef9c93f7d9fcbcc67685
 > request d6 to=prior message=go
 > pump clock=2026-10-06T09:00:00Z
 raise prior/r1 code="original" at=prior:3 pos=3:3
@@ -69,7 +69,7 @@ seg prior/r1 start delivery=d6 handler=go clause=1 fuel=80 alloc=397 state=0 end
 run prior/r1 outcome=completed delivery=d6 handler=go value=["policy", "prior"] fuel=80 alloc=397
 pumped state=idle fuel=80
 # nested recovery: policy and original finally scopes run once in transfer order; expected result "policy inner;policy outer;deep inner;deep outer;action;owner;".
-> load order identity=15a1dbc2d3a1755a028123450b571e3537b7dce3a60ea677f178eda9c4f2c688
+> load order identity=588cfb05c045a904530da2a444ae561025ab2c2dbf8a63593c62dd0e104a0316
 > request d7 to=order message=go
 > pump clock=2026-10-06T09:00:00Z
 raise order/r1 code="original" at=order:5 pos=5:4
@@ -79,7 +79,7 @@ seg order/r1 start delivery=d7 handler=go clause=1 fuel=151 alloc=253 state=77 e
 run order/r1 outcome=completed delivery=d7 handler=go value="policy inner;policy outer;deep inner;deep outer;action;owner;" fuel=151 alloc=253
 pumped state=idle fuel=151
 # nested recovery: locally handled transfer cleanup preserves pending choice and availability; expected result [true, "handled;action;owner;"].
-> load handled identity=1fecd7a3aa032727d70715f44583e36852adb66df96b0f03304219bea459ba43
+> load handled identity=2ca29c2d7ddffbe501b5e996cfe82cd55bef6fc30d4b993e18e9500a69658c44
 > request d8 to=handled message=go
 > pump clock=2026-10-06T09:00:00Z
 raise handled/r1 code="original" at=handled:7 pos=5:3
@@ -90,7 +90,7 @@ seg handled/r1 start delivery=d8 handler=go clause=1 fuel=147 alloc=266 state=45
 run handled/r1 outcome=completed delivery=d8 handler=go value=[true, "handled;action;owner;"] fuel=147 alloc=266
 pumped state=idle fuel=147
 # nested recovery: escaping transfer cleanup cancels action and attaches original; expected result ["cleanup", "original", false, "owner;"].
-> load aborted identity=8204ba4f12e8ffe87070ff3b17932e1cdc4aa6e0fcfab77556b6f850918bf87b
+> load aborted identity=4efc67a5c009f18ca41fe47ef10d1a37f3c23e651d976f831dfa1ed0a74325d2
 > request d9 to=aborted message=go
 > pump clock=2026-10-06T09:00:00Z
 raise aborted/r1 code="original" at=aborted:7 pos=5:3
@@ -100,7 +100,7 @@ seg aborted/r1 start delivery=d9 handler=go clause=1 fuel=128 alloc=251 state=30
 run aborted/r1 outcome=completed delivery=d9 handler=go value=["cleanup", "original", false, "owner;"] fuel=128 alloc=251
 pumped state=idle fuel=128
 # nested recovery: transfer cleanup error can reach offering try catch; expected result ["original", false].
-> load offering identity=6c0575729d6aa24cb440cde5086ce713f061b928489b47a891591afe8cec1ca9
+> load offering identity=ce1978f1af51f81542f4c7ae55f4f907d2729a8047fc6643626c79a1ef970189
 > request d10 to=offering message=go
 > pump clock=2026-10-06T09:00:00Z
 raise offering/r1 code="original" at=offering:5 pos=5:4
@@ -110,7 +110,7 @@ seg offering/r1 start delivery=d10 handler=go clause=1 fuel=96 alloc=160 state=8
 run offering/r1 outcome=completed delivery=d10 handler=go value=["original", false] fuel=96 alloc=160
 pumped state=idle fuel=96
 # nested recovery: action error cannot reach sibling catch or sibling offer; expected result false.
-> load siblings identity=9d423619e2d808cb717fffbe81b04c073b32f8544da33796eabd2dc713f32aba
+> load siblings identity=7b00367334294a6ea59fde78ea6a5e4a27e4d39f2809d2494d0fa1d8eb4f54b0
 > request d11 to=siblings message=go
 > pump clock=2026-10-06T09:00:00Z
 raise siblings/r1 code="original" at=siblings:3 pos=3:3
@@ -121,7 +121,7 @@ seg siblings/r1 start delivery=d11 handler=go clause=1 fuel=111 alloc=96 state=0
 run siblings/r1 outcome=completed delivery=d11 handler=go value=false fuel=111 alloc=96
 pumped state=idle fuel=111
 # nested recovery: escaping failures cross consecutive selection boundaries; expected result ["deep", "middle", "inner policy;outer policy;work;"].
-> load boundaries identity=6d2862905d67b24fa43e2db91cf610e2a8f7ac6b3015073043434d377ff725ed
+> load boundaries identity=3ebf2592d30713312d3c74f8a6cd13ede4856c6504439eb1ef83c11452733da3
 > request d12 to=boundaries message=go
 > pump clock=2026-10-06T09:00:00Z
 raise boundaries/r1 code="original" at=boundaries:5 pos=4:3
@@ -131,7 +131,7 @@ seg boundaries/r1 start delivery=d12 handler=go clause=1 fuel=128 alloc=376 stat
 run boundaries/r1 outcome=completed delivery=d12 handler=go value=["deep", "middle", "inner policy;outer policy;work;"] fuel=128 alloc=376
 pumped state=idle fuel=128
 # nested recovery: escaping policy charges no synthetic frame unwind; expected result 1.
-> load unwind identity=f5bb4467baeae5a6521d1ab36ea04ae3adedef72bd9d754b71a11b1626ecb135
+> load unwind identity=c96c2d6d15a7201810f0a8be767cb6fd03b1a180d79a9ce07afe108b9f6d2317
 > request d13 to=unwind message=go
 > pump clock=2026-10-06T09:00:00Z
 raise unwind/r1 code="original" at=unwind:3 pos=4:4
@@ -141,7 +141,7 @@ run unwind/r1 outcome=completed delivery=d13 handler=go value=1 fuel=46 alloc=96
 pumped state=idle fuel=46
 # A rejecting catch in policy cleanup must preserve propagation to the outer catch.
 # Expected result is ["cleanup", "policy", "original"].
-> load rejected_cleanup identity=9eb7de280ef718ce4111494d4705dd089b7b01922c1abdd2e8997d2529a1e657
+> load rejected_cleanup identity=d76ceb73b76b6b2ddb2be17b570a3cffe647ff0faf17cdafcda728285f371db1
 > request d14 to=rejected_cleanup message=go
 > pump clock=2026-10-06T09:00:00Z
 raise rejected_cleanup/r1 code="original" at=rejected_cleanup:3 pos=4:4
@@ -151,7 +151,7 @@ seg rejected_cleanup/r1 start delivery=d14 handler=go clause=1 fuel=92 alloc=253
 run rejected_cleanup/r1 outcome=completed delivery=d14 handler=go value=["cleanup", "policy", "original"] fuel=92 alloc=253
 pumped state=idle fuel=92
 # Already searched original helpers are cleanup-only; total Fuel is 58.
-> load helper_unwind identity=b3d46571ef109469ceab3636777ecef546c075fbd1a94f02c0f8ba8e1009a2d0
+> load helper_unwind identity=863eabb119c0cfca6bc29f0b5ee08946c69192474bd7b71341ef57e6cc2d441d
 > request d15 to=helper_unwind message=go
 > pump clock=2026-10-06T09:00:00Z
 raise helper_unwind/r1 code="original" at=helper_unwind:3 pos=2:2
@@ -160,7 +160,7 @@ seg helper_unwind/r1 start delivery=d15 handler=go clause=1 fuel=58 alloc=96 sta
 run helper_unwind/r1 outcome=completed delivery=d15 handler=go value=1 fuel=58 alloc=96
 pumped state=idle fuel=58
 # A policy cleanup Error cancels the chosen action; expected ["cleanup", "original"].
-> load choice_cleanup identity=67a25e64e94ddccd771e6c8f4d44a9de7b51dbd94d685a1d73edeeca8b7aa1df
+> load choice_cleanup identity=e16fa83a51a259ce48c90123a5d28e47a9cef4ed4b500bb94ca1058b4acfcfcf
 > request d16 to=choice_cleanup message=go
 > pump clock=2026-10-06T09:00:00Z
 raise choice_cleanup/r1 code="original" at=choice_cleanup:3 pos=4:4
@@ -170,7 +170,7 @@ seg choice_cleanup/r1 start delivery=d16 handler=go clause=1 fuel=78 alloc=175 s
 run choice_cleanup/r1 outcome=completed delivery=d16 handler=go value=["cleanup", "original"] fuel=78 alloc=175
 pumped state=idle fuel=78
 # Escaping policy leaves its catching try; the original same-scope offer is unavailable.
-> load expired identity=a11c7092a5254f889065710cfd6658ee479ac92111606507a58b40a7b770c73a
+> load expired identity=446642b536cc01dff0159f7a21049590c1279da20f2a92e7c96bf69005f95d4f
 > request d17 to=expired message=go
 > pump clock=2026-10-06T09:00:00Z
 raise expired/r1 code="original" at=expired:3 pos=4:4
@@ -179,7 +179,7 @@ seg expired/r1 start delivery=d17 handler=go clause=1 fuel=63 alloc=96 state=0 e
 run expired/r1 outcome=completed delivery=d17 handler=go value=false fuel=63 alloc=96
 pumped state=idle fuel=63
 # Scope filtering preserves an enclosing offer: expected ["outer", [false, true]].
-> load outer_offer identity=64b38e059ba43cc3025f40801d2b65344a04971bccb0dc3b1ad06cced8ef63ef
+> load outer_offer identity=2f4320a97f812e8b432bbe6af990534a6c42c552c8e9c35a558212bd9ffc54c8
 > request d18 to=outer_offer message=go
 > pump clock=2026-10-06T09:00:00Z
 raise outer_offer/r1 code="original" at=outer_offer:3 pos=4:4

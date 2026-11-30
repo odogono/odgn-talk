@@ -1,13 +1,13 @@
 # Reissue Charge counts toward the Pump cap and Script slice. Its overrun
 # becomes debt, keeping the new Delivery queued through the next Pump.
-> load s identity=dd0fb39e62db4963e0f93870e0690f48f3fe27c170763cdc6c49167dde221116
+> load s identity=3826c8ceac8cf6467724be4ad9a3a59eb657c59bd396114ba55892f13bf85210
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T10:00:00Z
 call s/r1.c1 op=api.hold args=[]
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=18 alloc=0 state=240 end=ask-wait
 pumped state=idle fuel=18 next=2026-09-30T10:00:30Z
 > save s1
-> restore from=s1 fingerprint=fda36f5b530e887462bc2cdef77294e86cbaf846c13f6001fc0bc1da9426e616 mode=full pending=[s/r1.c1]
+> restore from=s1 fingerprint=edf8351571e200bb67a9d6b63c288ca67fffc0e7ad41551ac5d58f2414b5b0c3 mode=full pending=[s/r1.c1]
 > stub api.hold charge=50
 > settle s/r1.c1 how=reissue
 > deliver d2 to=s message=go

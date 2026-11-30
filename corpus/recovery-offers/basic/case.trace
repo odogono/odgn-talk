@@ -1,8 +1,8 @@
 # Same-Run callback and two nested Libraries retain rows and offer scopes.
 # Guard skips precede cleanup, choice precedes cleanup, entry follows cleanup.
-> add-library rows identity=4af25b6b9f590e9ccfe06cb5c6ffa07bd5efd6b288f75e6252a96b21a21df2ee
-> add-library wrapper identity=fe4b0825f4220ab693c797a8315a3f031f2f594da231a052cde6942ea3fd26ec
-> load reader identity=3ad678ef014c5387afa23b21110772d3e95b2c48e696f9fbb4e7145399a43ca2
+> add-library rows identity=b45ba8a21eeaf6054bb0a889237c0f778ea8c3c7d1f3743a495f3429aadb63db
+> add-library wrapper identity=689d1577f764f217c50a225fcfef56c864a479956316376c2fda2a06a9572bf9
+> load reader identity=00b0289a5e9b1661b8ad25ca541062ac5e158cb7febef59d0ce3e4159b316c4f
 > deliver d1 to=reader message=skipRows
 > deliver d2 to=reader message=replaceRows
 > deliver d3 to=reader message=checkChoices

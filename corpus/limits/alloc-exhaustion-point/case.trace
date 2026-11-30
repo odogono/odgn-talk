@@ -18,7 +18,7 @@
 # allocation. The Fuel figure pins the reading that the faulting
 # instruction's charge isn't counted.
 
-> load grower identity=058207ca1c2e6cb3c2d63826396ebb63719ba06f849c0b75cd8b0c6a3f625c9a
+> load grower identity=dcd3061b6cc15ab9902d195ad99171d7cf161647e2afd400d8683e69db2fc37d
 
 > deliver d1 to=grower message=grow limits={allocPerRun: 100}
 > pump clock=2026-09-28T09:00:00Z

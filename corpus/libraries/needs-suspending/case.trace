@@ -1,8 +1,8 @@
 # A suspending Library Handler has no Grant of its own. The call uses the
 # caller's Grant and call id, suspends its Run, and resumes with its answer.
 # The corpus runner also restores this pending call and its Library frame.
-> add-library helper identity=454eafa199196573c075df8f62f218b8e3607179e08a579b2a5b77b50d8d36a3
-> load s identity=571aafb8f7dc235e3385b85a7937963d4d1811465dbd647ab33f3cba4667f62d
+> add-library helper identity=ab735089b526f939c3981eb8f7280b5f7c17aac414798db2b95e056319d19e23
+> load s identity=bc898e89b33383c98a29a4592b09e4bc851dc9575e684de2459a12d20e1b908f
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T10:00:00Z
 call s/r1.c1 op=io.pause args=[]

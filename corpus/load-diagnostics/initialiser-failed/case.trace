@@ -1,4 +1,4 @@
 # Pins `initialiser failed` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=8c3c28143658367f94e7bf1e2d360cb4e015697449e66014d3f18e4c45d0a818
+> load bad identity=d7116232725956c3f0b8dfa876611883e2584433875c3d1940821480fe7e1069
 diag bad code="initialiser failed" pos=1:16 end=1:17
 > vars

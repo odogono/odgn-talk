@@ -1,6 +1,6 @@
 # First blessing approved for #1143 on 2026-10-17; see docs/reviews/object-element-references/README.md.
 
-> load board identity=5f740c237902b0e35b2466a33145e2ab1291727bd87dc29949c62e9a3e17bd9a
+> load board identity=6386aed612829cac08e4b60d73d4edd95ccd60fd1e2ea7293cd4185504e1844c
 > deliver d1 to=board message=paint args=[1, 2]
 > pump clock=2026-10-17T09:00:00Z
 prop board/r1 object=<object page "main"> name=elements op=find selector="cell_1_2" value=<object rect "r2">

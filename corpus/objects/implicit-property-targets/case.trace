@@ -1,6 +1,6 @@
 # First blessing approved for #744 on 2026-10-13; see docs/reviews/implicit-property-targets/README.md.
-> load s identity=325c4db478ea9f68f7ce2b49348f21929f4098b5e67177fa37205e50a1011896
-> load unowned identity=a2aa56d718daa37be2a4b08d0ddcccdab7ea292c3de88f8a3009f2a9c8d2463f
+> load s identity=784b4d9b97e98290f0ce82f72e64c3327961cf7e0d1c4f66c1dd67207148dc51
+> load unowned identity=e164de23f26c10bd8776f2a937e1a40e0dd4a358370d4e617546c95593fd601a
 > set-parent object=<object light "child"> parent=<object light "parent">
 > deliver d1 to=<object light "child"> message=go
 > deliver d2 to=unowned message=go

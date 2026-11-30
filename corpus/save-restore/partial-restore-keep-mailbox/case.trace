@@ -2,9 +2,9 @@
 # - a/r1 is discarded, but d3 is kept, so the restore lists no `dropped`.
 # - d3 runs the new fmt, so a keeps got="v2 x"; b/r1 resumes.
 
-> add-library fmt identity=a043d17427f34ef0d553a5cb558d4f989bc3904dfdd1453455f22a040623ba0d
-> load a identity=56e7ae39d46de2ab9794d8462f50f2bd2dfe4857c974604dff9ace1d78dab6a6
-> load b identity=b788a3a822c0ee9f29619ebe2fd4e8328a69a20e553319272125583b756aea37
+> add-library fmt identity=a3907846c42e8550ce6985041254de720980bcf1af1e9d118a8084b3d0710ce0
+> load a identity=64f438e2814bc1167115f897ece364703a2dbf58db43738bd46d57631b4bcc4a
+> load b identity=61ceec4c9a2f81e253985df066fa1c8709414fe185aa014c0ae490b3094f374d
 
 > deliver d1 to=a message=go
 > deliver d2 to=b message=go
@@ -17,10 +17,10 @@ pumped state=sliced fuel=65 next=2026-10-28T10:00:10Z
 > save s1
 
 # The Host now holds only the new fmt.
-> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=da44bf7e6f6d4b9ec0f710355a502481c5d565a30034dcc6b5789f67ec078691
+> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=ebf93710ac267090ee01513d21cd8d9615e7891c4f902c31627d7af58f7aa250
 stopped a reason="reload" discarded=[a/r1] dropped=[d3]
 
-> restore from=s1 mismatch=reload-changed mailbox=keep fingerprint=e5074c771402a065febd3f09deb2182b53d13748c8d1069bd1b8a6ca4a813f17 mode=partial reloaded=[a] discarded=[a/r1]
+> restore from=s1 mismatch=reload-changed mailbox=keep fingerprint=a259e92fbbff8ffac323045844470bac247dbdd33bfc713a18c6d99d3a279eb4 mode=partial reloaded=[a] discarded=[a/r1]
 
 > pump clock=2026-10-28T10:00:11Z
 seg a/r2 start delivery=d3 handler=note clause=1 fuel=26 alloc=20 state=20 end=return

@@ -4,7 +4,7 @@
 # Reload that keeps the mailbox, d1 runs again on code that vetoes it, and the
 # repeated `ping` is the Segment's final effect happening twice.
 
-> load s identity=c808effbaf3e8a5441bb5de835e06f620f4e189ae959c74aafb3ce342de0f4d5
+> load s identity=fcffd098e09c950ee56642775ce39d51f05ce70f129f3bd6fdcbf8546a4bbb00
 > stub api.ping value=1
 > stub api.ping value=2
 > decide d1 to=s message=judge args=["no"]
@@ -13,7 +13,7 @@ call s/r1.c1 op=api.ping args=[] result=1
 > rewind-run s/r1
 seg s/r1 start delivery=d1 handler=judge clause=1 fuel=14 alloc=0 state=50 end=rewind
 pumped state=rewound fuel=14
-> reload s carry=no mailbox=keep source="on judge m, deciding" & newline & "ask api to ping" & newline & "veto m" & newline & "end judge" identity=dd586e63ac90920b9c4bfb105c2769ab8c08d2a1b8a3cab3ddd961ec847adba2
+> reload s carry=no mailbox=keep source="on judge m, deciding" & newline & "ask api to ping" & newline & "veto m" & newline & "end judge" identity=8fbbca37023de44f8f1c010769979f047cc6ca65525033e88c9b600782ec7e89
 stopped s reason="reload"
 > pump clock=2026-10-01T09:00:01Z
 call s/r2.c1 op=api.ping args=[] result=2

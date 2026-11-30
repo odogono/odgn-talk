@@ -1,7 +1,7 @@
 # scope-suspension-boundaries: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=64130ce280bd00ff257ac33506ac50b04bb693e4493353e2b38a3da560bed42a
+> load s identity=2914d1472c1439fb5870b8614fce45bc387563eb108726d2ddfaee46424a2d07
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > deliver d1 to=s message=b0

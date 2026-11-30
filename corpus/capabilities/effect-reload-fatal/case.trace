@@ -1,7 +1,7 @@
 # effect-reload-fatal: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=9048589fe49fe5ea54b2d0294006ad63de264827676443a8f8c706265e0e7dda
+> load s identity=b54fdfec691bf4b0830432f3006ca6fe30d64595cce49f9c200baa4a55b73a9e
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > stub-effect s.r phase=begin status=ok
@@ -13,7 +13,7 @@ call s/r1.c1 op=r.open args=[] result=nothing
 scope s/r1.c1 grant=r name=file action=opened
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=40 alloc=8
 pumped state=sliced fuel=40
-> reload s carry=yes source="script variable count = 0" & newline & "on go" & newline & "return count" & newline & "end go" identity=876b6c639fe4cf23048ac2c5b49e45dad1df22d1722229aabcf59ebc75291a30
+> reload s carry=yes source="script variable count = 0" & newline & "on go" & newline & "return count" & newline & "end go" identity=de886feb3db8e5ca4d271c822908f29625898f5dca2ec576097744dd173db738
 call s/r1.c2 op=r.close args=[] result=nothing automatic=yes
 scope s/r1.c2 grant=r name=file action=abandoned
 effect s/r1.s1 grant=r phase=rollback status=failed

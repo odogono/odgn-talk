@@ -1,5 +1,5 @@
 # Unblessed: http argument checks (ADR 0124); first blessing awaits human review.
-> load s identity=1ea3aed417eda6483af8e29a3b7444605e74d7c58e654e9bd26a68bd5a29d3e2
+> load s identity=b3dc6e4e008a7e15319417ee510b339fa622fcd0269c05942c838fb89c4789d3
 > deliver d1 to=s message=serve args=["", "nope", "put"]
 > deliver d2 to=s message=serve args=["site", "api", "put"]
 > deliver d3 to=s message=serve args=["site", "/api", "put"]

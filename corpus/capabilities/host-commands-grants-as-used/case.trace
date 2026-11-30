@@ -2,8 +2,8 @@
 # host-commands-grants-as-used: the trimmed Operations are unknown to
 # Extend, and `price` is still called.
 
-> load s identity=2939049178f9a5af4cb5bd4e3a327f699763d24e9590104239e79bef9d9c70f7
-> extend s source="on extra" & newline & "  tell till to note " & quote & "x" & quote & newline & "  ask clock to now" & newline & "end extra" identity=d18c07dfe9eccf1a76315a60635b01f2611e99ac2001f2ca46c5b436c65d90c7
+> load s identity=e0ab76a0d2c2a969e55ec5c7b223e7f172dc432246965348181994dc5a28b9de
+> extend s source="on extra" & newline & "  tell till to note " & quote & "x" & quote & newline & "  ask clock to now" & newline & "end extra" identity=0f0870d2e76a7772b2dbf7c164bc7152ea613c09c042604fd90774c9b99780c8
 diag s+1 code="unknown operation" pos=2:16 end=2:20
 diag s+1 code="unknown operation" pos=3:7 end=3:12
 > stub till.price value=7

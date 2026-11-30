@@ -1,44 +1,44 @@
 # First blessing approved for #744 on 2026-10-13; see docs/reviews/implicit-property-targets/README.md.
-> load readonly identity=c5b0f082f34a384d28954d406fe35588cc83f194bddd3849858208cf6f5fc979
+> load readonly identity=30f873fefbead0716cf81405985c03b39d4e487ffa382f78562eb57bd52037d9
 diag readonly code="can't write" pos=2:3 end=2:6
-> load readonly-computed identity=2787d0a4fc937fd4d280e98e033c2748cf7d46114e30a2932fbed4f350ede658
+> load readonly-computed identity=203cf7e1e09ca8129047061c06a2753fceb04e33f72b349204df9dc3e1c28577
 diag readonly-computed code="can't write" pos=2:3 end=2:6
-> load me-bare-set identity=271dcf82ff0233724f74a9212e83bac6a5d2acc17e96fcc87912c4ef50e1f57e
+> load me-bare-set identity=dbb02641bfe964ed848087fae851188dda2a17c8e687fb6943582aea200d8423
 diag me-bare-set code="not a container" pos=2:7 end=2:9
-> load me-bare-put identity=05a9ee025c8758a37d724b6c3088c84744974fa8659093ae04b264d98258303f
+> load me-bare-put identity=1b24a92e0732bdfd6b189b9a55a9aac540014b01f361784f520e125d9f92f732
 diag me-bare-put code="not a container" pos=2:14 end=2:16
-> load me-put-key identity=3981d000faf9b151f6ff0d3c7e678ec09990b2733a4a4723640458ca36d29af8
+> load me-put-key identity=abcc8ddbd6776823870f72433c788528ccb6e230cddcc61bf0e6fda5b1137210
 diag me-put-key code="not a container" pos=2:14 end=2:17
-> load me-delete-key identity=c86e79a891142462f0b22b7ef06c43641b8e4fd02cb45a6c6ada19cb3b99ba5f
+> load me-delete-key identity=1eb0cae09c94031bca2bc1949c42e93d12b6cda11b712d36b48c5b8587e6aaa8
 diag me-delete-key code="not a container" pos=2:10 end=2:13
-> load me-chunk identity=a26ce626395c3670e1ff9336343a3f58c60c9cde14ac80f29fd7632d5eb7441e
+> load me-chunk identity=c25ee4badedebe202e98c54bd30966739243fb4234c3f0942b105ca0985e429c
 diag me-chunk code="not a container" pos=2:7 end=2:11
-> load me-builtin identity=7f1e06a5735d161345e0a2e852e2085501e5a20daf7e1e0d59281227332b1264
+> load me-builtin identity=4b55948afe5d7ccd744f22acfca30e0c9c6629fc52dabafeb78829ce02ff11c4
 diag me-builtin code="not a container" pos=2:7 end=2:10
-> load it-bare-set identity=072af45d559864a64a48bc2eaf7c6914bd8ec3c3bd8fd985b8a94798c3891820
+> load it-bare-set identity=af51c220fb76a426effa08932255d280df0ff73640e326610a95dbb30283111e
 diag it-bare-set code="not a container" pos=2:7 end=2:9
-> load it-bare-put identity=7e8303c88d28295435669327996545d45287dc175ef8730f225af6b2d2f964dc
+> load it-bare-put identity=ef3055869b49966d189c4e624bca96c417b17d04b6f7465a57f6af14be9ee7bb
 diag it-bare-put code="not a container" pos=2:14 end=2:16
-> load it-put-key identity=0e1ccbd2cc07cca71d1aafa8ff4939eff9266fa58419d1e026987a389bbd6d26
+> load it-put-key identity=4bb4a91f4ab102281264b17c4627971b404d6e0aa1c830f150ba1354b32fd004
 diag it-put-key code="not a container" pos=2:14 end=2:17
-> load it-add-key identity=fdf80cfc66c493c2fc14f3fe9b7034b6f686cb91c62a0b81f575284073571e76
+> load it-add-key identity=f71195cce4023a8effebeeeb3e4c1f1db103b603cbbbc3d916c2833bd2a7d869
 diag it-add-key code="not a container" pos=2:12 end=2:15
-> load it-chunk identity=af349c53c611149f4aad3e8831d46b3cff69adb37164b26cdc256141c49c2bb0
+> load it-chunk identity=1d2bb40c92f51a8407923788d09eca5e219831c8ea4164532beba8a86ceae8af
 diag it-chunk code="not a container" pos=2:7 end=2:11
-> load it-builtin identity=38a358c8f06ac2e2490177fd905a69b04f866fa1d4c4211831aab627685d4e45
+> load it-builtin identity=77c22a17ee5875ebeff08d26092e30bdfb3c976136d1820e34ccb69502ca2a32
 diag it-builtin code="not a container" pos=2:7 end=2:10
-> load target-bare-set identity=b0c4ca68b8dcfb1fc95c987d0f1281018e959b914ef0a014cdc53d54b0c4ed09
+> load target-bare-set identity=a50c78b97516fd0832e7b6e3e749b2ad0c8dc784b722c2231f04a45dabcb2f2a
 diag target-bare-set code="not a container" pos=2:7 end=2:10
-> load target-bare-put identity=7742ab4858688be04e2d12263e902e37501b80b74915531b4f6caf52ce215128
+> load target-bare-put identity=a656d18a99bc14f3a20ae427ce4052f6e548bc24145ff768430ddd112fdc7f59
 diag target-bare-put code="not a container" pos=2:14 end=2:17
-> load target-put-key identity=33693c62a4c0fe97f238b0a0568996f3a8bf7963a842487d0c0c0686081d4b6a
+> load target-put-key identity=a180222ca2d7e237d040c00efb0cbaa1cf8f878f466173eb66d3ee4bc7013b42
 diag target-put-key code="not a container" pos=2:14 end=2:17
-> load target-multiply-key identity=b69d09f8630f5d48106d1940fce22c9acff25af920b322c8860c91d0bcbc1b3b
+> load target-multiply-key identity=e0bb69ca8d2a3b03b30f085d1841bb4f66ff45a9e6abaf3cbd8d9b33864bf48d
 diag target-multiply-key code="not a container" pos=2:12 end=2:15
-> load target-chunk identity=f820e59f9a4c47af9cd14a1ebf10195ce3b071ae1c75e59575cc1992321ac7af
+> load target-chunk identity=328332b50d9b2acfc7c398092978c5085e8973677af66e8627ba7c1af0503152
 diag target-chunk code="not a container" pos=2:7 end=2:11
-> load target-builtin identity=6da9147bd61a70b501fb8372436718729ef63d4f36020679350ed4d3e1abe9aa
+> load target-builtin identity=bd8651c062bc622e3499d1fa2531398ac3fff28fafa627b2893f1a4e6205a7be
 diag target-builtin code="not a container" pos=2:7 end=2:10
-> load lambda-target identity=b1b61687d9530b5642bb4593eacfaac6ad08e730150b5cdbf1968c6ec04865b7
+> load lambda-target identity=d7ea83bc31c249ca2f73cd8511971bea994863a7e05f6bbaf5bfbe74002ec8b5
 diag lambda-target code="not in a lambda" pos=3:22 end=3:25
 > vars

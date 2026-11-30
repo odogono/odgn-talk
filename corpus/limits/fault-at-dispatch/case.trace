@@ -19,7 +19,7 @@
 # Pinned here: each fault's instruction, position and clause, and the Fuel
 # of all three Runs. Nothing is allocated, and `picker` keeps nothing.
 
-> load picker identity=a46476bce6cb4cb7376f6bf2840a0a9ac36ca9c79913ee43ff91f1841e1ba82c
+> load picker identity=bfd971570097b503a01ad4484fb308b7b8d3d3a0e3ee358796881bcc8820f8f3
 
 > deliver d1 to=picker message=pick args=[1] limits={fuelPerRun: 1}
 > pump clock=2026-09-30T09:00:00Z

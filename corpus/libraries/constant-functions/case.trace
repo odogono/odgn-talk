@@ -1,9 +1,9 @@
 # Unblessed: Library Constant/default Function Values bind to each caller (#1036); first blessing awaits human review.
 
-> add-library helper identity=40bab842ff1c29109f79ece9d1e7f235095966602ab3b75491ea710f75db0f29
-> add-library bridge identity=7ae16bc8eecf1bed3c29e53133c97b3ae80395cfdca63fda5dbec10f72183694
-> load a identity=8a363ada4f86ed15fc80a55723e9b37eb9caf876b7da2cd98d958f6e3ca81b10
-> load b identity=47b237c8a8d1d8c20ae5ca83870a90e6147d7be08126ab7706d5945979677faa
+> add-library helper identity=b5540a30753078ad134eb9a11af32e70d105c73229f418b686eb2770194b5e16
+> add-library bridge identity=f77cbf3741d0b8fc82b061628a1ac885ccb684c2caea9d8df3118e1fd21175ce
+> load a identity=5966e413e85ad9a6c26c8e9cd338daf8464ae080a6e7cc01bcb55271d6b09691
+> load b identity=9f755c9945a5e859a27853a32a598c5f057f4c43ec927ea3d1d6854cb6df7a94
 > deliver d1 to=a message=go
 > deliver d2 to=b message=go
 > pump clock=2026-09-30T09:00:00Z

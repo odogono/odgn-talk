@@ -3,7 +3,7 @@
 # A matching wait for allows before a deciding Handler's veto, so that veto
 # has no open Verdict. An unmatched message allows at the end of its path.
 
-> load observer identity=b1821b885e586e6b205969417383a67bb377c6450e826fbc83e7d18bcd116f8d
+> load observer identity=87875dc3bd387aa82c9a570489d48aa31f770e15ac96f28e263a1ca4761db7c2
 > decide d1 to=observer message=move args=[1]
 > pump clock=2026-09-30T10:00:00Z
 guard-skip observer/r1 at=observer:17 pos=8:19 code="division by zero"

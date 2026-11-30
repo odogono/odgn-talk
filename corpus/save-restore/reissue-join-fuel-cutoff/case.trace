@@ -1,14 +1,14 @@
 # First blessing approved by the maintainer on 2026-10-20 for #1068: a Join member reissue that can't cover its Charge.
 # A Run preempted in a Join body faults at its member's saved ask when the
 # reissue can't cover Charge, before the body goes on, and rolls n back.
-> load s identity=74595e5ab6870d75149d56e22a4b0e04ffbd55c2f9b6d8c75c47f059be25fe07
+> load s identity=2585f31aa6353e85cd08a7acf15b976f76a784e418972de7e455bf800d1a3e2a
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T10:00:00Z fuel-slice=25
 call s/r1.c1 op=api.hold args=[]
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=35 alloc=16
 pumped state=sliced fuel=35
 > save s1
-> restore from=s1 fingerprint=d521dafa632de1e2b9552d0d0b0642aad8d17a27bccad42e0cb2f0499b190593 mode=full pending=[s/r1.c1]
+> restore from=s1 fingerprint=bdd1c658d25631ea4609252d6371317a6548375dbe206d5756d8355d2eeaac72 mode=full pending=[s/r1.c1]
 > stub api.hold charge=1000
 > settle s/r1.c1 how=reissue
 > pump clock=2026-09-30T10:00:01Z

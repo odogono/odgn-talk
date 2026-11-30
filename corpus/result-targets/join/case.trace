@@ -1,6 +1,6 @@
 
-> load s identity=9e85346cc29dc1ba1e6e9841e6abc071172dce2a26ddd05cef83f04d2fe39870
-> load b identity=dad815031b1144f8c24656ea1a610a7427c39f421e9ab33a847d59fefdfe654d
+> load s identity=36a3d88ca93a30da80244db8156a6a6e564840ad6c4546e423b7b939d4881f1d
+> load b identity=007c4c944ef1a4f3addb3e85440ce53dfabe9cc8f5c5664c7958c0fa8f1685af
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T09:00:00Z
 call s/r1.c1 op=api.hold args=[]
@@ -23,7 +23,7 @@ pumped state=idle fuel=195 next=2026-09-30T09:00:30Z
 > pump clock=2026-09-30T09:00:01Z
 pumped state=idle fuel=0 next=2026-09-30T09:00:30Z
 > save s1
-> restore from=s1 fingerprint=d343c4e83c601511708208df564f29b60588ff87bbac11089fe1c011e3defb9c mode=full pending=[s/r1.c6, s/r1.c7]
+> restore from=s1 fingerprint=84ace2ed5d6d7be16bedffdd16043e6e5d6cd6e3a14a0aeb329766507c2e8602 mode=full pending=[s/r1.c6, s/r1.c7]
 > settle s/r1.c7 how=answer value=7
 > settle s/r1.c6 how=answer value=6
 > pump clock=2026-09-30T09:00:02Z

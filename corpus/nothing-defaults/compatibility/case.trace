@@ -1,4 +1,4 @@
-> load c identity=1c065377652ad6f7041958de75a0abb9c80dca60b1275f4ab0198a5b270c1e5e
+> load c identity=d16af08e490a9d5df2c91e6d3b49a72880ed0ad253e642b17734c4a8a363d4fb
 > deliver d1 to=c message=move:instead: args=[nothing, 5]
 > deliver d2 to=c message=move:instead: args=[1, 5]
 > deliver d3 to=c message=oldCommand args=[nothing, 6]

@@ -1,11 +1,11 @@
 # First blessing approved for #681 on 2026-10-12; see docs/reviews/container-properties/README.md.
-> load leaf identity=44e92955cee97d840e68400f9e37115b50bcfa947dccd64f33ceaad5b03eaa27
+> load leaf identity=cf520fd2f68e2630429666fc5a3a3a9ceb236e474d4c6f24505211b18cb9bef6
 diag leaf code="not a container" pos=2:14 end=2:17
-> load intermediate identity=35f667b3fece718a8456f7f84bfa0c1c67d76b6a92e96dc9db403802da3bfdbe
+> load intermediate identity=62a2b56329bf54f96759966d3a49f4b5d0de22f8e53ffdd49e0b596dc6da4b73
 diag intermediate code="not a container" pos=2:10 end=2:14
-> load possessive identity=8d5d0305943e2916ed1bbc223ace788efd93e68a5b6b89bb6bda6d9c5733ead1
+> load possessive identity=68d29dd4590be70844bd35fba8ddbc258693b3c59bcf3eff84426a5b2cf874aa
 diag possessive code="not a container" pos=2:7 end=2:8
-> load keys identity=b239ab490fb5c8876800b46bb54bfc71e71843815fa801ba94154cda6694dd81
+> load keys identity=c4350bb5e5989590de2d566282c3ea6971188fc259fed421a9511481386cb089
 > deliver d1 to=keys message=go
 > pump clock=2026-10-12T09:00:00Z
 seg keys/r1 start delivery=d1 handler=go clause=1 fuel=59 alloc=97 state=127 end=return

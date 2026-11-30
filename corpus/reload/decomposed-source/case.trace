@@ -1,21 +1,21 @@
 # Source scalars and Code identities across Extend, Reload and Library replacement (#456).
 # Decomposed U+0065 U+0301 source must survive transport, while evaluated Text is NFC.
-> add-library lexicon identity=2a93797122924b8f3c8c0cd57d33553202cc7ea694fe87347b4f720b7282dbc4
-> load s identity=d0cd33e1f01e924b10abdeb1e9a0d61e37861000957b7d6e305c3e6292e8fef4
-> extend s source="script variable mark = " & quote & "é" & quote & newline & "on sample" & newline & "  return [mark, accent()]" & newline & "end sample" & newline identity=dd293b8031b4b3bcf6856a96495f50504dd810301edf003079e184eaea427b1b
+> add-library lexicon identity=090277ff142e5bdf71c96e3b0abb7c0d2206ed1a5ca501f09fce5e9d443f1e5c
+> load s identity=7aca6ae7806cf4308bfeb8ef02fa3ae5660b0e636acf6c8d1268709264018b41
+> extend s source="script variable mark = " & quote & "é" & quote & newline & "on sample" & newline & "  return [mark, accent()]" & newline & "end sample" & newline identity=5ee1c92e267c2b56f48188e02392d3466cd23d15f2a714a1bc499c5dc2ba68ae
 > deliver d1 to=s message=sample
 > pump clock=2026-10-09T10:00:00Z
 seg s/r1 start delivery=d1 handler=sample clause=1 fuel=23 alloc=71 state=18 end=return
 run s/r1 outcome=completed delivery=d1 handler=sample value=["é", "plain"] fuel=23 alloc=71
 pumped state=idle fuel=23
-> reload s carry=no source="use accent from lexicon" & newline & "script variable mark = " & quote & "é" & quote & newline & "on sample" & newline & "  return [mark, accent()]" & newline & "end sample" & newline identity=35d26f63dba7ae549e370216071c964b276de9bce4952129a4c63000d748f743
+> reload s carry=no source="use accent from lexicon" & newline & "script variable mark = " & quote & "é" & quote & newline & "on sample" & newline & "  return [mark, accent()]" & newline & "end sample" & newline identity=9284a224e299c938bef8b76cd4d036d83061152717da25337fdc2ee278e78381
 stopped s reason="reload"
 > deliver d2 to=s message=sample
 > pump clock=2026-10-09T10:00:00Z
 seg s/r2 start delivery=d2 handler=sample clause=1 fuel=23 alloc=71 state=18 end=return
 run s/r2 outcome=completed delivery=d2 handler=sample value=["é", "plain"] fuel=23 alloc=71
 pumped state=idle fuel=23
-> replace-library lexicon carry=no source="function accent" & newline & "  return " & quote & "é" & quote & newline & "end accent" & newline identity=bc1288d3da1b34319362df52f7c680d28d14f70de40e31c547caaa37cfa6a87c
+> replace-library lexicon carry=no source="function accent" & newline & "  return " & quote & "é" & quote & newline & "end accent" & newline identity=83244e59cc6718e25b6453b3ca0ad7e110cdb9f2babd3d6729cf061828f36728
 stopped s reason="reload"
 > deliver d3 to=s message=sample
 > pump clock=2026-10-09T10:00:00Z

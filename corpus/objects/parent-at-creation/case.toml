@@ -2,7 +2,7 @@
 # send to it in the same Run reaches the parent's Owning Script (ADR 0152).
 kind = "trace"
 [versions]
-language = "1.0-rc.3"
+language = "1.0-rc.4"
 costModel = "0"
 [[operations]]
 capability = "world"

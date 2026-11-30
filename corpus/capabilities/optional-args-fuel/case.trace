@@ -1,6 +1,6 @@
 # Omission does not waive the declared cost. Cutoff happens before any
 # Host call, and the Segment's variable change rolls back.
-> load s identity=cb586f6f1ca609d9b5e276650266f03224b2e33df33a332c6f6136f020a25ae1
+> load s identity=3b40ccca4542f2aea95331acb5e0e1e673e46935e39a7c21bb498dc271348a74
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T14:00:00Z
 fault s/r1 limit=fuel at=s:10 pos=4:3 rollback=[touched]

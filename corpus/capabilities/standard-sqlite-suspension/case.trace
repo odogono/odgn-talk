@@ -2,7 +2,7 @@
 # A wait with the transaction open raises `scope open` and suspends nothing.
 # After commit closes the scope, the wait suspends: the Segment commits there,
 # and the Run continues in a new Segment.
-> load s identity=1cdae63a677198ced48eabcb10f96e662dc8bebf871c8975a1aec767b9c8bb6b
+> load s identity=db037c9566c640264fce42834000ee67337a75c467afd2fe9817d0a13c0c74eb
 > stub-effect s.db phase=begin status=ok
 > stub sqlite.begin value=nothing
 > stub sqlite.change value={columns: [], rows: [], changes: 1}

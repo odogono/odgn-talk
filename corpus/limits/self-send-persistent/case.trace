@@ -1,8 +1,8 @@
 # First blessing approved by the maintainer on 2026-10-05 for #135.
 # Self-addressed mailbox messages count at same-Segment return and wait.
 # The paid send survives the sender's Persistent State fault.
-> load returner identity=57130f1c27c2d62f095c87ac5fef3c59fcfe352885143a86a147ab5928db2081
-> load waiter identity=65afaf9e167b729b3bf7f24d552f83e1ac92956a1230d167b8bbd5f94470581a
+> load returner identity=e3deaca8c5f1891218261a6bdacb404015cde00bfbdda52e29119f8320c68476
+> load waiter identity=aa5d7f83f0b959211d0aa884efdf89c0912c4395ab32dce5c7972756cb650124
 > deliver d1 to=returner message=go
 > deliver d2 to=waiter message=go
 > pump clock=2026-10-04T12:00:00Z

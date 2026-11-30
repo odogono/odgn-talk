@@ -1,5 +1,5 @@
-> load session identity=bbefe6a30bcfc3d8ea6e7b0d9938ad18a5f8d41649523f5a1b892d3d3b4ec4c6
-> extend session source="on entry1" & newline & "return 1 + 1" & newline & "end entry1" & newline identity=d56ca8914ad13e42869557f203d73ba8181ccdd15de228a2df0febc20c621356
+> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
+> extend session source="on entry1" & newline & "return 1 + 1" & newline & "end entry1" & newline identity=664c9f2b1131c29fe058ad62ebd8eb6876b8a31c98c32c68dee39b56ef76b9ee
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=12 alloc=16 state=0 end=return

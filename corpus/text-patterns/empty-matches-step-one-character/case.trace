@@ -6,7 +6,7 @@
 # pinned. Its Fuel, allocation and state figures are Cost Model 0's, as the
 # TS Core blessed them.
 
-> load search identity=891f744d46f0cb1c077a8723976fc0e57066e4b2400ee6d6bcabc1c7c879ebfe
+> load search identity=a3a92a2764689cf361165c69471b7f970d33b3b83ff0080bb041c225ead9e38f
 
 # Six searches of 2 steps each, 12 steps: a kept empty match at 0, 1 and 2,
 # each followed by a search from the same position whose empty match is

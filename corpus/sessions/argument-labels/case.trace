@@ -1,29 +1,29 @@
-> load session identity=bbefe6a30bcfc3d8ea6e7b0d9938ad18a5f8d41649523f5a1b892d3d3b4ec4c6
-> extend session source="on move x to y" & newline & "  say x + y" & newline & "end move" identity=3a075bd86ad19899c43bfdb0d2a87303baf365670b5b8c4149e2f78c9410f317
-> extend session source="on entry1" & newline & "move 3 to 4" & newline & "end entry1" & newline identity=4f00cf9099996604401298da60de0317642ea02c6b90a7639d524db618631efa
+> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
+> extend session source="on move x to y" & newline & "  say x + y" & newline & "end move" identity=bbdbd6d400e1b663fbeabb890a8366ec35ba0af89bee7e8ada29d2b20d6a6a61
+> extend session source="on entry1" & newline & "move 3 to 4" & newline & "end entry1" & newline identity=928c0d8bb4046be5827066ea171ed014cab1001a36e546a450079218d5b50b65
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T09:00:00Z
 call session/r1.c1 op=console.write args=[7]
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=41 alloc=16 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=41 alloc=16
 pumped state=idle fuel=41
-> extend session source="on move x toward y" & newline & "  say x * y" & newline & "end move" identity=479399c6b1c1ba968fb02528debd88f133b0b300c17eb8553eb018ea45026532
-> extend session source="on entry2" & newline & "move 3 toward 4" & newline & "end entry2" & newline identity=50ee375c281cd903afabd5bf4117072a44c44db6da3ce5d0da8e25d303625efe
+> extend session source="on move x toward y" & newline & "  say x * y" & newline & "end move" identity=86848998aecb4d9d2fa9073118dabebd12c561583867ecde1b64cec038c45399
+> extend session source="on entry2" & newline & "move 3 toward 4" & newline & "end entry2" & newline identity=ec93954f74f471d1a5631b21f69202be8c45ce3999af087f8fe4536ca6b521c6
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T09:00:00Z
 call session/r2.c1 op=console.write args=[12]
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=41 alloc=16 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=41 alloc=16
 pumped state=idle fuel=41
-> extend session source="on move x" & newline & "  say x" & newline & "end move" identity=250dfd8facc92c0ca5c3728108c80239e195e784aed1c30103f8c53b262a4d19
-> extend session source="on entry3" & newline & "move 9" & newline & "end entry3" & newline identity=f3d79bc586e8df279b4a70ca985c5512e6a7811e79efc4a3ae4b2fafb45b098f
+> extend session source="on move x" & newline & "  say x" & newline & "end move" identity=7521cceb952851f3b5ea867a7772603712a5e4bd1a2969af377a3000102ec5b3
+> extend session source="on entry3" & newline & "move 9" & newline & "end entry3" & newline identity=7c92b8770c89391a154c730e80c893006278c6e0ab340cff2205fa343d2920e5
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T09:00:00Z
 call session/r3.c1 op=console.write args=[9]
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=35 alloc=0 state=0 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 fuel=35 alloc=0
 pumped state=idle fuel=35
-> extend session source="on entry4" & newline & "move 4 to 5" & newline & "end entry4" & newline identity=47e3c5879640f61af6249e5031935f976f518ff0d2add08d64f38d4332c45d7e
+> extend session source="on entry4" & newline & "move 4 to 5" & newline & "end entry4" & newline identity=bdd93d00e44f4bfff43ecc6f4b5082a0288fbc39dfc80fe38b25fbd74bc503b7
 > request d4 to=session message=entry4
 > pump clock=2026-09-30T09:00:00Z
 call session/r4.c1 op=console.write args=[9]

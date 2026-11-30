@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-10-07 for #141.
-> load below identity=4a7ea08120b904f2605fdb98680343ff7a452ebdff38d434df6a53584a26e71d
-> load exact identity=e9ec1712014be2d3fa28d48a94877453ee79cc6d9d679487797fb99fe3b5e11d
+> load below identity=97a9efb96cf068b407d977b3c98d963d0470b180c89234510f82f3b6c8263219
+> load exact identity=11753fbde14ee0dbab65a676770f1e58994226d3187ecb085e6c488141119cfa
 > deliver d1 to=below message=go
 > deliver d2 to=exact message=go
 > pump clock=2026-10-06T12:00:00Z

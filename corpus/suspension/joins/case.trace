@@ -6,8 +6,8 @@
 # after starting one. Its Fuel, allocation and state figures are Cost Model
 # 0's, as the TS Core blessed them.
 
-> load board identity=90bff1311a8a2582c8dd89193d1ad4ee33b80038c6061ca0bd3109e6186a7478
-> load shop identity=38456aba09a2bec1a05e1b3574ec3985e8f6b13074a8622607265cdf51513e74
+> load board identity=092cca27f8a493758523bb14937b1b9f990cc12fba953c3ec4fc5b7999f8a11d
+> load shop identity=77f4b3ce6b5148f6844fbb5b79b04a2507e44a93a8897152e251e9b85cd75ff0
 > deliver d1 to=board message=gather args=[["a", "b"]]
 > deliver d2 to=board message=gather args=[[]]
 > deliver d3 to=board message=gather args=[["c", "d"]]

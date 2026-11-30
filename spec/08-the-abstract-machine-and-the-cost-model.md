@@ -1261,6 +1261,7 @@ Cost Model 0 is provisional, so it changes in place, and each change is listed i
 | [#1754](https://github.com/odogono/odgn-talk/issues/1754) | A fired `wait for` writes its bound values into their slots when it fires, and while its Run is ready its event retains only its message, so Persistent State counts each bound value once, in place of what its slot held, with no extra slot per bind; Cost Model 0 remains provisional |
 | [#2252](https://github.com/odogono/odgn-talk/issues/2252) | `toCivil` and `toInstant` charge 2 Fuel per change in Zone Rules given as their offset, on top of their base; a fixed offset costs as before; Cost Model 0 remains provisional |
 | [#2365](https://github.com/odogono/odgn-talk/issues/2365) | Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write, a path-set leaf written but not read; `compare` scans a Path pair as a list pair of its segments |
+| [#2364](https://github.com/odogono/odgn-talk/issues/2364) | Language 1.0-rc.4 activates Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration. |
 
 <!-- end -->
 

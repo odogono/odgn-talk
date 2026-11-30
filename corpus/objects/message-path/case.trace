@@ -4,8 +4,8 @@
 # staying the piece throughout. Its Fuel, allocation and state figures are
 # Cost Model 0's, as the TS Core blessed them.
 
-> load board identity=2a9d3294820db7d694750dfd23ccadac189a06930f0c5970bda0e19ad8c39461
-> load knight identity=a9af24d8f7ba04be4c4d50d0d9603365c6ef592ae41f17f6ea2f6b5d9366a5ce
+> load board identity=0ba5793611a50d0faa0c0f0a0d21eab599029e503216e6b38fcc4c415d672d1b
+> load knight identity=5ba1f93458e7aab495c1f9ab806db2b44c89454945306940a48843fb064bc25e
 > deliver d1 to=<object piece "pawn"> message=move args=["lost"]
 > pump clock=2026-09-30T09:00:00Z
 unhandled d1 message=move args=["lost"] target=<object piece "pawn">

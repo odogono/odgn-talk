@@ -1,7 +1,7 @@
 # unowned-sends: the orphan has no Owning Script, the home object has no
 # parent, and keeper has no Handler for `missing`.
 
-> load keeper identity=36ee2b6ef4d81383245fc88172899e7a9bff4d21d8e9b919532bfe9c1685a577
+> load keeper identity=ad8a7f5151430886466958c84b7444db14abcd436045eeeb6466b3213f812f94
 > deliver d1 to=keeper message=go
 > pump clock=2026-11-01T09:00:00Z
 unhandled message=arrive args=[1] target=<object thing "orphan">

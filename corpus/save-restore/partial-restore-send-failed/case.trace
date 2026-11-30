@@ -3,9 +3,9 @@
 # - a/r1 is discarded, and b/r1's send fails with `send failed` at the
 #   first Pump, so b keeps got="send failed".
 
-> add-library fmt identity=6186f3107b1b781ae58d2d2d7ae8b4f80532c6c009979762f66b4fa7542bd1f9
-> load a identity=8786bc54ab43ab46b1773c3ea748e45bcc97854bf59caf102bfe44052db01a94
-> load b identity=027b35de380ec05294655e3e4477192505c5a144bad0842ce667c25515a5b60d
+> add-library fmt identity=a1ce317c90d7cbce79cc12822edfd3e9aa345d04e015678baed26e32a1e1e50c
+> load a identity=4d0a08a80303f14bcae6a1fd1e4921dd04846bba7c3ce1c775828c37dc73e03d
+> load b identity=cd3e92cf8fc5e526b4e20d4f9fd6431b99234cc643263c7ef6a217a0a068ea68
 
 > deliver d1 to=b message=start
 > pump clock=2026-10-28T10:00:00Z
@@ -17,10 +17,10 @@ pumped state=idle fuel=41 next=2026-10-28T10:00:10Z
 > save s1
 
 # The Host now holds only the new fmt.
-> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=da44bf7e6f6d4b9ec0f710355a502481c5d565a30034dcc6b5789f67ec078691
+> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=ebf93710ac267090ee01513d21cd8d9615e7891c4f902c31627d7af58f7aa250
 stopped a reason="reload" discarded=[a/r1]
 
-> restore from=s1 mismatch=reload-changed fingerprint=4aa0e058f456dc67100f622d5fba3e65fe4e6167ff5c6e4f3efc7fe70db2e825 mode=partial reloaded=[a] discarded=[a/r1]
+> restore from=s1 mismatch=reload-changed fingerprint=31e6cb8e64cc56e01c2ca7f1c187c3741f035b05ae8d07ae0c52d02cfa5603cf mode=partial reloaded=[a] discarded=[a/r1]
 
 > pump clock=2026-10-28T10:00:01Z
 raise b/r1 code="send failed" at=b:5 pos=7:5

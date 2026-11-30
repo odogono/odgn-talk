@@ -1,8 +1,8 @@
 # `relay` waits for `note` or `move:to:` and forwards what it saw by
 # `the name of it`; `relay2` forwards a Selector the same way. `a` has no
 # Handler for either, so each Delivery also ends `unhandled` in its own Run.
-> load a identity=e87f07901cf321a471eacdc9f006cc2f2b703bfc875647e859f7012e6ae1f435
-> load b identity=4d84794bbaf906e49f2b7b50ed8bb0c1f40875cf661daf22b4f8e904c073a8bb
+> load a identity=fc3b291b4d2af256ac89ac031ec14c3c0b75b8478a1769eb183c514613e4ceba
+> load b identity=e4a6f2350ea789c695f0102e1be7c2b6f606d242bb61b0a8d4582f46057fa5b4
 > deliver d1 to=a message=relay
 > pump clock=2026-10-05T09:00:00Z
 seg a/r1 start delivery=d1 handler=relay clause=1 fuel=14 alloc=0 state=288 end=wait-for-any

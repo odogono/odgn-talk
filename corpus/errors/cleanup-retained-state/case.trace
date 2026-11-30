@@ -6,7 +6,7 @@
 # The next Pump finishes the cleanup from where it stopped, and the error
 # ends the Run.
 
-> load board identity=8dae1e5b24bb6011c5e1e31dd848392dd049be7526370fd7c81ee6e78c70741f
+> load board identity=71e84c957f3ee583fdc6eaf39969b8d57d52ed91f573dd354112f55bcfbf10f3
 
 > request d1 to=board message=go
 > pump clock=2026-09-30T09:00:00Z fuel-cap=300

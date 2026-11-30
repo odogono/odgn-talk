@@ -1,5 +1,5 @@
 # Unblessed: a Recovery escape runs its cleanup before the outward search (#1737); first blessing awaits human review.
-> load board identity=40400faf16cf3d144ad936ca5fe49270fda9506efbd35bfc9d72ee5c3e396ea6
+> load board identity=1aab18d983de0cd628ea1474334651164573fd1e9a5d2efd2ffe34a9229e9c6a
 > request d1 to=board message=go
 > pump clock=2026-09-30T09:00:00Z
 raise board/r1 code="a" at=board:5 pos=7:4

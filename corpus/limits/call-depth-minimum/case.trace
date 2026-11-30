@@ -14,7 +14,7 @@
 # each `subtract` and `add` result) and state figures are Cost Model 0's,
 # as the TS Core blessed them.
 
-> load deep identity=8ae63aa3305b34227a00992fa6f2e5f80e445f8e47ac092de45a494d5c907d65
+> load deep identity=378f4d522378b6086adc80d73aaae2dc0ac205d3685674f87b10b42428705cc4
 
 > deliver d1 to=deep message=dive args=[998]
 > pump clock=2026-09-28T09:00:00Z

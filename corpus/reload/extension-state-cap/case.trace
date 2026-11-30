@@ -1,9 +1,9 @@
 # extension-state-cap: An extension over Persistent State is refused atomically. Its unit number is not consumed; a later fault names s+1.
 
-> load s identity=5b67dd8c440d09a62dad062327e26d6755feea07c603d7aba6018267ac17000a
-> extend s source="script variable fresh = " & quote & "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" & quote identity=96af05104751f04aa4c1f7e885e3e812bdc8968ed3075915ab5a841bce9497f3
+> load s identity=b5bb762791196fd8535704d68610d9e20901278558405365137525199c2b024e
+> extend s source="script variable fresh = " & quote & "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" & quote identity=5c8e5aca2e030198436795c992e8292c36728fef4881f0af1a65a59d1571dcd7
 refused code="state too large"
-> extend s source="script variable fresh = 2" & newline & "on go" & newline & "  return 1 / 0" & newline & "end go" identity=a2fa1fa81b4a88bcaf5f6c77efdfda3739bc35b52cdd444812e25abe0710150b
+> extend s source="script variable fresh = 2" & newline & "on go" & newline & "  return 1 / 0" & newline & "end go" identity=066e1e0090aa7153b8651f9333e790c5cfcdfd4c2ccd594bbc8e0c188bd584df
 > deliver d1 to=s message=go
 > pump clock=1970-01-01T00:00:00Z
 raise s/r1 code="division by zero" at=s+1:6 pos=3:12

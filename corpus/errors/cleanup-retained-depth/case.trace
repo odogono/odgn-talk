@@ -4,7 +4,7 @@
 # six stay retained, so with `callDepth` 8 a call faults: `go`, six retained
 # frames and `down(5)` make 8, and `down(5)`'s own call would pass it.
 
-> load board identity=2ef89f2425b14d215d5b143040566042e99f9a771f33dbfd18d5f7ea422deed8
+> load board identity=871edbde44bdb0a6a1613e49b16d4d42afdccae92060f0f633ffe5791054ac7e
 
 > request d1 to=board message=go
 > pump clock=2026-09-30T09:00:00Z

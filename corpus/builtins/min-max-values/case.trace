@@ -2,7 +2,7 @@
 # min-max-values: several values, a lone list or non-list, equal values,
 # list values, a value that can't be compared, and an empty lone list.
 
-> load v identity=5e9c3b73402ff819e90ecf34de805dd40b592d06c39da47aa135db6b10e17fb7
+> load v identity=eada5f9da32f9d7c86b58c0d567b24ab3965272a3eac3e6240da9e43e8d02ec8
 > deliver d1 to=v message=values
 > pump clock=2026-10-17T09:00:01Z
 seg v/r1 start delivery=d1 handler=values clause=1 fuel=59 alloc=216 state=112 end=return

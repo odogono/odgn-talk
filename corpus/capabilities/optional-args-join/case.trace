@@ -1,6 +1,6 @@
 # Join members keep distinct supplied argument lists, including during
 # save/restore replay. Answers still collect in member start order.
-> load s identity=b8ac4b982d386726a401aa762dcab77a141d2c6a1850891bd8638719016fc8d8
+> load s identity=d4226b4f7e9aaacc5b573e3e885f38cb49e76739fae0d336614c2dc3301f8de6
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T14:00:00Z
 call s/r1.c1 op=api.read args=[]
