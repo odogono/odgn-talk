@@ -23,6 +23,26 @@ import { addSendLints } from './interface';
 import { grantDeclarations, type HostManifest } from './manifest';
 import { rangeAt, type LspDiagnostic } from './protocol';
 
+/**
+ * A load error's message with the error it carries: its code, its `path` in
+ * Path Literal form (ADR 0184) and its message.
+ */
+export const loadErrorMessage = (error: UnitLoadError): string => {
+  const value = error.error;
+  if (value?.kind !== 'map') {
+    return error.message;
+  }
+  const code = value.get('code');
+  const path = value.get('path');
+  const message = value.get('message');
+  return [
+    `${error.code}: `,
+    code.kind === 'text' ? code.asText() : String(code),
+    path.kind === 'path' ? ` at ${path}` : '',
+    message.kind === 'text' ? `: ${message.asText()}` : '',
+  ].join('');
+};
+
 export type WorkspaceSource = { library?: string; text: string; uri: string };
 export type Document = WorkspaceSource & { version?: number };
 export type Analysis = {
@@ -339,7 +359,12 @@ const analyze = (
           severity: 1,
           code: d.code,
           source: 'northtalk',
-          message: d.message,
+          // `bad position` names the whole Path Literal (ADR 0184), not
+          // its first segment.
+          message:
+            d.code === 'bad position'
+              ? `bad position: ${document.text.slice(d.span.start, d.span.end)}`
+              : d.message,
         })),
       );
     }
@@ -438,19 +463,29 @@ const analyze = (
         // The Core's initializer and literal-pattern load diagnostics also
         // belong in the editor; unsupported lowering doesn't erase bindings.
         if (manifest && error instanceof UnitLoadError) {
-          const node = analysis.nodes.find(
-            n => n.span.line === error.line && n.span.col === error.col,
-          );
+          // A failed initialiser is marked at the token its error was
+          // raised at (chapter 2, Syntax errors): that token's UTF-16 span,
+          // or an empty range at the document start when no token starts
+          // there.
+          const token = checked.tree
+            ? semanticElements(checked.tree.root).find(
+                e =>
+                  e.kind !== 'node' &&
+                  e.span.end > e.span.start &&
+                  e.span.line === error.line &&
+                  e.span.col === error.col,
+              )
+            : undefined;
           analysis.diagnostics.push({
             range: rangeAt(
               document.text,
-              node?.span.start ?? 0,
-              node?.span.end ?? 0,
+              token?.span.start ?? 0,
+              token?.span.end ?? 0,
             ),
             severity: 1,
             code: error.code,
             source: 'northtalk',
-            message: error.message,
+            message: loadErrorMessage(error),
           });
         }
       }

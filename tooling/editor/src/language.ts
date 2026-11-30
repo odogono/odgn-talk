@@ -24,11 +24,36 @@ const KEYWORDS = new Set([
   'contains',
   'otherwise',
   'optional',
+  'at',
 ]);
+
+const RESERVED = new Set((grammar as { reserved: string[] }).reserved);
+// Reserved Words that are operands themselves.
+const OPERAND_WORDS = new Set(['it', 'me', 'true', 'false', 'nothing']);
+
+// A Path Literal (ADR 0184) is lexed only where an operand starts (chapter
+// 1, Modes), so `/` after a Name, a Number, text, a closer or an operand
+// word divides. A contextual keyword such as `at` is a Name where an operand
+// is expected, so `put at /2` divides a parameter named `at`.
+const operandPosition = (before: string): boolean => {
+  const text = before.trimEnd();
+  const word = /[\p{L}\p{N}_]+$/u.exec(text)?.[0];
+  if (word) {
+    if (/^\d/.test(word) || OPERAND_WORDS.has(word) || !KEYWORDS.has(word)) {
+      return false;
+    }
+    const rest = text.slice(0, -word.length);
+    // A statement's first word is a keyword, not a Name.
+    return RESERVED.has(word) || !rest.trim() || !operandPosition(rest);
+  }
+  return !/[")\]`}]$/.test(text);
+};
+const PATH_SEGMENT = /^\/(?:-?\d+|[\p{L}_][\p{L}\p{N}_]*|"[^"\n]*"?)/u;
 
 type Region =
   | { kind: 'raw'; width: number }
   | { kind: 'template' }
+  | { kind: 'path' }
   | { depth: number; kind: 'hole' };
 type State = { labels: Set<number>; pending: string; regions: Region[] };
 
@@ -83,7 +108,7 @@ export const northtalkParser: StreamParser<State> = {
       state.pending =
         parsed.error && parsed.incomplete && !blockEnd ? `${source}\n` : '';
     }
-    const region = state.regions.at(-1);
+    let region = state.regions.at(-1);
     if (region?.kind === 'raw') {
       const quotes = stream.match(/^"{3,}/, false);
       if (
@@ -121,6 +146,35 @@ export const northtalkParser: StreamParser<State> = {
         }
       }
       return 'string';
+    }
+    if (region?.kind === 'path') {
+      if (stream.match(/^\/?\${(?:\.{3})?/)) {
+        state.regions.push({ kind: 'hole', depth: 0 });
+        return 'operator';
+      }
+      if (stream.match(PATH_SEGMENT)) {
+        // A line break ends a Path outside a hole.
+        if (stream.eol()) {
+          state.regions.pop();
+        }
+        return 'string.special';
+      }
+      // The Path ends here; dispatch on the region that encloses it.
+      state.regions.pop();
+      region = state.regions.at(-1);
+    }
+    if (
+      stream.peek() === '/' &&
+      operandPosition(stream.string.slice(0, stream.pos))
+    ) {
+      if (stream.match(/^\/(?=\${)/) || stream.match(PATH_SEGMENT)) {
+        if (!stream.eol()) {
+          state.regions.push({ kind: 'path' });
+        }
+      } else {
+        stream.next();
+      }
+      return 'string.special';
     }
     if (stream.eatSpace()) {
       return null;

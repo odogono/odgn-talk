@@ -68,6 +68,24 @@ const marginOf = (
   }
   return source.slice(start, close);
 };
+// A hole's closing `}`, re-lexed from the lossless token that also holds the
+// trivia before it, with that trivia (line breaks included) kept leading.
+const closerOf = (lexer: Lexer, pos: number): Token => {
+  const trivia: Token['leadingTrivia'][number][] = [];
+  let closer = lexer.lex(pos, 'operator');
+  while (closer.t === 'nl') {
+    trivia.push(...closer.leadingTrivia, {
+      kind: 'continuation',
+      pos: closer.pos,
+      end: closer.end,
+      raw: closer.raw,
+      line: closer.line,
+      col: closer.col,
+    });
+    closer = lexer.lex(closer.end, 'operator');
+  }
+  return { ...closer, leadingTrivia: [...trivia, ...closer.leadingTrivia] };
+};
 const leaves = (tree: SyntaxNode, source: string): Leaf[] => {
   const out: Leaf[] = [];
   const lexer = new Lexer(source);
@@ -97,20 +115,36 @@ const leaves = (tree: SyntaxNode, source: string): Leaf[] => {
       continue;
     }
     if (element.rule === 'PathLiteral') {
-      // A Path Literal is one token with no space inside (ADR 0184), so it
-      // is kept as written, its holes included.
-      const first = element.children[0] as Token;
-      out.push({
-        token: {
-          ...first,
-          raw: source.slice(first.pos, element.end),
-          end: element.end,
-        },
-        depth,
-        attachRight,
-        attachLeft,
-        group,
+      // A Path Literal is one token with no space inside (ADR 0184): its
+      // segments stay as written, and each hole's expression is formatted
+      // as ordinary code, so `/a/${ i+1 }` becomes `/a/${i + 1}`.
+      const last = element.children.length - 1;
+      const children: typeof stack = element.children.map((child, index) => {
+        const ends = {
+          attachLeft: index > 0 || attachLeft,
+          attachRight: index < last || attachRight,
+        };
+        if (child.kind === 'node') {
+          return { element: child, depth, attachRight: false };
+        }
+        if (child.t === 'op' && child.v === '}') {
+          // The lossless closer carries the hole's closing trivia; re-lex it
+          // so comments and line breaks before `}` survive.
+          return {
+            element: closerOf(lexer, child.pos),
+            depth,
+            attachRight: ends.attachRight,
+          };
+        }
+        const raw = source.slice(child.pos, child.end).trim();
+        return {
+          element: { ...child, raw },
+          depth,
+          group: index === 0 ? group : undefined,
+          ...ends,
+        };
       });
+      stack.push(...children.reverse());
       continue;
     }
     if (element.rule === 'Interpolated') {
@@ -132,26 +166,9 @@ const leaves = (tree: SyntaxNode, source: string): Leaf[] => {
           if (index > 0) {
             // The lossless literal segment includes the hole's closing trivia
             // and brace. Give those back to ordinary code formatting.
-            let cursor = child.pos;
-            const trivia: Token['leadingTrivia'][number][] = [];
-            let closer = lexer.lex(cursor, 'operator');
-            while (closer.t === 'nl') {
-              trivia.push(...closer.leadingTrivia, {
-                kind: 'continuation',
-                pos: closer.pos,
-                end: closer.end,
-                raw: closer.raw,
-                line: closer.line,
-                col: closer.col,
-              });
-              cursor = closer.end;
-              closer = lexer.lex(cursor, 'operator');
-            }
+            const closer = closerOf(lexer, child.pos);
             children.push({
-              element: {
-                ...closer,
-                leadingTrivia: [...trivia, ...closer.leadingTrivia],
-              },
+              element: closer,
               depth,
               attachRight: true,
             });

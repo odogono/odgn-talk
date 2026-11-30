@@ -2551,3 +2551,61 @@ describe('did-you-mean quick fixes', () => {
     ).toEqual([]);
   });
 });
+
+const diagnostics = (sent: RpcMessage[]) =>
+  (sent.at(-1)!.params as Published).diagnostics;
+
+describe('Paths (ADR 0184)', () => {
+  test('hover shows a Path constant in Path Literal form', () => {
+    const { request } = setup(
+      'constant p = /a/2/"first name"/to\non go\n say p\nend go\n',
+      false,
+    );
+    expect(request('textDocument/hover', at(2, 5))?.contents.value).toBe(
+      '/a/2/"first name"/to',
+    );
+  });
+
+  test('bad position names the whole Path Literal', () => {
+    const { sent } = setup('constant p = /a/0\n');
+    expect(diagnostics(sent)).toContainEqual(
+      expect.objectContaining({
+        code: 'bad position',
+        message: 'bad position: /a/0',
+        range: {
+          start: { line: 0, character: 13 },
+          end: { line: 0, character: 17 },
+        },
+      }),
+    );
+  });
+
+  test("a failed initialiser shows its error and the error's path", () => {
+    const { sent } = setup('constant x = {a: [1]} at /a/1/b\n');
+    expect(diagnostics(sent)).toContainEqual(
+      expect.objectContaining({
+        code: 'initialiser failed',
+        message:
+          'initialiser failed: wrong kind at /a/1: Expected "map", but got "number": 1',
+        range: {
+          start: { line: 0, character: 22 },
+          end: { line: 0, character: 24 },
+        },
+      }),
+    );
+  });
+  test('marks a failed initialiser at its token past non-BMP text and CR lines', () => {
+    const { sent } = setup(
+      'constant y = 1\rconstant x = {"😀": [1]} at /"😀"/1/b\r',
+    );
+    expect(diagnostics(sent)).toContainEqual(
+      expect.objectContaining({
+        code: 'initialiser failed',
+        range: {
+          start: { line: 1, character: 25 },
+          end: { line: 1, character: 27 },
+        },
+      }),
+    );
+  });
+});
