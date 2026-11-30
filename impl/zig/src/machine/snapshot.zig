@@ -40,9 +40,10 @@ const Pending = machine.Pending;
 
 const magic = "NTSV";
 /// The save format this Core writes. Version 2 adds the `path` value tag
-/// (ADR 0184); it also reads version 1 saves, which hold no Path, and no
-/// other.
-pub const format_version: u32 = 2;
+/// (ADR 0184), and version 3 an Operation's `ask for` flag (ADR 0185); it
+/// also reads version 1 and 2 saves, whose Operations read as asked `to`,
+/// and no other.
+pub const format_version: u32 = 3;
 
 /// The sections, by tag; every one but `sources` and `suspension` is
 /// required.
@@ -1206,6 +1207,8 @@ pub fn effectsPending(g: *const Group) bool {
 
 /// A save's frame: its header fields and where each section's body is.
 const Header = struct {
+    /// The save format version it was written in.
+    version: u32 = format_version,
     language: []const u8,
     costs: u64,
     print: [32]u8,
@@ -1225,8 +1228,8 @@ fn readFrame(bytes: []const u8, bodies: bool) error{ InvalidSave, Mismatch }!Hea
     if (bytes.len < magic.len or !std.mem.eql(u8, bytes[0..magic.len], magic)) return error.InvalidSave;
     i.pos = magic.len;
     const saved = i.int() catch return error.InvalidSave;
-    if (saved != format_version and saved != 1) return error.Mismatch;
-    var f: Header = .{ .language = undefined, .costs = undefined, .print = undefined, .saves = undefined, .state = undefined };
+    if (saved < 1 or saved > format_version) return error.Mismatch;
+    var f: Header = .{ .version = @intCast(saved), .language = undefined, .costs = undefined, .print = undefined, .saves = undefined, .state = undefined };
     f.language = i.str() catch return error.InvalidSave;
     f.costs = i.int() catch return error.InvalidSave;
     f.print = i.digest() catch return error.InvalidSave;
@@ -1296,6 +1299,12 @@ const Written = struct { tag: Section, start: usize, end: usize = 0, digest: [32
 /// The save's bytes, which `gpa` owns. Saving changes nothing in the Group
 /// but its save id counter, which the caller has already advanced.
 pub fn save(g: *Group, gpa: Allocator, print: [32]u8) ![]u8 {
+    return saveAs(g, gpa, print, format_version);
+}
+
+/// As `save`, in an earlier save format version that this Core still reads,
+/// for tests of reading one: version 2 lacks each Operation's `ask for`.
+fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
     if (effectsPending(g)) return error.EffectsPending;
     g.input_lock.lock();
     defer g.input_lock.unlock();
@@ -1402,6 +1411,7 @@ pub fn save(g: *Group, gpa: Allocator, print: [32]u8) ![]u8 {
             try d.flag(op.command);
             try d.int(op.labels.len);
             for (op.labels) |l| try d.name(l);
+            if (written >= 3) try d.flag(op.ask_for);
         };
         try grants.append(gpa, try declarations.add(gpa, try d.bytes.toOwnedSlice(gpa)));
     };
@@ -1604,7 +1614,7 @@ pub fn save(g: *Group, gpa: Allocator, print: [32]u8) ![]u8 {
     for (sections[0..n]) |w| frames += 2 + 10 + 32 + (w.end - w.start);
     try h.bytes.ensureTotalCapacity(gpa, 128 + version.language.len + frames);
     try h.bytes.appendSlice(gpa, magic);
-    try h.int(format_version);
+    try h.int(written);
     try h.str(version.language);
     try h.int(cost_model.version);
     try h.bytes.appendSlice(gpa, &print);
@@ -1735,10 +1745,12 @@ const SavedGrant = struct {
     disabled: bool,
 };
 
-const SavedOperation = struct { name: []const u8, mode: capabilities.Mode, required: usize, total: usize, command: bool, labels: []const []const u8 };
+const SavedOperation = struct { name: []const u8, mode: capabilities.Mode, required: usize, total: usize, command: bool, labels: []const []const u8, ask_for: bool = false };
 
 const Restoring = struct {
     i: In,
+    /// The save format version being read.
+    version: u32 = format_version,
     g: *Group,
     options: Options,
     tables: Tables,
@@ -2599,7 +2611,7 @@ fn placeholder(g: *Group, saved: SavedGrant) !*capabilities.Grant {
         const result: ?*capabilities.Shape = if (o.mode == .fire_and_forget) null else try capabilities.Shape.kind(a, .any);
         const labels = try a.alloc([]const u8, o.labels.len);
         for (o.labels, labels) |l, *x| x.* = try a.dupe(u8, l);
-        op.* = .{ .name = try a.dupe(u8, o.name), .args = args, .result = result, .mode = o.mode, .command = o.command, .labels = labels, .host = .{ .call = unbound } };
+        op.* = .{ .name = try a.dupe(u8, o.name), .args = args, .result = result, .mode = o.mode, .command = o.command, .labels = labels, .ask_for = o.ask_for, .host = .{ .call = unbound } };
     }
     const capability = try a.create(capabilities.Capability);
     capability.* = .{ .name = try a.dupe(u8, saved.capability), .operations = ops };
@@ -2672,6 +2684,9 @@ fn readDeclaration(r: *Restoring) Error!SavedDeclaration {
         const labels = try k.alloc([]const u8, try i.count());
         for (labels) |*l| l.* = try r.keptName();
         o.labels = labels;
+        // Absent before version 3, where it reads as `to` (ADR 0185).
+        o.ask_for = if (r.version >= 3) try i.flag() else false;
+        if (o.ask_for and o.mode == .fire_and_forget) return error.InvalidSave;
     }
     return .{ .json = json, .capability = capability, .ops = ops };
 }
@@ -2828,7 +2843,7 @@ fn rebuildSaved(r: *Restoring, saved: *const Saved) Error!*Script {
 /// holds nothing the Host must release.
 pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) Error!Outcome {
     const header = readFrame(bytes, true) catch return error.InvalidSave;
-    var r: Restoring = .{ .i = undefined, .g = g, .options = options, .tables = undefined, .libraries = &.{} };
+    var r: Restoring = .{ .i = undefined, .g = g, .options = options, .tables = undefined, .libraries = &.{}, .version = header.version };
     defer r.deinit();
     const i = &r.i;
     const a = g.gpa;
@@ -3783,6 +3798,85 @@ test "Argument Labels are in the Group Fingerprint and restore's declaration mat
         ops[0].labels = labels;
         try testing.expect(capability.validScopes());
     }
+}
+
+test "an Operation's Ask Word is saved, restored and matched, and a version 2 save reads as `to` (ADR 0185)" {
+    const gpa = testing.allocator;
+    const Host = struct {
+        fn call(_: ?*anyopaque, c: *capabilities.Call, _: []const *Value) capabilities.Outcome {
+            return .{ .value = model.text(c.gpa, "now") catch return .broken };
+        }
+        fn rebind(context: ?*anyopaque, _: []const u8, _: []const u8) ?*capabilities.Grant {
+            return @ptrCast(@alignCast(context.?));
+        }
+    };
+    var text: capabilities.Shape = .{ .allocator = gpa, .data = .{ .kind = .text } };
+    var ops = [_]capabilities.Operation{.{ .name = "now", .args = &.{}, .ask_for = true, .result = &text, .mode = .immediate, .host = .{ .call = Host.call } }};
+    var capability: capabilities.Capability = .{ .name = "clock", .operations = &ops };
+    try testing.expect(capability.validScopes());
+    var kept = [_]bool{true};
+    var grant: capabilities.Grant = .{ .capability = &capability, .operations = &kept };
+    const json = try fingerprint.grantJson(gpa, &capability, &kept);
+    defer gpa.free(json);
+    try testing.expectEqualStrings("{\"capability\":\"clock\",\"operations\":[{\"name\":\"now\",\"mode\":\"immediate\",\"ask\":\"for\",\"args\":[],\"result\":\"text\",\"cost\":{\"fuel\":0,\"alloc\":0}}]}", json);
+    const named = [_]machine.NamedGrant{.{ .name = "clock", .grant = &grant }};
+    const rebind: Options = .{ .grants = .{ .context = &grant, .call = Host.rebind } };
+    {
+        var g: Group = .init(gpa, null);
+        defer g.deinit();
+        try testing.expect(try g.load("s", "on go\n  ask clock for now\n  return it\nend go\n", .{ .grants = &named }) == .loaded);
+        const bytes = try save(&g, gpa, try g.groupFingerprint());
+        defer gpa.free(bytes);
+        var same: Group = .init(gpa, null);
+        defer same.deinit();
+        var restored: Result = .{};
+        defer restored.deinit(gpa);
+        try testing.expectEqual(Outcome.full, try restore(&same, bytes, rebind, &restored));
+        // Unbound, the saved declarations still check the call's Ask Word.
+        var unbound_group: Group = .init(gpa, null);
+        defer unbound_group.deinit();
+        var unbound_result: Result = .{};
+        defer unbound_result.deinit(gpa);
+        try testing.expectEqual(Outcome.full, try restore(&unbound_group, bytes, .{}, &unbound_result));
+        // A changed Ask Word is a declaration mismatch.
+        ops[0].ask_for = false;
+        defer ops[0].ask_for = true;
+        var other: Group = .init(gpa, null);
+        defer other.deinit();
+        var refused: Result = .{};
+        defer refused.deinit(gpa);
+        try testing.expectEqual(Outcome.mismatch, try restore(&other, bytes, rebind, &refused));
+    }
+    // A version 2 save has no `ask for`: its Operation reads as `to`, and
+    // the same declarations restore it.
+    ops[0].ask_for = false;
+    var g: Group = .init(gpa, null);
+    defer g.deinit();
+    try testing.expect(try g.load("s", "on go\n  ask clock to now\n  return it\nend go\n", .{ .grants = &named }) == .loaded);
+    const old = try saveAs(&g, gpa, try g.groupFingerprint(), 2);
+    defer gpa.free(old);
+    try testing.expectEqual(@as(u8, 2), old[magic.len]);
+    var unbound_group: Group = .init(gpa, null);
+    defer unbound_group.deinit();
+    var unbound_result: Result = .{};
+    defer unbound_result.deinit(gpa);
+    try testing.expectEqual(Outcome.full, try restore(&unbound_group, old, .{}, &unbound_result));
+    var same: Group = .init(gpa, null);
+    defer same.deinit();
+    var restored: Result = .{};
+    defer restored.deinit(gpa);
+    try testing.expectEqual(Outcome.full, try restore(&same, old, rebind, &restored));
+    // A later save of the restored Group is version 3.
+    const again = try save(&same, gpa, try same.groupFingerprint());
+    defer gpa.free(again);
+    try testing.expectEqual(@as(u8, format_version), again[magic.len]);
+    // Declarations that now ask `for` don't match it.
+    ops[0].ask_for = true;
+    var other: Group = .init(gpa, null);
+    defer other.deinit();
+    var refused: Result = .{};
+    defer refused.deinit(gpa);
+    try testing.expectEqual(Outcome.mismatch, try restore(&other, old, rebind, &refused));
 }
 
 test "a save restores to the same save, and a restored Group goes on" {

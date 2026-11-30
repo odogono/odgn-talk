@@ -36,6 +36,7 @@ pub const Code = enum {
     wrong_argument_count,
     wrong_argument,
     wrong_labels,
+    wrong_ask_word,
     unknown_operation,
     wrong_mode,
     missing_and_wait,
@@ -200,6 +201,8 @@ pub const Operation = struct {
     /// Its Argument Labels, one for each argument after the first, or none
     /// (ADR 0115).
     labels: []const []const u8 = &.{},
+    /// Whether its Ask Word is `for` rather than `to` (ADR 0185).
+    ask_for: bool = false,
 
     /// The declared position of each argument of a call writing these
     /// labels, into `out` (one more than `labels`). A labelled call writes
@@ -349,7 +352,33 @@ pub const Need = struct {
     literals: []const ?Literal,
     /// The Argument Labels the call writes, or none (ADR 0115).
     labels: []const []const u8 = &.{},
+    /// The Ask Word an `ask` writes; none for a `tell`, a `tell` block's
+    /// line or a Host Command (ADR 0185).
+    ask_word: AskWord = .none,
 };
+
+pub const AskWord = enum { none, to, @"for" };
+
+/// Whether an `ask` of a declared Operation writes the other Ask Word than
+/// the one it declares (ADR 0185). A fire-and-forget Operation has none, so
+/// asking one is only `wrong mode`.
+pub fn wrongAskWord(word: AskWord, o: Operation) bool {
+    if (word == .none or o.mode == .fire_and_forget) return false;
+    return (word == .@"for") != o.ask_for;
+}
+
+/// Whether a Script's Grants find a Library call's Ask Word wrong, as the
+/// checker would its own: a rule of its own, beside `needProblem`'s, and
+/// skipped when the Grant or Operation is missing.
+pub fn needAskWord(n: Need, grants: []const Grant) bool {
+    const g = for (grants) |g| {
+        if (std.mem.eql(u8, g.name, n.grant)) break g;
+    } else return false;
+    const o = for (g.operations) |o| {
+        if (std.mem.eql(u8, o.name, n.operation)) break o;
+    } else return false;
+    return wrongAskWord(n.ask_word, o);
+}
 
 /// What a Script's Grants make of one of its Libraries' calls, as the
 /// checker would of the Script's own: null when it is fine.
@@ -1802,7 +1831,8 @@ const Checker = struct {
         const literals = try c.a.alloc(?Literal, op.args.len);
         for (op.args, literals) |arg, *l| l.* = try c.literal(arg);
         const labels = try c.texts(op.labels);
-        var need: Need = .{ .grant = c.text(target.data.name), .operation = c.text(op.operation), .ask = ask, .line = line, .waits = op.wait != null, .args = op.args.len, .literals = literals, .labels = labels };
+        const word: AskWord = if (op.ask_word) |w| (if (std.mem.eql(u8, c.text(w), "for")) .@"for" else .to) else .none;
+        var need: Need = .{ .grant = c.text(target.data.name), .operation = c.text(op.operation), .ask = ask, .line = line, .waits = op.wait != null, .args = op.args.len, .literals = literals, .labels = labels, .ask_word = word };
         // A `tell` block's line is lowered by its declared mode, so a
         // Library's need is the form it was compiled to.
         if (line) if (c.grant(need.grant)) |g| for (g.operations) |o| if (std.mem.eql(u8, o.name, need.operation)) {
@@ -1816,6 +1846,8 @@ const Checker = struct {
         const o = for (g.operations) |o| {
             if (std.mem.eql(u8, o.name, c.text(op.operation))) break o;
         } else return c.report(.unknown_operation, op.operation);
+        // The Ask Word is a rule of its own (ADR 0185).
+        if (wrongAskWord(word, o)) try c.report(.wrong_ask_word, op.ask_word.?);
         // Arguments the labels leave out count as passed (ADR 0160).
         const positions = try c.keepPositions(op.operation, o, op.args.len, labels);
         const passed = o.passedCount(op.args.len, labels);
@@ -3092,6 +3124,51 @@ test "Capability calls against the Script's Grants" {
         \\  say 1
         \\end t
     , .{ .grants = &grants }, "wrong mode at 3:3\nwrong mode at 5:3\nwrong argument count at 6:16\nunknown operation at 7:7\nunknown operation at 8:15\nunknown operation at 9:3\n");
+}
+
+test "an ask writes the Ask Word its Operation declares (ADR 0185)" {
+    const grants = [_]Grant{.{ .name = "clock", .operations = &.{
+        .{ .name = "now", .mode = .immediate, .required = 0, .total = 0, .ask_for = true },
+        .{ .name = "wait", .mode = .suspending, .required = 0, .total = 0, .ask_for = true },
+        .{ .name = "set", .mode = .immediate, .required = 1, .total = 1 },
+        .{ .name = "log", .mode = .fire_and_forget, .required = 0, .total = 0 },
+        .{ .name = "move", .mode = .immediate, .required = 2, .total = 2, .labels = &.{"to"}, .ask_for = true },
+    } }};
+    try expectDiagnostics(
+        \\on t a
+        \\  ask clock for now
+        \\  ask clock for wait and wait
+        \\  ask clock to set a
+        \\  ask clock for move a to a
+        \\  wait for all
+        \\    ask clock for wait and wait
+        \\  end wait
+        \\end t
+    , .{ .grants = &grants }, "");
+    // Both directions, alongside the other rules; a fire-and-forget
+    // Operation is only `wrong mode`; an unknown one has no Ask Word.
+    try expectDiagnostics(
+        \\on t a
+        \\  ask clock to now
+        \\  ask clock for set a
+        \\  ask clock to now a
+        \\  ask clock to wait
+        \\  ask clock to move a at a
+        \\  ask clock for log
+        \\  ask clock to log
+        \\  ask clock for absent
+        \\end t
+    , .{ .grants = &grants }, "wrong ask word at 2:13\nwrong ask word at 3:13\nwrong ask word at 4:13\nwrong argument count at 4:16\nwrong mode at 5:3\nwrong ask word at 5:13\nwrong ask word at 6:13\nwrong labels at 6:23\nwrong mode at 7:3\nwrong mode at 8:3\nunknown operation at 9:17\n");
+    // A Library's call, rechecked against a Script's Grants.
+    const need: Need = .{ .grant = "clock", .operation = "now", .ask = true, .line = false, .waits = false, .args = 0, .literals = &.{}, .ask_word = .to };
+    try testing.expect(needAskWord(need, &grants));
+    try testing.expect(needProblem(need, &grants) == null);
+    var told = need;
+    told.ask_word = .none;
+    try testing.expect(!needAskWord(told, &grants));
+    var other = need;
+    other.operation = "absent";
+    try testing.expect(!needAskWord(other, &grants));
 }
 
 test "labelled Capability calls are checked against the declared labels (ADR 0115)" {

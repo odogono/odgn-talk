@@ -247,12 +247,12 @@ pub fn fromTables(a: Allocator, all: []const Table) Error!Setup {
             const args = if (field(t, "args")) |v| (if (v == .array) v.array else &.{}) else &.{};
             const n = arity(args);
             const command = if (field(t, "command")) |b| b == .raw and std.mem.eql(u8, b.raw, "true") else false;
-            try declared.append(a, .{ .capability = string(t, "capability"), .operation = .{ .name = string(t, "name"), .mode = parseMode(string(t, "mode")), .required = n.required, .total = n.total, .command = command, .labels = try labels(a, t) } });
+            try declared.append(a, .{ .capability = string(t, "capability"), .operation = .{ .name = string(t, "name"), .mode = parseMode(string(t, "mode")), .required = n.required, .total = n.total, .command = command, .labels = try labels(a, t), .ask_for = std.mem.eql(u8, string(t, "ask"), "for") } });
         } else if (std.mem.eql(u8, t.header, "[[standard]]")) {
             const capability = string(t, "capability");
             for (stdlib.operation) |o| if (std.mem.eql(u8, o.capability, capability)) {
                 const n = standardArity(o.call);
-                try declared.append(a, .{ .capability = capability, .operation = .{ .name = o.name, .mode = parseMode(o.mode), .required = n.required, .total = n.total } });
+                try declared.append(a, .{ .capability = capability, .operation = .{ .name = o.name, .mode = parseMode(o.mode), .required = n.required, .total = n.total, .ask_for = if (o.ask) |w| std.mem.eql(u8, w, "for") else false } });
             };
         }
     }

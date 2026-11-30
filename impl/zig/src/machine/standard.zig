@@ -14,6 +14,7 @@ const grammar = @import("../generated/grammar.zig").grammar;
 const sqlite = @import("sqlite.zig");
 const encoding = @import("../encoding.zig");
 const http_fetch = @import("http_fetch.zig");
+const stdlib = @import("../generated/stdlib.zig").stdlib;
 const Value = model.Value;
 const Shape = caps.Shape;
 
@@ -34,6 +35,13 @@ pub fn operations(which: Which) []const []const u8 {
         .http => &.{ "fetch", "respond", "serve", "unserve" },
         .peer => &.{ "call", "caller", "expose", "post", "reach", "unexpose" },
     };
+}
+
+/// Whether `stdlib.toml` declares the Operation's Ask Word `for` (ADR 0185).
+pub fn askFor(which: Which, name: []const u8) bool {
+    for (stdlib.operation) |o| if (std.mem.eql(u8, o.capability, @tagName(which)) and std.mem.eql(u8, o.name, name))
+        return if (o.ask) |w| std.mem.eql(u8, w, "for") else false;
+    return false;
 }
 
 /// `store`'s Segment-bound Operations, which write when the Segment
@@ -384,6 +392,7 @@ pub fn declare(gpa: Allocator, which: Which, name: []const u8) !caps.Operation {
         .args = try args.toOwnedSlice(gpa),
         .result = result,
         .mode = mode,
+        .ask_for = askFor(which, name),
         .max_pending_ms = max_pending,
         .errors = decls,
         .closed_errors = true,
@@ -1086,5 +1095,5 @@ test "store's Operation Declarations, as the Group Fingerprint and the Host Mani
     const capability = try define(a, .store, impl, costs, &contexts, null);
     const kept = try a.alloc(bool, ops.len);
     @memset(kept, true);
-    try std.testing.expectEqualStrings("{\"capability\":\"store\",\"operations\":[{\"name\":\"delete\",\"mode\":\"immediate\",\"args\":[\"text\"],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"store busy\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"get\",\"mode\":\"immediate\",\"args\":[\"text\",{\"optional\":\"any\"}],\"result\":\"any\",\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"increment\",\"mode\":\"immediate\",\"args\":[\"text\",{\"optional\":{\"oneOf\":[\"number\",\"quantity\"]}}],\"result\":{\"oneOf\":[\"number\",\"quantity\"]},\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"incompatible units\",\"fields\":[]},{\"code\":\"overflow\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]},{\"code\":\"wrong kind\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"keys\",\"mode\":\"immediate\",\"args\":[{\"optional\":\"text\"}],\"result\":{\"list\":\"text\"},\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"set\",\"mode\":\"immediate\",\"args\":[\"text\",\"any\"],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"can't store\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"swap\",\"mode\":\"immediate\",\"args\":[\"text\",\"any\",\"any\"],\"result\":\"boolean\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"can't store\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"unwatch\",\"mode\":\"immediate\",\"args\":[\"text\"],\"result\":\"nothing\",\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"watch\",\"mode\":\"immediate\",\"args\":[\"text\",\"text\",{\"optional\":\"text\"}],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"watch limit\",\"fields\":[]}]}]}", try fingerprint.grantJson(a, capability, kept));
+    try std.testing.expectEqualStrings("{\"capability\":\"store\",\"operations\":[{\"name\":\"delete\",\"mode\":\"immediate\",\"args\":[\"text\"],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"store busy\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"get\",\"mode\":\"immediate\",\"args\":[\"text\",{\"optional\":\"any\"}],\"result\":\"any\",\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"increment\",\"mode\":\"immediate\",\"args\":[\"text\",{\"optional\":{\"oneOf\":[\"number\",\"quantity\"]}}],\"result\":{\"oneOf\":[\"number\",\"quantity\"]},\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"incompatible units\",\"fields\":[]},{\"code\":\"overflow\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]},{\"code\":\"wrong kind\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"keys\",\"mode\":\"immediate\",\"ask\":\"for\",\"args\":[{\"optional\":\"text\"}],\"result\":{\"list\":\"text\"},\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"set\",\"mode\":\"immediate\",\"args\":[\"text\",\"any\"],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"can't store\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"swap\",\"mode\":\"immediate\",\"args\":[\"text\",\"any\",\"any\"],\"result\":\"boolean\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"can't store\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"unwatch\",\"mode\":\"immediate\",\"args\":[\"text\"],\"result\":\"nothing\",\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"watch\",\"mode\":\"immediate\",\"args\":[\"text\",\"text\",{\"optional\":\"text\"}],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"watch limit\",\"fields\":[]}]}]}", try fingerprint.grantJson(a, capability, kept));
 }

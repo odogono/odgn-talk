@@ -495,6 +495,9 @@ pub const Operation = struct {
     /// Operation came from elsewhere than the C API.
     c_labels: []const [*]const u8 = &.{},
     c_label_lens: []const usize = &.{},
+    /// Whether its Ask Word is `for` rather than `to` (ADR 0185): immediate
+    /// and suspending Operations only. Checked at load only.
+    ask_for: bool = false,
     /// Null for a fire-and-forget Operation.
     result: ?*Shape,
     cost: Cost = .{},
@@ -651,6 +654,7 @@ pub const Capability = struct {
         for (c.operations) |op| {
             if (op.command and reservedWord(op.name)) return false;
             if (!validLabels(op.labels, op.args.len)) return false;
+            if (op.ask_for and op.mode == .fire_and_forget) return false;
             if (op.segment_bound and op.mode != .immediate) return false;
             if (op.metering) |metering| switch (metering) {
                 .read_only => if (op.mode == .fire_and_forget or op.segment_bound or op.scope != .none) return false,
@@ -952,14 +956,14 @@ pub fn checkOperations(a: Allocator, g: *const Grant) ![]check.Operation {
     var out: std.ArrayList(check.Operation) = .empty;
     for (g.capability.operations, g.operations, 0..) |op, kept, i| {
         if (!kept) continue;
-        try out.append(a, .{ .name = op.name, .mode = op.mode, .required = op.required(), .total = op.args.len, .accepts = .{ .context = &g.capability.operations[i], .call = acceptsLiteral }, .command = op.command, .labels = op.labels });
+        try out.append(a, .{ .name = op.name, .mode = op.mode, .required = op.required(), .total = op.args.len, .accepts = .{ .context = &g.capability.operations[i], .call = acceptsLiteral }, .command = op.command, .labels = op.labels, .ask_for = op.ask_for });
     }
     return out.items;
 }
 
 /// An Operation's compile-time mode and argument Shapes, which a Library's
 /// Capability calls are checked and lowered against.
-pub const OperationCheck = struct { name: []const u8, mode: Mode, args: []const *Shape, command: bool = false, labels: []const []const u8 = &.{} };
+pub const OperationCheck = struct { name: []const u8, mode: Mode, args: []const *Shape, command: bool = false, labels: []const []const u8 = &.{}, ask_for: bool = false };
 /// A Grant's declarations, by the name the source uses.
 pub const GrantDecls = struct { name: []const u8, operations: []const OperationCheck };
 
@@ -969,7 +973,7 @@ pub fn declaredOperations(a: Allocator, checks: []const OperationCheck) ![]check
     for (checks, out) |*c, *x| {
         var required = c.args.len;
         while (required > 0 and c.args[required - 1].omittable()) required -= 1;
-        x.* = .{ .name = c.name, .mode = c.mode, .required = required, .total = c.args.len, .accepts = .{ .context = c, .call = acceptsDeclared }, .command = c.command, .labels = c.labels };
+        x.* = .{ .name = c.name, .mode = c.mode, .required = required, .total = c.args.len, .accepts = .{ .context = c, .call = acceptsDeclared }, .command = c.command, .labels = c.labels, .ask_for = c.ask_for };
     }
     return out;
 }
