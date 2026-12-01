@@ -32,7 +32,7 @@ func (b *Group) fingerprint() [32]byte {
 func zigRestore(c *Core, save []byte, o RestoreOptions, options []GroupOption) (_ *Group, result RestoreResult, err error) {
 	g := &Group{core: c, options: GroupOptions{Name: o.Name, Trace: o.Trace, OnReady: o.OnReady}, libraries: map[string]*Library{}, objects: map[objectKey]*Object{}}
 	g.applyGroupOptions(options)
-	g.initDedicatedBackend()
+	g.initDedicatedReactor()
 	g.restoreOptions = &o
 	g.restoredCalls = map[CallID]*Call{}
 	defer func() {

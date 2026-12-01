@@ -190,7 +190,7 @@ func (b *Group) callback(n *zigNeed) (map[string]any, *zbFrame, error) {
 		return fields, nil, err
 	case "op", "release", "prop", "effect":
 	default:
-		return nil, nil, backendUnsupported("Host callback " + n.kind)
+		return nil, nil, reactorUnsupported("Host callback " + n.kind)
 	}
 	r, err := b.answer(n, n.tag != 0)
 	if err != nil {

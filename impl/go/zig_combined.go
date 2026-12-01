@@ -239,7 +239,7 @@ func zigPumpFields(now time.Time, options PumpOptions) map[string]any {
 // Pump is refused with the admitted input still queued.
 func (b *Group) pumpCombined(what string, now time.Time, o PumpOptions, admit func(*combinedPump) (DeliveryID, *Pending, error)) (DeliveryID, *Pending, PumpResult, error) {
 	if !b.reg.binary {
-		return "", nil, PumpResult{}, backendUnsupported(what)
+		return "", nil, PumpResult{}, reactorUnsupported(what)
 	}
 	if err := b.beginWorkerWith("pump", func() map[string]any { return zigPumpFields(now, o) }); err != nil {
 		return "", nil, PumpResult{}, err

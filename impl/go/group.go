@@ -148,7 +148,7 @@ func (g *Group) initReactorState() {
 func (c *Core) NewGroup(o GroupOptions, options ...GroupOption) *Group {
 	g := &Group{core: c, options: o, libraries: map[string]*Library{}}
 	g.applyGroupOptions(options)
-	g.initSharedBackend()
+	g.initSharedReactor()
 	return g
 }
 

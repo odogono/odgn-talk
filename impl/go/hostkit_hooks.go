@@ -33,7 +33,7 @@ func init() {
 		v, err := op.Do(call, values)
 		call.finish()
 		// A failure outside the Operation's catalogue reaches a Script as
-		// `host error`, as group_operation.go decides.
+		// `host error`, as the Zig Core's Operation crossing decides.
 		var failure *ScriptError
 		if errors.As(err, &failure) {
 			declared := slices.ContainsFunc(op.Errors, func(e ErrorDecl) bool { return e.Code == failure.Code })

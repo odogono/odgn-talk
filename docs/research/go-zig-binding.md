@@ -473,7 +473,7 @@ do not separate guest JSON from guest execution. The shipped artifact is
 stripped, so this is not a guest-function profile.
 
 A 2,000-call deferred trace records 28.55 ms of runnable-to-running delay
-attributed to `zigGroup.callback`'s channel send, about 14.3 µs per iteration.
+attributed to `zigGroup.callback` (now `Group.callback`)'s channel send, about 14.3 µs per iteration.
 This measures scheduler delay in the answering-goroutine handoff, not CPU
 time in the guest. It helps explain why decoder savings do not translate
 directly into deferred-call latency savings.

@@ -162,7 +162,7 @@ func zigSharedGuest(c *Core) *zigShared {
 	return pool.guests[i]
 }
 
-func (g *Group) initSharedBackend() {
+func (g *Group) initSharedReactor() {
 	g.initReactorState()
 	if err := g.join(zigSharedGuest(g.core)); err != nil {
 		panic(err)

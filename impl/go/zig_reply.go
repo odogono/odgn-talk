@@ -348,5 +348,5 @@ func zigReportOf(kind string) (Report, error) {
 	case "charge result":
 		return &ChargeResult{}, nil
 	}
-	return nil, backendUnsupported("Report " + kind)
+	return nil, reactorUnsupported("Report " + kind)
 }

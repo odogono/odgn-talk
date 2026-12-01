@@ -23,7 +23,7 @@ func (b *Group) defineKind(kind *ObjectKind) error {
 		if b.moveForKind(kind) {
 			return b.defineKind(kind)
 		}
-		return backendUnsupported("two Object Kinds with one name in a Group's guest")
+		return reactorUnsupported("two Object Kinds with one name in a Group's guest")
 	}
 	defer b.reg.kindsMu.Unlock()
 	if _, ok := b.reg.kinds[kind.name]; ok {
@@ -53,7 +53,7 @@ func (b *Group) defineKind(kind *ObjectKind) error {
 	paused := b.paused
 	b.frameMu.Unlock()
 	if paused {
-		return backendUnsupported("declaring an Object Kind during a Host callback")
+		return reactorUnsupported("declaring an Object Kind during a Host callback")
 	}
 	declaration := map[string]any{"name": kind.name, "props": props, "parentKinds": parents}
 	if e := kind.elements; e != nil {

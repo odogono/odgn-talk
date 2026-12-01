@@ -5,6 +5,8 @@ import (
 )
 
 func init() {
+	// Pending returns every suspending Call not yet settled by a Pump
+	// (removed when settledIDs runs).
 	replay.Pending = func(group any) []string {
 		g := group.(*Group)
 		g.callsMu.Lock()

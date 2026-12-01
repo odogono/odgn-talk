@@ -101,13 +101,13 @@ var zigFeatures = []any{"paused-inputs-v1", "abandoned-before-needs-v1", "crossi
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
 var zigOptionalFeatures = []any{"object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
-func backendUnsupported(feature string) error {
+func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
 }
 
 // A restore needs an initialized Core without an existing Group handle, so
 // a restored Group has a guest of its own.
-func (g *Group) initDedicatedBackend() {
+func (g *Group) initDedicatedReactor() {
 	g.initReactorState()
 	g.reg = newZigRegistry()
 	owner := weak.Make(g)

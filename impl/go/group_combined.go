@@ -18,7 +18,7 @@ func (s *Script) RequestPump(ctx context.Context, m Message, now time.Time, o Pu
 // Other queued work keeps its ordering; this does not wait for the result.
 // On admission refusal the id and Pending are empty and no Pump runs. A Pump
 // refusal retains the admitted id and Pending alongside the error. Like Pump,
-// this is a worker call. Unsupported backends refuse before admission.
+// this is a worker call.
 func (g *Group) RequestPump(ctx context.Context, to *Object, m Message, now time.Time, o PumpOptions) (DeliveryID, *Pending, PumpResult, error) {
 	return g.requestPump(ctx, nil, to, m, now, o)
 }

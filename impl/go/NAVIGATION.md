@@ -42,7 +42,7 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Capability Operations
 
-- Implementation: [definitions and Grants](capability.go), [Shapes](shape.go), [Operation invocation helpers](group.go), [Host callback crossings](zig_callback.go)
+- Implementation: [definitions and Grants](capability.go), [Shapes](shape.go), [`invokeOperation`](group.go), [Host callback `operation`](zig_callback.go)
 - Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `Operation.Ask` validation in [capability.go](capability.go), sent as `ask` by [zig_capability.go](zig_capability.go) and [zig_library.go](zig_library.go); tests in [operation_ask_test.go](operation_ask_test.go)
 - Rules: [Capabilities and Shapes](../../spec/09-embedding.md#capabilities), [costs](../../spec/08-the-abstract-machine-and-the-cost-model.md)
 - Tests and cases: [embedding tests](capability_test.go), [Capability cases](../../corpus/capabilities/)
@@ -50,7 +50,7 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Capability Scopes, Segment-bound effects and Coordinators
 
-- Implementation: [Scopes, participants and Coordinators](group.go), [Host effect callbacks](zig_callback.go)
+- Implementation: [`ScopeDecl`, `validScopeDecl` and Grant `coordinator`](capability.go), [Coordinator id assignment (`grants`)](zig_capability.go), [effect callback dispatch (`effect`)](zig_callback.go), [`invokeEffect`](group.go)
 - Rules: [Scopes and Segment-bound effects](../../spec/09-embedding.md#capability-scopes-and-segment-bound-effects), [worked examples](../../spec/embedding/scoped-effects.md)
 - Tests and cases: [Segment effect tests](segment_effect_test.go), [Scope tests](scope_test.go), [`effect-*` Capability cases](../../corpus/capabilities/)
 - First check: `go -C impl/go test . -run 'Segment|Scope'`

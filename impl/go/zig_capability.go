@@ -162,7 +162,7 @@ func zigShapeFields(fields []Field) ([]any, error) {
 }
 func zigShape(s shape.Shape, depth int) (any, error) {
 	if depth > 32 {
-		return nil, backendUnsupported("Shapes nested beyond 32 levels")
+		return nil, reactorUnsupported("Shapes nested beyond 32 levels")
 	}
 	switch s.Kind {
 	case "any", "value":
@@ -197,7 +197,7 @@ func zigShape(s shape.Shape, depth int) (any, error) {
 		}
 		return map[string]any{"map": fields, "open": s.Open}, nil
 	default:
-		return nil, backendUnsupported("Shape " + s.Kind)
+		return nil, reactorUnsupported("Shape " + s.Kind)
 	}
 }
 
