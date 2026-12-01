@@ -8,7 +8,7 @@ status: accepted
 
 ```talk
 on myOrders
-  ask peer to caller
+  ask peer for caller
   if it is nothing then throw {code: "forbidden"}
   return ordersFor(the principal of it)
 end myOrders

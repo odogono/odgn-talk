@@ -705,9 +705,9 @@ end encodeMove
 -- the Host has granted, and the loader checks every call against the Grants.
 on capabilitiesTour key
   tell log to write "starting"      -- `tell`: fire and forget
-  ask clock to now                  -- `ask`: the answer lands in `it`
+  ask clock for now                 -- `ask`: the answer lands in `it`
   put it into started               -- an Instant: a point on the timeline
-  ask calendar to today             -- a Civil Date, in the Grant's time zone
+  ask calendar for today            -- a Civil Date, in the Grant's time zone
   put it into thisDay
   ask storage to load key into saved and wait   -- suspending: says `and wait`
   ask locale to compare "a", "B", {sensitivity: "base"}, "de"
