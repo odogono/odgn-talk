@@ -1,10 +1,6 @@
-import {
-  checkSyntax,
-  parseSourceRecovering,
-  type SemanticNode,
-} from '@northtalk/ts';
+import type { SemanticNode } from '@northtalk/ts';
 import { shapeText } from '../dictionary';
-import { grantDeclarations, type HostManifest } from './manifest';
+import type { HostManifest } from './manifest';
 import {
   expression,
   namedKind,
@@ -12,9 +8,12 @@ import {
   receiverKinds,
   word,
 } from './properties';
-import { libraryExports } from './paths';
 import { rangeAt } from './protocol';
-import { semanticElements, type Analysis } from './workspace';
+import {
+  semanticElements,
+  type Analysis,
+  type WorkspaceSnapshot,
+} from './workspace';
 
 const collectionRead = (node: SemanticNode) => {
   const [first, second, third, fourth] = node.children;
@@ -116,7 +115,7 @@ export const objectProperties = (
   analysis: Analysis,
   offset: number,
   manifest: HostManifest,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ) => {
   const source = analysis.document.text;
   const before = source.slice(0, offset);
@@ -130,13 +129,7 @@ export const objectProperties = (
   const start = offset - slot[1]!.length;
   const end = offset + after[0].length - after[1]!.length;
   const repaired = source.slice(0, start) + 'propertySlot' + source.slice(end);
-  const checked = checkSyntax(parseSourceRecovering(repaired).tree, {
-    libraries: libraryExports(all),
-    ...(analysis.document.library
-      ? {}
-      : { grants: grantDeclarations(manifest), objects: manifest.objects }),
-    unit: analysis.document.library ? 'library' : 'script',
-  });
+  const checked = all.checkProbe(analysis, repaired).check();
   const elements = semanticElements(checked.tree.root);
   const property = elements.find(
     (n): n is SemanticNode =>

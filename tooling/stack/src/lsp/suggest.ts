@@ -8,12 +8,16 @@ import {
   type Token,
 } from '@northtalk/ts';
 import { builtins } from '../generated/lints';
-import { askWordIndex, operationCall } from './calls';
 import type { HostManifest } from './manifest';
-import { innermost } from './messages';
 import { expression, propertyRead } from './properties';
 import { overlaps, rangeAt, type Range } from './protocol';
-import { elements, type Analysis } from './workspace';
+import {
+  callReceiver,
+  elements,
+  innermost,
+  operationCall,
+  type Analysis,
+} from './workspace';
 
 /**
  * Optimal string alignment distance: Levenshtein, with a swap of two
@@ -166,20 +170,13 @@ const operationCandidates = (
   if (!call) {
     return [];
   }
-  const operation =
-    call.rule === 'TellBlock'
-      ? undefined
-      : operationCall(syntax, call, analysis.document.text);
+  const operation = operationCall(syntax, call, analysis.document.text);
   if (operation?.op.pos === start) {
     return [...(manifest.grants.get(operation.grant)?.keys() ?? [])];
   }
-  const to = askWordIndex(call.children);
+  // An OperationLine's receiver heads its `tell` block, outside the line.
   const receiver =
-    call.rule === 'AskTell'
-      ? call.children[to - 1]
-      : call.rule === 'TellBlock'
-        ? call.children[1]
-        : undefined;
+    call.rule === 'OperationLine' ? undefined : callReceiver(syntax, call);
   return receiver?.kind === 'node' &&
     receiver.start <= start &&
     start < receiver.end

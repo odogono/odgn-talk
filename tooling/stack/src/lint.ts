@@ -2,12 +2,10 @@
 import {
   canConvert,
   checkSyntax,
-  exportsOf,
   parseSourceRecovering,
   text,
   type CheckOptions,
   type BindingKind,
-  type LibraryExport,
   type SemanticName,
   type SemanticNode,
   type SemanticTree,
@@ -21,6 +19,7 @@ import {
   longJoinBodyLines,
   properties,
 } from './generated/lints';
+import { settleLibraryExports } from './library-exports';
 import { lintBindings } from './lint-bindings';
 import {
   idiomAdvice,
@@ -51,32 +50,23 @@ export type LintOptions = {
   profile?: LintProfile;
 };
 
-// Manifests carry Library source, not executable Host callbacks. Infer export
-// kinds/contracts through the Core checker without loading or running it.
+// Manifests carry Library source, not executable Host callbacks.
 const bindingTree = (tree: SyntaxNode, options: LintOptions): SemanticTree => {
   if (options.bindings) {
     return options.bindings;
   }
   const manifest = options.manifest;
-  let libraries: Record<string, Record<string, LibraryExport>> = {};
-  const sources = (manifest?.libraries ?? []).map(library => ({
-    ...library,
-    tree: parseSourceRecovering(library.source).tree,
-  }));
-  for (let pass = 0; pass <= sources.length; pass++) {
-    const next = Object.fromEntries(
-      sources.map(library => [
-        library.name,
-        exportsOf(
-          checkSyntax(library.tree, { unit: 'library', libraries }).tree,
-        ),
-      ]),
-    );
-    if (JSON.stringify(next) === JSON.stringify(libraries)) {
-      break;
-    }
-    libraries = next;
-  }
+  const sources = new Map(
+    (manifest?.libraries ?? []).map(library => [
+      library.name,
+      parseSourceRecovering(library.source).tree,
+    ]),
+  );
+  const libraries = settleLibraryExports(
+    [...sources.keys()],
+    (name, libraries) =>
+      checkSyntax(sources.get(name)!, { unit: 'library', libraries }).tree,
+  );
   return checkSyntax(tree, {
     ...(manifest
       ? {

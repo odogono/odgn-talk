@@ -3,13 +3,18 @@
 import {
   kindNames,
   type Binding,
-  type SemanticNode,
   type SemanticToken,
   type SyntaxElement,
   type SyntaxNode,
 } from '@northtalk/ts';
 import { rangeAt } from './protocol';
-import { elements, semanticElements, type Analysis } from './workspace';
+import {
+  elements,
+  homeOf,
+  type Analysis,
+  type ResolvedShape,
+  type WorkspaceSnapshot,
+} from './workspace';
 
 /** The Built-ins whose second argument is a Shape. */
 const shapeBuiltins = ['conforms', 'check', 'explain'];
@@ -18,54 +23,12 @@ const scalars = [...kindNames, 'any', 'value'];
 const shapesInScope = (analysis: Analysis): Binding[] =>
   analysis.checked.tree.scopes[0]?.bindings.filter(b => b.shape) ?? [];
 
-/** The declaration of a Shape, unwrapped from `private`. */
-const shapeDeclaration = (node: SemanticNode): SemanticNode | null => {
-  const [first, second] = node.children;
-  if (first?.kind === 'token' && first.text === 'private') {
-    return second?.kind === 'node' ? shapeDeclaration(second) : null;
-  }
-  return first?.kind === 'token' && first.text === 'shape' ? node : null;
-};
-
-/**
- * The Declaration of the Shape `name` that `root` declares, its index among
- * the Declarations (for its documentation) and its Shape Expression.
- */
-const namedDeclaration = (root: SemanticNode, name: string) => {
-  const declarations = root.children.filter(
-    (c): c is SemanticNode => c.kind === 'node' && c.rule === 'Declaration',
-  );
-  for (const [index, declaration] of declarations.entries()) {
-    const shape = shapeDeclaration(declaration);
-    const named =
-      shape &&
-      semanticElements(shape).some(
-        e => e.kind === 'name' && e.role === 'declaration' && e.text === name,
-      );
-    const expression = shape?.children.find(
-      (c): c is SemanticNode => c.kind === 'node' && c.rule === 'ShapeExpr',
-    );
-    if (named) {
-      return { declaration, index, expression };
-    }
-  }
-  return undefined;
-};
-
-/** The Shape Expression of the Shape `name` that `root` declares. */
-export const shapeExpression = (root: SemanticNode, name: string) =>
-  namedDeclaration(root, name)?.expression;
-
 // A Shape's source spelling, with its Declaration Documentation, from the
 // unit that declares it.
-const declarationText = (home: Analysis, name: string) => {
-  const found = namedDeclaration(home.checked.tree.root, name);
-  if (!found) {
-    return null;
-  }
+const declarationText = (found: ResolvedShape) => {
   const { start, end } = found.declaration.span;
-  const doc = home.checked.tree.docs?.[found.index] ?? '';
-  const source = home.document.text.slice(start, end).trimEnd();
+  const doc = found.home.result.tree.docs?.[found.index] ?? '';
+  const source = found.home.text.slice(start, end).trimEnd();
   return doc ? `${source}\n\n${doc}` : source;
 };
 
@@ -95,23 +58,17 @@ const shapeAt = (analysis: Analysis, offset: number) => {
 };
 
 export const shapeHover = (
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
   analysis: Analysis,
   offset: number,
   markdown: boolean,
 ) => {
   const at = shapeAt(analysis, offset);
-  if (!at) {
+  const found = at && all.resolveShape(homeOf(analysis), at.binding.name);
+  if (!at || !found) {
     return null;
   }
-  const from = at.binding.importedFrom;
-  const home = from
-    ? [...all.values()].find(a => a.document.library === from.library)
-    : analysis;
-  const text = home && declarationText(home, from?.name ?? at.binding.name);
-  if (!text) {
-    return null;
-  }
+  const text = declarationText(found);
   return {
     contents: markdown
       ? { kind: 'markdown', value: '```northtalk\n' + text + '\n```' }

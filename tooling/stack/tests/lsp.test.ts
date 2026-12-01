@@ -2316,6 +2316,20 @@ describe('a Script message interface from its Clause Shapes', () => {
       expect([args, published().length > 0]).toEqual([args, warns]);
     }
   });
+  test('of two Shapes with one name, a Clause takes the one the checker binds', () => {
+    // The second `Line` is a name clash; the first, a map, is the Line.
+    const implementor = shop('shape Line is number');
+    for (const [args, warns] of [
+      ['4 to 4', true],
+      ['{sku: "a", qty: 1} to 4', false],
+    ] as const) {
+      const { published } = open(
+        `on demo b\n send to b: route ${args}\nend demo\n`,
+        implementor,
+      );
+      expect([args, published().length > 0]).toEqual([args, warns]);
+    }
+  });
   test('a Fallback Handler or a different arity keeps the Lint quiet or warns', () => {
     const source = 'on demo b\n send to b: route "a" to 4\nend demo\n';
     expect(

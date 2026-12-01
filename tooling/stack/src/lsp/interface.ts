@@ -12,7 +12,7 @@ import {
 import { lintCatalogue, type Lint, type LintProfile } from '../lint';
 import type { HostManifest } from './manifest';
 import { rangeAt } from './protocol';
-import type { Analysis } from './workspace';
+import { homeOf, type Analysis, type WorkspaceSnapshot } from './workspace';
 
 /** One Handler Clause: its head as written, and each parameter's Shape. */
 export type Clause = {
@@ -31,38 +31,19 @@ const tokens = (node: SemanticNode): string[] =>
 const isToken = (e: SemanticElement | undefined, text: string) =>
   e?.kind === 'token' && e.text === text;
 
-const shapeDeclarations = (analysis: Analysis) => {
-  const out = new Map<string, SemanticNode>();
-  for (const child of nodes(analysis.checked.tree.root)) {
-    let node: SemanticNode | undefined = child;
-    if (isToken(node.children[0], 'private')) {
-      const inner = node.children[1];
-      node = inner?.kind === 'node' ? inner : undefined;
-    }
-    if (node && isToken(node.children[0], 'shape')) {
-      const name = node.children[1];
-      if (name?.kind === 'node') {
-        out.set(tokens(name)[0] ?? '', node);
-      } else if (name) {
-        out.set(name.text, node);
-      }
-    }
-  }
-  return out;
-};
-
 // The Shape data a head's Kind names: a kind, a local Shape's data, or a
 // reference the tooling doesn't follow (an imported Shape).
 const kindShape = (
-  declarations: Map<string, SemanticNode>,
+  all: WorkspaceSnapshot,
   analysis: Analysis,
   kind: string,
 ): ShapeData | null => {
   if (kind === 'civil date' || kindNames.has(kind)) {
     return kind;
   }
-  const declaration = declarations.get(kind);
-  const data = declaration && shapeData.get(declaration);
+  const found = all.resolveShape(homeOf(analysis), kind);
+  const data =
+    found && !found.binding.importedFrom && shapeData.get(found.shape);
   if (data) {
     return data;
   }
@@ -86,8 +67,7 @@ const headOf = (analysis: Analysis, handler: SemanticNode) => {
   return text.slice(start, end).split(/\r?\n/)[0]!.trim();
 };
 
-const clausesOf = (analysis: Analysis) => {
-  const declarations = shapeDeclarations(analysis);
+const clausesOf = (all: WorkspaceSnapshot, analysis: Analysis) => {
   const out = new Map<string, Clause[]>();
   let fallback = false;
   for (const handler of analysis.nodes) {
@@ -116,7 +96,7 @@ const clausesOf = (analysis: Analysis) => {
         written.push(null);
       } else if (child.rule === 'Kind' && shapes.length) {
         const kind = tokens(child).join(' ');
-        shapes[shapes.length - 1] = kindShape(declarations, analysis, kind);
+        shapes[shapes.length - 1] = kindShape(all, analysis, kind);
         written[written.length - 1] = kind;
       }
     }
@@ -132,18 +112,8 @@ const tokensAndNames = (node: SemanticNode): string[] =>
     c.kind === 'node' ? tokensAndNames(c) : [c.text],
   );
 
-const cache = new WeakMap<Analysis, ReturnType<typeof clausesOf>>();
-const interfaceOf = (analysis: Analysis) => {
-  let found = cache.get(analysis);
-  if (!found) {
-    found = clausesOf(analysis);
-    cache.set(analysis, found);
-  }
-  return found;
-};
-
 /** Every Script's Clauses for the Selector, in document order. */
-export const implementors = (all: Map<string, Analysis>, selector: string) => {
+export const clausesAnswering = (all: WorkspaceSnapshot, selector: string) => {
   const clauses: Clause[] = [];
   let fallback = false;
   for (const analysis of [...all.values()].sort((a, b) =>
@@ -152,7 +122,7 @@ export const implementors = (all: Map<string, Analysis>, selector: string) => {
     if (analysis.document.library) {
       continue;
     }
-    const found = interfaceOf(analysis);
+    const found = all.memo(analysis, clausesOf);
     const own = found.clauses.get(selector);
     if (own) {
       clauses.push(...own);
@@ -164,7 +134,7 @@ export const implementors = (all: Map<string, Analysis>, selector: string) => {
 
 /** Every Selector a workspace Script's Clauses answer, with their heads. */
 export const workspaceMessages = (
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
   except?: Analysis,
 ) => {
   const out = new Map<string, Clause[]>();
@@ -176,7 +146,7 @@ export const workspaceMessages = (
     ) {
       continue;
     }
-    for (const [selector, clauses] of interfaceOf(analysis).clauses) {
+    for (const [selector, clauses] of all.memo(analysis, clausesOf).clauses) {
       out.set(selector, [...(out.get(selector) ?? []), ...clauses]);
     }
   }
@@ -207,7 +177,7 @@ export const interfaceText = (clauses: Clause[], markdown: boolean) => {
 
 /** Hover on a `send`'s message name: the Clauses that may answer it. */
 export const sendHover = (
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
   analysis: Analysis,
   offset: number,
   markdown: boolean,
@@ -229,7 +199,7 @@ export const sendHover = (
   }
   // A `send`'s receiver is another Script; the sender's own Handlers answer
   // Command Calls, and Go to Definition covers `send to me`.
-  const clauses = implementors(all, name.text).clauses.filter(
+  const clauses = clausesAnswering(all, name.text).clauses.filter(
     c => c.analysis.document.uri !== analysis.document.uri,
   );
   if (!clauses.length) {
@@ -391,7 +361,7 @@ export const sendArguments = (send: SemanticNode) => {
  * message the Host Manifest declares, may still take it, so neither warns.
  */
 export const addSendLints = (
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
   manifest: HostManifest | null,
   profile: LintProfile,
 ) => {
@@ -415,7 +385,7 @@ export const addSendLints = (
       if (!name || manifest?.messages.includes(name)) {
         continue;
       }
-      const { clauses, fallback } = implementors(all, name);
+      const { clauses, fallback } = clausesAnswering(all, name);
       if (!clauses.length || fallback) {
         continue;
       }

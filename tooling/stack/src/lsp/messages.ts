@@ -2,7 +2,7 @@
  * A `send` reaches its Handler along the Message Path, whose parents the Host
  * sets at run time (ADR 0016), so nothing here narrows by receiver. */
 import type { SemanticName, SemanticNode } from '@northtalk/ts';
-import { semanticElements, type Analysis } from './workspace';
+import { innermost, semanticElements, type Analysis } from './workspace';
 import { rangeAt, type Location, type Range } from './protocol';
 
 type SiteKind =
@@ -25,14 +25,6 @@ export type MessageSite = {
 const senderKinds = new Set<SiteKind>(['send', 'pass', 'command']);
 const implementorKinds = new Set<SiteKind>(['handler', 'wait']);
 
-/** The innermost node of one of `rules` that holds `start`. */
-export const innermost = (analysis: Analysis, start: number, rules: string[]) =>
-  analysis.nodes
-    .filter(
-      n =>
-        rules.includes(n.rule) && n.span.start <= start && start < n.span.end,
-    )
-    .at(-1);
 const leaves = (node: SemanticNode) =>
   node.children.filter(c => c.kind !== 'node');
 
