@@ -74,7 +74,7 @@ func BenchmarkZigBackendLoadLiveGroups(b *testing.B) {
 				}
 				loading += time.Since(started)
 				// Keep the live population fixed instead of waiting for GC.
-				backend := g.backend.(*zigGroup)
+				backend := g
 				backend.dropping.Stop()
 				dropZigGroup(zigDrop{backend.shared, backend.handle})
 			}
@@ -201,7 +201,7 @@ func TestZigBackendLoadWithoutBinaryFeature(t *testing.T) {
 	// The guest understands Load fields, but this Host keeps JSON on this
 	// Session. A first nonbinary worker still creates the Group before use.
 	g := core.NewGroup(GroupOptions{Name: "json"})
-	g.backend.(*zigGroup).reg.load = false
+	g.reg.load = false
 	if _, err := g.Load(LoadOptions{Name: "s", Source: "on ping\n return 1\nend ping\n"}); err != nil {
 		t.Fatal(err)
 	}

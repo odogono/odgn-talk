@@ -29,7 +29,7 @@ func TestZigBackendCallbackEnvelope(t *testing.T) {
 	if _, err := g.Load(LoadOptions{Name: "s", Source: "on go\n ask api to echo 41\n return it\nend go", Grants: map[string]*Grant{"api": def.GrantAll("binding")}}); err != nil {
 		t.Fatal(err)
 	}
-	b := g.backend.(*zigGroup)
+	b := g
 	// Exercise the actual callback with reordered and escaped keys, duplicate
 	// members and an unknown nested value. The first matching member wins.
 	frame := fmt.Sprintf(`{"unknown":{"script":"wrong"},"args":[41],"fuelLeft":4,"fuelLeft":"wrong","segment":"s/r1.s1","run":"s/r1","scope":"scope","automatic":null,"automatic":true,"call":"s/r1.c1","capability":%q,"operation":"echo","grant":"api","now":"2026-10-18T12:00:00Z","\u0073cript":"s","script":"wrong","m":"op"}`, b.reg.handle(def))
@@ -75,7 +75,7 @@ func TestZigBackendPropertyEnvelopePreservesNullSetter(t *testing.T) {
 	if _, err := g.Object(kind, "meter", nil); err != nil {
 		t.Fatal(err)
 	}
-	b := g.backend.(*zigGroup)
+	b := g
 	for _, frame := range []string{
 		`{"m":"prop","value":null,"value":123,"prop":"value","object":{"$object":["CallbackMeter","meter"]}}`,
 		`{"m":"prop","unknown":{"value":123},"\u0070rop":"value","object":{"$object":["CallbackMeter","meter"]}}`,
@@ -113,7 +113,7 @@ func TestZigBackendBinaryPropertyNeedMarksSetter(t *testing.T) {
 	if _, err := g.Object(kind, "é", nil); err != nil {
 		t.Fatal(err)
 	}
-	b := g.backend.(*zigGroup)
+	b := g
 	for _, vector := range envelopeVectors(t) {
 		if vector.Name != "prop-need" {
 			continue

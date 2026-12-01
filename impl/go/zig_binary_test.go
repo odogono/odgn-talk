@@ -19,7 +19,7 @@ func TestZigBackendSharedBinaryVectors(t *testing.T) {
 	if err := json.Unmarshal(data, &vectors); err != nil {
 		t.Fatal(err)
 	}
-	b := &zigGroup{}
+	b := &Group{}
 	for _, vector := range vectors {
 		t.Run(vector.JSON, func(t *testing.T) {
 			want, err := hex.DecodeString(vector.Hex)

@@ -87,7 +87,13 @@ func TestMailboxReservationIncludesQueuedInputs(t *testing.T) {
 
 func TestTraceInputsDrainInOrderAndPendingCancellation(t *testing.T) {
 	var trace lines
-	g := New().NewGroup(GroupOptions{Trace: &trace})
+	ready := make(chan struct{}, 4)
+	g := New().NewGroup(GroupOptions{Trace: &trace, OnReady: func() {
+		select {
+		case ready <- struct{}{}:
+		default:
+		}
+	}})
 	s, e := g.Load(LoadOptions{Name: "s", Source: "on go\n return 1\nend go\n"})
 	if e != nil {
 		t.Fatal(e)
@@ -100,16 +106,16 @@ func TestTraceInputsDrainInOrderAndPendingCancellation(t *testing.T) {
 	if len(trace) != 1 {
 		t.Fatal("queued input traced before Pump", trace)
 	}
+	select {
+	case <-ready:
+	default:
+	}
 	cancel()
-	// Cancellation is an input, so wait for OnReady-independent queue capture.
-	for j := 0; j < 1000; j++ {
-		g.mu.Lock()
-		n := len(g.inputs)
-		g.mu.Unlock()
-		if n == 2 {
-			break
-		}
-		time.Sleep(time.Millisecond)
+	// Wait for the cancellation goroutine to queue cancel-delivery before Pump.
+	select {
+	case <-ready:
+	case <-time.After(time.Second):
+		t.Fatal("cancel-delivery did not signal readiness")
 	}
 	result, e := g.Pump(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), PumpOptions{})
 	if e != nil {

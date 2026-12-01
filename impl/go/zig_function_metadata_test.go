@@ -7,7 +7,7 @@ import (
 )
 
 func TestZigBackendFunctionMetadataDecoder(t *testing.T) {
-	b := &zigGroup{group: &Group{}}
+	b := &Group{}
 	for _, test := range []struct {
 		payload         string
 		name            string

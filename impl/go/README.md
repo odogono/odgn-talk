@@ -811,7 +811,7 @@ and `the number of elements of receiver` read an `ObjectKindDef`'s optional
 `Elements` collection, as [the contract](../../spec/embedding/object-elements.md)
 says, with `get-element`, `count-elements` and `prop` crossings in the Trace.
 The machine pays the base rate and checks the selector and receiver kinds;
-`group_elements.go` checks disposal and collection support, then makes the one
+`zig_callback.go`'s `collection` checks disposal and collection support, then makes the one
 callback and checks its result. Session Transcripts record callbacks as
 property crossings on `elements`. The Zig adapter declares a collection only
 to a guest offering `object-elements-v1`, and answers its `prop` needs with an

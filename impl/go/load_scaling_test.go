@@ -66,7 +66,7 @@ func TestLoadSourceAllocation(t *testing.T) {
 			if allocated > uint64(len(source))*multiplier {
 				t.Fatalf("Load allocated more than %d times the source size", multiplier)
 			}
-			guest := uint64(g.backend.(*zigGroup).reactor.MemoryBytes())
+			guest := uint64(g.reactor.MemoryBytes())
 			t.Logf("guest memory: %d bytes (%.1fx)", guest, float64(guest)/float64(len(source)))
 			if guest > uint64(len(source))*guestMultiplier {
 				t.Fatalf("guest memory grew past %d times the source size", guestMultiplier)

@@ -29,7 +29,7 @@ type zigCorrelation struct {
 // receipt lock: one queued before the final reply retired its token cancels
 // the delivery id instead, and one for a refused admission has nothing to
 // cancel, so it becomes a Trace-silent query.
-func (b *zigGroup) correlate(fields map[string]any) {
+func (b *Group) correlate(fields map[string]any) {
 	c, ok := fields["token"].(*zigCorrelation)
 	if !ok {
 		return
@@ -45,7 +45,7 @@ func (b *zigGroup) correlate(fields map[string]any) {
 	}
 }
 
-func (b *zigGroup) cancelCorrelated(c *zigCorrelation) {
+func (b *Group) cancelCorrelated(c *zigCorrelation) {
 	b.frameMu.Lock()
 	if !c.sent || c.refused {
 		// Nothing the guest could name yet, or nothing to cancel.
@@ -62,7 +62,7 @@ func (b *zigGroup) cancelCorrelated(c *zigCorrelation) {
 
 // admitted registers an admitted input's future before the receipt lock is
 // released: Trace/OnReady may enqueue or Pump immediately after it.
-func (b *zigGroup) admitted(id DeliveryID, how string, ctx context.Context, d *Deciding) *Pending {
+func (b *Group) admitted(id DeliveryID, how string, ctx context.Context, d *Deciding) *Pending {
 	var pending *Pending
 	cancel := func() {
 		b.cancelDelivery(id)
@@ -93,7 +93,7 @@ func (b *zigGroup) admitted(id DeliveryID, how string, ctx context.Context, d *D
 }
 
 // zbAdmission writes a Request's or Function call's input after its ref.
-func (b *zigGroup) zbAdmission(w *zbWriter, s *Script, to *Object, fn *Value, m Message) error {
+func (b *Group) zbAdmission(w *zbWriter, s *Script, to *Object, fn *Value, m Message) error {
 	if fn != nil {
 		return b.zbCallee(w, *fn, m)
 	}
@@ -102,7 +102,7 @@ func (b *zigGroup) zbAdmission(w *zbWriter, s *Script, to *Object, fn *Value, m 
 
 // queueBinary admits a Request or Function call in a binary frame. Queued
 // behind another export, it crosses as the JSON input queue would send.
-func (b *zigGroup) queueBinary(s *Script, to *Object, fn *Value, m Message, ctx context.Context, notify bool) (DeliveryID, *Pending, error) {
+func (b *Group) queueBinary(s *Script, to *Object, fn *Value, m Message, ctx context.Context, notify bool) (DeliveryID, *Pending, error) {
 	tag, method := zbRequest, "request"
 	if fn != nil {
 		tag, method = zbCall, "call"
@@ -142,7 +142,7 @@ func (b *zigGroup) queueBinary(s *Script, to *Object, fn *Value, m Message, ctx 
 // queueFieldsBinary admits a queued Delivery, Broadcast or Decision in a
 // binary frame (#1374). Queued behind another export, it crosses as the
 // JSON input queue would send.
-func (b *zigGroup) queueFieldsBinary(s *Script, to *Object, m Message, ctx context.Context, how string, d *Deciding) (DeliveryID, *Pending, error) {
+func (b *Group) queueFieldsBinary(s *Script, to *Object, m Message, ctx context.Context, how string, d *Deciding) (DeliveryID, *Pending, error) {
 	method, fields, _, err := b.queueFields(s, to, nil, m, how)
 	if err != nil {
 		return "", nil, err
@@ -193,7 +193,7 @@ func (b *zigGroup) queueFieldsBinary(s *Script, to *Object, m Message, ctx conte
 }
 
 // pumpBinary is pump's exchange in a binary frame.
-func (b *zigGroup) pumpBinary(now time.Time, options PumpOptions) (PumpResult, error) {
+func (b *Group) pumpBinary(now time.Time, options PumpOptions) (PumpResult, error) {
 	tag := zbPump
 	if b.reg.settlements {
 		tag = zbSettlePump
@@ -237,9 +237,9 @@ func zigPumpFields(now time.Time, options PumpOptions) map[string]any {
 // refused before admission, and admits once; the admission Pumps once.
 // Readiness is notified only after the guard is released, and only when the
 // Pump is refused with the admitted input still queued.
-func (b *zigGroup) pumpCombined(what string, now time.Time, o PumpOptions, admit func(*combinedPump) (DeliveryID, *Pending, error)) (DeliveryID, *Pending, PumpResult, error) {
+func (b *Group) pumpCombined(what string, now time.Time, o PumpOptions, admit func(*combinedPump) (DeliveryID, *Pending, error)) (DeliveryID, *Pending, PumpResult, error) {
 	if !b.reg.binary {
-		return "", nil, PumpResult{}, backendUnsupported(what)
+		return "", nil, PumpResult{}, reactorUnsupported(what)
 	}
 	if err := b.beginWorkerWith("pump", func() map[string]any { return zigPumpFields(now, o) }); err != nil {
 		return "", nil, PumpResult{}, err
@@ -250,7 +250,7 @@ func (b *zigGroup) pumpCombined(what string, now time.Time, o PumpOptions, admit
 			b.ready()
 		}
 	}()
-	defer b.group.endWorker()
+	defer b.endWorker()
 	if err := b.syncKinds(); err != nil {
 		return "", nil, PumpResult{}, err
 	}
@@ -266,7 +266,7 @@ func (b *zigGroup) pumpCombined(what string, now time.Time, o PumpOptions, admit
 // queueCombined sends the combined input once the ordinary checks pass. A
 // refused admission returns its error; a refused Pump leaves c.err, with the
 // admitted id and Pending.
-func (b *zigGroup) queueCombined(s *Script, to *Object, fn *Value, m Message, ctx context.Context, name string, c *combinedPump) (DeliveryID, *Pending, error) {
+func (b *Group) queueCombined(s *Script, to *Object, fn *Value, m Message, ctx context.Context, name string, c *combinedPump) (DeliveryID, *Pending, error) {
 	clock := c.now.Round(0).UTC().Truncate(time.Microsecond)
 	if clock.Year() < 1 || clock.Year() > 9999 {
 		// The guest can't read the Clock. As natively, admit the input and
@@ -282,7 +282,7 @@ func (b *zigGroup) queueCombined(s *Script, to *Object, fn *Value, m Message, ct
 		if c.options.FuelCap > 0 {
 			fields["fuel-cap"] = strconv.FormatInt(c.options.FuelCap, 10)
 		}
-		b.group.recordRefusal("pump", nil, fields, InvalidValue)
+		b.recordRefusal("pump", nil, fields, InvalidValue)
 		c.err = &HostError{InvalidValue, "Clock outside year 1–9999"}
 		return id, pending, nil
 	}

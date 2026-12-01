@@ -76,7 +76,7 @@ func TestZigBackendRestoreRejectsMalformedSaves(t *testing.T) {
 func TestZigBackendSaveRefusesLiveEffects(t *testing.T) {
 	var trace lines
 	g := New().NewGroup(GroupOptions{Trace: &trace})
-	b := g.backend.(*zigGroup)
+	b := g
 	for _, step := range []struct {
 		method string
 		fields map[string]any

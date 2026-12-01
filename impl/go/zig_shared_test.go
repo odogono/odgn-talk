@@ -15,7 +15,7 @@ func zigGroupsOnOneGuest(t *testing.T, c *Core) (*Group, *Group) {
 	first := c.NewGroup(GroupOptions{Name: "first"})
 	for range runtime.GOMAXPROCS(0) + 1 {
 		g := c.NewGroup(GroupOptions{Name: "other"})
-		if g.backend.(*zigGroup).shared == first.backend.(*zigGroup).shared {
+		if g.shared == first.shared {
 			return first, g
 		}
 	}
@@ -72,7 +72,7 @@ func TestZigBackendDropsCollectedGroupFromItsGuest(t *testing.T) {
 	if _, err := dropped.Load(LoadOptions{Name: "s", Source: "on ping\n return 1\nend ping\n"}); err != nil {
 		t.Fatal(err)
 	}
-	guest, handle := kept.backend.(*zigGroup).shared, dropped.backend.(*zigGroup).handle
+	guest, handle := kept.shared, dropped.handle
 	dropped = nil
 	inspect := []byte(`{"m":"inspect","ref":1,"group":"` + handle + `"}`)
 	for range 100 {
@@ -110,7 +110,7 @@ func TestZigBackendMovesGroupRatherThanMeetARedefinedKind(t *testing.T) {
 	if _, err := second.Object(old, "lamp", nil); err != nil {
 		t.Fatal(err)
 	}
-	if second.backend.(*zigGroup).shared == first.backend.(*zigGroup).shared {
+	if second.shared == first.shared {
 		t.Fatal("second stayed on a guest holding the newer Kind")
 	}
 	// first has an Object now, so it can't move, and refuses old.

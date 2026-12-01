@@ -48,7 +48,7 @@ func TestZigBackendMidExportAdmission(t *testing.T) {
 	var pumpResult PumpResult
 	var pumpErr error
 	go func() { defer close(pumpDone); pumpResult, pumpErr = g.Pump(now, PumpOptions{FuelCap: 2_000_000}) }()
-	backend := g.backend.(*zigGroup)
+	backend := g
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		backend.frameMu.Lock()

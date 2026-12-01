@@ -10,7 +10,7 @@ import (
 // Declarations are mirrored into each guest, independently of their public
 // names. Two definitions with the same name may have different implementations.
 // Binding data stays in Go and is selected through the loaded named Grant.
-func (b *zigGroup) grants(given map[string]*Grant) (map[string]any, map[string]*Grant, error) {
+func (b *Group) grants(given map[string]*Grant) (map[string]any, map[string]*Grant, error) {
 	out, kept := map[string]any{}, map[string]*Grant{}
 	names := make([]string, 0, len(given))
 	for name := range given {
@@ -162,7 +162,7 @@ func zigShapeFields(fields []Field) ([]any, error) {
 }
 func zigShape(s shape.Shape, depth int) (any, error) {
 	if depth > 32 {
-		return nil, backendUnsupported("Shapes nested beyond 32 levels")
+		return nil, reactorUnsupported("Shapes nested beyond 32 levels")
 	}
 	switch s.Kind {
 	case "any", "value":
@@ -197,11 +197,11 @@ func zigShape(s shape.Shape, depth int) (any, error) {
 		}
 		return map[string]any{"map": fields, "open": s.Open}, nil
 	default:
-		return nil, backendUnsupported("Shape " + s.Kind)
+		return nil, reactorUnsupported("Shape " + s.Kind)
 	}
 }
 
-func (b *zigGroup) abandonedIDs(ids []string) {
+func (b *Group) abandonedIDs(ids []string) {
 	for _, raw := range ids {
 		id := CallID(raw)
 		b.callsMu.Lock()
@@ -216,14 +216,14 @@ func (b *zigGroup) abandonedIDs(ids []string) {
 
 // The Core distinguishes a queued answer from one actually consumed. In
 // particular a sliced ready Run can still be cancelled before resumption.
-func (b *zigGroup) settledIDs(ids []string) {
+func (b *Group) settledIDs(ids []string) {
 	b.callsMu.Lock()
 	defer b.callsMu.Unlock()
 	for _, id := range ids {
 		delete(b.calls, CallID(id))
 	}
 }
-func (b *zigGroup) settleCall(c *Call, kind string, v Value, e *ScriptError, fuel int64) {
+func (b *Group) settleCall(c *Call, kind string, v Value, e *ScriptError, fuel int64) {
 	fields := map[string]any{"call": string(c.id)}
 	if kind == "answer" {
 		encoded, err := b.zigEncoded(v)
@@ -254,7 +254,7 @@ func (b *zigGroup) settleCall(c *Call, kind string, v Value, e *ScriptError, fue
 
 // requestCharge sends `request-charge`; the guest validates and records it,
 // and its Pump's `charge result` report settles the future.
-func (b *zigGroup) requestCharge(c *Call, fuel int64) (*ChargeRequest, error) {
+func (b *Group) requestCharge(c *Call, fuel int64) (*ChargeRequest, error) {
 	reply, err := b.send("request-charge", map[string]any{"call": string(c.id), "fuel": fuel})
 	if err != nil {
 		return nil, err
@@ -270,7 +270,7 @@ func (b *zigGroup) requestCharge(c *Call, fuel int64) (*ChargeRequest, error) {
 	return q, nil
 }
 
-func (b *zigGroup) grantNames(s *Script) map[string][]string {
+func (b *Group) grantNames(s *Script) map[string][]string {
 	reply, err := b.worker("grants", map[string]any{"script": s.name})
 	if err != nil {
 		panic(err)
@@ -287,7 +287,7 @@ func (b *zigGroup) grantNames(s *Script) map[string][]string {
 	return out
 }
 
-func (b *zigGroup) effectDetail(e *EffectFailure) string {
+func (b *Group) effectDetail(e *EffectFailure) string {
 	return b.effectDetails[zigEffectKey(e.Segment, e.Phase, e.Grant, e.Scope)]
 }
 

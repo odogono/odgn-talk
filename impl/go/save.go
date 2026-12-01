@@ -52,7 +52,19 @@ type Settlement struct {
 
 // Save snapshots a Quiescent Group without draining Host Inputs or closing effects.
 func (g *Group) Save() ([]byte, error) {
-	return g.backend.save()
+	return g.save()
+}
+
+// Restore checks declarations before rehydrating frames. Host bindings and
+// futures are rebuilt separately from the saved plain machine data.
+func (c *Core) Restore(save []byte, o RestoreOptions, options ...GroupOption) (_ *Group, result RestoreResult, err error) {
+	return zigRestore(c, save, o, options)
+}
+
+// Settle reserves a pending id immediately, and queues its settlement for the
+// first Pump. The adopted Call answers into the restored Group.
+func (g *Group) Settle(id CallID, s Settlement) (*Call, error) {
+	return g.settle(id, s)
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -63,7 +75,7 @@ func sortedKeys[V any](m map[string]V) []string {
 	slices.Sort(keys)
 	return keys
 }
-func orderedCalls(m map[CallID]*operationCall) []CallID {
+func orderedCalls[V any](m map[CallID]V) []CallID {
 	ids := []CallID{}
 	for id := range m {
 		ids = append(ids, id)

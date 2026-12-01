@@ -5,15 +5,18 @@ import (
 )
 
 func init() {
+	// Pending returns every suspending Call not yet settled by a Pump
+	// (removed when settledIDs runs).
 	replay.Pending = func(group any) []string {
 		g := group.(*Group)
-		ids := []string{}
-		for _, id := range orderedCalls(g.calls) {
-			if g.calls[id].pending {
-				ids = append(ids, string(id))
-			}
+		g.callsMu.Lock()
+		ids := orderedCalls(g.calls)
+		g.callsMu.Unlock()
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			out[i] = string(id)
 		}
-		return ids
+		return out
 	}
 
 	replay.Libraries = func(group any) []any {

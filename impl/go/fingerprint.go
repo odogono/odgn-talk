@@ -55,5 +55,5 @@ func cmpString(a, b string) int {
 
 // Fingerprint covers declarations, code identities and limits, never state.
 func (g *Group) Fingerprint() [32]byte {
-	return g.backend.fingerprint()
+	return g.fingerprint()
 }

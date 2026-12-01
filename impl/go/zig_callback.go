@@ -88,7 +88,7 @@ type zigResult struct {
 	code, message string // the binary failure's
 }
 
-func (b *zigGroup) encodeResult(r *zigResult, v Value) error {
+func (b *Group) encodeResult(r *zigResult, v Value) error {
 	if !r.bin {
 		raw, err := b.zigEncoded(v)
 		r.json = raw
@@ -102,7 +102,7 @@ func (b *zigGroup) encodeResult(r *zigResult, v Value) error {
 	return nil
 }
 
-func (b *zigGroup) encodeFailure(r *zigResult, e *ScriptError) error {
+func (b *Group) encodeFailure(r *zigResult, e *ScriptError) error {
 	if !r.bin {
 		m, err := b.zigScriptFailure(e)
 		r.json = m
@@ -144,7 +144,7 @@ func (r *zigResult) fields() map[string]any {
 }
 
 // zbResult is the result as a binary frame answering a need of tag need.
-func (b *zigGroup) zbResult(need byte, r *zigResult) *zbFrame {
+func (b *Group) zbResult(need byte, r *zigResult) *zbFrame {
 	tag := need - zbOpNeed + zbOpResult
 	w := &zbWriter{buf: make([]byte, 0, 24+len(r.value)+len(r.code)+len(r.message))}
 	w.buf = append(append(w.buf, zbPrefix...), byte(zbFields), tag)
@@ -181,7 +181,7 @@ func (b *zigGroup) zbResult(need byte, r *zigResult) *zbFrame {
 }
 
 // callback answers a decoded need in the envelope it arrived in.
-func (b *zigGroup) callback(n *zigNeed) (map[string]any, *zbFrame, error) {
+func (b *Group) callback(n *zigNeed) (map[string]any, *zbFrame, error) {
 	switch n.kind {
 	case "trace":
 		return map[string]any{}, nil, nil
@@ -190,7 +190,7 @@ func (b *zigGroup) callback(n *zigNeed) (map[string]any, *zbFrame, error) {
 		return fields, nil, err
 	case "op", "release", "prop", "effect":
 	default:
-		return nil, nil, backendUnsupported("Host callback " + n.kind)
+		return nil, nil, reactorUnsupported("Host callback " + n.kind)
 	}
 	r, err := b.answer(n, n.tag != 0)
 	if err != nil {
@@ -202,7 +202,7 @@ func (b *zigGroup) callback(n *zigNeed) (map[string]any, *zbFrame, error) {
 	return r.fields(), nil, nil
 }
 
-func (b *zigGroup) answer(n *zigNeed, bin bool) (zigResult, error) {
+func (b *Group) answer(n *zigNeed, bin bool) (zigResult, error) {
 	r := zigResult{bin: bin}
 	var err error
 	switch n.kind {
@@ -217,8 +217,8 @@ func (b *zigGroup) answer(n *zigNeed, bin bool) (zigResult, error) {
 }
 
 // operation answers an op or release need.
-func (b *zigGroup) operation(n *zigNeed, out *zigResult) error {
-	s := b.group.Script(n.script)
+func (b *Group) operation(n *zigNeed, out *zigResult) error {
+	s := b.Script(n.script)
 	if s == nil {
 		return fmt.Errorf("Zig callback names an unknown Script")
 	}
@@ -240,7 +240,7 @@ func (b *zigGroup) operation(n *zigNeed, out *zigResult) error {
 		default:
 			return fmt.Errorf("unknown Zig Grant release reason %q", reason)
 		}
-		invokeReleaseHook(grant.definition.release, GrantContext{Group: b.group, ScriptName: s.name, GrantName: grantName, Binding: grant.binding, Now: n.now, Reason: reason})
+		invokeReleaseHook(grant.definition.release, GrantContext{Group: b, ScriptName: s.name, GrantName: grantName, Binding: grant.binding, Now: n.now, Reason: reason})
 		return nil
 	}
 	name := n.operation
@@ -262,7 +262,7 @@ func (b *zigGroup) operation(n *zigNeed, out *zigResult) error {
 	if automatic {
 		ctx = context.Background()
 	}
-	c := &Call{automatic: automatic, delivery: n.delivery, scopeName: n.scope, group: b.group, scriptName: s.name, runID: RunID(n.run), grantName: grantName, binding: grant.binding, id: CallID(n.call), segmentID: n.segment, now: n.now, context: ctx, starting: true}
+	c := &Call{automatic: automatic, delivery: n.delivery, scopeName: n.scope, group: b, scriptName: s.name, runID: RunID(n.run), grantName: grantName, binding: grant.binding, id: CallID(n.call), segmentID: n.segment, now: n.now, context: ctx, starting: true}
 	if n.fuelErr != nil {
 		cancel()
 		return n.fuelErr
@@ -332,8 +332,8 @@ func (b *zigGroup) operation(n *zigNeed, out *zigResult) error {
 
 // The guest owns enrollment and finalization; bindings and hook identity stay
 // in Go. Enrollment order comes from the need, including aliases.
-func (b *zigGroup) effect(n *zigNeed, out *zigResult) error {
-	s := b.group.Script(n.script)
+func (b *Group) effect(n *zigNeed, out *zigResult) error {
+	s := b.Script(n.script)
 	if s == nil {
 		return fmt.Errorf("Zig effect names an unknown Script")
 	}
@@ -353,7 +353,7 @@ func (b *zigGroup) effect(n *zigNeed, out *zigResult) error {
 	if n.nowErr != nil {
 		return n.nowErr
 	}
-	ctx := SegmentContext{Group: b.group, ScriptName: s.name, RunID: RunID(n.run), GrantName: name, SegmentID: n.segment, Binding: grant.binding, Now: n.now, Grants: grants}
+	ctx := SegmentContext{Group: b, ScriptName: s.name, RunID: RunID(n.run), GrantName: name, SegmentID: n.segment, Binding: grant.binding, Now: n.now, Grants: grants}
 	var hook func(SegmentContext) EffectResult
 	switch n.phase {
 	case "begin":
@@ -376,7 +376,7 @@ func (b *zigGroup) effect(n *zigNeed, out *zigResult) error {
 // A property crossing runs the public Get or Set with the Host's own handle.
 // The guest has already charged, checked read-only and Set's Shape; it
 // checks Get's result Shape after the reply.
-func (b *zigGroup) property(n *zigNeed, out *zigResult) error {
+func (b *Group) property(n *zigNeed, out *zigResult) error {
 	o, ok := (*Object)(nil), false
 	if n.object {
 		o, ok = b.resolve(n.objectKind, n.objectID)
@@ -415,12 +415,12 @@ func (b *zigGroup) property(n *zigNeed, out *zigResult) error {
 
 // Host-only detail for the `call failed` report the guest may make; a
 // property crossing has no Call id, so details are matched in order.
-func (b *zigGroup) propertyHostError(detail string, out *zigResult) {
+func (b *Group) propertyHostError(detail string, out *zigResult) {
 	b.propertyDetails = append(b.propertyDetails, detail)
 	out.hostError(detail)
 }
 
-func (b *zigGroup) propertyFailure(failure error, out *zigResult) {
+func (b *Group) propertyFailure(failure error, out *zigResult) {
 	if e, ok := failure.(*ScriptError); ok && e != nil {
 		out.outcome = "fail"
 		if err := b.encodeFailure(out, e); err != nil {
@@ -439,7 +439,7 @@ func (b *zigGroup) propertyFailure(failure error, out *zigResult) {
 // named `elements`, with its `op` and, for `at` and `find`, its `selector`.
 // The guest has already charged and checked the selector; it checks the
 // result after the reply.
-func (b *zigGroup) collection(n *zigNeed, o *Object, out *zigResult) error {
+func (b *Group) collection(n *zigNeed, o *Object, out *zigResult) error {
 	e := o.kind.elements
 	if e == nil || n.prop != "elements" {
 		return fmt.Errorf("Zig collection callback names an Object Kind without a collection")

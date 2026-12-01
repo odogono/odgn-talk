@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func (b *zigGroup) save() ([]byte, error) {
+func (b *Group) save() ([]byte, error) {
 	reply, err := b.worker("save", map[string]any{})
 	if err != nil {
 		return nil, err
@@ -15,7 +15,7 @@ func (b *zigGroup) save() ([]byte, error) {
 	return zigBytes(reply.get("save"))
 }
 
-func (b *zigGroup) fingerprint() [32]byte {
+func (b *Group) fingerprint() [32]byte {
 	reply, err := b.worker("fingerprint", map[string]any{})
 	if err != nil {
 		panic(err)
@@ -32,21 +32,20 @@ func (b *zigGroup) fingerprint() [32]byte {
 func zigRestore(c *Core, save []byte, o RestoreOptions, options []GroupOption) (_ *Group, result RestoreResult, err error) {
 	g := &Group{core: c, options: GroupOptions{Name: o.Name, Trace: o.Trace, OnReady: o.OnReady}, libraries: map[string]*Library{}, objects: map[objectKey]*Object{}}
 	g.applyGroupOptions(options)
-	b := newZigBackend(g)
-	g.backend = b
-	b.restoreOptions = &o
-	b.restoredCalls = map[CallID]*Call{}
+	g.initDedicatedReactor()
+	g.restoreOptions = &o
+	g.restoredCalls = map[CallID]*Call{}
 	defer func() {
-		b.restoreOptions = nil
+		g.restoreOptions = nil
 		if err != nil {
-			b.reactor.Close(context.Background())
+			g.reactor.Close(context.Background())
 		}
 	}()
 	if err = g.beginWorker(); err != nil {
 		return nil, result, err
 	}
 	defer g.endWorker()
-	if err = b.syncKinds(); err != nil {
+	if err = g.syncKinds(); err != nil {
 		return nil, result, err
 	}
 	libraries := make([]any, len(o.Libraries))
@@ -54,7 +53,7 @@ func zigRestore(c *Core, save []byte, o RestoreOptions, options []GroupOption) (
 		if l == nil {
 			return nil, result, g.refuse(InvalidValue, "nil Library")
 		}
-		if err = b.ensureLibrary(l); err != nil {
+		if err = g.ensureLibrary(l); err != nil {
 			return nil, result, err
 		}
 		libraries[i] = zigIdentity(l.id)
@@ -64,14 +63,14 @@ func zigRestore(c *Core, save []byte, o RestoreOptions, options []GroupOption) (
 	if !ok {
 		return nil, result, g.refuse(InvalidValue, "invalid mismatch policy")
 	}
-	_, err = b.exchangeDecoded("restore", map[string]any{"save": zigByteValue(save), "name": o.Name, "trace": o.Trace != nil, "libraries": libraries, "mismatch": policy, "keepMailbox": o.KeepMailbox}, func(reply zigResponse) error {
+	_, err = g.exchangeDecoded("restore", map[string]any{"save": zigByteValue(save), "name": o.Name, "trace": o.Trace != nil, "libraries": libraries, "mismatch": policy, "keepMailbox": o.KeepMailbox}, func(reply zigResponse) error {
 		if reply.failure != nil {
 			return nil
 		}
-		return b.restoreReceipt(reply, &result)
+		return g.restoreReceipt(reply, &result)
 	})
 	if err == nil {
-		err = b.holdGuestLibraries(g.libraries)
+		err = g.holdGuestLibraries(g.libraries)
 	}
 	if err != nil {
 		return nil, RestoreResult{}, err
@@ -79,7 +78,7 @@ func zigRestore(c *Core, save []byte, o RestoreOptions, options []GroupOption) (
 	return g, result, nil
 }
 
-func (b *zigGroup) restoreBindings(need *zigNeed) (map[string]any, error) {
+func (b *Group) restoreBindings(need *zigNeed) (map[string]any, error) {
 	o := b.restoreOptions
 	if o == nil {
 		return nil, fmt.Errorf("unexpected Zig restore callback")
@@ -91,8 +90,8 @@ func (b *zigGroup) restoreBindings(need *zigNeed) (map[string]any, error) {
 		var offered *Grant
 		if name == musicalClockGrant {
 			// The musical clock is the Group's, never the Host's Grants.
-			if b.group.musicalClock != nil {
-				clock, err := b.group.musicalClockGrant()
+			if b.musicalClock != nil {
+				clock, err := b.musicalClockGrant()
 				if err != nil {
 					return nil, err
 				}
@@ -109,10 +108,10 @@ func (b *zigGroup) restoreBindings(need *zigNeed) (map[string]any, error) {
 			return nil, err
 		}
 		grants[i] = wire[name]
-		s := b.group.Script(script)
+		s := b.Script(script)
 		if s == nil {
 			s = b.newRestoredScript(script)
-			b.group.scripts = append(b.group.scripts, s)
+			b.scripts = append(b.scripts, s)
 		}
 		s.grants[name] = kept[name]
 	}
@@ -129,41 +128,41 @@ func (b *zigGroup) restoreBindings(need *zigNeed) (map[string]any, error) {
 	return map[string]any{"grants": grants, "objects": objects}, nil
 }
 
-func (b *zigGroup) newRestoredScript(name string) *Script {
-	return &Script{group: b.group, name: name, grants: map[string]*Grant{}}
+func (b *Group) newRestoredScript(name string) *Script {
+	return &Script{group: b, name: name, grants: map[string]*Grant{}}
 }
 
-func (b *zigGroup) restoreObject(kind, id string, native any, disposed bool) {
+func (b *Group) restoreObject(kind, id string, native any, disposed bool) {
 	key := objectKey{kind, id}
-	if b.group.objects[key] != nil {
+	if b.objects[key] != nil {
 		return
 	}
-	b.group.core.mu.Lock()
-	definition := b.group.core.objectKinds[kind]
-	b.group.core.mu.Unlock()
+	b.core.mu.Lock()
+	definition := b.core.objectKinds[kind]
+	b.core.mu.Unlock()
 	// The guest can retain an unavailable Kind as disposed identity only.
 	if definition == nil {
 		definition = &ObjectKind{name: kind, props: map[string]Prop{}}
 	}
-	object := &Object{group: b.group, kind: definition, id: id, native: native}
+	object := &Object{group: b, kind: definition, id: id, native: native}
 	object.disposed.Store(disposed)
-	b.group.objects[key] = object
+	b.objects[key] = object
 }
 
-func (b *zigGroup) restoreReceipt(response zigResponse, result *RestoreResult) error {
+func (b *Group) restoreReceipt(response zigResponse, result *RestoreResult) error {
 	reply := response.body
 	// Resolution order need not be load order; ScriptNames must retain it.
 	names := reply.get("scripts").items()
 	scripts := make([]*Script, 0, len(names))
 	for _, raw := range names {
 		name := zigText(raw)
-		s := b.group.Script(name)
+		s := b.Script(name)
 		if s == nil {
 			s = b.newRestoredScript(name)
 		}
 		scripts = append(scripts, s)
 	}
-	b.group.scripts = scripts
+	b.scripts = scripts
 	for _, pair := range reply.get("objects").items() {
 		kind, id := zigTextPair(pair)
 		// A handle not requested during resolution was already disposed in
@@ -176,7 +175,7 @@ func (b *zigGroup) restoreReceipt(response zigResponse, result *RestoreResult) e
 		p := PendingCall{ID: CallID(zigText(row.get("call"))), Script: zigText(row.get("script")), Grant: zigText(row.get("grant"))}
 		p.Operation = OperationRef{Capability: zigText(row.get("capability")), Operation: zigText(row.get("operation"))}
 		var binding any
-		if grant := b.group.Script(p.Script).grants[p.Grant]; grant != nil {
+		if grant := b.Script(p.Script).grants[p.Grant]; grant != nil {
 			p.Operation.Capability, binding = grant.definition.name, grant.binding
 		}
 		if err := b.decode(row.get("args"), reflect.ValueOf(&p.Args).Elem()); err != nil {
@@ -187,7 +186,7 @@ func (b *zigGroup) restoreReceipt(response zigResponse, result *RestoreResult) e
 			return err
 		}
 		ctx, cancel := operationContext(Suspending)
-		call := &Call{group: b.group, id: p.ID, scriptName: p.Script, grantName: p.Grant, binding: binding, runID: RunID(zigText(row.get("run"))), segmentID: zigText(row.get("segment")), now: now, context: ctx}
+		call := &Call{group: b, id: p.ID, scriptName: p.Script, grantName: p.Grant, binding: binding, runID: RunID(zigText(row.get("run"))), segmentID: zigText(row.get("segment")), now: now, context: ctx}
 		b.restoredCalls[p.ID] = call
 		b.calls[p.ID] = cancel
 		result.Pending = append(result.Pending, p)
@@ -209,7 +208,7 @@ func (b *zigGroup) restoreReceipt(response zigResponse, result *RestoreResult) e
 	return err
 }
 
-func (b *zigGroup) settle(id CallID, s Settlement) (*Call, error) {
+func (b *Group) settle(id CallID, s Settlement) (*Call, error) {
 	settlement := map[string]any{}
 	if s.Answer != nil {
 		v, err := b.zigEncoded(*s.Answer)

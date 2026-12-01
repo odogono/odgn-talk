@@ -3,6 +3,8 @@ package northtalk
 import (
 	"context"
 	"errors"
+	"fmt"
+	"runtime"
 	"sync"
 	"time"
 
@@ -10,12 +12,12 @@ import (
 	"northtalk.org/go/internal/syntax"
 	coretrace "northtalk.org/go/internal/trace"
 	corevalue "northtalk.org/go/internal/value"
+	"northtalk.org/go/internal/zigwasm"
 )
 
 var ErrMailboxFull error = errors.New("mailbox full")
 
 type Group struct {
-	backend    groupBackend
 	traceMu    sync.Mutex
 	traceQueue []string
 	recording  bool
@@ -26,17 +28,63 @@ type Group struct {
 	libraries map[string]*Library
 	// libraryOrder is the user Libraries' names in the order the Group added
 	// them; a replacement keeps its place.
-	libraryOrder   []string
-	objects        map[objectKey]*Object
-	scripts        []*Script
-	inputs         []delivery
-	controlsQueued bool
-	calls          map[CallID]*operationCall
-	clock          time.Time
-	pumping        bool
-	runningPump    bool // refusals land at a crossing only during a Pump
-	musicalClock   *CapabilityDef
+	libraryOrder []string
+	objects      map[objectKey]*Object
+	scripts      []*Script
+	pumping      bool
+	musicalClock *CapabilityDef
+
+	// Reactor and Message Layer exchange state.
+	reactor *zigwasm.Reactor
+	// Serializes exports, receipt bookkeeping and refs. The Group worker guard
+	// owns the entire conversation, including pauses while Host code runs.
+	// Inline admission leaves the export on its original guest stack.
+	frameMu       sync.Mutex
+	exporting     bool
+	exportMethod  string
+	admissions    []*zigAdmission
+	inlineRequest *zigAdmission
+	inlineError   error
+	inlineWait    []<-chan struct{}
+	inlineWake    chan struct{}
+	ref           int64
+	pendingMu     sync.Mutex
+	pending       map[DeliveryID]*Pending
+	decisions     map[string]*Deciding
+	// Property crossings' Host details, in crossing order, for this Pump.
+	propertyDetails []string
+	// The guest's Session-scoped registrations, shared with every Group on it.
+	reg            *zigRegistry
+	runs           map[RunID]DeliveryID
+	coordinators   map[*SegmentLifecycle]string
+	effectDetails  map[string]string
+	callsMu        sync.Mutex
+	calls          map[CallID]context.CancelFunc
+	failureDetails map[CallID]string
+	// The last need's clock reading, as sent and as parsed.
+	replyClock     zigReplyClock
+	restoreOptions *RestoreOptions
+	restoredCalls  map[CallID]*Call
+	paused         bool
+	// The guest this Group shares with others of its Core, if any, and the
+	// Group's handle on it.
+	shared *zigShared
+	handle string
+	// Settlements queued for the next settle-pump (#1320), and how many
+	// inputs are sending the queue ahead of themselves.
+	// Each queued charge request's future, until a Pump reports it.
+	chargesMu     sync.Mutex
+	charges       map[ChargeRequestID]*ChargeRequest
+	settlementsMu sync.Mutex
+	settlements   []zigSettlement
+	flushing      int
+	// Guest state exists; accessed by the export owner.
+	created bool
+	// Whether the Group has had nothing but its name, so it may move guest.
+	untouched bool
+	dropping  runtime.Cleanup
 }
+
 type Script struct {
 	source string
 
@@ -46,15 +94,15 @@ type Script struct {
 	grants map[string]*Grant
 	owner  *Object
 }
+
 type delivery struct {
-	refusal  []string
-	cancel   DeliveryID
 	kind     string
 	function *corevalue.Value
 	target   *Object       // fixed initial recipient
 	path     bool          // recheck the Object path before dispatch
-	combined *combinedPump // a backend's combined admission and Pump (#1245)
+	combined *combinedPump // combined admission and Pump (#1245)
 }
+
 type Pending struct {
 	mu      sync.Mutex
 	done    chan struct{}
@@ -85,12 +133,25 @@ func (p *Pending) settle(v Value, e *ScriptError) {
 	p.err = e
 	close(p.done)
 }
+
+func (g *Group) initReactorState() {
+	g.inlineWake = make(chan struct{}, 1)
+	g.pending = map[DeliveryID]*Pending{}
+	g.decisions = map[string]*Deciding{}
+	g.runs = map[RunID]DeliveryID{}
+	g.coordinators = map[*SegmentLifecycle]string{}
+	g.effectDetails = map[string]string{}
+	g.calls = map[CallID]context.CancelFunc{}
+	g.failureDetails = map[CallID]string{}
+}
+
 func (c *Core) NewGroup(o GroupOptions, options ...GroupOption) *Group {
 	g := &Group{core: c, options: o, libraries: map[string]*Library{}}
 	g.applyGroupOptions(options)
-	g.backend = newZigGroup(g)
+	g.initSharedReactor()
 	return g
 }
+
 func (g *Group) Name() string               { return g.options.Name }
 func (g *Group) Script(name string) *Script { g.mu.Lock(); defer g.mu.Unlock(); return g.script(name) }
 
@@ -140,6 +201,7 @@ func (g *Group) script(name string) *Script {
 	}
 	return nil
 }
+
 func (s *Script) Name() string { return s.name }
 func (g *Group) record(name string, input bool, ids []string, fields map[string]string) {
 	if g.options.Trace != nil {
@@ -150,9 +212,20 @@ func (g *Group) refuse(code HostErrorCode, detail string) error {
 	g.record("refused", false, nil, map[string]string{"code": corevalue.DisplayText(string(code))})
 	return &HostError{code, detail}
 }
+
 func (g *Group) Load(o LoadOptions) (*Script, error) {
-	return g.backend.load(o)
+	return g.load(o)
 }
+
+// ReplaceLibrary validates every transitive dependent before stopping any Run.
+// KeepMailbox keeps every reloaded Script's mailbox, as Reload's does.
+func (g *Group) ReplaceLibrary(l *Library, carry CarryOver, o ...ReloadOptions) ([]Report, error) {
+	if l == nil {
+		return nil, &HostError{InvalidValue, "nil Library"}
+	}
+	return g.replaceLibrary(l, carry, len(o) > 0 && o[0].KeepMailbox)
+}
+
 func (s *Script) Deliver(m Message) (DeliveryID, error) {
 	id, _, e := s.group.deliver(s, m, nil, false)
 	return id, e
@@ -167,6 +240,49 @@ func (g *Group) Deliver(to *Object, m Message) (DeliveryID, error) {
 func (g *Group) Request(ctx context.Context, to *Object, m Message) (DeliveryID, *Pending, error) {
 	return g.enqueue(nil, m, ctx, true, nil, to)
 }
+
+// Broadcast queues a message for the Scripts that want it at the next drain.
+func (g *Group) Broadcast(m Message) (BroadcastID, error) {
+	id, _, err := g.admit(nil, m, nil, false, nil, delivery{kind: "broadcast"})
+	return BroadcastID(id), err
+}
+
+func (g *Group) DecideBroadcast(ctx context.Context, m Message) (BroadcastID, *Deciding, error) {
+	d := &Deciding{done: make(chan struct{})}
+	id, _, err := g.admit(nil, m, ctx, false, d, delivery{kind: "broadcast"})
+	if err != nil {
+		return "", nil, err
+	}
+	return BroadcastID(id), d, nil
+}
+
+// Call admits a Function Value into its Home Script's mailbox. Staleness is
+// checked at drain, after earlier Host Inputs; arity belongs to the new Run.
+func (g *Group) Call(ctx context.Context, fn Value, args []Value, limits *LimitOverride) (DeliveryID, *Pending, error) {
+	return g.call(ctx, fn, args, limits, nil)
+}
+
+func (g *Group) call(ctx context.Context, fn Value, args []Value, limits *LimitOverride, combined *combinedPump) (DeliveryID, *Pending, error) {
+	fields := map[string]string{"fn": fn.String()}
+	if len(args) > 0 {
+		fields["args"] = argsDisplay(args)
+	}
+	if limits != nil {
+		fields["limits"] = overrideDisplay(*limits)
+	}
+	code := HostErrorCode("")
+	if fn.inner.Kind != corevalue.Function || fn.inner.Function() == nil {
+		code = InvalidValue
+	} else if !validGroup(fn.inner, g) {
+		code = WrongGroup
+	}
+	if code != "" {
+		g.recordRefusal("call-value", nil, fields, code)
+		return "", nil, &HostError{code, "invalid Function Value"}
+	}
+	return g.admit(nil, Message{Name: fn.String(), Args: args, Limits: limits}, ctx, true, nil, delivery{function: &fn.inner, combined: combined})
+}
+
 func (g *Group) deliver(s *Script, m Message, ctx context.Context, request bool) (DeliveryID, *Pending, error) {
 	return g.enqueue(s, m, ctx, request, nil)
 }
@@ -178,11 +294,8 @@ func (g *Group) enqueue(s *Script, m Message, ctx context.Context, request bool,
 	}
 	return g.admit(s, m, ctx, request, decision, address)
 }
-func (g *Group) admit(s *Script, m Message, ctx context.Context, request bool, decision *Deciding, address delivery) (DeliveryID, *Pending, error) {
-	return g.admitWithReady(s, m, ctx, request, decision, address, true)
-}
 
-func (g *Group) admitWithReady(s *Script, m Message, ctx context.Context, request bool, decision *Deciding, address delivery, notify bool) (DeliveryID, *Pending, error) {
+func (g *Group) admit(s *Script, m Message, ctx context.Context, request bool, decision *Deciding, address delivery) (DeliveryID, *Pending, error) {
 	fields := map[string]string{"to": "unknown", "message": m.Name}
 	if s != nil {
 		fields["to"] = s.name
@@ -238,10 +351,11 @@ func (g *Group) admitWithReady(s *Script, m Message, ctx context.Context, reques
 		fn = &Value{*address.function}
 	}
 	if address.combined != nil {
-		return g.backend.(combinedBackend).queueCombined(s, address.target, fn, m, ctx, name, address.combined)
+		return g.queueCombined(s, address.target, fn, m, ctx, name, address.combined)
 	}
-	return g.backend.queue(s, address.target, fn, m, ctx, name, decision)
+	return g.queue(s, address.target, fn, m, ctx, name, decision)
 }
+
 func validGroup(root corevalue.Value, g *Group) bool {
 	stack := []corevalue.Value{root}
 	for len(stack) > 0 {
@@ -270,16 +384,75 @@ func validGroup(root corevalue.Value, g *Group) bool {
 	}
 	return true
 }
+
 func (g *Group) Pump(now time.Time, o PumpOptions) (PumpResult, error) {
-	return g.pumpOwned(now, o, false)
+	return g.pump(now, o)
 }
 
-// pumpOwned reuses a guard already claimed by a combined admission and Pump.
-func (g *Group) pumpOwned(now time.Time, o PumpOptions, owned bool) (PumpResult, error) {
-	return g.backend.pump(now, o)
+func (r *RunEnd) isReport()      {}
+func (r *Unhandled) isReport()   {}
+func (*EffectFailure) isReport() {}
+func (*Stop) isReport()          {}
+func (*CallFailed) isReport()    {}
+
+type CarryOver int
+
+const (
+	ResetVariables CarryOver = iota
+	CarryVariables
+)
+
+// ReloadOptions: KeepMailbox keeps the mailbox, a rewound message included
+// (ADR 0068).
+type ReloadOptions struct {
+	KeepMailbox bool
 }
 
-func (r *RunEnd) isReport() {}
+type Stop struct {
+	Script          string
+	Reason          string
+	DiscardedRuns   []RunID
+	DroppedMessages []DeliveryID
+	PendingCalls    []CallID
+}
+
+type OperationRef struct{ Capability, Operation string }
+
+type CallFailed struct {
+	Script    string
+	Call      CallID
+	Operation OperationRef
+	Detail    string
+}
+
+// Reload validates and checks carried state before terminating old Runs and
+// rolling back their participants.
+func (s *Script) Reload(source string, carry CarryOver, o ...ReloadOptions) ([]Report, error) {
+	return s.group.reload(s, source, carry, len(o) > 0 && o[0].KeepMailbox)
+}
+
+// Extend adds an Entry atomically, keeping existing frames and Function Values.
+func (s *Script) Extend(source string) error {
+	return s.group.extend(s, source)
+}
+
+// CancelRun queues cleanup at a Host crossing or the Pump's end.
+func (s *Script) CancelRun(id RunID) {
+	s.group.control(s, "cancel-run", map[string]any{"run": id})
+}
+
+// RewindRun queues a Rewind (ADR 0068). It lands as CancelRun does: at a Host
+// crossing or the Pump's end.
+func (s *Script) RewindRun(id RunID) {
+	s.group.control(s, "rewind-run", map[string]any{"run": id})
+}
+
+// Stop queues sticky Script termination, without finally cleanup. During a
+// Pump it lands at the next Host crossing or the Pump's end, like CancelRun.
+func (s *Script) Stop(reason string) {
+	s.group.control(s, "stop", map[string]any{"reason": reason})
+}
+
 func (g *Group) beginWorker() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -290,6 +463,7 @@ func (g *Group) beginWorker() error {
 	return nil
 }
 func (g *Group) endWorker() { g.mu.Lock(); g.pumping = false; g.mu.Unlock() }
+
 func overrideDisplay(o LimitOverride) string {
 	var pairs []corevalue.Pair
 	for _, p := range []struct {
@@ -304,11 +478,12 @@ func overrideDisplay(o LimitOverride) string {
 	v, _ := corevalue.NewMap(pairs)
 	return v.Display()
 }
+
 func (g *Group) Inspect() Inspection {
-	return g.backend.inspect()
+	return g.inspect()
 }
 func (s *Script) Counters() Counters {
-	return s.group.backend.counters(s)
+	return s.group.counters(s)
 }
 
 // emit serializes the sink without holding the input queue lock. A queued call
@@ -338,15 +513,116 @@ func (g *Group) emit(lines ...string) {
 		g.options.Trace.Record(line)
 	}
 }
+
 func (g *Group) recordRefusal(name string, ids []string, fields map[string]string, code HostErrorCode) {
-	lines := []string{coretrace.Format(name, true, ids, fields), coretrace.Format("refused", false, nil, map[string]string{"code": corevalue.DisplayText(string(code))})}
-	g.mu.Lock()
-	if g.runningPump {
-		g.inputs = append(g.inputs, delivery{kind: "refusal", refusal: lines})
-		g.controlsQueued = true
-		g.mu.Unlock()
-		return
+	lines := []string{
+		coretrace.Format(name, true, ids, fields),
+		coretrace.Format("refused", false, nil, map[string]string{"code": corevalue.DisplayText(string(code))}),
 	}
-	g.mu.Unlock()
 	g.emit(lines...)
+}
+
+// Cleanup cannot refuse its lifecycle boundary, including through a transport.
+func invokeReleaseHook(hook ReleaseHook, ctx GrantContext) {
+	defer func() { _ = recover() }()
+	hook(ctx)
+}
+
+func invokeProperty(prop Prop, o *Object, set bool, input Value) (v Value, err error) {
+	defer func() {
+		if caught := recover(); caught != nil {
+			err = fmt.Errorf("Host panic: %v", caught)
+		}
+	}()
+	if set {
+		return Nothing, prop.Set(o, input)
+	}
+	return prop.Get(o)
+}
+
+func invokeEffect(hook func(SegmentContext) EffectResult, ctx SegmentContext) (result EffectResult) {
+	defer func() {
+		if caught := recover(); caught != nil {
+			result = EffectResult{EffectUnknown, fmt.Sprintf("Host panic: %v", caught)}
+		}
+	}()
+	result = hook(ctx)
+	if result.Status != EffectOK && result.Status != EffectFailed && result.Status != EffectUnknown {
+		result = EffectResult{EffectUnknown, "invalid lifecycle result"}
+	}
+	return
+}
+
+func invokeOperation(op Operation, c *Call, args []Value) (v Value, err error) {
+	defer func() {
+		if caught := recover(); caught != nil {
+			err = fmt.Errorf("Host panic: %v", caught)
+		}
+	}()
+	if op.Mode == Immediate {
+		return op.Do(c, args)
+	}
+	if op.Mode == Suspending {
+		return Nothing, op.Start(c, args)
+	}
+	return Nothing, op.Fire(c, args)
+}
+
+func operationContext(mode Mode) (context.Context, context.CancelFunc) {
+	if mode == Suspending {
+		return context.WithCancel(context.Background())
+	}
+	return context.Background(), func() {}
+}
+
+func hostFailureValue(e *ScriptError) corevalue.Value {
+	fields := []corevalue.Pair{}
+	if e != nil {
+		fields = append(fields, corevalue.Pair{Key: "code", Val: mustText(e.Code)})
+		if e.Message != "" {
+			fields = append(fields, corevalue.Pair{Key: "message", Val: mustText(e.Message)})
+		}
+		fields = append(fields, e.Data.inner.Entries()...)
+	}
+	v, err := corevalue.NewMap(fields)
+	if err != nil {
+		// Keep the Host input's error field a map; resumption validates the raw failure.
+		v, _ = corevalue.NewMap(nil)
+	}
+	return v
+}
+
+func argsDisplay(args []Value) string {
+	vs := make([]corevalue.Value, len(args))
+	for j, v := range args {
+		vs[j] = v.inner
+	}
+	return coretrace.Display(corevalue.NewList(vs))
+}
+
+func sendFailure(reason string, e *ScriptError) *ScriptError {
+	fields := []Pair{KV("reason", Value{mustText(reason)})}
+	if e != nil {
+		vs := []corevalue.Pair{{Key: "code", Val: mustText(e.Code)}, {Key: "message", Val: mustText(e.Message)}}
+		for _, p := range e.Data.inner.Entries() {
+			vs = append(vs, p)
+		}
+		errorMap, _ := corevalue.NewMap(vs)
+		fields = append(fields, KV("error", Value{errorMap}))
+	}
+	data, _ := Map(fields...)
+	return &ScriptError{Code: "send failed", Data: data}
+}
+
+func mustText(s string) corevalue.Value { v, _ := corevalue.NewText(s); return v }
+
+func scriptError(v corevalue.Value) *ScriptError {
+	var fields []corevalue.Pair
+	for _, p := range v.Entries() {
+		if p.Key != "code" && p.Key != "message" {
+			fields = append(fields, p)
+		}
+	}
+	data, _ := corevalue.NewMap(fields)
+	return &ScriptError{Code: v.Get("code").Text(), Message: v.Get("message").Text(), Data: Value{data}}
 }

@@ -33,7 +33,7 @@ type Core struct {
 	// libraryChecker is the Group whose guest checks CompileLibrary's Libraries.
 	libraryChecker *Group
 	// zigGuests is the pool of guests its Groups share.
-	zigGuests any
+	zigGuests *zigGuestPool
 }
 
 func New() *Core { return &Core{} }

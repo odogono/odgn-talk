@@ -12,8 +12,7 @@ func init() {
 		if !ok || script == nil {
 			return nil, fmt.Errorf("source units require a Script")
 		}
-		backend := script.group.backend.(*zigGroup)
-		reply, err := backend.send("script-units", map[string]any{"script": script.name})
+		reply, err := script.group.send("script-units", map[string]any{"script": script.name})
 		if err != nil {
 			return nil, err
 		}

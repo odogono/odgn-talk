@@ -30,7 +30,7 @@ Apply is a sequence of Entries, not one source replacement.
   values are the **prospective post-rollback bindings**, not provisional writes
   from a preempted Segment. [Chapter 10](../../spec/10-save-and-restore.md#carrying-variables-over),
   [TS replacement](../../impl/ts/src/group.ts),
-  [Go preparation](../../impl/go/script_reload.go).
+  Go preparation (formerly `impl/go/script_reload.go`).
 - Successful Reload discards every Run and mailbox message, abandons pending
   calls and live scopes, rolls back the current participant, then replaces code
   and variables together. No Script `finally` runs. A Function Value whose Home

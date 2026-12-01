@@ -442,8 +442,11 @@ func TestAbandonedCapabilityHandlesDoNotAccumulate(t *testing.T) {
 	for n := 0; n < 3; n++ {
 		(*calls)[2*n+1].Fail(&ScriptError{Code: "gone"})
 		joinPump(t, g, 0, PumpOptions{})
-		if len(g.calls) != 0 || (*calls)[2*n].Context().Err() == nil {
-			t.Fatalf("iteration %d retained %d handles", n, len(g.calls))
+		g.callsMu.Lock()
+		retained := len(g.calls)
+		g.callsMu.Unlock()
+		if retained != 0 || (*calls)[2*n].Context().Err() == nil {
+			t.Fatalf("iteration %d retained %d handles", n, retained)
 		}
 		joinPump(t, g, 0, PumpOptions{})
 	}

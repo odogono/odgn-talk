@@ -59,5 +59,5 @@ func (g *Group) AddLibrary(l *Library) error {
 	if l == nil {
 		return &HostError{InvalidValue, "nil Library"}
 	}
-	return g.backend.addLibrary(l)
+	return g.addLibrary(l)
 }

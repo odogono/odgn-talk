@@ -364,7 +364,7 @@ func TestZigCombinedLateCancellationUsesDeliveryID(t *testing.T) {
 }
 
 func TestZigCombinedTokenRewrite(t *testing.T) {
-	b := &zigGroup{}
+	b := &Group{}
 	for _, c := range []struct {
 		corr   zigCorrelation
 		m, key string
