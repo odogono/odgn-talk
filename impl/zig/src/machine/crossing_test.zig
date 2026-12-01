@@ -463,3 +463,148 @@ test "a Stop made at a set's Get lands after its Set" {
     const stop_at = std.mem.indexOf(u8, written, "> stop ").?;
     try t.expect(stop_at > set_at);
 }
+
+const DeferredPropHost = struct {
+    g: *machine.Group,
+    calls: usize = 0,
+    answer: ?objects.Result = null,
+
+    fn get(context: ?*anyopaque, _: std.mem.Allocator, _: *objects.Object) objects.Result {
+        const h: *DeferredPropHost = @ptrCast(@alignCast(context.?));
+        h.calls += 1;
+        if (h.answer) |r| {
+            h.answer = null;
+            h.g.answerTaken();
+            return r;
+        }
+        return .deferred;
+    }
+};
+
+test "CallbackPause holds admitted Trace records behind the resumed crossing" {
+    var trace: std.Io.Writer.Allocating = .init(t.allocator);
+    defer trace.deinit();
+    var g: machine.Group = .init(t.allocator, &trace.writer);
+    defer g.deinit();
+    var host: DeferredPropHost = .{ .g = &g };
+    defer if (host.answer) |r| r.deinit(t.allocator);
+    const shape = try caps.Shape.kind(t.allocator, .number);
+    defer shape.release();
+    var props = [_]objects.Prop{.{ .name = "size", .shape = shape, .get = .{ .call = DeferredPropHost.get, .context = &host } }};
+    var kind: objects.Kind = .{ .name = "box", .props = &props };
+    const object = try g.object(&kind, "b", null);
+    const loaded = try g.load("s", "on go o\n  return the size of o\nend go\non ping\nend ping\n", .{});
+    try t.expect(loaded == .loaded);
+    var args = [_]*model.Value{object.value.retain()};
+    _ = try g.deliver("s", "go", &args, false);
+
+    try g.pump(clock);
+    try t.expect(g.pumpPaused());
+    try t.expect(!g.isPumping());
+
+    const pause = g.enterCallbackPause(.{});
+    try t.expect(g.isPumping());
+    // A nested inline-admitting pause preserves the active hold and restores cleanly.
+    const nested = g.enterCallbackPause(.{ .pumping = true, .inline_admitting = true });
+    g.leaveCallbackPause(nested);
+    try t.expect(g.isPumping());
+    // A refused input during the pause writes to the held Trace, not the outer writer yet.
+    try t.expectError(error.ParentCycle, g.setParent(object, object));
+    try t.expect(std.mem.indexOf(u8, trace.written(), "refused code=\"parent cycle\"") == null);
+    g.leaveCallbackPause(pause);
+    try t.expect(!g.isPumping());
+
+    host.answer = .{ .value = try model.scalar(t.allocator, .{ .number = .fromInt(7) }) };
+    try g.resumePausedCrossing();
+    try t.expect(!g.pumpPaused());
+    try t.expectEqual(@as(usize, 2), host.calls);
+    try t.expect(host.answer == null);
+
+    const written = trace.written();
+    const prop_at = std.mem.indexOf(u8, written, "op=get value=7").?;
+    const refused_at = std.mem.indexOf(u8, written, "refused code=\"parent cycle\"").?;
+    try t.expect(refused_at > prop_at);
+}
+
+test "Stop queued during CallbackPause lands after the crossing record" {
+    var trace: std.Io.Writer.Allocating = .init(t.allocator);
+    defer trace.deinit();
+    var g: machine.Group = .init(t.allocator, &trace.writer);
+    defer g.deinit();
+    var host: DeferredPropHost = .{ .g = &g };
+    defer if (host.answer) |r| r.deinit(t.allocator);
+    const shape = try caps.Shape.kind(t.allocator, .number);
+    defer shape.release();
+    var props = [_]objects.Prop{.{ .name = "size", .shape = shape, .get = .{ .call = DeferredPropHost.get, .context = &host } }};
+    var kind: objects.Kind = .{ .name = "box", .props = &props };
+    const object = try g.object(&kind, "b", null);
+    const loaded = try g.load("s", "script variable n = 0\non go o\n  put 9 into n\n  get the size of o\n  put 8 into n\nend go\n", .{});
+    const script = switch (loaded) {
+        .loaded => |s| s,
+        else => return error.TestUnexpectedResult,
+    };
+    var args = [_]*model.Value{object.value.retain()};
+    _ = try g.deliver("s", "go", &args, false);
+
+    try g.pump(clock);
+    try t.expect(g.pumpPaused());
+
+    const pause = g.enterCallbackPause(.{});
+    try g.stopInput("s", "paused");
+    g.leaveCallbackPause(pause);
+
+    host.answer = .{ .value = try model.scalar(t.allocator, .{ .number = .fromInt(7) }) };
+    try g.resumePausedCrossing();
+    try t.expect(!g.pumpPaused());
+    try t.expectEqual(@as(usize, 2), host.calls);
+    try t.expect(host.answer == null);
+    // Stop landed at the crossing, discarding the Run and rolling back its uncommitted Segment.
+    try t.expectEqual(@as(i64, 0), try script.variables[0].data.number.integer(i64));
+
+    const written = trace.written();
+    const prop_at = std.mem.indexOf(u8, written, "op=get value=7").?;
+    const stop_at = std.mem.indexOf(u8, written, "> stop s reason=\"paused\"").?;
+    try t.expect(stop_at > prop_at);
+}
+
+test "resumePausedCrossing clears answering state when an answer is unconsumed" {
+    var trace: std.Io.Writer.Allocating = .init(t.allocator);
+    defer trace.deinit();
+    var g: machine.Group = .init(t.allocator, &trace.writer);
+    defer g.deinit();
+    var host: DeferredPropHost = .{ .g = &g };
+    defer if (host.answer) |r| r.deinit(t.allocator);
+    const shape = try caps.Shape.kind(t.allocator, .number);
+    defer shape.release();
+    var props = [_]objects.Prop{.{ .name = "size", .shape = shape, .get = .{ .call = DeferredPropHost.get, .context = &host } }};
+    var kind: objects.Kind = .{ .name = "box", .props = &props };
+    const object = try g.object(&kind, "b", null);
+    const loaded = try g.load("s", "on go o\n  return the size of o\nend go\n", .{});
+    try t.expect(loaded == .loaded);
+    var args = [_]*model.Value{object.value.retain()};
+    _ = try g.deliver("s", "go", &args, false);
+
+    try g.pump(clock);
+    try t.expect(g.pumpPaused());
+
+    // A release pause prevents the resumed Pump from re-entering the callback,
+    // leaving the answer unconsumed while still clearing `answering_crossing`.
+    g.pauseForRelease();
+    host.answer = .{ .value = try model.scalar(t.allocator, .{ .number = .fromInt(7) }) };
+    try g.resumePausedCrossing();
+    try t.expect(g.pumpPaused());
+    try t.expectEqual(@as(usize, 1), host.calls);
+    try t.expect(host.answer != null);
+    try t.expect(!g.answering_crossing);
+    host.answer.?.deinit(t.allocator);
+    host.answer = null;
+
+    // After the release pause clears, supplying a fresh answer completes the Pump.
+    g.clearReleasePause();
+    host.answer = .{ .value = try model.scalar(t.allocator, .{ .number = .fromInt(7) }) };
+    try g.resumePausedCrossing();
+    try t.expect(!g.pumpPaused());
+    try t.expectEqual(@as(usize, 2), host.calls);
+    try t.expect(host.answer == null);
+    try t.expect(!g.answering_crossing);
+}

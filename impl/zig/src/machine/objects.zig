@@ -21,6 +21,19 @@ pub const Result = union(enum) {
     /// The Host cannot answer inside this call (the Message Layer): the
     /// Pump pauses at the crossing.
     deferred,
+
+    /// Releases any Value or failure fields owned by this result.
+    pub fn deinit(r: Result, gpa: Allocator) void {
+        switch (r) {
+            .value => |v| v.release(),
+            .failed => |f| {
+                gpa.free(f.code);
+                if (f.message) |t| gpa.free(t);
+                if (f.data) |d| d.release();
+            },
+            else => {},
+        }
+    }
 };
 
 pub const Get = struct {
@@ -165,6 +178,9 @@ pub const Object = struct {
     disposed: bool = false,
     /// The Script it is the owner of, by name, set when that Script loads.
     owner_of: ?[]const u8 = null,
+    /// The Group that owns this handle, set when the Group creates or
+    /// restores it.
+    owner: ?*anyopaque = null,
 
     pub fn make(gpa: Allocator, kind: *const Kind, id: []const u8, native: ?*anyopaque) !*Object {
         const o = try gpa.create(Object);
@@ -290,4 +306,28 @@ test "Kind.validate and Kind.deinit enforce rules and release all owned fields" 
     };
     try std.testing.expect(kind.validate());
     kind.deinit(gpa);
+}
+
+test "Result.deinit releases owned values and failures" {
+    const gpa = std.testing.allocator;
+    const val: Result = .{ .value = try model.text(gpa, "hello") };
+    val.deinit(gpa);
+
+    const full_fail: Result = .{ .failed = .{
+        .code = try gpa.dupe(u8, "oops"),
+        .message = try gpa.dupe(u8, "something broke"),
+        .data = try model.text(gpa, "detail"),
+    } };
+    full_fail.deinit(gpa);
+
+    const bare_fail: Result = .{ .failed = .{
+        .code = try gpa.dupe(u8, "oops"),
+        .message = null,
+        .data = null,
+    } };
+    bare_fail.deinit(gpa);
+
+    (@as(Result, .done)).deinit(gpa);
+    (@as(Result, .broken)).deinit(gpa);
+    (@as(Result, .deferred)).deinit(gpa);
 }

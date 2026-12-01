@@ -316,9 +316,6 @@ const Exchange = exchange.Exchange(struct {
     pub fn clearTracePause(e: *GroupEntry) void {
         e.group.group.clearTracePause();
     }
-    pub fn beginAnswer(e: *GroupEntry) void {
-        e.group.group.beginAnswer();
-    }
     pub fn answerTaken(e: *GroupEntry) void {
         e.group.group.answerTaken();
     }
@@ -2033,9 +2030,11 @@ fn pumpOk(s: *Session, ref: i64, entry: *GroupEntry) []u8 {
     return finishOk(s, &o, entry);
 }
 
+const PumpStart = enum { start, resume_pump, resume_crossing };
+
 /// Runs or resumes a Pump until it ends or pauses at a crossing, and
 /// writes its reply.
-fn runPump(s: *Session, ref: i64, entry: *GroupEntry, resuming: bool, now: model.dates.Instant, slice: u64, cap: u64) []u8 {
+fn runPump(s: *Session, ref: i64, entry: *GroupEntry, how: PumpStart, now: model.dates.Instant, slice: u64, cap: u64) []u8 {
     if (entry.group.memory.refused) return pumpFailure(s, ref, entry, .out_of_memory);
     s.x.start(entry, .pump);
     defer s.x.stop(s.gpa);
@@ -2044,16 +2043,19 @@ fn runPump(s: *Session, ref: i64, entry: *GroupEntry, resuming: bool, now: model
     // Load/change-code workers still need the sink for diagnostics when
     // Trace is disabled. A Pump has no load diagnostics: avoid formatting
     // and retaining records that finishOk would immediately discard.
-    const trace = mg.trace;
-    if (!entry.traced) mg.trace = null;
+    const trace = if (!entry.traced) mg.setTrace(null) else null;
     defer if (!entry.traced) {
-        mg.trace = trace;
+        _ = mg.setTrace(trace);
     };
     // The Host names calls only by id and has heard of every retired one
     // it isn't still working on. Between Pumps every Run is live, so none
     // borrows a released id (#1322).
-    if (!resuming) mg.waits.releaseRetired(mg.gpa, entry, mg.liveRuns());
-    if (resuming) mg.resumePump() catch |e| return pumpFailure(s, ref, entry, talk.status(e)) else mg.pumpWith(now, slice, cap) catch |e| return pumpFailure(s, ref, entry, talk.status(e));
+    if (how == .start) mg.waits.releaseRetired(mg.gpa, entry, mg.liveRuns());
+    switch (how) {
+        .start => mg.pumpWith(now, slice, cap) catch |e| return pumpFailure(s, ref, entry, talk.status(e)),
+        .resume_pump => mg.resumePump() catch |e| return pumpFailure(s, ref, entry, talk.status(e)),
+        .resume_crossing => mg.resumePausedCrossing() catch |e| return pumpFailure(s, ref, entry, talk.status(e)),
+    }
     entry.group.flush();
     if (mg.pumpPaused()) return pausedReply(s, ref);
     if (s.x.bin != null) return holdBinary(s, ref, entry, binaryPumpOk(s, entry) catch {
@@ -2756,7 +2758,7 @@ fn createGroup(s: *Session, msg: Json) talk.HostErrorCode {
     entry.group = group.?;
     if (s.inline_inputs) {
         entry.inline_trace = .{ .session = s, .entry = entry };
-        if (entry.traced) entry.group.group.trace = &entry.inline_trace.?.writer;
+        if (entry.traced) _ = entry.group.group.setTrace(&entry.inline_trace.?.writer);
         entry.group.group.host_poll = inlinePoll;
         entry.group.group.host_poll_context = &entry.inline_trace.?;
     }
@@ -3010,7 +3012,7 @@ fn pumpReply(s: *Session, msg: Json, ref: i64) []u8 {
     model.dates.validateInstant(now) catch return hostError(s.gpa, ref, .invalid_value);
     const slice = if (field(msg, "fuelSlice")) |x| asU64(x) orelse return hostError(s.gpa, ref, .invalid_value) else 0;
     const cap = if (field(msg, "fuelCap")) |x| asU64(x) orelse return hostError(s.gpa, ref, .invalid_value) else 0;
-    return runPump(s, ref, entry, false, now, slice, cap);
+    return runPump(s, ref, entry, .start, now, slice, cap);
 }
 
 /// Settles a suspending call the Host started (`answer` / `fail`).
@@ -3441,7 +3443,7 @@ fn libraryInputReply(s: *Session, msg: Json, ref: i64, is_replace: bool) []u8 {
 const Work = union(enum) {
     reload: struct { script: *machine.Script, source: []const u8, carry: bool, keep_mailbox: bool },
     replace: struct { library: *machine.Library, carry: bool, keep_mailbox: bool },
-    resumed,
+    resumed: bool,
 };
 
 /// Runs a Reload or library replacement, or goes on with a paused one,
@@ -3461,7 +3463,7 @@ fn runWork(s: *Session, ref: i64, entry: *GroupEntry, work: Work) []u8 {
             c.libraries.ensureUnusedCapacity(c.gpa, mg.libraries.items.len) catch return workError(s, ref, entry, .out_of_memory);
             break :blk .{ .replace = mg.replaceLibrary(x.library, x.carry, x.keep_mailbox, c.gpa) catch |e| return workError(s, ref, entry, talk.status(e)) };
         },
-        .resumed => mg.resumeWork() catch |e| return workError(s, ref, entry, talk.status(e)),
+        .resumed => |answering| (if (answering) mg.resumePausedWork() else mg.resumeWork()) catch |e| return workError(s, ref, entry, talk.status(e)),
     };
     entry.group.flush();
     const paused = switch (outcome) {
@@ -3520,8 +3522,8 @@ fn workError(s: *Session, ref: i64, entry: *GroupEntry, code: talk.HostErrorCode
 /// Pump.
 fn goOn(s: *Session, ref: i64, r: Exchange.Resume) []u8 {
     return switch (r.worker) {
-        .work => runWork(s, ref, r.entry, .resumed),
-        .pump => runPump(s, ref, r.entry, true, .{ .seconds = 0, .micros = 0 }, 0, 0),
+        .work => runWork(s, ref, r.entry, .{ .resumed = r.answering }),
+        .pump => runPump(s, ref, r.entry, if (r.answering) .resume_crossing else .resume_pump, .{ .seconds = 0, .micros = 0 }, 0, 0),
     };
 }
 
@@ -4012,7 +4014,7 @@ fn restoreWith(s: *Session, msg: Json, ref: i64, r: *Resolving) []u8 {
     entry.group = group.?;
     if (s.inline_inputs) {
         entry.inline_trace = .{ .session = s, .entry = entry };
-        if (entry.traced) entry.group.group.trace = &entry.inline_trace.?.writer;
+        if (entry.traced) _ = entry.group.group.setTrace(&entry.inline_trace.?.writer);
         entry.group.group.host_poll = inlinePoll;
         entry.group.group.host_poll_context = &entry.inline_trace.?;
     }
@@ -4858,26 +4860,22 @@ fn pausedAdmission(s: *Session, msg: Json, ref: i64, m: []const u8, paused: Paus
 }
 
 /// What admission during a paused worker changes, to restore after it.
-const Paused = struct { entry: *GroupEntry, pumping: bool, trace: ?*std.Io.Writer, old_inline: bool };
+const Paused = struct { entry: *GroupEntry, pause: machine.Group.CallbackPause };
 
 /// A WASM export has returned, but its Host callback has not. Admission
 /// must use the same control queue and Trace hold as native callbacks.
 fn enterPaused(s: *Session, entry: *GroupEntry, worker: exchange.Worker) Paused {
-    const mg = &entry.group.group;
-    const held: Paused = .{ .entry = entry, .pumping = mg.pumping, .trace = mg.trace, .old_inline = mg.inline_admitting };
-    mg.pumping = worker == .pump;
-    mg.holdCallbackTrace(held.trace, !s.inline_active);
+    const pause = entry.group.group.enterCallbackPause(.{
+        .pumping = worker == .pump,
+        .inline_admitting = s.inline_active,
+    });
     s.admitting = true;
-    mg.inline_admitting = s.inline_active;
-    return held;
+    return .{ .entry = entry, .pause = pause };
 }
 
 fn leavePaused(s: *Session, held: Paused) void {
-    const mg = &held.entry.group.group;
-    mg.inline_admitting = held.old_inline;
     s.admitting = false;
-    mg.pumping = held.pumping;
-    mg.trace = held.trace;
+    held.entry.group.group.leaveCallbackPause(held.pause);
 }
 
 fn recordWorkerRefusal(s: *Session, entry: *GroupEntry, msg: Json, m: []const u8) void {
@@ -5438,7 +5436,7 @@ fn binaryDispatch(s: *Session, in: *BinInput) []u8 {
             if (code != .ok) return binRefusal(s, in.m, in.ref, entry, code);
             endBinary(s);
             s.x.bin = .{};
-            return runPump(s, in.ref, entry, false, in.now, in.slice, in.cap);
+            return runPump(s, in.ref, entry, .start, in.now, in.slice, in.cap);
         },
         .request_pump, .call_pump => {
             if (bindingOf(s, in.token) != null) return protocolError(s.gpa, in.ref, "the token is already bound");
@@ -5463,7 +5461,7 @@ fn binaryDispatch(s: *Session, in: *BinInput) []u8 {
             endBinary(s);
             s.x.bin = .{ .delivery = delivery, .token = in.token };
             if (in.pump_refusal) |code| return pumpFailure(s, in.ref, entry, code);
-            return runPump(s, in.ref, entry, false, in.now, in.slice, in.cap);
+            return runPump(s, in.ref, entry, .start, in.now, in.slice, in.cap);
         },
         .load, .admission, .completion => unreachable,
     }
@@ -5995,7 +5993,7 @@ fn inlineRound(s: *Session, entry: *GroupEntry, event: []const u8) void {
         const ref = asInt(field(msg, "ref")) orelse @trap();
         const m = asText(field(msg, "m")) orelse @trap();
         // Admission joins the producing worker, whichever exchange is open.
-        const producing: PausedWorker = .{ .ref = s.active_ref, .entry = entry, .worker = if (entry.group.group.pumping) .pump else .work };
+        const producing: PausedWorker = .{ .ref = s.active_ref, .entry = entry, .worker = if (entry.group.group.isPumping()) .pump else .work };
         const reply = withTrace(s, entry, pausedAdmission(s, msg, ref, m, producing));
         defer freeReply(s.gpa, reply);
         var out = Out.init(s.gpa);
@@ -6179,14 +6177,13 @@ test "untraced Pump skips machine Trace formatting but keeps Reports" {
     const entry = s.groupNamed("g").?;
     var capture: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer capture.deinit();
-    const trace = entry.group.group.trace;
-    entry.group.group.trace = &capture.writer;
-    defer entry.group.group.trace = trace;
+    const trace = entry.group.group.setTrace(&capture.writer);
+    defer _ = entry.group.group.setTrace(trace);
     const reply = try c.send("{{\"m\":\"pump\",\"ref\":{d},\"group\":\"g\",\"now\":\"2026-10-17T12:00:00Z\"}}", .{5});
     const ended = try runEnd(reply);
     try std.testing.expectEqual(@as(i64, 42), ended.object.get("result").?.integer);
     try std.testing.expectEqual(@as(usize, 0), capture.written().len);
-    try std.testing.expectEqual(@as(?*std.Io.Writer, &capture.writer), entry.group.group.trace);
+    try std.testing.expectEqual(@as(?*std.Io.Writer, &capture.writer), entry.group.group.setTrace(&capture.writer));
 }
 
 test "failed workers end the exchange instead of retaining an inline release owner (#1493)" {

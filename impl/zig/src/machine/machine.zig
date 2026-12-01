@@ -2699,6 +2699,14 @@ pub const Group = struct {
         }
     }
 
+    /// Goes on with a paused Reload or library replacement to deliver its
+    /// crossing answer, always clearing `answering_crossing` on exit.
+    pub fn resumePausedWork(g: *Group) !Resumed {
+        g.answering_crossing = true;
+        defer g.answering_crossing = false;
+        return g.resumeWork();
+    }
+
     /// Stop-and-reload (chapter 10, Reload): checks the new source and runs
     /// its initialiser, carries Script Variables over if asked, then stops
     /// the Script with reason `reload` and replaces its code and every
@@ -3299,6 +3307,7 @@ pub const Group = struct {
         if (parent) |p| if (p.disposed) return error.InvalidValue;
         const o = try objects.Object.make(g.gpa, kind, id, native);
         errdefer o.destroy(g.gpa);
+        o.owner = g;
         try g.objects.append(g.gpa, o);
         o.parent = parent;
         if (parent) |p| if (g.trace) |out| {
@@ -3568,9 +3577,51 @@ pub const Group = struct {
         g.trace_pause = false;
     }
 
-    /// The transport is about to re-enter the callback that paused it.
-    pub fn beginAnswer(g: *Group) void {
-        g.answering_crossing = true;
+    pub const CallbackPauseOptions = struct {
+        pumping: bool = true,
+        inline_admitting: bool = false,
+    };
+
+    /// Saved Group state while a paused Crossing Pause or transport admission
+    /// runs on behalf of a paused worker.
+    pub const CallbackPause = struct {
+        pumping: bool,
+        trace: ?*std.Io.Writer,
+        inline_admitting: bool,
+    };
+
+    /// Enters a paused callback scope: inputs admitted until
+    /// `leaveCallbackPause` use the same control queue and Trace hold as a
+    /// native Host callback.
+    pub fn enterCallbackPause(g: *Group, options: CallbackPauseOptions) CallbackPause {
+        const saved: CallbackPause = .{
+            .pumping = g.pumping,
+            .trace = g.trace,
+            .inline_admitting = g.inline_admitting,
+        };
+        g.pumping = options.pumping;
+        g.holdCallbackTrace(saved.trace, !options.inline_admitting);
+        g.inline_admitting = options.inline_admitting;
+        return saved;
+    }
+
+    /// Restores the Group state saved by `enterCallbackPause`.
+    pub fn leaveCallbackPause(g: *Group, pause: CallbackPause) void {
+        g.inline_admitting = pause.inline_admitting;
+        g.pumping = pause.pumping;
+        g.trace = pause.trace;
+    }
+
+    /// Replaces the Group's Trace writer and returns the previous one.
+    pub fn setTrace(g: *Group, writer: ?*std.Io.Writer) ?*std.Io.Writer {
+        const prev = g.trace;
+        g.trace = writer;
+        return prev;
+    }
+
+    /// Whether a Pump is running (or a paused Pump is admitting inputs).
+    pub fn isPumping(g: *const Group) bool {
+        return g.pumping;
     }
 
     /// The re-entered callback took its answer.
@@ -3580,7 +3631,7 @@ pub const Group = struct {
 
     /// Holds the Trace while a transport callback runs, as `holdTrace` does
     /// for a native one. `start` is false when the hold may only go on.
-    pub fn holdCallbackTrace(g: *Group, outer: ?*std.Io.Writer, start: bool) void {
+    fn holdCallbackTrace(g: *Group, outer: ?*std.Io.Writer, start: bool) void {
         if (start and g.pumping and g.held_trace == null and outer != null) {
             if (g.held == null) g.held = .init(g.gpa);
             g.held_trace = outer;
@@ -4055,7 +4106,7 @@ pub const Group = struct {
 
     fn destroyRun(g: *Group, run: *Run) void {
         if (run.returned_op) |r| g.releaseHostOutcome(r.outcome);
-        if (run.returned_prop) |r| g.releasePropResult(r);
+        if (run.returned_prop) |r| r.deinit(g.gpa);
         if (run.listing) |*l| l.release(g.gpa);
         if (g.waits.takeRun(run)) |p| {
             g.waits.abandonWait(p, .run_destroyed);
@@ -4630,6 +4681,16 @@ pub const Group = struct {
         }
         if (g.draining) return g.drain();
         try g.turns();
+    }
+
+    /// Takes a Pump paused at a Host crossing up again to deliver its answer:
+    /// queued controls wait until the re-made callback calls `answerTaken`,
+    /// and `answering_crossing` is always cleared on exit even if the callback
+    /// is never re-made or `resumePump` fails.
+    pub fn resumePausedCrossing(g: *Group) !void {
+        g.answering_crossing = true;
+        defer g.answering_crossing = false;
+        return g.resumePump();
     }
 
     /// Whether the Pump in progress paused at a Host crossing.
@@ -11624,7 +11685,7 @@ pub const Group = struct {
         };
         if (outcome == .deferred) return .crossing;
         var owned = true;
-        defer if (owned) g.releasePropResult(outcome);
+        defer if (owned) outcome.deinit(g.gpa);
         m.fuel_extra = prop.get_cost.fuel;
         m.alloc_extra = prop.get_cost.alloc;
         var valid = true;
@@ -11767,7 +11828,7 @@ pub const Group = struct {
         };
         if (outcome == .deferred) return .crossing;
         var owned = true;
-        defer if (owned) g.releasePropResult(outcome);
+        defer if (owned) outcome.deinit(g.gpa);
         l.fuel += cost.fuel;
         l.alloc += cost.alloc;
         m.fuel_extra = l.fuel;
@@ -11837,7 +11898,7 @@ pub const Group = struct {
         };
         if (outcome == .deferred) return .crossing;
         var owned = true;
-        defer if (owned) g.releasePropResult(outcome);
+        defer if (owned) outcome.deinit(g.gpa);
         m.fuel_extra = cost.fuel;
         m.alloc_extra = cost.alloc;
         const valid = if (outcome == .value) try g.validElement(o, op, outcome.value) else true;
@@ -12015,7 +12076,7 @@ pub const Group = struct {
             break :blk result;
         };
         var owned = true;
-        defer if (owned) g.releasePropResult(outcome);
+        defer if (owned) outcome.deinit(g.gpa);
         m.fuel_extra = prop.set_cost.fuel;
         m.alloc_extra = prop.set_cost.alloc;
         if (outcome != .deferred and returned == null) try g.recordPropertyReturn(run, o, key, "set", outcome, true, value);
@@ -12039,18 +12100,6 @@ pub const Group = struct {
                 return g.propFailed(run, o, key, .{ .code = f.code, .message = f.message, .data = f.data }, m);
             },
             else => return g.propError(run, o, key),
-        }
-    }
-
-    fn releasePropResult(g: *Group, r: objects.Result) void {
-        switch (r) {
-            .value => |v| v.release(),
-            .failed => |f| {
-                g.gpa.free(f.code);
-                if (f.message) |t| g.gpa.free(t);
-                if (f.data) |d| d.release();
-            },
-            else => {},
         }
     }
 
