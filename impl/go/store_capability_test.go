@@ -246,7 +246,7 @@ func TestStoreOptionalArgumentsAndLifecycle(t *testing.T) {
 		}
 		return Nothing, nil
 	}
-	end, _ := storeRun(t, `ask st to get "k"`+"\n"+`ask st to keys`+"\n"+`ask st to set "k", 1`+"\n"+`ask st to increment "d", 5 m`+"\n"+`ask st to swap "k", 1, 2`+"\n"+`ask st to delete "k"`, h, storeCosts())
+	end, _ := storeRun(t, `ask st to get "k"`+"\n"+`ask st for keys`+"\n"+`ask st to set "k", 1`+"\n"+`ask st to increment "d", 5 m`+"\n"+`ask st to swap "k", 1, 2`+"\n"+`ask st to delete "k"`, h, storeCosts())
 	if end.Outcome != Completed {
 		t.Fatal(end.Error)
 	}
@@ -257,7 +257,7 @@ func TestStoreOptionalArgumentsAndLifecycle(t *testing.T) {
 		t.Fatal(phases)
 	}
 	phases = nil
-	end, _ = storeRun(t, `ask st to get "k"`+"\n"+`ask st to keys`, h, storeCosts())
+	end, _ = storeRun(t, `ask st to get "k"`+"\n"+`ask st for keys`, h, storeCosts())
 	if end.Outcome != Completed || len(phases) != 0 {
 		t.Fatal(end.Error, phases)
 	}
@@ -271,7 +271,7 @@ func TestStoreValidatesHostResultsAndFailures(t *testing.T) {
 		failure  error
 		want     string
 	}{
-		{"keys", `ask st to keys`, List(Int(1)), nil, "host error"},
+		{"keys", `ask st for keys`, List(Int(1)), nil, "host error"},
 		{"increment", `ask st to increment "k"`, txt("one"), nil, "host error"},
 		{"get", `ask st to get "k"`, List(Int(1)), nil, ""},
 		{"set", `ask st to set "k", 1`, Nothing, &ScriptError{Code: "store busy", Data: data(KV("key", txt("k")))}, "store busy"},

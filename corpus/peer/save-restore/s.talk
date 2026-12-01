@@ -11,7 +11,7 @@ end pay
 
 on whoami
   wait 1 s
-  ask peer to caller
+  ask peer for caller
   put it after got
   return it
 end whoami

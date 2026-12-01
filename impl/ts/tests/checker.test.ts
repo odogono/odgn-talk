@@ -1458,13 +1458,13 @@ const named = (source: string, text: string) =>
 describe('Result Targets (ADR 0112)', () => {
   test('a target binds a body local, or writes a Script Variable', () => {
     const local = named(
-      'on t\n  ask clock to now into x\n  return x\nend t',
+      'on t\n  ask clock for now into x\n  return x\nend t',
       'x',
     );
     expect(local.map(n => n.binding?.kind)).toEqual(['local', 'local']);
     expect(local[0]!.binding).toBe(local[1]!.binding);
     const variable = named(
-      'script variable x\non t\n  ask clock to now into x\nend t',
+      'script variable x\non t\n  ask clock for now into x\nend t',
       'x',
     );
     expect(variable.map(n => n.binding?.kind)).toEqual([
@@ -1478,8 +1478,8 @@ describe('Result Targets (ADR 0112)', () => {
       ["can't write", 3, 14],
     ]);
     expect(
-      diagnostics('constant k = 1\non t\n  ask clock to now into k\nend t'),
-    ).toEqual([["can't write", 3, 25]]);
+      diagnostics('constant k = 1\non t\n  ask clock for now into k\nend t'),
+    ).toEqual([["can't write", 3, 26]]);
   });
 
   test('a Join Member may register a target', () => {

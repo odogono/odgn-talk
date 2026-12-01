@@ -6,7 +6,7 @@
 
 ### today
 
-`today [zone]`, immediate
+`for today [zone]`, immediate
 
 The date-only Civil Date in the zone at the Pump's Clock reading.
 
@@ -14,7 +14,7 @@ Errors: [`unknown zone`](../../../spec/06-errors-and-limits.md#the-error-code-ca
 
 ### now
 
-`now [zone]`, immediate
+`for now [zone]`, immediate
 
 The date-time in the zone at the Pump's Clock reading.
 
@@ -38,7 +38,7 @@ Errors: [`unknown zone`](../../../spec/06-errors-and-limits.md#the-error-code-ca
 
 ### offset
 
-`offset i [, zone]`, immediate
+`for offset i [, zone]`, immediate
 
 The zone's offset from UTC at the Instant `i`, as an exact duration.
 
@@ -46,7 +46,7 @@ Errors: [`unknown zone`](../../../spec/06-errors-and-limits.md#the-error-code-ca
 
 ### zone
 
-`zone [zone]`, immediate
+`for zone [zone]`, immediate
 
 The IANA id of the zone in use.
 

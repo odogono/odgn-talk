@@ -234,6 +234,7 @@ export const peerCapability = (
     },
     caller: {
       mode: 'immediate',
+      ask: 'for',
       args: [],
       result: shape.any,
       errors: [],

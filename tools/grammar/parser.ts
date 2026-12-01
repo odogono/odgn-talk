@@ -1152,11 +1152,19 @@ export class Parser {
   askTell(): Node {
     const verb = this.next().v;
     const target = this.expr();
-    this.expectWord('to', 'operator');
-    // The word after `to` is always an Operation name, reserved or not.
+    // `ask` takes its Ask Word, `to` or `for` (ADR 0185); which one a call
+    // must write is a load rule. The word after it is always an Operation
+    // name, reserved or not.
+    const askFor = verb === 'ask' && this.atWord('for');
+    if (askFor) {
+      this.next();
+    } else {
+      this.expectWord('to', 'operator');
+    }
     return {
       k: verb,
       target,
+      ...(askFor ? { askFor } : {}),
       ...this.operation(verb === 'ask', verb === 'ask'),
     };
   }

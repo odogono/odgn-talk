@@ -1,0 +1,8 @@
+script variable seen = []
+on go
+  ask feed for latest into item
+  put item after seen
+  ask feed for latest "a" since "b"
+  put it after seen
+  tell feed to post "c"
+end go

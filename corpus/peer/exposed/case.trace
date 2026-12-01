@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-11-02 for #1971: the peer Standard Capability's exposed side.
 # Re-blessed for #1973 (a Remote Send is charged at the capability rate, not send's); approved by the maintainer on 2026-11-02.
-> load server identity=72523c7de9247e11f4cf8c459cc5cddd0fd39dd9a41de2e29fffa63bb813bf9a
+> load server identity=43e43182710215c3d78ccbed340c93253813131844ebd2c9a3402afdbd9312bb
 > deliver d1 to=server message=start
 > pump clock=2026-11-02T12:00:00Z
 call server/r1.c1 op=peer.expose args=["chat"]

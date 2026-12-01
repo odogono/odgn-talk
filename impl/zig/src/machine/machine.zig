@@ -956,7 +956,7 @@ pub fn compileLibrary(gpa: Allocator, name: []const u8, label: []const u8, sourc
             for (n.operations, checks) |o, *x| {
                 const labels = try kept.alloc([]const u8, o.labels.len);
                 for (o.labels, labels) |l, *y| y.* = try kept.dupe(u8, l);
-                x.* = .{ .name = try kept.dupe(u8, o.name), .mode = o.mode, .args = try kept.dupe(*capabilities.Shape, o.args), .command = o.command, .labels = labels };
+                x.* = .{ .name = try kept.dupe(u8, o.name), .mode = o.mode, .args = try kept.dupe(*capabilities.Shape, o.args), .command = o.command, .labels = labels, .ask_for = o.ask_for };
             }
             k.* = .{ .name = try kept.dupe(u8, n.name), .operations = checks };
         }
@@ -3094,16 +3094,21 @@ pub const Group = struct {
             } else stdlibLibrary(name) orelse continue;
             const offset = t.tokens[u.keyword].start;
             var missing: std.ArrayList(check.Need) = .empty;
+            const end = lexer.rangeEnd(t.tokens[u.keyword]);
             for (l.needs) |n| {
-                const code = check.needProblem(n, grants) orelse continue;
-                if (code == .missing_grant) {
-                    const seen = for (missing.items) |m| {
-                        if (std.mem.eql(u8, m.grant, n.grant) and std.mem.eql(u8, m.operation, n.operation)) break true;
-                    } else false;
-                    if (seen) continue;
-                    try missing.append(a, n);
+                if (check.needProblem(n, grants)) |code| report: {
+                    if (code == .missing_grant) {
+                        const seen = for (missing.items) |m| {
+                            if (std.mem.eql(u8, m.grant, n.grant) and std.mem.eql(u8, m.operation, n.operation)) break true;
+                        } else false;
+                        if (seen) break :report;
+                        try missing.append(a, n);
+                    }
+                    try out.append(a, .{ .code = code, .offset = offset, .end = end });
                 }
-                try out.append(a, .{ .code = code, .offset = offset, .end = lexer.rangeEnd(t.tokens[u.keyword]) });
+                // The Ask Word is a rule of its own, beside the call's
+                // other problem (ADR 0185).
+                if (check.needAskWord(n, grants)) try out.append(a, .{ .code = .wrong_ask_word, .offset = offset, .end = end });
             }
         };
     }

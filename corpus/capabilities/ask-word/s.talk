@@ -1,0 +1,12 @@
+script variable seen = []
+on go
+  ask feed for latest
+  put it after seen
+  ask feed for page 2 into p and wait
+  put p after seen
+  wait for all
+    ask feed for page 3 and wait
+    ask feed to fetch "x" and wait
+  end wait
+  put it after seen
+end go

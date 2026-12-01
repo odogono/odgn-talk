@@ -6,6 +6,6 @@
 
 ### now
 
-`now`, immediate
+`for now`, immediate
 
 The Pump's Clock reading, as an Instant.

@@ -39,7 +39,7 @@ call session/r5.c1 op=console.write args=[["alex"]]
 seg session/r5 start delivery=d5 handler=scoresChanged clause=1 fuel=21 alloc=0 state=0 end=return
 run session/r5 outcome=completed delivery=d5 handler=scoresChanged fuel=21 alloc=0
 pumped state=idle fuel=21
-> restore from=s1 fingerprint=10107b5a262a1d025bc6913db7670399cdbf81ca18565f673204e47d24c68fb1 mode=full
+> restore from=s1 fingerprint=948cd5fcb8cfc6bd4259d595e369ae54b18112d0b85829775005716f1fc29364 mode=full
 > deliver d5 to=session message=scoresChanged args=[{grant: "scores", watch: "all", prefix: "", keys: [], resync: true}]
 > pump clock=2026-09-30T10:00:00Z
 call session/r5.c1 op=console.write args=[[]]

@@ -778,13 +778,13 @@ describe('Result Targets', () => {
 
   test('a Script Variable target is stored from `it`', () => {
     const unit = compile(
-      'script variable last\non t\n  ask clock to now into last\nend t\n',
+      'script variable last\non t\n  ask clock for now into last\nend t\n',
     );
     expect(after(unit, 'ask', 4)).toEqual([
       '3:3 ask clock now 0',
       '3:3 store 0 ; it',
-      '3:25 load 0 ; it',
-      '3:25 store-var 0 ; last',
+      '3:26 load 0 ; it',
+      '3:26 store-var 0 ; last',
     ]);
   });
 

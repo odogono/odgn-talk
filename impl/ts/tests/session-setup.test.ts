@@ -124,7 +124,7 @@ test('Calendar and Locale use explicit and default bindings in both replay Hosts
       ':grant utc calendar',
       ':grant loc locale en-GB',
       ':grant neutral locale',
-      'on bindings\n  ask cal to zone\n  say it\n  ask utc to zone\n  say it\n  ask loc to tag\n  say it\n  ask neutral to tag\n  say it\nend bindings',
+      'on bindings\n  ask cal for zone\n  say it\n  ask utc for zone\n  say it\n  ask loc for tag\n  say it\n  ask neutral for tag\n  say it\nend bindings',
       'bindings',
       ':save',
       ':restore',

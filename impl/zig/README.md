@@ -318,7 +318,7 @@ still use. Check names against the installed source, under `lib_dir` from
 - `@typeInfo` of an enum gives `field_names` and `field_values`, not `fields`.
 
 The [Go adapter](../go/README.md#zig-backend), now the Go default, also
-uses Zig's saves, in the shared save format `zig/2` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)). Its `restore-bindings-v1` Message Layer feature
+uses Zig's saves, in the shared save format `zig/3` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 3 and also reads versions 1 and 2 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)). Its `restore-bindings-v1` Message Layer feature
 permits Capability/Grant registration while answering resolution, keeps public
 Capability names separate from transport handles, and returns the restored
 Script/Object identities and pending Call metadata. Saves retain each

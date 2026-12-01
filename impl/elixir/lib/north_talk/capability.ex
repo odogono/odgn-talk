@@ -25,6 +25,10 @@ defmodule NorthTalk.Capability do
   ## Declarations
 
     * `:mode` - `:immediate` (the default), `:suspending` or `:fire_and_forget`.
+    * `:ask` - `"for"` for an immediate or suspending Operation named for
+      what it gives, so a Script calls it `ask clock for now` rather than
+      `ask clock to now` (ADR 0185). Omitted, the call is written with `to`.
+      The Core checks the word at load and refuses any other value.
     * `:args`, `:result` - Shapes, in the Host Manifest's data spelling, such
       as `"text"` or `%{"list" => "number"}`.
     * `:labels` - Argument Labels, one word for each argument after the
@@ -268,6 +272,7 @@ defmodule NorthTalk.Capability do
     [
       {"name", name},
       {"mode", @modes[mode]},
+      {"ask", decl[:ask]},
       {"args", Keyword.get(decl, :args, [])},
       {"labels", labels(decl[:labels])},
       {"result", decl[:result]},

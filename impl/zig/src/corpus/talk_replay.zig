@@ -1412,6 +1412,8 @@ fn defineCapabilities(a: std.mem.Allocator, core: ?*c.talk_core, all: []const ca
                 .labels = label_ptrs.ptr,
                 .labels_lens = label_lens.ptr,
                 .labels_len = labels.len,
+                .ask = if (case_setup.field(t, "ask")) |w| w.string.ptr else null,
+                .ask_len = if (case_setup.field(t, "ask")) |w| w.string.len else 0,
             });
         }
         var def: ?*c.talk_capability_def = null;

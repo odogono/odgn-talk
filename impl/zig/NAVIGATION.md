@@ -113,6 +113,7 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 ## Load-time diagnostics and name resolution
 
 - Implementation: [checker](src/check/check.zig)
+- Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `wrongAskWord` and `needAskWord` in [check.zig](src/check/check.zig), the use-line recheck in `libraryNeeds` in [machine.zig](src/machine/machine.zig), `askOf` in [message.zig](src/message.zig)
 - Rules: [load-time diagnostics](../../spec/02-grammar.md#load-time-diagnostics), [resolving a name](../../spec/04-expressions-and-statements.md#resolving-a-name), [Suspension Points](../../spec/05-handlers-messages-and-scheduling.md#suspension-points), [`diagnostics.toml`](../../spec/data/diagnostics.toml)
 - Tests and cases: module tests, every corpus unit's expected `diag` lines
 - First check: `cd impl/zig && zig build test`

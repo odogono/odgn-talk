@@ -25,6 +25,7 @@ import (
 // The reserved-word diagnostics were updated when they were named (#2089).
 // Each ScriptView gained ForbidSuspension, false throughout (#2240).
 // Each Diagnostic gained EndLine and EndCol (#2332), which reactor-v0.32.0 fills in (#2334).
+// The calendar failure case asks `for` today, which changes its identity (#2389).
 func TestZigBackendCapabilityParity(t *testing.T) {
 	dir := t.TempDir()
 	recorded, err := os.Open("testdata/native-bridge-observations.json.gz")

@@ -14,7 +14,7 @@ const scripts = {
     'on start args\n  say "before"\n  throw {code: "boom", n: 1}\nend start\n',
   'later.talk': [
     'on start args',
-    '  ask clock to now',
+    '  ask clock for now',
     '  tell timer to schedule "t", it + 200 ms, "tick", [5]',
     '  say "set"',
     'end start',
@@ -159,7 +159,7 @@ const billing = [
   'end note',
   // The Caller Identity's name, or nobody when the link vouched for none.
   'function sender',
-  '  ask peer to caller',
+  '  ask peer for caller',
   '  if it = nothing then',
   '    return "nobody"',
   '  end if',

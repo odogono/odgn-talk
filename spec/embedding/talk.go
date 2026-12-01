@@ -345,6 +345,7 @@ type Operation struct {
 	Result       Shape
 	Cost         Cost
 	Mode         Mode
+	Ask          string        // "" (`to`) or "for" (`ask g for op`); immediate and suspending only (ADR 0185)
 	MaxPending   time.Duration // Suspending only, whole milliseconds; 0 means the Script's MaxWait
 	Errors       []ErrorDecl
 	Scope        *ScopeDecl // immediate only
@@ -926,9 +927,10 @@ type TraceSink interface{ Record(line string) }
 // Libraries (ADR 0020; #71)
 // ---------------------------------------------------------------------------
 
-// GrantDecls gives compile-time modes, argument Shapes, labels and `command` flags by the Grant name in source.
+// GrantDecls gives compile-time modes, Ask Words, argument Shapes, labels and `command` flags by the Grant name in source.
 type OperationCheck struct {
 	Mode    Mode
+	Ask     string // "" or "for", the call's Ask Word (ADR 0185)
 	Args    []Shape
 	Command bool     // also a Host Command (ADR 0094)
 	Labels  []string // the Argument Labels a call may write (ADR 0115)

@@ -126,7 +126,7 @@ Container      ::= ChunkLevel ( 'at' ChunkLevel )*
 PropertyTarget ::= ChunkLevel  /* a Container, or a key target with only chunks and keys on the path to me, it or the target; see chapter 4 */
 Send           ::= 'send' ( ( MessageName | '(' Expression ')' ) ( 'with' SendList )? 'to' Expression
                           | 'to' Expression ':' CommandPhrase ) ResultTarget? AndWait?
-Ask            ::= 'ask' Expression 'to' Word OperationArgs? ResultTarget? AndWait?
+Ask            ::= 'ask' Expression ( 'to' | 'for' ) Word OperationArgs? ResultTarget? AndWait?
 Tell           ::= 'tell' Expression 'to' Word OperationArgs?
 ResultTarget   ::= 'into' Name
 AndWait        ::= 'and' 'wait'

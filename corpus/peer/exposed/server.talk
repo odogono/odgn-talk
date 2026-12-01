@@ -24,7 +24,7 @@ on start
 end start
 
 on join nick, client
-  ask peer to caller
+  ask peer for caller
   put it after got
   send said with "welcome " & nick to client
   send local to me
@@ -32,12 +32,12 @@ on join nick, client
 end join
 
 on say line
-  ask peer to caller
+  ask peer for caller
   put [line, it] after got
 end say
 
 on local
-  ask peer to caller
+  ask peer for caller
   put ["local", it] after got
 end local
 

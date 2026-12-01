@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 2
+version = 3
 
 [[primitive]]
 name = "magic"
@@ -796,6 +796,11 @@ is = "Whether it is a command."
 name = "labels"
 type = "list of name"
 is = "Its argument labels."
+
+[[record.field]]
+name = "ask for"
+type = "bool"
+is = "Whether its Ask Word is `for` (ADR 0185). Always false on a fire-and-forget Operation; true there is `invalid save`. Absent before version 3, where it reads as false."
 
 [[record]]
 name = "named object"

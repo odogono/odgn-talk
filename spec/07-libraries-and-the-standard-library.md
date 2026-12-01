@@ -151,9 +151,9 @@ For a failed conversion with `skip` chosen, the order is selection, `parseOne`'s
 ### Grants and `needs`
 
 - **A Library has no Grants.** It acts only with its caller's. A [Host Command](05-handlers-messages-and-scheduling.md#calling-a-handler-by-name) in a Library resolves when it is compiled, against its compilation declarations, after its own Handlers and imports, and joins its `needs`.
-- **Declarations for compilation:** `CompileLibrary(src, imports, declarations)` receives a map of names used for Grants to Operation names and their modes, argument Shapes, `labels` and `command` flags. In TS this is `GrantDecls`, the optional third argument to `compileLibrary`; omission gives an empty map, sufficient only when the Library makes no direct Capability calls. A Library never captures Host functions or binding data. Replacement recompiles dependent Libraries with their saved compilation declarations and rechecks affected Scripts against their own Grants.
-- **`needs`:** when a Library is compiled, the loader records every Operation it uses, through the Libraries it imports too, and checks each `ask`, `tell` and `and wait` against the Host's Operation Declarations. The list includes all definitions, including private or unused ones, and `say` counts as `console.write`. It has one entry per distinct `(capability, operation)`, sorted by capability name and then Operation name in Unicode code-point order; `capability` here is the Grant name the Library uses, which the Script may bind to a differently named Capability. The calls are validated on every compilation request, even when their code identity is cached. That list is the Library's `needs`, which the Host can read before any import and which goes into the Host Manifest ([chapter 9](09-embedding.md#the-host-manifest-format)).
-- **Checked at import:** loading a Script checks the `needs` of every Library it imports, directly or through another Library, against the Script's Grants. A missing Grant is the Script's load error, reported at the `use` line, and its diagnostic message names the original Library call site, including through transitive imports. At each `use` line, one `missing grant` is reported per distinct missing Operation, naming the first call site encountered in direct source order followed by imported Libraries in import order. All calls are also rechecked against the Script's Operation modes, argument counts, Argument Labels and literal Shapes; an incompatible declaration reports the ordinary call diagnostic at the `use` line, naming the original call site. Library compilation and this import check use names as written in Library source; renaming an imported definition never renames a Grant.
+- **Declarations for compilation:** `CompileLibrary(src, imports, declarations)` receives a map of names used for Grants to Operation names and their modes, Ask Words, argument Shapes, `labels` and `command` flags. In TS this is `GrantDecls`, the optional third argument to `compileLibrary`; omission gives an empty map, sufficient only when the Library makes no direct Capability calls. A Library never captures Host functions or binding data. Replacement recompiles dependent Libraries with their saved compilation declarations and rechecks affected Scripts against their own Grants.
+- **`needs`:** when a Library is compiled, the loader records every Operation it uses, through the Libraries it imports too, and checks each `ask` and its Ask Word, each `tell` and each `and wait` against the Host's Operation Declarations. The list includes all definitions, including private or unused ones, and `say` counts as `console.write`. It has one entry per distinct `(capability, operation)`, sorted by capability name and then Operation name in Unicode code-point order; `capability` here is the Grant name the Library uses, which the Script may bind to a differently named Capability. The calls are validated on every compilation request, even when their code identity is cached. That list is the Library's `needs`, which the Host can read before any import and which goes into the Host Manifest ([chapter 9](09-embedding.md#the-host-manifest-format)).
+- **Checked at import:** loading a Script checks the `needs` of every Library it imports, directly or through another Library, against the Script's Grants. A missing Grant is the Script's load error, reported at the `use` line, and its diagnostic message names the original Library call site, including through transitive imports. At each `use` line, one `missing grant` is reported per distinct missing Operation, naming the first call site encountered in direct source order followed by imported Libraries in import order. All calls are also rechecked against the Script's Operation modes, Ask Words, argument counts, Argument Labels and literal Shapes; an incompatible declaration reports the ordinary call diagnostic at the `use` line, naming the original call site. Library compilation and this import check use names as written in Library source; renaming an imported definition never renames a Grant.
 - **Grants as used:** a Host that grants "what the Script uses" counts its Libraries' `needs` too.
 
 For the import check, an original call site is identified by its defining Library's code identity and its source position. At each `use` line, visit the named Library's direct calls in source order, then its imported Libraries in import order, recursively, visiting each Library identity only once. A shared dependency reached through both branches of a diamond therefore contributes each of its call sites once. Distinct sites remain distinct even when they make identical calls. Each original call site is rechecked once; additional import paths produce no additional diagnostics. Missing Operations still report once per distinct Operation as above. Each separate `use` line repeats this check independently, including when it names the same Library under another import alias.
@@ -588,7 +588,7 @@ A Guard may use the Built-in Constants, and a Script's own name may shadow them 
 > use formatNumber from text
 >
 > on price amount
->   ask locale to numberSymbols "de-DE"
+>   ask locale for numberSymbols "de-DE"
 >   put formatNumber(1234567.5, it, 2) into shown   -- "1.234.567,50"
 > end price
 > ```
@@ -1016,7 +1016,7 @@ The Standard Capabilities are `clock`, `calendar`, `locale`, `timer`, `console`,
 
 | Operation | Mode | Gives | Errors |
 | --- | --- | --- | --- |
-| `now` | immediate | The Pump's Clock reading, as an Instant |  |
+| `for now` | immediate | The Pump's Clock reading, as an Instant |  |
 
 <!-- end -->
 
@@ -1030,12 +1030,12 @@ The Standard Capabilities are `clock`, `calendar`, `locale`, `timer`, `console`,
 
 | Operation | Mode | Gives | Errors |
 | --- | --- | --- | --- |
-| `today [zone]` | immediate | The date-only Civil Date in the zone at the Pump's Clock reading | `unknown zone` |
-| `now [zone]` | immediate | The date-time in the zone at the Pump's Clock reading | `unknown zone` |
+| `for today [zone]` | immediate | The date-only Civil Date in the zone at the Pump's Clock reading | `unknown zone` |
+| `for now [zone]` | immediate | The date-time in the zone at the Pump's Clock reading | `unknown zone` |
 | `toCivil i [, zone]` | immediate | The date-time in the zone at the Instant `i` | `unknown zone` |
 | `toInstant c [, disambiguation] [, zone]` | immediate | The Instant at which the zone's wall clock reads the date-time `c` | `unknown zone`, `ambiguous time` |
-| `offset i [, zone]` | immediate | The zone's offset from UTC at the Instant `i`, as an exact duration | `unknown zone` |
-| `zone [zone]` | immediate | The IANA id of the zone in use | `unknown zone` |
+| `for offset i [, zone]` | immediate | The zone's offset from UTC at the Instant `i`, as an exact duration | `unknown zone` |
+| `for zone [zone]` | immediate | The IANA id of the zone in use | `unknown zone` |
 
 <!-- end -->
 
@@ -1049,7 +1049,7 @@ The Standard Capabilities are `clock`, `calendar`, `locale`, `timer`, `console`,
 >
 > ```talk
 > on remind due
->   ask calendar to today
+>   ask calendar for today
 >   if due - it < 7 days then tell log to write "due soon"
 > end remind
 > ```
@@ -1064,10 +1064,10 @@ The Standard Capabilities are `clock`, `calendar`, `locale`, `timer`, `console`,
 | `rank texts [, options] [, tag]` | immediate | A map from each distinct text of the list `texts` to its dense, 1-based rank under the Locale's Collation | `bad locale` |
 | `upper s [, tag]` | immediate | `s` under the Locale's uppercase mapping, then NFC | `bad locale` |
 | `lower s [, tag]` | immediate | `s` under the Locale's lowercase mapping, then NFC | `bad locale` |
-| `numberSymbols [tag]` | immediate | The map `{decimal, group, minus, digits, primaryGroup, secondaryGroup, minGrouping}` for the Locale | `bad locale` |
-| `monthNames [options] [, tag]` | immediate | The Locale's 12 month names, January first | `bad locale` |
-| `dayNames [options] [, tag]` | immediate | The Locale's 7 day names, Monday first | `bad locale` |
-| `tag [tag]` | immediate | The BCP 47 tag of the Locale in use, after fallback | `bad locale` |
+| `for numberSymbols [tag]` | immediate | The map `{decimal, group, minus, digits, primaryGroup, secondaryGroup, minGrouping}` for the Locale | `bad locale` |
+| `for monthNames [options] [, tag]` | immediate | The Locale's 12 month names, January first | `bad locale` |
+| `for dayNames [options] [, tag]` | immediate | The Locale's 7 day names, Monday first | `bad locale` |
+| `for tag [tag]` | immediate | The BCP 47 tag of the Locale in use, after fallback | `bad locale` |
 
 <!-- end -->
 
@@ -1142,7 +1142,7 @@ The Standard Capabilities are `clock`, `calendar`, `locale`, `timer`, `console`,
 | `get key [, default]` | immediate | The value under `key`, as the Segment sees the Store, or else `default`, or Nothing | `invalid key` |
 | `set key, value` | immediate | Nothing; puts `value` under `key` when the Segment commits, and Nothing deletes the key | `invalid key`, `can't store`, `store full`, `store busy` |
 | `delete key` | immediate | Nothing; removes `key` when the Segment commits, if it is there | `invalid key`, `store busy` |
-| `keys [prefix]` | immediate | The keys the Segment sees that begin with `prefix`, in Unicode code-point order |  |
+| `for keys [prefix]` | immediate | The keys the Segment sees that begin with `prefix`, in Unicode code-point order |  |
 | `increment key [, by]` | immediate | The key's value as the Segment sees it after adding `by`, 1 by default; commit adds `by` to the value committed then | `invalid key`, `wrong kind`, `incompatible units`, `overflow`, `store full`, `store busy` |
 | `swap key, expected, new` | immediate | `true`, after putting `new` under `key`, if the Segment sees `expected` there, and `false` otherwise | `invalid key`, `can't store`, `store full`, `store busy` |
 | `watch name, prefix [, message]` | immediate | Nothing; from now on, each commit that changes keys beginning with `prefix` delivers `message` to the Script, replacing its watch called `name` | `invalid watch`, `watch limit` |
@@ -1338,7 +1338,7 @@ end scoresChanged
 
 function refresh
   put {} into board
-  ask scores to keys "score/"
+  ask scores for keys "score/"
   repeat for each key in it
     ask scores to get key
     put it into the (key) of board
@@ -1614,7 +1614,7 @@ The Host logs the error of a 500 and never sends it to the client. It settles th
 | `reach address` | suspending | A Peer: a Host Object of kind `peer` standing for the Exposed Script the text `address` names | `bad address`, `not exposed`, `out of domain` |
 | `post peer, message, args` | fire-and-forget | Sends the message `message` with the list `args` to the Peer `peer`'s Exposed Script, at most once; a plain `send` to a Peer is this | `out of domain`, `wrong kind`, `bad message name`, `not encodable` |
 | `call peer, message, args` | suspending | The reply of the Peer `peer`'s Exposed Script to the message `message` with the list `args`, sent at most once; `send … and wait` to a Peer is this | `send failed`, `out of domain`, `wrong kind`, `bad message name`, `not encodable` |
-| `caller` | immediate | The Caller Identity of the Remote Send that started the calling Run: the data the receiving Host vouches for about who made it, or Nothing |  |
+| `for caller` | immediate | The Caller Identity of the Remote Send that started the calling Run: the data the receiving Host vouches for about who made it, or Nothing |  |
 
 <!-- end -->
 
@@ -1685,7 +1685,7 @@ The Host logs the error of a 500 and never sends it to the client. It settles th
 > ```talk
 > -- the chat server's Script, exposed as "chat"
 > on join channel, inbox
->   ask peer to caller
+>   ask peer for caller
 >   if it is nothing then throw {code: "forbidden"}
 >   send said with channel, "server", the principal of it & " joined" to inbox
 >   return true

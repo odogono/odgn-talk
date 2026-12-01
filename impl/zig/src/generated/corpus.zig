@@ -2299,6 +2299,15 @@ pub const corpus: CorpusTable = .{
         },
         .{
             .table = "operations",
+            .key = "ask",
+            .is = "optional \"for\" when the Operation's Ask Word is `for`; immediate and suspending only, refused on fire-and-forget (ADR 0185)",
+            .kinds = &.{
+                "trace",
+                "disassembly",
+            },
+        },
+        .{
+            .table = "operations",
             .key = "labels",
             .is = "optional list of Argument Label words, one per argument after the first; a call may write them between its arguments, and they are checked at load (ADR 0115)",
             .kinds = &.{

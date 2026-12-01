@@ -32,6 +32,8 @@ capabilities/argument-labels-library
 capabilities/argument-labels-load-checks
 capabilities/argument-shape-diagnostics
 capabilities/argument-shapes
+capabilities/ask-word
+capabilities/ask-word-load-checks
 capabilities/calls
 capabilities/charge-faults
 capabilities/declared-allocation
@@ -191,6 +193,7 @@ functions/foreign-calls
 functions/host-calls
 functions/host-cancellation
 functions/queued-host-cancellation
+libraries/ask-word-needs
 libraries/caller-capabilities
 libraries/calls
 libraries/constant-functions

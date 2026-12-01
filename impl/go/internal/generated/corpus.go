@@ -2300,6 +2300,15 @@ var Corpus = CorpusTable{
 		},
 		CorpusTableSetupEntry{
 			Table: "operations",
+			Key:   "ask",
+			Is:    "optional \"for\" when the Operation's Ask Word is `for`; immediate and suspending only, refused on fire-and-forget (ADR 0185)",
+			Kinds: []string{
+				"trace",
+				"disassembly",
+			},
+		},
+		CorpusTableSetupEntry{
+			Table: "operations",
 			Key:   "labels",
 			Is:    "optional list of Argument Label words, one per argument after the first; a call may write them between its arguments, and they are checked at load (ADR 0115)",
 			Kinds: []string{

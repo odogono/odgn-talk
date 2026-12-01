@@ -45,7 +45,7 @@ func TestSessionStoreBindingsAndLifetime(t *testing.T) {
 	input(t, h, "script variable n = 0")
 	input(t, h, ":save", "saved default")
 	input(t, h, `ask s to increment "plays", 3`)
-	input(t, h, "on peek\nask same to get \"plays\"\nsay it\nask other to keys\nsay it\nend peek")
+	input(t, h, "on peek\nask same to get \"plays\"\nsay it\nask other for keys\nsay it\nend peek")
 	input(t, h, "peek", "3", "[]")
 	input(t, h, ":store", `"plays" = 3`)
 	input(t, h, ":store elsewhere")

@@ -1498,6 +1498,9 @@ fn operationOf(s: *Session, capability: []const u8, j: Json, musical: bool) (All
             examples_made += 1;
         }
     }
+    // The Ask Word (ADR 0185): only "for", and only where a call asks.
+    const ask_for = try askOf(j.object.get("ask"));
+    if (ask_for and mode == .fire_and_forget) return error.InvalidValue;
     // Argument Labels (ADR 0115): a list of text, whose words and length
     // the Core checks when the Capability is defined.
     const labels = try labelsOf(a, j.object.get("labels"));
@@ -1533,9 +1536,19 @@ fn operationOf(s: *Session, capability: []const u8, j: Json, musical: bool) (All
         .segment_bound = segment_bound,
         .command = command,
         .labels = labels,
+        .ask_for = ask_for,
         .metering = metering,
         .host = .{ .call = opCall, .context = oc },
     };
+}
+
+/// Whether an Operation Declaration's `ask` is "for" (ADR 0185): absent is
+/// `to`, and any other value is refused.
+fn askOf(given: ?Json) Invalid!bool {
+    const j = given orelse return false;
+    const t = asText(j) orelse return error.InvalidValue;
+    if (!std.mem.eql(u8, t, "for")) return error.InvalidValue;
+    return true;
 }
 
 /// An Operation Declaration's `labels`, copied: absent is none, and
@@ -3492,7 +3505,10 @@ fn compileLibraryReply(s: *Session, msg: Json, ref: i64) []u8 {
                     x.* = l.ptr;
                     n.* = l.len;
                 }
-                slot.* = .{ .name = op.ptr, .name_len = op.len, .mode = std.meta.stringToEnum(talk.Mode, @tagName(mode)).?, .args = args.ptr, .args_len = args.len, .command = command, .labels = label_ptrs.ptr, .labels_lens = label_lens.ptr, .labels_len = labels.len };
+                // The Ask Word: absent is `to`, and only "for" may be written,
+                // as in `define-capability` (ADR 0185).
+                const ask: []const u8 = if (askOf(field(decl, "ask")) catch return hostError(s.gpa, ref, .invalid_value)) "for" else "";
+                slot.* = .{ .name = op.ptr, .name_len = op.len, .mode = std.meta.stringToEnum(talk.Mode, @tagName(mode)).?, .args = args.ptr, .args_len = args.len, .command = command, .labels = label_ptrs.ptr, .labels_lens = label_lens.ptr, .labels_len = labels.len, .ask = ask.ptr, .ask_len = ask.len };
             }
             g.* = .{ .name = grant.ptr, .name_len = grant.len, .operations = ops.ptr, .operations_len = ops.len };
         }
@@ -7286,6 +7302,10 @@ test "compile-library gives identity and needs, add-library serves a load, and r
     const needs = asks.object.get("needs").?.array.items;
     try std.testing.expectEqual(@as(usize, 1), needs.len);
     try std.testing.expectEqualStrings("double", needs[0].object.get("operation").?.string);
+    // Only "for" may be written as an Ask Word, never "" (ADR 0185).
+    for ([_][]const u8{ "\"\"", "\"to\"", "1" }) |word| {
+        try std.testing.expectEqualStrings("host error", try errKind(try c.send("{{\"m\":\"compile-library\",\"ref\":{d},\"name\":\"asks\",\"version\":\"1\",\"declarations\":{{\"api\":{{\"double\":{{\"mode\":\"immediate\",\"ask\":{s},\"args\":[\"number\"]}}}}}},\"source\":\"function twice n\\n  ask api to double n\\n  return it\\nend twice\\n\"}}", .{ 90, word })));
+    }
     const broken = try c.send("{{\"m\":\"compile-library\",\"ref\":{d},\"name\":\"bad\",\"version\":\"1\",\"source\":\"function f\\n\"}}", .{4});
     try std.testing.expectEqualStrings("load error", try errKind(broken));
     try std.testing.expect(broken.object.get("err").?.object.get("diagnostics").?.array.items.len > 0);
@@ -7770,6 +7790,40 @@ test "Argument Labels are declared, validated and checked through frames (ADR 01
     try std.testing.expectEqualStrings("invalid value", invalid.object.get("err").?.object.get("code").?.string);
 }
 
+test "the Ask Word is declared, validated and checked through frames (ADR 0185)" {
+    const gpa = std.testing.allocator;
+    const s = Session.init(gpa).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1}}", .{0}));
+    // Only "for", and only where a call asks.
+    for ([_][]const u8{ "\"to\"", "\"For\"", "true", "[\"for\"]" }) |ask| {
+        const refused = try c.send("{{\"m\":\"define-capability\",\"ref\":{d},\"name\":\"bad\",\"ops\":[{{\"name\":\"now\",\"mode\":\"immediate\",\"ask\":{s},\"result\":\"number\"}}]}}", .{ 1, ask });
+        try std.testing.expectEqualStrings("invalid value", refused.object.get("err").?.object.get("code").?.string);
+    }
+    const told = try c.send("{{\"m\":\"define-capability\",\"ref\":{d},\"name\":\"bad\",\"ops\":[{{\"name\":\"log\",\"mode\":\"fire-and-forget\",\"ask\":\"for\"}}]}}", .{1});
+    try std.testing.expectEqualStrings("invalid value", told.object.get("err").?.object.get("code").?.string);
+    _ = try okOf(try c.send("{{\"m\":\"define-capability\",\"ref\":{d},\"name\":\"clock\",\"ops\":[{{\"name\":\"now\",\"mode\":\"immediate\",\"ask\":\"for\",\"result\":\"number\"}}]}}", .{1}));
+    const grant = (try okOf(try c.send("{{\"m\":\"grant\",\"ref\":{d},\"capability\":\"clock\",\"ops\":\"all\"}}", .{2}))).object.get("grant").?.integer;
+    _ = try okOf(try c.send("{{\"m\":\"new-group\",\"ref\":{d},\"group\":\"g\",\"name\":\"g\",\"trace\":true}}", .{3}));
+    const broken = try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"bad\",\"grants\":{{\"clock\":{d}}},\"source\":\"on go\\n  ask clock to now\\nend go\"}}", .{ 4, grant });
+    const diagnostics = broken.object.get("err").?.object.get("diagnostics").?.array.items;
+    try std.testing.expectEqual(@as(usize, 1), diagnostics.len);
+    try std.testing.expectEqualStrings("wrong ask word", diagnostics[0].object.get("code").?.string);
+    try std.testing.expectEqual(@as(i64, 13), diagnostics[0].object.get("col").?.integer);
+    _ = try okOf(try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"s\",\"grants\":{{\"clock\":{d}}},\"source\":\"on go\\n  ask clock for now\\n  return it\\nend go\"}}", .{ 5, grant }));
+    // A Library is checked against its declarations' Ask Word, which must
+    // be "for" when given.
+    const frame = "{{\"m\":\"compile-library\",\"ref\":{d},\"name\":\"{s}\",\"version\":\"1\",\"source\":\"function f\\n  ask clock for now\\n  return it\\nend f\\n\",\"declarations\":{{\"clock\":{{\"now\":{{\"mode\":\"immediate\"{s}}}}}}}}}";
+    _ = try okOf(try c.send(frame, .{ 8, "util", ",\"ask\":\"for\"" }));
+    const refused = try c.send(frame, .{ 9, "other", "" });
+    const lib_diagnostics = refused.object.get("err").?.object.get("diagnostics").?.array.items;
+    try std.testing.expectEqualStrings("wrong ask word", lib_diagnostics[0].object.get("code").?.string);
+    const invalid = try c.send(frame, .{ 10, "third", ",\"ask\":\"to\"" });
+    try std.testing.expectEqualStrings("invalid value", invalid.object.get("err").?.object.get("code").?.string);
+}
+
 test "export-manifest writes the Host Manifest's bytes, the same each time" {
     const gpa = std.testing.allocator;
     const s = Session.init(gpa).?;
@@ -7823,7 +7877,7 @@ test "standard-capability: the Core answers clock, and console reaches the Host 
     const clock = (try okOf(try c.send("{{\"m\":\"grant\",\"ref\":{d},\"capability\":\"clock\",\"ops\":\"all\"}}", .{5}))).object.get("grant").?.integer;
     const console = (try okOf(try c.send("{{\"m\":\"grant\",\"ref\":{d},\"capability\":\"console\",\"ops\":\"all\"}}", .{6}))).object.get("grant").?.integer;
     _ = try okOf(try c.send("{{\"m\":\"new-group\",\"ref\":{d},\"group\":\"g\",\"name\":\"g\"}}", .{7}));
-    _ = try okOf(try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"s\",\"grants\":{{\"clock\":{d},\"console\":{d}}},\"source\":\"on go\\n  say \\\"hi\\\"\\n  ask clock to now\\n  return it\\nend go\\n\"}}", .{ 8, clock, console }));
+    _ = try okOf(try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"s\",\"grants\":{{\"clock\":{d},\"console\":{d}}},\"source\":\"on go\\n  say \\\"hi\\\"\\n  ask clock for now\\n  return it\\nend go\\n\"}}", .{ 8, clock, console }));
     _ = try okOf(try c.send("{{\"m\":\"request\",\"ref\":{d},\"group\":\"g\",\"to\":{{\"script\":\"s\"}},\"message\":{{\"name\":\"go\"}}}}", .{9}));
     const pumped = try c.send("{{\"m\":\"pump\",\"ref\":{d},\"group\":\"g\",\"now\":\"2026-10-10T12:00:00Z\"}}", .{10});
     const need = pumped.object.get("need") orelse return unexpected(pumped);

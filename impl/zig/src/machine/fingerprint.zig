@@ -94,6 +94,8 @@ pub fn writeOperation(w: *std.Io.Writer, op: *const capabilities.Operation, docu
         .suspending => "suspending",
         .fire_and_forget => "fire-and-forget",
     });
+    // The Ask Word, only as `for` (ADR 0185).
+    if (op.ask_for) try w.writeAll(",\"ask\":\"for\"");
     try w.writeAll(",\"args\":[");
     for (op.args, 0..) |a, i| {
         if (i > 0) try w.writeByte(',');

@@ -78,7 +78,7 @@ const serverSource = [
   '  ask peer to expose "chat" and wait',
   'end go',
   'on join inbox',
-  '  ask peer to caller',
+  '  ask peer for caller',
   '  put it into who',
   '  put inbox after inboxes',
   '  send said with "welcome " & the principal of who to inbox into heard and wait',
@@ -98,7 +98,7 @@ const browserSource = [
   '  return joined',
   'end go',
   'on said line',
-  '  ask peer to caller',
+  '  ask peer for caller',
   '  return [line, the via of it, the origin of it]',
   'end said',
   // Bob is handed Alice's inbox: the server doesn't forward.

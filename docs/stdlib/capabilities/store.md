@@ -30,7 +30,7 @@ Errors: [`invalid key`](../../../spec/06-errors-and-limits.md#the-error-code-cat
 
 ### keys
 
-`keys [prefix]`, immediate
+`for keys [prefix]`, immediate
 
 The keys the Segment sees that begin with `prefix`, in Unicode code-point order.
 

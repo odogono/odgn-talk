@@ -2885,7 +2885,20 @@ pub const Operation = extern struct {
     labels: ?[*]const ?[*]const u8 = null,
     labels_lens: ?[*]const usize = null,
     labels_len: usize = 0,
+    ask: ?[*]const u8 = null,
+    ask_len: usize = 0,
 };
+
+/// An Operation Declaration's `ask` (ADR 0185): none is `to`, and `for` is
+/// the only value.
+fn askFor(s: ?[*]const u8, len: usize) error{InvalidValue}!bool {
+    if (len == 0) return false;
+    if (!std.mem.eql(u8, try bytes(s, len), "for")) return error.InvalidValue;
+    return true;
+}
+
+/// The `ask` a C Host reads back for an Operation's Ask Word.
+const ask_for_word: []const u8 = "for";
 
 /// A C Host function and its context, behind the Core's Host function.
 pub const Bridge = struct { call: *const fn (?*anyopaque, *Call, [*]const *Value, usize, *?*Value, *ScriptError) callconv(.c) CallEnd, context: ?*anyopaque };
@@ -2999,6 +3012,8 @@ fn operationOf(c: *Core, o: Operation, musical: bool) !caps.Operation {
     } else .none;
     const args_in: []const *const Shape = if (o.args_len == 0) &.{} else (o.args orelse return error.InvalidValue)[0..o.args_len];
     const errors_in: []const ErrorDecl = if (o.errors_len == 0) &.{} else (o.errors orelse return error.InvalidValue)[0..o.errors_len];
+    const ask_for = try askFor(o.ask, o.ask_len);
+    if (ask_for and o.mode == .fire_and_forget) return error.InvalidValue;
     const metering: ?caps.Metering = if (o.metering == null and o.metering_len == 0) null else blk: {
         const m = try bytes(o.metering, o.metering_len);
         if (std.mem.eql(u8, m, "read-only")) break :blk .read_only;
@@ -3044,6 +3059,7 @@ fn operationOf(c: *Core, o: Operation, musical: bool) !caps.Operation {
         },
         .segment_bound = o.segment_bound,
         .command = o.command,
+        .ask_for = ask_for,
         .metering = metering,
         .description = description,
         .examples = try examples.toOwnedSlice(gpa),
@@ -3305,7 +3321,7 @@ export fn talk_capability_def_checks(d: *const caps.Capability, out: ?[*]Operati
             .immediate => .immediate,
             .suspending => .suspending,
             .fire_and_forget => .fire_and_forget,
-        }, .args = @ptrCast(op.args.ptr), .args_len = op.args.len, .command = op.command, .labels = if (op.c_labels.len > 0) @ptrCast(op.c_labels.ptr) else null, .labels_lens = if (op.c_labels.len > 0) op.c_label_lens.ptr else null, .labels_len = op.c_labels.len };
+        }, .args = @ptrCast(op.args.ptr), .args_len = op.args.len, .command = op.command, .labels = if (op.c_labels.len > 0) @ptrCast(op.c_labels.ptr) else null, .labels_lens = if (op.c_labels.len > 0) op.c_label_lens.ptr else null, .labels_len = op.c_labels.len, .ask = if (op.ask_for) ask_for_word.ptr else null, .ask_len = if (op.ask_for) ask_for_word.len else 0 };
     };
     return d.operations.len;
 }
@@ -4330,7 +4346,7 @@ pub const LibrarySource = extern struct {
 /// Compiles a Library once per process. imports must hold every Library
 /// its `use` lines name, besides the stdlib's; anything that fails to parse
 /// or check is TALK_LOAD_REFUSED. The Library lives as long as the Core.
-pub const OperationCheck = extern struct { name: ?[*]const u8, name_len: usize, mode: Mode, args: ?[*]const *const Shape, args_len: usize, command: bool = false, labels: ?[*]const ?[*]const u8 = null, labels_lens: ?[*]const usize = null, labels_len: usize = 0 };
+pub const OperationCheck = extern struct { name: ?[*]const u8, name_len: usize, mode: Mode, args: ?[*]const *const Shape, args_len: usize, command: bool = false, labels: ?[*]const ?[*]const u8 = null, labels_lens: ?[*]const usize = null, labels_len: usize = 0, ask: ?[*]const u8 = null, ask_len: usize = 0 };
 pub const GrantDecls = extern struct { name: ?[*]const u8, name_len: usize, operations: ?[*]const OperationCheck, operations_len: usize };
 
 /// The declarations as the Core reads them, borrowing the caller's bytes and
@@ -4349,11 +4365,13 @@ fn grantDecls(a: std.mem.Allocator, given: []const GrantDecls) ![]caps.GrantDecl
                 for (labels, 0..) |*l, i| l.* = try bytes(texts[i], lens[i]);
             }
             if (!caps.validLabels(labels, args.len)) return error.InvalidValue;
+            const ask_for = try askFor(o.ask, o.ask_len);
+            if (ask_for and o.mode == .fire_and_forget) return error.InvalidValue;
             y.* = .{ .name = try bytes(o.name, o.name_len), .mode = switch (o.mode) {
                 .immediate => .immediate,
                 .suspending => .suspending,
                 .fire_and_forget => .fire_and_forget,
-            }, .args = @ptrCast(args), .command = o.command, .labels = labels };
+            }, .args = @ptrCast(args), .command = o.command, .labels = labels, .ask_for = ask_for };
         }
         x.* = .{ .name = try bytes(g.name, g.name_len), .operations = ops };
     }

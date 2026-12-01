@@ -34,6 +34,7 @@ type Operation struct {
 	Result       Shape
 	Cost         Cost
 	Mode         Mode
+	Ask          string // "" (`to`) or "for" (`ask g for op`); immediate and suspending only (ADR 0185)
 	MaxPending   time.Duration
 	Errors       []ErrorDecl
 	Scope        *ScopeDecl
@@ -216,6 +217,10 @@ func (c *Core) defineCapabilityAs(name string, lifecycle *SegmentLifecycle, coor
 			op.Labels = nil
 		}
 		op.Labels = slices.Clone(op.Labels)
+		// The Ask Word (ADR 0185): `to` unless "for", and only where a call asks.
+		if op.Ask != "" && (op.Ask != "for" || op.Mode == FireAndForget) {
+			return invalid(`ask must be "for" on an immediate or suspending Operation, or empty`)
+		}
 		if op.Cost.Fuel < 0 || op.Cost.Alloc < 0 || op.Cost.Fuel > 9007199254740991 || op.Cost.Alloc > 9007199254740991 {
 			return invalid("invalid Operation cost")
 		}

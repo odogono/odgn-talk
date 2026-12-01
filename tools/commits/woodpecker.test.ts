@@ -27,7 +27,7 @@ test('reads current PR metadata and preserves shell syntax as environment data',
     }),
   ).toEqual({ BASE_REF: 'main', PR_BODY: body, PR_TITLE: title });
   expect(urls).toEqual([
-    'https://api.github.com/repos/odogono/odgn-talk/pulls/42',
+    `https://api.github.com/repos/odogono/odgn-talk/pulls/42?head=${commit}`,
   ]);
 });
 
