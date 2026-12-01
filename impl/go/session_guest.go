@@ -14,33 +14,59 @@ import (
 )
 
 func init() {
-	sessionio.OpenGuest = openSessionGuest
-	sessionio.DetachedObject = func(kind any, id string, native any) any {
-		return &Object{kind: kind.(*ObjectKind), id: id, native: native}
-	}
-	sessionio.SessionFunction = func(handle string) any {
-		return Value{corevalue.Fields{Kind: corevalue.Function, Function: &corevalue.FunctionData{Code: handle, Owner: sessionFunction{}, CodeState: corevalue.WireFunction{Display: "<function>"}}}.Value()}
-	}
-	sessionio.DecodeInspection = func(ok []byte, object func(kind, id string) (any, bool)) (any, error) {
-		src, err := zigParseReply(ok)
-		if err != nil {
-			return nil, err
-		}
-		var view generated.EnvelopeInspection
-		if err = zigInspectionRecord.decode(src, reflect.ValueOf(&view).Elem()); err != nil {
-			return nil, err
-		}
-		return zigInspection(view, sessionResolver{object})
-	}
-	sessionio.FunctionHandle = func(raw any) (string, bool) {
-		f := raw.(Value).inner.Function()
-		if f == nil {
-			return "", false
-		}
-		if _, ok := f.Owner.(sessionFunction); !ok {
-			return "", false
-		}
-		return f.Code, true
+	sessionio.Current = sessionio.Hooks{
+		OpenGuest: openSessionGuest,
+		DetachedObject: func(kind any, id string, native any) any {
+			return &Object{kind: kind.(*ObjectKind), id: id, native: native}
+		},
+		SessionFunction: func(handle string) any {
+			return Value{corevalue.Fields{Kind: corevalue.Function, Function: &corevalue.FunctionData{Code: handle, Owner: sessionFunction{}, CodeState: corevalue.WireFunction{Display: "<function>"}}}.Value()}
+		},
+		DecodeInspection: func(ok []byte, object func(kind, id string) (any, bool)) (any, error) {
+			src, err := zigParseReply(ok)
+			if err != nil {
+				return nil, err
+			}
+			var view generated.EnvelopeInspection
+			if err = zigInspectionRecord.decode(src, reflect.ValueOf(&view).Elem()); err != nil {
+				return nil, err
+			}
+			return zigInspection(view, sessionResolver{object})
+		},
+		FunctionHandle: func(raw any) (string, bool) {
+			f := raw.(Value).inner.Function()
+			if f == nil {
+				return "", false
+			}
+			if _, ok := f.Owner.(sessionFunction); !ok {
+				return "", false
+			}
+			return f.Code, true
+		},
+		Shape: func(raw any) json.RawMessage {
+			b, err := json.Marshal(shapeData(raw.(Shape).inner))
+			if err != nil {
+				panic(err)
+			}
+			return json.RawMessage(b)
+		},
+		ObjectShape: func(name string) any { return ObjectShape(&ObjectKind{name: name}) },
+		Decode: func(bytes []byte, object func(string, string) (any, bool), function func(string) (any, bool)) (any, error) {
+			x, err := corevalue.DecodeWithFunctions(bytes, true, func(kind, id string) (corevalue.Value, error) {
+				raw, ok := object(kind, id)
+				if !ok {
+					return corevalue.Value{}, fmt.Errorf("unknown object")
+				}
+				return raw.(*Object).Value().inner, nil
+			}, func(h string) (corevalue.Value, error) {
+				raw, ok := function(h)
+				if !ok {
+					return corevalue.Value{}, fmt.Errorf("unresolved function")
+				}
+				return raw.(Value).inner, nil
+			})
+			return Value{x}, err
+		},
 	}
 }
 

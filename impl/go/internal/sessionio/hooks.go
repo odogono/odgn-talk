@@ -4,10 +4,6 @@ package sessionio
 
 import "encoding/json"
 
-var Decode func(bytes []byte, object func(string, string) (any, bool), function func(string) (any, bool)) (any, error)
-var ObjectShape func(name string) any
-var Shape func(shape any) any
-
 // Guest is a reactor serving one session over `session-v1` (ADR 0180).
 // Exchange sends one frame and returns its whole reply: a ref of 0 takes the
 // next, and a need's result passes the ref of the frame that asked.
@@ -16,18 +12,17 @@ type Guest struct {
 	Close    func()
 }
 
-// OpenGuest starts a guest that has negotiated `session-v1`.
-var OpenGuest func() (*Guest, error)
+// Hooks holds the root package's session-guest and Value/Shape wiring,
+// registered once by session_guest.go.
+type Hooks struct {
+	OpenGuest        func() (*Guest, error)
+	DetachedObject   func(kind any, id string, native any) any
+	SessionFunction  func(handle string) any
+	FunctionHandle   func(value any) (string, bool)
+	DecodeInspection func(ok []byte, object func(kind, id string) (any, bool)) (any, error)
+	Decode           func(bytes []byte, object func(string, string) (any, bool), function func(string) (any, bool)) (any, error)
+	ObjectShape      func(name string) any
+	Shape            func(shape any) json.RawMessage
+}
 
-// DetachedObject makes a Host Object a session's guest holds, whose
-// callbacks Go answers through `prop` needs.
-var DetachedObject func(kind any, id string, native any) any
-
-// SessionFunction is the Function Value a session exposed under handle;
-// FunctionHandle gives back the handle of one.
-var SessionFunction func(handle string) any
-var FunctionHandle func(value any) (string, bool)
-
-// DecodeInspection reads `session-inspect`'s `ok` as a talk.Inspection,
-// resolving Host Objects through object.
-var DecodeInspection func(ok []byte, object func(kind, id string) (any, bool)) (any, error)
+var Current Hooks

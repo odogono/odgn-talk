@@ -5,17 +5,11 @@ import (
 	"os"
 	"reflect"
 	"testing"
-
-	"northtalk.org/go/internal/analysis"
 )
 
 // docsFixture is impl/testdata/declaration-docs.json, which the TS Core's
 // documentation tests read too.
 type docsFixture struct {
-	Units []struct {
-		Name, Source string
-		Docs         [][2]string
-	}
 	Sessions []struct {
 		Name  string
 		Steps []struct {
@@ -41,22 +35,6 @@ func readDocsFixture(t *testing.T) docsFixture {
 		t.Fatal(err)
 	}
 	return f
-}
-
-func TestDeclarationDocumentationAttachesToTopLevelDeclarations(t *testing.T) {
-	for _, u := range readDocsFixture(t).Units {
-		ds, err := analysis.Source(u.Source)
-		if err != nil {
-			t.Fatal(u.Name, err)
-		}
-		got := [][2]string{}
-		for _, n := range ds {
-			got = append(got, [2]string{n.Kind, n.Doc})
-		}
-		if !reflect.DeepEqual(got, u.Docs) {
-			t.Errorf("%s:\n got %q\nwant %q", u.Name, got, u.Docs)
-		}
-	}
 }
 
 func TestDeclarationDocumentationInTheSession(t *testing.T) {

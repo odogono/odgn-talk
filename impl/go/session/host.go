@@ -83,7 +83,7 @@ func New(env Environment) *Host {
 	if env.Now == nil {
 		env.Now = time.Now
 	}
-	guest, err := sessionio.OpenGuest()
+	guest, err := sessionio.Current.OpenGuest()
 	if err != nil {
 		panic(err)
 	}
@@ -199,7 +199,7 @@ func (h *Host) NeedsMore(source string) bool {
 func (h *Host) Inspect() talk.Inspection {
 	r := h.exchange("session-inspect", map[string]any{}, 0)
 	h.records(r)
-	x, err := sessionio.DecodeInspection(r.OK, h.objectByID)
+	x, err := sessionio.Current.DecodeInspection(r.OK, h.objectByID)
 	if err != nil {
 		panic(err)
 	}

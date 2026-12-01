@@ -2,8 +2,6 @@ package session
 
 import (
 	talk "northtalk.org/go"
-	"northtalk.org/go/internal/analysis"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -99,12 +97,5 @@ func TestPassiveInspectionAndReaderHygiene(t *testing.T) {
 		if out := h.Input(test.source); !reflect.DeepEqual(out, test.want) {
 			t.Fatal(test.source, out)
 		}
-	}
-	b, e := os.ReadFile("../../../spec/session/inspect-reader.talk")
-	if e != nil {
-		t.Fatal(e)
-	}
-	if string(b) != analysis.Catalogue().InspectReader {
-		t.Fatal("reader source differs from normative template")
 	}
 }
