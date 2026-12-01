@@ -129,7 +129,7 @@ func (o *Objects) Object(kind *talk.ObjectKind, id string, native any) (*talk.Ob
 	if old := o.objects[r]; old != nil {
 		return old, nil
 	}
-	x := sessionio.DetachedObject(kind, id, native).(*talk.Object)
+	x := sessionio.Current.DetachedObject(kind, id, native).(*talk.Object)
 	o.objects[r] = x
 	o.declare(Envelope{"type": rawJSON("object"), "object": r.raw()})
 	return x, nil
@@ -171,7 +171,7 @@ func (o *Objects) named(kind, id string) *talk.Object {
 			o.unknown[kind] = k
 		}
 	}
-	x := sessionio.DetachedObject(k, id, nil).(*talk.Object)
+	x := sessionio.Current.DetachedObject(k, id, nil).(*talk.Object)
 	o.objects[r] = x
 	return x
 }
@@ -181,7 +181,7 @@ func (o *Objects) named(kind, id string) *talk.Object {
 func (o *Objects) Encode(x talk.Value) json.RawMessage {
 	switch x.Kind() {
 	case talk.KindFunction:
-		handle, ok := sessionio.FunctionHandle(x)
+		handle, ok := sessionio.Current.FunctionHandle(x)
 		if !ok {
 			envelopeError("a Function Value the session didn't expose")
 		}
@@ -239,7 +239,7 @@ func (o *Objects) Encode(x talk.Value) json.RawMessage {
 }
 
 func (o *Objects) decode(raw []byte) talk.Value {
-	x, err := sessionio.Decode(raw, func(kind, id string) (any, bool) { return o.named(kind, id), true }, func(h string) (any, bool) { return sessionio.SessionFunction(h), true })
+	x, err := sessionio.Current.Decode(raw, func(kind, id string) (any, bool) { return o.named(kind, id), true }, func(h string) (any, bool) { return sessionio.Current.SessionFunction(h), true })
 	if err != nil {
 		envelopeError(err.Error())
 	}
@@ -411,6 +411,6 @@ func failed(err error) map[string]any {
 // Shape declarations are provided by the Core, which holds the private Shape.
 func shapeDeclaration(s talk.Shape) json.RawMessage {
 	var data any
-	json.Unmarshal(sessionio.Shape(s).(json.RawMessage), &data)
+	json.Unmarshal(sessionio.Current.Shape(s).(json.RawMessage), &data)
 	return rawJSON(data)
 }

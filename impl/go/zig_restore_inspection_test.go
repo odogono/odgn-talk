@@ -1,12 +1,8 @@
 package northtalk
 
 import (
-	"fmt"
-	"strings"
 	"testing"
 	"time"
-
-	"northtalk.org/go/internal/docs"
 )
 
 func TestRestoredObjectInspectionKeepsDisposedState(t *testing.T) {
@@ -43,10 +39,8 @@ func TestRestoredObjectInspectionKeepsDisposedState(t *testing.T) {
 		if !ok {
 			t.Fatal("missing restored object", id)
 		}
-		rows, _ := docs.Inspection(object.Value(), docs.Function)
-		want := fmt.Sprintf(`object {kind: "Item", id: %q, disposed: %t}`, id, id != "live")
-		if !strings.Contains(strings.Join(rows, "\n"), want) {
-			t.Fatalf("inspection: got %v, missing %s", rows, want)
+		if got, want := object.disposed.Load(), id != "live"; got != want {
+			t.Fatalf("%s: disposed=%t, want %t", id, got, want)
 		}
 	}
 }

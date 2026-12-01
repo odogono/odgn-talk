@@ -3,7 +3,7 @@ package northtalk
 import (
 	"testing"
 
-	"northtalk.org/go/internal/docs"
+	corevalue "northtalk.org/go/internal/value"
 )
 
 func TestZigBackendFunctionMetadataDecoder(t *testing.T) {
@@ -22,9 +22,9 @@ func TestZigBackendFunctionMetadataDecoder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		name, required, total, ok := docs.FunctionHead(v)
-		if !ok || name != test.name || required != test.required || total != test.total {
-			t.Fatalf("%s: got %q %d..%d", test.payload, name, required, total)
+		fn := v.inner.Function()
+		if v.inner.Kind != corevalue.Function || fn == nil || fn.Name != test.name || fn.Required != test.required || fn.Total != test.total {
+			t.Fatalf("%s: got %+v", test.payload, fn)
 		}
 	}
 	for _, payload := range []string{

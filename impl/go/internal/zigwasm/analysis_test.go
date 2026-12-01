@@ -2,6 +2,8 @@ package zigwasm
 
 import (
 	"encoding/json"
+	"os"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -73,6 +75,47 @@ func TestEmbeddedReactorAnalysis(t *testing.T) {
 	for _, field := range []string{"builtins", "libraries", "inspectReader"} {
 		if len(catalogue[field]) == 0 {
 			t.Fatalf("catalogue missing %s", field)
+		}
+	}
+	var inspectReader string
+	if err := json.Unmarshal(catalogue["inspectReader"], &inspectReader); err != nil {
+		t.Fatal(err)
+	}
+	readerTemplate, err := os.ReadFile("../../../../spec/session/inspect-reader.talk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(readerTemplate) != inspectReader {
+		t.Fatal("reader source differs from normative template")
+	}
+	fixtureBytes, err := os.ReadFile("../../../testdata/declaration-docs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var docsFixture struct {
+		Units []struct {
+			Name, Source string
+			Docs         [][2]string
+		}
+	}
+	if err := json.Unmarshal(fixtureBytes, &docsFixture); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range docsFixture.Units {
+		reply := exchange(map[string]any{"m": "analyze-source", "source": u.Source})
+		var ds []struct {
+			Kind string `json:"kind"`
+			Doc  string `json:"doc"`
+		}
+		if err := json.Unmarshal(reply["declarations"], &ds); err != nil {
+			t.Fatal(u.Name, err)
+		}
+		got := [][2]string{}
+		for _, n := range ds {
+			got = append(got, [2]string{n.Kind, n.Doc})
+		}
+		if !reflect.DeepEqual(got, u.Docs) {
+			t.Errorf("%s:\n got %q\nwant %q", u.Name, got, u.Docs)
 		}
 	}
 	name := exchange(map[string]any{"m": "message-name", "name": "move:to:", "arity": 2})

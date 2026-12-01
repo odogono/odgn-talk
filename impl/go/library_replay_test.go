@@ -4,8 +4,6 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"northtalk.org/go/internal/replay"
 )
 
 // The Corpus obtains replacement Libraries through this hook before Restore.
@@ -55,17 +53,9 @@ func TestLibraryReplayAfterReplacement(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			selected := func() []*Library {
-				t.Helper()
-				var out []*Library
-				for _, l := range replay.Libraries(g) {
-					out = append(out, l.(*Library))
-				}
-				return out
-			}
 			assertFull := func() {
 				t.Helper()
-				restored, result, err := core.Restore(saved, RestoreOptions{Libraries: selected()})
+				restored, result, err := core.Restore(saved, RestoreOptions{Libraries: g.Libraries()})
 				if err != nil || result.VariablesOnly || restored.Fingerprint() != g.Fingerprint() {
 					t.Fatalf("matching Libraries did not restore fully: %+v, %v", result, err)
 				}
@@ -89,7 +79,7 @@ func TestLibraryReplayAfterReplacement(t *testing.T) {
 			if tc.transitive {
 				want["wrapper"] = compile("wrapper", wrapper.Source(), next)
 			}
-			libraries := selected()
+			libraries := g.Libraries()
 			if len(libraries) != len(want) {
 				t.Fatalf("replay holds %d Libraries, want %d", len(libraries), len(want))
 			}

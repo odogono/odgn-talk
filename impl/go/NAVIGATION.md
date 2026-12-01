@@ -172,11 +172,9 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 The [implementation guide](README.md) describes the supported subset and its limits. Follow Spec links for rules and the [ADR index](../../docs/adr/README.md) for rationale. The TS Core is a parity peer; root `tools/grammar/` and `tools/machine/` are Spec-checking prototypes. Update generated files through their generators.
 
-Packages outside the root reach Group internals through hooks: a root `*_hooks.go`
-file ([replay_hooks.go](replay_hooks.go), [documentation_hooks.go](documentation_hooks.go),
-[session_io_hooks.go](session_io_hooks.go))
-assigns function variables in an `internal/` package from `init`, and `session/`
-calls them. Fixtures both Cores read, such as Declaration Documentation, live in
+`session/` reaches root Value, Shape and `session-v1` guest plumbing through
+[`sessionio.Current`](internal/sessionio/hooks.go), wired once in
+[session_guest.go](session_guest.go). Fixtures both Cores read, such as Declaration Documentation, live in
 [impl/testdata/](../testdata/). `CoreVersions` reports the embedded guest's
 versions, so a save-format change is the Zig Core's
 ([Zig task map](../zig/NAVIGATION.md)). Add corpus cases as

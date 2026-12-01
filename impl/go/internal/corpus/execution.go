@@ -13,7 +13,6 @@ import (
 
 	talk "northtalk.org/go"
 	"northtalk.org/go/internal/generated"
-	"northtalk.org/go/internal/replay"
 )
 
 type traceLines []string
@@ -659,8 +658,7 @@ func (x *executionReplay) apply(i int) error {
 				}
 			}
 		} else {
-			for _, raw := range replay.Libraries(x.g) {
-				lib := raw.(*talk.Library)
+			for _, lib := range x.g.Libraries() {
 				libraries[lib.Name()] = lib
 			}
 		}
@@ -828,9 +826,17 @@ func (x *executionReplay) apply(i int) error {
 			if nextPump >= 0 && !explicit {
 				// Chapter 11 excludes boundaries needing old Host handles.
 				crossesOldHandle := false
+				crossings.hidden = true
+				before := x.g.Inspect()
+				crossings.hidden = false
+				crossings.hiddenLines = nil
 				pendingIDs := map[string]bool{}
-				for _, id := range replay.Pending(x.g) {
-					pendingIDs[id] = true
+				for _, sv := range before.Scripts {
+					for _, rv := range sv.Runs {
+						for _, id := range rv.Calls {
+							pendingIDs[string(id)] = true
+						}
+					}
 				}
 				for _, future := range records[i+1:] {
 					if !future.Input {
@@ -855,7 +861,6 @@ func (x *executionReplay) apply(i int) error {
 				}
 				// Save must still be attempted at a live-effect boundary.
 				crossings.hidden = true
-				before := x.g.Inspect()
 				counters := map[string]talk.Counters{}
 				for _, view := range before.Scripts {
 					counters[view.Name] = x.g.Script(view.Name).Counters()

@@ -121,4 +121,4 @@ func decodeEnvelopeShape(raw []byte) talk.Shape {
 	return talk.MapShape(fields...)
 }
 
-func objectShape(name string) talk.Shape { return sessionio.ObjectShape(name).(talk.Shape) }
+func objectShape(name string) talk.Shape { return sessionio.Current.ObjectShape(name).(talk.Shape) }
