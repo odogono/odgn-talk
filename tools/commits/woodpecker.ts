@@ -27,8 +27,11 @@ export const woodpeckerPullRequest = async (
     throw new Error('GitHub PR repository, number and head SHA are required');
   }
 
+  // GitHub caches an anonymous PR read for 60 seconds by its URL, so a run
+  // soon after a push could read the previous head (#2396). The head SHA in
+  // the query, which GitHub ignores, gives each revision its own entry.
   const response = await request(
-    `https://api.github.com/repos/${repo}/pulls/${number}`,
+    `https://api.github.com/repos/${repo}/pulls/${number}?head=${commit}`,
   );
   if (!response.ok) {
     throw new Error(
