@@ -9,6 +9,16 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+### Breaking
+
+- **spec:** Activate language 1.0-rc.5 for the Ask Word, keeping provisional Cost Model 0 (#2384). Code identities and Group Fingerprints change, so recompile Libraries and regenerate pinned identities; `ask clock to now` and the other Operations named for what they give are now spelled `ask clock for now`, and a 1.0-rc.4 save is a mismatch.
+- **tools:** The LSP offers `to` or `for` after an `ask`'s receiver, rewrites the Ask Word to the one the accepted Operation declares, spells hovers with it and offers a quick fix for `wrong ask word`, and Folio's `transport.tempo`, `harness.page` and `harness.property` are now asked `for`, so a Folio Project that asks them `to` must be rewritten (#2390).
+- **spec:** An Operation named for what it gives is asked with `for`, as in `ask clock for now`: an Operation Declaration may declare `ask: "for"`, the Standard Capabilities' noun Operations (`clock.now`, `calendar.today`, `store.keys` and others) now do, and writing the other word is the load error `wrong ask word` (ADR 0185).
+- **go:** The Go embedding gains `Operation.Ask` and `OperationCheck.Ask`, which `DefineCapability` and `CompileLibrary` pass to the Core as `ask: "for"`; its Standard Capabilities' noun Operations (`clock.now`, `calendar.today`, `store.keys`, `peer.caller` and others) declare it, so Scripts write `ask clock for now`, and the embedded reactor reads save format 3 (ADR 0185).
+- **zig:** The Zig Core parses `ask g for op`, reports `wrong ask word` when a call writes the other word than its Operation declares, and carries an Operation's `ask: "for"` through `talk_operation`, `talk_operation_check`, `define-capability`, `compile-library`, the Group Fingerprint, the Host Manifest and save format 3, which still reads versions 1 and 2 (ADR 0185).
+
 ## [0.6.0] - 2026-11-30
 
 ### Breaking
