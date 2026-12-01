@@ -1,0 +1,6 @@
+on go
+  ask feed for post
+  tell feed
+    post and wait
+  end tell
+end go

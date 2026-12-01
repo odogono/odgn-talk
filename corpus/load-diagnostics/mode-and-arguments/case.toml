@@ -1,0 +1,44 @@
+# mode-and-arguments: a call's mode is a rule of its own, so a call that
+# breaks it is still checked for its arguments, in the Script and at a `use`
+# line (#2395; spec chapter 4, Capabilities; chapter 7, Libraries; chapter
+# 2, Error order). The Library asks `feed` for `post` with no argument, as
+# the `feed` Capability declares it. Each Script grants the name `feed` to
+# `plain`, whose `post` is fire-and-forget and takes one text. `direct`
+# writes the call itself and gets `wrong mode` at `ask` and `wrong argument
+# count` at `post`; its `tell` block line with `and wait` gets both at the
+# line's Operation name, in the catalogue's order. `drift` imports the
+# Library and gets both at its `use` line, once per call site.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[operations]]
+capability = "feed"
+name = "post"
+mode = "immediate"
+ask = "for"
+result = "text"
+
+[[operations]]
+capability = "plain"
+name = "post"
+mode = "fire-and-forget"
+args = ["text"]
+
+[[libraries]]
+name = "news"
+version = "1"
+source = "news.talk"
+
+[[scripts]]
+name = "direct"
+source = "direct.talk"
+grants = { feed = { capability = "plain", ops = "all" } }
+
+[[scripts]]
+name = "drift"
+source = "drift.talk"
+grants = { feed = { capability = "plain", ops = "all" } }

@@ -1,0 +1,4 @@
+use share from news
+on go
+  return share()
+end go

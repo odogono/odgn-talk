@@ -128,7 +128,7 @@ sources = ["ADR 0012", "ADR 0015", "ADR 0063", "#115"]
 code = "wrong mode"
 raised_when = "A call doesn't fit its Operation's mode: `ask … and wait` on an immediate Operation, `ask` without `and wait` on a suspending one, `ask` on a fire-and-forget one, `tell … to` on one that isn't fire-and-forget, a `tell` block line or Host Command whose `and wait` is there on an Operation that isn't suspending, or missing on one that is, or a fire-and-forget `tell` block line or Host Command (including `say`) with a Result Target"
 at = "`ask` or `tell`, a `tell` block line's Operation name, or the Host Command's name"
-sources = ["ADR 0012", "ADR 0063", "ADR 0094", "ADR 0114", "#115", "#1350"]
+sources = ["ADR 0012", "ADR 0063", "ADR 0094", "ADR 0114", "#115", "#1350", "#2395"]
 
 [[diagnostic]]
 code = "missing and wait"

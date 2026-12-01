@@ -1,0 +1,4 @@
+function share
+  ask feed for post
+  return it
+end share

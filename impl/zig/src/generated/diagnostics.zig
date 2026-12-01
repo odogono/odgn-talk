@@ -194,6 +194,7 @@ pub const diagnostics: DiagnosticsTable = .{
                 "ADR 0114",
                 "#115",
                 "#1350",
+                "#2395",
             },
         },
         .{
