@@ -210,7 +210,6 @@ export class WasmGroup implements Group {
       trace: o.trace,
       onReady: o.onReady,
       grantOf: (script, name) => this.#grantOf(script, name),
-      objectOf: (kind, id) => this.#objects.get(key(kind, id))?.handle,
       resolve: need => this.#resolve(need),
     });
     if (!restoring) {

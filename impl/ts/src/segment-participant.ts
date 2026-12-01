@@ -24,6 +24,24 @@ export type SegmentEnding =
   | { kind: 'none' | 'committed' | 'rolled back' }
   | { failure: EffectFailure; kind: 'effect failed' };
 
+/** Runs a Segment lifecycle hook and normalizes its EffectResult. */
+export const runEffectHook = (run: () => EffectResult): EffectResult => {
+  try {
+    const returned = run();
+    const status = returned?.status;
+    const detail = returned?.detail;
+    if (
+      !['ok', 'failed', 'unknown'].includes(status) ||
+      (detail !== undefined && typeof detail !== 'string')
+    ) {
+      throw new Error('Malformed lifecycle result');
+    }
+    return { status, ...(detail === undefined ? {} : { detail }) };
+  } catch (error) {
+    return { status: 'unknown', detail: hostDetail(error) };
+  }
+};
+
 /**
  * A Run's Segment participant: the one Host party engaged in the Segment's
  * Segment-bound effects (ADRs 0048, 0069). It owns enrollment, the first
@@ -180,21 +198,7 @@ export class SegmentParticipant {
       segmentId: site.segmentId,
       now: site.now,
     };
-    let result: EffectResult;
-    try {
-      const returned = current.hooks[phase](context);
-      const status = returned?.status;
-      const detail = returned?.detail;
-      if (
-        !['ok', 'failed', 'unknown'].includes(status) ||
-        (detail !== undefined && typeof detail !== 'string')
-      ) {
-        throw new Error('Malformed lifecycle result');
-      }
-      result = { status, ...(detail === undefined ? {} : { detail }) };
-    } catch (error) {
-      result = { status: 'unknown', detail: hostDetail(error) };
-    }
+    const result = runEffectHook(() => current.hooks[phase](context));
     site.records.push({
       kind: 'effect',
       grant: first.grantName,

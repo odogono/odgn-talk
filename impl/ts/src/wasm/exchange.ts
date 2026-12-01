@@ -38,6 +38,7 @@ import type {
 } from '../group';
 import type { HostObject } from '../objects';
 import { trackOperation } from '../operation-promises';
+import { runEffectHook } from '../segment-participant';
 import { nothing, requireArgs, Value } from '../values';
 import { decode, encode, encodeAll, type Codec } from './codec';
 import { InstanceLostError } from './reactor';
@@ -62,7 +63,6 @@ export type WasmExchangeHost = {
   grantOf(script: string, name: string): Grant<unknown> | undefined;
   readonly group: Group;
   readonly name: string;
-  objectOf(kind: string, id: string): HostObject | undefined;
   readonly onReady?: () => void;
   resolve(need: Json): Record<string, Frame>;
   readonly session: Session;
@@ -181,7 +181,7 @@ export class WasmExchange {
     if (this.#exchanging || this.#combining) {
       queueMicrotask(onReady);
     } else {
-      onReady();
+      onReady.call(this.#host.group);
     }
   }
 
@@ -209,7 +209,7 @@ export class WasmExchange {
       lines.push(...textsOf(field(ok, 'trace')));
     }
     for (const line of lines) {
-      trace(line);
+      trace.call(this.#host.group, line);
     }
   }
 
@@ -458,7 +458,7 @@ export class WasmExchange {
   #property(need: Json): Record<string, Frame> {
     const ref = field(field(need, 'object'), '$object');
     const [kind, id] = textsOf(ref);
-    const object = this.#host.objectOf(kind!, id!);
+    const object = this.#host.codec.object(kind!, id!);
     const name = textOf(field(need, 'prop'))!;
     const details = this.#propertyDetails;
     if (has(need, 'op')) {
@@ -536,37 +536,24 @@ export class WasmExchange {
       grant?.coordinator ??
       grant?.capability.lifecycle;
     const segment = textOf(field(need, 'segment'))!;
-    let result: EffectResult;
-    if (!grant || !hooks) {
-      result = { status: 'unknown', detail: `No lifecycle hooks for ${name}` };
-    } else {
-      try {
-        const returned = hooks[phase]({
-          group: this.#host.group,
-          scriptName: script,
-          runId: textOf(field(need, 'run'))!,
-          grantName: name,
-          segmentId: segment,
-          binding: grant.binding,
-          now: parseInstant(textOf(field(need, 'now'))!),
-          grants: textsOf(field(need, 'grants')).map(g => ({
-            grantName: g,
-            binding: this.#host.grantOf(script, g)?.binding,
-          })),
-        });
-        const status = returned?.status;
-        const detail = returned?.detail;
-        if (
-          !['ok', 'failed', 'unknown'].includes(status) ||
-          (detail !== undefined && typeof detail !== 'string')
-        ) {
-          throw new Error('Malformed lifecycle result');
-        }
-        result = { status, ...(detail === undefined ? {} : { detail }) };
-      } catch (error) {
-        result = { status: 'unknown', detail: hostDetail(error) };
-      }
-    }
+    const result: EffectResult =
+      !grant || !hooks
+        ? { status: 'unknown', detail: `No lifecycle hooks for ${name}` }
+        : runEffectHook(() =>
+            hooks[phase]({
+              group: this.#host.group,
+              scriptName: script,
+              runId: textOf(field(need, 'run'))!,
+              grantName: name,
+              segmentId: segment,
+              binding: grant.binding,
+              now: parseInstant(textOf(field(need, 'now'))!),
+              grants: textsOf(field(need, 'grants')).map(g => ({
+                grantName: g,
+                binding: this.#host.grantOf(script, g)?.binding,
+              })),
+            }),
+          );
     if (result.status !== 'ok' && result.detail !== undefined) {
       this.#effectDetails.set(`${segment}/${phase}`, result.detail);
     }

@@ -148,7 +148,6 @@ const makeExchange = (
     trace: o?.trace,
     onReady: o?.onReady,
     grantOf: (script, name) => o?.grants?.[script]?.[name],
-    objectOf: () => undefined,
     resolve: () => ({ grants: [], objects: [] }),
   });
   return { exchange, sent, session, transport };
@@ -193,6 +192,42 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     const group = new WasmGroup(core, { name: 'demo' });
     expect(group.memoryBytes()).toBe(131_072);
     expect(sent.map(r => r.m)).toEqual(['hello', 'new-group']);
+  });
+
+  test('preserves WasmGroup as this for synchronous onReady and trace callbacks', () => {
+    const { transport } = scriptedTransport(req => {
+      if (req.m === 'broadcast') {
+        return {
+          ref: req.ref,
+          ok: { broadcast: 'b-1', trace: ['trace-line'] },
+        };
+      }
+      return { ref: req.ref, ok: {} };
+    });
+    const session = new Session(transport, emptyRegistry, false);
+    const core: GroupCore = {
+      session: () => session,
+      install: () => {},
+      recompile: lib => lib,
+      kind: () => undefined,
+    };
+    let readyReceiver: unknown;
+    let traceReceiver: unknown;
+    const traced: string[] = [];
+    const group = new WasmGroup(core, {
+      name: 'demo',
+      onReady() {
+        readyReceiver = this;
+      },
+      trace(line) {
+        traceReceiver = this;
+        traced.push(line);
+      },
+    });
+    group.broadcast({ name: 'ping' });
+    expect(readyReceiver).toBe(group);
+    expect(traceReceiver).toBe(group);
+    expect(traced).toEqual(['trace-line']);
   });
 
   test('refuses a guest missing a required feature on hello', () => {
