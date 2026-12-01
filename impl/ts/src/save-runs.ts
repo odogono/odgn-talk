@@ -23,7 +23,7 @@ import type {
   RunState,
 } from './machine';
 import type { ObjectState } from './objects';
-import type { AccountingState } from './run-accounting';
+import type { RunAccountingTable } from './run-accounting';
 import type {
   CallRecord,
   ControlRecord,
@@ -76,7 +76,7 @@ export type RunPlaces = UnitPlaces & {
 
 /** What a save needs of a Group to write its Runs. */
 export type RunSource = {
-  accounting: AccountingState;
+  accountingRows: Pick<RunAccountingTable, 'savedRow'>;
   scripts: readonly ScriptState[];
   waits: Waits<Running, ScriptState>;
 };
@@ -627,7 +627,7 @@ class RunWriter {
 
   run(running: Running, s: ScriptState): RunRecord<Value> {
     const r = running.run.savedState();
-    const row = this.g.accounting.runs.get(running.id);
+    const row = this.g.accountingRows.savedRow(running.id);
     const first = r.frames[0];
     const d = first?.dispatch ?? null;
     const selecting = !!d && !running.selected && !running.delivery.fn;

@@ -204,6 +204,14 @@ _Avoid_: decision-mode event, before-event, hook, query
 The answer to a Decision: allowed, vetoed (with a reason from each veto) or undecided, when the deciding Run failed or was stopped before it answered. It is sealed at the end of the deciding Run's first Segment, so it never waits on a Suspension Point.
 _Avoid_: result, response, outcome (a Run has an outcome)
 
+**Run Accounting**:
+The reports a Core appends to a Pump, Reload, Library replacement or successful Restore that changed any Run or root: a cumulative Fuel row for every Run started, charged, ended or discarded in it, then the **Causal Work** of every root Delivery whose work changed. A Host builds each **Fuel Measurement** from them.
+_Avoid_: Fuel Measurement (that is the Host's per-Entry total), metering, cost report
+
+**Causal Work**:
+What remains of one root Delivery's work: its live Runs, its queued messages, and how many of its queued messages were discarded so far. A root with no live Runs and no queued messages is finished.
+_Avoid_: pending work, family, causal family
+
 ## Conformance
 
 **Spec**:

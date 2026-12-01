@@ -1,13 +1,8 @@
 import {
-  emptyAccounting,
-  accountRoot,
-  accountingReport,
-  accountingTail,
-  putAncestry,
+  RunAccountingTable,
+  type AccountingCensus,
   type AccountingReport,
   type RunAncestry,
-  type RunDiscarded,
-  type RunStarted,
 } from './run-accounting';
 export type {
   RunAncestry,
@@ -820,7 +815,7 @@ export class TsGroup implements Group {
   private readonly objects = new Map<string, ObjectState>();
   // The reports of the Pump draining the input queue.
   private drainReports: Report[] = [];
-  private accounting = emptyAccounting();
+  private readonly accounting = new RunAccountingTable();
   private discardReason = 'stop';
   private inputs: QueuedInput[] = [];
   // How many of `inputs` are urgent, and how many are ordinary charge
@@ -840,8 +835,6 @@ export class TsGroup implements Group {
   private charges: QueuedCharge[] = [];
   /** How many waits have been set: the next wait's order. */
   private waitOrder = 0;
-  /** Each root's discarded messages, for the Group's lifetime. */
-  private rootDiscards = new Map<number, number>();
   /** The name a restored Group's save gave it, which its saves keep. */
   private savedName: string | undefined;
   private saves = 0;
@@ -879,50 +872,13 @@ export class TsGroup implements Group {
   }
 
   private ancestry(d: Delivery): RunAncestry {
-    if (!d.ancestry) {
-      if (d.id) {
-        d.ancestry = { rootDelivery: d.id };
-      } else {
-        const parentRun = senderRun(d.from!);
-        const parent = this.accounting.runs.get(parentRun);
-        if (!parent) {
-          throw new Error(`missing accounting parent ${parentRun}`);
-        }
-        d.ancestry = d.reply
-          ? {
-              rootDelivery: parent.report.rootDelivery,
-              parentRun,
-              parentCall: d.reply,
-            }
-          : { rootDelivery: parent.report.rootDelivery, parentRun };
-      }
-    }
-    accountRoot(this.accounting, d.ancestry.rootDelivery);
-    return d.ancestry;
+    return this.accounting.ancestryOf(d);
   }
 
   private accountStart(s: ScriptState, r: Running) {
-    const ancestry = this.ancestry(r.delivery);
-    const d = r.delivery;
-    this.accounting.runs.set(r.id, {
-      order: ++this.accounting.next,
-      report: accountingReport(ancestry, s.name, r.id, r.run.fuel),
-    });
-    // Assigned in the report's key order rather than spread (#2235).
-    const started: Partial<RunStarted> = { kind: 'run started' };
-    putAncestry(started, ancestry);
-    started.script = s.name;
-    started.run = r.id;
-    if (d.id) {
-      started.delivery = d.id;
-    }
-    if (d.fn) {
-      started.fn = d.fn;
-    } else {
-      started.selector = d.message;
-    }
-    started.args = d.args.slice();
-    this.drainReports.push(started as RunStarted);
+    this.drainReports.push(
+      this.accounting.startRun(r.delivery, s.name, r.id, r.run.fuel),
+    );
   }
 
   private accountEnd(
@@ -930,56 +886,47 @@ export class TsGroup implements Group {
     state: 'terminal' | 'discarded',
     reason?: string,
   ) {
-    const row = this.accounting.runs.get(r.id)!;
-    if (row.report.state !== 'live') {
-      return;
-    }
-    row.report.fuel = r.run.fuel;
-    row.report.state = state;
-    if (state === 'discarded') {
-      const discarded: Partial<RunDiscarded> = { kind: 'run discarded' };
-      putAncestry(discarded, this.ancestry(r.delivery));
-      discarded.script = row.report.script;
-      discarded.run = r.id;
-      discarded.reason = reason!;
-      this.drainReports.push(discarded as RunDiscarded);
+    const discarded = this.accounting.endRun(
+      r.delivery,
+      r.id,
+      r.run.fuel,
+      state,
+      reason,
+    );
+    if (discarded) {
+      this.drainReports.push(discarded);
     }
   }
 
   private accountDrop(d: Delivery) {
-    const a = this.ancestry(d);
-    this.accounting.roots.get(a.rootDelivery)!.discarded++;
-    const root = Number(a.rootDelivery.slice(1));
-    this.rootDiscards.set(root, (this.rootDiscards.get(root) ?? 0) + 1);
+    this.accounting.dropDelivery(d);
   }
 
   /**
-   * The roots whose work changed since the last accounting tail, which its
-   * next tail reports: as a save holds them, without reporting them.
+   * The Group's live work, for the accounting table: each live Run's Fuel,
+   * and each root's queued messages, in mailboxes and queued Host Deliveries.
+   * A queued Broadcast has no recipients until it drains.
    */
-  private changedRoots(): number[] {
+  private census(): AccountingCensus {
+    const fuel = new Map<string, number>();
     const queued = new Map<string, number>();
-    const live = new Map<string, number>();
-    const changed = new Set<string>();
     const count = (d: Delivery) => {
       const a = this.ancestry(d);
       queued.set(a.rootDelivery, (queued.get(a.rootDelivery) ?? 0) + 1);
     };
     for (const s of this.scripts) {
-      for (const r of this.runsOf(s)) {
-        const row = this.accounting.runs.get(r.id);
-        if (row) {
-          const root = row.report.rootDelivery;
-          live.set(root, (live.get(root) ?? 0) + 1);
-          if (row.reportedFuel !== r.run.fuel) {
-            changed.add(root);
-          }
-        }
-      }
       for (const item of s.queue) {
-        if (!('run' in item)) {
+        if ('run' in item) {
+          fuel.set(item.id, item.run.fuel);
+        } else {
           count(item);
         }
+      }
+      for (const r of s.suspended) {
+        fuel.set(r.id, r.run.fuel);
+      }
+      for (const r of s.parked) {
+        fuel.set(r.id, r.run.fuel);
       }
     }
     for (const input of this.inputs) {
@@ -987,52 +934,11 @@ export class TsGroup implements Group {
         count(input.action.delivery);
       }
     }
-    for (const [id, row] of this.accounting.runs) {
-      if (row.report.state !== 'live' && !live.has(id)) {
-        changed.add(row.report.rootDelivery);
-      }
-    }
-    return [...this.accounting.roots]
-      .filter(
-        ([root, row]) =>
-          changed.has(root) ||
-          row.reported !==
-            `${live.get(root) ?? 0}/${queued.get(root) ?? 0}/${row.discarded}`,
-      )
-      .map(([root]) => Number(root.slice(1)))
-      .sort((a, b) => a - b);
+    return { fuel, queued };
   }
 
   private flushAccounting(reports: Report[]) {
-    const queued = new Map<string, number>();
-    const count = (d: Delivery) => {
-      const a = this.ancestry(d);
-      queued.set(a.rootDelivery, (queued.get(a.rootDelivery) ?? 0) + 1);
-    };
-    for (const s of this.scripts) {
-      for (const r of this.runsOf(s)) {
-        const row = this.accounting.runs.get(r.id);
-        if (row?.report.state === 'live') {
-          row.report.fuel = r.run.fuel;
-        }
-      }
-      for (const item of s.queue) {
-        if (!('run' in item)) {
-          count(item);
-        }
-      }
-    }
-    for (const input of this.inputs) {
-      if (input.action.k === 'delivery') {
-        count(input.action.delivery);
-      }
-      if (input.action.k === 'broadcast') {
-        for (const r of input.action.recipients ?? []) {
-          count(r.delivery);
-        }
-      }
-    }
-    reports.push(...accountingTail(this.accounting, queued));
+    reports.push(...this.accounting.flush(this.census()));
   }
 
   /** TS tooling only, outside the embedding interface and Trace parity. */
@@ -1323,10 +1229,9 @@ export class TsGroup implements Group {
 
   private snapshot(): Omit<GroupSnapshot, 'sources'> {
     return {
-      accounting: this.accounting,
+      accounting: this.accounting.exportSave(this.census()),
+      accountingRows: this.accounting,
       broadcasts: this.broadcasts,
-      changedRoots: this.changedRoots(),
-      rootDiscards: this.rootDiscards,
       deliveries: this.deliveries,
       discardedDecisions: this.discardedDecisions,
       fingerprint: this.fingerprint(),
@@ -1826,9 +1731,10 @@ export class TsGroup implements Group {
         x.ranges.map(r => [r.first, r.last, r.eligible]),
       );
     }
-    for (const d of state.accounting.discards) {
-      this.rootDiscards.set(d.root, d.discarded);
-    }
+    this.accounting.importSave({
+      runOrder: g.runOrder,
+      discards: state.accounting.discards,
+    });
     const object = (i: number | undefined) =>
       i === undefined ? null : (objects[i] ?? invalidSave());
     // Every Decision a save holds, by its id, so its ballots are shared.
@@ -1943,8 +1849,6 @@ export class TsGroup implements Group {
       return d;
     };
 
-    // Accounting: each live Run's row, and each root's work.
-    this.accounting.next = g.runOrder;
     // Calls, as their Runs' contexts: the Operation comes from their waits.
     const operations = new Map<number, string>();
     for (const r of state.runs) {
@@ -2080,15 +1984,13 @@ export class TsGroup implements Group {
             ? { pendingId: running.pendingId }
             : {}),
         });
-        this.accounting.runs.set(rec.id, {
-          order: rec.order,
-          report: accountingReport(
-            this.ancestry(r.delivery),
-            script.name,
-            rec.id,
-            rec.fuel,
-          ),
-        });
+        this.accounting.restoreRun(
+          r.delivery,
+          script.name,
+          rec.id,
+          rec.order,
+          rec.fuel,
+        );
         markRest(r, { fuel: rec.segmentFuel, alloc: rec.segmentAlloc });
       }
       let variables = sr.variables;
@@ -2299,15 +2201,7 @@ export class TsGroup implements Group {
       this.restored = true;
     }
     // A restore reports every live Run and root afresh.
-    for (const [root, row] of this.accounting.roots) {
-      row.discarded = this.rootDiscards.get(Number(root.slice(1))) ?? 0;
-    }
-    for (const row of this.accounting.runs.values()) {
-      delete row.reportedFuel;
-    }
-    for (const row of this.accounting.roots.values()) {
-      delete row.reported;
-    }
+    this.accounting.resetReported();
   }
 
   /** Restores the wait table: each wait's timers, in the order waits began. */
