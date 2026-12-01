@@ -307,4 +307,76 @@ defmodule NorthTalk.PausedInputsTest do
     assert :ok = result.set_parent
     assert :ok = result.dispose
   end
+
+  test "a property getter queueing dispose keeps the Object live for the rest of the Pump" do
+    owner = start_supervised!({NorthTalk, drive: :manual}, id: make_ref())
+    group = NorthTalk.new_group!(owner, "g", [])
+    test = self()
+
+    box =
+      ObjectKind.new("box",
+        props: %{
+          "first" => [
+            shape: "text",
+            get: fn obj ->
+              send(test, {:dispose, NorthTalk.dispose(group, obj)})
+              {:ok, "one"}
+            end
+          ],
+          "second" => [shape: "text", get: fn _ -> {:ok, "two"} end]
+        }
+      )
+
+    NorthTalk.define_object_kind!(owner, box)
+    obj = NorthTalk.object!(group, box, "b1", %NorthTalk.Object{kind: "box", id: "b1", group: "g"})
+
+    NorthTalk.load!(
+      group,
+      "s",
+      """
+      on read_both o
+        put the first of o into a
+        put the second of o into b
+        return a & ":" & b
+      end read_both
+      """,
+      []
+    )
+
+    first = NorthTalk.send_request!(group, "s", "read_both", [obj])
+    assert {:ok, _} = NorthTalk.pump(group)
+    assert_received {:dispose, :ok}
+    assert {:ok, %NorthTalk.Result{value: "one:two"}} = NorthTalk.await(first)
+
+    # Disposal drains on the next Pump, so reading the property now fails with object gone.
+    after_drain = NorthTalk.send_request!(group, "s", "read_both", [obj])
+    assert {:ok, _} = NorthTalk.pump(group)
+    assert {:error, %NorthTalk.ScriptError{error: %{"code" => "object gone"}}} = NorthTalk.await(after_drain)
+  end
+
+  test "a callback calling a closed sibling Group gets group closed, not reentrant call" do
+    test = self()
+
+    {owner, group} =
+      start(fn _call ->
+        send(test, {:paused, self()})
+
+        receive do
+          {:closed, closed} -> {NorthTalk.libraries(closed), NorthTalk.pump(closed)}
+        end
+      end)
+
+    closed = NorthTalk.new_group!(owner, "closed", [])
+    assert :ok = NorthTalk.close_group(closed)
+
+    {:ok, _} = NorthTalk.deliver(group, "s", "go")
+    pumping = Task.async(fn -> NorthTalk.pump(group) end)
+    assert_receive {:paused, callback}
+    send(callback, {:closed, closed})
+
+    assert {:ok, _} = Task.await(pumping)
+
+    assert_received {:callback,
+                     {{:error, %HostError{code: "group closed"}}, {:error, %HostError{code: "group closed"}}}}
+  end
 end

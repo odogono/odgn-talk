@@ -105,15 +105,20 @@ defmodule NorthTalk.Capability do
   Owner. The owner waits for an immediate or fire-and-forget callback, or a
   lifecycle hook, up to the Capability's `:timeout`, 5 s by default, before
   the Run carries on. Meanwhile, when the reactor offers `paused-inputs-v1`,
-  the owner admits inputs for the callback's Group, from the callback or any
-  other process, in the order they arrive: `deliver/4`, `request/5`,
-  `call/4`, `stop/3`, `answer/3`, `fail/3` and `settle/3`. Each is admitted
-  at once, and a Stop lands before the callback's result is used; the rest
-  wait for the next Pump. So a callback must not wait for a Run that needs
-  its own Group, as `request/5` does. Any other call the callback makes to
-  its owner, or without the feature any call but `versions/1`, `memory/1`
-  and `release/1`, is refused with `reentrant call`; other processes' calls
-  wait. A suspending callback runs while the owner carries on, with no
+  the owner admits calls for the callback's Group, from the callback or any
+  other process, in the order they arrive: `deliver/4`, `broadcast/3`,
+  `request/5`, `send_request/4`, `decide/4`, `decide_broadcast/3`, `call/4`,
+  `set_parent/3`, `dispose/2`, `stop/3`, `libraries/1`, `object_by_id/3`,
+  `object/5` (when its `NorthTalk.ObjectKind` is already defined on the
+  owner), `answer/3`, `fail/3` and `settle/3`. Each is admitted at once, and
+  a Stop lands before the callback's result is used; queued inputs (including
+  `dispose/2`) wait for the next Pump. So a callback must not wait for a Run
+  that needs its own Group, as `request/5` or `call/4` does. Calls on a
+  closed Group still return `group closed`. Any other call the callback makes
+  to its owner (including `object/5` for an undefined Kind), or without the
+  feature any call but `versions/1`, `memory/1`, `release/1`, `await/2` and
+  `release_pending/1`, is refused with `reentrant call`; other processes'
+  calls wait. A suspending callback runs while the owner carries on, with no
   timeout of its own: the call waits until it is settled, or until the Core
   abandons it, at its `max_pending`, the Script's wait limit or when its Run
   ends. Abandoning a call kills its Task or forgets its deferred ref, and so

@@ -319,9 +319,10 @@ defmodule NorthTalk.Owner do
       {:ok, held} ->
         {reply, state} = exchange(state, "dispose", %{"group" => g, "object" => held})
 
+        # Keep the Object live in the Owner until the next Pump drains disposal.
         state =
           if match?({:ok, _}, reply),
-            do: update_in(state.objects[{g, object.kind, object.id}], &%{&1 | disposed: true}),
+            do: update_in(state.groups[g].pending_disposals, &MapSet.put(&1, {object.kind, object.id})),
             else: state
 
         {:reply, done(reply), schedule_pump(state, g)}
@@ -825,9 +826,11 @@ defmodule NorthTalk.Owner do
   # One Pump, its reports, and the next Pump it calls for when driving
   # automatically: at once if it was sliced, otherwise at its next deadline.
   defp pump(state, g, now, fuel_slice) do
+    {pending, state} = drain_disposals(state, g)
+
     case exchange(state, "pump", %{"group" => g, "now" => now, "fuelSlice" => fuel_slice}) do
       {{:ok, ok}, state} -> pumped(state, g, ok)
-      other -> other
+      {error, state} -> {error, restore_disposals(state, g, pending)}
     end
   end
 
@@ -881,15 +884,16 @@ defmodule NorthTalk.Owner do
 
     bin = Binary.encode(frame)
     state = %{state | ref: ref, token: token}
+    {pending, state} = drain_disposals(state, g)
 
     case exchange_frame(state, {:binary, bin}, g, ref, false) do
-      {{:binary, reply}, state} -> pumped_reply(state, g, token, reply)
+      {{:binary, reply}, state} -> pumped_reply(state, g, token, reply, pending)
       {{:ok, ok}, state} -> lost(state, {:invalid_reply, plain(ok)})
-      other -> other
+      {error, state} -> {error, restore_disposals(state, g, pending)}
     end
   end
 
-  defp pumped_reply(state, g, token, reply) do
+  defp pumped_reply(state, g, token, reply, pending) do
     delivery = reply["delivery"]
 
     cond do
@@ -902,7 +906,7 @@ defmodule NorthTalk.Owner do
           if ok = reply["ok"] do
             pumped(state, g, ok)
           else
-            state = abandon(state, g, reply["abandoned"] || [])
+            state = state |> restore_disposals(g, pending) |> abandon(g, reply["abandoned"] || [])
             {{:error, error(reply["err"])}, schedule_pump(state, g)}
           end
 
@@ -910,7 +914,8 @@ defmodule NorthTalk.Owner do
         {{:ok, %NorthTalk.Pumped{pending: pending, pump: pump}}, state}
 
       delivery == nil and reply["err"] != nil ->
-        {{:error, error(reply["err"])}, abandon(state, g, reply["abandoned"] || [])}
+        state = state |> restore_disposals(g, pending) |> abandon(g, reply["abandoned"] || [])
+        {{:error, error(reply["err"])}, state}
 
       true ->
         lost(state, {:invalid_reply, plain(reply)})
@@ -942,7 +947,38 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  defp group_entry, do: %{timer: nil, queued: false, unsettled: MapSet.new(), musical_clock: nil}
+  defp group_entry,
+    do: %{timer: nil, queued: false, unsettled: MapSet.new(), pending_disposals: MapSet.new(), musical_clock: nil}
+
+  defp drain_disposals(state, g) do
+    pending = state.groups[g].pending_disposals
+
+    if MapSet.size(pending) == 0 do
+      {pending, state}
+    else
+      objects =
+        Enum.reduce(pending, state.objects, fn {kind, id}, objects ->
+          update_in(objects[{g, kind, id}], &%{&1 | disposed: true})
+        end)
+
+      state = %{state | objects: objects}
+      {pending, put_in(state.groups[g].pending_disposals, MapSet.new())}
+    end
+  end
+
+  defp restore_disposals(state, g, pending) do
+    if MapSet.size(pending) == 0 do
+      state
+    else
+      objects =
+        Enum.reduce(pending, state.objects, fn {kind, id}, objects ->
+          update_in(objects[{g, kind, id}], &%{&1 | disposed: false})
+        end)
+
+      state = %{state | objects: objects}
+      update_in(state.groups[g].pending_disposals, &MapSet.union(&1, pending))
+    end
+  end
 
   # The Group's musical clock: a Grant of this owner's musical clock
   # Capability with `wait` granted, or nil (chapter 9, The musical clock).
@@ -1394,6 +1430,25 @@ defmodule NorthTalk.Owner do
     paused(state, g, task, deadline)
   end
 
+  defguardp closed_group_call(groups, message)
+            when is_tuple(message) and tuple_size(message) == 4 and
+                   elem(message, 0) == :group and
+                   not is_map_key(groups, elem(message, 1))
+
+  defguardp paused_object_admissible(kinds, op)
+            when is_tuple(op) and tuple_size(op) == 5 and elem(op, 0) == :object and
+                   is_struct(elem(op, 1), ObjectKind) and
+                   is_map_key(kinds, :erlang.map_get(:name, elem(op, 1)))
+
+  defguardp paused_group_admissible(g, kinds, message)
+            when is_tuple(message) and tuple_size(message) == 4 and
+                   elem(message, 0) == :group and
+                   elem(message, 1) == g and
+                   elem(message, 2) == :input and
+                   (not is_tuple(elem(message, 3)) or
+                      elem(elem(message, 3), 0) != :object or
+                      paused_object_admissible(kinds, elem(message, 3)))
+
   defp paused(state, g, %Task{pid: pid, ref: ref} = task, deadline) do
     wait = if deadline, do: max(0, deadline - System.monotonic_time(:millisecond)), else: :infinity
     mine = if state.paused_inputs, do: Map.filter(state.deferred, &match?({_, {^g, _}}, &1)), else: %{}
@@ -1411,12 +1466,7 @@ defmodule NorthTalk.Owner do
       {:"$gen_call", {^pid, _} = from, message} ->
         paused(admit(state, g, from, message, true), g, task, deadline)
 
-      {:"$gen_call", from, {:group, ^g, :input, {:object, %ObjectKind{name: name}, _, _, _}} = message}
-      when open? and is_map_key(kinds, name) ->
-        paused(admit(state, g, from, message, false), g, task, deadline)
-
-      {:"$gen_call", from, {:group, ^g, :input, op} = message}
-      when open? and (not is_tuple(op) or elem(op, 0) != :object) ->
+      {:"$gen_call", from, message} when open? and paused_group_admissible(g, kinds, message) ->
         paused(admit(state, g, from, message, false), g, task, deadline)
 
       {:"$gen_call", from, {:settle, r, _} = message} when open? and is_map_key(mine, r) ->
@@ -1432,6 +1482,9 @@ defmodule NorthTalk.Owner do
   defp admit(state, g, from, message, callback?) do
     refusal =
       cond do
+        closed_group_call(state.groups, message) ->
+          nil
+
         message in @local or (is_tuple(message) and elem(message, 0) in [:release, :await, :release_pending]) ->
           nil
 
@@ -1460,10 +1513,7 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  defp admissible?(state, g, {:group, g, :input, {:object, %ObjectKind{name: name}, _, _, _}}),
-    do: is_map_key(state.kinds, name)
-
-  defp admissible?(_state, g, {:group, g, :input, _}), do: true
+  defp admissible?(state, g, message) when paused_group_admissible(g, state.kinds, message), do: true
   defp admissible?(state, g, {:settle, r, _}), do: match?({^g, _}, state.deferred[r])
   defp admissible?(_state, _g, _message), do: false
 
