@@ -287,9 +287,10 @@ export const checkEffectCall = (
       report('wrong ask word', word);
     }
   }
+  // The mode is a rule of its own too, so a call that breaks it is still
+  // checked for its arguments (#2395).
   if (!fitsMode || (!asked && nodesOf(node, 'ResultTarget').length > 0)) {
     report('wrong mode', line ? op : (node.children[0] as Leaf));
-    return;
   }
   const list = nodesOf(node, 'ExpressionList')[0];
   const args = list ? nodesOf(list, 'Expression') : [];
@@ -469,7 +470,7 @@ export const checkEffects = (
   grants: GrantDecls,
   report: Report,
 ) => {
-  const reported = new Set<Leaf>();
+  const reported = new Map<Leaf, Set<string>>();
   for (const use of operationUses(root)) {
     if (use.node.rule !== 'OperationLine') {
       checkEffectCall(use, grants, report);
@@ -487,9 +488,11 @@ export const checkEffects = (
     ) {
       toldLines.add(use.node);
     }
+    // Two codes at one token are both reported (#2395).
     checkEffectCall(use, grants, (code, at) => {
-      if (!reported.has(at)) {
-        reported.add(at);
+      const codes = reported.get(at) ?? new Set<string>();
+      if (!codes.has(code)) {
+        reported.set(at, codes.add(code));
         report(code, at);
       }
     });

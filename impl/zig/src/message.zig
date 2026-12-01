@@ -628,7 +628,7 @@ fn loadError(gpa: Allocator, ref: i64, lines: []const []u8, group: *const machin
     o.int(ref) catch {};
     o.raw(",\"err\":{\"kind\":\"load error\",\"diagnostics\":[") catch {};
     var first = true;
-    for (lines) |line| {
+    for (lines, 0..) |line, index| {
         if (!std.mem.startsWith(u8, line, "diag ")) continue;
         const code_at = std.mem.indexOf(u8, line, " code=\"") orelse continue;
         const unit = line[5..code_at];
@@ -640,7 +640,13 @@ fn loadError(gpa: Allocator, ref: i64, lines: []const []u8, group: *const machin
         const end_at = std.mem.indexOf(u8, rest, " end=") orelse continue;
         const end = tracePos(rest[end_at + 5 ..]) orelse continue;
         const hint = if (std.mem.eql(u8, code, "unknown name")) group.whoseHint(unit, at.line, at.col) else null;
-        writeDiagnostic(&o, &first, code, unit, at, end, hint);
+        // A `use` line repeats a code once per Library call, each naming its
+        // site, so the same record earlier counts.
+        var nth: usize = 0;
+        for (lines[0..index]) |earlier| {
+            if (std.mem.eql(u8, earlier, line)) nth += 1;
+        }
+        writeDiagnostic(&o, &first, code, unit, at, end, hint, group.siteMessage(unit, at.line, at.col, code, nth));
     }
     o.raw("]}}") catch {};
     return o.finish() catch protocolError(gpa, ref, "out of memory");
@@ -654,7 +660,7 @@ fn libraryLoadError(gpa: Allocator, ref: i64, e: *const talk.LoadError) []u8 {
     o.int(ref) catch {};
     o.raw(",\"err\":{\"kind\":\"load error\",\"diagnostics\":[") catch {};
     var first = true;
-    for (e.diagnostics[0..e.diagnostics_len]) |d| writeDiagnostic(&o, &first, d.code[0..d.code_len], d.unit[0..d.unit_len], .{ .line = d.line, .col = d.col }, .{ .line = d.end_line, .col = d.end_col }, null);
+    for (e.diagnostics[0..e.diagnostics_len]) |d| writeDiagnostic(&o, &first, d.code[0..d.code_len], d.unit[0..d.unit_len], .{ .line = d.line, .col = d.col }, .{ .line = d.end_line, .col = d.end_col }, null, null);
     o.raw("]}}") catch {};
     return o.finish() catch protocolError(gpa, ref, "out of memory");
 }
@@ -673,7 +679,8 @@ fn tracePos(text: []const u8) ?Pos {
 /// `end` is the exclusive end of its range. `whose_name` is an unknown name
 /// inside a Whose Clause condition, where only the first token is a Whose
 /// Key (ADR 0074).
-fn writeDiagnostic(o: *Out, first: *bool, code: []const u8, unit: []const u8, at: Pos, end: Pos, whose_name: ?[]const u8) void {
+/// `site` is a `use` line's message naming an imported call's site.
+fn writeDiagnostic(o: *Out, first: *bool, code: []const u8, unit: []const u8, at: Pos, end: Pos, whose_name: ?[]const u8, site: ?[]const u8) void {
     if (!first.*) o.raw(",") catch {};
     first.* = false;
     o.raw("{\"code\":") catch {};
@@ -683,7 +690,7 @@ fn writeDiagnostic(o: *Out, first: *bool, code: []const u8, unit: []const u8, at
         const hint = std.fmt.allocPrint(o.buf.allocator, "unknown name: {s}; only a Whose condition's first name is a key, so write `it's {s}`", .{ n, n }) catch null;
         defer if (hint) |h| o.buf.allocator.free(h);
         o.text(hint orelse diagnosticMessage(code)) catch {};
-    } else o.text(diagnosticMessage(code)) catch {};
+    } else o.text(site orelse diagnosticMessage(code)) catch {};
     o.raw(",\"unit\":") catch {};
     o.text(unit) catch {};
     o.raw(",\"line\":") catch {};
@@ -7692,6 +7699,39 @@ test "the Ask Word is declared, validated and checked through frames (ADR 0185)"
     try std.testing.expectEqualStrings("wrong ask word", lib_diagnostics[0].object.get("code").?.string);
     const invalid = try c.send(frame, .{ 10, "third", ",\"ask\":\"to\"" });
     try std.testing.expectEqualStrings("invalid value", invalid.object.get("err").?.object.get("code").?.string);
+}
+
+test "a use line reports each diagnostic of a Library call, naming its site (#2395)" {
+    const gpa = std.testing.allocator;
+    const s = Session.init(gpa).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1}}", .{0}));
+    _ = try okOf(try c.send("{{\"m\":\"define-capability\",\"ref\":{d},\"name\":\"feed\",\"ops\":[{{\"name\":\"post\",\"mode\":\"fire-and-forget\",\"args\":[\"text\"]}}]}}", .{1}));
+    const grant = (try okOf(try c.send("{{\"m\":\"grant\",\"ref\":{d},\"capability\":\"feed\",\"ops\":\"all\"}}", .{2}))).object.get("grant").?.integer;
+    // Compiled against a `post` it asks for with no argument.
+    const news = try okOf(try c.send("{{\"m\":\"compile-library\",\"ref\":{d},\"name\":\"news\",\"version\":\"1\",\"declarations\":{{\"feed\":{{\"post\":{{\"mode\":\"immediate\",\"ask\":\"for\",\"args\":[]}}}}}},\"source\":\"on share\\n  ask feed for post\\nend share\\n\\non again\\n  ask feed for post\\nend again\\n\"}}", .{3}));
+    const id = news.object.get("identity").?.object.get("$bytes").?.string;
+    _ = try okOf(try c.send("{{\"m\":\"new-group\",\"ref\":{d},\"group\":\"g\",\"name\":\"g\",\"trace\":true}}", .{4}));
+    _ = try okOf(try c.send("{{\"m\":\"add-library\",\"ref\":{d},\"group\":\"g\",\"identity\":{{\"$bytes\":\"{s}\"}}}}", .{ 5, id }));
+    const broken = try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"s\",\"grants\":{{\"feed\":{d}}},\"source\":\"\\nuse share from news\"}}", .{ 6, grant });
+    const diagnostics = broken.object.get("err").?.object.get("diagnostics").?.array.items;
+    // Each call is both `wrong argument count` and `wrong mode`, in the
+    // catalogue's order at the one position.
+    const expected = [_][2][]const u8{
+        .{ "wrong argument count", "wrong argument count: feed.post at news:2:3" },
+        .{ "wrong argument count", "wrong argument count: feed.post at news:6:3" },
+        .{ "wrong mode", "wrong mode: feed.post at news:2:3" },
+        .{ "wrong mode", "wrong mode: feed.post at news:6:3" },
+    };
+    try std.testing.expectEqual(expected.len, diagnostics.len);
+    for (expected, diagnostics) |e, d| {
+        try std.testing.expectEqualStrings(e[0], d.object.get("code").?.string);
+        try std.testing.expectEqualStrings(e[1], d.object.get("message").?.string);
+        try std.testing.expectEqual(@as(i64, 2), d.object.get("line").?.integer);
+        try std.testing.expectEqual(@as(i64, 1), d.object.get("col").?.integer);
+    }
 }
 
 test "export-manifest writes the Host Manifest's bytes, the same each time" {

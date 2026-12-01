@@ -115,6 +115,9 @@ pub const Diagnostic = struct {
     /// An inherited veto keeps its position and range in the defining code
     /// unit.
     inherited: ?Span = null,
+    /// A `use` line's diagnostic for an imported Library's call names that
+    /// call's site: its message, whose wording is outside parity (chapter 7).
+    message: ?[]const u8 = null,
 
     /// At token `t` of `tree`, with its range.
     pub fn at(code: Code, tree: *const ast.Tree, t: Tok) Diagnostic {
@@ -355,6 +358,16 @@ pub const Need = struct {
     /// The Ask Word an `ask` writes; none for a `tell`, a `tell` block's
     /// line or a Host Command (ADR 0185).
     ask_word: AskWord = .none,
+    /// Whether it writes a Result Target.
+    into: bool = false,
+    /// Where it is: the source offset of its `ask`, `tell`, line or
+    /// command name, and once its Library holds it, that Library's name and
+    /// the offset's line and column, which a `use` line's diagnostic names
+    /// (chapter 7).
+    offset: usize = 0,
+    unit: []const u8 = "",
+    site_line: u32 = 0,
+    site_column: u32 = 0,
 };
 
 pub const AskWord = enum { none, to, @"for" };
@@ -367,44 +380,40 @@ pub fn wrongAskWord(word: AskWord, o: Operation) bool {
     return (word == .@"for") != o.ask_for;
 }
 
-/// Whether a Script's Grants find a Library call's Ask Word wrong, as the
-/// checker would its own: a rule of its own, beside `needProblem`'s, and
-/// skipped when the Grant or Operation is missing.
-pub fn needAskWord(n: Need, grants: []const Grant) bool {
-    const g = for (grants) |g| {
-        if (std.mem.eql(u8, g.name, n.grant)) break g;
-    } else return false;
-    const o = for (g.operations) |o| {
-        if (std.mem.eql(u8, o.name, n.operation)) break o;
-    } else return false;
-    return wrongAskWord(n.ask_word, o);
-}
-
 /// What a Script's Grants make of one of its Libraries' calls, as the
-/// checker would of the Script's own: null when it is fine.
-pub fn needProblem(n: Need, grants: []const Grant) ?Code {
+/// checker would of the Script's own: every diagnostic, in the catalogue's
+/// order, and none when it is fine. Each rule is its own, so a call that
+/// breaks its mode is still checked for its arguments (#2395).
+pub fn needProblems(n: Need, grants: []const Grant) std.EnumSet(Code) {
+    var out: std.EnumSet(Code) = .empty;
     const g = for (grants) |g| {
         if (std.mem.eql(u8, g.name, n.grant)) break g;
-    } else return .missing_grant;
+    } else return .initOne(.missing_grant);
     const o = for (g.operations) |o| {
         if (std.mem.eql(u8, o.name, n.operation)) break o;
-    } else return .missing_grant;
+    } else return .initOne(.missing_grant);
+    if (wrongAskWord(n.ask_word, o)) out.insert(.wrong_ask_word);
     const passed = o.passedCount(n.args, n.labels);
-    if (passed < o.required or passed > o.total) return .wrong_argument_count;
-    if (o.wrongLabel(n.labels) != null) return .wrong_labels;
-    var buf: [16]usize = undefined;
-    const positions = o.positionsOf(n.args, n.labels, &buf);
-    if (o.accepts) |accepts| for (n.literals, 0..) |lit, i| {
-        const l = lit orelse continue;
-        if (!accepts.call(accepts.context, if (positions) |ps| ps[i] else i, l)) return .wrong_argument;
-    };
+    if (passed < o.required or passed > o.total) {
+        out.insert(.wrong_argument_count);
+    } else {
+        // The count first, then the labels and Shapes (ADR 0115).
+        if (o.wrongLabel(n.labels) != null) out.insert(.wrong_labels);
+        var buf: [16]usize = undefined;
+        const positions = o.positionsOf(n.args, n.labels, &buf);
+        if (o.accepts) |accepts| for (n.literals, 0..) |lit, i| {
+            const l = lit orelse continue;
+            if (!accepts.call(accepts.context, if (positions) |ps| ps[i] else i, l)) out.insert(.wrong_argument);
+        };
+    }
     const ok = if (n.line)
         n.waits == (o.mode == .suspending)
     else if (n.ask)
         (o.mode == .immediate and !n.waits) or (o.mode == .suspending and n.waits)
     else
         o.mode == .fire_and_forget;
-    return if (ok) null else .wrong_mode;
+    if (!ok or (n.into and o.mode == .fire_and_forget)) out.insert(.wrong_mode);
+    return out;
 }
 
 /// A Command Call the checker resolved to a Host Command (ADR 0094): the
@@ -1687,7 +1696,7 @@ const Checker = struct {
         }
         if (std.mem.eql(u8, sel, "say")) {
             // `say x` is `tell console to write x`.
-            try c.needs.append(c.a, .{ .grant = "console", .operation = "write", .ask = false, .line = false, .waits = waits, .args = cmd.args.len, .literals = &.{} });
+            try c.needs.append(c.a, .{ .grant = "console", .operation = "write", .ask = false, .line = false, .waits = waits, .args = cmd.args.len, .literals = &.{}, .into = cmd.into != null, .offset = c.tree.tokens[cmd.name].start });
             if (c.context.grants != null) {
                 const console = c.grant("console");
                 const write = if (console) |g| for (g.operations) |o| {
@@ -1764,7 +1773,7 @@ const Checker = struct {
         try c.commands.put(c.a, cmd.name, .{ .grant = g.name, .operation = o.name, .told = told });
         const literals = try c.a.alloc(?Literal, cmd.args.len);
         for (cmd.args, literals) |arg, *l| l.* = try c.literal(arg);
-        try c.needs.append(c.a, .{ .grant = g.name, .operation = o.name, .ask = !told, .line = false, .waits = waits, .args = cmd.args.len, .literals = literals, .labels = labels });
+        try c.needs.append(c.a, .{ .grant = g.name, .operation = o.name, .ask = !told, .line = false, .waits = waits, .args = cmd.args.len, .literals = literals, .labels = labels, .into = cmd.into != null, .offset = c.tree.tokens[cmd.name].start });
         const positions = try c.keepPositions(cmd.name, o, cmd.args.len, labels);
         const passed = o.passedCount(cmd.args.len, labels);
         if (passed < o.required or passed > o.total) {
@@ -1832,7 +1841,7 @@ const Checker = struct {
         for (op.args, literals) |arg, *l| l.* = try c.literal(arg);
         const labels = try c.texts(op.labels);
         const word: AskWord = if (op.ask_word) |w| (if (std.mem.eql(u8, c.text(w), "for")) .@"for" else .to) else .none;
-        var need: Need = .{ .grant = c.text(target.data.name), .operation = c.text(op.operation), .ask = ask, .line = line, .waits = op.wait != null, .args = op.args.len, .literals = literals, .labels = labels, .ask_word = word };
+        var need: Need = .{ .grant = c.text(target.data.name), .operation = c.text(op.operation), .ask = ask, .line = line, .waits = op.wait != null, .args = op.args.len, .literals = literals, .labels = labels, .ask_word = word, .into = op.into != null, .offset = c.tree.tokens[keyword].start };
         // A `tell` block's line is lowered by its declared mode, so a
         // Library's need is the form it was compiled to.
         if (line) if (c.grant(need.grant)) |g| for (g.operations) |o| if (std.mem.eql(u8, o.name, need.operation)) {
@@ -3161,14 +3170,13 @@ test "an ask writes the Ask Word its Operation declares (ADR 0185)" {
     , .{ .grants = &grants }, "wrong ask word at 2:13\nwrong ask word at 3:13\nwrong ask word at 4:13\nwrong argument count at 4:16\nwrong mode at 5:3\nwrong ask word at 5:13\nwrong ask word at 6:13\nwrong labels at 6:23\nwrong mode at 7:3\nwrong mode at 8:3\nunknown operation at 9:17\n");
     // A Library's call, rechecked against a Script's Grants.
     const need: Need = .{ .grant = "clock", .operation = "now", .ask = true, .line = false, .waits = false, .args = 0, .literals = &.{}, .ask_word = .to };
-    try testing.expect(needAskWord(need, &grants));
-    try testing.expect(needProblem(need, &grants) == null);
+    try testing.expect(needProblems(need, &grants).eql(.initOne(.wrong_ask_word)));
     var told = need;
     told.ask_word = .none;
-    try testing.expect(!needAskWord(told, &grants));
+    try testing.expectEqual(@as(usize, 0), needProblems(told, &grants).count());
     var other = need;
     other.operation = "absent";
-    try testing.expect(!needAskWord(other, &grants));
+    try testing.expect(needProblems(other, &grants).eql(.initOne(.missing_grant)));
 }
 
 test "labelled Capability calls are checked against the declared labels (ADR 0115)" {
@@ -3240,7 +3248,7 @@ test "a labelled call may leave out an Optional argument with its label (ADR 016
     // A Library's need counts the left-out argument.
     const o = grants[0].operations[1];
     try testing.expectEqual(@as(usize, 3), o.passedCount(2, &.{"with"}));
-    try testing.expect(needProblem(.{ .grant = "world", .operation = "play", .ask = false, .line = false, .waits = false, .args = 2, .literals = &.{ null, null }, .labels = &.{"with"} }, &grants) == null);
+    try testing.expectEqual(@as(usize, 0), needProblems(.{ .grant = "world", .operation = "play", .ask = false, .line = false, .waits = false, .args = 2, .literals = &.{ null, null }, .labels = &.{"with"} }, &grants).count());
 }
 
 test "a Host Command answers a Selector for each set of labels it may write (ADR 0160)" {
@@ -3269,13 +3277,13 @@ test "a Library's labelled call is rechecked against an importer's labels (ADR 0
     try testing.expectEqual(@as(usize, 0), result.diagnostics.len);
     const need = result.needs[0];
     try testing.expectEqualStrings("to", need.labels[0]);
-    try testing.expect(needProblem(need, &.{.{ .name = "world", .operations = &declared }}) == null);
+    try testing.expectEqual(@as(usize, 0), needProblems(need, &.{.{ .name = "world", .operations = &declared }}).count());
     const other = [_]Operation{.{ .name = "move", .mode = .immediate, .required = 2, .total = 2, .labels = &.{"toward"} }};
-    try testing.expectEqual(Code.wrong_labels, needProblem(need, &.{.{ .name = "world", .operations = &other }}).?);
+    try testing.expect(needProblems(need, &.{.{ .name = "world", .operations = &other }}).eql(.initOne(.wrong_labels)));
     const none = [_]Operation{.{ .name = "move", .mode = .immediate, .required = 2, .total = 2 }};
-    try testing.expectEqual(Code.wrong_labels, needProblem(need, &.{.{ .name = "world", .operations = &none }}).?);
+    try testing.expect(needProblems(need, &.{.{ .name = "world", .operations = &none }}).eql(.initOne(.wrong_labels)));
     const three = [_]Operation{.{ .name = "move", .mode = .immediate, .required = 3, .total = 3, .labels = &.{ "to", "by" } }};
-    try testing.expectEqual(Code.wrong_argument_count, needProblem(need, &.{.{ .name = "world", .operations = &three }}).?);
+    try testing.expect(needProblems(need, &.{.{ .name = "world", .operations = &three }}).eql(.initOne(.wrong_argument_count)));
 }
 
 test "a labelled Host Command has a Selector for each labelled spelling (ADR 0115)" {
@@ -3416,8 +3424,8 @@ test "a resolved Host Command records its Grant, form and need" {
     }
     try testing.expectEqual(@as(usize, 1), told);
     try testing.expectEqual(@as(usize, 3), result.needs.len);
-    for (result.needs) |n| try testing.expect(needProblem(n, &grants) == null);
-    try testing.expectEqual(Code.missing_grant, needProblem(result.needs[0], &.{}).?);
+    for (result.needs) |n| try testing.expectEqual(@as(usize, 0), needProblems(n, &grants).count());
+    try testing.expect(needProblems(result.needs[0], &.{}).eql(.initOne(.missing_grant)));
 }
 
 test "both sides of otherwise and an optional read's operands are checked" {

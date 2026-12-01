@@ -993,7 +993,16 @@ pub fn compileLibrary(gpa: Allocator, name: []const u8, label: []const u8, sourc
     defer gpa.free(exports_view);
     const exported = try storage.copy(kept, exports_view);
     var needs: std.ArrayList(check.Need) = .empty;
-    try needs.appendSlice(a, checked.needs);
+    // Its own calls carry their site, which an importer's `use` line names
+    // (chapter 7).
+    for (checked.needs) |n| {
+        const p = lines.position(n.offset);
+        var sited = n;
+        sited.unit = name;
+        sited.site_line = @intCast(p.line);
+        sited.site_column = @intCast(p.column);
+        try needs.append(a, sited);
+    }
     // Walk original sites, not each import's already flattened list: two
     // branches of a diamond share their dependency's calls. Visit each
     // defining Library once, keeping distinct calls in its own source.
@@ -1698,6 +1707,22 @@ pub const WhoseHint = struct {
     }
 };
 
+/// A `use` line's diagnostic for an imported Library's call, kept beside
+/// its `diag` record with a message naming the call's site (chapter 7).
+/// Wording is outside parity, so it stays out of the Trace.
+pub const SiteMessage = struct {
+    unit: []u8,
+    line: i64,
+    column: i64,
+    code: []const u8,
+    message: []u8,
+
+    fn free(m: SiteMessage, gpa: Allocator) void {
+        gpa.free(m.unit);
+        gpa.free(m.message);
+    }
+};
+
 pub const Group = struct {
     /// The name a save records: the Host's for a new Group, borrowed, and
     /// the save's for a restored one, in `keep`.
@@ -1726,6 +1751,7 @@ pub const Group = struct {
     refused_charges: std.ArrayList(ChargeRefusal) = .empty,
     /// The Whose Hints of each unit whose latest lowering was refused.
     whose_hints: std.ArrayList(WhoseHint) = .empty,
+    site_messages: std.ArrayList(SiteMessage) = .empty,
     deliveries: u64 = 0,
     trace: ?*std.Io.Writer,
     /// Reusable scratch memory for a single instruction.
@@ -1923,6 +1949,8 @@ pub const Group = struct {
         g.refused_charges.deinit(g.gpa);
         for (g.whose_hints.items) |h| h.free(g.gpa);
         g.whose_hints.deinit(g.gpa);
+        for (g.site_messages.items) |m| m.free(g.gpa);
+        g.site_messages.deinit(g.gpa);
         for (g.objects.items) |o| o.destroy(g.gpa);
         g.objects.deinit(g.gpa);
         g.libraries.deinit(g.gpa);
@@ -2284,6 +2312,34 @@ pub const Group = struct {
                 _ = g.whose_hints.orderedRemove(i);
             } else i += 1;
         }
+        i = 0;
+        while (i < g.site_messages.items.len) {
+            const m = g.site_messages.items[i];
+            if (std.mem.eql(u8, m.unit, label)) {
+                m.free(g.gpa);
+                _ = g.site_messages.orderedRemove(i);
+            } else i += 1;
+        }
+    }
+
+    fn addSiteMessage(g: *Group, label: []const u8, line: anytype, column: anytype, code: check.Code, message: []const u8) !void {
+        const unit = try g.gpa.dupe(u8, label);
+        errdefer g.gpa.free(unit);
+        const owned = try g.gpa.dupe(u8, message);
+        errdefer g.gpa.free(owned);
+        try g.site_messages.append(g.gpa, .{ .unit = unit, .line = @intCast(line), .column = @intCast(column), .code = code.spelling(), .message = owned });
+    }
+
+    /// The message of the `nth` diagnostic with `code` at a position, when
+    /// it names an imported Library's call site.
+    pub fn siteMessage(g: *const Group, unit: []const u8, line: i64, column: i64, code: []const u8, nth: usize) ?[]const u8 {
+        var seen: usize = 0;
+        for (g.site_messages.items) |m| {
+            if (m.line != line or m.column != column or !std.mem.eql(u8, m.code, code) or !std.mem.eql(u8, m.unit, unit)) continue;
+            if (seen == nth) return m.message;
+            seen += 1;
+        }
+        return null;
     }
 
     fn addWhoseHint(g: *Group, label: []const u8, line: anytype, column: anytype, name: []const u8) !void {
@@ -2337,6 +2393,7 @@ pub const Group = struct {
                 const e = d.endPosition(&lines);
                 g.write("diag {s} code=\"{s}\" pos={d}:{d} end={d}:{d}\n", .{ label, d.code.spelling(), p.line, p.column, e.line, e.column });
                 if (d.whose_name) |n| try g.addWhoseHint(label, p.line, p.column, t.text(n));
+                if (d.message) |m| try g.addSiteMessage(label, p.line, p.column, d.code, m);
             }
             refused.* = diagnostics.items.len;
             return null;
@@ -3096,19 +3153,20 @@ pub const Group = struct {
             var missing: std.ArrayList(check.Need) = .empty;
             const end = lexer.rangeEnd(t.tokens[u.keyword]);
             for (l.needs) |n| {
-                if (check.needProblem(n, grants)) |code| report: {
-                    if (code == .missing_grant) {
-                        const seen = for (missing.items) |m| {
-                            if (std.mem.eql(u8, m.grant, n.grant) and std.mem.eql(u8, m.operation, n.operation)) break true;
-                        } else false;
-                        if (seen) break :report;
-                        try missing.append(a, n);
-                    }
-                    try out.append(a, .{ .code = code, .offset = offset, .end = end });
+                // Every diagnostic the call would get in the Script (#2395).
+                var problems = check.needProblems(n, grants);
+                if (problems.contains(.missing_grant)) {
+                    // One per distinct missing Operation.
+                    const seen = for (missing.items) |m| {
+                        if (std.mem.eql(u8, m.grant, n.grant) and std.mem.eql(u8, m.operation, n.operation)) break true;
+                    } else false;
+                    if (seen) problems.remove(.missing_grant) else try missing.append(a, n);
                 }
-                // The Ask Word is a rule of its own, beside the call's
-                // other problem (ADR 0185).
-                if (check.needAskWord(n, grants)) try out.append(a, .{ .code = .wrong_ask_word, .offset = offset, .end = end });
+                var codes = problems.iterator();
+                while (codes.next()) |code| {
+                    const message = try std.fmt.allocPrint(a, "{s}: {s}.{s} at {s}:{d}:{d}", .{ code.spelling(), n.grant, n.operation, n.unit, n.site_line, n.site_column });
+                    try out.append(a, .{ .code = code, .offset = offset, .end = end, .message = message });
+                }
             }
         };
     }
