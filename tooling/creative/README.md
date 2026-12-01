@@ -521,8 +521,8 @@ by [`runProjectTests`](src/test-runner.ts) as `northtalk test` runs one
   - `ask harness to frame 16 ms and wait` moves the Clock on and delivers one `frame`.
   - `ask harness to advance 2 s and wait` moves the Clock on without a `frame`.
   - `ask harness to goTo "ending" and wait` changes Page.
-  - `ask harness to page` reads the current Page's name.
-  - `ask harness to property "text", "scoreText"` reads an Element's
+  - `ask harness for page` reads the current Page's name.
+  - `ask harness for property "text", "scoreText"` reads an Element's
     `text`, `visible`, or any other text, number or yes/no property.
     Each `wait` returns once everything the input started has finished.
 - The Clock moves only on `frame` and `advance`, or when the test waits with
@@ -557,7 +557,7 @@ Both Tetris Example Projects ship `game.test`, and Sonar ships `sonar.test`.
   a `-- not recorded` comment marks each, and Errors says so. Hovering isn't
   recorded either, so `pointerEnter` and `pointerLeave` Handlers don't run in
   the replay.
-- It ends by checking the current Page (`ask harness to page`), each Text
+- It ends by checking the current Page (`ask harness for page`), each Text
   Element's `text`, and the `visible` of each Element whose visibility
   differs from the authored Project. The expected values come from replaying
   the input headless, so the new test passes; if that replay ends differently

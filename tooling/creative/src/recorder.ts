@@ -120,14 +120,14 @@ export const inputLines = (
 
 /** Assertions that what a reader sees matches `view`. */
 export const assertionLines = (view: ReaderView): string[] => [
-  'ask harness to page',
+  'ask harness for page',
   `assertEqual(it, ${quoted(view.page)})`,
   ...view.texts.flatMap(([name, value]) => [
-    `ask harness to property "text", ${quoted(name)}`,
+    `ask harness for property "text", ${quoted(name)}`,
     `assertEqual(it, ${quoted(value)})`,
   ]),
   ...view.visibility.flatMap(([name, visible]) => [
-    `ask harness to property "visible", ${quoted(name)}`,
+    `ask harness for property "visible", ${quoted(name)}`,
     `assertEqual(it, ${visible})`,
   ]),
 ];

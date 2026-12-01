@@ -11,7 +11,9 @@ import { readManifest } from '../../stack/src/lsp/manifest';
 import { canvasGrant } from '../src/grants/canvas';
 import { elementsGrant } from '../src/grants/elements';
 import { FOLIO_GRANTS, grantDeclarations } from '../src/grants';
+import { harnessGrant } from '../src/grants/harness';
 import { soundGrant } from '../src/grants/sound';
+import { transportGrant } from '../src/grants/transport';
 import { userGrant } from '../src/grants/user';
 import { createProject } from '../src/model';
 import { scriptManifest } from '../src/script-manifest';
@@ -61,6 +63,7 @@ test('every Grant declares exactly what its Capability accepts', () => {
           examples: accepted.examples,
           maxPendingMs:
             accepted.mode === 'suspending' ? accepted.maxPendingMs : undefined,
+          ask: (accepted as { ask?: 'for' }).ask,
         },
         `${definition.name}.${name}`,
       ).toEqual({
@@ -73,6 +76,7 @@ test('every Grant declares exactly what its Capability accepts', () => {
         description: declared.description,
         examples: declared.examples && [...declared.examples],
         maxPendingMs: declared.maxPendingMs,
+        ask: declared.ask,
       });
     }
   }
@@ -91,6 +95,7 @@ test("each Script's Manifest lists every Grant as it is declared", () => {
       expect(read.args, `${definition.name}.${name}`).toEqual([
         ...(declared.args ?? []),
       ]);
+      expect(read.ask, `${definition.name}.${name}`).toBe(declared.ask);
     }
   }
   const declarations = grantDeclarations();
@@ -99,6 +104,27 @@ test("each Script's Manifest lists every Grant as it is declared", () => {
       Object.keys(definition.operations),
     );
   }
+  expect(declarations.transport!.tempo).toMatchObject({ ask: 'for' });
+});
+
+// Operations named for what they give are asked `for` (ADR 0185); the
+// Harness's commands keep `to`.
+test('transport.tempo, harness.page and harness.property are asked for', () => {
+  const askWords = (operations: Record<string, { ask?: 'for' }>) =>
+    Object.fromEntries(
+      Object.entries(operations).map(([name, op]) => [name, op.ask ?? 'to']),
+    );
+  expect(askWords(transportGrant.operations)).toMatchObject({ tempo: 'for' });
+  expect(askWords(harnessGrant.operations)).toEqual({
+    advance: 'to',
+    click: 'to',
+    frame: 'to',
+    goTo: 'to',
+    hold: 'to',
+    key: 'to',
+    page: 'for',
+    property: 'for',
+  });
 });
 
 test('the sound Grant plays for the calling Script and stops on release', () => {

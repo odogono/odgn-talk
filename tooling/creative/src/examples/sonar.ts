@@ -496,36 +496,36 @@ export const SONAR_TESTS = {
 on testFirstPingIsSafe
   ask harness to click "sea", {x: ${MARGIN + CELL * 4 + 20}, y: ${MARGIN + CELL * 4 + 20}} and wait
   ask harness to frame 16 ms and wait
-  ask harness to property "text", "statusText"
+  ask harness for property "text", "statusText"
   assertEqual(it, "${MINES} mines left")
 end testFirstPingIsSafe
 
 on testRightClickPlantsABuoy
   ask harness to click "sea", {button: 2, x: ${MARGIN + 20}, y: ${MARGIN + 20}} and wait
-  ask harness to property "text", "statusText"
+  ask harness for property "text", "statusText"
   assertEqual(it, "${MINES - 1} mines left")
   ask harness to click "sea", {button: 2, x: ${MARGIN + 20}, y: ${MARGIN + 20}} and wait
-  ask harness to property "text", "statusText"
+  ask harness for property "text", "statusText"
   assertEqual(it, "${MINES} mines left")
 end testRightClickPlantsABuoy
 
 -- Holding plants a buoy, and letting go doesn't also ping.
 on testHoldPlantsABuoy
   ask harness to hold "sea", ${HOLD_MS + 50} ms and wait
-  ask harness to property "text", "statusText"
+  ask harness for property "text", "statusText"
   assertEqual(it, "${MINES - 1} mines left")
 end testHoldPlantsABuoy
 
 on testPingsOffTheGridDoNothing
   ask harness to click "sea", {x: 2, y: 2} and wait
-  ask harness to property "text", "statusText"
+  ask harness for property "text", "statusText"
   assertEqual(it, "${MINES} mines left")
 end testPingsOffTheGridDoNothing
 
 on testNewDiveStartsAgain
   ask harness to click "sea", {button: 2, x: ${MARGIN + 20}, y: ${MARGIN + 20}} and wait
   ask harness to click "newDive" and wait
-  ask harness to property "text", "statusText"
+  ask harness for property "text", "statusText"
   assertEqual(it, "${MINES} mines left")
 end testNewDiveStartsAgain
 `,

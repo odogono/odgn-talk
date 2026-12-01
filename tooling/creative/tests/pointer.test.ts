@@ -107,18 +107,18 @@ test('the Harness clicks with a button and position, and holds a press', async (
     sonarLike(`use assertEqual from test
 on testClicks
   ask harness to click "cell" and wait
-  ask harness to property "text", "label"
+  ask harness for property "text", "label"
   assertEqual(it, "ping 20,10")
   ask harness to click "cell", {x: 3, y: 4} and wait
-  ask harness to property "text", "label"
+  ask harness for property "text", "label"
   assertEqual(it, "ping 3,4")
   ask harness to click "cell", {button: 2} and wait
-  ask harness to property "text", "label"
+  ask harness for property "text", "label"
   assertEqual(it, "flag")
 end testClicks
 on testHold
   ask harness to hold "cell", 160 ms and wait
-  ask harness to property "text", "label"
+  ask harness for property "text", "label"
   assertEqual(it, "held 112")
 end testHold
 `),

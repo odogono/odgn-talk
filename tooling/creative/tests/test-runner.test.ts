@@ -54,10 +54,10 @@ test('reader input reaches the Page and the Test Script reads it back', async ()
   expect(
     await run(`use assertEqual from test
 on testClick
-  ask harness to property "text", "label"
+  ask harness for property "text", "label"
   assertEqual(it, "Text")
   ask harness to click "flip" and wait
-  ask harness to property "text", "label"
+  ask harness for property "text", "label"
   assertEqual(it, "flipped")
 end testClick
 on testKeysAndFrames
@@ -68,7 +68,7 @@ on testKeysAndFrames
 end testKeysAndFrames
 on testGoTo
   ask harness to goTo "other" and wait
-  ask harness to property "text", "welcome"
+  ask harness for property "text", "welcome"
   assertEqual(it, "arrived")
 end testGoTo
 `),
@@ -118,7 +118,7 @@ on testFirst
   ask harness to click "flip" and wait
 end testFirst
 on testFresh
-  ask harness to property "text", "label"
+  ask harness for property "text", "label"
   assertEqual(it, "Text")
 end testFresh
 `;
@@ -168,7 +168,7 @@ test('the Harness reaches Elements inside a Group', async () => {
   const tested = project(`use assertEqual from test
 on testNested
   ask harness to click "nestedFlip" and wait
-  ask harness to property "text", "nestedLabel"
+  ask harness for property "text", "nestedLabel"
   assertEqual(it, "flipped")
 end testNested
 `);
