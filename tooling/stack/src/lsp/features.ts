@@ -650,9 +650,12 @@ export const completion = (
             }
           : offered;
       });
-  // After an `ask`'s receiver, either Ask Word (ADR 0185).
-  if (/\bask\s+[\p{L}\p{N}_]+\s+$/u.test(line)) {
-    return [item('to', 14), item('for', 14)];
+  // After an `ask`'s receiver, the Ask Words its typed prefix starts
+  // (ADR 0185).
+  const askWord = /\bask\s+[\p{L}\p{N}_]+\s+(\p{L}*)$/u.exec(line);
+  const words = ['to', 'for'].filter(w => w.startsWith(askWord?.[1] ?? '~'));
+  if (askWord && words.length) {
+    return words.map(w => item(w, 14));
   }
   const operation =
     /\b(ask|tell)\s+([\p{L}\p{N}_]+)\s+(to|for)(\s+)([\p{L}\p{N}_]*)$/u.exec(

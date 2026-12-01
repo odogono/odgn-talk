@@ -234,6 +234,10 @@ Script (`*.test.talk`) has none. Constants are evaluated by the Core's
 initializer and shown in the display form. Operations show their dictionary
 entry, below; Function Values show their Home Script. Hover also shows Declaration Documentation for named functions, Constants, Script Variables and each Handler Clause in declaration order. Imports and aliases resolve to the defining Library's block; Built-ins use the catalogue's descriptive text. Locals and parameters do not inherit a same-spelled declaration's documentation. Hovering a Handler or function head also shows its static Fuel estimate ([`src/fuel.ts`](src/fuel.ts), [#1606](https://github.com/odogono/odgn-talk/issues/1606)). This is the constant Fuel of its cheapest and dearest paths, the Fuel of one pass of each loop, and the value-dependent terms by line. Calls to its own unit's bodies and to imported Library functions add their callees' bounds, but recursive calls and calls through Function Values are listed, not added. Capability calls add the Manifest's declared cost. An Error in a `catch`, `finally` or guard range may leave by its target. Catch search's `unwind` charge, offer actions and `wait for` event tests are listed, not added. The same hover gives a Fuel Bound ([#1610](https://github.com/odogono/odgn-talk/issues/1610)): the most Fuel the body can use while every value stays within the caps (text, digits, collection items, Bytes and computed `repeat n times` counts) and each loop runs at most its cap. `repeat for each` runs at most the collection's cap, or the text's or Bytes' cap for a list of chunks. `repeat n times` runs `n` times for a constant `n`, and nested loops multiply. A declared result Shape caps a Capability result's size. Anything else uncapped makes the bound unbounded, and the hover lists every reason rather than giving a partial number. The setting `northtalk.fuelCaps` (or the `fuelCaps` configuration) replaces any cap, and `fuelFrame` adds a note when the bound is more than one frame's Fuel. The hover counts a value-dependent term that recurs; `fuelText(e, { full: true })` lists each one. Every blessed corpus Run of a Handler is checked against these estimates and bounds (`tests/fuel-corpus.test.ts`), except in `limits/`, whose cases build values past the caps on purpose. The estimate is advisory: it reads the lowering and the Cost Model tables that `bun run lints:generate` copies into `src/generated/fuel.ts`, and a Run's charges stay the Cost Model's. Formatting delegates to
 the formatter, and `prefer-explicit-end` has an insertion quick fix.
+After an `ask`'s receiver, completion offers the Ask Words `to` and `for` that
+the typed prefix starts. Accepting an `ask`'s Operation also rewrites the Ask
+Word to the one the Operation declares, as an additional text edit, and a
+`wrong ask word` load diagnostic has a quick fix that swaps the word.
 
 With a Host Manifest, the LSP also offers "did you mean" quick fixes, titled
 "Change to …", for `unknown name`, `unknown operation`, `unknown-message` and
@@ -287,7 +291,8 @@ Each Grant's Operations form a dictionary, built from the manifest's Operation
 Declarations by `@northtalk/tooling/dictionary`
 ([#526](https://github.com/odogono/odgn-talk/issues/526)). An Operation's entry
 is the call its mode allows (`tell g to …`, `ask g to …` or `ask g to … and
-wait`, with argument Shapes as placeholders), then its mode and how long a
+wait`, spelled `ask g for …` when the Operation declares that Ask Word
+([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)), with argument Shapes as placeholders), then its mode and how long a
 suspending one waits, result Shape, per-call cost, declared errors, Capability
 Scope, whether it is Segment-bound and whether it is a Host Command. Hover on
 an Operation name shows it, as does hover on a Command Call that no Handler
@@ -296,8 +301,8 @@ as Markdown when the client's `hover.contentFormat` includes it; hover on a
 Grant's name shows its whole section of the dictionary. With no manifest
 loaded, or one that lacks the Grant or Operation, hover on either name says
 so instead of showing nothing. Completion
-after `tell g to` offers only fire-and-forget Operations, after `ask g to` only
-the others, and on a `tell g` block's line every Operation. At the start of a
+after `tell g to` offers only fire-and-forget Operations, after `ask g to` or
+`ask g for` only the others, and on a `tell g` block's line every Operation. At the start of a
 statement it also offers each Host Command the Grants offer, unless the
 Script has a Handler of that name. The entry is each
 item's documentation and its call is the detail. A suspending Operation's item

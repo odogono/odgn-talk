@@ -2382,6 +2382,18 @@ describe('the Ask Word', () => {
       complete('on demo\n ask clock \nend demo', 1, 11).map(i => i.label),
     ).toEqual(['to', 'for']);
   });
+  const typedLabels = (typed: string) =>
+    complete(
+      `on demo\n ask clock ${typed}\nend demo`,
+      1,
+      11 + typed.length,
+    ).map(i => i.label);
+  test('offers the Ask Words that a typed prefix starts', () => {
+    expect(typedLabels('f')).toEqual(['for']);
+    expect(typedLabels('fo')).toEqual(['for']);
+    expect(typedLabels('t')).toEqual(['to']);
+    expect(typedLabels('x')).not.toContain('to');
+  });
   test('completes the same immediate and suspending Operations after either word', () => {
     for (const word of ['to', 'for']) {
       const source = `on demo\n ask clock ${word} \nend demo`;

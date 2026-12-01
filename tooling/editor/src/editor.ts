@@ -5,7 +5,6 @@
 import {
   autocompletion,
   type CompletionContext,
-  snippet,
   type CompletionResult,
 } from '@codemirror/autocomplete';
 import {
@@ -27,6 +26,7 @@ import {
   type DecorationSet,
   type KeyBinding,
 } from '@codemirror/view';
+import { applyOf, type CompletionItem } from './completion';
 import type { LspClient } from './lsp-client';
 import { offsetOf, positionOf, type Position } from './diagnostics';
 import { northtalkLanguage } from './language';
@@ -106,42 +106,28 @@ export const northtalkEditor = (
     if (!word || (word.from === word.to && !context.explicit)) {
       return null;
     }
-    type Item = {
-      detail?: string;
-      documentation?: string;
-      insertText?: string;
-      insertTextFormat?: number;
-      kind?: number;
-      label: string;
-    };
-    const result = await lsp.request<{ items?: Item[] } | Item[] | null>(
-      'textDocument/completion',
-      {
-        textDocument: { uri },
-        position: positionOf(context.state.doc, context.pos),
-      },
-    );
+    const result = await lsp.request<
+      { items?: CompletionItem[] } | CompletionItem[] | null
+    >('textDocument/completion', {
+      textDocument: { uri },
+      position: positionOf(context.state.doc, context.pos),
+    });
     const items = Array.isArray(result) ? result : (result?.items ?? []);
     return {
       from: word.from,
-      options: items.map(i => ({
-        label: i.label,
-        ...(i.detail ? { detail: i.detail } : {}),
-        ...(typeof i.documentation === 'string'
-          ? { info: i.documentation }
-          : {}),
-        // The LSP's only snippet field is `${1}`, CodeMirror's `${}`.
-        ...(i.insertText === undefined
-          ? {}
-          : {
-              apply:
-                i.insertTextFormat === 2
-                  ? snippet(i.insertText.replaceAll(/\$\{\d+\}/gu, '${}'))
-                  : i.insertText,
-            }),
-        type:
-          i.kind === 3 ? 'function' : i.kind === 14 ? 'keyword' : 'variable',
-      })),
+      options: items.map(i => {
+        const apply = applyOf(i);
+        return {
+          label: i.label,
+          ...(i.detail ? { detail: i.detail } : {}),
+          ...(typeof i.documentation === 'string'
+            ? { info: i.documentation }
+            : {}),
+          ...(apply === undefined ? {} : { apply }),
+          type:
+            i.kind === 3 ? 'function' : i.kind === 14 ? 'keyword' : 'variable',
+        };
+      }),
     };
   };
   const hover = hoverTooltip(async (view, pos) => {
