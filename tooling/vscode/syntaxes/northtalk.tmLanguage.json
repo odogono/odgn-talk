@@ -343,6 +343,20 @@
     "keywords": {
       "patterns": [
         {
+          "match": "(?<![A-Za-z0-9_])(ask)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]+(for)(?![A-Za-z0-9_])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.northtalk"
+            },
+            "2": {
+              "name": "variable.other.northtalk"
+            },
+            "3": {
+              "name": "keyword.other.northtalk"
+            }
+          }
+        },
+        {
           "name": "constant.language.northtalk",
           "match": "(?<![A-Za-z0-9_])(?:nothing|false|true|it|me)(?![A-Za-z0-9_])"
         },

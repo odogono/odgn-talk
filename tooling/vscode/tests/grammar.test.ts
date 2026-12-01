@@ -66,6 +66,19 @@ describe('the TextMate grammar', () => {
     expect(scopeOf('  end repeat', 'repeat')).toBe('keyword.control.northtalk');
   });
 
+  test('scopes the Ask Word for as to, and a loop’s for as control (ADR 0185)', () => {
+    expect(tokenize('ask clock for now into t').slice(0, 4)).toEqual([
+      ['ask', 'keyword.other.northtalk'],
+      ['clock', 'variable.other.northtalk'],
+      ['for', 'keyword.other.northtalk'],
+      ['now', 'variable.other.northtalk'],
+    ]);
+    expect(scopeOf('ask clock to now', 'to')).toBe('keyword.other.northtalk');
+    expect(scopeOf('repeat for each x in xs', 'for')).toBe(
+      'keyword.control.northtalk',
+    );
+  });
+
   test('scopes a Shape declaration, and shape elsewhere as a Name', () => {
     expect(tokenize('private shape Line is {sku: text}').slice(0, 4)).toEqual([
       ['private', 'storage.modifier.northtalk'],

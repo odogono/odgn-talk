@@ -3,6 +3,7 @@
  * produces is normative (ADR 0028). */
 import type { Shape } from '@northtalk/ts';
 import {
+  askWordOf,
   readManifest,
   type HostManifest,
   type ManifestMessage,
@@ -93,13 +94,15 @@ export const shapeSlots = (args: readonly Shape[]) =>
   );
 
 /** `tell g to op …`, `ask g to op …` or `ask g to op … and wait`, labelled
- * when the Operation declares labels (ADR 0115). */
+ * when the Operation declares labels (ADR 0115), with `for` in place of `to`
+ * when it declares that Ask Word (ADR 0185). */
 export const callSignature = (
   grant: string,
   op: ManifestOperation,
 ): CallSignature => {
   const verb = op.mode === 'fire-and-forget' ? 'tell' : 'ask';
-  const prefix = `${verb} ${grant} to `;
+  const word = verb === 'ask' ? askWordOf(op) : 'to';
+  const prefix = `${verb} ${grant} ${word} `;
   const phrase = argumentPhrase(op.name, shapeSlots(op.args), op.labels);
   return {
     text: `${prefix}${phrase.text}${op.mode === 'suspending' ? ' and wait' : ''}`,
