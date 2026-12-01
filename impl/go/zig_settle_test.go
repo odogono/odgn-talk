@@ -60,7 +60,7 @@ func TestZigBackendDeferredAnswerRidesThePump(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !g.backend.(*zigGroup).reg.settlements {
+	if !g.reg.settlements {
 		t.Skip("the guest did not take settlements-fields-v1")
 	}
 	frames := recordFrames(t)
@@ -122,7 +122,7 @@ func TestZigBackendQueuedInputsAreBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !g.backend.(*zigGroup).reg.queue {
+	if !g.reg.queue {
 		t.Skip("the guest did not take queue-fields-v1")
 	}
 	frames := recordFrames(t)

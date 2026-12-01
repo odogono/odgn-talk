@@ -334,7 +334,7 @@ func TestZigBackendInspectionViewVector(t *testing.T) {
 	if err := zigInspectionRecord.decode(reply, reflect.ValueOf(&view).Elem()); err != nil {
 		t.Fatal(err)
 	}
-	b := New().NewGroup(GroupOptions{}).backend.(*zigGroup)
+	b := New().NewGroup(GroupOptions{})
 	got, err := zigInspection(view, b)
 	if err != nil {
 		t.Fatal(err)

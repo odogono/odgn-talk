@@ -32,7 +32,7 @@ func zigCompileLibrary(c *Core, src LibrarySource, imports []*Library, decls Gra
 		existing = c.libraryChecker
 		c.mu.Unlock()
 	}
-	checker := existing.backend.(*zigGroup)
+	checker := existing
 	checker.reg.librariesMu.Lock()
 	defer checker.reg.librariesMu.Unlock()
 	for _, l := range imports {
@@ -70,7 +70,7 @@ func zigCompileLibrary(c *Core, src LibrarySource, imports []*Library, decls Gra
 
 // compileLibrary sends one compile-library; the caller holds librariesMu
 // and has compiled its imports.
-func (b *zigGroup) compileLibrary(l *Library) (zigReply, error) {
+func (b *Group) compileLibrary(l *Library) (zigReply, error) {
 	imports := make([]any, len(l.imports))
 	for i, imported := range l.imports {
 		imports[i] = zigIdentity(imported.id)
@@ -109,7 +109,7 @@ func (b *zigGroup) compileLibrary(l *Library) (zigReply, error) {
 }
 
 // ensureLibrary compiles l, and first its imports, in this guest once.
-func (b *zigGroup) ensureLibrary(l *Library) error {
+func (b *Group) ensureLibrary(l *Library) error {
 	if b.reg.libraries[l.id] {
 		return nil
 	}
@@ -140,12 +140,12 @@ func zigBytes(v zigReply) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(zigText(v.get("$bytes")))
 }
 
-func (b *zigGroup) addLibrary(l *Library) error {
+func (b *Group) addLibrary(l *Library) error {
 	fields := map[string]any{"identity": zigIdentity(l.id)}
-	if err := b.beginWorker("add-library", fields); err != nil {
+	if err := b.beginWorkerFrame("add-library", fields); err != nil {
 		return err
 	}
-	defer b.group.endWorker()
+	defer b.endWorker()
 	b.reg.librariesMu.Lock()
 	err := b.ensureLibrary(l)
 	b.reg.librariesMu.Unlock()
@@ -154,7 +154,7 @@ func (b *zigGroup) addLibrary(l *Library) error {
 	}
 	_, err = b.send("add-library", map[string]any{"identity": zigIdentity(l.id)})
 	if err == nil {
-		g := b.group
+		g := b
 		next := maps.Clone(g.libraries)
 		next[l.Name()] = l
 		g.holdLibraries(next, append(slices.Clone(g.libraryOrder), l.Name()))
@@ -162,13 +162,13 @@ func (b *zigGroup) addLibrary(l *Library) error {
 	return err
 }
 
-func (b *zigGroup) replaceLibrary(l *Library, carry CarryOver, keepMailbox bool) ([]Report, error) {
+func (b *Group) replaceLibrary(l *Library, carry CarryOver, keepMailbox bool) ([]Report, error) {
 	how := map[CarryOver]string{ResetVariables: "reset variables", CarryVariables: "carry variables"}[carry]
 	fields := map[string]any{"identity": zigIdentity(l.id), "carry": how, "keepMailbox": keepMailbox}
-	if err := b.beginWorker("replace-library", fields); err != nil {
+	if err := b.beginWorkerFrame("replace-library", fields); err != nil {
 		return nil, err
 	}
-	defer b.group.endWorker()
+	defer b.endWorker()
 	b.reg.librariesMu.Lock()
 	err := b.ensureLibrary(l)
 	b.reg.librariesMu.Unlock()
@@ -196,8 +196,8 @@ func (b *zigGroup) replaceLibrary(l *Library, carry CarryOver, keepMailbox bool)
 // Mirror the guest's committed Library set for replay.Libraries. Restore must
 // receive the current identities, including rebuilt transitive dependants.
 // Refused replacements leave the Host's Library handles untouched.
-func (b *zigGroup) commitReplacement(l *Library) error {
-	current := b.group.libraries
+func (b *Group) commitReplacement(l *Library) error {
+	current := b.libraries
 	next := maps.Clone(current)
 	next[l.Name()] = l
 	rebuilt := map[string]bool{l.Name(): true}
@@ -217,7 +217,7 @@ func (b *zigGroup) commitReplacement(l *Library) error {
 			changed = changed || imports[i].id != imported.id
 		}
 		if changed {
-			compiled, err := b.group.core.CompileLibrary(original.source, imports, original.decls)
+			compiled, err := b.core.CompileLibrary(original.source, imports, original.decls)
 			if err != nil {
 				return err
 			}
@@ -231,14 +231,14 @@ func (b *zigGroup) commitReplacement(l *Library) error {
 			return err
 		}
 	}
-	b.group.holdLibraries(next, b.group.libraryOrder)
+	b.holdLibraries(next, b.libraryOrder)
 	return nil
 }
 
 // holdGuestLibraries sets the Group's Libraries to the ones its guest holds,
 // in its order, from the handles offered: after a Restore, only the guest
 // knows which offered Libraries the save used.
-func (b *zigGroup) holdGuestLibraries(offered map[string]*Library) error {
+func (b *Group) holdGuestLibraries(offered map[string]*Library) error {
 	reply, err := b.send("libraries", map[string]any{})
 	if err != nil {
 		return err
@@ -255,6 +255,6 @@ func (b *zigGroup) holdGuestLibraries(offered map[string]*Library) error {
 		held[name] = l
 		order = append(order, name)
 	}
-	b.group.holdLibraries(held, order)
+	b.holdLibraries(held, order)
 	return nil
 }

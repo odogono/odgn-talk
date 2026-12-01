@@ -35,14 +35,14 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Dispatch, scheduling and waits
 
-- Implementation: [Host inputs, `Request` and `Pump`](group.go), [pending replies](group_pending.go), [`Group.Call` and Function Values](group_function.go), [Run scheduling](group_run.go), [Run cancellation](group_cancel_run.go), [message observation](group_observe.go), [sends](group_send.go)
+- Implementation: [Host inputs, `Request`, `Call`, `Broadcast`, `Pump` and lifecycle](group.go), [combined calls](group_combined.go), [Decisions](decision.go), [reactor exchange](zig_backend.go)
 - Rules: [scheduling](../../spec/05-handlers-messages-and-scheduling.md), [embedding](../../spec/09-embedding.md)
 - Tests and cases: [error delivery](error_delivery_test.go), [waits](wait_test.go), [message waits](wait_for_test.go), [sends](send_wait_test.go), [queueing policies](policy_test.go), [Function calls](foreign_function_test.go)
 - First check: `go -C impl/go test .`
 
 ## Capability Operations
 
-- Implementation: [definitions and Grants](capability.go), [Shapes](shape.go), [Operation invocation](group_operation.go), [Host Crossings and resumes](group_crossing.go)
+- Implementation: [definitions and Grants](capability.go), [Shapes](shape.go), [Operation invocation helpers](group.go), [Host callback crossings](zig_callback.go)
 - Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `Operation.Ask` validation in [capability.go](capability.go), sent as `ask` by [zig_capability.go](zig_capability.go) and [zig_library.go](zig_library.go); tests in [operation_ask_test.go](operation_ask_test.go)
 - Rules: [Capabilities and Shapes](../../spec/09-embedding.md#capabilities), [costs](../../spec/08-the-abstract-machine-and-the-cost-model.md)
 - Tests and cases: [embedding tests](capability_test.go), [Capability cases](../../corpus/capabilities/)
@@ -50,14 +50,14 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Capability Scopes, Segment-bound effects and Coordinators
 
-- Implementation: [Scopes](group_scope.go), [participants and Coordinators](group_effect.go)
+- Implementation: [Scopes, participants and Coordinators](group.go), [Host effect callbacks](zig_callback.go)
 - Rules: [Scopes and Segment-bound effects](../../spec/09-embedding.md#capability-scopes-and-segment-bound-effects), [worked examples](../../spec/embedding/scoped-effects.md)
 - Tests and cases: [Segment effect tests](segment_effect_test.go), [Scope tests](scope_test.go), [`effect-*` Capability cases](../../corpus/capabilities/)
 - First check: `go -C impl/go test . -run 'Segment|Scope'`
 
 ## Script lifecycle and Grant release
 
-- Implementation: [Stop](group_stop.go), [owner disposal](group_dispose.go), [Reload](script_reload.go), [release hooks](group_release.go), [revocation and Scopes](group_scope.go)
+- Implementation: [Stop, Reload, Extend and release hooks](group.go), [owner disposal](object.go), [Reload and Extend exchange](zig_reload.go)
 - Rules: [Cancellation and Stop](../../spec/06-errors-and-limits.md#cancellation-and-stop), [Reload](../../spec/10-save-and-restore.md#reload), [Grant release hooks](README.md#grant-release-hooks)
 - Tests and cases: [release tests](grant_release_test.go), [Stop tests](stop_test.go), [Reload cases](../../corpus/reload/)
 - First check: `go -C impl/go test . -run 'GrantRelease|Stop|Reload'`
@@ -102,7 +102,7 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Save, restore and code updates
 
-- Implementation: [snapshot DTOs](save.go), [rehydration](restore.go), [save-format version](core.go), [settlements](settle.go), [Extend](script_extend.go), [replacement](library_replace.go)
+- Implementation: [snapshot DTOs, Restore and Settle](save.go), [save-format version](core.go), [Extend and ReplaceLibrary](group.go), [persistence bridge](zig_save.go)
 - Rules: [save and restore](../../spec/10-save-and-restore.md), [Fingerprint](../../spec/09-embedding.md#the-pump-and-the-group-fingerprint)
 - Tests and cases: [snapshot tests](save_test.go), [extension tests](extend_test.go), [save/restore cases](../../corpus/save-restore/)
 - First check: `go -C impl/go test .`

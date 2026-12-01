@@ -30,5 +30,5 @@ func (*ChargeResult) isReport() {}
 // "read-only" may ask, one unresolved request at a time; an invalid amount,
 // an ineligible call or an overlap is HostError invalid value, with no id.
 func (c *Call) RequestCharge(fuel int64) (*ChargeRequest, error) {
-	return c.group.backend.requestCharge(c, fuel)
+	return c.group.requestCharge(c, fuel)
 }

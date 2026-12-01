@@ -24,7 +24,7 @@ type zigSettlement struct {
 
 // queueSettlement encodes a settlement now, so a foreign Value still panics
 // in Answer or Fail, and queues it for the next Pump.
-func (b *zigGroup) queueSettlement(c *Call, kind string, v Value, e *ScriptError, fuel int64, fields map[string]any) error {
+func (b *Group) queueSettlement(c *Call, kind string, v Value, e *ScriptError, fuel int64, fields map[string]any) error {
 	w := &zbWriter{}
 	w.begin(zbSettlement, true)
 	w.key("call")
@@ -62,7 +62,7 @@ func (b *zigGroup) queueSettlement(c *Call, kind string, v Value, e *ScriptError
 
 // takeSettlements is called as a Pump frame is committed. While another
 // input is flushing the queue ahead of itself, the Pump leaves it alone.
-func (b *zigGroup) takeSettlements() []zigSettlement {
+func (b *Group) takeSettlements() []zigSettlement {
 	b.settlementsMu.Lock()
 	defer b.settlementsMu.Unlock()
 	if b.flushing != 0 {
@@ -75,7 +75,7 @@ func (b *zigGroup) takeSettlements() []zigSettlement {
 
 // requeueSettlements puts a refused settle-pump's settlements back ahead
 // of any queued since.
-func (b *zigGroup) requeueSettlements(taken []zigSettlement) {
+func (b *Group) requeueSettlements(taken []zigSettlement) {
 	if len(taken) == 0 {
 		return
 	}
@@ -86,7 +86,7 @@ func (b *zigGroup) requeueSettlements(taken []zigSettlement) {
 
 // flushSettlements sends queued settlements as ordinary inputs, ahead of
 // an input that isn't a Pump carrying them.
-func (b *zigGroup) flushSettlements() error {
+func (b *Group) flushSettlements() error {
 	b.settlementsMu.Lock()
 	if len(b.settlements) == 0 {
 		b.settlementsMu.Unlock()

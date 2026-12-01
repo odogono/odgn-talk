@@ -144,7 +144,7 @@ func (g *Group) Object(kind *ObjectKind, id string, native any, opts ...ObjectOp
 	if duplicate {
 		return nil, &HostError{DuplicateObjectID, "Object kind/id already registered"}
 	}
-	if err := g.backend.object(kind, id, options.parent); err != nil {
+	if err := g.object(kind, id, options.parent); err != nil {
 		return nil, err
 	}
 	g.mu.Lock()
@@ -195,7 +195,7 @@ func (g *Group) Dispose(o *Object) error {
 		g.recordRefusal("dispose", nil, map[string]string{"object": object}, WrongGroup)
 		return &HostError{WrongGroup, "Object does not belong to Group"}
 	}
-	return g.backend.dispose(o)
+	return g.dispose(o)
 }
 
 const ParentCycle HostErrorCode = "parent cycle"
@@ -217,5 +217,5 @@ func (g *Group) SetParent(o, parent *Object) error {
 		g.recordRefusal("set-parent", nil, fields, WrongGroup)
 		return &HostError{WrongGroup, "invalid parent relationship"}
 	}
-	return g.backend.setParent(o, parent)
+	return g.setParent(o, parent)
 }

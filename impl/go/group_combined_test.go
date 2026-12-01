@@ -68,9 +68,13 @@ func TestCombinedPumpRefusalRetainsAdmission(t *testing.T) {
 func TestCombinedCallInvalidValueDoesNotPump(t *testing.T) {
 	setZigRequestPumpLayout(t, "fields")
 	g := New().NewGroup(GroupOptions{})
-	id, p, _, err := g.CallPump(nil, Int(1), nil, nil, time.Now(), PumpOptions{})
-	if err == nil || id != "" || p != nil || !g.clock.IsZero() {
+	now := time.Now()
+	id, p, _, err := g.CallPump(nil, Int(1), nil, nil, now, PumpOptions{})
+	if err == nil || id != "" || p != nil {
 		t.Fatalf("%s %v %v", id, p, err)
+	}
+	if _, err := g.Pump(now.Add(-time.Second), PumpOptions{}); err != nil {
+		t.Fatal("failed CallPump advanced the guest clock:", err)
 	}
 	if err := g.beginWorker(); err != nil {
 		t.Fatal("worker guard leaked", err)

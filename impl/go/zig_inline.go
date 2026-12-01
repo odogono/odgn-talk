@@ -23,7 +23,7 @@ type zigAdmission struct {
 	err      error
 }
 
-func (b *zigGroup) wakeInline() {
+func (b *Group) wakeInline() {
 	select {
 	case b.inlineWake <- struct{}{}:
 	default:
@@ -61,7 +61,7 @@ func okReceipt(receipt func(zigReply) error) zigReceipt {
 // arriving after its final checkpoint are served at the export boundary.
 // Inline admission carries JSON, so a queued ordinary binary input crosses
 // as JSON; a binary worker input waits for the boundary.
-func (b *zigGroup) export(out zigOut, receipt zigReceipt) (zigResponse, error) {
+func (b *Group) export(out zigOut, receipt zigReceipt) (zigResponse, error) {
 	fields := out.fields
 	b.frameMu.Lock()
 	if out.bin != nil && out.bin.sent != nil {
@@ -128,7 +128,7 @@ func (b *zigGroup) export(out zigOut, receipt zigReceipt) (zigResponse, error) {
 	return packet, err
 }
 
-func (b *zigGroup) finishAdmission(req *zigAdmission, packet zigResponse, err error) {
+func (b *Group) finishAdmission(req *zigAdmission, packet zigResponse, err error) {
 	b.frameMu.Lock()
 	if err == nil {
 		err = applyReceipt(packet, req.receipt)
@@ -140,7 +140,7 @@ func (b *zigGroup) finishAdmission(req *zigAdmission, packet zigResponse, err er
 
 // inlineEvent is called only by the export goroutine. Sink work runs on a Host
 // goroutine; the guest services its inputs until that work has acknowledged.
-func (b *zigGroup) inlineEvent(data []byte) ([]byte, error) {
+func (b *Group) inlineEvent(data []byte) ([]byte, error) {
 	var ref int64
 	var sent string
 	if req := b.inlineRequest; req != nil {

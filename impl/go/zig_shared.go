@@ -106,7 +106,7 @@ func (r *zigRegistry) kindFree(kind *ObjectKind) bool {
 type zigShared struct {
 	mu sync.Mutex
 	// The Group whose frame holds mu, which inline events belong to.
-	owner    *zigGroup
+	owner    *Group
 	reactor  *zigwasm.Reactor
 	reg      *zigRegistry
 	hello    sync.Once
@@ -145,7 +145,7 @@ type zigGuestPool struct {
 // replacing one that holds a Kind the Core has since redefined.
 func zigSharedGuest(c *Core) *zigShared {
 	c.mu.Lock()
-	pool, _ := c.zigGuests.(*zigGuestPool)
+	pool := c.zigGuests
 	if pool == nil {
 		pool = &zigGuestPool{guests: make([]*zigShared, max(1, runtime.GOMAXPROCS(0)))}
 		c.zigGuests = pool
@@ -162,16 +162,15 @@ func zigSharedGuest(c *Core) *zigShared {
 	return pool.guests[i]
 }
 
-func newZigSharedGroup(g *Group) *zigGroup {
-	b := &zigGroup{group: g, inlineWake: make(chan struct{}, 1), pending: map[DeliveryID]*Pending{}, decisions: map[string]*Deciding{}, runs: map[RunID]DeliveryID{}, coordinators: map[*SegmentLifecycle]string{}, effectDetails: map[string]string{}, calls: map[CallID]context.CancelFunc{}, failureDetails: map[CallID]string{}}
-	if err := b.join(zigSharedGuest(g.core)); err != nil {
+func (g *Group) initSharedBackend() {
+	g.initReactorState()
+	if err := g.join(zigSharedGuest(g.core)); err != nil {
 		panic(err)
 	}
-	return b
 }
 
 // join reserves a handle on s. The first Group frame creates guest state.
-func (b *zigGroup) join(s *zigShared) error {
+func (b *Group) join(s *zigShared) error {
 	s.mu.Lock()
 	s.groups++
 	b.handle = fmt.Sprintf("g%d", s.groups)
@@ -187,33 +186,33 @@ func (b *zigGroup) join(s *zigShared) error {
 }
 
 // groupFields preserves the Message Layer's exact unsigned seed representation.
-func (b *zigGroup) groupFields() map[string]any {
-	var seed any = b.group.options.Seed
-	if b.group.options.Seed >= 1<<53 {
-		seed = strconv.FormatUint(b.group.options.Seed, 10)
+func (b *Group) groupFields() map[string]any {
+	var seed any = b.options.Seed
+	if b.options.Seed >= 1<<53 {
+		seed = strconv.FormatUint(b.options.Seed, 10)
 	}
-	return map[string]any{"name": b.group.Name(), "trace": b.group.options.Trace != nil, "seed": seed}
+	return map[string]any{"name": b.Name(), "trace": b.options.Trace != nil, "seed": seed}
 }
 
 // createdGroup starts cleanup only once guest state may exist. An untouched
 // Group consumes neither guest state nor a drop-group export.
-func (b *zigGroup) createdGroup() {
+func (b *Group) createdGroup() {
 	b.created = true
-	b.dropping = runtime.AddCleanup(b.group, dropZigGroup, zigDrop{b.shared, b.handle})
+	b.dropping = runtime.AddCleanup(b, dropZigGroup, zigDrop{b.shared, b.handle})
 }
 
 // moveForKind moves an untouched Group to one of its Core's guests where
 // kind's name is free, or a new one, and reports whether it moved.
-func (b *zigGroup) moveForKind(kind *ObjectKind) bool {
+func (b *Group) moveForKind(kind *ObjectKind) bool {
 	b.frameMu.Lock()
 	movable := b.shared != nil && b.untouched && !b.exporting && !b.paused
 	b.frameMu.Unlock()
 	if !movable {
 		return false
 	}
-	c := b.group.core
+	c := b.core
 	c.mu.Lock()
-	pool := c.zigGuests.(*zigGuestPool)
+	pool := c.zigGuests
 	c.mu.Unlock()
 	pool.mu.Lock()
 	var to *zigShared
@@ -240,7 +239,7 @@ func (b *zigGroup) moveForKind(kind *ObjectKind) bool {
 }
 
 // shareFrame sends one frame to b's guest, which b holds for that frame.
-func (b *zigGroup) shareFrame(data []byte) ([]byte, error) {
+func (b *Group) shareFrame(data []byte) ([]byte, error) {
 	s := b.shared
 	s.mu.Lock()
 	defer s.mu.Unlock()

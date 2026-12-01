@@ -14,7 +14,7 @@ import (
 // Object Kinds are mirrored into each guest by name the first time one of
 // their handles is made. Handles, natives and property callbacks stay in Go;
 // the guest sees only {"$object": [kind, id]}.
-func (b *zigGroup) defineKind(kind *ObjectKind) error {
+func (b *Group) defineKind(kind *ObjectKind) error {
 	b.reg.kindsMu.Lock()
 	if known, ok := b.reg.kinds[kind.name]; ok && known != kind {
 		b.reg.kindsMu.Unlock()
@@ -76,8 +76,8 @@ func (b *zigGroup) defineKind(kind *ObjectKind) error {
 
 // syncKinds declares every Kind the Core knows before a worker call, so a
 // Host callback can make the first handle of a Kind defined earlier.
-func (b *zigGroup) syncKinds() error {
-	c := b.group.core
+func (b *Group) syncKinds() error {
+	c := b.core
 	c.mu.Lock()
 	if len(c.objectKinds) == 0 {
 		c.mu.Unlock()
@@ -103,7 +103,7 @@ func (b *zigGroup) syncKinds() error {
 	return nil
 }
 
-func (b *zigGroup) object(kind *ObjectKind, id string, parent *Object) error {
+func (b *Group) object(kind *ObjectKind, id string, parent *Object) error {
 	if err := b.defineKind(kind); err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func zigObject(o *Object) map[string]any {
 	return map[string]any{"$object": []any{o.kind.name, o.id}}
 }
 
-func (b *zigGroup) setParent(o, parent *Object) error {
+func (b *Group) setParent(o, parent *Object) error {
 	fields := map[string]any{"object": zigObject(o), "parent": nil}
 	if parent != nil {
 		fields["parent"] = zigObject(parent)
@@ -131,7 +131,7 @@ func (b *zigGroup) setParent(o, parent *Object) error {
 	return nil
 }
 
-func (b *zigGroup) dispose(o *Object) error {
+func (b *Group) dispose(o *Object) error {
 	if _, err := b.send("dispose", map[string]any{"object": zigObject(o)}); err != nil {
 		return err
 	}
@@ -140,8 +140,8 @@ func (b *zigGroup) dispose(o *Object) error {
 }
 
 // resolve gives the registered handle for a decoded Value Encoding.
-func (b *zigGroup) resolve(kind, id string) (*Object, bool) {
-	return b.group.ObjectByID(kind, id)
+func (b *Group) resolve(kind, id string) (*Object, bool) {
+	return b.ObjectByID(kind, id)
 }
 
 // propertyFailureDetail is the reason, if any, that a property's
@@ -178,7 +178,7 @@ func propertyFailureDetail(e *ScriptError) string {
 
 // zigEncoded encodes a Host-supplied Value as the Message Layer carries it,
 // refusing handles and Function Values from another Group first.
-func (b *zigGroup) zigEncoded(v Value) (json.RawMessage, error) {
+func (b *Group) zigEncoded(v Value) (json.RawMessage, error) {
 	if err := b.zigDataOnly(v); err != nil {
 		return nil, err
 	}
@@ -199,13 +199,13 @@ func wireDisplay(f *corevalue.FunctionData) string {
 // decodeValue reads a Value Encoding from the guest. A Function Value
 // becomes an opaque value of this Group: its Code is the guest's token, so
 // equal tokens are equal values, and its display is the guest's.
-func (b *zigGroup) decodeValue(raw []byte) (Value, error) { return zigDecodeValue(raw, b) }
+func (b *Group) decodeValue(raw []byte) (Value, error) { return zigDecodeValue(raw, b) }
 
 // zigFunction is a guest Function payload's opaque Value of this Group: its
 // Code is the guest's token, so equal tokens are equal values, and its
 // display is the guest's.
-func (b *zigGroup) zigFunction(parts []corevalue.Value) (corevalue.Value, error) {
-	return zigWireFunction(parts, b.group)
+func (b *Group) zigFunction(parts []corevalue.Value) (corevalue.Value, error) {
+	return zigWireFunction(parts, b)
 }
 
 // zigWireFunction is a guest Function payload's opaque Value, of group when
@@ -240,7 +240,7 @@ func zigWireFunction(parts []corevalue.Value, group any) (corevalue.Value, error
 	}
 	return corevalue.Fields{Kind: corevalue.Function, Function: fn}.Value(), nil
 }
-func (b *zigGroup) zigScriptFailure(e *ScriptError) (map[string]any, error) {
+func (b *Group) zigScriptFailure(e *ScriptError) (map[string]any, error) {
 	if !utf8.ValidString(e.Code) || !utf8.ValidString(e.Message) {
 		return nil, &HostError{InvalidValue, "invalid UTF-8 in a failure"}
 	}

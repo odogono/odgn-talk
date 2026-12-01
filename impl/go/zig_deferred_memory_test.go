@@ -59,7 +59,7 @@ func TestZigBackendDeferredCallsRetainNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := g.backend.(*zigGroup)
+	b := g
 	for range 2000 {
 		deferredCall(t, g, s, ready)
 	}

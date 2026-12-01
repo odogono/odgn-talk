@@ -36,12 +36,11 @@ func (d *Decided) isReport() {}
 
 // Deciding settles when the Verdict is sealed, independently of the Run's end.
 type Deciding struct {
-	mu        sync.Mutex
-	done      chan struct{}
-	sealed    bool
-	result    *Decided
-	stop      func() bool
-	broadcast *broadcastDecision
+	mu     sync.Mutex
+	done   chan struct{}
+	sealed bool
+	result *Decided
+	stop   func() bool
 }
 
 func (d *Deciding) Done() <-chan struct{} { return d.done }
@@ -83,11 +82,7 @@ func (d *Deciding) seal(report *Decided) bool {
 	return true
 }
 func (d *Deciding) finish() {
-	if d.broadcast != nil {
-		close(d.broadcast.future.done)
-	} else {
-		close(d.done)
-	}
+	close(d.done)
 }
 
 func (s *Script) Decide(ctx context.Context, m Message) (DeliveryID, *Deciding, error) {

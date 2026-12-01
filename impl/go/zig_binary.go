@@ -218,7 +218,7 @@ func (f *zbFrame) bytes(ref int64) []byte {
 }
 
 // zbInput starts an input of message tag m: everything before its ref.
-func (b *zigGroup) zbInput(m byte) (*zbWriter, int) {
+func (b *Group) zbInput(m byte) (*zbWriter, int) {
 	w := &zbWriter{buf: make([]byte, 0, 128)}
 	w.buf = append(append(w.buf, zbPrefix...), zbFields, m)
 	w.begin(zbEnvelopes[m].fields, true)
@@ -231,7 +231,7 @@ func (w *zbWriter) frame(split int, worker bool, json func() (map[string]any, er
 	return &zbFrame{head: w.buf[:split:split], tail: w.buf[split:], worker: worker, json: json}
 }
 
-func (b *zigGroup) zbOptions() corevalue.BinaryOptions {
+func (b *Group) zbOptions() corevalue.BinaryOptions {
 	return corevalue.BinaryOptions{
 		CoreErrors:       true, // zigFeatures always negotiates core-message-v1
 		FunctionMetadata: true,
@@ -245,7 +245,7 @@ func (b *zigGroup) zbOptions() corevalue.BinaryOptions {
 
 // value appends a Host-supplied Value, refusing another Group's handles and
 // Function Values first, as zigEncoded does.
-func (b *zigGroup) zbValue(w *zbWriter, v Value) error {
+func (b *Group) zbValue(w *zbWriter, v Value) error {
 	if err := b.zigDataOnly(v); err != nil {
 		return err
 	}
@@ -257,7 +257,7 @@ func (b *zigGroup) zbValue(w *zbWriter, v Value) error {
 	return nil
 }
 
-func (b *zigGroup) zbValues(w *zbWriter, vs []Value) error {
+func (b *Group) zbValues(w *zbWriter, vs []Value) error {
 	w.list(len(vs))
 	for _, v := range vs {
 		if err := b.zbValue(w, v); err != nil {
@@ -290,7 +290,7 @@ func zbLimits(w *zbWriter, l *LimitOverride) {
 }
 
 // zbAddress writes a Request's `to` and `message`.
-func (b *zigGroup) zbAddress(w *zbWriter, s *Script, to *Object, m Message) error {
+func (b *Group) zbAddress(w *zbWriter, s *Script, to *Object, m Message) error {
 	w.key("to")
 	w.begin(nil, false)
 	if to != nil {
@@ -307,7 +307,7 @@ func (b *zigGroup) zbAddress(w *zbWriter, s *Script, to *Object, m Message) erro
 }
 
 // zbMessage writes a queued input's message.
-func (b *zigGroup) zbMessage(w *zbWriter, m Message) error {
+func (b *Group) zbMessage(w *zbWriter, m Message) error {
 	w.key("message")
 	w.begin(nil, false)
 	w.key("name")
@@ -321,7 +321,7 @@ func (b *zigGroup) zbMessage(w *zbWriter, m Message) error {
 	return nil
 }
 
-func (b *zigGroup) zbCallee(w *zbWriter, fn Value, m Message) error {
+func (b *Group) zbCallee(w *zbWriter, fn Value, m Message) error {
 	w.key("fn")
 	if err := b.zbValue(w, fn); err != nil {
 		return err
@@ -658,7 +658,7 @@ func zbInstant(span []byte) (time.Time, bool) {
 }
 
 // zbDecodeValue reads a Value item against this Group.
-func (b *zigGroup) zbDecodeValue(span []byte) (Value, error) {
+func (b *Group) zbDecodeValue(span []byte) (Value, error) {
 	return b.replyReader().zbDecodeValue(span)
 }
 

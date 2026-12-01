@@ -69,7 +69,7 @@ Spec's “received means read” rule permits transport queuing but cannot prese
 synchronous Go callback's return value if the adapter never submits its call.
 
 Admission order and execution order differ deliberately. Native
-[`landControls`](../../impl/go/group_cancel_run.go) extracts Stop, CancelRun,
+`landControls` (formerly `impl/go/group_cancel_run.go`) extracts Stop, CancelRun,
 RewindRun and refused-input records from the input queue in their relative order;
 ordinary settlements and Deliveries remain for the next Pump. Thus an earlier
 Delivery may be admitted before a Stop, while the Stop lands in the current Pump
@@ -80,7 +80,7 @@ each record emitted once, even if admission acknowledgement arrives first.
 There is an additional starting-Call problem, independent of dispatch admission:
 
 - Native [`Call.Answer`/`Fail`](../../impl/go/capability.go) append settlements
-  during Start, before [pending-call installation](../../impl/go/group_operation.go).
+  during Start, before pending-call installation (formerly `impl/go/group_operation.go`).
   [`TestSuspendingOperationQueuesAnAnswerDuringStart`](../../impl/go/suspending_capability_test.go)
   proves that the first Pump suspends and only the next Pump consumes that answer.
 - Zig [`operation` in `machine.zig`](../../impl/zig/src/machine/machine.zig)
@@ -107,7 +107,7 @@ must still reject settlements and charging. These restrictions follow the
 
 ## Landing, results and lifecycle risks
 
-Native [`crossHost`](../../impl/go/group_crossing.go) invokes the Host, prepares
+Native `crossHost` (formerly `impl/go/group_crossing.go`) invokes the Host, prepares
 its Trace result, records the crossing, lands controls, then classifies failures
 and charges conversion. A newly interrupted Run skips classification; an
 already-cancelling Run's cleanup callbacks still classify normally. Result

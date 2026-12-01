@@ -450,11 +450,10 @@ func (c *Call) finish() {
 	c.fuelLeft = nil
 }
 func (s *Script) Grants() map[string][]string {
-	return s.group.backend.grantNames(s)
+	return s.group.grantNames(s)
 }
 func (s *Script) Revoke(grantName string) {
-	s.group.backend.control(s, "revoke", map[string]any{"grant": grantName})
-	return
+	s.group.control(s, "revoke", map[string]any{"grant": grantName})
 }
 
 func modeName(m Mode) string { return []string{"immediate", "suspending", "fire-and-forget"}[m] }
@@ -496,6 +495,6 @@ func (c *Call) refuseAutomaticSettlement() {
 }
 func (c *Call) queueSettlement(kind string, v Value, e *ScriptError, fuel int64) {
 	g := c.group
-	g.backend.settleCall(c, kind, v, e, fuel)
+	g.settleCall(c, kind, v, e, fuel)
 	return
 }

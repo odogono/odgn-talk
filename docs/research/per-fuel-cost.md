@@ -41,7 +41,7 @@ Shares are of Run CPU time (`(*Group).runPump` inclusive), from the CPU profiles
 | Trial frame copy and copy-back (Segment rollback) | 10% | 10% | `ExecuteHosted`: stack, locals and `maps.Clone(ReceiverNames)` per instruction |
 | Dispatch checks (`Supported`, `foreignWaitCall`, `propertyRequest`, `preflight`, `i.Name` comparisons) | 13% | 16% | [`run.go`](https://github.com/odogono/odgn-talk/blob/8df027ac174cc42a47d4ad14725bcaea768ddee7/impl/go/internal/machine/run.go) |
 | Fuel checks (`pay`) | 2% | 1% | |
-| Run accounting (`flushAccounting`, per Pump) | <1% | <1% | [`group_run.go`](../../impl/go/group_run.go) |
+| Run accounting (`flushAccounting`, per Pump) | <1% | <1% | `impl/go/group_run.go` (retired) |
 | Garbage collection, in background CPU beside the Run | 13% | 8% | `runtime.gcDrain`, as a share of Run time |
 
 In `collections/map-build`, `mapWrite` and `value.NewMap` account for 71% of Run time and 86% of allocated bytes. The rest of the profile is mostly garbage collection of the copies.

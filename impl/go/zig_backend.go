@@ -94,58 +94,6 @@ func zigEngine() *zigwasm.Engine {
 	return zigCompiled.engine
 }
 
-type zigGroup struct {
-	group   *Group
-	reactor *zigwasm.Reactor
-	// Serializes exports, receipt bookkeeping and refs. The Group worker guard
-	// owns the entire conversation, including pauses while Host code runs.
-	// Inline admission leaves the export on its original guest stack.
-	frameMu       sync.Mutex
-	exporting     bool
-	exportMethod  string
-	admissions    []*zigAdmission
-	inlineRequest *zigAdmission
-	inlineError   error
-	inlineWait    []<-chan struct{}
-	inlineWake    chan struct{}
-	ref           int64
-	pendingMu     sync.Mutex
-	pending       map[DeliveryID]*Pending
-	decisions     map[string]*Deciding
-	// Property crossings' Host details, in crossing order, for this Pump.
-	propertyDetails []string
-	// The guest's Session-scoped registrations, shared with every Group on it.
-	reg            *zigRegistry
-	runs           map[RunID]DeliveryID
-	coordinators   map[*SegmentLifecycle]string
-	effectDetails  map[string]string
-	callsMu        sync.Mutex
-	calls          map[CallID]context.CancelFunc
-	failureDetails map[CallID]string
-	// The last need's clock reading, as sent and as parsed.
-	replyClock     zigReplyClock
-	restoreOptions *RestoreOptions
-	restoredCalls  map[CallID]*Call
-	paused         bool
-	// The guest this Group shares with others of its Core, if any, and the
-	// Group's handle on it.
-	shared *zigShared
-	handle string
-	// Settlements queued for the next settle-pump (#1320), and how many
-	// inputs are sending the queue ahead of themselves.
-	// Each queued charge request's future, until a Pump reports it.
-	chargesMu     sync.Mutex
-	charges       map[ChargeRequestID]*ChargeRequest
-	settlementsMu sync.Mutex
-	settlements   []zigSettlement
-	flushing      int
-	// Guest state exists; accessed by the export owner.
-	created bool
-	// Whether the Group has had nothing but its name, so it may move guest.
-	untouched bool
-	dropping  runtime.Cleanup
-}
-
 // zigFeatures are the guest protocol features the adapter requests and requires.
 var zigFeatures = []any{"paused-inputs-v1", "abandoned-before-needs-v1", "crossing-trace-v1", "climb-v1", "function-gone-v1", "function-metadata-v1", "core-message-v1", "standard-refinements-v1", "inline-inputs-v1", "restore-bindings-v1", "group-exchanges-v1", "queued-inputs-v1", "chunked-wasi-v1"}
 
@@ -153,13 +101,16 @@ var zigFeatures = []any{"paused-inputs-v1", "abandoned-before-needs-v1", "crossi
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
 var zigOptionalFeatures = []any{"object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
-func newZigGroup(g *Group) groupBackend { return newZigSharedGroup(g) }
+func backendUnsupported(feature string) error {
+	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
+}
 
 // A restore needs an initialized Core without an existing Group handle, so
 // a restored Group has a guest of its own.
-func newZigBackend(g *Group) *zigGroup {
-	b := &zigGroup{group: g, inlineWake: make(chan struct{}, 1), pending: map[DeliveryID]*Pending{}, decisions: map[string]*Deciding{}, reg: newZigRegistry(), runs: map[RunID]DeliveryID{}, coordinators: map[*SegmentLifecycle]string{}, effectDetails: map[string]string{}, calls: map[CallID]context.CancelFunc{}, failureDetails: map[CallID]string{}}
-	owner := weak.Make(b)
+func (g *Group) initDedicatedBackend() {
+	g.initReactorState()
+	g.reg = newZigRegistry()
+	owner := weak.Make(g)
 	reactor, err := zigEngine().InstantiateObserved(context.Background(), func(event []byte) ([]byte, error) {
 		live := owner.Value()
 		if live == nil {
@@ -170,8 +121,8 @@ func newZigBackend(g *Group) *zigGroup {
 	if err != nil {
 		panic(err)
 	}
-	b.reactor = reactor
-	err = b.checkHello()
+	g.reactor = reactor
+	err = g.checkHello()
 	if err != nil {
 		reactor.Close(context.Background())
 		panic(err)
@@ -179,22 +130,21 @@ func newZigBackend(g *Group) *zigGroup {
 	// The cleanup argument owns only the guest module, never the Group or its
 	// callbacks. Group/Script/future references keep the Group alive normally.
 	runtime.AddCleanup(g, func(r *zigwasm.Reactor) { r.Close(context.Background()) }, reactor)
-	return b
 }
 
 // exchange reserves the worker ref across every need/result. Inputs use their
 // own refs. Host callbacks use the admission queue without acquiring guest
 // ownership or holding adapter admission/registry locks.
-func (b *zigGroup) send(m string, fields map[string]any) (zigReply, error) {
+func (b *Group) send(m string, fields map[string]any) (zigReply, error) {
 	return b.exchange(m, fields, nil)
 }
 
-func (b *zigGroup) exchange(m string, fields map[string]any, receipt func(zigReply) error) (zigReply, error) {
+func (b *Group) exchange(m string, fields map[string]any, receipt func(zigReply) error) (zigReply, error) {
 	reply, err := b.exchangeDecoded(m, fields, okReceipt(receipt))
 	return reply.body, err
 }
 
-func (b *zigGroup) exchangeDecoded(m string, fields map[string]any, receipt zigReceipt) (zigResponse, error) {
+func (b *Group) exchangeDecoded(m string, fields map[string]any, receipt zigReceipt) (zigResponse, error) {
 	reply, err := b.exchangeFrame(m, zigOut{fields: fields}, receipt)
 	if err == nil {
 		err = reply.failure
@@ -204,7 +154,7 @@ func (b *zigGroup) exchangeDecoded(m string, fields map[string]any, receipt zigR
 
 // exchangeFrame sends the first frame and answers decoded needs until a final
 // reply. Refusals stay in the reply so combined receipts retain admission.
-func (b *zigGroup) exchangeFrame(m string, out zigOut, receipt zigReceipt) (zigResponse, error) {
+func (b *Group) exchangeFrame(m string, out zigOut, receipt zigReceipt) (zigResponse, error) {
 	defer runtime.KeepAlive(b)
 	// Queued settlements go first, unless this frame carries them or is
 	// one of them.
@@ -243,11 +193,11 @@ func (b *zigGroup) exchangeFrame(m string, out zigOut, receipt zigReceipt) (zigR
 
 // observe publishes every reply outside the export lock, including refused
 // reentrant worker calls which can carry earlier buffered Trace records.
-func (b *zigGroup) observe(reply zigResponse) {
+func (b *Group) observe(reply zigResponse) {
 	b.abandonedIDs(reply.abandoned)
 	b.settledIDs(reply.settled)
 	for _, line := range reply.trace {
-		b.group.emit(line)
+		b.emit(line)
 	}
 }
 
@@ -255,7 +205,7 @@ func (b *zigGroup) observe(reply zigResponse) {
 var zigFrameSeen func([]byte)
 
 // frame is called only by the export owner; replies own Go memory.
-func (b *zigGroup) frame(out zigOut) (zigResponse, error) {
+func (b *Group) frame(out zigOut) (zigResponse, error) {
 	fields := out.fields
 	method := fields["m"].(string)
 	// Session declarations do not require a Group. Every other first frame
@@ -316,18 +266,18 @@ func (b *zigGroup) frame(out zigOut) (zigResponse, error) {
 	b.frameMu.Unlock()
 	return reply, nil
 }
-func (b *zigGroup) replyReader() zigReplyReader {
+func (b *Group) replyReader() zigReplyReader {
 	return zigReplyReader{resolver: b, clock: &b.replyClock}
 }
 
 // A rejected worker never starts a second conversation. While paused, ask the
 // transport to record the refusal in the current crossing's Trace order.
-func (b *zigGroup) beginWorker(m string, fields map[string]any) error {
+func (b *Group) beginWorkerFrame(m string, fields map[string]any) error {
 	return b.beginWorkerWith(m, func() map[string]any { return fields })
 }
 
 // beginWorkerWith builds the refusal's fields only when it is refused.
-func (b *zigGroup) beginWorkerWith(m string, makeFields func() map[string]any) error {
+func (b *Group) beginWorkerWith(m string, makeFields func() map[string]any) error {
 	return b.beginWorkerOut(m, func() zigOut {
 		fields := makeFields()
 		fields["refuseWorker"] = true
@@ -336,8 +286,8 @@ func (b *zigGroup) beginWorkerWith(m string, makeFields func() map[string]any) e
 }
 
 // beginWorkerOut builds the refusal frame only when it is refused.
-func (b *zigGroup) beginWorkerOut(m string, refusal func() zigOut) error {
-	err := b.group.beginWorker()
+func (b *Group) beginWorkerOut(m string, refusal func() zigOut) error {
+	err := b.beginWorker()
 	if err == nil {
 		return nil
 	}
@@ -358,18 +308,18 @@ func (b *zigGroup) beginWorkerOut(m string, refusal func() zigOut) error {
 	return err
 }
 
-func (b *zigGroup) load(o LoadOptions) (*Script, error) {
+func (b *Group) load(o LoadOptions) (*Script, error) {
 	refusal := func() zigOut {
 		return zigOut{fields: map[string]any{}, load: &generated.EnvelopeLoad{Name: o.Name, Source: o.Source, RefuseWorker: zigTrue(true)}}
 	}
 	if err := b.beginWorkerOut("load", refusal); err != nil {
 		return nil, err
 	}
-	defer b.group.endWorker()
+	defer b.endWorker()
 	if err := b.syncKinds(); err != nil {
 		return nil, err
 	}
-	given, err := b.group.musicalGrants(o.Grants)
+	given, err := b.musicalGrants(o.Grants)
 	if err != nil {
 		return nil, err
 	}
@@ -393,10 +343,10 @@ func (b *zigGroup) load(o LoadOptions) (*Script, error) {
 	}
 	var s *Script
 	reply, err := b.exchangeFrame("load", zigOut{fields: map[string]any{}, load: load}, okReceipt(func(zigReply) error {
-		s = &Script{group: b.group, name: o.Name, source: o.Source, limits: o.Limits, grants: kept, owner: o.Owner}
-		b.group.mu.Lock()
-		b.group.scripts = append(b.group.scripts, s)
-		b.group.mu.Unlock()
+		s = &Script{group: b, name: o.Name, source: o.Source, limits: o.Limits, grants: kept, owner: o.Owner}
+		b.mu.Lock()
+		b.scripts = append(b.scripts, s)
+		b.mu.Unlock()
 		return nil
 	}))
 	if err == nil {
@@ -419,21 +369,21 @@ func zigTrue(set bool) *bool {
 // loadHandle names an Object for Load. The guest refuses another Group's
 // handle, or a missing one, named by a placeholder it never made, as wrong
 // group with this Load's records.
-func (b *zigGroup) loadHandle(h *Object) any {
-	if h == nil || h.group != b.group {
+func (b *Group) loadHandle(h *Object) any {
+	if h == nil || h.group != b {
 		return map[string]any{"$object": []any{"", ""}}
 	}
 	return zigObject(h)
 }
 
-func (b *zigGroup) loadOwner(h *Object) any {
+func (b *Group) loadOwner(h *Object) any {
 	if h == nil {
 		return nil
 	}
 	return b.loadHandle(h)
 }
 
-func (b *zigGroup) loadHandles(objects map[string]*Object) any {
+func (b *Group) loadHandles(objects map[string]*Object) any {
 	if len(objects) == 0 {
 		return nil
 	}
@@ -444,7 +394,7 @@ func (b *zigGroup) loadHandles(objects map[string]*Object) any {
 	return bound
 }
 
-func (b *zigGroup) queue(s *Script, to *Object, fn *Value, m Message, ctx context.Context, how string, d *Deciding) (DeliveryID, *Pending, error) {
+func (b *Group) queue(s *Script, to *Object, fn *Value, m Message, ctx context.Context, how string, d *Deciding) (DeliveryID, *Pending, error) {
 	if b.reg.binary && (fn != nil || how == "request") {
 		return b.queueBinary(s, to, fn, m, ctx, true)
 	}
@@ -479,7 +429,7 @@ func (b *zigGroup) queue(s *Script, to *Object, fn *Value, m Message, ctx contex
 
 // queueFields is a queued input's JSON message and fields, and how its
 // future is kept.
-func (b *zigGroup) queueFields(s *Script, to *Object, fn *Value, m Message, how string) (string, map[string]any, string, error) {
+func (b *Group) queueFields(s *Script, to *Object, fn *Value, m Message, how string) (string, map[string]any, string, error) {
 	message, err := b.zigQueuedMessage(m)
 	if err != nil {
 		return "", nil, "", err
@@ -510,7 +460,7 @@ func (b *zigGroup) queueFields(s *Script, to *Object, fn *Value, m Message, how 
 	return method, fields, how, nil
 }
 
-func (b *zigGroup) zigMessage(m Message) (map[string]any, error) {
+func (b *Group) zigMessage(m Message) (map[string]any, error) {
 	args := make([]any, len(m.Args))
 	for i, v := range m.Args {
 		encoded, err := b.zigEncoded(v)
@@ -533,7 +483,7 @@ func (b *zigGroup) zigMessage(m Message) (map[string]any, error) {
 // Presence bits and sub-millisecond durations cannot be represented by the
 // wire override. Send an invalid sentinel through the guest so its refusal
 // keeps callback Trace ordering and does not consume an id.
-func (b *zigGroup) zigQueuedMessage(m Message) (map[string]any, error) {
+func (b *Group) zigQueuedMessage(m Message) (map[string]any, error) {
 	wire := m
 	wire.Limits = nil
 	message, err := b.zigMessage(wire)
@@ -551,37 +501,24 @@ func (b *zigGroup) zigQueuedMessage(m Message) (map[string]any, error) {
 	return message, nil
 }
 
-func (b *zigGroup) ready() {
-	if b.group.options.OnReady != nil {
-		b.group.options.OnReady()
+func (b *Group) ready() {
+	if b.options.OnReady != nil {
+		b.options.OnReady()
 	}
 }
 
-func (b *zigGroup) cancelDelivery(id DeliveryID) {
+func (b *Group) cancelDelivery(id DeliveryID) {
 	if _, err := b.send("cancel-delivery", map[string]any{"delivery": string(id)}); err != nil {
 		panic(err)
 	}
 	b.ready()
 }
 
-// queued serves the Session's private queue hook from the owning Core.
-func (b *zigGroup) queued() bool {
-	reply, err := b.send("queued-inputs", map[string]any{})
-	if err != nil {
-		panic(err)
-	}
-	queued, ok := reply.get("queued").boolean()
-	if !ok {
-		panic(fmt.Errorf("talk: queued-inputs reply lacks a boolean queued"))
-	}
-	return queued
-}
-
-func (b *zigGroup) pump(now time.Time, options PumpOptions) (PumpResult, error) {
+func (b *Group) pump(now time.Time, options PumpOptions) (PumpResult, error) {
 	if err := b.beginWorkerWith("pump", func() map[string]any { return zigPumpFields(now, options) }); err != nil {
 		return PumpResult{}, err
 	}
-	defer b.group.endWorker()
+	defer b.endWorker()
 	// Refused Clocks cannot be encoded as guest Instants. Record the Host input
 	// here, before taking queued inputs or entering the guest.
 	clock := now.Round(0).UTC().Truncate(time.Microsecond)
@@ -593,7 +530,7 @@ func (b *zigGroup) pump(now time.Time, options PumpOptions) (PumpResult, error) 
 		if options.FuelCap > 0 {
 			traceFields["fuel-cap"] = strconv.FormatInt(options.FuelCap, 10)
 		}
-		b.group.recordRefusal("pump", nil, traceFields, InvalidValue)
+		b.recordRefusal("pump", nil, traceFields, InvalidValue)
 		return PumpResult{}, &HostError{InvalidValue, "Clock outside year 1–9999"}
 	}
 	if err := b.syncKinds(); err != nil {
@@ -617,7 +554,7 @@ func (b *zigGroup) pump(now time.Time, options PumpOptions) (PumpResult, error) 
 	}
 	return result, err
 }
-func (b *zigGroup) completePump(c zigCompletion) (PumpResult, error) {
+func (b *Group) completePump(c zigCompletion) (PumpResult, error) {
 	if c.err != nil {
 		return c.result, c.err
 	}
@@ -626,7 +563,7 @@ func (b *zigGroup) completePump(c zigCompletion) (PumpResult, error) {
 
 // finishPump completes Host-only Report details and settles the futures a
 // Pump's Reports and stale Function Value calls end, from either encoding.
-func (b *zigGroup) finishPump(result PumpResult, climbed []Report, gone []string) (PumpResult, error) {
+func (b *Group) finishPump(result PumpResult, climbed []Report, gone []string) (PumpResult, error) {
 	for _, report := range result.Reports {
 		if effect, ok := report.(*EffectFailure); ok {
 			effect.Detail = b.effectDetail(effect)
@@ -729,14 +666,14 @@ func (b *zigGroup) finishPump(result PumpResult, climbed []Report, gone []string
 	return result, nil
 }
 
-func (b *zigGroup) worker(method string, fields map[string]any) (zigReply, error) {
-	if err := b.beginWorker(method, fields); err != nil {
+func (b *Group) worker(method string, fields map[string]any) (zigReply, error) {
+	if err := b.beginWorkerFrame(method, fields); err != nil {
 		return nil, err
 	}
-	defer b.group.endWorker()
+	defer b.endWorker()
 	return b.send(method, fields)
 }
-func (b *zigGroup) inspect() Inspection {
+func (b *Group) inspect() Inspection {
 	reply, err := b.worker("inspect", map[string]any{})
 	if err != nil {
 		panic(err)
@@ -751,7 +688,7 @@ func (b *zigGroup) inspect() Inspection {
 	}
 	return inspection
 }
-func (b *zigGroup) counters(s *Script) Counters {
+func (b *Group) counters(s *Script) Counters {
 	reply, err := b.worker("counters", map[string]any{"script": s.name})
 	if err != nil {
 		panic(err)
@@ -762,7 +699,7 @@ func (b *zigGroup) counters(s *Script) Counters {
 	}
 	return counters
 }
-func (b *zigGroup) control(s *Script, method string, fields map[string]any) {
+func (b *Group) control(s *Script, method string, fields map[string]any) {
 	fields["script"] = s.name
 	if _, err := b.send(method, fields); err != nil {
 		panic(err)
@@ -770,18 +707,18 @@ func (b *zigGroup) control(s *Script, method string, fields map[string]any) {
 	b.ready()
 }
 
-func (b *zigGroup) zigDataOnly(v Value) error {
+func (b *Group) zigDataOnly(v Value) error {
 	stack := []Value{v}
 	for len(stack) > 0 {
 		v = stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		switch v.Kind() {
 		case KindFunction:
-			if v.inner.Function() == nil || v.inner.Function().Group != b.group {
+			if v.inner.Function() == nil || v.inner.Function().Group != b {
 				return &HostError{WrongGroup, "Function Value belongs to another Group"}
 			}
 		case KindObject:
-			if o, _ := v.AsObject(); o == nil || o.group != b.group {
+			if o, _ := v.AsObject(); o == nil || o.group != b {
 				return &HostError{WrongGroup, "Object belongs to another Group"}
 			}
 		case KindList:
@@ -826,7 +763,7 @@ func zigOverride(l LimitOverride) (map[string]any, error) {
 
 // decode resolves Object handles and Function Values in Value Encodings
 // against this Group.
-func (b *zigGroup) decode(src zigReply, dst reflect.Value) error {
+func (b *Group) decode(src zigReply, dst reflect.Value) error {
 	return zigDecodeResolving(src, dst, b)
 }
 
@@ -905,7 +842,7 @@ func zigPlainString(s string) bool {
 	return true
 }
 
-func (b *zigGroup) groupHandle() string {
+func (b *Group) groupHandle() string {
 	if b.handle == "" {
 		return "g"
 	}
@@ -914,7 +851,7 @@ func (b *zigGroup) groupHandle() string {
 
 // checkHello opens the guest's session and checks it offers every feature
 // the adapter requires.
-func (b *zigGroup) checkHello() error {
+func (b *Group) checkHello() error {
 	binary, wanted, err := zigRequestPumpFeature()
 	if err != nil {
 		return err
