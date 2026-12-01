@@ -43,7 +43,7 @@ func init() {
 			}
 			return f.Code, true
 		},
-		Shape: func(raw any) any {
+		Shape: func(raw any) json.RawMessage {
 			b, err := json.Marshal(shapeData(raw.(Shape).inner))
 			if err != nil {
 				panic(err)

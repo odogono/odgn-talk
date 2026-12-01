@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The Corpus obtains replacement Libraries through this hook before Restore.
+// The Corpus obtains replacement Libraries through Group.Libraries() before Restore.
 // A stale handle here silently turns a requested variables-only restore into full.
 func TestLibraryReplayAfterReplacement(t *testing.T) {
 	for _, tc := range []struct {

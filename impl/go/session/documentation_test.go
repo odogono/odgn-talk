@@ -10,10 +10,6 @@ import (
 // docsFixture is impl/testdata/declaration-docs.json, which the TS Core's
 // documentation tests read too.
 type docsFixture struct {
-	Units []struct {
-		Name, Source string
-		Docs         [][2]string
-	}
 	Sessions []struct {
 		Name  string
 		Steps []struct {

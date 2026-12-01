@@ -411,6 +411,6 @@ func failed(err error) map[string]any {
 // Shape declarations are provided by the Core, which holds the private Shape.
 func shapeDeclaration(s talk.Shape) json.RawMessage {
 	var data any
-	json.Unmarshal(sessionio.Current.Shape(s).(json.RawMessage), &data)
+	json.Unmarshal(sessionio.Current.Shape(s), &data)
 	return rawJSON(data)
 }

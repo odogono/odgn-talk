@@ -22,7 +22,7 @@ type Hooks struct {
 	DecodeInspection func(ok []byte, object func(kind, id string) (any, bool)) (any, error)
 	Decode           func(bytes []byte, object func(string, string) (any, bool), function func(string) (any, bool)) (any, error)
 	ObjectShape      func(name string) any
-	Shape            func(shape any) any
+	Shape            func(shape any) json.RawMessage
 }
 
 var Current Hooks
