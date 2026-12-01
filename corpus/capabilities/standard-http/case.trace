@@ -1,5 +1,5 @@
 # Unblessed: the http Standard Capability (ADR 0124); first blessing awaits human review.
-> load s identity=4d98b41337c3cd5d01d41951c75deae9031a669c568bf7f0e6f8f6f4aa38f573
+> load s identity=35576c9c4abe18023784ebaf9b3e9a1d743465a304917672d5758832f413dbf3
 > deliver d1 to=s message=go
 > pump clock=2026-10-22T12:00:00Z
 call s/r1.c1 op=http.serve args=["site", "/", "httpRequest", {port: 3000}]

@@ -14,7 +14,7 @@
 # call is never refused later. `sink` handles both, in mailbox order.
 # Fuel, allocation and state figures are Cost Model 0's.
 
-> load sink identity=a8c0c595181cb114a01ddee28dd3c168d8b48f9a2758c5d3be5d374a18f8a60a
+> load sink identity=21154b455fe721c4d6cdc96f2a094eab29d4985fb9c0ffb36dab1afacf16fb76
 
 > deliver to=sink message=note args=[2]
 refused code="mailbox full"

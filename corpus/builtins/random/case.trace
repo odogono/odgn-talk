@@ -1,6 +1,6 @@
 # Unblessed: `random(n)` draws from the seeded Script Group generator (#1111); first blessing awaits human review.
-> load dice identity=fbb2dc77137dec04d636092eee311abfc5b11f58f642b8aeb688a3cb50766b8a
-> load coin identity=27b652003da3511555a6c00da8ca5285a4af1d24e2c44d8944fc77474e812a5d
+> load dice identity=d1d0cc165dc3ccacd67b321f8cb2f65fff071bc9256a68c15fd398e39ebcb922
+> load coin identity=a8eb5cbfee2155fbb6d61b77182c30174be6c1f48aaa78901737629c88a9dbc0
 > deliver d1 to=dice message=roll args=[5]
 > pump clock=2026-10-17T09:00:00Z
 seg dice/r1 start delivery=d1 handler=roll clause=1 fuel=98 alloc=224 state=152 end=return

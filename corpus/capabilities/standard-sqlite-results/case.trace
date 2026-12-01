@@ -3,7 +3,7 @@
 # (host error), then its column names (sql), then each value row by row
 # (unrepresentable), and raises the first failure. The last few show Host
 # failures passed through, and one with a code query does not declare.
-> load s identity=8be1d973db44182cc61d5c39505532116b8f2f7be1f6c4f16fa7b9186661f1b5
+> load s identity=0d143abcbb709ecd01c5a6055f727236386294f52c580c3db4b609785d2451f7
 > stub sqlite.query value={columns: ["a", "b"], rows: [[{real: "NaN"}, 1]]}
 > deliver d1 to=s message=read
 > pump clock=2026-10-09T12:00:00Z

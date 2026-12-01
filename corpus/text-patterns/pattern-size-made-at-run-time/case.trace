@@ -9,7 +9,7 @@
 # instruction and the rollback of `status` are pinned. Its Fuel, allocation
 # and state figures are Cost Model 0's, as the TS Core blessed them.
 
-> load maker identity=eadc7d953a6509f5c33fd57abd717664873e41b2b17677f86adc0b1203f02a03
+> load maker identity=751cb7c021602bb450a89efd06f4ad4a1027455c5fb05c484b19ad5291d01329
 
 # The spliced pattern is a nested group in the canonical source.
 > deliver d1 to=maker message=small

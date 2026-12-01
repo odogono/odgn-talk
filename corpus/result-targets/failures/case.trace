@@ -1,4 +1,4 @@
-> load s identity=79a484a0551be5e0a160e237541e15a3e814d6b93b8438b72049505a44e16a93
+> load s identity=c33831156ff99154e651259e0be036fb31de9083e7d6ddb5eecd625a4167ef58
 > stub api.price error={code: "unavailable"}
 > deliver d1 to=s message=immediate
 > pump clock=2026-09-30T09:00:00Z

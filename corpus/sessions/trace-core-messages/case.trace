@@ -1,8 +1,8 @@
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> extend session source="script variable caught" identity=77ba5a692898d3043344813c3d65849c1a83ec68d1246260350fbda3e0be4ab0
-> extend session source="on error e" & newline & " put e into caught" & newline & " send seen with [e] to session" & newline & "end error" identity=bace1021e9e34ea7f5ea8cd307fbe77bf5195926cd154503d25134aa85345731
-> extend session source="on seen x" & newline & " return x" & newline & "end seen" identity=b31b0d8f45c5383dfb3c1529481f5be12395b7b296f47a610b5668d571414002
-> extend session source="on entry1" & newline & "return 1 / 0" & newline & "end entry1" & newline identity=e84df90d7721279f9de6c235596e4262452ee77364130a0b88a8d290b0ca4f60
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> extend session source="script variable caught" identity=9de49b289696d3d2c9b8f3a8ff27877a47943c354205d69767e853342289905e
+> extend session source="on error e" & newline & " put e into caught" & newline & " send seen with [e] to session" & newline & "end error" identity=9febcce42cf1834088e1ebcd537836b181c3c16e55aab21f2e011cc9e046d33c
+> extend session source="on seen x" & newline & " return x" & newline & "end seen" identity=b5a60cae0f55219af14a884156fd26154489595340989074de264fd78aec64e1
+> extend session source="on entry1" & newline & "return 1 / 0" & newline & "end entry1" & newline identity=d1e320efb4e6677d23c6afae44d638d75d93aaa29dc867f1e976e1f1002f8488
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 raise session/r1 code="division by zero" at=session+4:4 pos=2:10

@@ -1,8 +1,8 @@
 # First blessing approved by the maintainer on 2026-10-05 for #135.
 # The 48-byte pending call puts the sender past its Persistent State limit.
 # The paid send survives the fault, but its reply is abandoned.
-> load a identity=3668ace6792f8d04f5f60f7b147cc29447d3f519e3806fdceb0016d7e6381a34
-> load b identity=d4870f6e6d68300d46058697f58c3564985f3b1b1d1825c6b6ac76d9a8495539
+> load a identity=c7597e85921eb1b92c3590869fa922de5e9fd3719426f8b808a0ba271f816ec0
+> load b identity=dcb49df1139856ad595b188d70e22506fc6386f4f2298d03e24fc99f766c84a0
 > deliver d1 to=a message=go
 > pump clock=2026-10-04T12:00:00Z
 send a/r1.c1 to=b message=ping args=[7] wait=yes

@@ -1,6 +1,6 @@
-> load element:page.one/button:primary identity=b8940962dc98fe221901a6bd9107c67516933ece01581f3a04a6d75e85f9b178
-> extend element:page.one/button:primary source="constant next = k + 1" identity=eaeefdbd8d27bcffa6b5d9a6061082ceaf77667cfee8b1db30a8ec3781bdf20a
-> extend element:page.one/button:primary source="script variable result = k + next" & newline & "on hello" & newline & "  return [result, plus(), plus(next)]" & newline & "end hello" & newline & "on fail" & newline & "  return k / 0" & newline & "end fail" identity=e5e94a8cd6ca84781ba92656d781b99b7b02a432cc299da0e052e7acd94e5960
+> load element:page.one/button:primary identity=4a09dd5a232a8fc97d247417761c9274eaf530dd2360465dc956f0785622c799
+> extend element:page.one/button:primary source="constant next = k + 1" identity=7f2bcf41b7a69d5acec0c4a55f7340182e1c8352fd875f53933d59e81d94b05c
+> extend element:page.one/button:primary source="script variable result = k + next" & newline & "on hello" & newline & "  return [result, plus(), plus(next)]" & newline & "end hello" & newline & "on fail" & newline & "  return k / 0" & newline & "end fail" identity=2a2d32228c6184839ef201eaa058600018674cf5592628df2fabe5540acf19e6
 > deliver d1 to=element:page.one/button:primary message=hello
 > pump clock=1970-01-01T00:00:00Z
 seg element:page.one/button:primary/r1 start delivery=d1 handler=hello clause=1 fuel=46 alloc=120 state=16 end=return

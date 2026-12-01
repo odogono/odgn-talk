@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-20 for #1428.
 # The queued next fills the one-message mailbox, so the error is dropped.
 
-> load s identity=5ea4d89d1088de46c09e696a0964fafddd06c10ba0e6800ab7e7b49fbed8cac0
+> load s identity=8db7263fab3b2110de234b4876076705d571784d0e212663ad4cd5d6727b4240
 > deliver d1 to=s message=fail
 > pump clock=2026-09-30T10:00:00Z
 send s/r1 to=s message=next

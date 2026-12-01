@@ -1,10 +1,10 @@
 # Unblessed: Scripts added to a session (#2124); first blessing awaits human review.
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> extend session source="on bump" & newline & "  send increment to counter and wait" & newline & "  say it" & newline & "end bump" identity=978abda879c5e2b62fabf54851603e0ec05226e5354ff7649bc61c38ffaad0c4
-> load counter identity=10d51456f01941837b3faa315d46fa20d0490ac73fa1fa116112573a0fc08fd1
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> extend session source="on bump" & newline & "  send increment to counter and wait" & newline & "  say it" & newline & "end bump" identity=5d545b2ac11b4c20014f75238e801fdce6560b347aeb9e1c7431f7188be44e80
+> load counter identity=bd975791368b07d6254831943d8c9825abe46514bcfd4b6eed79b859f55007b3
 > pump clock=2026-09-30T10:00:00Z
 pumped state=idle fuel=0
-> extend session source="on entry1" & newline & "bump and wait" & newline & "end entry1" & newline identity=17178d7875ae6d9f5836d64141a5db8950525d1596f566639f543df1acfc8dc2
+> extend session source="on entry1" & newline & "bump and wait" & newline & "end entry1" & newline identity=04ae80f13070e269baefb4bee2d1990825f4bc70bbd1a321a9214fd9eab8b3d2
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 send session/r1.c1 to=counter message=increment wait=yes
@@ -16,7 +16,7 @@ seg session/r1 resume fuel=19 alloc=0 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=57 alloc=32
 pumped state=idle fuel=74
 > save s1
-> extend session source="on entry2" & newline & "bump and wait" & newline & "end entry2" & newline identity=bab0e233c49eeb634677dc96e385f564a9442d430c860d93b7dd3cffd352d7a1
+> extend session source="on entry2" & newline & "bump and wait" & newline & "end entry2" & newline identity=2c21ec981e483b75dfcf0223c4d87037b7356c8f9f5dcd4594d8895b1a76773f
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 send session/r2.c1 to=counter message=increment wait=yes
@@ -27,8 +27,8 @@ call session/r2.c2 op=console.write args=[2]
 seg session/r2 resume fuel=19 alloc=0 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=57 alloc=32
 pumped state=idle fuel=74
-> restore from=s1 fingerprint=10845ce90c424805f65ac531c792a0d0c5798e051c96a3860f30fa25d20c0ced mode=full
-> extend session source="on entry2" & newline & "bump and wait" & newline & "end entry2" & newline identity=bab0e233c49eeb634677dc96e385f564a9442d430c860d93b7dd3cffd352d7a1
+> restore from=s1 fingerprint=646ce8236cdd8d4b28fce31be967bbf33c4875fdb8f2b2b0c34a6148a3dc3312 mode=full
+> extend session source="on entry2" & newline & "bump and wait" & newline & "end entry2" & newline identity=2c21ec981e483b75dfcf0223c4d87037b7356c8f9f5dcd4594d8895b1a76773f
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 send session/r2.c1 to=counter message=increment wait=yes
@@ -39,7 +39,7 @@ call session/r2.c2 op=console.write args=[2]
 seg session/r2 resume fuel=19 alloc=0 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=57 alloc=32
 pumped state=idle fuel=74
-> extend session source="on entry3" & newline & "send missing to counter" & newline & "end entry3" & newline identity=bcdbd3722b451325e03075c7d42dede1065b8a6f35a7f29f2199205ca0afb909
+> extend session source="on entry3" & newline & "send missing to counter" & newline & "end entry3" & newline identity=57131d4f7e4f2700a7bacbba19022c90f6a42a2f706a038a36d174de6b1d68fa
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 send session/r3 to=counter message=missing
@@ -49,7 +49,7 @@ seg counter/r3 start from=session/r3 fuel=0 alloc=0 state=16 end=unhandled
 run counter/r3 outcome=unhandled fuel=0 alloc=0
 unhandled message=missing
 pumped state=idle fuel=29
-> extend session source="on entry4" & newline & "send doze to counter" & newline & "end entry4" & newline identity=89658f5aaa5423156741897eb2f5ed37a73669e1978cdc422bff2850fc30396c
+> extend session source="on entry4" & newline & "send doze to counter" & newline & "end entry4" & newline identity=8bd57b9aff6f2172e3fe62e1f3b29894e74f77c198daf205f2371d436b11bffc
 > request d4 to=session message=entry4
 > pump clock=2026-09-30T10:00:00Z
 send session/r4 to=counter message=doze
@@ -67,7 +67,7 @@ pumped state=idle fuel=3
 > vars
 vars session
 vars counter n=2
-> load broken identity=48f7e8d778c3e79d376682a8be80083b4d0b4eab3dce12a51655ebaf0c380cef
+> load broken identity=f2d199c65cc4428b6f600a86df272f086d9f0d23cac92561637336f39c0e80d2
 diag broken code="unknown name" pos=2:10 end=2:14
 > vars
 vars session

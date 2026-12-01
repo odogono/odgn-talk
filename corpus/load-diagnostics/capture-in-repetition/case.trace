@@ -1,4 +1,4 @@
 # Pins `capture in repetition` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=fa96108fd989b1de43666fcf9f7c750551791cbe2ec9d782954840cd9a6fef2a
+> load bad identity=dde60925507afaefa110e3ccd2c1831a05d07ef0adae1ef9b17fadec2d643cfb
 diag bad code="capture in repetition" pos=2:18 end=2:19
 > vars

@@ -1,10 +1,10 @@
 # Unblessed: `not in a whose` and the `unknown name` of a later Name (#547); first blessing awaits human review.
-> load call identity=86d22fd3789a8ddec37657392695e3dff872d03066e9c3a240d93f297ff0391d
+> load call identity=8b1913d248b2b8b82098615f4ddbf71051a957192ad50a3a44f5bb6247536506
 diag call code="not in a whose" pos=6:32 end=6:35
-> load shadow identity=4a0fcd431ce561b5715eee06a52df641169cb3b601cd42d7949f3d9c98551c8b
+> load shadow identity=e1912a1901411daa2ee197e864e46f50af6c78a493751cc075077cdd4c9649c4
 diag shadow code="not in a whose" pos=3:36 end=3:39
-> load lambda identity=294b1e770aa086d80d2f098785dda117c86f4126acb1788647ad6c94003400e2
+> load lambda identity=2c704db3ece664a481ce2a3e29bb78f115495c99f0e0f732334743444a1933ec
 diag lambda code="not in a whose" pos=2:33 end=2:38
-> load later identity=7e38e46f51dd09e0191c43104acd2aea152886b8db94d4621d0b2a55041df91b
+> load later identity=38e87e5038b4eed5bfc7e55f2cf74fd1b8dbfcc131deee4ece7396ffba595e3b
 diag later code="unknown name" pos=2:47 end=2:53
 > vars

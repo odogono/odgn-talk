@@ -1,7 +1,7 @@
 
-> add-library lib identity=f915fb861754b9169535e4ae5041613e42e64ed740e506dcfe08e11f602bdec8
-> load remote identity=4d452625ca4ba4faa2fb0fc9aac47d8ba8361b5914da4c61c2cad99babfa2d93
-> load s identity=d03aa525e1d42c819089273bb347cef8cfe2e2dcde67f15746c48207611faa4d
+> add-library lib identity=7272a5c7c94c990defbac6bf0e18f405dc1a1662ff7443b1b527b460c43382db
+> load remote identity=14015d02a7da864507f0176237d6a73e42b17eb64275ace46fc80b424637f8c2
+> load s identity=873c10cb40390690fcdabf765036a0c9d7a66603ddb6fcfac464eec0433a84af
 > stub api.price value=1
 > stub api.price value=2
 > stub api.price value=3
@@ -49,7 +49,7 @@ call s/r6.c1 op=api.hold args=[]
 seg s/r6 start delivery=d2 handler=pending clause=1 fuel=14 alloc=0 state=704 end=ask-wait
 pumped state=idle fuel=14 next=2026-09-30T09:00:32Z
 > save s1
-> restore from=s1 fingerprint=dcb764b45eabe53a0f45f80a0d6ec1273fa0b759733d73ac66c42bdc6ff77e6d mode=full pending=[s/r6.c1]
+> restore from=s1 fingerprint=6f9282fa32bcc63096ab8902824d43b3b5f98453eb248995f038ca5da52236a4 mode=full pending=[s/r6.c1]
 > settle s/r6.c1 how=answer value=14
 > pump clock=2026-09-30T09:00:03Z
 seg s/r6 resume fuel=11 alloc=16 state=32 end=return

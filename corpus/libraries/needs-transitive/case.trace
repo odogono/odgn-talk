@@ -2,11 +2,11 @@
 # no Capability directly. A missing Grant rejects at the Script's use line.
 # With the Grant, the Library executes inside the caller's Run and pays its
 # declared Operation cost once.
-> add-library base identity=b6fdd7bea192b1cc4039deb2e154cf7f75be42797389fa7cfa0eaf3b03fdff61
-> add-library wrapper identity=1cf28a8dddb98543ed7050a049e6d45f52871f9a44a547727c257919ce53a026
-> load missing identity=ee810d0a18c80f6eb7692794aa55702d8e9b6e4e647654aafe06c76f8c6fcd60
+> add-library base identity=8ccdfa6410fd10068f946afc0421077252554b11927019e475f0d19e41327058
+> add-library wrapper identity=89f57bb7054963241ba14ae6bd93c24f1eb058f8cc55663f5d377283ac6414d0
+> load missing identity=b23337bf2c9ac29b09038087c0546bdd5dfaca4f9439b51ce6a429efe4030c47
 diag missing code="missing grant" pos=1:1 end=1:4
-> load s identity=27754f643b710465d5c6e870037d01f1ca698d1f805cde06985569ce140df040
+> load s identity=b85899206df123000a2e301c000208aeb40af229fa34789683f0e45f10f1ad27
 > stub io.read value=7
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T10:00:00Z

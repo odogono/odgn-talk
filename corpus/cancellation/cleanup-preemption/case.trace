@@ -1,5 +1,5 @@
 # Cleanup uses its own budget, participates in cap preemption, and abandons once.
-> load s identity=3228031fef2d606e6483980dd608d2da3e89b58adff2cdb06b3a07a627f5214b
+> load s identity=471e03d37b8ad44dc25df65cb0ffddecf4c4adfb4b22eabd15d84be6cc0048c9
 > deliver d1 to=s message=go
 > pump clock=2026-10-01T09:00:00Z
 call s/r1.c1 op=api.hold args=[]

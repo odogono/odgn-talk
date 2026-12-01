@@ -1,7 +1,7 @@
 # The foreign call uses call (8 Fuel), creates a concurrent Home Script Run,
 # and resumes with no additional call charge. The caller owns its MaxWait.
-> load home identity=b84fad116eb45e2c0dd2a750de663bc5ae044b7665f4808681e35c129b568b11
-> load caller identity=4c6190efb9bd2912206b78ee8ed59f299447b0e69bf4fbf8282e93a0bd1397cb
+> load home identity=d404b5f22dc05efccef057ea277fa0fe2df2fc4217418c058878046696564082
+> load caller identity=04c18809b444609052cabb7347c024c6b59787397024629d6a6dffcdd77e1115
 > deliver d1 to=home message=begin
 > pump clock=2026-09-30T09:00:00Z
 send home/r1 to=caller message=execute args=[<function home:3:7>]

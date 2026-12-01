@@ -25,7 +25,7 @@
 # allocation is `iterate-times`'s 24 and the concat's text, 16 + 14. The
 # state figures are Cost Model 0's.
 
-> load holder identity=5cb9946ec917f52bb1413742330e50948e8b044473840125b07528e7383b006d
+> load holder identity=c5d15867f5fb40d108db9b6c37c0d85c958f76312d365c0215d3387b5879adf0
 
 > deliver d1 to=holder message=hold args=[249994]
 > deliver d2 to=holder message=hold args=[249995]

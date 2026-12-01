@@ -1,7 +1,7 @@
 # scope-failed-close: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=71a46b61a01394c429b481c18eacaf4915d314d39fccf0f3472adb4ef777e25b
+> load s identity=35ac60ce939753831fc3b6a1fc82ba2f4b5ceacf8d9483c1a1a348e07aa484a9
 > stub resource.open value=nothing
 > stub resource.close error={}
 > stub resource.close value=nothing

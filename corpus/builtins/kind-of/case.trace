@@ -2,7 +2,7 @@
 # Guard that selects the map. Its Fuel, allocation and state figures are
 # Cost Model 0's, as the TS Core blessed them.
 
-> load kinds identity=ab975f132da5fe2aeb70ce096254f1bf4a0a4cf95c25f98767910b429731367c
+> load kinds identity=34560849cd4d4fe066809d96383d2d90cb46191005e70bc3682cd07be91017b4
 > deliver d1 to=kinds message=go
 > pump clock=2026-10-02T09:00:00Z
 seg kinds/r1 start delivery=d1 handler=go clause=1 fuel=412 alloc=1912 state=560 end=return

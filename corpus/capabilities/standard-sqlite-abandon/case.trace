@@ -2,7 +2,7 @@
 # In d1 the Run ends with the scope open, so the Core abandons it with an
 # automatic rollback, and the Segment then commits the rest. In d2 an explicit
 # rollback closes the scope, and the change after it commits with the Segment.
-> load s identity=7aac2a2d90f7e55807784be9a015ce8c441c6c1aebddd155fe2e62054b2d8fcf
+> load s identity=7e11b4a21c793b4892750efff66f8384297f45fbb759dd74a81cd8cc7bf35943
 > stub-effect s.db phase=begin status=ok
 > stub sqlite.begin value=nothing
 > stub sqlite.change value={columns: [], rows: [], changes: 1}

@@ -5,7 +5,7 @@
 # charged however cheaply the value was built (spec chapter 8, the
 # `compare` rate; #890).
 
-> load shared identity=8dbd530d62213ee077c0420338e079f699a9b4ffe6f234bc7d86e7aa2af557fa
+> load shared identity=9d7259bc8c8e6473e49aff5d688868ab3d766f8f3cc4d7fe53633d6df54dca8b
 > deliver d1 to=shared message=build args=[18]
 > pump clock=2026-10-14T09:00:00Z
 seg shared/r1 start delivery=d1 handler=build clause=1 fuel=655996 alloc=138410168 state=128 end=return

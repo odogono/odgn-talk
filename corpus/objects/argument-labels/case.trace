@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-07 for #141.
 # Labelled Selectors follow the Message Path and preserve the Target.
-> load board identity=a9fe47787c44be640b40699ebfee57cb3d65cbb54ff3f9fffcd7cb822ab840e9
-> load knight identity=ef8420a0dbf8fb7e3a6cdf169871d76628266bc4a306f7dcfa01f59b2667d0f2
+> load board identity=9de44c330edca3862409e10fc297c15ff2263f60bf30558bb5dca4635ae01f89
+> load knight identity=36540292dd432614f60791d9d39efbb222d134823cce3aaa856646a0e6801a1a
 > decide to=<object piece "knight"> message=move:otherwise: args=[1, 2]
 refused code="invalid value"
 > request to=<object piece "knight"> message=move:to: args=[1]

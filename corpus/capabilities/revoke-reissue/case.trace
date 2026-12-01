@@ -1,7 +1,7 @@
 # A saved pending call remains in flight after its Grant is revoked.
 # With its Host implementation rebound, Reissue starts that same call,
 # without paying its declared cost twice. Later Script calls stay revoked.
-> load s identity=566304e23af1d306dc9637bcf56a3f11f9f62562ffad201fecf26fccb54dd830
+> load s identity=bf0ea1e81fcc449f917fdd9a2fcbe4b05d62e72b93a0cf63983d87e591d55f35
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T10:00:00Z
 call s/r1.c1 op=io.pause args=[]
@@ -11,7 +11,7 @@ pumped state=idle fuel=24 next=2026-09-30T10:00:30Z
 > pump clock=2026-09-30T10:00:01Z
 pumped state=idle fuel=0 next=2026-09-30T10:00:30Z
 > save s1
-> restore from=s1 fingerprint=b6fbdc26dbd4d5ddf1a7e87b8fee7ae4d85614563366430905b2dbe90215b997 mode=full pending=[s/r1.c1]
+> restore from=s1 fingerprint=759a7438a35f3ad9e5eb4d28f57fecdd91a7e1ee6c56af4c3fee4b050df476f9 mode=full pending=[s/r1.c1]
 > settle s/r1.c1 how=reissue
 > pump clock=2026-09-30T10:00:02Z
 call s/r1.c1 op=io.pause args=[]

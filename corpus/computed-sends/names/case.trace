@@ -2,8 +2,8 @@
 # without and with `and wait`, and then as two Join Members. Each `send`
 # record names the message as a static `send` would, and `b`'s Handlers
 # take them by their Selectors.
-> load a identity=c85ba885cdf88524f538c918091ecb07c5734108c29758cbce9b252da78aacd4
-> load b identity=729fa7222edb044a0f4cdeb782d6944a310cff621f744e4a407d9f9a0a4abe83
+> load a identity=6ea39a0cbde4ca4b6a788490d969f7750ffd0b11b55826961431a0dcd8a2dbb4
+> load b identity=33ddba81bb5a38e0eaf90efb7494297f9483fa68619aac90da0483a189100ae7
 > deliver d1 to=a message=go
 > pump clock=2026-10-05T09:00:00Z
 send a/r1 to=b message=note args=["sent"]

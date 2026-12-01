@@ -2,7 +2,7 @@
 # First blessing approved by the maintainer on 2026-10-05 for #326.
 # Go and TS ordinary Traces agree; Go save/restore replay remains #136.
 
-> load s identity=7af8f8b7f5df558363b0311da668a43a47fec3c07c2cd505a71e13e7f429c03d
+> load s identity=e597ee05d5abe5d182c9fb436dc57634698c74079302190f610f6a10a5ed048c
 > stub resource.write value=nothing
 > stub-effect s.r phase=begin status=ok
 > stub-effect s.r phase=commit status=unknown

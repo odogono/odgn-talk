@@ -3,7 +3,7 @@
 # `atan2(0, -1)` is pi. Its Fuel, allocation and state figures are Cost Model
 # 0's, as the TS Core blessed them.
 
-> load numbers identity=c3208d656e16a40cbcd06a7d8c1dff63cbbbcf1cdda8efbc741bdde901643f20
+> load numbers identity=8f897b3da23d0250cb5e5946566aef61a9b9b9e34cd37ef085b66976acbc60d1
 > deliver d1 to=numbers message=go
 > pump clock=2026-09-30T09:00:00Z
 seg numbers/r1 start delivery=d1 handler=go clause=1 fuel=1408 alloc=1008 state=608 end=return

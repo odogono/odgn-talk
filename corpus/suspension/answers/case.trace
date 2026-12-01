@@ -3,7 +3,7 @@
 # Its Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load fetcher identity=cd2610600fd7ff739ec7220d758086876472705eee778b9599474b0d37669197
+> load fetcher identity=57a28adf2978ac8d04ae43361dddeea03f8c0f12018ac9777cd032d99b0dbfae
 > deliver d1 to=fetcher message=fetch args=["a"]
 > deliver d2 to=fetcher message=fetch args=["b"]
 > deliver d3 to=fetcher message=fetch args=["c"]

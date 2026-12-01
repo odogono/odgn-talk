@@ -3,7 +3,7 @@
 # The Host recorded the `stub` lines from what its Host functions did.
 # Its Fuel, allocation and state figures are Cost Model 0's.
 
-> load shop identity=928d7c4fccfa9031827553c86f9bcb2038c788b71fe8ee6f943aea0e61be684d
+> load shop identity=9a1082e2a76f08ca2a70802a4c22e01b7cf48087e4b64dc63856d1d4cafad747
 
 # An order is priced from acme's own catalog binding, and `notify` Charges
 # 50 Fuel for its one recipient.
@@ -43,7 +43,7 @@ run shop/r3 outcome=completed delivery=d3 handler=remind fuel=106 alloc=36
 pumped state=idle fuel=91
 
 # acme uploads new code, which keeps its Script Variables.
-> reload shop carry=yes source="-- shop-v2.talk: the Reload a tenant uploads. Ten or more of a line take" & newline & "-- 10% off. Script Variables carry over." & newline & newline & "script variable revenue = 0.00 GBP" & newline & "script variable orders = 0" & newline & "script variable problems = []" & newline & newline & "on order {sku: sku, qty: qty, to: recipients}" & newline & "  try" & newline & "    ask catalog to lookUp sku" & newline & "  catch {code: code}" & newline & "    put code after problems" & newline & "    return code" & newline & "  end try" & newline & "  put it * qty into total" & newline & "  if qty >= 10 then" & newline & "    put total * 0.9 into total" & newline & "  end if" & newline & "  add total to revenue" & newline & "  add 1 to orders" & newline & "  try" & newline & "    tell mail to notify recipients, " & quote & "order " & quote & " & sku & " & quote & " x" & quote & " & qty & " & quote & ": " & quote & " & total" & newline & "  catch {code: code}" & newline & "    put code after problems" & newline & "  end try" & newline & "  return total" & newline & "end order" & newline & newline & "on remind recipients, note" & newline & "  wait 10 min" & newline & "  tell mail to notify recipients, " & quote & "reminder: " & quote & " & note" & newline & "end remind" & newline identity=0fe7c7cd4a095d07b3c99403ce856990d91caa529d692db2a03f14da4bf6e0f4
+> reload shop carry=yes source="-- shop-v2.talk: the Reload a tenant uploads. Ten or more of a line take" & newline & "-- 10% off. Script Variables carry over." & newline & newline & "script variable revenue = 0.00 GBP" & newline & "script variable orders = 0" & newline & "script variable problems = []" & newline & newline & "on order {sku: sku, qty: qty, to: recipients}" & newline & "  try" & newline & "    ask catalog to lookUp sku" & newline & "  catch {code: code}" & newline & "    put code after problems" & newline & "    return code" & newline & "  end try" & newline & "  put it * qty into total" & newline & "  if qty >= 10 then" & newline & "    put total * 0.9 into total" & newline & "  end if" & newline & "  add total to revenue" & newline & "  add 1 to orders" & newline & "  try" & newline & "    tell mail to notify recipients, " & quote & "order " & quote & " & sku & " & quote & " x" & quote & " & qty & " & quote & ": " & quote & " & total" & newline & "  catch {code: code}" & newline & "    put code after problems" & newline & "  end try" & newline & "  return total" & newline & "end order" & newline & newline & "on remind recipients, note" & newline & "  wait 10 min" & newline & "  tell mail to notify recipients, " & quote & "reminder: " & quote & " & note" & newline & "end remind" & newline identity=3ec174d7f1853376d64ccfe10c9c5d61fa1a9380c06190e203ed13b12cf16280
 stopped shop reason="reload"
 
 # The new code takes 10% off ten or more.

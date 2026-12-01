@@ -1,10 +1,10 @@
 # First blessing approved by the maintainer on 2026-10-20 for #1061.
 # Each accepted send costs 48; short's 64-byte result would reach 160.
 
-> load short identity=92c5eebf3c570db4bea36e8f9f920574dd8829e1be44885406a9fc176934ad1b
-> load exact identity=93853de315f8187e8888e583ff88ee0cbebdc9fb7e5cd26cda099184497bec20
-> load b identity=d4870f6e6d68300d46058697f58c3564985f3b1b1d1825c6b6ac76d9a8495539
-> load c identity=da2f64b740a27bd7acb57c62a14ab8f4f6e8ea854362a4506b1198855a534f08
+> load short identity=161b077f8c487600a103931af1b03093267934f67cb54a4a98c685971d8964a5
+> load exact identity=6efe594f33ba2fa78ee658a2b6b3d6a62a26f7c2f313cbd56d2267a4fbf53d05
+> load b identity=dcb49df1139856ad595b188d70e22506fc6386f4f2298d03e24fc99f766c84a0
+> load c identity=c9543c1a2d5cb44820d452d3ec8f53464e456c6a17dec87c7430f2d90ed91039
 > deliver d1 to=short message=go
 > pump clock=2026-09-30T10:00:00Z
 send short/r1.c1 to=b message=ping args=[7] wait=join

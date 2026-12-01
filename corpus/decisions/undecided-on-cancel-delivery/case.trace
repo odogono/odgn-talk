@@ -11,7 +11,7 @@
 # no Host Input, so it cannot appear in a canonical Trace. Fuel, allocation
 # and state figures are Cost Model 0's.
 
-> load board identity=e950fb09ecff58c80d2ec4b905404efbba7129d99652b1e339a346a3deccae0d
+> load board identity=741211e80f92366649f0257f354af32d26815d5d8d614f7f20e0c833fc907053
 
 # The recount's first stretch spends the board's 100-Fuel slice, and d2
 # stays in the mailbox behind it.

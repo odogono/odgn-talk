@@ -1,8 +1,8 @@
 # Lambda Join failure, timeout and nested-Lambda errors retain enclosing Handler
 # attribution and charge captured Values according to Cost Model 0.
 # First blessing approved by the maintainer on 2026-10-05 for #134; correction approved on 2026-10-07 for #392.
-> load a identity=668f7416085b868d4dd144d3a50bed5c3f437651e0f8b59a381e3089b4bcc7c4
-> load b identity=e403aa15dad87a19021746d51c28608e832f707c880945d32a47a8f896a4b644
+> load a identity=90857d51edf6f9f2c7d5ced6210614037b9c57f0dc1c39793a568004eca77249
+> load b identity=c2678bc7d9212ff4a1b5b6029676b4bad5ac39aff896f155b78f87ea35bff1c5
 > deliver d1 to=a message=go args=[2]
 > deliver d2 to=a message=timeout args=[3]
 > deliver d3 to=a message=nested args=[4]

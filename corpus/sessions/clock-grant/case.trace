@@ -1,6 +1,6 @@
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> extend session source="on reading" & newline & "  ask time for now" & newline & "  say it" & newline & "end reading" identity=bb2b9087089de5d9e029d10620bf91f9380d608940bf3fd7597a4cf66fd63717
-> extend session source="on entry1" & newline & "reading" & newline & "end entry1" & newline identity=58351adfc50f9ae6074b007afddb9c5eb522e873e1d4baed7826a4d2e661968e
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> extend session source="on reading" & newline & "  ask time for now" & newline & "  say it" & newline & "end reading" identity=dde39e17778679930af0211f2375fbb845a47533646689d12ba873cf68d12ad4
+> extend session source="on entry1" & newline & "reading" & newline & "end entry1" & newline identity=10f96edb76c089b71699bdb786cc88fc46a125151bdb5c8ba3c3fc83f5ba2673
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 call session/r1.c1 op=time.now args=[] result=2026-09-30T10:00:00Z
@@ -8,8 +8,8 @@ call session/r1.c2 op=console.write args=[2026-09-30T10:00:00Z]
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=46 alloc=16 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=46 alloc=16
 pumped state=idle fuel=46
-> extend session source="on later" & newline & "  wait 5 s" & newline & "  reading" & newline & "end later" identity=d6df48b609e669f8811e42e8b56ac6d71056b79a7114e564fb0fc28536b53970
-> extend session source="on entry2" & newline & "send later to session" & newline & "end entry2" & newline identity=b997343d0d0a418ea4f9f81124fe440f9eb45736224e8040b36c5d16605f15e3
+> extend session source="on later" & newline & "  wait 5 s" & newline & "  reading" & newline & "end later" identity=4b198d0b5b00e8337482f733803a16692ab516cab39c47059a97a09dd2d32af8
+> extend session source="on entry2" & newline & "send later to session" & newline & "end entry2" & newline identity=957d319de34ba827b57fa208f922a115628d9841f1d8199a1b198140200b33aa
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 send session/r2 to=session message=later

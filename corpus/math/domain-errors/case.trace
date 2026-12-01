@@ -2,7 +2,7 @@
 # names its 0, `power(0, -0.5)` is `division by zero`, and a bad `order` is
 # `out of domain` like a bad length.
 
-> load domains identity=b5c395df761954d3d33865f1d3055ea65a61768dc49921136f25b4a168e36615
+> load domains identity=ed3dcf0f6552ec728b57f3a21b78734345cd740fd99aaadcc98b82ec690d52b9
 > deliver d1 to=domains message=root
 > deliver d2 to=domains message=logarithm
 > deliver d3 to=domains message=base

@@ -1,33 +1,33 @@
 # Unblessed: restore after a transitive Library replacement (#2348); first blessing awaits human review.
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> add-library base identity=470f34a63962739322a04b13ac13f5d2584f19e4b690911056d17d4f0e9ee384
-> add-library wrapper identity=86f1cf28a484946c0de8c60d199587bb5c25f084bc08a1e1d11dc3bd9c4ea318
-> extend session source="use g from wrapper" identity=2db7df47f3eef3023f2c7f11ab682bbe892201476930e81d991b3d3483cbb6df
-> replace-library base carry=yes source="function f" & newline & "  return 2" & newline & "end f" & newline & "on greet n" & newline & "  say n" & newline & "end greet" & newline identity=8bfdbe18e7f4e34fa1fb780c7068eb552f1c850858ef4f6ef407bf441dab58f5
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> add-library base identity=b2747bc8be0bf4a75139d272ff4d5e4e05bba8c7bfc9f05b7cde3c0a1c6952ab
+> add-library wrapper identity=badfbf1d70530f842a2dfd01120132c81b04128120c93f866a9edab9cf351ecd
+> extend session source="use g from wrapper" identity=526e2930530f8b36d052ca69c6788b2789e8dab80e6aef670339aaee86e4a430
+> replace-library base carry=yes source="function f" & newline & "  return 2" & newline & "end f" & newline & "on greet n" & newline & "  say n" & newline & "end greet" & newline identity=8704cd415e867a4463824c5b2a5a01dfd726e91f1318b412d55ecd4a4a35b045
 stopped session reason="reload"
-> extend session source="on entry1" & newline & "return g()" & newline & "end entry1" & newline identity=0210e9c66c14c85809bee5763ce2a3213706c532598225774b34bc9e323fcab5
+> extend session source="on entry1" & newline & "return g()" & newline & "end entry1" & newline identity=702a4f0c297147b93950e24d38012f82fde72fa68fbb9a2d3936c9cf76f3db5e
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=27 alloc=0 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 value=2 fuel=27 alloc=0
 pumped state=idle fuel=27
 > save s1
-> restore from=s1 fingerprint=712211f179bedfb718f63453de978071772a6fbc17bf73d06a3ca0de666f4de7 mode=full
-> extend session source="on entry2" & newline & "return g()" & newline & "end entry2" & newline identity=b5cc7b4bed57d37bb32c6b14b175267f6efda94b62007ef11991240192e5dbbd
+> restore from=s1 fingerprint=13fa1021222f6142f4c2c597e7ebec687117f624473bb49a81dd5d844cb4fce4 mode=full
+> extend session source="on entry2" & newline & "return g()" & newline & "end entry2" & newline identity=7e8c63faac236d10676aa0f2a0c324b54220bef8aaaa70b656b95e197f933686
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=27 alloc=0 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 value=2 fuel=27 alloc=0
 pumped state=idle fuel=27
-> replace-library base carry=yes source="function f" & newline & "  return 3" & newline & "end f" & newline & "on greet n" & newline & "  say n" & newline & "end greet" & newline identity=94cd06de66f21debb7b2248ea0d82982f1287c3f251e6d03689be14d8377ecea
+> replace-library base carry=yes source="function f" & newline & "  return 3" & newline & "end f" & newline & "on greet n" & newline & "  say n" & newline & "end greet" & newline identity=0e97ce64fa38aaefe120bf31371ff2339f02dc1421a31a601e16d5f767e92115
 stopped session reason="reload"
-> extend session source="on entry3" & newline & "return g()" & newline & "end entry3" & newline identity=6bcc8b9cb64636932384b0c0b854d72c08985bc1b18bbf9753e9626b02157159
+> extend session source="on entry3" & newline & "return g()" & newline & "end entry3" & newline identity=cf0fee436cbff1dcf96b83b72d7f7754ab992601dbc814f67d8730e64cfbd95a
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=27 alloc=0 state=0 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 value=3 fuel=27 alloc=0
 pumped state=idle fuel=27
-> restore from=s1 fingerprint=712211f179bedfb718f63453de978071772a6fbc17bf73d06a3ca0de666f4de7
+> restore from=s1 fingerprint=13fa1021222f6142f4c2c597e7ebec687117f624473bb49a81dd5d844cb4fce4
 refused code="save mismatch"
 > vars
 vars session

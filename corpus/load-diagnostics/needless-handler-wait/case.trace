@@ -1,19 +1,19 @@
 # Unblessed: needless and wait on local and inherited Handlers (#833); first blessing awaits human review.
 # Ordinary names and shared Script Variable/Constant names, at load and Extend.
 # Suspending local calls, sends and unresolved Message Path calls remain valid.
-> load plain identity=8fe3a746ba65dbf088e2f40670bb65981ec01f5680d29dd4c78ac29566997a42
+> load plain identity=da3f0e33f4ed77260a4a17657212f057b1f527e7d377917e65484858df11939b
 diag plain code="needless and wait" pos=5:3 end=5:9
-> load variable identity=9fd8d13fb03b1f96865899a328d3d40aa2bf87f356e3b95fb0c657dcb437a8c5
+> load variable identity=e940317e8acf2dbfd473eff1c882de6c11ccca8b0699bd59f93c87f6792c3afc
 diag variable code="needless and wait" pos=6:3 end=6:6
-> load constant identity=816b1709c80c4eb2969807e4c5694aeb6c26843c45c9b754dfae93f605cb6039
+> load constant identity=a40cbff9aaab08d14b3a70bc33f6524bf81c407f53d208ea0044eedb16226729
 diag constant code="needless and wait" pos=6:3 end=6:6
-> load base identity=4e7a79f6047b28ee41a48a33872b5b11cca756760742dfb972278dd64dbb37e6
-> extend base source="on invalid" & newline & "  helper and wait" & newline & "end invalid" identity=e650d377973a5c629d4a1fae951308c212540d80bf0183d22444f85e8539e608
+> load base identity=45bdc9d090b97311aae7ec85ffdffc5bd3c6f96bc203db033d6abe852acd921d
+> extend base source="on invalid" & newline & "  helper and wait" & newline & "end invalid" identity=0e324be5cff3580edf9a02373b8240532ebf45d9af7fba26a020927e2b1923b6
 diag base+1 code="needless and wait" pos=2:3 end=2:9
-> extend base source="on invalid" & newline & "  foo and wait" & newline & "end invalid" identity=e7c01fd3dc6eac32911d265df0daaea14e540913d98b50b08d0303c22db5a47f
+> extend base source="on invalid" & newline & "  foo and wait" & newline & "end invalid" identity=afc4850c1053409157ffeb00c98064c36d95dcdcae434435183f03780a92af1d
 diag base+1 code="needless and wait" pos=2:3 end=2:6
-> extend base source="on invalid" & newline & "  bar and wait" & newline & "end invalid" identity=8b9d744cd1874961f11c1777153e85877d736982d5a5ffad617fd2bd632e0b57
+> extend base source="on invalid" & newline & "  bar and wait" & newline & "end invalid" identity=4959ea01928a66c815aac676fa6daaf9652ae7b92c09ec1906cada7f50fb6aa8
 diag base+1 code="needless and wait" pos=2:3 end=2:6
-> extend base source="on later" & newline & "  slow and wait" & newline & "  send foo to me and wait" & newline & "  fromParent and wait" & newline & "end later" identity=788349dba571d926c607f9f8771aff50652bb0dba0026b3748453c6bc70b03f5
+> extend base source="on later" & newline & "  slow and wait" & newline & "  send foo to me and wait" & newline & "  fromParent and wait" & newline & "end later" identity=0ee8be3132f86cc33c028dc71b3f2ed34df5131a9226ebff4e6784af3164bfdb
 > vars
 vars base foo=1

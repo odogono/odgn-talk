@@ -4,8 +4,8 @@
 # knight's parent, never hears the move. A bare `veto` gives the reason
 # Nothing.
 
-> load board identity=83b30c519046f1c47b942367c680615581fc80483a9906b07d107bc135d46254
-> load knight identity=93a1e6c62d9bee0c6b2bab4d1dfeff06eade5a5e7deb360c9a98d4c346098d71
+> load board identity=37ef4c16f9dda82292751fee7bcfb95b6945453709d3b27420bab63cb7a2be15
+> load knight identity=208ee5a58dab41362717b7c1b0575e576be34ccfea0776490e31402fc6d7bd90
 > set-parent object=<object piece "knight"> parent=<object board "board">
 
 # One of the knight's own pieces is on e5. The seal comes at the end of the

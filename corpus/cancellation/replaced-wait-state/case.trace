@@ -1,5 +1,5 @@
 # First blessing approved for #636 on 2026-10-14; see docs/reviews/zig-fuzzing-regressions/README.md.
-> load s identity=6d7ed85abdfa2978c41ff0c4498e5d8769154ca528bb929056095b940d45d97b
+> load s identity=09fa6c0db9bafb2830dd4da2eb06ba81e805b75bb810d49b9a7274e4283a038e
 > deliver d1 to=s message=plain args=[1]
 > deliver d2 to=s message=plain args=[2]
 > deliver d3 to=s message=guarded args=[3]

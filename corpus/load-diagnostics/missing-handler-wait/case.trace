@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134.
 # A plain local Handler call cannot conceal a nested Join Suspension Point.
-> load bad identity=2f06008177b01ec4d1da9d6733a0b0ab4921d89eaf0993a7e01fc5ad6ab12591
+> load bad identity=60cdd5732f7f80a827b660f6c34a67122c86b61316a1338cf1cdce02ce4902fb
 diag bad code="missing and wait" pos=4:3 end=4:9
 diag bad code="can't suspend here" pos=5:7 end=5:13
 > vars

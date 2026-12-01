@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-05 for #135.
 # Pending Join members count at suspension; a retention fault preserves accepted receiver work.
-> load a identity=e0ebf80ef59bae6bf098c043614a9c3147151fc7e2e52d85a6549e06e5454f1f
-> load b identity=d4870f6e6d68300d46058697f58c3564985f3b1b1d1825c6b6ac76d9a8495539
+> load a identity=11611491f5440809da9c63fc9f352b1c0203d64f3220d744c443e688a3253f3e
+> load b identity=dcb49df1139856ad595b188d70e22506fc6386f4f2298d03e24fc99f766c84a0
 > deliver d1 to=a message=go
 > pump clock=2026-10-04T12:00:00Z
 send a/r1.c1 to=b message=ping args=[7] wait=join

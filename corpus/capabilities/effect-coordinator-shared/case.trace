@@ -3,7 +3,7 @@
 # begin; alias and other enroll with no hook, and one commit covers all three.
 # In d2 other enrolls first, so begin and commit name it.
 
-> load s identity=1b0d7f3f9d885162230526c3bcbd5fe58836b798861a5fe4f89489bd70c4bf08
+> load s identity=c20ce8a1e2b27988e8cf382872d0d07976adb70eefa840dedc71513143b85221
 > stub resource.write value=nothing
 > stub resource.write value=nothing
 > stub resource.write value=nothing

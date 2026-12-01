@@ -1,4 +1,4 @@
 # Pins `duplicate key` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=3dccdb1621dbc06ce4914c46173fdb189d82fd637e7047557005ec8878397c53
+> load bad identity=8eb385069a639b5f745fb9f48168c8b9c854c33b6ef04603a28a5ecc747dd1c3
 diag bad code="duplicate key" pos=2:15 end=2:16
 > vars

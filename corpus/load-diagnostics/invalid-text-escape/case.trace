@@ -1,3 +1,3 @@
-> load bad identity=b6e13f74185549ec48e9872cf7f874bf78f0248df2ded2fb0fc7cac21c75f221
+> load bad identity=1b4c1f7ddde38bc3213fc5dc3bc3e4897258e5cd5ea6a008181c0fbe417b0f2b
 diag bad code="invalid text escape" pos=1:15 end=1:16
 > vars

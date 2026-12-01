@@ -1,8 +1,8 @@
 # Unblessed: Host failures at interrupted Operation crossings (#540); first blessing awaits human review.
 # Cancellation rolls back and runs finally; Stop rolls back without finally.
 # Both failures remain call error records, with no raise or call-failed record.
-> load s identity=dab60dbe7b78e6a5dd60ce7ffba1b113509b9079b6ecb42d56eb3ac0f8c9aee3
-> load t identity=c57e33e37c1e7e1c01290f614d77bc72748512124d6c40b0697f5beb817576fb
+> load s identity=e8d0e69e2701c7a74f4f021413192b9ad3a671a5a8a5e571500add865c28ea84
+> load t identity=8a686900977a0f85a3f941b9da73a476d6b211b6d493f2bada524c0dc7223615
 > stub api.fail error={}
 > stub api.fail error={}
 > deliver d1 to=s message=go

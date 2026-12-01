@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-14 in the issue-695 conversation.
 # TS, Go and Zig replay passed before approval; expectation records are unchanged.
 
-> load checks identity=1f1a0e7dcdb98a8dcfd02ad589541461d5c2b733813b92e7a4b3d4a5eff7996b
+> load checks identity=aa7df9c03cd6a32147545f4ae86a026d7737e02b4d8247bd8eb4ff0aa3fcc476
 > deliver d1 to=checks message=go
 > pump clock=2026-10-02T09:00:00Z
 raise checks/r1 code="wrong kind" at=checks:193 pos=16:9

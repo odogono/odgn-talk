@@ -1,6 +1,6 @@
 # Before choice: Fuel 20 and exact retained dispatch state; lookup is atomic.
 # The 13-Fuel choice exceeds a 5-Fuel slice, enters once, and leaves 8 debt.
-> load s identity=3310e76dbee4b3b8808525d2a2467ec513a450374ca5717ec83f83a2540b757f
+> load s identity=c5b3c6f9faaa436961f245e26a64206aa8d898eaae79794bb7d60afa1ad6b474
 > request d1 to=s message=go
 > pump clock=2026-09-30T09:00:00Z fuel-cap=20
 raise s/r1 code="bad" at=s:3 pos=3:5

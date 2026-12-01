@@ -1,69 +1,69 @@
 # Unblessed: first-blessing review pending for #424.
 # Go and TS agree on ordinary and save/restore replay; see docs/reviews/extension-lambdas/README.md.
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> extend session source="script variable double" & newline & "on entry1" & newline & "put given n: n * 2 into double" & newline & "end entry1" & newline identity=7ac15ca37ff3083face66ef194df778177b2fce0f8ee4d2fb822d781369ff7da
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> extend session source="script variable double" & newline & "on entry1" & newline & "put given n: n * 2 into double" & newline & "end entry1" & newline identity=df039fec2dbcaec9a258819e8c7a909d6f71d285fe3fb8979a0a61bf60a68e4e
 > request d1 to=session message=entry1
 > pump clock=2026-10-08T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=13 alloc=32 state=32 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=13 alloc=32
 pumped state=idle fuel=13
-> extend session source="on entry2" & newline & "return double" & newline & "end entry2" & newline identity=018f819f2a9f404666b8d5bad026c68fb8f06dd31845c18ef1a8ac53554c2c17
+> extend session source="on entry2" & newline & "return double" & newline & "end entry2" & newline identity=bbcfffcf5e2395101e6edfdc27f76b263e94186cf401dfd023ec51da17db901c
 > request d2 to=session message=entry2
 > pump clock=2026-10-08T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=7 alloc=0 state=32 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 value=<function session+1:3:5> fuel=7 alloc=0
 pumped state=idle fuel=7
-> extend session source="on entry3" & newline & "return double(4)" & newline & "end entry3" & newline identity=e1af3271b9f920d0b5ec95669b2773783892cbd5d94579fdac0bf39c959d4646
+> extend session source="on entry3" & newline & "return double(4)" & newline & "end entry3" & newline identity=5d48e365e7b3b9ed94c6b5edba1886afb08283754083c9f6fd625547595999da
 > request d3 to=session message=entry3
 > pump clock=2026-10-08T10:00:00Z
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=24 alloc=16 state=32 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 value=8 fuel=24 alloc=16
 pumped state=idle fuel=24
-> extend session source="script variable scale" & newline & "on entry4" & newline & "put given k: given n: n * k into scale" & newline & "end entry4" & newline identity=945e244d10a6f4e2813908fecfd86fb584bd5d860309bf78bbb441cd84e3f027
+> extend session source="script variable scale" & newline & "on entry4" & newline & "put given k: given n: n * k into scale" & newline & "end entry4" & newline identity=2f47473b2ffbb17a1c5a43677091057cd1d8ed44e51f1570e770a97eac096437
 > request d4 to=session message=entry4
 > pump clock=2026-10-08T10:00:00Z
 seg session/r4 start delivery=d4 handler=entry4 clause=1 fuel=13 alloc=32 state=64 end=return
 run session/r4 outcome=completed delivery=d4 handler=entry4 fuel=13 alloc=32
 pumped state=idle fuel=13
-> extend session source="script variable triple" & newline & "on entry5" & newline & "put scale(3) into triple" & newline & "end entry5" & newline identity=d7f75635acf003e3ea3f7548e0dfd1b9f8e73a0adfc99bc463b13477358525f6
+> extend session source="script variable triple" & newline & "on entry5" & newline & "put scale(3) into triple" & newline & "end entry5" & newline identity=1ea7878cc202d79431932029c834437cb781ff1216d531c0dac94c8ce9312683
 > request d5 to=session message=entry5
 > pump clock=2026-10-08T10:00:00Z
 seg session/r5 start delivery=d5 handler=entry5 clause=1 fuel=27 alloc=48 state=112 end=return
 run session/r5 outcome=completed delivery=d5 handler=entry5 fuel=27 alloc=48
 pumped state=idle fuel=27
-> extend session source="on entry6" & newline & "return triple" & newline & "end entry6" & newline identity=d69ee4964d7fc354df7b3354d7b883c87d9eee060dbc3b1fcee72b9a9e489012
+> extend session source="on entry6" & newline & "return triple" & newline & "end entry6" & newline identity=38171c1db5cd8b1cab4f66bc1d7e8b86d2ab8dbb8b687da4695f1a3c2002c0f7
 > request d6 to=session message=entry6
 > pump clock=2026-10-08T10:00:00Z
 seg session/r6 start delivery=d6 handler=entry6 clause=1 fuel=7 alloc=0 state=112 end=return
 run session/r6 outcome=completed delivery=d6 handler=entry6 value=<function session+4:3:14 {k: 3}> fuel=7 alloc=0
 pumped state=idle fuel=7
-> extend session source="on entry7" & newline & "return triple(4)" & newline & "end entry7" & newline identity=e92779e3db93cb79b6847130d448f0385903fa4c5203bfa23a5120952ef160bc
+> extend session source="on entry7" & newline & "return triple(4)" & newline & "end entry7" & newline identity=27aab4f57593c3be13ed2d416cf8560994babd1ce58d2f2b778d5166caae1551
 > request d7 to=session message=entry7
 > pump clock=2026-10-08T10:00:00Z
 seg session/r7 start delivery=d7 handler=entry7 clause=1 fuel=24 alloc=16 state=112 end=return
 run session/r7 outcome=completed delivery=d7 handler=entry7 value=12 fuel=24 alloc=16
 pumped state=idle fuel=24
 > save s1
-> restore from=s1 fingerprint=645e98fb7af8a76e4856c896882a3fc49a38bb166deff247ebfc7fdf8c7ab525 mode=full
-> extend session source="on entry8" & newline & "return double" & newline & "end entry8" & newline identity=ba51f0a6272e29aa532db55767c20674bb6a7ba65c9771d9f6d0f392ab30b15b
+> restore from=s1 fingerprint=f737683747b7201454a6eabb2c5ab304b07259dd2fb4676d13b980a225c27f8a mode=full
+> extend session source="on entry8" & newline & "return double" & newline & "end entry8" & newline identity=3fc5973c62febf86ef7260981aa8b832d3b89fd433a5f6c5f0a6b813f2c0d5c8
 > request d8 to=session message=entry8
 > pump clock=2026-10-08T10:00:00Z
 seg session/r8 start delivery=d8 handler=entry8 clause=1 fuel=7 alloc=0 state=112 end=return
 run session/r8 outcome=completed delivery=d8 handler=entry8 value=<function session+1:3:5> fuel=7 alloc=0
 pumped state=idle fuel=7
-> extend session source="on entry9" & newline & "return triple" & newline & "end entry9" & newline identity=a3a58b87201f2f3840269dc6e5088fc1468627746d19da13ac2e5efca734d654
+> extend session source="on entry9" & newline & "return triple" & newline & "end entry9" & newline identity=e9ec2d2100461702f981bd20ad878f8d457029a1d9f40be9d924d18396037ce1
 > request d9 to=session message=entry9
 > pump clock=2026-10-08T10:00:00Z
 seg session/r9 start delivery=d9 handler=entry9 clause=1 fuel=7 alloc=0 state=112 end=return
 run session/r9 outcome=completed delivery=d9 handler=entry9 value=<function session+4:3:14 {k: 3}> fuel=7 alloc=0
 pumped state=idle fuel=7
-> extend session source="on entry10" & newline & "return double(5)" & newline & "end entry10" & newline identity=bed2e342a203689b3fccef3d68476b7ce8ffc99067a8bd9a0a0323378b1ea922
+> extend session source="on entry10" & newline & "return double(5)" & newline & "end entry10" & newline identity=88cb17250a99f33dc619df3b1a94893c235efdc5e911d8d25c52a7209e53db9a
 > request d10 to=session message=entry10
 > pump clock=2026-10-08T10:00:00Z
 seg session/r10 start delivery=d10 handler=entry10 clause=1 fuel=24 alloc=16 state=112 end=return
 run session/r10 outcome=completed delivery=d10 handler=entry10 value=10 fuel=24 alloc=16
 pumped state=idle fuel=24
-> extend session source="on entry11" & newline & "return triple(5)" & newline & "end entry11" & newline identity=cb09373b71e19124c5a7f58eac97aa9f5e7605d6578d9621f14cf296ea51de57
+> extend session source="on entry11" & newline & "return triple(5)" & newline & "end entry11" & newline identity=7a72a61acc81b3fd97abe80f04c7f58b9f0db49e23fbd4b0e31b581e57a396e8
 > request d11 to=session message=entry11
 > pump clock=2026-10-08T10:00:00Z
 seg session/r11 start delivery=d11 handler=entry11 clause=1 fuel=24 alloc=16 state=112 end=return

@@ -3,9 +3,9 @@
 # - With the mailbox kept, b/r1 goes on waiting rather than failing with
 #   `send failed`; a's new code replies, so b keeps got="v2 x".
 
-> add-library fmt identity=7235209c6ab88617807f2d55a6c259df57ac86ed283b6aa9c76d697d1bc039fc
-> load a identity=02aab0293c09ed2a35fa879e1ba9ccbee392ea2cf5b69c029a8ea0f3a74edf18
-> load b identity=448c3fda9b63ade37fae8a5777526cd11d6f84af80cd6c83c72a2be540df476c
+> add-library fmt identity=5ea61f498011bf1e90272d8fc930e6ac244804a965add346bab386aa6b35a031
+> load a identity=6e833e6aefb717a246e787e891cd15752451f00ddde229cee408675450d96a27
+> load b identity=5d7971f0c586da900ca6639626403010f5ad6dd670a75d01af9ac705d6218bf8
 
 > deliver d1 to=a message=go
 > deliver d2 to=b message=start
@@ -18,10 +18,10 @@ pumped state=sliced fuel=78 next=2026-10-28T10:00:30Z
 > save s1
 
 # The Host now holds only the new fmt.
-> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=ebf93710ac267090ee01513d21cd8d9615e7891c4f902c31627d7af58f7aa250
+> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=d733d6b82d1131285271a3267215ecc95b200406e644ab8bd4c7b038e0338dcb
 stopped a reason="reload" discarded=[a/r1]
 
-> restore from=s1 mismatch=reload-changed mailbox=keep fingerprint=b6561d2b3ea95c7b880388b7d62cce2aef1417b731f6d81676f67ccab15c0ac1 mode=partial reloaded=[a] discarded=[a/r1]
+> restore from=s1 mismatch=reload-changed mailbox=keep fingerprint=69abfa9ed841903b69db21edc0f0940959fc047b64d6a0cf0f7d3143db4b0979 mode=partial reloaded=[a] discarded=[a/r1]
 
 > pump clock=2026-10-28T10:00:01Z
 seg a/r2 start from=b/r1.c1 handler=note clause=1 fuel=23 alloc=20 state=16 end=return

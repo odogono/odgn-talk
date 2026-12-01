@@ -1,7 +1,7 @@
 # Unblessed: exact restored call lost error data (#1407); first blessing awaits human review.
 # Both errors retain their source at; only the Join error adds index.
 # Neither error carries capability or operation, even after its deadline.
-> load s identity=52d5d9328687fd31f3e4d473cdc8f7f2ee7af7157873ad8ad06e14eb945ebf9d
+> load s identity=682b07da2f2cc451a46eca4f9886fc1dd83fab3737f09744651e3f38b90315ec
 > deliver d1 to=s message=single
 > deliver d2 to=s message=gather
 > pump clock=2026-10-02T00:00:00Z
@@ -11,7 +11,7 @@ call s/r2.c1 op=remote.get args=[]
 seg s/r2 start delivery=d2 handler=gather clause=1 fuel=35 alloc=0 state=448 end=join-end
 pumped state=idle fuel=50 next=2026-10-02T00:00:01Z
 > save s1
-> restore from=s1 fingerprint=8e8d37286372b52277c67f3d91b57f17811a03d7d6d57cb8b6455e06ac1f8b69 mode=full pending=[s/r1.c1, s/r2.c1]
+> restore from=s1 fingerprint=acc598fe7b8655bca6e40451f94e3ace14dfa67bb428ab4d15cc591a0742557d mode=full pending=[s/r1.c1, s/r2.c1]
 > pump clock=2026-10-02T00:00:02Z
 raise s/r1 code="call lost" at=s:2 pos=2:3
 seg s/r1 resume fuel=4 alloc=0 state=176 end=error

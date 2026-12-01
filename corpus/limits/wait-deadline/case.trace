@@ -9,7 +9,7 @@
 # second const 1, wait 10; the third const 1, return 2. Its allocation and
 # state figures are Cost Model 0's, as the TS Core blessed them.
 
-> load napper identity=2e2b7f9b85cd8a2c925352ffb38b3ad128bb7ce91960041acd1c66ca9e22331b
+> load napper identity=40e51cc666180bb274d2fc57fb032d5c079861f89392ff6c93da74f33ebf89b1
 
 > deliver d1 to=napper message=nap
 > pump clock=2026-09-28T09:00:00Z

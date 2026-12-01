@@ -8,8 +8,8 @@
 #   refused. tally imports nothing, so it still loads. Its Run tally/r1,
 #   suspended in its `wait`, is discarded, and `count` is kept.
 
-> add-library fmt identity=20c203752a803318f1d07b64a98987c103ec9df4157d58e0871e8aa4bee281d9
-> load tally identity=821f5166ef846f903f9fd4728333ecdc5b0f963432563bf01ef92632704d257a
+> add-library fmt identity=d5b482492aa70b0774b0937aca02ec10a55e09e5ea3ebf56d7a8334178eb48c0
+> load tally identity=475281a03888dac681efcabd8e471f19c478bdd72456e041f143debc383d865d
 
 > deliver d1 to=tally message=bump
 > pump clock=2026-09-30T10:00:00Z
@@ -17,7 +17,7 @@ seg tally/r1 start delivery=d1 handler=bump clause=1 fuel=25 alloc=16 state=216 
 pumped state=idle fuel=25 next=2026-09-30T10:00:10Z
 
 > save s1
-> restore from=s1 mismatch=variables-only withheld=[fmt] fingerprint=9421d68e472dc8b43dae64f2ee6a609b52ff2f35d035e2744c20b8e8256c3240 mode=variables-only discarded=[tally/r1]
+> restore from=s1 mismatch=variables-only withheld=[fmt] fingerprint=d346a65479c0815984f56eb53beca173ef6a7970c4bcf9be51403b06b2f95854 mode=variables-only discarded=[tally/r1]
 
 # The discarded Run's wait is gone, so the only deadline is tally/r2's.
 > deliver d2 to=tally message=bump

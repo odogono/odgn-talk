@@ -1,13 +1,13 @@
 # A reissue that can't cover Charge faults at the saved ask, abandons the
 # pending Call, and preserves n=9 committed at the original suspension.
-> load s identity=3826c8ceac8cf6467724be4ad9a3a59eb657c59bd396114ba55892f13bf85210
+> load s identity=08059f344ad40e816e186d4c19ef0a6e276af2f41e56118f18a7fe1882e37971
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T10:00:00Z
 call s/r1.c1 op=api.hold args=[]
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=18 alloc=0 state=240 end=ask-wait
 pumped state=idle fuel=18 next=2026-09-30T10:00:30Z
 > save s1
-> restore from=s1 fingerprint=6494b3c80645bb6dbf77766663b4d97ca61805390d56caa2c5418ac9f3ea78ae mode=full pending=[s/r1.c1]
+> restore from=s1 fingerprint=5e63c4cbc4a0c0cb7e320541b4fa12019d6abd6afe3739ab87e65e35be9777fb mode=full pending=[s/r1.c1]
 > stub api.hold charge=1000
 > settle s/r1.c1 how=reissue
 > pump clock=2026-09-30T10:00:01Z

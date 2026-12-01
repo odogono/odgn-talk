@@ -11,7 +11,7 @@
 # `call lost` is raised at the `ask … and wait` (shop:5, pos 9:5), and is an
 # ordinary error the Script catches.
 
-> load shop identity=67dfb31d07b0ee88959ba5e2a0991c3c952b887126b1e9856480531a298775a0
+> load shop identity=50ba8ce58ab1a32e7b38aae2bc21dedd22482291bf04015676d445a27da78ba8
 
 # Two pending calls, each with a maxPending deadline of 10:00:10, and a Run
 # in a 5 s `wait`.
@@ -27,7 +27,7 @@ seg shop/r3 start delivery=d3 handler=nap clause=1 fuel=15 alloc=0 state=836 end
 pumped state=idle fuel=245 next=2026-09-30T10:00:05Z
 
 > save s1
-> restore from=s1 fingerprint=dbfcabd9cc1f0ffb3c76fb731e12f906d9359930ed29f6224d6b6dc98f7e5c73 mode=full pending=[shop/r1.c1, shop/r2.c1]
+> restore from=s1 fingerprint=5cae57ab3202add8b9e0810746e12294738b7a1fb2be41f7ffe7f596474dcf0b mode=full pending=[shop/r1.c1, shop/r2.c1]
 
 # Only shop/r1.c1 is settled. Every deadline has passed by 10:00:20.
 > settle shop/r1.c1 how=answer value=12

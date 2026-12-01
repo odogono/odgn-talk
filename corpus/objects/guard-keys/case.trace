@@ -1,5 +1,5 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134.
-> load s identity=cc26f161fa8754e2f77d0920e3746915a4168d69973562f80e6969354284fa6e
+> load s identity=1f41e88cd94d0add9cef8e5cb122a8505a35ae891ad50960b625044c6d0789d1
 > deliver d1 to=s message=literal args=[{label: "on"}]
 > pump clock=2026-10-05T09:00:00Z
 seg s/r1 start delivery=d1 handler=literal clause=1 fuel=25 alloc=27 state=43 end=return

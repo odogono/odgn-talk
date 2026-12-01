@@ -6,7 +6,7 @@
 # Matching; ADR 0007). The matches and the boolean are pinned. Its Fuel,
 # allocation and state figures are Cost Model 0's, as the TS Core blessed them.
 
-> load search identity=0d52eb388bc14c8a5bffd9848820e8d39b4d6c835f001b89a86cd5aece37a011
+> load search identity=d733d893c0c51886c05127e031527b1400180179d41664d6925d553522bad71f
 
 # Steps: 22 for the first Match Search, 20 for the second, and 5 for the
 # whole-text match, which stops at its first match.

@@ -1,4 +1,4 @@
-> load lib identity=17839ad59669565a8b71447476b78b71cc1d94f118677a6ce8d5af17c807a088
+> load lib identity=9422f8766d496286a83ab5e55cf88cc106ccc74cdae47f70ee1c0317ddc445c5
 > deliver d1 to=lib message=leftOperand
 > deliver d2 to=lib message=keyOperand
 > deliver d3 to=lib message=receiverOperand

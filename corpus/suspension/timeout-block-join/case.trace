@@ -2,8 +2,8 @@
 # timeout-block-join: d1's deadline fires at 09:00:02 with r1.c3 pending; d2
 # answers within its deadline.
 
-> load board identity=3854a2cfc10092f5e64ee0b2a60f38b2f21666988f1868542b2f1a8da1529674
-> load shop identity=0e358a70b0429848a84710ef819d3c3b7cbbd1ac2b8fa23514f241f93cc165be
+> load board identity=694aa99db83c26024b22a92a647d1d79ad8e8fdda7a4de57122208c53e69f8e0
+> load shop identity=1537c63fc38366b7d2bb6ba1b56152f478debbc10ce8f75877af9a563881c171
 > deliver d1 to=board message=gather args=[["a", "b"]]
 > pump clock=2026-10-09T09:00:00Z
 call board/r1.c1 op=feed.fetch args=["a"]

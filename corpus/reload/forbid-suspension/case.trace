@@ -5,18 +5,18 @@
 #   can't take it, so u keeps the old fmt too.
 # - After a save and restore, a Reload with a `wait` is still refused.
 
-> add-library fmt identity=5b4c5c09fa01c8300877ea85eb12abf8b806556431f71dff40137a794b892c51
-> load s identity=57d972e3f58f05c60f462f477b8b036739d19c6ebf0e9256ea52ee797b214d04
-> load u identity=ee8b494de9ee67a1c3e4cad082d1b617448d88aaed3a7a91adfb54a59631d7ac
+> add-library fmt identity=79753e59dbc43ba38a554f061113d98f9d92c479a0d7be2e83c5d8f013c888b6
+> load s identity=537352cf0069672ad23bbf02e4475226ba913ac46b140a21064b4ba68984daf5
+> load u identity=f4182e0461d085eef2b6b94bf385895c9210303f5a2a720dccd3bf078b7d9ed5
 
-> reload s carry=yes source="use note from fmt" & newline & "script variable got = 0" & newline & "on go" & newline & "  note 3" & newline & "  put it into got" & newline & "end go" identity=d06962d38b284038691a7e0ba6c1bdcf4c0f3444c2e2e1c8be1dae8203112dad
+> reload s carry=yes source="use note from fmt" & newline & "script variable got = 0" & newline & "on go" & newline & "  note 3" & newline & "  put it into got" & newline & "end go" identity=fb5a65a6cbf5a6228c18f2b4c7c537f5ff5457b58238f97d311312fd6d3bbc3c
 stopped s reason="reload"
-> reload s carry=yes source="on go" & newline & "  wait 1 s" & newline & "end go" identity=942846c5b4afbb44c6c58d5c48d06f45df8c9c820124248b973057d939749cb7
+> reload s carry=yes source="on go" & newline & "  wait 1 s" & newline & "end go" identity=314329bf2ad07474e60cdee7994268a91f9a75946ea928d99f5bee10567d5f52
 diag s code="can't suspend here" pos=2:3 end=2:7
-> extend s source="on later" & newline & "  wait 1 s" & newline & "end later" identity=d63003b5ecaa65266ca390f44e9e545a3a5dfc23d604959b8acd63c55755b840
+> extend s source="on later" & newline & "  wait 1 s" & newline & "end later" identity=785cc3568337f54927b78cda7b656242c35342a84de550120b749207de595641
 diag s+1 code="can't suspend here" pos=2:3 end=2:7
 
-> replace-library fmt carry=yes source="on note x" & newline & "  wait 1 s" & newline & "  return x + 200" & newline & "end note" identity=c6ae959cf175645b532096e9913eda102d1058527fa14eca20f70c36a47f078b
+> replace-library fmt carry=yes source="on note x" & newline & "  wait 1 s" & newline & "  return x + 200" & newline & "end note" identity=1c1e66aa88b8f9537644f7322b8c595c907c0bb3767fc78d3c4dad8cb960f768
 diag s code="can't suspend here" pos=4:3 end=4:7
 
 > deliver d1 to=s message=go
@@ -29,8 +29,8 @@ run u/r1 outcome=completed delivery=d2 handler=go fuel=32 alloc=16
 pumped state=idle fuel=64
 
 > save s1
-> restore from=s1 fingerprint=668472b6316236734e39c0f63170b443a2de7cab30a2050b09edcee9a90bcba5 mode=full
-> reload s carry=yes source="on go" & newline & "  send go to me and wait" & newline & "end go" identity=d9b282289dc0b802ac0005abf27940fdee497e0efeef07b3075982e8b7a35f62
+> restore from=s1 fingerprint=1c16ce3b9d56a0b8dfd2b15ef159574d44dcebdcbeb1aa28220e304203e36c41 mode=full
+> reload s carry=yes source="on go" & newline & "  send go to me and wait" & newline & "end go" identity=8dbcacdaa8919d4f10e56752ecf8c0ac27ea10d4fd1c143cc9b9a9f66872aa42
 diag s code="can't suspend here" pos=2:3 end=2:7
 > deliver d3 to=s message=go
 > pump clock=2026-11-13T10:00:01Z

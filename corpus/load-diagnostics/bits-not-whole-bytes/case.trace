@@ -1,4 +1,4 @@
 # Pins `bits not whole bytes` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=16c86b2619eb42110c692a8e10cbd3788331d087aa2ef5e79ff24c65430d2516
+> load bad identity=f9d8ef691e97984d82b0afea4b3b9e264f0778a728b48b8c378c2d4632592f26
 diag bad code="bits not whole bytes" pos=2:10 end=2:11
 > vars

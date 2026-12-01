@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134.
 # Exact durations round to microseconds, half even. Negative and zero waits
 # still await a later Pump. A 60-billion-second wait exceeds time.Duration.
-> load s identity=b3947de6d329374fe2abc63162859000fb5877397ba5f320fc5dc308afd97351
+> load s identity=00fdbb37918176c7e9f973d5ce433cac99800a474f8f5c3b27e503e906834dc9
 > request d1 to=s message=nap args=[1, 0.0000005 s]
 > deliver d2 to=s message=nap args=[2, 0.0000015 s]
 > deliver d3 to=s message=nap args=[3, 0.0000025 s]

@@ -1,7 +1,7 @@
 # The store Standard Capability (#226). First blessing approved by the maintainer on 2026-10-07; see docs/reviews/store-blessings.
 # The Core's checks: an empty key is `invalid key`, before the call is charged
 # or the Host runs; arguments break their Shapes; result kinds are checked.
-> load s identity=883e4c53b72af36c14aeff3fb7e0d342d278c759b48a60e07114396a17bf9bdf
+> load s identity=88c450eaba9d4235feb6acb8fe61d882db31ddb65eab63c7c6137eefd19ca2d9
 > deliver d1 to=s message=go args=["", 1]
 > pump clock=2026-10-07T12:00:00Z
 raise s/r1 code="invalid key" at=s:6 pos=3:3

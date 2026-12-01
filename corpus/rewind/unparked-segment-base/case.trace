@@ -3,7 +3,7 @@
 # n=1 and unparks s/r2, but the Pump cap stops it before its body resumes.
 # Rewinding s/r2 must preserve n=1, including after Save/Restore.
 
-> load s identity=026b1e845087ff9b104775a9696343e862234266a49e9cc5102b157943e32ec5
+> load s identity=3aa6322c4b3bc64a260c173314c9db6fe869f473800aaf0a947d91a4dd992151
 > deliver d1 to=s message=tick
 > deliver d2 to=s message=tick
 > pump clock=2026-10-01T09:00:00Z

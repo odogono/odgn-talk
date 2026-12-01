@@ -3,7 +3,7 @@
 # binding matches. In d1, alias enrolls first and r joins with no hook; other's
 # write conflicts, naming alias. In d2, lone's write conflicts the same way.
 
-> load s identity=b6d4bd7735d7fa186b869274bf8a5124c68308f7d260a677592f0eca7b53842a
+> load s identity=d21d44d1c4db17b900e645b72eee80868a5613d6bbac875539c6c15e4dd7f5fa
 > stub resource.write value=nothing
 > stub resource.write value=nothing
 > stub-effect s.alias phase=begin status=ok

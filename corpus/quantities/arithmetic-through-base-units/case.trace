@@ -3,7 +3,7 @@
 # Its Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load units identity=07919a4109b23bac1a3e710aa0e330882324a7050c9540f869974a597a9b3758
+> load units identity=3f40507f13c626d69273e122ec185b650e4910b1ef19f6c9d63989b89f93920b
 > deliver d1 to=units message=go
 > pump clock=2026-09-30T09:00:00Z
 seg units/r1 start delivery=d1 handler=go clause=1 fuel=130 alloc=328 state=344 end=return

@@ -2,7 +2,7 @@
 # The second `tick` arrives while the first waits, so the `, dropping`
 # clause drops it. `jump` and `hop` take the `, queued` clause, so `hop`
 # parks until `jump` ends.
-> load s identity=c162cd8c302c59e59ce6c48f15549c7352520ec3e3e75f82ec7a1dc42759b6bf
+> load s identity=3ed62d290b4dd940f637f9554d7740c0b9ddfc141796de8fe40cf7da5674a81e
 > deliver d1 to=s message=tick
 > deliver d2 to=s message=tick
 > deliver d3 to=s message=jump

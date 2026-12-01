@@ -4,7 +4,7 @@
 # increment enrolls scores and runs begin, the set enrolls progress with no
 # hook, and one commit covers both. In d2 alias, a second Grant of scores,
 # enrolls first; its commit fails, so one rollback covers all three Grants.
-> load s identity=ac77853a3d5c4279e4c458ad62eb885ac8acbae8c3b8f47e7b5ce9b523f37f97
+> load s identity=84a968c907d9825d05a2141546930ef8f6c1c813b8fdeb91abac57c9dbd4ade0
 > stub-effect s.scores phase=begin status=ok
 > stub store.increment value=10
 > stub store.set value=nothing

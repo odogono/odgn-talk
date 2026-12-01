@@ -7,7 +7,7 @@
 # `offset`. Its Fuel, allocation and state figures are Cost Model 0's, as the
 # TS Core blessed them.
 
-> load search identity=0ad23fd1ea075b794743618a0d03445fd5f84677a8a2e5e3f7ce92bbe327555f
+> load search identity=7146a9820a3623be28f3ad0a24dda43006567d8f8138909d8fbd0559b7b21334
 > deliver d1 to=search message=go
 > pump clock=2026-09-30T09:00:00Z
 seg search/r1 start delivery=d1 handler=go clause=1 fuel=131 alloc=237 state=133 end=return

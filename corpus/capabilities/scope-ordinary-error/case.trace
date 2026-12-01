@@ -1,7 +1,7 @@
 # scope-ordinary-error: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=ffbc1fd217dc9384da5b2b5166fdde121f4b876f15a284e3fb43ca0e6d36fa3d
+> load s identity=a82ca58af448a28b4d4d9434f10ff8c41e731617517edc3c3f0fef4e36db31d8
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > deliver d1 to=s message=go

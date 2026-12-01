@@ -1,6 +1,6 @@
 # Unblessed: a finally block in a Join's body doesn't stop a caught error abandoning the Join (#1742); first blessing awaits human review.
 
-> load board identity=360e611e2ab260d206de9b8d72390f72defef9d6db1fbda5d0373ee82e765b6f
+> load board identity=bfd49edf8fe4d704042083ff31e06e1f40115adcdf623055bf5d0b4f8189c6ce
 > request d1 to=board message=go
 > pump clock=2026-09-30T09:00:00Z
 call board/r1.c1 op=feed.fetch args=["x"]

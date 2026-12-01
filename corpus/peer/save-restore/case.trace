@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-11-02 for #1971: saving a pending Remote Send and an Exposed Script's Run.
 # Re-blessed for #1973 (a Remote Send is charged at the capability rate, not send's); approved by the maintainer on 2026-11-02.
-> load s identity=42528243f852293288cccf4b5bdd2e53cc579a259a9a64a7371dfd2a77a736e4
+> load s identity=c2f0854b76165f1c94248f6f2d0207f0e25c2b12c776388eb0a6c6b22f5583c1
 > deliver d1 to=s message=pay args=[<object peer "billing">] caller={principal: "alice"}
 > request d2 to=s message=whoami caller={principal: "alice"}
 > pump clock=2026-11-02T12:00:00Z
@@ -9,7 +9,7 @@ seg s/r1 start delivery=d1 handler=pay clause=1 fuel=22 alloc=0 state=360 end=as
 seg s/r2 start delivery=d2 handler=whoami clause=1 fuel=15 alloc=0 state=520 end=wait until=2026-11-02T12:00:01Z
 pumped state=idle fuel=37 next=2026-11-02T12:00:01Z
 > save s1
-> restore from=s1 fingerprint=2c31f5024f026509e77ec3afc3a631efe66992388fe850289ba493c87531671d mode=full pending=[s/r1.c1]
+> restore from=s1 fingerprint=29227e3856a8d821a85f1da3bc51742b49295e50456881958dd43c3272b156cd mode=full pending=[s/r1.c1]
 > settle s/r1.c1 how=fail error={code: "send failed", reason: "unreachable"}
 > pump clock=2026-11-02T12:00:01Z
 raise s/r1 code="send failed" at=s:6 pos=5:5

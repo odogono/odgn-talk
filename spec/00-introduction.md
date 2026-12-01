@@ -14,19 +14,21 @@ The language's public name is **NorthTalk**. Script and Library source files use
 
 <!-- generated: version -->
 
-This is language **1.0-rc.4**, with Cost Model **0**.
+This is language **1.0-rc.5**, with Cost Model **0**.
 
 <!-- end -->
 
 The language version is the Spec's version. It pins the grammar, the Unicode version, the Unit Catalogue and the other catalogues, the display form and the Trace grammar ([ADR 0018](../docs/adr/0018-the-trace-is-the-corpus-case.md)). The Cost Model has a version of its own, which also covers the Abstract Machine, since a change to the lowering changes Fuel.
 
-The Spec is handed off as language 1.0-rc.4 with a provisional Cost Model 0. Language 1.0 is declared once both Cores pass the seed corpus and Cost Model 1 has been calibrated against them ([ADR 0032](../docs/adr/0032-the-spec-holds-the-rules-over-data-files-and-adrs-hold-the-reasons.md)).
+The Spec is handed off as language 1.0-rc.5 with a provisional Cost Model 0. Language 1.0 is declared once both Cores pass the seed corpus and Cost Model 1 has been calibrated against them ([ADR 0032](../docs/adr/0032-the-spec-holds-the-rules-over-data-files-and-adrs-hold-the-reasons.md)).
 
 Language `1.0-rc.2` breaks compatibility with earlier prereleases: reusable text/date Format Templates require `${…}` and use `$$` for a literal dollar; bare braces are ordinary text. Update templates and regenerate pinned Library identities, saved-state compatibility keys and corpus expectations. Ordinary quoted text is unchanged.
 
 Language `1.0-rc.3` adds Nothing defaults (`a otherwise b`) and optional map-key reads (`the optional k of m`), and breaks compatibility with `1.0-rc.2`: `otherwise` can no longer be an Argument Label, and an index variable named `otherwise` needs parentheses, as in `item (otherwise) of xs` ([chapter 4](04-expressions-and-statements.md#nothing-defaults)). Rename the labels in declarations, event heads, calls, `pass` and target-first sends, and update dynamic Selector strings and Host message producers and consumers together, since an old send can silently select another message. A `1.0-rc.2` save is a mismatch under [chapter 10](10-save-and-restore.md#restoring). Regenerate pinned Library identities and corpus expectations.
 
 Language `1.0-rc.4` adds Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): Path Literals such as `/reviews/2/name`, the `at` operator and Path Patterns, and breaks compatibility with `1.0-rc.3`: an error's `path` field is now a Path rather than a list, so destructure it with `err's path as list`, and `json`'s `pointerPath` gives a Path. Update Host message producers and consumers for the new `path` Value Encoding kind. A `1.0-rc.3` save is a mismatch under [chapter 10](10-save-and-restore.md#restoring). Regenerate pinned Library identities and corpus expectations.
+
+Language `1.0-rc.5` adds the Ask Word ([ADR 0185](../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): an Operation Declaration may declare `ask: "for"`, so an Operation named for what it gives is called as `ask clock for now`. It breaks compatibility with `1.0-rc.4`: each `ask` of `clock.now`, `calendar.today`, `now`, `offset` and `zone`, `locale.numberSymbols`, `monthNames`, `dayNames` and `tag`, `store.keys` and `peer.caller` must be rewritten from `to` to `for`, or it is the load error `wrong ask word` ([chapter 4](04-expressions-and-statements.md#capabilities)). Hosts that declare their own noun Operations should add `ask: "for"` to those declarations. A `1.0-rc.4` save is a mismatch under [chapter 10](10-save-and-restore.md#restoring). Regenerate pinned Library identities and corpus expectations.
 
 Before language 1.0, lowering changes may accompany a language prerelease while provisional Cost Model 0 stays at 0; Cost Model 1 remains reserved for calibration ([chapter 8](08-the-abstract-machine-and-the-cost-model.md#prerelease-cost-model-exception)).
 

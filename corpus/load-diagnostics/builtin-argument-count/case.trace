@@ -1,14 +1,14 @@
 # Unblessed: Built-in argument counts and shadowing (#773); first blessing awaits human review.
-> load constant-too-many identity=2e4c583178d0e256844afe75d880d2a62c34b449653c176e8b0863587655935c
+> load constant-too-many identity=fc0d02f40136265cec7728dd08738ef2315ef6c00c24f7079d6223e0735a4b88
 diag constant-too-many code="wrong argument count" pos=1:14 end=1:23
-> load too-few identity=b4a9d0f81c9b35105e547bd579dc04e412010f4cd0a8273acbf465409cb35f23
+> load too-few identity=1f26b625e01b4a54cd8dc42d623e6ed08baffdaa0391b7e4e261b231c64daa72
 diag too-few code="wrong argument count" pos=2:10 end=2:13
-> load defaults-too-few identity=a2b0353b00443a658d5b897723d4f3f89e5f14d9c454c70226ba4463f2a7d4d9
+> load defaults-too-few identity=3356f5a5d0124ef28caa321c6468e5db8e2ae4871749ffc1e894548989f5d2e3
 diag defaults-too-few code="wrong argument count" pos=1:21 end=1:26
-> load defaults-too-many identity=955ff0dba3ac8bbd937746443c5f24aa9a7deab78d75de0ff4d72022e71240fb
+> load defaults-too-many identity=c648a7087bbe08e8cea7acf3ba46af5c5a826af3b7a5a267a9b64f1dfabc4b7d
 diag defaults-too-many code="wrong argument count" pos=1:16 end=1:21
-> load valid identity=e85bd678d7a1f1c74c5e615e263060743f00f6cf8fe5016fa258a7be8e71d51f
-> load shadowing identity=5245be9188f006fc74c1ce68632610aa190412aabf830bf29220b422753bcdfa
+> load valid identity=56f43b4d971dfbef8f05845684083265d84643c11f9a4e767171e356eededc8a
+> load shadowing identity=a18af17064d121c9b3e16f5c47cc3f0eba6ef06e0bb6f43b2e5b4cc33506e822
 > deliver d1 to=valid message=t
 > deliver d2 to=shadowing message=t
 > pump clock=2026-10-13T09:00:00Z

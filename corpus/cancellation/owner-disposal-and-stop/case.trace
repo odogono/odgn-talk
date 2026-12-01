@@ -1,5 +1,5 @@
 # Disposal discards suspended, parked and preempted Runs, and queued Decisions.
-> load s identity=2f59859a53492452486b89bd89a02ab42337595ff13f9155888510e2db27c5b1
+> load s identity=c44c015238aa37f0d4cdfd161e512677cad0922227b0ed333d081843e7fbfa5a
 > request d1 to=s message=go
 > deliver d2 to=s message=go
 > decide d3 to=s message=decide

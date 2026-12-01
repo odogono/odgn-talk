@@ -1,4 +1,4 @@
 # Pins `can't suspend here` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=a6ef4c0d8f622ddc8939404b4582eeb1f32e6fa8bf193c36d42631388850b911
+> load bad identity=b91519bdecb4d8f0225b422064147b94c1a42edb437ed5033a834fbb4cce4b88
 diag bad code="can't suspend here" pos=2:1 end=2:5
 > vars

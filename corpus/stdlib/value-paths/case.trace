@@ -1,6 +1,6 @@
 # value-paths: one Delivery writes, removes and tests through Value Paths.
 
-> load paths identity=4d96ece89444a9c29b9504b015c7e9300f592428798740d42cd60b020d0e7583
+> load paths identity=5e5cfa8ad6343c1a70f845b617dc3c4e391baa957a046ff6653c959eb74bc2ee
 > deliver d1 to=paths message=go
 > pump clock=2026-10-27T09:00:00Z
 raise paths/r1 code="wrong kind" at=map:311 pos=105:3

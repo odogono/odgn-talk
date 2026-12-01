@@ -1,5 +1,5 @@
 # Unblessed: Whose Clauses over a list of maps (#547); first blessing awaits human review.
-> load s identity=e45bae9a13e78ab997672f3956fb7e77a7d51516b85e7587a9e453035736b98f
+> load s identity=3928115a1bfb11c7f4c892615f2eba2530706a8292247bb44de39cf12663c50a
 > request d1 to=s message=big
 > pump clock=2026-10-10T12:00:01Z
 seg s/r1 start delivery=d1 handler=big clause=1 fuel=69 alloc=1600 state=772 end=return

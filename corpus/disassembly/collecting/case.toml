@@ -3,7 +3,7 @@
 kind = "disassembly"
 
 [versions]
-language = "1.0-rc.4"
+language = "1.0-rc.5"
 costModel = "0"
 
 [[scripts]]

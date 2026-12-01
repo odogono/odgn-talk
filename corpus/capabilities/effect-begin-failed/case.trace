@@ -2,7 +2,7 @@
 # First blessing approved by the maintainer on 2026-10-05 for #326.
 # Go and TS ordinary Traces agree; Go save/restore replay remains #136.
 
-> load s identity=7a35afa3ddd8bf39c18e1978c080400613f53926ffc8cd64bfd63ff0e916427e
+> load s identity=ce03939f32efb0fae88a0bd82d6fbbb8fa9eefb63141dce33be6796881d6adc7
 > stub-effect s.r phase=begin status=failed
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T00:00:00Z

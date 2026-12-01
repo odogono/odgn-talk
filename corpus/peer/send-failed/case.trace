@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-11-02 for #1971: send failed from a Remote Send's call.
 # Re-blessed for #1973 (a Remote Send is charged at the capability rate, not send's); approved by the maintainer on 2026-11-02.
-> load s identity=59aa1ee8205c5db70a91bcedd211604e2d685b08e2bbb32230a11ea565aa3a0c
+> load s identity=44001eda10c078093c5823860f4319b0d34970779731e623a1a80b6c18708d98
 > deliver d1 to=s message=try1 args=[<object peer "billing">]
 > deliver d2 to=s message=try1 args=[<object peer "billing">]
 > deliver d3 to=s message=try1 args=[<object peer "billing">]
