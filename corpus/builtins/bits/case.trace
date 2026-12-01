@@ -2,7 +2,7 @@
 # bits: §Bits examples, range edges, the PCG32 output step, then each
 # `out of domain`, `wrong kind` and `overflow` path.
 
-> load b identity=ac5c6377476263ee8dc934fb68d187be87ed2571e2b93f60a95796fa01746a79
+> load b identity=18f9c1ae405453fc9060b744fe55de9cde1effcc6be8801c3113e9acde396175
 > deliver d1 to=b message=examples
 > pump clock=2026-10-31T09:00:01Z
 seg b/r1 start delivery=d1 handler=examples clause=1 fuel=119 alloc=776 state=336 end=return

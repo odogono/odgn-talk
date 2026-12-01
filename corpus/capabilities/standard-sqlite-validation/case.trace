@@ -2,7 +2,7 @@
 # After the Shape checks the Core checks max, a whole number from 0 to the
 # binding's cap of 10, then each parameter's kind, before it charges the call
 # or runs the implementation. A whole max written with zeros is accepted.
-> load s identity=c9057a47522aa55e24418bc822ae3f4faf6146db4a0ebf24adde41d781f4bf7f
+> load s identity=90d35e225ddd21bcabeeca2fc401367ee90960d0f4f56e685d44a154dae870c3
 > deliver d1 to=s message=read args=[[], -1]
 > pump clock=2026-10-09T12:00:00Z
 raise s/r1 code="out of range" at=s:11 pos=5:3

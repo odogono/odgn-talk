@@ -1,4 +1,4 @@
-> load s identity=3edb068ad6b13b8f3d8f9b35c2a9f5fc3274183c5c93bfee37edbfb13e945cea
+> load s identity=60578f22bdef1204002ce3f23728023acaabfa2083d45f70ada7827b334ae81f
 > deliver d1 to=s message=get args=["https://example.com/", {method: "get"}]
 > deliver d2 to=s message=get args=["https://example.com/", {method: "CONNECT"}]
 > deliver d3 to=s message=get args=["ftp://example.com/", nothing]

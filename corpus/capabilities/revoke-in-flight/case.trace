@@ -2,7 +2,7 @@
 # the Run. The next call raises capability revoked before reaching the Host.
 # A rejected Reload keeps the old code and revoked Grant. A successful
 # Reload without its calls removes that Grant.
-> load s identity=566304e23af1d306dc9637bcf56a3f11f9f62562ffad201fecf26fccb54dd830
+> load s identity=bf0ea1e81fcc449f917fdd9a2fcbe4b05d62e72b93a0cf63983d87e591d55f35
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T10:00:00Z
 call s/r1.c1 op=io.pause args=[]
@@ -15,9 +15,9 @@ raise s/r1 code="capability revoked" at=s:10 pos=7:5
 seg s/r1 resume fuel=26 alloc=58 state=74 end=return
 run s/r1 outcome=completed delivery=d1 handler=go fuel=50 alloc=58
 pumped state=idle fuel=26
-> reload s carry=yes source="on go" & newline & "  ask io to pause and wait" & newline & "end go" identity=6063db179207d02db561df6ff5bb7fd2e811af6d742078997db9a98c3fab9d5a
+> reload s carry=yes source="on go" & newline & "  ask io to pause and wait" & newline & "end go" identity=7f74a96eeae21beeb64f0e516bcc47e33f6777e5108670c17d33d2725c714afa
 diag s code="unknown operation" pos=2:7 end=2:9
-> reload s carry=yes source="script variable answer = 0" & newline & "script variable seen = []" & newline & "on go" & newline & "  return answer" & newline & "end go" identity=d0781b786e3ec0c72b97940f5b1f51ca524a385d764174870788b19218fbb0ef
+> reload s carry=yes source="script variable answer = 0" & newline & "script variable seen = []" & newline & "on go" & newline & "  return answer" & newline & "end go" identity=0d4c307f2ada7fe81a5b8b0cfeb84d336484104c42418be7e75db50f42eeb2d7
 stopped s reason="reload"
 > deliver d2 to=s message=go
 > pump clock=2026-09-30T10:00:02Z

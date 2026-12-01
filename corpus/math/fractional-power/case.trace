@@ -3,7 +3,7 @@
 # keep their existing exponents and Units.
 # The four assignments cost 242 + 65 + 96 + 48 Fuel, plus clause 4 and ending 3.
 # Their allocation is 136 + 192 + 248 + 168; retained list sizes sum to 432.
-> load powers identity=236fc2a294a58bc8b029f50aeb7babd48a7ab3544ad30087e1be32859b2bc13d
+> load powers identity=820bcd57f51d2260f21b49f47b08ca3f8ff839b41cbaec4594629b41b8a62d50
 > deliver d1 to=powers message=go
 > pump clock=2026-09-30T09:00:00Z
 seg powers/r1 start delivery=d1 handler=go clause=1 fuel=458 alloc=744 state=432 end=return

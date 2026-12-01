@@ -3,7 +3,7 @@
 # Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load meter identity=b9116b2980b9f1be47ca807c423008e05db3e5c5e8778f4feec87d20bfccf191
+> load meter identity=7f2fc39209c9322e6d426e8de7621e23bcbe20fbf82f76d1c9df3808e0eb1dfb
 > stub gauge.read value=1
 > stub gauge.read value=2 charge=50
 > deliver d1 to=meter message=read

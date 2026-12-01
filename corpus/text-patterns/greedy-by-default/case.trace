@@ -4,7 +4,7 @@
 # pair. The match is pinned. Its Fuel, allocation and state figures are
 # Cost Model 0's, as the TS Core blessed them.
 
-> load search identity=57cafdea63e8bc1ef44fee200b13fc6ada5d42b7b6579bb6aefd2c245083326b
+> load search identity=dd624fc35161e7ed19e857da8ceff9106f7cf9a716056c2f35989eb6a54380ae
 
 # 21 steps: 20 for the search that finds "<a> <b>", and 1 for the one from
 # the end, which finds nothing.

@@ -11,7 +11,7 @@
 # Its Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load fanout identity=b5de1d77be9c199cd31e2b8329e49369e14ed784f52043e931764f7e543bb011
+> load fanout identity=fac182c4a20a259651de500fbe6d089a6567a1a1c9ee829d56583b64231e5136
 
 > deliver d1 to=fanout message=fan args=[257]
 > pump clock=2026-09-28T09:00:00Z

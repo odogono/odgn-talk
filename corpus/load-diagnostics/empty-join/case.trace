@@ -1,4 +1,4 @@
 # Pins `empty join` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=62efe2dd78464cb6e5ecb384aba4e31fd16a4c4904e6054515c9881926371c10
+> load bad identity=c9956bd764fbb430be36034b201cb81f27424309f06bbe732a658dac1d9827b0
 diag bad code="empty join" pos=2:1 end=2:5
 > vars

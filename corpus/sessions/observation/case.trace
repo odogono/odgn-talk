@@ -1,18 +1,18 @@
 # Unblessed: Session observation (#438); first blessing awaits human review.
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> extend session source="on greet name" & newline & "  say " & quote & "hi " & quote & " & name" & newline & "end greet" identity=4f772c1d756afd0f0cba9aff405325efbb8fb5bb5b684bee0617e01d4c280ede
-> extend session source="on move x to y" & newline & "  say x + y" & newline & "end move" identity=4e62918e5b1092077041ebc77c34c5cf4c5e4f7772fabb1a91feceade9ae5894
-> extend session source="on nap" & newline & "  wait 5 s" & newline & "  say " & quote & "woke" & quote & newline & "end nap" identity=87bf28256552b532d90632a98e6635ee9875a3a9b6f5394039292b5f982f86a4
-> extend session source="on boom" & newline & "  return 1 / 0" & newline & "end boom" identity=aa6e216e75ff37cc52b96f1053f05b136b161e9ba8957f4899d7f622d92f8b6a
-> extend session source="on error e" & newline & "  say " & quote & "caught " & quote & " & the code of e" & newline & "end error" identity=ec885a94539b21f90aed679b1c7cfda5cf592cb9806673b57a7d9075fa3dbcfb
-> extend session source="on entry1" & newline & "greet " & quote & "Ann" & quote & newline & "end entry1" & newline identity=9913284e0f32c78ca0a39cb668a777bc723cb282f91119c4b4d3df995f307208
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> extend session source="on greet name" & newline & "  say " & quote & "hi " & quote & " & name" & newline & "end greet" identity=8ffdbf75ab884513bd316146c43cb6382c1c59d1f9bf5b50c9d3a32fe36f671d
+> extend session source="on move x to y" & newline & "  say x + y" & newline & "end move" identity=33c2686de243487578469f46ab1a9efed1d4c0f64f656c46393e978a2adcd75f
+> extend session source="on nap" & newline & "  wait 5 s" & newline & "  say " & quote & "woke" & quote & newline & "end nap" identity=70dbb11fe928508f2e46b7ed37458bbe9e042914a70cc3e322aaf0631d9c0e36
+> extend session source="on boom" & newline & "  return 1 / 0" & newline & "end boom" identity=0810f1bab2773946e96796ab6a4d5d27566eaaba30ff2082a32b8a67ee10107d
+> extend session source="on error e" & newline & "  say " & quote & "caught " & quote & " & the code of e" & newline & "end error" identity=41cb2cbb365b6850363db0a0da292ca195f79d5a3991e37de634e527c96e4fd7
+> extend session source="on entry1" & newline & "greet " & quote & "Ann" & quote & newline & "end entry1" & newline identity=0a51764ec35f5ac1b542c740cdf7e7a97a69401c970ce4438f06faa4b103b169
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 call session/r1.c1 op=console.write args=["hi Ann"]
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=40 alloc=22 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=40 alloc=22
 pumped state=idle fuel=40
-> extend session source="on entry2" & newline & "send greet with " & quote & "Bo" & quote & " to session" & newline & "end entry2" & newline identity=4d35818514c43a085bd5b02bbbee1614e0dcf7d017c34b450fa89b46476074dc
+> extend session source="on entry2" & newline & "send greet with " & quote & "Bo" & quote & " to session" & newline & "end entry2" & newline identity=6bcd9228785fd06864317345894f8bb0da85f2f270f147d1a87952e815158570
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 send session/r2 to=session message=greet args=["Bo"]
@@ -22,7 +22,7 @@ call session/r3.c1 op=console.write args=["hi Bo"]
 seg session/r3 start from=session/r2 handler=greet clause=1 fuel=23 alloc=21 state=0 end=return
 run session/r3 outcome=completed handler=greet fuel=23 alloc=21
 pumped state=idle fuel=54
-> extend session source="on entry3" & newline & "send to session: move 1 to 2" & newline & "end entry3" & newline identity=a35140934c1c3c79ffb88016ff6f68d4497816fd7fd7926ebc05bd52cca25b4b
+> extend session source="on entry3" & newline & "send to session: move 1 to 2" & newline & "end entry3" & newline identity=533e0b001d9d34238ef667ceeb800c8e550f001fe6dd9a831d0a52f8d5b409db
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 send session/r4 to=session message=move:to: args=[1, 2]
@@ -32,13 +32,13 @@ call session/r5.c1 op=console.write args=[3]
 seg session/r5 start from=session/r4 handler=move:to: clause=1 fuel=23 alloc=16 state=0 end=return
 run session/r5 outcome=completed handler=move:to: fuel=23 alloc=16
 pumped state=idle fuel=55
-> extend session source="on entry4" & newline & "return 1 + 2" & newline & "end entry4" & newline identity=b89a194ea2660dac38866e3223434d55c28db3147456d549eb60ff6b16e1a375
+> extend session source="on entry4" & newline & "return 1 + 2" & newline & "end entry4" & newline identity=18efd563c44803cf5798c96f42a4a3323fd935a233a440d4539aecd746a7e0fe
 > request d4 to=session message=entry4
 > pump clock=2026-09-30T10:00:00Z
 seg session/r6 start delivery=d4 handler=entry4 clause=1 fuel=12 alloc=16 state=0 end=return
 run session/r6 outcome=completed delivery=d4 handler=entry4 value=3 fuel=12 alloc=16
 pumped state=idle fuel=12
-> extend session source="on entry5" & newline & "send nap to session" & newline & "end entry5" & newline identity=73c9e0eccce0f679b8c4e73433ba81481b3abede4e15a3919a42c9e1c21f56e5
+> extend session source="on entry5" & newline & "send nap to session" & newline & "end entry5" & newline identity=b6d95c84212947c4761c1e70af5c53a4baba6a384a6a5c3fdc2e5d6bca20c32e
 > request d5 to=session message=entry5
 > pump clock=2026-09-30T10:00:00Z
 send session/r7 to=session message=nap
@@ -46,7 +46,7 @@ seg session/r7 start delivery=d5 handler=entry5 clause=1 fuel=29 alloc=32 state=
 run session/r7 outcome=completed delivery=d5 handler=entry5 fuel=29 alloc=32
 seg session/r8 start from=session/r7 handler=nap clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-09-30T10:00:05Z
 pumped state=idle fuel=44 next=2026-09-30T10:00:05Z
-> extend session source="on entry6" & newline & "send boom to session" & newline & "end entry6" & newline identity=759e73897c950eb77ca99267fed3a33cc8d5f16d4d44459bcf21d0f9337ab6ef
+> extend session source="on entry6" & newline & "send boom to session" & newline & "end entry6" & newline identity=8871b7fca10aa3081cda7f0323db5c69e92bd0ea98f5f35e16b9b30e6e190fc3
 > request d6 to=session message=entry6
 > pump clock=2026-09-30T10:00:00Z
 send session/r9 to=session message=boom
@@ -64,7 +64,7 @@ call session/r8.c1 op=console.write args=["woke"]
 seg session/r8 resume fuel=14 alloc=0 state=0 end=return
 run session/r8 outcome=completed handler=nap fuel=29 alloc=0
 pumped state=idle fuel=14
-> extend session source="on entry7" & newline & "repeat 2 times" & newline & "  send greet with " & quote & "Cy" & quote & " to session" & newline & "end repeat" & newline & "end entry7" & newline identity=4ccb111b484bb26670f36de01d78483403cea83752e4a379420c3231405f9ef1
+> extend session source="on entry7" & newline & "repeat 2 times" & newline & "  send greet with " & quote & "Cy" & quote & " to session" & newline & "end repeat" & newline & "end entry7" & newline identity=9ce7c6c249ba51b25d0166251f5a448ff6688acb07a3b2228b6c4cb4767695a5
 > request d7 to=session message=entry7
 > pump clock=2026-09-30T10:00:05Z
 send session/r12 to=session message=greet args=["Cy"]
@@ -79,7 +79,7 @@ seg session/r14 start from=session/r12 handler=greet clause=1 fuel=23 alloc=21 s
 run session/r14 outcome=completed handler=greet fuel=23 alloc=21
 pumped state=idle fuel=115
 > save s1
-> extend session source="on entry8" & newline & "send nap to session" & newline & "end entry8" & newline identity=421f42b0e3a4ab91df68002e75f090c16af70beb652eb8f46e2d915231b09555
+> extend session source="on entry8" & newline & "send nap to session" & newline & "end entry8" & newline identity=9d55b33dd1e349c3e442b929f04aa06afb73698eff484e2b7fb84e4f29016478
 > request d8 to=session message=entry8
 > pump clock=2026-09-30T10:00:05Z
 send session/r15 to=session message=nap
@@ -87,8 +87,8 @@ seg session/r15 start delivery=d8 handler=entry8 clause=1 fuel=29 alloc=32 state
 run session/r15 outcome=completed delivery=d8 handler=entry8 fuel=29 alloc=32
 seg session/r16 start from=session/r15 handler=nap clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-09-30T10:00:10Z
 pumped state=idle fuel=44 next=2026-09-30T10:00:10Z
-> restore from=s1 fingerprint=ae7156e81b11256fafb93da978cfbb309508cf69a7b3b389dcba4264bc97d4e0 mode=full
-> extend session source="on entry8" & newline & "send nap to session" & newline & "end entry8" & newline identity=421f42b0e3a4ab91df68002e75f090c16af70beb652eb8f46e2d915231b09555
+> restore from=s1 fingerprint=c04878b3e5eb72bffc35aa3dc477e20da05ff3e9f15a38c0b26d438ac051cfde mode=full
+> extend session source="on entry8" & newline & "send nap to session" & newline & "end entry8" & newline identity=9d55b33dd1e349c3e442b929f04aa06afb73698eff484e2b7fb84e4f29016478
 > request d8 to=session message=entry8
 > pump clock=2026-09-30T10:00:05Z
 send session/r15 to=session message=nap
@@ -96,10 +96,10 @@ seg session/r15 start delivery=d8 handler=entry8 clause=1 fuel=29 alloc=32 state
 run session/r15 outcome=completed delivery=d8 handler=entry8 fuel=29 alloc=32
 seg session/r16 start from=session/r15 handler=nap clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-09-30T10:00:10Z
 pumped state=idle fuel=44 next=2026-09-30T10:00:10Z
-> reload session carry=yes source="on greet name" & newline & "  say " & quote & "hi " & quote & " & name" & newline & "end greet" & newline & "on move x to y" & newline & "  say x + y" & newline & "end move" & newline & "on nap" & newline & "  say " & quote & "replaced" & quote & newline & "end nap" & newline & "on boom" & newline & "  return 1 / 0" & newline & "end boom" & newline & "on error e" & newline & "  say " & quote & "caught " & quote & " & the code of e" & newline & "end error" & newline identity=dd3b4ca9e298c717b59f41dd4fc67957bbbcd8fd77c06850ab9a26815cdfe31c
+> reload session carry=yes source="on greet name" & newline & "  say " & quote & "hi " & quote & " & name" & newline & "end greet" & newline & "on move x to y" & newline & "  say x + y" & newline & "end move" & newline & "on nap" & newline & "  say " & quote & "replaced" & quote & newline & "end nap" & newline & "on boom" & newline & "  return 1 / 0" & newline & "end boom" & newline & "on error e" & newline & "  say " & quote & "caught " & quote & " & the code of e" & newline & "end error" & newline identity=b38018eee3f5393496dead7591521cd35330c38166888ee7a89b4167cc158ee0
 stopped session reason="reload" discarded=[session/r16]
-> extend session source="on doze" & newline & "  wait 5 s" & newline & "end doze" identity=6cba28b3e5508c95611ec565943ad72e6c7cd678528d555d5563d1f6c28de928
-> extend session source="on entry9" & newline & "send doze to session" & newline & "end entry9" & newline identity=03c13f97d277990b266a7ae916bceee91b64997e211096884cd74946e78bbb26
+> extend session source="on doze" & newline & "  wait 5 s" & newline & "end doze" identity=b17a87fada97157eef4e0bc8def1bf9bbf402bafd463f9dce100edea39852227
+> extend session source="on entry9" & newline & "send doze to session" & newline & "end entry9" & newline identity=adba01a6592da8c64224d731129299bf380d3d76087a5583f715af29ab9f6e98
 > request d9 to=session message=entry9
 > pump clock=2026-09-30T10:00:05Z
 send session/r17 to=session message=doze
@@ -112,8 +112,8 @@ pumped state=idle fuel=44 next=2026-09-30T10:00:10Z
 seg session/r18 resume fuel=0 alloc=0 state=0 end=cancel
 run session/r18 outcome=cancelled handler=doze fuel=15 alloc=0
 pumped state=idle fuel=0
-> extend session source="on spin" & newline & "  spin" & newline & "end spin" identity=ce335c2da52a1a22057f65a9df0b2842ac5d4392ea368cdda0a8ae1d66acf333
-> extend session source="on entry10" & newline & "send spin to session" & newline & "end entry10" & newline identity=224f08afba9d6ad5e0f1ca2cca3393779f5d5b59a3bf24228c05adeb16241fd9
+> extend session source="on spin" & newline & "  spin" & newline & "end spin" identity=f89bba00219877eb2a81c882e8aadbf59aa439a2050def8f572c047c1c4898c0
+> extend session source="on entry10" & newline & "send spin to session" & newline & "end entry10" & newline identity=9c909f069d28bdc15a00d5e07b65f59ba5e145e1a6035cf9eed87237b17719a1
 > request d10 to=session message=entry10
 > pump clock=2026-09-30T10:00:05Z
 send session/r19 to=session message=spin

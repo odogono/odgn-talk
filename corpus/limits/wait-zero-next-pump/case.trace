@@ -8,7 +8,7 @@
 # Its allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load napper identity=d8f652e3e3ab08336b36c9deeca6d1b0f3871ba066c1a50256cb1dc048a05819
+> load napper identity=c9df107fa0f8a294606f126ec8ff5e15e816a9395acc6b9ddf974bbddb3738af
 
 > deliver d1 to=napper message=blink
 > pump clock=2026-09-28T09:00:00Z

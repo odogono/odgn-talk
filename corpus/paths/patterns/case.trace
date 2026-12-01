@@ -1,5 +1,5 @@
 # Unblessed: Path Patterns (#2366); first blessing awaits human review.
-> load s identity=35d7d264a7fd30fb615d90f9cc616f3dd1e5c7c08c7d5e21c51aa3b78389c7d2
+> load s identity=9e28a3cd19de7c808588edd187939907e28fc03a52db29082ca5ae55bb5707ed
 > deliver d1 to=s message=go
 > pump clock=2026-11-29T09:00:00Z
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=429 alloc=1889 state=457 end=return

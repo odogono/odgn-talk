@@ -3,7 +3,7 @@
 # The bulb is disposed between the two Deliveries. Its Fuel, allocation and
 # state figures use Cost Model 0 and agree in both Cores.
 
-> load lamp identity=26d93c470498fd45cb77e13c4441c35b50180e2f90a08b13d7c72445ae539b94
+> load lamp identity=8d64297384bcb77a3200b3c4203b60f485f229a0ae2d73f9387559d4307fd96d
 > deliver d1 to=lamp message=go
 > pump clock=2026-09-30T09:00:00Z
 prop lamp/r1 object=<object light "bulb-1"> name=state op=get value="off"

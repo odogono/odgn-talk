@@ -6,7 +6,7 @@
 # same message reaches `veto` with no open Verdict: the Run just ends, the
 # Trace notes `no-verdict`, and there is no `decided` record.
 
-> load board identity=20f842858e0d4743477ed1244bf8336ea84bdb250fb048f019b1e8cb9c66528f
+> load board identity=4a46b6cbba2979d6245465aee136c64b1557d159cf831909be9cdb4157af1116
 
 # The seal is at the `ask-wait` Segment end, so `decided` follows that `seg`.
 > decide d1 to=board message=beforeMove args=[{from: "a2", to: "a3"}]

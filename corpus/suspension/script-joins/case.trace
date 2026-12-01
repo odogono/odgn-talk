@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134; correction approved on 2026-10-07 for #392.
 # Ordered answers, no dynamic members, fail-fast with surviving receivers, and queued self-sends.
-> load a identity=8199c9d220e6433bfa6ace0d00cab25444023c7599646c4b97ec5fa6bd072e38
-> load b identity=c9246c49f4d10281ad9e73440235b819b2f8d48c95a3ef5f6bf048bc9d39197a
+> load a identity=3b21fe53a732777837eafee3751196c82a4dd8959a54422be413a2dadd260bf5
+> load b identity=828da6435e7c7d6268d511e1539cf0687aef008be131238a0e2fa3f3be731dea
 > deliver d1 to=a message=gather args=[[1, 3]]
 > deliver d2 to=a message=gather args=[[]]
 > pump clock=2026-10-04T12:00:00Z

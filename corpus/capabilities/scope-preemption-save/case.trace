@@ -1,7 +1,7 @@
 # scope-preemption-save: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=0880f4d8ca36cb9b7862acd8458588804157bb7f34496577e2899a60188a013e
+> load s identity=2e9d3d1f62c016fb25f19a10b51c26ed5bf110c78d1180890ec5856a147f23f1
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > deliver d1 to=s message=go
@@ -22,6 +22,6 @@ seg s/r1 continue fuel=73 alloc=8 state=16 end=return
 run s/r1 outcome=completed delivery=d1 handler=go fuel=109 alloc=40
 pumped state=idle fuel=73
 > save s2
-> restore from=s2 fingerprint=687d544c4f556b73f83a9f52109b4b2336b6c3051d7894d051124965a12a8ad1 mode=full
+> restore from=s2 fingerprint=56d7ce87f70550e9e8b449303c52a5f161a4f33bc787aec3e259d31a3f3cb55d mode=full
 > vars
 vars s count=2

@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-11-02 for #1971: the checks of a send to a Peer.
 # Re-blessed for #1973 (a Remote Send is charged at the capability rate, not send's); approved by the maintainer on 2026-11-02.
-> load s identity=389be51081d3a9e86faa6af4342d42c2c823df4e81b4d7a3a27ea9bd81f2bb04
-> load plain identity=8758d9bc0827b1739e7b37a716782cc407c11e29fec7656367e67158cb63c0fc
+> load s identity=b174b59f65a2ccc2ed72b0f88b8e4c12fd1bdb271f8df49766ad2549e5c13588
+> load plain identity=0eb3741ba21240c726a4250178d60ea95349c9a2b9df83e039c3823843d92f4e
 > stub peer.post
 > dispose object=<object peer "gone">
 > deliver d1 to=s message=go args=[<object peer "billing">, <object widget "w1">, <object peer "gone">]

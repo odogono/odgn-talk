@@ -3,7 +3,7 @@
 # undecided, and names the Run and its outcome. The uncaught error still
 # sends the Script its `error` message, whose Run holds no Verdict.
 
-> load bishop identity=30fed67f675b473bbbb8f338b454fa59ad4402d8574d3a81e1285bb533bdd976
+> load bishop identity=46097272e846a89af6240c0aea79876241157a79490dbce074dea5034f46cfaa
 
 # c1 to e1 is along a rank, so `the ranks of m` is 0. The error ends the Run
 # before its seal. An undecided Verdict carries the Run's outcome, so its

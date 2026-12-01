@@ -11,7 +11,7 @@
 #   Pump they started in), not 30 s after the restore or the reissue. So the
 #   reissued call, still unanswered, times out at 10:00:30.
 
-> load shop identity=c6aac4431149934e79e8446fb952b1605c111f567387c096961a0525d5a7b3d0
+> load shop identity=050dfe5eed19f06e0eaf936d6c9cdb50a01e898a4bc132a289ec7c0d89c17426
 
 > deliver d1 to=shop message=check args=["A1"]
 > deliver d2 to=shop message=check args=["B2"]
@@ -23,7 +23,7 @@ seg shop/r2 start delivery=d2 handler=check clause=1 fuel=115 alloc=0 state=644 
 pumped state=idle fuel=230 next=2026-09-30T10:00:30Z
 
 > save s1
-> restore from=s1 fingerprint=33774a12f1abaa502090a67b4fe51260d0a2f454634726c28ddbb1a55ed55e40 mode=full pending=[shop/r1.c1, shop/r2.c1]
+> restore from=s1 fingerprint=62827a2b3945112399ca9f4aeb557a5769e42a41446990fa6c8a241a545a9414 mode=full pending=[shop/r1.c1, shop/r2.c1]
 
 # The reissue crosses to the Host again as the first Pump drains it. Neither
 # call is answered yet, so nothing runs, and the next deadline is still the

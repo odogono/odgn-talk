@@ -1,21 +1,21 @@
 # Unblessed: Session watches through unwatch, Extend and Reload (#621); first blessing awaits human review.
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> extend session source="on scoresChanged change, queued" & newline & "  say the " & quote & "watch" & quote & " of change" & newline & "end scoresChanged" identity=3f7fe341121c894d815eb50a4d5d6136db6815849f1710ace4a70d5339edf416
-> extend session source="on entry1" & newline & "ask scores to watch " & quote & "all" & quote & ", " & quote & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry1" & newline identity=6a89ed2d2a9149edddc6ca48ac452d5eff40ec4c47c012c6270e005618b150c2
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> extend session source="on scoresChanged change, queued" & newline & "  say the " & quote & "watch" & quote & " of change" & newline & "end scoresChanged" identity=1a163a09c8465f800dd04869c66f08e4acfbb7bb3ebde3fc1d5f52fea9bb3cce
+> extend session source="on entry1" & newline & "ask scores to watch " & quote & "all" & quote & ", " & quote & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry1" & newline identity=0dfdd9367e5d18ffe1e98dd2face8c2e7c6f270430c6945b2bf7b565398628dd
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 call session/r1.c1 op=scores.watch args=["all", "", "scoresChanged"] result=nothing
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=26 alloc=8 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=26 alloc=8
 pumped state=idle fuel=26
-> extend session source="on entry2" & newline & "ask scores to watch " & quote & "names" & quote & ", " & quote & "name/" & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry2" & newline identity=0bf57fe585ace8444b797b0596e29a205ff566020048a3ff4743223fd7ef57e1
+> extend session source="on entry2" & newline & "ask scores to watch " & quote & "names" & quote & ", " & quote & "name/" & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry2" & newline identity=7b6a766fe5b07b94f75a5745c495a38a733cf937fe995100f413ed40221346fd
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 call session/r2.c1 op=scores.watch args=["names", "name/", "scoresChanged"] result=nothing
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=26 alloc=8 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=26 alloc=8
 pumped state=idle fuel=26
-> extend session source="on entry3" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 1" & newline & "end entry3" & newline identity=185c280bdf3062d0fc676dc87e5a1025b1db1267cb6d5d4903cd0af752d45b73
+> extend session source="on entry3" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 1" & newline & "end entry3" & newline identity=41db36ff617e82618a70a513ec4a32ca72d05913148170cdd33f081b79080c4e
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 effect session/r3.s1 grant=scores phase=begin status=ok
@@ -34,14 +34,14 @@ call session/r5.c1 op=console.write args=["names"]
 seg session/r5 start delivery=d5 handler=scoresChanged clause=1 fuel=21 alloc=0 state=0 end=return
 run session/r5 outcome=completed delivery=d5 handler=scoresChanged fuel=21 alloc=0
 pumped state=idle fuel=42
-> extend session source="on entry4" & newline & "ask scores to unwatch " & quote & "names" & quote & newline & "end entry4" & newline identity=ea639f1a17cc430626379c7a918908f445b3fd3d3dcf7e7d7cbc345dcdb29148
+> extend session source="on entry4" & newline & "ask scores to unwatch " & quote & "names" & quote & newline & "end entry4" & newline identity=bcc672257f1afd6719ae121d802730479dfe2bcb41754bfb75a3c5384fb934c6
 > request d6 to=session message=entry4
 > pump clock=2026-09-30T10:00:00Z
 call session/r6.c1 op=scores.unwatch args=["names"] result=nothing
 seg session/r6 start delivery=d6 handler=entry4 clause=1 fuel=22 alloc=8 state=0 end=return
 run session/r6 outcome=completed delivery=d6 handler=entry4 fuel=22 alloc=8
 pumped state=idle fuel=22
-> extend session source="on entry5" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 2" & newline & "end entry5" & newline identity=71e1281d7494453c7337490d4e355767f0bf54b06475ea6af024e4679d317735
+> extend session source="on entry5" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 2" & newline & "end entry5" & newline identity=0c32acbd830bce26dd9d47873b51ab710aa14421af53983008a763b228db54b4
 > request d7 to=session message=entry5
 > pump clock=2026-09-30T10:00:00Z
 effect session/r7.s1 grant=scores phase=begin status=ok
@@ -56,15 +56,15 @@ call session/r8.c1 op=console.write args=["all"]
 seg session/r8 start delivery=d8 handler=scoresChanged clause=1 fuel=21 alloc=0 state=0 end=return
 run session/r8 outcome=completed delivery=d8 handler=scoresChanged fuel=21 alloc=0
 pumped state=idle fuel=21
-> extend session source="on entry6" & newline & "ask scores to unwatch " & quote & "names" & quote & newline & "end entry6" & newline identity=f8060784fe1d7ba4f8d47d9e6bda19f6a0f4af4dcf676c45af543fca74ce2294
+> extend session source="on entry6" & newline & "ask scores to unwatch " & quote & "names" & quote & newline & "end entry6" & newline identity=1025b29c435e68e04b4e1d7683b2efde67a47c7b12873b0372bfdf6c7c5c9412
 > request d9 to=session message=entry6
 > pump clock=2026-09-30T10:00:00Z
 call session/r9.c1 op=scores.unwatch args=["names"] result=nothing
 seg session/r9 start delivery=d9 handler=entry6 clause=1 fuel=22 alloc=8 state=0 end=return
 run session/r9 outcome=completed delivery=d9 handler=entry6 fuel=22 alloc=8
 pumped state=idle fuel=22
-> extend session source="function double n" & newline & "  return n * 2" & newline & "end double" identity=580a181d64fd2cf28e79fd4bdf78c291748bcbd9d245b376c90221a7e836556f
-> extend session source="on entry7" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 3" & newline & "end entry7" & newline identity=9b3bbd7651a8621348c04e84b3449933ac33f4d51d029765eb7466d8278ebe20
+> extend session source="function double n" & newline & "  return n * 2" & newline & "end double" identity=880b8a99f49895df1219332270ea06bbb0e3248748a68eec4c74f4426e4c9133
+> extend session source="on entry7" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 3" & newline & "end entry7" & newline identity=12ba89e494de74630f141d4f995f18745c32c03dfdc9b54d3c7b077519310402
 > request d10 to=session message=entry7
 > pump clock=2026-09-30T10:00:00Z
 effect session/r10.s1 grant=scores phase=begin status=ok
@@ -79,9 +79,9 @@ call session/r11.c1 op=console.write args=["all"]
 seg session/r11 start delivery=d11 handler=scoresChanged clause=1 fuel=21 alloc=0 state=0 end=return
 run session/r11 outcome=completed delivery=d11 handler=scoresChanged fuel=21 alloc=0
 pumped state=idle fuel=21
-> reload session carry=yes source="on scoresChanged change, queued" & newline & "  say " & quote & "changed " & quote & " & the " & quote & "watch" & quote & " of change" & newline & "end scoresChanged" & newline & "function double n" & newline & "  return n * 2" & newline & "end double" & newline identity=74975212b2dca2e1f18bce4471d0d71a849ad04cffd55c4b0747203b448476cf
+> reload session carry=yes source="on scoresChanged change, queued" & newline & "  say " & quote & "changed " & quote & " & the " & quote & "watch" & quote & " of change" & newline & "end scoresChanged" & newline & "function double n" & newline & "  return n * 2" & newline & "end double" & newline identity=a1c76bab35d70b43abffe43ee52fa419ed206ccadebd561a3c1aa4f7d0d673ba
 stopped session reason="reload"
-> extend session source="on entry8" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 4" & newline & "end entry8" & newline identity=55a33aee33cc8ba53acc2d68bd0fc8196aa82600820650459da14bd71fe084bb
+> extend session source="on entry8" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 4" & newline & "end entry8" & newline identity=cc63afd764587dc22858dae17e9cfadc3315a46de295a75290a89e111e49b66c
 > request d12 to=session message=entry8
 > pump clock=2026-09-30T10:00:00Z
 effect session/r12.s1 grant=scores phase=begin status=ok
@@ -90,14 +90,14 @@ effect session/r12.s1 grant=scores phase=commit status=ok
 seg session/r12 start delivery=d12 handler=entry8 clause=1 fuel=25 alloc=8 state=0 end=return
 run session/r12 outcome=completed delivery=d12 handler=entry8 fuel=25 alloc=8
 pumped state=idle fuel=25
-> extend session source="on entry9" & newline & "ask scores to watch " & quote & "all" & quote & ", " & quote & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry9" & newline identity=bca66145662eaf6a5170d01d7e722e1c0a461bdd712884e93702ea3675b26205
+> extend session source="on entry9" & newline & "ask scores to watch " & quote & "all" & quote & ", " & quote & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry9" & newline identity=8da83f7174db08f68e75f8e2c236c2ce67ad3c13304854b79aaa825d4ef2f9f8
 > request d13 to=session message=entry9
 > pump clock=2026-09-30T10:00:00Z
 call session/r13.c1 op=scores.watch args=["all", "", "scoresChanged"] result=nothing
 seg session/r13 start delivery=d13 handler=entry9 clause=1 fuel=26 alloc=8 state=0 end=return
 run session/r13 outcome=completed delivery=d13 handler=entry9 fuel=26 alloc=8
 pumped state=idle fuel=26
-> extend session source="on entry10" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 5" & newline & "end entry10" & newline identity=9dfef0525eec0a90ea2394ca16729af8cafd609449ff10da4aea3eb07dfb789d
+> extend session source="on entry10" & newline & "ask scores to set " & quote & "name/ann" & quote & ", 5" & newline & "end entry10" & newline identity=e5c8e0f4c1c3de7e1fcf6e2995cbde56ee9af8455adc8f4eba004fc6ca872227
 > request d14 to=session message=entry10
 > pump clock=2026-09-30T10:00:00Z
 effect session/r14.s1 grant=scores phase=begin status=ok

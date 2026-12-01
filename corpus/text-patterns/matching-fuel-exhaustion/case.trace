@@ -28,7 +28,7 @@
 # The store-var is placed at the statement's put (8:3), not its target
 # hits (8:51), by chapter 8's Container-write position rule.
 
-> load search identity=722bbb16aced7389f93483ef78a638fd911e2363d19f2f465cbc9aff05a990b3
+> load search identity=a941130e8d0b1821ebba20091d6f47d3766916efdd5cf23f384339d67971198c
 
 # 6 Fuel used, and `match-all` needs 17 more: 23 is past 22.
 > deliver d1 to=search message=go limits={fuelPerRun: 22}

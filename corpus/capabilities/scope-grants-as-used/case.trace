@@ -1,7 +1,7 @@
 # scope-grants-as-used: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=761d330eb7685ea35c88dabea4c6b03854e93d2874096b37b9db662b091daf8c
+> load s identity=6e2f3f420b97dba88ce11c4f142bf39ef10fd939b15e3b485f660ce63c1d13bf
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > deliver d1 to=s message=go
@@ -14,7 +14,7 @@ seg s/r1 start delivery=d1 handler=go clause=1 fuel=20 alloc=8 state=16 end=retu
 run s/r1 outcome=completed delivery=d1 handler=go fuel=20 alloc=8
 pumped state=idle fuel=20
 > save s1
-> restore from=s1 fingerprint=69ceab19843ca0e0bd557692f5ba8eec6b378debea249e50b67ecf37472183cc mode=full
+> restore from=s1 fingerprint=86fd6100e132ec765ecb87ce2c989f2e09cfc64e8f92e8c748d0bd0d22cd13f7 mode=full
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > deliver d2 to=s message=go

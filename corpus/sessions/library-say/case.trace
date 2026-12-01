@@ -1,7 +1,7 @@
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> add-library base identity=470f34a63962739322a04b13ac13f5d2584f19e4b690911056d17d4f0e9ee384
-> extend session source="use f from base" identity=5ed350635ce6a63d439954f04789f671cb8f39e0b7ab2068249fb70830364148
-> extend session source="on entry1" & newline & "return f()" & newline & "end entry1" & newline identity=bc9d339ad651c03c43955488940869419697f853b183a76452b0ba38813371fe
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> add-library base identity=b2747bc8be0bf4a75139d272ff4d5e4e05bba8c7bfc9f05b7cde3c0a1c6952ab
+> extend session source="use f from base" identity=2cc1e12760a365c5e50a144dd1810000ee7590b7a3056e8d9564f4bac76f493e
+> extend session source="on entry1" & newline & "return f()" & newline & "end entry1" & newline identity=a65552fa432eaf90c4f75a51929905ca81593ea09731c6ae2eceff76b37285ee
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=17 alloc=0 state=0 end=return

@@ -5,7 +5,7 @@
 # a deciding Verdict open; a wait seals it before follow-up work. Dropping
 # leaves the new Decision undecided. Finally runs before veto sealing, and
 # reaching the end of the path allows an unmatched message.
-> load s identity=0555b7c534cd94cf01dc69bfec2d7fcef21241e216f418f5ac8bcdcbbd9b9f02
+> load s identity=54d049c1137f7dea87776025301f940016605a51c6522ad98d3d4e49f28eb349
 > decide d1 to=s message=ordinary limits={fuelPerRun: 4}
 > decide d2 to=s message=ordinary limits={fuelPerRun: 5}
 > pump clock=2026-10-03T12:00:00Z

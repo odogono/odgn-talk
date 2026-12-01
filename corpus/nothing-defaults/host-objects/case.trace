@@ -1,4 +1,4 @@
-> load h identity=38e2c4a0cb225eeac54c931542f5f95481ef03aaa2d10b5746f8f586a5b3cd2e
+> load h identity=04b93164ce8bfb09de7b7224dd8aeff6db229314a476012f9082dbd3186b1b88
 > deliver d1 to=h message=defined args=[<object light "bulb-1">]
 > deliver d2 to=h message=absent args=[<object light "bulb-1">]
 > deliver d3 to=h message=identity args=[<object light "bulb-1">]

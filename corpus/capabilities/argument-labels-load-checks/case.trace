@@ -1,7 +1,7 @@
 # Unblessed: Argument Labels on Operations (#1341); first blessing awaits human review.
 # argument-labels-load-checks: checks doesn't load; fine does.
 
-> load checks identity=f16bda84abc9858b97f376f2a7e1f3116314d25db7664a12923c81ac52cbb159
+> load checks identity=732d3f052657178251b1f0d61dcd24be9e5712c3f14586adee541af132959de7
 diag checks code="wrong labels" pos=4:25 end=4:27
 diag checks code="wrong labels" pos=5:38 end=5:40
 diag checks code="wrong labels" pos=6:25 end=6:27
@@ -10,7 +10,7 @@ diag checks code="wrong mode" pos=8:3 end=8:6
 diag checks code="wrong labels" pos=10:15 end=10:21
 diag checks code="wrong argument" pos=12:21 end=12:22
 diag checks code="wrong labels" pos=12:23 end=12:25
-> load fine identity=1a18f67beaaa717cbed59577f475bdd17660d84592b3d2fed3f37df700c6af45
+> load fine identity=0eec618a34252ba2d193860ace89e9d67da1dbf3221835f79990351d67f66adc
 
 > vars
 vars fine

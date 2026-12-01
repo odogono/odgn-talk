@@ -1,7 +1,7 @@
 # lookup: the first Delivery reads the order and probes the live bulb, the
 # second probes it once disposed. Neither probe makes a `prop` record.
 
-> load orders identity=7d950a545a0b9a7b027110e632f7dd3516292912e44964ee004534b6fa5cbb20
+> load orders identity=3df0846e3c810d0cb13e001b00aeafcfa1e4887b2c3f9bce4b5014e8b463a6d5
 > deliver d1 to=orders message=go
 > pump clock=2026-09-30T09:00:00Z
 raise orders/r1 code="wrong kind" at=map:311 pos=105:3

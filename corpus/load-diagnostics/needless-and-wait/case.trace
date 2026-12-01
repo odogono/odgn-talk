@@ -1,4 +1,4 @@
 # Pins `needless and wait` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=df3e8d10738e122be062d4a255166d05e32e682f578bce4dfe58cc38cf9c8bb7
+> load bad identity=881619cc03294e65ff58b9b27b0d33d31a6fbf168ee7abaedbe984a7688b887d
 diag bad code="needless and wait" pos=2:1 end=2:4
 > vars

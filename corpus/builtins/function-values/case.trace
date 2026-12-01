@@ -3,8 +3,8 @@
 # answering. Its Fuel, allocation and state figures are Cost Model 0's, as
 # the TS Core blessed them.
 
-> add-library tools identity=2561fd43195ff7ebc66be8ae7e11085a4325557e73e0dfd58a6389a8a2ce06d1
-> load probe identity=5d8c813a0a2685f76c9656c762c2b2f9ed6dc8da7fa05d3f240a99a4bc78e22b
+> add-library tools identity=c8b52d34da9d1a5fc35cee49a6589d77d63e414ff5b4152517dfa102ec52e3ca
+> load probe identity=aaad8213fa7691a67715280048ff293eb06cae16b9af93c3ae0d15e4cb88cce9
 > deliver d1 to=probe message=go
 > pump clock=2026-10-02T09:00:00Z
 raise probe/r1 code="wrong kind" at=probe:59 pos=24:9
@@ -12,7 +12,7 @@ raise probe/r1 code="wrong kind" at=probe:76 pos=29:9
 seg probe/r1 start delivery=d1 handler=go clause=1 fuel=272 alloc=3436 state=1818 end=return
 run probe/r1 outcome=completed delivery=d1 handler=go fuel=272 alloc=3436
 pumped state=idle fuel=272
-> reload probe carry=yes source="script variable log = []" & newline & "script variable kept = nothing" & newline & "on inspect" & newline & "  put [functionArity(kept), functionName(kept)] after log" & newline & "end inspect" & newline identity=bd4d69f7bf6ae05d2adadaa21ad3002fb63ae5635d5e619b107ed97d1a56d4aa
+> reload probe carry=yes source="script variable log = []" & newline & "script variable kept = nothing" & newline & "on inspect" & newline & "  put [functionArity(kept), functionName(kept)] after log" & newline & "end inspect" & newline identity=3a050138ce809ce7a4dfb0cf4d02aa8ab2a8ef41f1db4812724dfd790bd4b516
 stopped probe reason="reload"
 > deliver d2 to=probe message=inspect
 > pump clock=2026-10-02T09:00:01Z

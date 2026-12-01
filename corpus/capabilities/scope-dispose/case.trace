@@ -1,7 +1,7 @@
 # scope-dispose: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=6ac6142d78fc6ba68b0fe7cc907f52eba4b13075417e9b907773906e8c9d378f
+> load s identity=1dddc6ec9442f2f94f36be8802aa94e40e73d727227de38e498fbc6b5152818b
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > deliver d1 to=s message=go

@@ -1,7 +1,7 @@
 # scope-malformed-acquisition: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=761d330eb7685ea35c88dabea4c6b03854e93d2874096b37b9db662b091daf8c
+> load s identity=6e2f3f420b97dba88ce11c4f142bf39ef10fd939b15e3b485f660ce63c1d13bf
 > stub resource.open value="malformed"
 > stub resource.close value=nothing
 > deliver d1 to=s message=go

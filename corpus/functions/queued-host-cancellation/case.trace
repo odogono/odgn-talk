@@ -1,7 +1,7 @@
 # Unblessed: queued Host Function cancellation labels (#490); first blessing awaits human review.
 # Named functions and Lambdas cancelled before dispatch keep fn, have no Run id,
 # spend no Fuel or allocation, and never execute their bodies.
-> load home identity=803788f4a40332fc1d8f46a32e545040e3e7deb34d3114cc2ab3972d2e45567f
+> load home identity=49fbbfe51b1313108ee81fd113e2cc99c97a6466f4e394b4f0533ebd7b87cc5a
 > request d1 to=home message=named
 > pump clock=2026-09-30T09:00:00Z
 seg home/r1 start delivery=d1 handler=named clause=1 fuel=10 alloc=32 state=8 end=return

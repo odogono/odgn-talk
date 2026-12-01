@@ -1,4 +1,4 @@
 # Pins `not in a guard` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=937353a79781bb69cf153602a1433dcb29106a716c10d7cddd658e00b3ccccd2
+> load bad identity=4a330b4ba6a8876148ce56103311ab825b057c902e0bb781b91403da1e7eb492
 diag bad code="not in a guard" pos=4:14 end=4:15
 > vars

@@ -37,7 +37,7 @@ const uri = 'file:///workspace/main.talk';
 const manifest = {
   kind: 'demo',
   version: '1',
-  language: '1.0-rc.4',
+  language: '1.0-rc.5',
   grants: [
     {
       name: 'http',

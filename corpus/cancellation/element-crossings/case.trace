@@ -1,6 +1,6 @@
 # First blessing approved for #1143 on 2026-10-17; see docs/reviews/object-element-references/README.md.
-> load s identity=23bece2f3d960b925a94f5da20222efa9f6d08fe9daebc8d51cba067414ee997
-> load t identity=f5158918aa1594db8b5130344223c21a74dc21e6aa43cb9777a3377e3013dd6f
+> load s identity=c4f986633c6e7bf24dfd3d5a69cc4987ee5807cc4f60d071c8625c7b02d998d6
+> load t identity=4ece1fc3d600e2887a01ebe22cb7f2ca236038522ad2768d1965e245ce727d52
 > deliver d1 to=s message=go
 > deliver d2 to=t message=go
 > pump clock=2026-10-17T09:00:00Z

@@ -1,5 +1,5 @@
 # First blessing approved by the maintainer on 2026-10-07 for #141.
-> load s identity=912915dfa64d8c49cc880a7c019157a0d1598792a22e632330c96280999d39ec
+> load s identity=743be490735750653a67acdb533b12bc54fba1380cd5eb96698839b5e8b0163d
 > request d1 to=s message=go
 > pump clock=2026-10-06T12:00:00Z
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=153 alloc=1120 state=0 end=return

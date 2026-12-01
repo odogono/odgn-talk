@@ -1,18 +1,18 @@
 # replacement-transitive: A failed dependent Library changes nothing. Successful replacement rebuilds transitive importers and extensions, discards old work in load order, and leaves carried Function Values stale.
 
-> add-library base identity=19bf090b4009638f5d17eea108aa4c97a8c92cabb0f7fba7e37f7c0dac8ac5b4
-> add-library middle identity=343860acad0af0fdbc7a4293a37182ca25bf4266810624c81c183fc686fcc9db
-> load a identity=50d0b6b745b480666a3bce277d8ebd9ddd4f4fa4d2b703a81f3a398733d98f0e
-> load b identity=65ded76cc6dcda0e7a5ab28682669340a939438e7a19448ce007e7d2fcf1e3e3
-> extend b source="use count from base" & newline & "script variable fresh = 3" & newline & "on go" & newline & "  return count() + n + fresh" & newline & "end go" identity=0b246d936440d0f69dc75e58cd6c0a34fea4e45af5b89b59dc5b4e9764279569
+> add-library base identity=821f007afda7f43626b1619246ccc12bf0b43e89d4495ca260e0cdb768a4d780
+> add-library middle identity=aaf0d3025c3f55ffe20acde6e86e78ea4de0c754dc5efb09845e232773224eab
+> load a identity=ee24eed5b4a61f2a5f6cc57f9598186a1b94ba03a28aff467f75dc396a8e2e54
+> load b identity=945b5ba76a053cbac314d333e8bf6d3e4d1c33c898ddb720a61d17835ee97685
+> extend b source="use count from base" & newline & "script variable fresh = 3" & newline & "on go" & newline & "  return count() + n + fresh" & newline & "end go" identity=4a720ce1c5f98e4c15bb32f2d6219dd779899436f0361278f7d2ca6af12d6b42
 > deliver d1 to=a message=make
 > pump clock=1970-01-01T00:00:00Z
 seg a/r1 start delivery=d1 handler=make clause=1 fuel=21 alloc=32 state=208 end=wait until=1970-01-01T00:00:01Z
 pumped state=idle fuel=21 next=1970-01-01T00:00:01Z
-> replace-library base carry=yes source="function other" & newline & "  return 2" & newline & "end other" identity=ecbea0b1cfb46ec3830ef6ad8e9a52f5fe6cf64c510809b8624f46e64dfcae12
+> replace-library base carry=yes source="function other" & newline & "  return 2" & newline & "end other" identity=e57d11de3959e57aacbe3ec5b96658595b73d2410112fc39a40421aec4f8a197
 diag middle code="unknown import" pos=1:5 end=1:10
 diag middle code="unknown name" pos=3:10 end=3:15
-> replace-library base carry=yes source="function count" & newline & "  return 7" & newline & "end count" identity=0f954198f9c403509af29255321948c342769e4771fb70a723d6a3e543a35dc1
+> replace-library base carry=yes source="function count" & newline & "  return 7" & newline & "end count" identity=7e01af1caa90e0ff7000142e50049002ae1d9b9891ddaab8f546d81298c6b359
 stopped a reason="reload" discarded=[a/r1]
 stopped b reason="reload"
 > deliver d2 to=a message=go

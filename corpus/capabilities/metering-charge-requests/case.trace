@@ -5,7 +5,7 @@
 # without a Stretch; r2's q2 is more than its Run has left, so r2 faults at
 # its call. After r1's answer, q3 is inactive and spends nothing.
 
-> load reader identity=c84c4d496fce0c496718ccbcfa3735e59d69aa5f384c26f0d7f004f8e74e6d17
+> load reader identity=82880751bcc40c13623e0969de4ec2e053780813313ebbe505067d358be8fba0
 > deliver d1 to=reader message=go
 > deliver d2 to=reader message=go
 > pump clock=2026-10-29T09:00:00Z

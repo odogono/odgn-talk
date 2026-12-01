@@ -1,8 +1,8 @@
 # Standard Console write accepts Function Values nested in Containers.
 # A Library's say uses the caller's Grant. Read accepts an empty line,
 # with extra starting and late Fuel; save/restore replay keeps declarations.
-> add-library helper identity=088b23d437c26c2202ac11982b5df28f89267e2e32c2f4791bde6e08f087ed52
-> load s identity=ea27a354e1f146db046568ee6cc1db6d315aa2f2e3d64f4c8a891df40a512aaf
+> add-library helper identity=e9d3c8404505fe98a41c4ef9fab49ac6d6dd42f614d3741b099315c935bda67b
+> load s identity=75d9ccc1628dcfbdd2e4488d3a423d652deb54c981ff50eb04ee6aeddab499c2
 > stub console.write charge=5
 > stub console.read charge=3
 > deliver d1 to=s message=go

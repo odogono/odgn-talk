@@ -1,4 +1,4 @@
 # Pins `no conversion` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141; its source moved from `as list` to `as map` when `as list` began converting a Path (#2366).
-> load bad identity=e733e05d2eda13de5e430250ca4575c9c745161c3243bc1e0c45e2b825053423
+> load bad identity=7b549913093e2960e8bcb4fd22ec7052173b6c09970065668ee4c506c4d1aac1
 diag bad code="no conversion" pos=2:10 end=2:12
 > vars

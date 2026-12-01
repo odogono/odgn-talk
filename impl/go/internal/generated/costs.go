@@ -132,6 +132,10 @@ var Costs = CostsTable{
 			Issue:  "#2364",
 			Change: "Language 1.0-rc.4 activates Paths (ADR 0184) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration.",
 		},
+		CostsTableChangeEntry{
+			Issue:  "#2384",
+			Change: "Language 1.0-rc.5 activates the Ask Word (ADR 0185) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration.",
+		},
 	},
 	Measure: CostsTableMeasure{
 		Size:       "the logical size of the value, as the [[size]] table gives it",

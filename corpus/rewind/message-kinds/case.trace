@@ -10,8 +10,8 @@
 # Each rewound Segment's `add` rolls back, so n counts only the Runs that
 # completed: 1 + 10 + 100.
 
-> load board identity=7b0877fe0d08118a436b9f5ca23207d5cf3477b2fa37f8096ff03f3400bec6f1
-> load knight identity=b771c9facac8d151515cac7cb3096fb2b6f4279f9dbdbe7323802170d121cf57
+> load board identity=8457519ed57c9ac5e555dcc83b2f4e72a62480013e04d0008d0bd4f296e16c96
+> load knight identity=8bf35b5a1aaa378d7a962935eff9f582270e5e1f18c3c987630ac57547d3e568
 > stub api.ping value=1
 > stub api.ping value=1
 > stub api.ping value=1

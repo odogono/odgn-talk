@@ -1,9 +1,9 @@
 # GrantsAsUsed counts Library needs, trims io.unused and removes spare.
 # Extend cannot regain a discarded Operation. The runner's save/restore
 # replay rebinds the original wider template but keeps only io.read.
-> add-library helper identity=40bcf90aec448f0e66ba87ade34b7cb472ccdb770e2a545eea6a3562a1464e57
-> load s identity=5c88618dcc5542a64200c04b3826f7f0b4b993304b5e0f6208cf323140938176
-> extend s source="on extra" & newline & "  ask io to unused" & newline & "end extra" identity=9a59915868d5a175205507e58a829e9de3492f2d9043317f3d267900178a2e5f
+> add-library helper identity=906284d267306d03623d13a0c6e8140a53bff3896e46443e72c04b0bad136e0c
+> load s identity=5e5bda6460fcf8d76da5ec60679bc7bd8e9c6c114465664dc7d2767dc592b72a
+> extend s source="on extra" & newline & "  ask io to unused" & newline & "end extra" identity=911679d46278b8a0f74e271e2f0ae191e6cb4d5b5813bcd0a092860606cffbbd
 diag s+1 code="unknown operation" pos=2:13 end=2:19
 > stub io.read value=7
 > deliver d1 to=s message=go

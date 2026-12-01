@@ -1,13 +1,13 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134; correction approved on 2026-10-07 for #392.
 # Missing transitive/private needs, caller calls and charges, sequential suspending
 # answers, Library cleanup after cancellation, late answers and revocation.
-> add-library helper identity=aa0451f9fa26e766696e94750e18a189e4eb9be242aa50ddddf6731abb8ebaa5
-> add-library wrapper identity=4ca81c0d2df632244bb18900e02623a8cb5c4a2977a31e9fa3bf236e0ff1d68a
-> load missing identity=1c448f0413e9cc705b995514621427b62df72f64130a45d03c25d1e4cc564396
+> add-library helper identity=004d198b31e092ab3a8900011f2463080cca888dfd4b708f057503a724f84791
+> add-library wrapper identity=1655f101e51ccc8c1733f3270d9f5ae4e79c545ae7f87dfa60124c31cd8706e9
+> load missing identity=d3f6b91f3a54a8b1b7c2c8bd323278b4dbd9a94d6b2ad38d36a5b23adc1ab2f1
 diag missing code="missing grant" pos=1:1 end=1:4
 diag missing code="missing grant" pos=1:1 end=1:4
 diag missing code="missing grant" pos=1:1 end=1:4
-> load s identity=08ad19ec488a381bc29223f7302d1fcdddd3b3bd7f05aa85b2399954cc233de9
+> load s identity=5a6f52b8cc63f5c5f16cf007eb13350fda975503ffd0eec05d149e6a34d7d8d9
 > stub io.read value=7
 > deliver d1 to=s message=immediate
 > pump clock=2026-10-04T12:00:00Z

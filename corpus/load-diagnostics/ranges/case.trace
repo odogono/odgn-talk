@@ -1,8 +1,8 @@
 # Unblessed: load diagnostic ranges (#2333); first blessing awaits human review.
-> load line-end identity=a83348b45bfef21845599b02aa28f76531c66f7ccd2391288b0c109230ed0a59
+> load line-end identity=a8d8c1f9d67bed2b7c3678d8e115e306459bf831b9b64f6f5ac13a71a5a4c600
 diag line-end code="unexpected token" pos=2:11 end=2:11
-> load end-of-source identity=387892f99a9f71645e82334bade6927936deb9fe26f9ebe3f8ea8a98bbc3e93b
+> load end-of-source identity=983d32e84df6768065a574f63971f85f064ab9462eb53aac0a0e1d329b4152f3
 diag end-of-source code="unexpected token" pos=2:11 end=2:11
-> load multi-line-text identity=fffcf1c8d9120fd28b704418863083447dc2abc1db6981965a42119bc4d3f784
+> load multi-line-text identity=d9651939cfbad02b4aafc5660be19ca3a8901fb670949a5e718b4c7840216eec
 diag multi-line-text code="duplicate key" pos=2:17 end=4:6
 > vars

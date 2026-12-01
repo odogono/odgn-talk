@@ -7,7 +7,7 @@
 # pads with two newlines. Its Fuel, allocation and state figures are Cost
 # Model 0's, as the TS Core blessed them.
 
-> load padding identity=68d39576430fadd160f31be868fcdeae7ac8ccf1bb2d7178aca51053e81acfba
+> load padding identity=b6f03a42af5dc8ef2b35c4a53b53b334595d4ccaeeafe04f85f1384aa496e236
 > deliver d1 to=padding message=go
 > pump clock=2026-09-30T09:00:00Z
 seg padding/r1 start delivery=d1 handler=go clause=1 fuel=105 alloc=85 state=102 end=return

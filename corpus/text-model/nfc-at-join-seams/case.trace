@@ -7,7 +7,7 @@
 # over the "z" of "ez" leaves one Character. Its Fuel, allocation and state
 # figures are Cost Model 0's, as the TS Core blessed them.
 
-> load seams identity=79b4c6f80f1f7a87d64c82c441d3b98c3d07240f45fd0dc30fecc279e9410b0d
+> load seams identity=52ff8f28ca41d4f2bbfc6b4014a06e8f6f5acbaa08dbd32135c0b9d726120238
 > deliver d1 to=seams message=go
 > pump clock=2026-09-30T09:00:00Z
 seg seams/r1 start delivery=d1 handler=go clause=1 fuel=105 alloc=201 state=149 end=return

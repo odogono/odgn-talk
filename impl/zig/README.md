@@ -15,7 +15,7 @@ design decisions that bind it are recorded on
 
 Built step by step through
 [Appendix B](../../spec/appendix-b-implementation-order.md), it conforms to
-language 1.0-rc.4 and Cost Model 0
+language 1.0-rc.5 and Cost Model 0
 ([#636](https://github.com/odogono/odgn-talk/issues/636)): it passes every
 Corpus case, every Trace Case in both replays and the pinned Unicode tests, its
 REPL reproduces every Session Transcript, and `talk.h` declares every `talk.go`

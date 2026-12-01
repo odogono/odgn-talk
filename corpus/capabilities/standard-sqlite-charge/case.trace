@@ -5,7 +5,7 @@
 # paid latches a refusal after the accepted prefix and faults at the call. An
 # omitted max is the binding's cap, which no longer charges up front: d3's one
 # row takes 2 steps.
-> load s identity=a157afc2471cc33224d3046b5f45f15f369b41cbc1c56b4c5f61474c939ad116
+> load s identity=58f5e54c08a09678d38d02939610b36f95f95d9d2a606fc629219dd6c55b8ade
 > stub sqlite.query value={columns: ["n"], rows: [[1]]}
 > stub sqlite.query value={columns: ["n"], rows: [[1], [2], [3], [4], [5], [6], [7], [8]]}
 > stub sqlite.query value={columns: ["n"], rows: [[1]]}

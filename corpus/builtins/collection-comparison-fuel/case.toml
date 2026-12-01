@@ -1,7 +1,7 @@
 # Collection comparison visit charges (#869), Cost Model 0.
 kind = "trace"
 [versions]
-language = "1.0-rc.4"
+language = "1.0-rc.5"
 costModel = "0"
 [[scripts]]
 name = "s"

@@ -1,5 +1,5 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134; correction approved on 2026-10-07 for #392.
-> load s identity=9a5dc19c64bca7b6948cb8ea51f8a3947ce194da859b0ad21f9d099cf6e28226
+> load s identity=00b4cd2f4f5d1cbe67c8fbe459212a3c7fff28dc3f6b4082432ef08afdc07de9
 > stub api.read value=7
 > stub api.read value=8
 > deliver d1 to=s message=optional

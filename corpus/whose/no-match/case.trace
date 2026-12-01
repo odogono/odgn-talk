@@ -1,5 +1,5 @@
 # Unblessed: a Whose Clause with no match (#547); first blessing awaits human review.
-> load s identity=d7f9b9f8bd688d0ea7e5a06c2eee16e2401dad32602f6290ac333acca872761b
+> load s identity=dad3408682ac0240b4fba79dcf177c2e346556ecf231c1592be1437b92e7b6b0
 > request d1 to=s message=go
 > pump clock=2026-10-10T12:00:01Z
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=200 alloc=861 state=0 end=return

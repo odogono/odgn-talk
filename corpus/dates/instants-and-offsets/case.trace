@@ -6,7 +6,7 @@
 # domain`. Its Fuel, allocation and state figures are Cost Model 0's, as the
 # TS Core blessed them.
 
-> load stamps identity=fff8a36e5c93c05f3ad4fd09185481e555bf6857ce3b8c02efa2aae12e139a97
+> load stamps identity=6b526ce5da06b13e2c4c763e8656587ccd5669995e0325b64821c02ad5e3afa8
 > deliver d1 to=stamps message=go
 > deliver d2 to=stamps message=calendar
 > deliver d3 to=stamps message=hours

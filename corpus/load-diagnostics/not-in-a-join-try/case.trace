@@ -1,8 +1,8 @@
 # Unblessed: `not in a join` for a Join member inside a `try` (#423); first blessing awaits human review.
-> load bad identity=eebf8b8bc759add59406bebb091b3237572c21beacc31a2ff6ec8db37172ec55
+> load bad identity=64f4b71dd4f9bab8f55722a243b84f3c67f2d8c3dc2a67d2100164c9712fda60
 diag bad code="not in a join" pos=4:1 end=4:4
 diag bad code="not in a join" pos=5:1 end=5:5
 diag bad code="not in a join" pos=7:1 end=7:6
-> load good identity=37c0002a3d378e9aea3350810326cfc6108b436b10a45d724725763fc2e55319
+> load good identity=b1762ffc1589eb4128cc763610fd35865e63d8141d7a354646543ad86ead86f0
 > vars
 vars good

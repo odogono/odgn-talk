@@ -2,7 +2,7 @@
 
 <!-- generated: version -->
 
-This is language **1.0-rc.4**, with Cost Model **0**.
+This is language **1.0-rc.5**, with Cost Model **0**.
 
 <!-- end -->
 

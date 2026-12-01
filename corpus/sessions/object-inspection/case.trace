@@ -1,26 +1,26 @@
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> extend session source="on notice" & newline & "say " & quote & "%notice" & quote & newline & "end notice" identity=55708f44c00bdc0ba8dec87a400f6db34c6be4690515d331c3ed20a021141a2a
-> extend session source="--| Original." & newline & "function plus x = 1" & newline & "return x + 1" & newline & "end plus" identity=60c413841009fce0ca8ff64e516750c51dd37cefc8585f3ec853501b530b4438
-> extend session source="on entry1" & newline & "return plus" & newline & "end entry1" & newline identity=c62fabe1d73898216806a39bc59d56754668b15942bf8b4f64e3ce5a8605052f
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> extend session source="on notice" & newline & "say " & quote & "%notice" & quote & newline & "end notice" identity=65a3829beef79d52fd21781579777d5a129ab10dabe7a21e3b385a420398789f
+> extend session source="--| Original." & newline & "function plus x = 1" & newline & "return x + 1" & newline & "end plus" identity=4dc37625db54b5810ed814ac89fc38ef7724bbf09ea19b25c6e4f5936ca97772
+> extend session source="on entry1" & newline & "return plus" & newline & "end entry1" & newline identity=7d3cbd5a1bf9e37a31453442d51311f85ac0860882337deac0f23190e7e1b123
 > request d1 to=session message=entry1
 > pump clock=1970-01-01T00:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=10 alloc=32 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 value=<function session:plus> fuel=10 alloc=32
 pumped state=idle fuel=10
-> extend session source="on entry2" & newline & "set the callback of root to {z: [plus], a: 7}" & newline & "end entry2" & newline identity=41f95480a925d2c2a05f36bb687ac07593ef333cccd54f8d61f502380f6b4241
+> extend session source="on entry2" & newline & "set the callback of root to {z: [plus], a: 7}" & newline & "end entry2" & newline identity=db12ee12c9b9d0bc0918a517990e15e5fd05b22ae9f8bb91d3b98359b3d2ea67
 > request d2 to=session message=entry2
 > pump clock=1970-01-01T00:00:00Z
 prop session/r2 object=<object InspectRoot "root"> name=callback op=set value={z: [<function session:plus>], a: 7}
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=41 alloc=226 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=41 alloc=226
 pumped state=idle fuel=41
-> extend session source="on entry3" & newline & "return root" & newline & "end entry3" & newline identity=57899f52f8382ab6ca0182f5789d1dc02f483b442b4497c272508b8cc953d2dc
+> extend session source="on entry3" & newline & "return root" & newline & "end entry3" & newline identity=4e7edd2fd05e500eece46e8bc22fc1a7f6c24bd4dd11553bebb4729b58fd1130
 > request d3 to=session message=entry3
 > pump clock=1970-01-01T00:00:00Z
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=7 alloc=0 state=0 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 value=<object InspectRoot "root"> fuel=7 alloc=0
 pumped state=idle fuel=7
-> extend session source="on entry4 entry4Object to entry4Names" & newline & "  repeat for each entry4Name in entry4Names" & newline & "    try" & newline & "      put {name: entry4Name, value: the (entry4Name) of entry4Object} into entry4Row" & newline & "    catch entry4Error" & newline & "      put {} into entry4Clean" & newline & "      repeat for each entry4Key in the keys of entry4Error" & newline & "        if entry4Key is not in [" & quote & "message" & quote & ", " & quote & "at" & quote & "] then" & newline & "          put the (entry4Key) of entry4Error into the (entry4Key) of entry4Clean" & newline & "        end if" & newline & "      end repeat" & newline & "      put {name: entry4Name, error: entry4Clean} into entry4Row" & newline & "    end try" & newline & "    say " & quote & "read " & quote & " & entry4Row" & newline & "  end repeat" & newline & "end entry4" & newline identity=d4f4dc4c04e7e8fc507878c9de6f44c2f7add7e23b25b3497aea2392e6aa31b1
+> extend session source="on entry4 entry4Object to entry4Names" & newline & "  repeat for each entry4Name in entry4Names" & newline & "    try" & newline & "      put {name: entry4Name, value: the (entry4Name) of entry4Object} into entry4Row" & newline & "    catch entry4Error" & newline & "      put {} into entry4Clean" & newline & "      repeat for each entry4Key in the keys of entry4Error" & newline & "        if entry4Key is not in [" & quote & "message" & quote & ", " & quote & "at" & quote & "] then" & newline & "          put the (entry4Key) of entry4Error into the (entry4Key) of entry4Clean" & newline & "        end if" & newline & "      end repeat" & newline & "      put {name: entry4Name, error: entry4Clean} into entry4Row" & newline & "    end try" & newline & "    say " & quote & "read " & quote & " & entry4Row" & newline & "  end repeat" & newline & "end entry4" & newline identity=f29f187c80d47dbdf4d3f5b652be8745532c8e347589648ba63a909620543605
 > request d4 to=session message=entry4:to: args=[<object InspectRoot "root">, ["callback", "child", "error", "shape", "z"]]
 > pump clock=1970-01-01T00:00:00Z
 prop session/r4 object=<object InspectRoot "root"> name=callback op=get value={z: [<function session:plus>], a: 7}
@@ -58,14 +58,14 @@ pumped state=idle fuel=0
 > vars
 vars session
 > save s1
-> extend session source="on entry5" & newline & "return the child of root" & newline & "end entry5" & newline identity=6994d52c81ff3bbd8e831d927e57fe9ae2e77bd5266a31e54a91c9537c9a8f2e
+> extend session source="on entry5" & newline & "return the child of root" & newline & "end entry5" & newline identity=7ee3458fad9a7428e88087ecf9db6f33aab7cdc30dc06f2396a19317107647c6
 > request d7 to=session message=entry5
 > pump clock=1970-01-01T00:00:00Z
 prop session/r7 object=<object InspectRoot "root"> name=child op=get value=<object InspectChild "dynamic">
 seg session/r7 start delivery=d7 handler=entry5 clause=1 fuel=11 alloc=16 state=0 end=return
 run session/r7 outcome=completed delivery=d7 handler=entry5 value=<object InspectChild "dynamic"> fuel=11 alloc=16
 pumped state=idle fuel=11
-> extend session source="on entry6 entry6Object to entry6Names" & newline & "  repeat for each entry6Name in entry6Names" & newline & "    try" & newline & "      put {name: entry6Name, value: the (entry6Name) of entry6Object} into entry6Row" & newline & "    catch entry6Error" & newline & "      put {} into entry6Clean" & newline & "      repeat for each entry6Key in the keys of entry6Error" & newline & "        if entry6Key is not in [" & quote & "message" & quote & ", " & quote & "at" & quote & "] then" & newline & "          put the (entry6Key) of entry6Error into the (entry6Key) of entry6Clean" & newline & "        end if" & newline & "      end repeat" & newline & "      put {name: entry6Name, error: entry6Clean} into entry6Row" & newline & "    end try" & newline & "    say " & quote & "read " & quote & " & entry6Row" & newline & "  end repeat" & newline & "end entry6" & newline identity=a3b1f14a374e00c11bad3edd44d90dcce90c9f67ea14d6d1414e766c5abe90db
+> extend session source="on entry6 entry6Object to entry6Names" & newline & "  repeat for each entry6Name in entry6Names" & newline & "    try" & newline & "      put {name: entry6Name, value: the (entry6Name) of entry6Object} into entry6Row" & newline & "    catch entry6Error" & newline & "      put {} into entry6Clean" & newline & "      repeat for each entry6Key in the keys of entry6Error" & newline & "        if entry6Key is not in [" & quote & "message" & quote & ", " & quote & "at" & quote & "] then" & newline & "          put the (entry6Key) of entry6Error into the (entry6Key) of entry6Clean" & newline & "        end if" & newline & "      end repeat" & newline & "      put {name: entry6Name, error: entry6Clean} into entry6Row" & newline & "    end try" & newline & "    say " & quote & "read " & quote & " & entry6Row" & newline & "  end repeat" & newline & "end entry6" & newline identity=dfa8f0a2cfbadcd465b6a8e411db052e26e18e7cec91dcc36978fbb852d74889
 > request d8 to=session message=entry6:to: args=[<object InspectChild "dynamic">, ["value"]]
 > pump clock=1970-01-01T00:00:00Z
 prop session/r8 object=<object InspectChild "dynamic"> name=value op=get value=9
@@ -76,14 +76,14 @@ pumped state=idle fuel=49
 > dispose object=<object InspectChild "dynamic">
 > pump clock=1970-01-01T00:00:00Z
 pumped state=idle fuel=0
-> restore from=s1 fingerprint=3729c48475a62e01cb5b535894ead1d5c455aec7109456a6e3fd447f459c72e8 mode=full disposed=[<object InspectChild "dynamic">]
-> extend session source="on entry5" & newline & "return root" & newline & "end entry5" & newline identity=b0f198b72ac63b51a0200001544082f5b5c0909d66dae506dba582add9e6d41d
+> restore from=s1 fingerprint=cee4f3036f68f837dc35a438e330dfd68d52802796f353a73ab2f73b49b36d75 mode=full disposed=[<object InspectChild "dynamic">]
+> extend session source="on entry5" & newline & "return root" & newline & "end entry5" & newline identity=8fb7ea3174dd8eb456ed43a8b9b2fc05120e46a82335a3444d024392f4f50bc2
 > request d7 to=session message=entry5
 > pump clock=1970-01-01T00:00:00Z
 seg session/r7 start delivery=d7 handler=entry5 clause=1 fuel=7 alloc=0 state=0 end=return
 run session/r7 outcome=completed delivery=d7 handler=entry5 value=<object InspectRoot "root"> fuel=7 alloc=0
 pumped state=idle fuel=7
-> extend session source="on entry6 entry6Object to entry6Names" & newline & "  repeat for each entry6Name in entry6Names" & newline & "    try" & newline & "      put {name: entry6Name, value: the (entry6Name) of entry6Object} into entry6Row" & newline & "    catch entry6Error" & newline & "      put {} into entry6Clean" & newline & "      repeat for each entry6Key in the keys of entry6Error" & newline & "        if entry6Key is not in [" & quote & "message" & quote & ", " & quote & "at" & quote & "] then" & newline & "          put the (entry6Key) of entry6Error into the (entry6Key) of entry6Clean" & newline & "        end if" & newline & "      end repeat" & newline & "      put {name: entry6Name, error: entry6Clean} into entry6Row" & newline & "    end try" & newline & "    say " & quote & "read " & quote & " & entry6Row" & newline & "  end repeat" & newline & "end entry6" & newline identity=a389ac6e1901cb5c0cb6cb1e37b83ffa8ef4ce124888acc676ae19a6ee76814b
+> extend session source="on entry6 entry6Object to entry6Names" & newline & "  repeat for each entry6Name in entry6Names" & newline & "    try" & newline & "      put {name: entry6Name, value: the (entry6Name) of entry6Object} into entry6Row" & newline & "    catch entry6Error" & newline & "      put {} into entry6Clean" & newline & "      repeat for each entry6Key in the keys of entry6Error" & newline & "        if entry6Key is not in [" & quote & "message" & quote & ", " & quote & "at" & quote & "] then" & newline & "          put the (entry6Key) of entry6Error into the (entry6Key) of entry6Clean" & newline & "        end if" & newline & "      end repeat" & newline & "      put {name: entry6Name, error: entry6Clean} into entry6Row" & newline & "    end try" & newline & "    say " & quote & "read " & quote & " & entry6Row" & newline & "  end repeat" & newline & "end entry6" & newline identity=a651253a9e954a5ba21f8f16e10283b246b147452d79e484284304449c38a5e3
 > request d8 to=session message=entry6:to: args=[<object InspectRoot "root">, ["callback", "child", "error", "shape", "z"]]
 > pump clock=1970-01-01T00:00:00Z
 prop session/r8 object=<object InspectRoot "root"> name=callback op=get error={}
@@ -110,14 +110,14 @@ call session/r9.c1 op=console.write args=["%notice"]
 seg session/r9 start delivery=d9 handler=notice clause=1 fuel=18 alloc=0 state=0 end=return
 run session/r9 outcome=completed delivery=d9 handler=notice fuel=18 alloc=0
 pumped state=idle fuel=18
-> extend session source="on entry7" & newline & "return the child of root" & newline & "end entry7" & newline identity=5e27877f5f5f3921a02e89754c454e27a35000deefbd15c8af0cbb58ddbe27f3
+> extend session source="on entry7" & newline & "return the child of root" & newline & "end entry7" & newline identity=da5c0111735c5ea2cab6116fe7adc8a8e8b044f52512a80dbc9c246ae75631c7
 > request d10 to=session message=entry7
 > pump clock=1970-01-01T00:00:00Z
 prop session/r10 object=<object InspectRoot "root"> name=child op=get value=<object InspectChild "dynamic">
 seg session/r10 start delivery=d10 handler=entry7 clause=1 fuel=11 alloc=16 state=0 end=return
 run session/r10 outcome=completed delivery=d10 handler=entry7 value=<object InspectChild "dynamic"> fuel=11 alloc=16
 pumped state=idle fuel=11
-> extend session source="on entry8 entry8Object to entry8Names" & newline & "  repeat for each entry8Name in entry8Names" & newline & "    try" & newline & "      put {name: entry8Name, value: the (entry8Name) of entry8Object} into entry8Row" & newline & "    catch entry8Error" & newline & "      put {} into entry8Clean" & newline & "      repeat for each entry8Key in the keys of entry8Error" & newline & "        if entry8Key is not in [" & quote & "message" & quote & ", " & quote & "at" & quote & "] then" & newline & "          put the (entry8Key) of entry8Error into the (entry8Key) of entry8Clean" & newline & "        end if" & newline & "      end repeat" & newline & "      put {name: entry8Name, error: entry8Clean} into entry8Row" & newline & "    end try" & newline & "    say " & quote & "read " & quote & " & entry8Row" & newline & "  end repeat" & newline & "end entry8" & newline identity=e3182558bd2523a62d9db63c897c2afbaaa56a33552da4d8cf09db2c2102963d
+> extend session source="on entry8 entry8Object to entry8Names" & newline & "  repeat for each entry8Name in entry8Names" & newline & "    try" & newline & "      put {name: entry8Name, value: the (entry8Name) of entry8Object} into entry8Row" & newline & "    catch entry8Error" & newline & "      put {} into entry8Clean" & newline & "      repeat for each entry8Key in the keys of entry8Error" & newline & "        if entry8Key is not in [" & quote & "message" & quote & ", " & quote & "at" & quote & "] then" & newline & "          put the (entry8Key) of entry8Error into the (entry8Key) of entry8Clean" & newline & "        end if" & newline & "      end repeat" & newline & "      put {name: entry8Name, error: entry8Clean} into entry8Row" & newline & "    end try" & newline & "    say " & quote & "read " & quote & " & entry8Row" & newline & "  end repeat" & newline & "end entry8" & newline identity=be083dfc4a6c1ff47703fc9385c004987496e65a6b25185347af224b7a263133
 > request d11 to=session message=entry8:to: args=[<object InspectChild "dynamic">, ["value"]]
 > pump clock=1970-01-01T00:00:00Z
 raise session/r11 code="object gone" at=session+10:9 pos=4:37
@@ -128,19 +128,19 @@ pumped state=idle fuel=202
 > dispose object=<object InspectChild "dynamic">
 > pump clock=1970-01-01T00:00:00Z
 pumped state=idle fuel=0
-> extend session source="on entry9" & newline & "return {z: 1, a: 2}" & newline & "end entry9" & newline identity=f4708e688db18dab7a3e9d61447b62c8a2029eea18e394e109b656faa4449110
+> extend session source="on entry9" & newline & "return {z: 1, a: 2}" & newline & "end entry9" & newline identity=7fa977191fcd3b65a191cf82f27b356feb83ff9ff62d20c3a5f027490423647c
 > request d12 to=session message=entry9
 > pump clock=1970-01-01T00:00:00Z
 seg session/r12 start delivery=d12 handler=entry9 clause=1 fuel=14 alloc=98 state=0 end=return
 run session/r12 outcome=completed delivery=d12 handler=entry9 value={z: 1, a: 2} fuel=14 alloc=98
 pumped state=idle fuel=14
-> extend session source="on entry10" & newline & "return given x: x" & newline & "end entry10" & newline identity=d9b5e92e4043f2394eaec05180f9daa0b4a8b63f7d593db3d1a5a66aacead099
+> extend session source="on entry10" & newline & "return given x: x" & newline & "end entry10" & newline identity=1faf83a7a9b6c795e4bee1321867b6712e0fbbdd79e1fafd0273f9a3a5998810
 > request d13 to=session message=entry10
 > pump clock=1970-01-01T00:00:00Z
 seg session/r13 start delivery=d13 handler=entry10 clause=1 fuel=10 alloc=32 state=0 end=return
 run session/r13 outcome=completed delivery=d13 handler=entry10 value=<function session+12:2:8> fuel=10 alloc=32
 pumped state=idle fuel=10
-> extend session source="on entry11" & newline & "return " & quote & "é" & quote & newline & "end entry11" & newline identity=a0212754c29065dfd506540ca7a1028585b4fb2893b16f1eddf2070c884b39a8
+> extend session source="on entry11" & newline & "return " & quote & "é" & quote & newline & "end entry11" & newline identity=130b9c651fc6898075e9b58cad00480c91cc77b77f8429b35d6f958a1a47d7a7
 > request d14 to=session message=entry11
 > pump clock=1970-01-01T00:00:00Z
 seg session/r14 start delivery=d14 handler=entry11 clause=1 fuel=7 alloc=0 state=0 end=return
@@ -148,7 +148,7 @@ run session/r14 outcome=completed delivery=d14 handler=entry11 value="é" fuel=7
 pumped state=idle fuel=7
 > vars
 vars session
-> extend session source="on entry12" & newline & "say " & quote & "%output" & quote & newline & "end entry12" & newline identity=953d1fe99fed7b5884eb1e58687de563f83093ee659a0a4d80bbe20b8b4bc34c
+> extend session source="on entry12" & newline & "say " & quote & "%output" & quote & newline & "end entry12" & newline identity=4adf3de4f7dc8d59d8405626d6d934e81b9481871577d601589ead9c0e16f777
 > request d15 to=session message=entry12
 > pump clock=1970-01-01T00:00:00Z
 call session/r15.c1 op=console.write args=["%output"]

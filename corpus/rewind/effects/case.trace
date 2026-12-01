@@ -4,7 +4,7 @@
 # back, as at a Limit Fault. The fire-and-forget `write` is final, so the
 # redispatched Run, s/r2, writes again.
 
-> load s identity=2489a5a1349296d005242c469810a1d28640ded140d1956138e31d710562114f
+> load s identity=9a8a380f190a3f84246f765544b6e06cfedc3a150c0c7ea3c5cf000f9b34dc18
 > stub resource.open value=nothing
 > stub resource.open value=nothing
 > stub resource.close value=nothing

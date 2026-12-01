@@ -1,6 +1,6 @@
 # Tag, option-domain and Shape checks run before call costs or Stubs.
 # Wrong name counts and Host attempts to raise bad locale become host error.
-> load s identity=512c0aef9e028891a426e19f90e36144cb7d5c2c6ef74028a997a38f8d6b4926
+> load s identity=d8634ba298c71a59aff089d0f35ed26a1930f44f6e1ca260b9ac932947ace8bf
 > deliver d1 to=s message=badTag
 > pump clock=2026-10-02T12:00:00Z
 raise s/r1 code="bad locale" at=s:3 pos=2:3

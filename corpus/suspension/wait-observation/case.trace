@@ -3,7 +3,7 @@
 # locals are pinned at registration; Script Variables are read at observation.
 # Guard errors skip a branch, source order breaks matches and timer ties, and
 # internal errors are observed even without an error Handler.
-> load s identity=dc8c774d0ad44f0801d9226134b194d64f1dd292c88f7bd030fb0501567acd3e
+> load s identity=36a056ac064ebe4e467f5374775efb90b1ac1a992ae5121ff5d0bd82bca575aa
 > deliver d1 to=s message=ping args=[0]
 > deliver d2 to=s message=watch args=[7]
 > deliver d3 to=s message=choose

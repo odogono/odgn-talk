@@ -8,7 +8,7 @@
 # stretch to 4 s and its third line falls at 09:00:50. The Core counts none of
 # this; it waits for each answer.
 
-> load song identity=d0e09f31fe95006f4f654fedc62d09205fd7ed0b66644b3e956c01aff35a6ddf
+> load song identity=d388f21fd7374ab5edfda1fb8de419f2c013d5bfe337d40142ae65d6d9cfe36e
 > deliver d1 to=song message=arrange
 > deliver d2 to=song message=now
 > pump clock=2026-09-30T09:00:00Z

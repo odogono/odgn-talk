@@ -2,7 +2,7 @@
 # faulting it. A successful test later also runs to completion. cap=1
 # stops the incoming Handler before its first instruction both times;
 # the waiting Run faults only when the final Pump resumes it.
-> load s identity=186d3c23df6bf3366862c13223ac81b98f46b68f8117ec15ddee1b6bc1dc01e7
+> load s identity=c16f282a69722722b36ff6b4b9bec2733ada2fd4cb607a7809ab526ee9f6538d
 > deliver d1 to=s message=watch limits={fuelPerRun: 15}
 > pump clock=2026-09-30T10:00:00Z
 seg s/r1 start delivery=d1 handler=watch clause=1 fuel=14 alloc=0 state=224 end=wait-for-any

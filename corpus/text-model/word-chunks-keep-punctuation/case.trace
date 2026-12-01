@@ -7,7 +7,7 @@
 # after it don't. Its Fuel, allocation and state figures are Cost Model 0's,
 # as the TS Core blessed them.
 
-> load words identity=333ce2fea6dbd7f1faf2956f7c328c44d6562855b12447f98d5e30b5132a3890
+> load words identity=b59bc837bf81ad3a0f19da577fb05938258f8a5194e99a6d4bbd90f65052743a
 > deliver d1 to=words message=go
 > pump clock=2026-09-30T09:00:00Z
 seg words/r1 start delivery=d1 handler=go clause=1 fuel=108 alloc=366 state=161 end=return

@@ -6,7 +6,7 @@
 # U+0301, and "b": 4 Characters and 9 code points. Its Fuel, allocation and
 # state figures are Cost Model 0's, as the TS Core blessed them.
 
-> load chunks identity=74ee51c80cbb2b6991db320fc1b51d0bd981296f0135b9ac1aca6290166a7bd6
+> load chunks identity=f4cb470a45075b812f0c08ef766727f7fda5fa1d338f8c7691ffa0944751a957
 > deliver d1 to=chunks message=go
 > pump clock=2026-09-30T09:00:00Z
 seg chunks/r1 start delivery=d1 handler=go clause=1 fuel=188 alloc=1928 state=300 end=return

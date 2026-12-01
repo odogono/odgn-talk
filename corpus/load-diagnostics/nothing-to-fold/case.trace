@@ -1,4 +1,4 @@
 # Pins `nothing to fold` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=82a58c7b46d9ee8ae9b136783f0d7db30d8f285f79189897fc1413457020094f
+> load bad identity=9f8d2b23aa4a1dc680831b004cc7e02d3d4773e2b7e961afea8161d472e8cac5
 diag bad code="nothing to fold" pos=2:22 end=2:30
 > vars

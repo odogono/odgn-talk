@@ -1,4 +1,4 @@
 # Pins `rest not last` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=7cb76adebc27e7ea99b6e51e08dd8345f81ece239ba5c5abb5c58a07a022d915
+> load bad identity=8c1895b733370c4dffe15979bf7bc5ddd6d3709796b1c903cf1a863715d8d368
 diag bad code="rest not last" pos=2:6 end=2:9
 > vars

@@ -11,7 +11,7 @@
 # Fuel is 4 dispatch + 2 constants + 20 matching + 8 next + 15 across
 # the three replacement bodies + 4 finish + 2 store-var + 3 ending = 58.
 
-> load edit identity=25b9160c746277abd6b71f6cdf28ab3248432d1c97563f3326f78643d9e778f9
+> load edit identity=e1cdb79224efc11f039385f9de14e61a0a707f737526d37bb1fe55da070a90e2
 
 # Matches, with positions 0 to 3 between the Characters of "a-b": empty at
 # 0, "-" from 1 to 2, the empty match at 2 discarded, and empty at 3. 14

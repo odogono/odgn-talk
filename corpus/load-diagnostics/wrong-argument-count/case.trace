@@ -1,4 +1,4 @@
 # Pins `wrong argument count` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=e29cd9656cd0cad10adcc11250655a0bdba270351873ca4043097bbe1a50dce9
+> load bad identity=12b06ae965368f9d4bae810cb3fa89b5840cdabf86690affda3799fb0e8364dd
 diag bad code="wrong argument count" pos=5:8 end=5:9
 > vars

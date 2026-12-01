@@ -3,7 +3,7 @@
 # at the later `ping` in the Run's first Segment rolls it back (ADR 0068). The
 # redispatched Run, s/r2, writes again, and that write commits.
 
-> load s identity=4ecb9cdc3707094288a6fb417e8c178c11bc64e3ca0732f706e3bd76b3310066
+> load s identity=2f3d1b93f2c0e5ade62ea072ea32351372fee33320c8111ff6d2a9db7c63c362
 > stub-effect s.st phase=begin status=ok
 > stub store.set value=nothing
 > stub api.ping value=1

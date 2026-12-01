@@ -1,5 +1,5 @@
 # Pins `not in a join` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=5cab06144665030c8ed7572e16c500468ea897f3e66769ad623013ddcc3c3f89
+> load bad identity=60bcbbe9fa50b48613c871e4c96650abeb37a7f0437c8fa1b07e01f2ddbeb5ff
 diag bad code="empty join" pos=2:1 end=2:5
 diag bad code="not in a join" pos=3:1 end=3:7
 > vars

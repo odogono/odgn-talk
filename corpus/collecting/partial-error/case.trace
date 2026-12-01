@@ -1,5 +1,5 @@
 # First blessing approved by the maintainer on 2026-10-07 for #141.
-> load s identity=cc1d0ef940df79c71ce91a1e2a22cc59af6f123c473cfebe22682ca018f7016b
+> load s identity=0b8dd0b2ef187afea3c404240060fe6359d26f88e0118474a6bc6e06ece9c8f3
 > request d1 to=s message=go
 > pump clock=2026-10-06T12:00:00Z
 raise s/r1 code="division by zero" at=s:14 pos=3:47

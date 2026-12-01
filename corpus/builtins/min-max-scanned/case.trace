@@ -3,7 +3,7 @@
 # item can't be compared, each delivered on its own so its Run's Fuel shows
 # the `scanned` it charged.
 
-> load m identity=be0a1f988b17c6205cd4d1c2a6c3ecea3536bf0b25f57a9e024d528fe563ef79
+> load m identity=d3cd2d67da3fa65b79e439f52777bb18cf915e65245ffa42c8454082a2e50431
 > deliver d1 to=m message=one
 > pump clock=2026-10-02T09:00:00Z
 seg m/r1 start delivery=d1 handler=one clause=1 fuel=34 alloc=144 state=64 end=return

@@ -9,8 +9,8 @@
 #   front/r1 as the reply, and front/r1 resumes with it in `it`, in the same
 #   Pump.
 
-> load front identity=3ec61dd034cda4885bebd543d2e0c28959e643f93a725fba278d7bfd82a4fdbb
-> load back identity=05db27183640e893240d384002016ce7ac180980332b2dc23d7c092d075a80c0
+> load front identity=1069fe2bf4b3711410fa8ffcfa684098ce5114a8ee631e37ff19c5ebe93a13d6
+> load back identity=ec72cfdc228205232225faf7958235b10b6c8389952ac5478f7b2dfde2dff154
 
 > deliver d1 to=front message=order args=["A1"]
 > pump clock=2026-09-30T10:00:00Z
@@ -21,7 +21,7 @@ pumped state=idle fuel=43 next=2026-09-30T10:00:05Z
 
 # Saved with both ends waiting.
 > save s1
-> restore from=s1 fingerprint=08f26895f3bdbfdfde04d38b2f30c63fde82235628d166048897c5372b3f281d mode=full
+> restore from=s1 fingerprint=0fbcd5303f3843307b11980d9e3ebc35737b5c4cba8387ae25f507f5cf030bbe mode=full
 
 # back's wait is overdue at 10:00:06, well inside front's MaxWait (10:00:30).
 > pump clock=2026-09-30T10:00:06Z

@@ -4,8 +4,8 @@
 # raises `no price` at its call, `ask` in oneline and `price` in command, and
 # neither makes its `note` call.
 
-> load oneline identity=0d0c7ab295d5c590407a781efd7adf00027c9cfccb0fb12df90e1b4cdf4f80c2
-> load command identity=5969b560b603e8c77b7764e520c3f1143812fcf5e966f7627f01aeeb652bb03f
+> load oneline identity=b4f65d216c369b73d2f80ef3e559fa5a44f53ed79cc511cf4af554f831df8f7b
+> load command identity=cd0fffd98bf81fd5287cfa30f81f65b717090110cb2e9c55f838a02a1f5f2a7e
 > stub till.price value=2
 > stub till.price value=2
 > stub till.price error={code: "no price"}

@@ -2,8 +2,8 @@
 # - Under the new fmt, KIND is "v2", so d2 fails the `note` Guard and ends
 #   `unhandled`, by the ordinary rule.
 
-> add-library fmt identity=5be8ee270a22c41547cec171642792e80fd52b2c7dd35f812595ab11a08ac664
-> load a identity=d8fe65cffad97f1587ed3a5c3a1c68ad521839ffc7fff868006992f47b8b1f7e
+> add-library fmt identity=430bbaa332b4193903ff6fe2a02d2f52d372886a6aafa4a6fe2d493275113cb3
+> load a identity=23340c208a064fe332a5428c372d27fa9072a34d49efd937d9eed010b8c23f3c
 
 > deliver d1 to=a message=go
 > deliver d2 to=a message=note args=["v1"]
@@ -14,10 +14,10 @@ pumped state=sliced fuel=20
 > save s1
 
 # The Host now holds only the new fmt.
-> replace-library fmt carry=yes source="constant KIND = " & quote & "v2" & quote & newline identity=f5032b8ea2b3cc1f71ce2e9380b57bba882832fbca4856764bca439db2296220
+> replace-library fmt carry=yes source="constant KIND = " & quote & "v2" & quote & newline identity=3df60035dfe957e64a69a0da16ad49b89b29cf805aa36e03704579ae46b62909
 stopped a reason="reload" discarded=[a/r1] dropped=[d2]
 
-> restore from=s1 mismatch=reload-changed mailbox=keep fingerprint=9c1d114de62773045632b583d6448e781f3b2c88375e7073797af5f46aedf60a mode=partial reloaded=[a] discarded=[a/r1]
+> restore from=s1 mismatch=reload-changed mailbox=keep fingerprint=7185e3cdc6dca942e6af0c5145aac2fc52366ae7b03d5c3da4eeb287f1a528d9 mode=partial reloaded=[a] discarded=[a/r1]
 
 > pump clock=2026-10-28T10:00:01Z
 seg a/r2 start delivery=d2 handler=note fuel=12 alloc=0 state=16 end=unhandled

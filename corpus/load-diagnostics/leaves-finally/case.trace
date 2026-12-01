@@ -1,4 +1,4 @@
 # Pins `leaves finally` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=0888b2ad4dcc0cd7a631bee3b2bea8f65c6e51dce2840937d88e1a93496eac7f
+> load bad identity=be64498d92825f700fb6f37993f0fe569b682a586ef345ce4e0c2ee36836d73d
 diag bad code="leaves finally" pos=4:1 end=4:7
 > vars

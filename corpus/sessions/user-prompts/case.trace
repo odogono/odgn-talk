@@ -1,6 +1,6 @@
-> load session identity=be24d72881ab192489102dda68c182fa276abb2768ca9b20f5b1a60f981bdc44
-> extend session source="on size" & newline & "  ask user to choose [" & quote & "S" & quote & ", " & quote & "M" & quote & ", " & quote & "L" & quote & "], {prompt: " & quote & "Size?" & quote & "} and wait" & newline & "  say " & quote & "got " & quote & " & it" & newline & "end size" identity=25a8eaf14c6f458446c48d4f398f64105efa30d0333ec32f91963aba5a9b5387
-> extend session source="on entry1" & newline & "size and wait" & newline & "end entry1" & newline identity=baea2711d1dcf8e125c42d6192f2bb519089ce5fa73a61176f585263b6e9dd11
+> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> extend session source="on size" & newline & "  ask user to choose [" & quote & "S" & quote & ", " & quote & "M" & quote & ", " & quote & "L" & quote & "], {prompt: " & quote & "Size?" & quote & "} and wait" & newline & "  say " & quote & "got " & quote & " & it" & newline & "end size" identity=6a86a563f464e5eae1ae0f17f1a2900ce55d63776062b863abe0108860450a7b
+> extend session source="on entry1" & newline & "size and wait" & newline & "end entry1" & newline identity=ae951988957046a1200aaa64d7b9a617eb4a93b97e6fdf02ce06dc63720e9845
 > request d1 to=session message=entry1
 > pump clock=2026-10-10T10:00:00Z
 call session/r1.c1 op=user.choose args=[["S", "M", "L"], {prompt: "Size?"}]
@@ -12,8 +12,8 @@ call session/r1.c2 op=console.write args=["got M"]
 seg session/r1 resume fuel=25 alloc=38 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=65 alloc=196
 pumped state=idle fuel=25
-> extend session source="on name" & newline & "  ask user to enter " & quote & "Name?" & quote & " and wait" & newline & "  if it is nothing then say " & quote & "no name" & quote & newline & "end name" identity=70b75e832f610f7cf2b56613ddc1e1e2984040ca4ea7a8a6e0a3d7461bdf4dd5
-> extend session source="on entry2" & newline & "name and wait" & newline & "end entry2" & newline identity=8065264bc94b0a116fc0c4eff8ee8b9bfd7d9febbeaff9cd46431d05a13d9490
+> extend session source="on name" & newline & "  ask user to enter " & quote & "Name?" & quote & " and wait" & newline & "  if it is nothing then say " & quote & "no name" & quote & newline & "end name" identity=577b874a805c13f7fe7856411333d9c538e32fac6f7654e62fee5854244dc2f9
+> extend session source="on entry2" & newline & "name and wait" & newline & "end entry2" & newline identity=7ea4c9f1a593d06d95737e247c361c2cda13ac0b976ebaf6802410cf7369296f
 > request d2 to=session message=entry2
 > pump clock=2026-10-10T10:00:04Z
 call session/r2.c1 op=user.enter args=["Name?"]
@@ -25,8 +25,8 @@ call session/r2.c2 op=console.write args=["no name"]
 seg session/r2 resume fuel=25 alloc=8 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=52 alloc=8
 pumped state=idle fuel=25
-> extend session source="on hurry" & newline & "  try" & newline & "    with timeout of 5 s" & newline & "      ask user to confirm " & quote & "Quick?" & quote & " and wait" & newline & "    end timeout" & newline & "  catch {code: code}" & newline & "    say code" & newline & "  end try" & newline & "end hurry" identity=6af051d1775bd5aa26f6b7a1d29b233a98367f38425313e3f18151a7af23c900
-> extend session source="on entry3" & newline & "hurry and wait" & newline & "end entry3" & newline identity=a5cf5089ca036f96f410d0b344a7a4d662361c814fd53610e5851c37fb22ace1
+> extend session source="on hurry" & newline & "  try" & newline & "    with timeout of 5 s" & newline & "      ask user to confirm " & quote & "Quick?" & quote & " and wait" & newline & "    end timeout" & newline & "  catch {code: code}" & newline & "    say code" & newline & "  end try" & newline & "end hurry" identity=4221fea78205e10e2e5de44b6830be2a1accd56189cfb79e51e645231b3c2642
+> extend session source="on entry3" & newline & "hurry and wait" & newline & "end entry3" & newline identity=fb8505f6978527eaaa675af613b4874dc3985cb3a9db99afabc69280afe2eda5
 > request d3 to=session message=entry3
 > pump clock=2026-10-10T10:00:06Z
 call session/r3.c1 op=user.confirm args=["Quick?"]
@@ -39,8 +39,8 @@ call session/r3.c2 op=console.write args=["timeout"]
 seg session/r3 resume fuel=27 alloc=0 state=0 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 fuel=57 alloc=40
 pumped state=idle fuel=27
-> extend session source="on later" & newline & "  ask user to confirm " & quote & "Later?" & quote & " and wait" & newline & "end later" identity=3e8bf214069059022db66c9c51b48667b9570f61337ba74359d6b7cd4641d283
-> extend session source="on entry4" & newline & "send later to session" & newline & "end entry4" & newline identity=f4d336cd408b4f82a52e4c5952fd4d47c2780c73fe09bec216ce0705f153a36f
+> extend session source="on later" & newline & "  ask user to confirm " & quote & "Later?" & quote & " and wait" & newline & "end later" identity=ce8b66690f0d797d62f8039562d61f89484cff89b8acdba47dfb14b21fc07ab8
+> extend session source="on entry4" & newline & "send later to session" & newline & "end entry4" & newline identity=80a6c3deadfa9df484ad3bbbf4f697494cb3ef1c39ea6b9fd68cb11e925f0f83
 > request d4 to=session message=entry4
 > pump clock=2026-10-10T10:00:12Z
 send session/r4 to=session message=later
@@ -49,14 +49,14 @@ run session/r4 outcome=completed delivery=d4 handler=entry4 fuel=29 alloc=32
 call session/r5.c1 op=user.confirm args=["Later?"]
 seg session/r5 start from=session/r4 handler=later clause=1 fuel=15 alloc=0 state=224 end=ask-wait
 pumped state=idle fuel=44 next=2026-11-04T06:31:35.647Z
-> extend session source="on entry5" & newline & "tell user to notify " & quote & "Backup finished" & quote & ", {title: " & quote & "Backup" & quote & "}" & newline & "end entry5" & newline identity=a2275e053e7796925969b40edaa07e2eb379f0db4b09ed4bdcc694cb4e9f2726
+> extend session source="on entry5" & newline & "tell user to notify " & quote & "Backup finished" & quote & ", {title: " & quote & "Backup" & quote & "}" & newline & "end entry5" & newline identity=8ab11d771c6f2d56465d5fe6e90d55b6af1b404b73cb0954b5f183faef2c3ff8
 > request d5 to=session message=entry5
 > pump clock=2026-10-10T10:00:13Z
 call session/r6.c1 op=user.notify args=["Backup finished", {title: "Backup"}]
 seg session/r6 start delivery=d5 handler=entry5 clause=1 fuel=23 alloc=67 state=224 end=return
 run session/r6 outcome=completed delivery=d5 handler=entry5 fuel=23 alloc=67
 pumped state=idle fuel=23 next=2026-11-04T06:31:35.647Z
-> extend session source="on entry6" & newline & "ask user to confirm " & quote & "Now?" & quote & " and wait" & newline & "end entry6" & newline identity=7d7d2a3a4bdd1ad0dec1e21f9152b506fac7f2721d07f3c55936bff9360d843b
+> extend session source="on entry6" & newline & "ask user to confirm " & quote & "Now?" & quote & " and wait" & newline & "end entry6" & newline identity=a16f5f34a6640024d64a4e99a2fd36cfcd095c17d47b7cd758f8854a3d2de5fa
 > request d6 to=session message=entry6
 > pump clock=2026-10-10T10:00:14Z
 call session/r7.c1 op=user.confirm args=["Now?"] error={code: "user busy", message: "Another prompt is waiting for an answer"}

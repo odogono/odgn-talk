@@ -1,7 +1,7 @@
 # Unblessed: when a Join Member's wait takes its place in the wait order (#1752); first blessing awaits human review.
 
-> load a identity=fad7344f6d5795bdf6d64ba032bfa2e992fd613bedb0e39380f1aeea99e26055
-> load b identity=8ad7bf3bdf9ae0ab127e678308c1acf0fdaa01862554bcda06137e205e2122c1
+> load a identity=79a98bc10a7727f4819ffe13ab177e1a66bea5054fdda5c74b6178703b19b97d
+> load b identity=815898ec70237e8a0a2f3d996524daa29baeeb623ed84e623aaf2fa4a9d28874
 
 > deliver d1 to=a message=go
 > deliver d2 to=b message=go

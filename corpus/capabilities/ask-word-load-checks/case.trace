@@ -1,7 +1,7 @@
 # Unblessed: the Ask Word (#2387); first blessing awaits human review.
 # ask-word-load-checks: checks doesn't load; fine does, and runs.
 
-> load checks identity=e89158f2f3d82d24e7110f3c1d61b1de7cf0f4741f825c588802398fcf652012
+> load checks identity=b699595d3b315b9c6bfe2875cd084939e97b7af371597d50bc45f68edc388cbe
 diag checks code="wrong ask word" pos=2:12 end=2:14
 diag checks code="wrong ask word" pos=3:12 end=3:15
 diag checks code="wrong ask word" pos=4:12 end=4:14
@@ -15,7 +15,7 @@ diag checks code="wrong mode" pos=8:3 end=8:6
 diag checks code="wrong mode" pos=9:3 end=9:6
 diag checks code="unknown operation" pos=10:16 end=10:21
 diag checks code="wrong ask word" pos=13:14 end=13:17
-> load fine identity=97c22105e6fb2f271f9ea2594537da375ffa5197a170af7ecfb751dd70af9f0f
+> load fine identity=a8b52da719ab6d6306889866d0c4ebf96b3bbcdba6b8635b288f9de699d13cac
 > stub feed.latest value="new"
 > stub feed.latest value="since"
 > deliver d1 to=fine message=go

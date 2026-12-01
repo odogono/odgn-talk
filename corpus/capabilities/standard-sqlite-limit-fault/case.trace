@@ -2,7 +2,7 @@
 # The scope's commit only releases its savepoint, so a Limit Fault later in
 # the Segment rolls back everything, the committed scope included, with one
 # rollback hook and no abandonment call, since no scope is open.
-> load s identity=2487e4e6de0b4fa7bad7aa9915134e9669ee801e32dc9d1adbf4066cb7cc5d2a
+> load s identity=8ff5cfb86621e417b3b1e21a2d87426ef98a618b19cacd9bbe1a971747cbaa68
 > stub-effect s.db phase=begin status=ok
 > stub sqlite.begin value=nothing
 > stub sqlite.change value={columns: [], rows: [], changes: 1}

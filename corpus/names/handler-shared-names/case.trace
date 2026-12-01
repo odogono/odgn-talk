@@ -1,6 +1,6 @@
 # Unblessed: Handler names shared with Script Variables and Constants (#769); first blessing awaits human review.
 
-> load s identity=c666fc6657e14eb3ad004d247001adbd2007dd2f8fc480ff321472ede892e107
+> load s identity=5680a8208db6ef3759eb600449b7566135be305e05cc3910555dc43b4eca3355
 > deliver d1 to=s message=go
 > pump clock=2026-10-14T09:00:00Z
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=203 alloc=416 state=288 end=return

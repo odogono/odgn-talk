@@ -2,7 +2,7 @@
 # Pins the error code, delimiter field/value and property source position on
 # lists, integer ranges and text, plus valid text/range reads.
 
-> load items identity=5a337bf27934411f908d1262d569918f4c20b63b2803559b8afc0d45d8c9fe84
+> load items identity=8c113ae4d60ecf873df0e9d348d74dd3a648e4236bf01b0f3414e5eec8b6ad0a
 > deliver d1 to=items message=readItems args=[[1, 2], ""]
 > pump clock=2026-10-10T09:00:00Z
 raise items/r1 code="out of range" at=items:4 pos=4:10

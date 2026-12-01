@@ -4,7 +4,7 @@
 # the mailbox. It is ahead of s/r1's resumption, so it dispatches again as
 # s/r3 and parks, then runs once s/r1 ends. n counts s/r1 and s/r3 only.
 
-> load s identity=5da4bd970706f762daa620549e73abb3b3ff94460f53d81024bfe54d54616573
+> load s identity=5540a7dd703cad774f3a2598f7be59159141a824be9d64bc2b1743d69c002fa7
 > deliver d1 to=s message=tick
 > deliver d2 to=s message=tick
 > pump clock=2026-10-01T09:00:00Z

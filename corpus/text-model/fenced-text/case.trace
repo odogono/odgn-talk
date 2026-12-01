@@ -1,4 +1,4 @@
-> load fenced identity=2ba7307476c5e094d2adef1d1fd7162a894927c618825ad9422b984b741d10f7
+> load fenced identity=76ad11c50627ddb95680ae46bff024c32cd1f52a3c46d941d10c4bd545866ccc
 > deliver d1 to=fenced message=go
 > pump clock=2026-10-04T09:00:00Z
 seg fenced/r1 start delivery=d1 handler=go clause=1 fuel=128 alloc=775 state=456 end=return

@@ -3,8 +3,8 @@
 # Request, one runs out a Timeout Block in keys, and one is discarded when
 # keys is replaced, so a later key reaches only game's own Handler.
 
-> add-library keys identity=8a02f1376e965998d488d7657466fbc01581d9aef535886846222264a997292f
-> load game identity=f3a46f3508d7f31b603827761a66b6ab0b08cff5ba7ca9be443a0589373f34b0
+> add-library keys identity=4c34d724d574f6a50f50d0e29268b1f8fba84fc8e2ddd274557214124becd8bc
+> load game identity=fd8ef44dec76faccf5527d1a80ba9dcb315c5f071fe56fbc0c022248fb27a27a
 > request d1 to=game message=read
 > pump clock=2026-10-19T09:00:00Z
 seg game/r1 start delivery=d1 handler=read clause=1 fuel=26 alloc=0 state=304 end=wait-for
@@ -36,7 +36,7 @@ pumped state=idle fuel=42
 > pump clock=2026-10-19T09:00:04Z
 seg game/r5 start delivery=d5 handler=read clause=1 fuel=26 alloc=0 state=492 end=wait-for
 pumped state=idle fuel=26
-> replace-library keys carry=yes source="on nextKey" & newline & "  wait 1 s" & newline & "end nextKey" & newline & "on keyWithin duration" & newline & "  wait duration" & newline & "end keyWithin" identity=2016c9461fac73e1baaea9aa95351e0d885d4898f731a554529610ca6d338989
+> replace-library keys carry=yes source="on nextKey" & newline & "  wait 1 s" & newline & "end nextKey" & newline & "on keyWithin duration" & newline & "  wait duration" & newline & "end keyWithin" identity=ecc053b86e2c86a940d397f2bb858ea9479637d7399edc6632f100f802a96fb2
 stopped game reason="reload" discarded=[game/r5]
 > deliver d6 to=game message=pressed args=["X"]
 > pump clock=2026-10-19T09:00:05Z

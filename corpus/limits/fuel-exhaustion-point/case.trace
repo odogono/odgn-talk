@@ -21,7 +21,7 @@
 # Core blessed them: `iterate-times` allocates 24, each `add` a number, 16,
 # and `next` nothing.
 
-> load counter identity=8259fc165fa0a1a0f62854758bb26ee5296cdae0efe3652e83ba8b2ded35f030
+> load counter identity=df517711eb75d87cc51f0f7a1aee862c6fad65f63e6d2fc35a171b9272d3566d
 
 # 70 passes: 993 Fuel, exactly the limit, so the Run completes.
 > deliver d1 to=counter message=bump args=[70]

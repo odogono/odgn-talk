@@ -3,7 +3,7 @@
 # make-pattern has no result, so costs 20 Fuel and allocates nothing.
 # Dispatch, its operand and the matching catch/body add 31 Fuel; no frames
 # are unwound. Retained Text "pattern" and Number 42 total 23 + 16 = 39 bytes.
-> load splice identity=f41b3baa34ef4471f730bcf7c20d3f8b3b989e4736e179d22d8b3717e250a5f7
+> load splice identity=58983292dd8785e915d89af95766f500a9cda0d29cc732ab7b804140518dc62f
 > deliver d1 to=splice message=go
 > pump clock=2026-09-30T09:00:00Z
 raise splice/r1 code="wrong kind" at=splice:3 pos=6:9

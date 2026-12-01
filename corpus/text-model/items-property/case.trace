@@ -1,6 +1,6 @@
 # Unblessed: items property list reads and wrong-kind fields (#565); first blessing awaits human review.
 # Pins chapter 4's items results and Cost Model 0 charges on both Cores.
-> load items identity=65cd1a525930d39b376ee01e82efbcaf2a095bcb65b90b3b7a59377474884406
+> load items identity=401823fd682cdd8c4d65691e4bb0e57ac799943989111941b20720074a292630
 > deliver d1 to=items message=go
 > pump clock=2026-09-30T09:00:00Z
 raise items/r1 code="wrong kind" at=items:57 pos=11:11

@@ -2,7 +2,7 @@
 # angle-conversions: each conversion is correctly rounded, `radians(180)` is
 # pi and `degrees(pi)` is 180, and `degrees` raises overflow at 10^34.
 
-> load angles identity=4f455370e4ae359aac672332913c1b21f66246efe1319f1f4eb67b2dbfbc1f44
+> load angles identity=82ba548d2b7f0d8642b1ec740e107365f3c047371de230bb7f5654c2a58dca4a
 > deliver d1 to=angles message=go
 > pump clock=2026-10-21T09:00:00Z
 raise angles/r1 code="overflow" at=angles:34 pos=13:9

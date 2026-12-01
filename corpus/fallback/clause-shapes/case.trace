@@ -1,5 +1,5 @@
 # Unblessed: Clause Shapes (#2136); first blessing awaits human review.
-> load s identity=7d1aeb29d001c438f8a2387a79344a4d4a9dcdbacbf576201d187f6d17dc003f
+> load s identity=12b4f45a7da5f0df736bdb7897e659cf718a8928c59e4e93a777d52a46a1b4ee
 > request d1 to=s message=handle args=[{type: "inv", amount: 500}]
 > pump clock=2026-11-05T09:00:00Z
 seg s/r1 start delivery=d1 handler=handle clause=1 fuel=44 alloc=0 state=16 end=return

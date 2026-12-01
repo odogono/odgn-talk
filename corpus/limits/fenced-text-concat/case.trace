@@ -7,7 +7,7 @@
 # leave the Script Variable at its Segment-start value (size 22).
 # The successful Run adds concat (4), store-var (2), const (1), return (2):
 # 20 Fuel, 37 allocation, and retained size("a1b") = 19.
-> load fenced identity=0521adbe88fcf557253e6b32b751cb429c588c652854b4db406b9ed163b2f2a8
+> load fenced identity=23b6a4513ecbae5167acdd043ac617e66f0bb7ea823a2a4732f62cc981ea2d1c
 > deliver d1 to=fenced message=go limits={fuelPerRun: 11}
 > pump clock=2026-10-04T09:00:00Z
 fault fenced/r1 limit=fuel at=fenced:8 pos=3:8

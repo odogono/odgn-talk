@@ -1,9 +1,9 @@
 # Unblessed: tell block (#337); first blessing awaits human review.
 # library: s records twice through the Library; quiet doesn't load.
 
-> add-library audit identity=5ceb2f224dd64491e42459f1db8d51f9f2e125d825789336f172c0884ae7a20a
-> load s identity=a5ddfeaa9607fd339e7efed1672aa6f7f597e1f288036f6cfb354ed47e38102b
-> load quiet identity=88af680ff474a09d728ebe00afb5f617e6c8520602e6ef08b22f522849d20dcc
+> add-library audit identity=01d44ddabc29176dea0e56b759dd9af5d18864d2db83ee8650af1d354f13bc50
+> load s identity=edfe9569346fc5d4a4707d708ba1bd13b7a963f0f3f16fd0ef453edbfa63bb53
+> load quiet identity=b73b3adb89f769840cbfe125ef70ff24aa26fadff6ff00f5de4d6f0c49e63898
 diag quiet code="wrong mode" pos=3:1 end=3:4
 diag quiet code="wrong mode" pos=3:1 end=3:4
 > deliver d1 to=s message=go

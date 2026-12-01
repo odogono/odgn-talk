@@ -1,4 +1,4 @@
 # Pins `not a property` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=2c3012f4ea27675f63f8bf46be03efc55b494d4e342238723897afd4213c68f0
+> load bad identity=4808edf049dd6217235af6d26daa9e075890429b3e5e5d9d78ab4872ce7ca4c2
 diag bad code="not a property" pos=2:1 end=2:4
 > vars

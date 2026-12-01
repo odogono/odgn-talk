@@ -1,5 +1,5 @@
 # Dispatch charges once; parked work resumes FIFO while other clauses flow.
-> load s identity=1d581d0df280bef3338f06bc0f3b27d74108f0762bb134513e7ac4ca9de7ffed
+> load s identity=4babe2287903cf21f77c1c4af223fb908b1d985c1c1fa5120eca2a29e883ff4e
 > deliver d1 to=s message=queued args=[1]
 > deliver d2 to=s message=queued args=[2]
 > deliver d3 to=s message=dropping args=[3]

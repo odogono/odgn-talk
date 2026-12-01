@@ -2,7 +2,7 @@
 # Failed automatic abandonment disables st. Its watch and unwatch calls
 # must fail before Shapes, invalid names/messages, and unaffordable costs;
 # a later revocation does not change disabled-first precedence.
-> load s identity=bfcc3fdc0894d49a57af7e59f668e9ad14525a7d86dba82bf18654232b1011d0
+> load s identity=3bd6360f80122e5d335380603d4c883b39b3dc9b407200c8bd00b5d5e44c3e7e
 > stub store.open value=nothing
 > stub store.close error={}
 > deliver d1 to=s message=open
