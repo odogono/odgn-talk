@@ -335,6 +335,15 @@ const tmLanguage = {
     },
     keywords: {
       patterns: [
+        // The Ask Word `for` reads as `to` does, not as a loop's (ADR 0185).
+        {
+          match: String.raw`(?<![A-Za-z0-9_])(ask)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(for)(?![A-Za-z0-9_])`,
+          captures: {
+            1: { name: 'keyword.other.northtalk' },
+            2: { name: 'variable.other.northtalk' },
+            3: { name: 'keyword.other.northtalk' },
+          },
+        },
         wordsRule('constant.language.northtalk', constants),
         wordsRule('keyword.control.northtalk', control),
         wordsRule('keyword.operator.word.northtalk', [

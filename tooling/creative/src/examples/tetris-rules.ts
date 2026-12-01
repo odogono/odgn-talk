@@ -345,15 +345,15 @@ export const TETRIS_TESTS = {
 
 on testSoftDropScoresOne
   ask harness to key "ArrowDown" and wait
-  ask harness to property "text", "scoreText"
+  ask harness for property "text", "scoreText"
   assertEqual(it, "Score: 1")
 end testSoftDropScoresOne
 
 on testHardDropScoresTwoARow
   ask harness to key " " and wait
-  ask harness to property "text", "scoreText"
+  ask harness for property "text", "scoreText"
   assert(it is not "Score: 0", "a hard drop scores")
-  ask harness to property "text", "linesText"
+  ask harness for property "text", "linesText"
   assertEqual(it, "Lines: 0")
 end testHardDropScoresTwoARow
 
@@ -361,7 +361,7 @@ on testRestartStartsAgain
   ask harness to key " " and wait
   ask harness to click "restartButton" and wait
   ask harness to frame 1 ms and wait
-  ask harness to property "text", "scoreText"
+  ask harness for property "text", "scoreText"
   assertEqual(it, "Score: 0")
 end testRestartStartsAgain
 `,

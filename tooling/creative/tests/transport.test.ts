@@ -215,7 +215,7 @@ end beat
       : { error: started.error };
   };
   pumpAt(0n);
-  expect(await run('ask transport to tempo')).toEqual({ text: undefined });
+  expect(await run('ask transport for tempo')).toEqual({ text: undefined });
   await run('tell transport to setTempo 60');
   expect(await run('tell transport to setTempo 1000')).toMatchObject({
     error: expect.any(String),

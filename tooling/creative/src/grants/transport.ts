@@ -45,10 +45,11 @@ const operations = {
   },
   tempo: {
     mode: 'immediate',
+    ask: 'for',
     result: shape.number,
     cost: { fuel: 1 },
     description: 'The tempo, in beats a minute.',
-    examples: ['ask transport to tempo'],
+    examples: ['ask transport for tempo'],
   },
 } as const;
 

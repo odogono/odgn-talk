@@ -82,20 +82,22 @@ const operations = {
   ),
   page: {
     mode: 'immediate',
+    ask: 'for',
     args: [],
     result: shape.text,
     cost: { fuel: 0 },
     description: 'The name of the current Page.',
-    examples: ['ask harness to page'],
+    examples: ['ask harness for page'],
   },
   property: {
     mode: 'immediate',
+    ask: 'for',
     args: [shape.text, shape.text],
     result: shape.any,
     cost: { fuel: 0 },
     description:
       'Reads a property of the named Element of the current Page: its `text`, `visible`, or any other text, number or yes/no property.',
-    examples: ['ask harness to property "text", "scoreText"'],
+    examples: ['ask harness for property "text", "scoreText"'],
   },
 } as const;
 

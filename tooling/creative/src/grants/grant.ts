@@ -13,6 +13,9 @@ import { ELEMENT_KINDS } from '../model';
 /** One Operation's declaration, without its Host function. */
 export type OperationDeclaration = {
   readonly args?: readonly Shape[];
+  /** `for` when the call is spelled `ask g for op`, as an Operation named
+   * for what it gives is (ADR 0185); absent for `to`. */
+  readonly ask?: 'for';
   readonly command?: boolean;
   readonly cost: { readonly alloc?: number; readonly fuel: number };
   readonly description?: string;
@@ -103,6 +106,7 @@ export const manifestGrant = (definition: GrantDefinition<never>) => ({
     args: (op.args ?? []).map(shapeData),
     ...(op.labels?.length ? { labels: [...op.labels] } : {}),
     mode: op.mode,
+    ...(op.ask ? { ask: op.ask } : {}),
     ...(op.cost
       ? { cost: { fuel: op.cost.fuel, alloc: op.cost.alloc ?? 0 } }
       : {}),
@@ -126,6 +130,7 @@ export const libraryDeclarations = (definition: GrantDefinition<never>) =>
         mode: op.mode,
         args: op.args ?? [],
         ...(op.labels?.length ? { labels: op.labels } : {}),
+        ...(op.ask ? { ask: op.ask } : {}),
         ...(op.command ? { command: true } : {}),
       },
     ]),

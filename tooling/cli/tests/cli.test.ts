@@ -873,7 +873,7 @@ const folioDir = async () => {
     source: [
       'use assertEqual from test',
       'on testScoreStartsHigh',
-      '  ask harness to property "text", "scoreText"',
+      '  ask harness for property "text", "scoreText"',
       '  assertEqual(it, "Score: 100")',
       'end testScoreStartsHigh',
       '',

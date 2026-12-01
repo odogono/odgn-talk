@@ -8,7 +8,7 @@ import {
   type Token,
 } from '@northtalk/ts';
 import { builtins } from '../generated/lints';
-import { operationCall } from './calls';
+import { askWordIndex, operationCall } from './calls';
 import type { HostManifest } from './manifest';
 import { innermost } from './messages';
 import { expression, propertyRead } from './properties';
@@ -173,7 +173,7 @@ const operationCandidates = (
   if (operation?.op.pos === start) {
     return [...(manifest.grants.get(operation.grant)?.keys() ?? [])];
   }
-  const to = call.children.findIndex(e => e.kind === 'token' && e.v === 'to');
+  const to = askWordIndex(call.children);
   const receiver =
     call.rule === 'AskTell'
       ? call.children[to - 1]

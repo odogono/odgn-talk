@@ -125,13 +125,13 @@ test('the assertions cover the Page, texts and changed visibility', async () => 
 
 on testRecording1
   ask harness to click "reveal", {button: 0, x: 20, y: 10} and wait
-  ask harness to page
+  ask harness for page
   assertEqual(it, "page1")
-  ask harness to property "text", "note"
+  ask harness for property "text", "note"
   assertEqual(it, "Text")
-  ask harness to property "text", "secret"
+  ask harness for property "text", "secret"
   assertEqual(it, "Text")
-  ask harness to property "visible", "secret"
+  ask harness for property "visible", "secret"
   assertEqual(it, true)
 end testRecording1
 `);

@@ -2330,6 +2330,157 @@ describe('a Script message interface from its Clause Shapes', () => {
   });
 });
 
+// The Ask Word: `to` by default, `for` when the Operation declares it (ADR 0185).
+describe('the Ask Word', () => {
+  const timed = {
+    ...manifest,
+    grants: [
+      {
+        name: 'clock',
+        capability: 'clock',
+        operations: [
+          {
+            name: 'now',
+            mode: 'immediate',
+            ask: 'for',
+            args: [],
+            result: 'instant',
+            cost: { fuel: 1, alloc: 0 },
+          },
+          {
+            name: 'nap',
+            mode: 'suspending',
+            args: ['number'],
+            cost: { fuel: 1, alloc: 0 },
+          },
+          {
+            name: 'next',
+            mode: 'suspending',
+            ask: 'for',
+            args: [],
+            cost: { fuel: 1, alloc: 0 },
+          },
+          {
+            name: 'tick',
+            mode: 'fire-and-forget',
+            args: [],
+            cost: { fuel: 1, alloc: 0 },
+          },
+        ],
+      },
+    ],
+  };
+  const complete = (source: string, line: number, character: number) =>
+    setup(source, timed).request(
+      'textDocument/completion',
+      at(line, character),
+    ) as (Results['textDocument/completion'][number] & {
+      additionalTextEdits?: TextEdit[];
+    })[];
+  test('offers to and for after the receiver of an ask', () => {
+    expect(
+      complete('on demo\n ask clock \nend demo', 1, 11).map(i => i.label),
+    ).toEqual(['to', 'for']);
+  });
+  const typedLabels = (typed: string) =>
+    complete(
+      `on demo\n ask clock ${typed}\nend demo`,
+      1,
+      11 + typed.length,
+    ).map(i => i.label);
+  test('offers the Ask Words that a typed prefix starts', () => {
+    expect(typedLabels('f')).toEqual(['for']);
+    expect(typedLabels('fo')).toEqual(['for']);
+    expect(typedLabels('t')).toEqual(['to']);
+    expect(typedLabels('x')).not.toContain('to');
+  });
+  test('completes the same immediate and suspending Operations after either word', () => {
+    for (const word of ['to', 'for']) {
+      const source = `on demo\n ask clock ${word} \nend demo`;
+      const items = complete(source, 1, 12 + word.length);
+      expect(items.map(i => i.label)).toEqual(['now', 'nap', 'next']);
+    }
+  });
+  const edits = (word: string) =>
+    Object.fromEntries(
+      complete(
+        `on demo\n ask clock ${word} \nend demo`,
+        1,
+        12 + word.length,
+      ).map(i => [
+        i.label,
+        (i.additionalTextEdits ?? []).map(e => [
+          e.range.start.character,
+          e.range.end.character,
+          e.newText,
+        ]),
+      ]),
+    );
+  test('rewrites the Ask Word to the one the accepted Operation declares', () => {
+    expect(edits('to')).toEqual({
+      now: [[11, 13, 'for']],
+      nap: [],
+      next: [[11, 13, 'for']],
+    });
+    expect(edits('for')).toEqual({ now: [], nap: [[11, 14, 'to']], next: [] });
+  });
+  test('details and hover spell the call with its Ask Word', () => {
+    const items = complete('on demo\n ask clock to \nend demo', 1, 15);
+    expect(items.map(i => i.detail)).toEqual([
+      'ask clock for now',
+      'ask clock to nap ‹number› and wait',
+      'ask clock for next and wait',
+    ]);
+    const { request } = setup(
+      'on demo\n ask clock for now into t\nend demo\n',
+      timed,
+    );
+    expect(request('textDocument/hover', at(1, 16)).contents.value).toStartWith(
+      'ask clock for now\n',
+    );
+  });
+  test('reports wrong ask word and offers a quick fix that swaps it', () => {
+    const source =
+      'on demo\n ask clock to now into t\n ask clock for nap 1 and wait\nend demo\n';
+    const { sent } = setup(source, timed);
+    expect(
+      (sent.at(-1)!.params as Published).diagnostics
+        .filter(d => d.code === 'wrong ask word')
+        .map(d => d.range.start),
+    ).toEqual([
+      { line: 1, character: 11 },
+      { line: 2, character: 11 },
+    ]);
+    const swaps = (line: number) =>
+      setup(source, timed)
+        .request('textDocument/codeAction', lineRange(line))
+        .map(a => {
+          const action = a as unknown as {
+            diagnostics: { code: string }[];
+            edit: { changes: Record<string, TextEdit[]> };
+            kind: string;
+            title: string;
+          };
+          return [
+            action.title,
+            action.kind,
+            action.diagnostics.map(d => d.code),
+            action.edit.changes[uri]!.map(e => [
+              e.range.start.character,
+              e.range.end.character,
+              e.newText,
+            ]),
+          ];
+        });
+    expect(swaps(1)).toEqual([
+      ['Change to for', 'quickfix', ['wrong ask word'], [[11, 13, 'for']]],
+    ]);
+    expect(swaps(2)).toEqual([
+      ['Change to to', 'quickfix', ['wrong ask word'], [[11, 14, 'to']]],
+    ]);
+  });
+});
+
 // Each did-you-mean fix's title and replacement text, in the order offered.
 const fixes = (source: string, line: number, host: object = manifest) =>
   setup(source, host)

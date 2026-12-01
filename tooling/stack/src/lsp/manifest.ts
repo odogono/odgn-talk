@@ -8,6 +8,9 @@ import {
 import { record, string } from './protocol';
 export type ManifestOperation = {
   args: Shape[];
+  /** `for` when an immediate or suspending call is spelled `ask g for op`;
+   * absent for the default `to` (ADR 0185). */
+  ask?: 'for';
   /** Whether it is also a Host Command, called by its name alone (ADR 0094). */
   command: boolean;
   /** The declared cost; a manifest written by `ExportManifest` always has one. */
@@ -87,6 +90,15 @@ const scope = (value: unknown): ManifestOperation['scope'] => {
     ? { closes: string(data.closes) }
     : { opens: string(data.opens), abandon: string(data.abandon) };
 };
+const askWord = (value: unknown): 'for' => {
+  if (value !== 'for') {
+    throw new Error('Invalid Operation ask');
+  }
+  return value;
+};
+/** The word an `ask` of `op` writes after its receiver (ADR 0185). */
+export const askWordOf = (op: Pick<ManifestOperation, 'ask'>): 'to' | 'for' =>
+  op.ask ?? 'to';
 const kinds = new Set([
   'nothing',
   'boolean',
@@ -197,6 +209,7 @@ export const readManifest = (value: unknown): HostManifest => {
           ? {}
           : { examples: array(op.examples).map(string) }),
         mode,
+        ...(op.ask === undefined ? {} : { ask: askWord(op.ask) }),
         args: array(op.args ?? []).map(v => shape(v)),
         ...(op.labels === undefined || !array(op.labels).length
           ? {}
@@ -304,6 +317,7 @@ export const grantDeclarations = (manifest: HostManifest): GrantDecls =>
             args: op.args,
             command: op.command,
             ...(op.labels ? { labels: op.labels } : {}),
+            ...(op.ask ? { ask: op.ask } : {}),
           },
         ]),
       ),

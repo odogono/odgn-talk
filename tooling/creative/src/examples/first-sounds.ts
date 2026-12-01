@@ -210,7 +210,7 @@ export const lessonScript = (lesson: Lesson): string => {
     ),
     ...(lesson.name === 'tempo'
       ? [
-          '  ask transport to tempo',
+          '  ask transport for tempo',
           '  set the text of tempoText to it & " beats a minute"',
         ]
       : []),

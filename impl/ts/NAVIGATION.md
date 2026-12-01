@@ -229,6 +229,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 - Implementation: [LSP entry](../../tooling/stack/src/lsp.ts), [features](../../tooling/stack/src/lsp/features.ts), [workspace analysis](../../tooling/stack/src/lsp/workspace.ts), [senders and implementors](../../tooling/stack/src/lsp/messages.ts), [Manifest](../../tooling/stack/src/lsp/manifest.ts), [Operation dictionary](../../tooling/stack/src/dictionary.ts), [stdio CLI](../../tooling/cli/src/lsp.ts)
 - Rules: [LSP](../../spec/12-sessions-and-tooling.md#the-lsp), [Host Manifest](../../spec/09-embedding.md#the-host-manifest-format)
+- Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `to`/`for` completion, the Ask Word rewrite on accepting an Operation and the `wrong ask word` quick fix in [features](../../tooling/stack/src/lsp/features.ts); the spelled call in the [Operation dictionary](../../tooling/stack/src/dictionary.ts); the Manifest's `ask` in [Manifest](../../tooling/stack/src/lsp/manifest.ts); the editor applying the rewrite in [completion.ts](../../tooling/editor/src/completion.ts)
 - Tests and cases: [Language-feature tests](../../tooling/stack/tests/lsp.test.ts), [stdio fixture workspace](../../tooling/cli/tests/lsp-runtime.test.ts)
 - First check: `bun test tooling/stack/tests/lsp.test.ts`
 

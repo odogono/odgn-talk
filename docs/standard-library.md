@@ -60,7 +60,7 @@ says `and wait`.
 
 ```talk
 on note key
-  ask clock to now                                 -- the answer lands in `it`
+  ask clock for now                                -- the answer lands in `it`
   put it into started
   ask store to get key
   tell console to write "seen " & key

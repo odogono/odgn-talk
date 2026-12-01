@@ -1,5 +1,5 @@
 -- 08: a realistic Script on the multi-tenant Go server.
--- Host grants: `ledger` (suspending), `mail` (suspending), `clock` (immediate).
+-- Host grants: `ledger` (suspending), `mail` (suspending), `calendar` (immediate).
 -- Host messages: `handle` (one per incoming document), `nightly`.
 -- Written in the spellings I liked best in 01–07.
 
@@ -44,7 +44,7 @@ end handle
 
 on record n, a, d
   tell ledger to add {ref: n, amount: a, due: d}
-  ask clock for today
+  ask calendar for today
   if d - it < 7 days then
     notifyFinance n, "due within a week"
   end if

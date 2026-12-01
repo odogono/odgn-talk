@@ -6,7 +6,7 @@ A Civil Date is one value kind whose time of day is optional, and dates run from
 
 - **Field functions over Instants, read in UTC:** convenient, but `day(stamp)` would silently give the wrong day for most of the world.
 - **No Built-in conversion, so every conversion goes through a Capability:** it makes UTC maths an effect, puts it in the Trace, and keeps it out of Guards, though it needs no Host data.
-- **One `calendar` Capability that also reads the time:** a Script that only timestamps events would be granted a zone it never uses. `ask clock to today` can't work, because a day needs a zone.
+- **One `calendar` Capability that also reads the time:** a Script that only timestamps events would be granted a zone it never uses. `ask clock for today` can't work, because a day needs a zone.
 - **`now` as a Built-in reading the scheduler's Clock:** deterministic under replay, but #8 made reading the time a Capability, so a Host can withhold it.
 - **Zones only at Grant time:** simplest, but a Script that handles users in several zones couldn't do it.
 - **Zones only per call:** every call would repeat the zone, and a Host that already knows its tenant's zone couldn't supply it.
@@ -59,7 +59,7 @@ A Civil Date is one value kind whose time of day is optional, and dates run from
   - Instant − Instant and date-time − date-time give an exact duration in `s`, with at most nine decimal places.
   - Date-only − date-only gives `days` (ADR 0022).
   - Subtracting a date-only value from a date-time, or the reverse, raises `wrong kind`.
-- **Sketch 08:** `d - today()` becomes `ask calendar to today` followed by `d - it < 7 days`. The `calendar` Capability in the example Host is the zone-bound one.
+- **Sketch 08:** `d - today()` becomes `ask calendar for today` followed by `d - it < 7 days`. The `calendar` Capability in the example Host is the zone-bound one.
 - **Left for later:**
   - The literal syntax and the printed form of Civil Dates and Instants.
   - The Cost Model rates for the date Built-ins.

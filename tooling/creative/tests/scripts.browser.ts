@@ -440,7 +440,7 @@ export const runBrowserTests = async () => {
           'use assertEqual from test',
           'on testLabel',
           '  ask harness to click "button1" and wait',
-          '  ask harness to property "label", "button1"',
+          '  ask harness for property "label", "button1"',
           '  assertEqual(it, "nope")',
           'end testLabel',
           '',

@@ -45,6 +45,7 @@ import {
   type TextEdit,
 } from './protocol';
 import {
+  askWordOf,
   commandSelectors,
   type HostManifest,
   type ManifestOperation,
@@ -614,12 +615,15 @@ export const completion = (
   if (shapes) {
     return shapes;
   }
-  // `tell g to` calls only fire-and-forget Operations, and `ask g to` only the
-  // others; a `tell` block line calls any, in its own mode (ADR 0063).
+  // `tell g to` calls only fire-and-forget Operations, and `ask g to` or
+  // `ask g for` only the others; a `tell` block line calls any, in its own
+  // mode (ADR 0063). Accepting an `ask`'s Operation rewrites the Ask Word at
+  // `word` to the one it declares (ADR 0185).
   const operations = (
     grant: string,
     prefix: string,
     verb: 'ask' | 'tell' | 'block',
+    word?: { start: number; text: string },
   ) =>
     [...(manifest?.grants.get(grant)?.values() ?? [])]
       .filter(
@@ -628,14 +632,54 @@ export const completion = (
           (verb === 'block' ||
             (verb === 'tell') === (op.mode === 'fire-and-forget')),
       )
-      .map(op => operationItem(grant, op, rest, client));
+      .map(op => {
+        const offered = operationItem(grant, op, rest, client);
+        return word && askWordOf(op) !== word.text
+          ? {
+              ...offered,
+              additionalTextEdits: [
+                {
+                  range: rangeAt(
+                    source,
+                    word.start,
+                    word.start + word.text.length,
+                  ),
+                  newText: askWordOf(op),
+                },
+              ],
+            }
+          : offered;
+      });
+  // After an `ask`'s receiver, the Ask Words its typed prefix starts
+  // (ADR 0185).
+  const askWord = /\bask\s+[\p{L}\p{N}_]+\s+(\p{L}*)$/u.exec(line);
+  const words = ['to', 'for'].filter(w => w.startsWith(askWord?.[1] ?? '~'));
+  if (askWord && words.length) {
+    return words.map(w => item(w, 14));
+  }
   const operation =
-    /\b(ask|tell)\s+([\p{L}\p{N}_]+)\s+to\s+([\p{L}\p{N}_]*)$/u.exec(line);
-  if (operation) {
+    /\b(ask|tell)\s+([\p{L}\p{N}_]+)\s+(to|for)(\s+)([\p{L}\p{N}_]*)$/u.exec(
+      line,
+    );
+  if (operation && (operation[1] === 'ask' || operation[3] === 'to')) {
+    const [, verb, grant, text, gap, prefix] = operation as unknown as [
+      string,
+      'ask' | 'tell',
+      string,
+      string,
+      string,
+      string,
+    ];
     return operations(
-      operation[2]!,
-      operation[3]!,
-      operation[1] as 'ask' | 'tell',
+      grant,
+      prefix,
+      verb,
+      verb === 'ask'
+        ? {
+            start: offset - prefix.length - gap.length - text.length,
+            text,
+          }
+        : undefined,
     );
   }
   // A `tell` block's line starts with an Operation of its receiver (ADR 0063).
@@ -986,7 +1030,7 @@ export const hover = (
   );
   if (node?.rule === 'AskTell') {
     const leaves = semanticElements(node).filter(e => e.kind !== 'node');
-    const to = leaves.findIndex(e => e.text === 'to');
+    const to = leaves.findIndex(e => e.text === 'to' || e.text === 'for');
     grant = leaves[to - 1];
     op = leaves[to + 1];
   } else if (node) {
@@ -1503,11 +1547,48 @@ const explicitEndActions = (analysis: Analysis, requested: Range) =>
         : [];
     });
 
+// `wrong ask word` is reported only where the Operation declares the other
+// word, so its fix swaps `to` and `for` (ADR 0185).
+const askWordActions = (analysis: Analysis, requested: Range) => {
+  const text = analysis.document.text;
+  return analysis.checked.diagnostics.flatMap(d => {
+    const written = text.slice(d.span.start, d.span.end);
+    const range = rangeAt(text, d.span.start, d.span.end);
+    if (
+      d.code !== 'wrong ask word' ||
+      (written !== 'to' && written !== 'for') ||
+      !overlaps(range, requested)
+    ) {
+      return [];
+    }
+    const word = written === 'to' ? 'for' : 'to';
+    return [
+      {
+        title: `Change to ${word}`,
+        kind: 'quickfix',
+        isPreferred: true,
+        diagnostics: analysis.diagnostics.filter(
+          l =>
+            l.code === d.code &&
+            l.range.start.line === range.start.line &&
+            l.range.start.character === range.start.character,
+        ),
+        edit: {
+          changes: {
+            [analysis.document.uri]: [{ range, newText: word }],
+          },
+        },
+      },
+    ];
+  });
+};
+
 export const codeActions = (
   analysis: Analysis,
   requested: Range,
   manifest: HostManifest | null,
 ) => [
+  ...askWordActions(analysis, requested),
   ...explicitEndActions(analysis, requested),
   ...idiomActions(analysis, requested),
   ...suggestionActions(analysis, manifest, requested),
