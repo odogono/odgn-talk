@@ -266,6 +266,7 @@ load-diagnostics/invalid-text-indentation
 load-diagnostics/it-outside-body
 load-diagnostics/leaves-finally
 load-diagnostics/missing-handler-wait
+load-diagnostics/mode-and-arguments
 load-diagnostics/name-clash
 load-diagnostics/needless-and-wait
 load-diagnostics/needless-handler-wait
