@@ -13,7 +13,7 @@ import type {
 import { identityOf, type Library } from './library';
 import type { Code } from './machine';
 import type { ObjectState } from './objects';
-import type { AccountingState } from './run-accounting';
+import type { AccountingSave, RunAccountingTable } from './run-accounting';
 import {
   hexBytes,
   saveSections,
@@ -42,10 +42,10 @@ import type { Waits } from './waits';
 
 /** What a save reads from its Group. */
 export type GroupSnapshot = {
-  accounting: AccountingState;
+  accounting: AccountingSave;
+  /** Each live Run's place in Run order and last-reported Fuel. */
+  accountingRows: Pick<RunAccountingTable, 'savedRow'>;
   broadcasts: number;
-  /** The roots whose work changed since the last accounting tail. */
-  changedRoots: readonly number[];
   /** The last charge request id issued. */
   chargeCounter: number;
   deliveries: number;
@@ -59,8 +59,6 @@ export type GroupSnapshot = {
   name: string;
   objects: ReadonlyMap<string, ObjectState>;
   randomState: bigint;
-  /** Each root's discarded messages, for the Group's lifetime. */
-  rootDiscards: ReadonlyMap<number, number>;
   saves: number;
   scripts: readonly ScriptState[];
   sources: 'embedded' | 'external';
@@ -114,7 +112,7 @@ export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
           deliveries: g.deliveries,
           broadcasts: g.broadcasts,
           timers: g.waitOrder,
-          runOrder: g.accounting.next,
+          runOrder: g.accounting.runOrder,
           chargeCounter: g.chargeCounter,
           randomState: g.randomState,
           issued: [...g.issued]
@@ -200,12 +198,7 @@ export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
       // Last, once every value has added its function.
       functions: w => w.functions(values.functions),
       accounting: w => {
-        w.accounting(
-          [...g.rootDiscards]
-            .sort(([a], [b]) => a - b)
-            .map(([root, discarded]) => ({ root, discarded })),
-          g.changedRoots,
-        );
+        w.accounting(g.accounting.discards, g.accounting.changedRoots);
       },
       ...(g.sources === 'embedded'
         ? {

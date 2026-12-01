@@ -1,4 +1,5 @@
 import type { Value } from './values';
+import { senderRun } from './call-id';
 
 export type RunAncestry = {
   parentCall?: string;
@@ -68,71 +69,295 @@ export type CausalWork = {
 export type AccountingReport =
   RunStarted | RunDiscarded | RunAccounting | CausalWork;
 
-// Plain data: the snapshot graph saves this alongside Runs and queued ancestry.
-export type AccountingState = {
-  next: number;
-  roots: Map<string, { discarded: number; reported?: string }>;
-  runs: Map<
-    string,
-    { order: number; report: RunAccounting; reportedFuel?: number }
-  >;
-};
-export const emptyAccounting = (): AccountingState => ({
-  next: 0,
-  runs: new Map(),
-  roots: new Map(),
-});
-
-export const accountRoot = (state: AccountingState, root: string) => {
-  if (!state.roots.has(root)) {
-    state.roots.set(root, { discarded: 0 });
-  }
+/**
+ * What the table needs of a Delivery to place it in a root's work: a Host
+ * Delivery's id starts a root, and a Script's message inherits its sending
+ * Run's. The ancestry is cached on the Delivery once known.
+ */
+export type AccountedDelivery = {
+  ancestry?: RunAncestry;
+  from: string | null;
+  id: string | null;
+  reply: string | null;
 };
 
-export const accountingTail = (
-  state: AccountingState,
-  queued: ReadonlyMap<string, number>,
-): AccountingReport[] => {
-  const reports: AccountingReport[] = [];
-  const changed = new Set<string>();
-  const live = new Map<string, number>();
-  for (const [id, row] of [...state.runs].sort(
-    (a, b) => a[1].order - b[1].order,
-  )) {
-    const r = row.report;
-    if (r.state !== 'live') {
-      // The row goes now and is never written again, so the Host can own
-      // its report without a copy.
-      reports.push(r);
-      changed.add(r.rootDelivery);
-      state.runs.delete(id);
-      continue;
+/** What a `run started` report names of the Delivery that started a Run. */
+export type StartedDelivery = AccountedDelivery & {
+  args: Value[];
+  fn?: Value;
+  message: string;
+};
+
+/**
+ * The Group's live work at one moment, which only the Group can see: each
+ * live Run's Fuel so far, by Run id, and each root's queued messages.
+ */
+export type AccountingCensus = {
+  fuel: ReadonlyMap<string, number>;
+  queued: ReadonlyMap<string, number>;
+};
+
+/** What a save holds of the table, beside each Run's own row. */
+export type AccountingSave = {
+  /** The roots whose work changed since the last accounting tail. */
+  changedRoots: number[];
+  /** Each root's discarded messages, for the Group's lifetime, by root. */
+  discards: { discarded: number; root: number }[];
+  runOrder: number;
+};
+
+type RunRow = { order: number; report: RunAccounting; reportedFuel?: number };
+
+// A root Delivery's id is `d` and its number.
+const rootNumber = (root: string) => Number(root.slice(1));
+
+/**
+ * Each Run's accounting row and each root's causal work (ADR 0065, ADR 0066):
+ * what has been reported, what changed since, and the accounting tail that
+ * reports the change. The Group tells it when Runs start and end and when
+ * queued messages are dropped, and gives it a census of live work.
+ */
+export class RunAccountingTable {
+  /** The Runs started so far, which orders their rows. */
+  private next = 0;
+  private runs = new Map<string, RunRow>();
+  /** Each active root's last-reported counts, as `counts` keys them. */
+  private roots = new Map<string, { reported?: string }>();
+  /** Each root's discarded messages, for the Group's lifetime. */
+  private discards = new Map<number, number>();
+
+  /**
+   * The Delivery's ancestry, which makes its root active: its own id for a
+   * Host Delivery, else its sending Run's root.
+   */
+  ancestryOf(d: AccountedDelivery): RunAncestry {
+    if (!d.ancestry) {
+      if (d.id) {
+        d.ancestry = { rootDelivery: d.id };
+      } else {
+        const parentRun = senderRun(d.from!);
+        const parent = this.runs.get(parentRun);
+        if (!parent) {
+          throw new Error(`missing accounting parent ${parentRun}`);
+        }
+        d.ancestry = d.reply
+          ? {
+              rootDelivery: parent.report.rootDelivery,
+              parentRun,
+              parentCall: d.reply,
+            }
+          : { rootDelivery: parent.report.rootDelivery, parentRun };
+      }
     }
-    live.set(r.rootDelivery, (live.get(r.rootDelivery) ?? 0) + 1);
-    if (row.reportedFuel !== r.fuel) {
-      reports.push({ ...r });
-      changed.add(r.rootDelivery);
+    if (!this.roots.has(d.ancestry.rootDelivery)) {
+      this.roots.set(d.ancestry.rootDelivery, {});
     }
-    row.reportedFuel = r.fuel;
+    return d.ancestry;
   }
-  for (const [root, row] of [...state.roots].sort(
-    (a, b) => Number(a[0].slice(1)) - Number(b[0].slice(1)),
-  )) {
-    const r: CausalWork = {
-      kind: 'causal work',
-      rootDelivery: root,
-      liveRuns: live.get(root) ?? 0,
-      queuedMessages: queued.get(root) ?? 0,
-      discardedMessages: row.discarded,
+
+  /** A Run dispatched: its live row, and its `run started` report. */
+  startRun(
+    d: StartedDelivery,
+    script: string,
+    run: string,
+    fuel: number,
+  ): RunStarted {
+    const ancestry = this.ancestryOf(d);
+    this.runs.set(run, {
+      order: ++this.next,
+      report: accountingReport(ancestry, script, run, fuel),
+    });
+    // Assigned in the report's key order rather than spread (#2235).
+    const started: Partial<RunStarted> = { kind: 'run started' };
+    putAncestry(started, ancestry);
+    started.script = script;
+    started.run = run;
+    if (d.id) {
+      started.delivery = d.id;
+    }
+    if (d.fn) {
+      started.fn = d.fn;
+    } else {
+      started.selector = d.message;
+    }
+    started.args = d.args.slice();
+    return started as RunStarted;
+  }
+
+  /**
+   * A live Run ended with its final Fuel, which its next accounting row
+   * reports. A discarded Run returns its `run discarded` report; a Run
+   * already ended returns nothing.
+   */
+  endRun(
+    d: AccountedDelivery,
+    run: string,
+    fuel: number,
+    state: 'terminal' | 'discarded',
+    reason?: string,
+  ): RunDiscarded | undefined {
+    const row = this.runs.get(run)!;
+    if (row.report.state !== 'live') {
+      return undefined;
+    }
+    row.report.fuel = fuel;
+    row.report.state = state;
+    if (state !== 'discarded') {
+      return undefined;
+    }
+    const discarded: Partial<RunDiscarded> = { kind: 'run discarded' };
+    putAncestry(discarded, this.ancestryOf(d));
+    discarded.script = row.report.script;
+    discarded.run = run;
+    discarded.reason = reason!;
+    return discarded as RunDiscarded;
+  }
+
+  /** A queued message a lifecycle dropped, counted against its root. */
+  dropDelivery(d: AccountedDelivery): void {
+    const root = rootNumber(this.ancestryOf(d).rootDelivery);
+    this.discards.set(root, (this.discards.get(root) ?? 0) + 1);
+  }
+
+  /**
+   * The accounting tail (chapter 9, Run accounting): a row for every Run
+   * started, charged, ended or discarded since the last tail, in the order
+   * Runs started, then the causal work of every changed root, in root order.
+   * Ended rows and finished roots go.
+   */
+  flush(census: AccountingCensus): AccountingReport[] {
+    const reports: AccountingReport[] = [];
+    const { live, changed } = this.counts(census);
+    for (const [id, row] of [...this.runs].sort(
+      (a, b) => a[1].order - b[1].order,
+    )) {
+      const r = row.report;
+      if (r.state !== 'live') {
+        // The row goes now and is never written again, so the Host can own
+        // its report without a copy.
+        reports.push(r);
+        this.runs.delete(id);
+        continue;
+      }
+      r.fuel = census.fuel.get(id) ?? r.fuel;
+      if (row.reportedFuel !== r.fuel) {
+        reports.push({ ...r });
+      }
+      row.reportedFuel = r.fuel;
+    }
+    for (const [root, row] of [...this.roots].sort(
+      (a, b) => rootNumber(a[0]) - rootNumber(b[0]),
+    )) {
+      const r: CausalWork = {
+        kind: 'causal work',
+        rootDelivery: root,
+        liveRuns: live.get(root) ?? 0,
+        queuedMessages: census.queued.get(root) ?? 0,
+        discardedMessages: this.discards.get(rootNumber(root)) ?? 0,
+      };
+      const key = this.key(root, live, census);
+      if (row.reported !== key || changed.has(root)) {
+        reports.push(r);
+      }
+      row.reported = key;
+      if (!r.liveRuns && !r.queuedMessages) {
+        this.roots.delete(root);
+      }
+    }
+    return reports;
+  }
+
+  /**
+   * The roots the next accounting tail would report, by number, without
+   * reporting them: what a save holds.
+   */
+  changedRoots(census: AccountingCensus): number[] {
+    const { live, changed } = this.counts(census);
+    return [...this.roots]
+      .filter(
+        ([root, row]) =>
+          changed.has(root) || row.reported !== this.key(root, live, census),
+      )
+      .map(([root]) => rootNumber(root))
+      .sort((a, b) => a - b);
+  }
+
+  exportSave(census: AccountingCensus): AccountingSave {
+    return {
+      runOrder: this.next,
+      discards: [...this.discards]
+        .sort(([a], [b]) => a - b)
+        .map(([root, discarded]) => ({ root, discarded })),
+      changedRoots: this.changedRoots(census),
     };
-    const key = `${r.liveRuns}/${r.queuedMessages}/${r.discardedMessages}`;
-    if (row.reported !== key || changed.has(root)) {
-      reports.push(r);
-    }
-    row.reported = key;
-    if (!r.liveRuns && !r.queuedMessages) {
-      state.roots.delete(root);
+  }
+
+  /** A save's place in Run order, and its roots' discards. */
+  importSave(save: Omit<AccountingSave, 'changedRoots'>): void {
+    this.next = save.runOrder;
+    for (const d of save.discards) {
+      this.discards.set(d.root, d.discarded);
     }
   }
-  return reports;
-};
+
+  /** A saved live Run's row, at its saved place in Run order. */
+  restoreRun(
+    d: AccountedDelivery,
+    script: string,
+    run: string,
+    order: number,
+    fuel: number,
+  ): void {
+    this.runs.set(run, {
+      order,
+      report: accountingReport(this.ancestryOf(d), script, run, fuel),
+    });
+  }
+
+  /** After a restore, the next tail reports every live Run and root afresh. */
+  resetReported(): void {
+    for (const row of this.runs.values()) {
+      delete row.reportedFuel;
+    }
+    for (const row of this.roots.values()) {
+      delete row.reported;
+    }
+  }
+
+  /** A Run's place in Run order and its last-reported Fuel, as saved. */
+  savedRow(run: string): { order: number; reportedFuel?: number } | undefined {
+    const row = this.runs.get(run);
+    return row && { order: row.order, reportedFuel: row.reportedFuel };
+  }
+
+  /**
+   * Each root's live Runs, and the roots changed regardless of their counts:
+   * a Run ended, or a live Run charged, since the last tail.
+   */
+  private counts(census: AccountingCensus) {
+    const live = new Map<string, number>();
+    const changed = new Set<string>();
+    for (const [id, { report: r, reportedFuel }] of this.runs) {
+      if (r.state !== 'live') {
+        changed.add(r.rootDelivery);
+        continue;
+      }
+      live.set(r.rootDelivery, (live.get(r.rootDelivery) ?? 0) + 1);
+      if (reportedFuel !== (census.fuel.get(id) ?? r.fuel)) {
+        changed.add(r.rootDelivery);
+      }
+    }
+    return { live, changed };
+  }
+
+  /** A root's counts, as the last tail recorded them. */
+  private key(
+    root: string,
+    live: ReadonlyMap<string, number>,
+    census: AccountingCensus,
+  ): string {
+    return `${live.get(root) ?? 0}/${census.queued.get(root) ?? 0}/${
+      this.discards.get(rootNumber(root)) ?? 0
+    }`;
+  }
+}
