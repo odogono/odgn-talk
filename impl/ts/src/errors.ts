@@ -111,6 +111,21 @@ export const sendFailed = (
     ]),
   );
 
+/** A Run's error map as the Host reads it: its code, text message and data. */
+export const scriptError = (error: Value): ScriptError => {
+  const message = error.get('message');
+  const textMessage = message.kind === 'text';
+  return new ScriptError(
+    error.get('code').asText() ?? '',
+    textMessage ? message.asText()! : '',
+    map(
+      error
+        .entries()
+        .filter(([k]) => k !== 'code' && !(k === 'message' && textMessage)),
+    ),
+  );
+};
+
 // What the Host did wrong, for a `call failed` report's detail. Its wording
 // is outside parity (chapter 9).
 export const hostDetail = (error: unknown): string =>
