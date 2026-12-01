@@ -35,6 +35,7 @@ import {
   LoadError,
   MailboxFull,
   ScriptError,
+  scriptError,
   sendFailed,
   type HostErrorCode,
   ScriptError as HostScriptError,
@@ -6598,7 +6599,7 @@ export class TsGroup implements Group {
       end.result = result;
     }
     if (error) {
-      end.error = hostError(error);
+      end.error = scriptError(error);
     }
     if (limit) {
       end.limit = limit;
@@ -6905,21 +6906,6 @@ const suspendReason = (s: Suspension): string =>
     : s.k === 'ask' && s.ms === null
       ? 'wait'
       : suspendReasons[s.k];
-// A Run's error map as the Host reads it: its code and text message, and
-// every other field as its data.
-const hostError = (error: Value): ScriptError => {
-  const message = error.get('message');
-  const textMessage = message.kind === 'text';
-  return new ScriptError(
-    error.get('code').asText() ?? '',
-    textMessage ? message.asText()! : '',
-    map(
-      error
-        .entries()
-        .filter(([k]) => k !== 'code' && !(k === 'message' && textMessage)),
-    ),
-  );
-};
 const location = (at: CodePosition): Location => ({
   unit: at.unit,
   line: at.line,

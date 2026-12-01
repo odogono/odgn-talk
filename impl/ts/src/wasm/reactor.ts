@@ -114,7 +114,15 @@ export class FrameRefusedError extends Error {
   }
 }
 
-export class Reactor {
+/** Framing transport for a Message Layer guest, satisfied by `Reactor`. */
+export type FrameTransport = {
+  /** One mixed-transport frame; copy the reply before another call can run. */
+  frameBytes(bytes: Uint8Array): ArrayBuffer;
+  /** The instance's linear memory, in bytes. */
+  memoryBytes(): number;
+};
+
+export class Reactor implements FrameTransport {
   readonly #exports: Exports;
   #lost: InstanceLostError | null = null;
 

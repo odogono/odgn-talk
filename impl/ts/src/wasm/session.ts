@@ -28,7 +28,12 @@ import { standardChecks } from '../standard-capability-checks';
 import { isMusicalClock } from '../standard-capabilities';
 import type { Versions } from '../versions';
 import { guestPayload } from './codec';
-import { InstanceLostError, Reactor, type Diagnostics } from './reactor';
+import {
+  InstanceLostError,
+  Reactor,
+  type Diagnostics,
+  type FrameTransport,
+} from './reactor';
 import {
   Raw,
   answerFields,
@@ -114,9 +119,15 @@ const segmentBound = (def: CapabilityDef<unknown>) =>
     op => op.mode === 'immediate' && op.segmentBound,
   );
 
+const isFrameTransport = (
+  value: FrameTransport | WebAssembly.Module,
+): value is FrameTransport =>
+  typeof (value as FrameTransport).frameBytes === 'function';
+
 export class Session {
-  readonly reactor: Reactor;
+  readonly transport: FrameTransport;
   readonly versions: Versions;
+  private readonly registry: Registry;
   #ref = 0;
   readonly #definitions = new Map<CapabilityDef<unknown>, string>();
   readonly #grants = new Map<Grant<unknown>, number>();
@@ -141,25 +152,49 @@ export class Session {
   }
 
   constructor(
+    transport: FrameTransport,
+    registry: Registry,
+    binaryCallbacks?: boolean,
+  );
+  constructor(
     module: WebAssembly.Module,
     diagnostics: Diagnostics,
-    private readonly registry: Registry,
+    registry: Registry,
+    binaryCallbacks?: boolean,
+  );
+  constructor(
+    source: FrameTransport | WebAssembly.Module,
+    diagnosticsOrRegistry: Diagnostics | Registry,
+    registryOrBinaryCallbacks?: Registry | boolean,
     binaryCallbacks = true,
   ) {
-    this.reactor = new Reactor(module, diagnostics);
+    let binary: boolean;
+    if (isFrameTransport(source)) {
+      this.transport = source;
+      this.registry = diagnosticsOrRegistry as Registry;
+      binary =
+        typeof registryOrBinaryCallbacks === 'boolean'
+          ? registryOrBinaryCallbacks
+          : true;
+    } else {
+      this.transport = new Reactor(
+        source,
+        diagnosticsOrRegistry as Diagnostics,
+      );
+      this.registry = registryOrBinaryCallbacks as Registry;
+      binary = binaryCallbacks;
+    }
     const hello = this.exchange('hello', {
       protocol: 1,
       features: [
         ...features,
-        ...optionalFeatures.filter(
-          f => binaryCallbacks || f !== callbacksFeature,
-        ),
+        ...optionalFeatures.filter(f => binary || f !== callbacksFeature),
       ],
     });
     const offered = new Set(textsOf(field(hello, 'features')));
     this.elements = offered.has('object-elements-v1');
     this.requestPump = offered.has(requestPumpFeature);
-    this.callbacks = binaryCallbacks && offered.has(callbacksFeature);
+    this.callbacks = binary && offered.has(callbacksFeature);
     const missing = features.filter(f => !offered.has(f));
     if (missing.length) {
       throw new InstanceLostError(`talk.wasm lacks ${missing.join(', ')}`);
@@ -191,7 +226,7 @@ export class Session {
       ? new Uint8Array(encodeBinaryFrame(frameTree(first), this.#values))
       : encoder.encode(frameJSON(first));
     for (;;) {
-      const output = this.reactor.frameBytes(input);
+      const output = this.transport.frameBytes(input);
       const bytes = new Uint8Array(output);
       const binaryReply = isRequestPumpBinary(bytes);
       const packet = binaryReply
