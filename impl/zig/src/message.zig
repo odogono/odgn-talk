@@ -3122,6 +3122,19 @@ fn saveStateFingerprintReply(s: *Session, msg: Json, ref: i64) []u8 {
     return finishOk(s, &o, null);
 }
 
+/// Allocates, populates, and registers a `PropContext` on `s`, unwinding on OOM.
+fn newPropContext(s: *Session, kind: []const u8, prop: []const u8) Allocator.Error!*PropContext {
+    const pc = try s.gpa.create(PropContext);
+    errdefer s.gpa.destroy(pc);
+    const owned_kind = try s.gpa.dupe(u8, kind);
+    errdefer s.gpa.free(owned_kind);
+    const owned_prop = try s.gpa.dupe(u8, prop);
+    errdefer s.gpa.free(owned_prop);
+    pc.* = .{ .session = s, .kind = owned_kind, .prop = owned_prop };
+    try s.prop_contexts.append(s.gpa, pc);
+    return pc;
+}
+
 fn defineObjectKindReply(s: *Session, msg: Json, ref: i64) []u8 {
     const a = s.core.gpa;
     const name = asText(field(msg, "name")) orelse return hostError(s.gpa, ref, .invalid_value);
@@ -3154,29 +3167,7 @@ fn defineObjectKindReply(s: *Session, msg: Json, ref: i64) []u8 {
             shape.release();
             return hostError(s.gpa, ref, .out_of_memory);
         };
-        const pc = s.gpa.create(PropContext) catch {
-            a.free(owned_pname);
-            shape.release();
-            return hostError(s.gpa, ref, .out_of_memory);
-        };
-        const pc_kind = s.gpa.dupe(u8, name) catch {
-            s.gpa.destroy(pc);
-            a.free(owned_pname);
-            shape.release();
-            return hostError(s.gpa, ref, .out_of_memory);
-        };
-        const pc_prop = s.gpa.dupe(u8, pname) catch {
-            s.gpa.free(pc_kind);
-            s.gpa.destroy(pc);
-            a.free(owned_pname);
-            shape.release();
-            return hostError(s.gpa, ref, .out_of_memory);
-        };
-        pc.* = .{ .session = s, .kind = pc_kind, .prop = pc_prop };
-        s.prop_contexts.append(s.gpa, pc) catch {
-            s.gpa.free(pc_prop);
-            s.gpa.free(pc_kind);
-            s.gpa.destroy(pc);
+        const pc = newPropContext(s, name, pname) catch {
             a.free(owned_pname);
             shape.release();
             return hostError(s.gpa, ref, .out_of_memory);
@@ -3224,26 +3215,7 @@ fn defineObjectKindReply(s: *Session, msg: Json, ref: i64) []u8 {
             shape.release();
             return hostError(s.gpa, ref, .invalid_value);
         }
-        const pc = s.gpa.create(PropContext) catch {
-            shape.release();
-            return hostError(s.gpa, ref, .out_of_memory);
-        };
-        const pc_kind = s.gpa.dupe(u8, name) catch {
-            s.gpa.destroy(pc);
-            shape.release();
-            return hostError(s.gpa, ref, .out_of_memory);
-        };
-        const pc_prop = s.gpa.dupe(u8, "elements") catch {
-            s.gpa.free(pc_kind);
-            s.gpa.destroy(pc);
-            shape.release();
-            return hostError(s.gpa, ref, .out_of_memory);
-        };
-        pc.* = .{ .session = s, .kind = pc_kind, .prop = pc_prop };
-        s.prop_contexts.append(s.gpa, pc) catch {
-            s.gpa.free(pc_prop);
-            s.gpa.free(pc_kind);
-            s.gpa.destroy(pc);
+        const pc = newPropContext(s, name, "elements") catch {
             shape.release();
             return hostError(s.gpa, ref, .out_of_memory);
         };

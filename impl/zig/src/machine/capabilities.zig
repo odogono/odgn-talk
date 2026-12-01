@@ -833,15 +833,15 @@ pub const Capability = struct {
     /// Reserved Word is a Host Command, since a Command Call can't start
     /// with one (ADR 0094).
     pub fn validScopes(c: *const Capability) bool {
+        for (c.operations) |op| if (!op.validate(true)) return false;
+        return c.validScopeRelations();
+    }
+
+    /// Checks cross-Operation scope invariants: every lifecycle Operation of
+    /// a scope agrees on being Segment-bound, and each opener's abandonment
+    /// Operation closes the same scope with no arguments and Nothing result.
+    fn validScopeRelations(c: *const Capability) bool {
         for (c.operations) |op| {
-            if (op.command and reservedWord(op.name)) return false;
-            if (!validLabels(op.labels, op.args.len)) return false;
-            if (op.ask_for and op.mode == .fire_and_forget) return false;
-            if (op.segment_bound and op.mode != .immediate) return false;
-            if (op.metering) |metering| switch (metering) {
-                .read_only => if (op.mode == .fire_and_forget or op.segment_bound or op.scope != .none) return false,
-                .segment_bound => if (op.mode != .immediate or !op.segment_bound) return false,
-            };
             // Every lifecycle Operation of a scope agrees on being
             // Segment-bound.
             const name = op.scope.name() orelse continue;
@@ -888,7 +888,7 @@ pub const Capability = struct {
             if (!op.validate(musical)) return false;
             for (c.operations[0..i]) |prev| if (std.mem.eql(u8, op.name, prev.name)) return false;
         }
-        if (!c.validScopes()) return false;
+        if (!c.validScopeRelations()) return false;
         if (c.segmentBound() != (c.coordinator_of != null)) return false;
         if (musical and !c.isMusicalClock()) return false;
         return true;
