@@ -15,12 +15,9 @@ import {
 } from '@codemirror/state';
 import { Decoration, EditorView, keymap } from '@codemirror/view';
 import { diagnosticsSpec } from '@northtalk/editor';
-import {
-  codeEditor,
-  codeWindow,
-  languageServer,
-  showCodeWindow,
-} from './code-window';
+import { northtalkEditor } from '@northtalk/editor/editor';
+import { LspClient } from '@northtalk/editor/lsp-client';
+import { workerTransport } from '@northtalk/editor/lsp-transport';
 import { copySource } from './copy-source';
 import { h } from './dom';
 import {
@@ -34,12 +31,18 @@ import { runInEdit, sessionCommand, type MessageReply } from './message';
 import { type VariableValue } from './variables';
 import { renderValueRows } from './variables-window';
 import {
+  languageConfiguration,
   ownerId,
   scriptManifest,
   scriptOwners,
   scriptPage,
 } from './script-manifest';
-import { bringWindowForward, setWindowOpener } from './windows';
+import {
+  bringWindowForward,
+  floatingWindow,
+  setWindowOpener,
+  showFloatingWindow,
+} from './windows';
 import { type StackShell } from './stack';
 
 export type MessageTarget = {
@@ -115,9 +118,9 @@ export const mountMessageWindow = (
   shell: StackShell,
   target: MessageTarget,
 ): (() => void) => {
-  const win = codeWindow({
+  const win = floatingWindow({
     id: 'message-window',
-    className: 'message-window',
+    className: 'code-window message-window',
     closeLabel: 'Close Message Box',
     label: 'Message Box',
     left: 160,
@@ -134,8 +137,9 @@ export const mountMessageWindow = (
     log,
     parent,
   );
-  const server = languageServer();
-  const { lsp } = server;
+  const lsp = new LspClient(
+    workerTransport(new Worker('./lsp.worker.js', { type: 'module' })),
+  );
   type Context = { id?: number; label: string; session: number | undefined };
   const history: { context: Context; text: string }[] = [];
   let selected: Context | undefined;
@@ -253,7 +257,11 @@ export const mountMessageWindow = (
     submitButton.disabled = !available;
     view.contentDOM.setAttribute('aria-disabled', String(!available));
     status.textContent = available ? '' : 'Choose a context to run.';
-    server.configure(loaded?.manifest ?? scriptManifest(project, showing));
+    lsp.configure(
+      languageConfiguration(
+        loaded?.manifest ?? scriptManifest(project, showing),
+      ),
+    );
     const handler = loaded
       ? messageHandler(loaded.source + JSON.stringify(loaded.manifest.objects))
       : undefined;
@@ -422,11 +430,9 @@ export const mountMessageWindow = (
     return true;
   };
 
-  const view = codeEditor({
+  const view = new EditorView({
     parent,
     doc: (({ prefix, suffix }) => prefix + suffix)(messageParts()),
-    uri: URI,
-    lsp,
     extensions: [
       firstLine,
       hiddenWrapper,
@@ -442,19 +448,17 @@ export const mountMessageWindow = (
       EditorView.contentAttributes.of({
         'aria-label': 'NorthTalk command',
       }),
+      // No rename: the command's names belong to the hidden Script.
+      northtalkEditor(URI, lsp, {
+        changed: text => lsp.change(URI, text),
+        goTo() {},
+        references(lines) {
+          print('result', lines.join('\n'));
+        },
+      }),
     ],
-    hooks: {
-      changed: text => lsp.change(URI, text),
-      goTo() {},
-      references(lines) {
-        print('result', lines.join('\n'));
-      },
-    },
   });
-  lsp.onDiagnostics = (uri, diagnostics) => {
-    if (uri !== URI) {
-      return;
-    }
+  lsp.diagnostics(URI, diagnostics => {
     // A Session Command isn't NorthTalk, so it has no diagnostics.
     if (/^:(?:describe|apropos)\b/u.test(command().trimStart())) {
       diagnostics = [];
@@ -470,13 +474,13 @@ export const mountMessageWindow = (
         ),
       ),
     );
-  };
+  });
 
   let shown = false;
   setWindowOpener('message-window', () => {
     if (!shown) {
       shown = true;
-      showCodeWindow(win);
+      showFloatingWindow(win);
       sync();
       lsp.open(URI, view.state.doc.toString());
     }

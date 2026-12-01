@@ -1486,9 +1486,10 @@ rather than overwriting newer work; waits and `user`
 prompts only run while browsing. [`src/message.ts`](src/message.ts) holds the logic, tested without a
 DOM.
 
-The Message Box is a code window like a Script's, built from the same parts in
-[`src/code-window.ts`](src/code-window.ts): it resizes from its corner, and its
-editor has the same completion (⌃Space), hover and diagnostics. While browsing, a selected Script supplies its loaded source, Library sources
+The Message Box is a code window like a Script's, built from the same
+floating window and [shared editor](../editor/): it resizes from its corner,
+and its editor has the same completion (⌃Space), hover and diagnostics. It
+has no rename, since the command's names belong to the Script it runs in. While browsing, a selected Script supplies its loaded source, Library sources
 and bindings, even after its authored source or Libraries are edited. The editor keeps that context and the command's wrapper hidden
 and protected.
 

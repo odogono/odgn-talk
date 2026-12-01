@@ -606,8 +606,9 @@ Loading an edited Script or Library into a browsing session (ADR 0157, #1897).
 - [message-script.ts](src/message-script.ts): command wrappers, loaded Script
   editor contexts and the distinct-command limit; [play.ts](src/play.ts) owns
   target instance identities, Extend and command result routing.
-- [message-window.ts](src/message-window.ts): the target selector and history, built on
-  [code-window.ts](src/code-window.ts).
+- [message-window.ts](src/message-window.ts): the target selector and history,
+  in a floating window with the [shared editor](../editor/src/editor.ts) and
+  its own language-server worker.
 - Tests: [message.test.ts](tests/message.test.ts),
   `runMessageBoxBrowserTests` in [play.browser.ts](tests/play.browser.ts),
   and [message-targets.browser.ts](tests/message-targets.browser.ts) on
@@ -620,11 +621,19 @@ Loading an edited Script or Library into a browsing session (ADR 0157, #1897).
   (the `resizable` class; static windows in index.html carry it too) every
   floating window shares, show/hide/bring-forward and the Window menu. Dragging and
   positions are in [stack.ts](src/stack.ts).
-- [code-window.ts](src/code-window.ts): the resizable NorthTalk editor window,
-  its language-server worker and the [shared editor](../editor/src/editor.ts).
-  The Code Browser ([scripts.ts](src/scripts.ts)) and the Message Box are both
-  built from it, so a change here reaches every code window.
-- No unit tests; [scripts.browser.ts](tests/scripts.browser.ts) and
+- Code windows (the `code-window` class): the Code Browser
+  ([scripts.ts](src/scripts.ts)) and the Message Box
+  ([message-window.ts](src/message-window.ts)) each build a `floatingWindow`,
+  an `LspClient` over its own LSP worker, and the
+  [shared editor](../editor/src/editor.ts), whose client and editor are
+  unit-tested in [lsp-client.test.ts](../editor/tests/lsp-client.test.ts).
+  The Code Browser gives the editor its F2 rename hooks: `askName` prompts,
+  and `applyEdits` applies every document's edits as one undoable edit. It
+  refuses, changing nothing, when the Project is read-only, when an edit is
+  outside the Project, and when another Script or Test Script imports a
+  renamed Library export, since the language server sees only the shown
+  source and the Libraries.
+- [scripts.browser.ts](tests/scripts.browser.ts) and
   [play.browser.ts](tests/play.browser.ts) drive real windows.
 - First check: `bun run --cwd tooling/creative typecheck`, then the
   `scripts` browser suite.

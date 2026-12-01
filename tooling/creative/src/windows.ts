@@ -54,6 +54,12 @@ export const floatingWindow = (o: {
   return { close, node, title };
 };
 
+/** Adds a window built by `floatingWindow` to the page, so it floats. */
+export const showFloatingWindow = (win: FloatingWindow): void => {
+  document.body.append(win.node);
+  win.node.dispatchEvent(new Event('script-window-opened', { bubbles: true }));
+};
+
 // Windows whose showing needs more than unhiding, such as the Message Box,
 // which is built the first time it opens.
 const openers = new Map<string, () => void>();
