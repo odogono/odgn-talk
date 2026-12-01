@@ -1533,7 +1533,7 @@ pub const NamedGrant = struct { name: []const u8, grant: *capabilities.Grant };
 /// The reserved Grant name of the Group's musical clock (chapter 9, The
 /// musical clock). A Host that keeps musical time grants it to every Script;
 /// no source can name it, so only `wait` in a Musical Unit calls its `wait`.
-pub const musical_clock = "musical-clock";
+pub const musical_clock = capabilities.musical_clock;
 
 /// An Operation by the Grant name that calls it, laid out as talk.h's
 /// `talk_operation_ref`.
@@ -12422,9 +12422,7 @@ pub fn deadlineInstant(at: DeadlineTicks) ?model.dates.Instant {
 /// one Operation is a suspending `wait` of one argument with no
 /// `maxPending` (chapter 9, The musical clock).
 pub fn musicalClockCapability(c: *const capabilities.Capability) bool {
-    if (c.operations.len != 1 or !std.mem.eql(u8, c.name, musical_clock)) return false;
-    const op = c.operations[0];
-    return std.mem.eql(u8, op.name, "wait") and op.mode == .suspending and op.args.len == 1 and op.max_pending_ms == 0 and op.scope == .none and !op.segment_bound and op.metering == null;
+    return c.isMusicalClock();
 }
 
 /// Whether a Grant can be the musical clock: a musical clock's Capability,

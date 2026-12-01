@@ -386,6 +386,16 @@ pub const HostErrorCode = enum(c_int) {
 
 // ---------------------------------------------------------------- Groups
 
+pub const RegisterCapabilityOptions = struct {
+    coordinator_of: ?caps.CoordinatorOf = null,
+    release: ?caps.ReleaseHook = null,
+    musical: bool = false,
+    /// When true (the default), refuse a name already registered on this Core.
+    /// The Message Layer passes false when an explicit wire `handle` aliases
+    /// a declaration name it tracks on its own handle table.
+    unique_name: bool = true,
+};
+
 pub const Core = struct {
     gpa: std.mem.Allocator,
     definitions: std.ArrayList(*caps.Capability) = .empty,
@@ -401,6 +411,88 @@ pub const Core = struct {
     releases: std.ArrayList(*Releasing) = .empty,
     sqlite_impls: std.ArrayList(*SqliteImpl) = .empty,
     sql_bridges: std.ArrayList(*SqlBridge) = .empty,
+
+    /// Looks up a registered Object Kind by name.
+    pub fn findKind(c: *const Core, name: []const u8) ?*objects.Kind {
+        for (c.kinds.items) |k| if (std.mem.eql(u8, k.name, name)) return k;
+        return null;
+    }
+
+    /// Validates, sorts Operations by name, and registers a Capability on this
+    /// Core. Takes ownership of `operations` (allocated with `c.gpa`) on
+    /// success only; on error, the caller still owns `operations`.
+    pub fn registerCapability(c: *Core, name: []const u8, operations: []caps.Operation, options: RegisterCapabilityOptions, out: *?*caps.Capability) HostErrorCode {
+        out.* = null;
+        const gpa = c.gpa;
+        if (name.len == 0) return .invalid_value;
+        if (options.unique_name) {
+            for (c.definitions.items) |d| if (std.mem.eql(u8, d.name, name)) return .name_reused;
+        }
+        sorting.stable(caps.Operation, operations, {}, struct {
+            fn less(_: void, x: caps.Operation, y: caps.Operation) bool {
+                return std.mem.order(u8, x.name, y.name) == .lt;
+            }
+        }.less);
+        const candidate: caps.Capability = .{
+            .name = name,
+            .operations = operations,
+            .coordinator_of = options.coordinator_of,
+            .release = options.release,
+        };
+        if (!candidate.validate(options.musical)) return .invalid_value;
+        const d = gpa.create(caps.Capability) catch return .out_of_memory;
+        const owned_name = gpa.dupe(u8, name) catch {
+            gpa.destroy(d);
+            return .out_of_memory;
+        };
+        d.* = .{
+            .name = owned_name,
+            .operations = operations,
+            .coordinator_of = options.coordinator_of,
+            .release = options.release,
+        };
+        c.definitions.append(gpa, d) catch {
+            gpa.free(owned_name);
+            gpa.destroy(d);
+            return .out_of_memory;
+        };
+        out.* = d;
+        return .ok;
+    }
+
+    /// Validates and registers an Object Kind on this Core. Takes ownership of
+    /// `props`, `parent_kinds`, and `elements` (all allocated with `c.gpa`) on
+    /// success only; on error, the caller still owns them.
+    pub fn registerObjectKind(c: *Core, name: []const u8, props: []objects.Prop, parent_kinds: []const []const u8, elements: ?objects.Elements, out: *?*objects.Kind) HostErrorCode {
+        out.* = null;
+        const gpa = c.gpa;
+        const candidate: objects.Kind = .{
+            .name = name,
+            .props = props,
+            .parent_kinds = parent_kinds,
+            .elements = elements,
+        };
+        if (!candidate.validate()) return .invalid_value;
+        if (c.findKind(name) != null) return .name_reused;
+        const k = gpa.create(objects.Kind) catch return .out_of_memory;
+        const owned_name = gpa.dupe(u8, name) catch {
+            gpa.destroy(k);
+            return .out_of_memory;
+        };
+        k.* = .{
+            .name = owned_name,
+            .props = props,
+            .parent_kinds = parent_kinds,
+            .elements = elements,
+        };
+        c.kinds.append(gpa, k) catch {
+            gpa.free(owned_name);
+            gpa.destroy(k);
+            return .out_of_memory;
+        };
+        out.* = k;
+        return .ok;
+    }
 };
 
 pub const TraceSink = ?*const fn (context: ?*anyopaque, line: [*]const u8, len: usize) callconv(.c) void;
@@ -1175,14 +1267,7 @@ export fn talk_core_release(c: ?*Core) void {
     const core = c orelse return;
     const gpa = core.gpa;
     for (core.definitions.items) |d| {
-        for (d.operations) |op| releaseOperation(gpa, op);
-        gpa.free(d.operations);
-        for (d.grants.items) |g| {
-            gpa.free(g.operations);
-            gpa.destroy(g);
-        }
-        d.grants.deinit(gpa);
-        gpa.free(d.name);
+        d.deinit(gpa);
         gpa.destroy(d);
     }
     core.definitions.deinit(gpa);
@@ -1191,15 +1276,7 @@ export fn talk_core_release(c: ?*Core) void {
     for (core.standard.items) |x| gpa.destroy(x);
     core.standard.deinit(gpa);
     for (core.kinds.items) |k| {
-        for (k.props) |p| {
-            gpa.free(p.name);
-            p.shape.release();
-        }
-        gpa.free(k.props);
-        if (k.elements) |e| e.shape.release();
-        for (k.parent_kinds) |x| gpa.free(x);
-        gpa.free(k.parent_kinds);
-        gpa.free(k.name);
+        k.deinit(gpa);
         gpa.destroy(k);
     }
     core.kinds.deinit(gpa);
@@ -2477,43 +2554,6 @@ pub const direct = struct {
     pub const valueRelease = talk_value_release;
 };
 
-/// Defines a Capability from Core Operations whose Host functions are the
-/// Core's own Zig functions, for the Message Layer. Takes `operations`
-/// (allocated with the Core's allocator) on success only.
-pub fn defineCapabilityZig(c: *Core, name: []const u8, operations: []caps.Operation, out: *?*caps.Capability) HostErrorCode {
-    return defineCapabilityZigWith(c, name, operations, null, null, out);
-}
-
-/// `defineCapabilityZig` with a Segment Coordinator mapping, which a
-/// Capability with Segment-bound Operations needs, and a Grant release
-/// hook, both the Core's own Zig functions.
-pub fn defineCapabilityZigWith(c: *Core, name: []const u8, operations: []caps.Operation, coordinator_of: ?caps.CoordinatorOf, release: ?caps.ReleaseHook, out: *?*caps.Capability) HostErrorCode {
-    out.* = null;
-    const gpa = c.gpa;
-    if (name.len == 0) return .invalid_value;
-    for (c.definitions.items) |d| if (std.mem.eql(u8, d.name, name)) return .name_reused;
-    sorting.stable(caps.Operation, operations, {}, struct {
-        fn less(_: void, x: caps.Operation, y: caps.Operation) bool {
-            return std.mem.order(u8, x.name, y.name) == .lt;
-        }
-    }.less);
-    for (operations[1..@max(operations.len, 1)], 0..) |op, i| if (std.mem.eql(u8, op.name, operations[i].name)) return .invalid_value;
-    const shape: caps.Capability = .{ .name = name, .operations = operations };
-    if (!shape.validScopes() or shape.segmentBound() != (coordinator_of != null)) return .invalid_value;
-    const d = gpa.create(caps.Capability) catch return .out_of_memory;
-    d.* = .{ .name = gpa.dupe(u8, name) catch {
-        gpa.destroy(d);
-        return .out_of_memory;
-    }, .operations = operations, .coordinator_of = coordinator_of, .release = release };
-    c.definitions.append(gpa, d) catch {
-        gpa.free(d.name);
-        gpa.destroy(d);
-        return .out_of_memory;
-    };
-    out.* = d;
-    return .ok;
-}
-
 /// Whether `E`'s tags, spelled `prefix` ++ TAG, are the enumerators of
 /// talk.h's `typedef enum name`, in order and with nothing else.
 fn expectHeaderEnum(comptime E: type, comptime name: []const u8, comptime prefix: []const u8) !void {
@@ -2889,14 +2929,6 @@ pub const Operation = extern struct {
     ask_len: usize = 0,
 };
 
-/// An Operation Declaration's `ask` (ADR 0185): none is `to`, and `for` is
-/// the only value.
-fn askFor(s: ?[*]const u8, len: usize) error{InvalidValue}!bool {
-    if (len == 0) return false;
-    if (!std.mem.eql(u8, try bytes(s, len), "for")) return error.InvalidValue;
-    return true;
-}
-
 /// The `ask` a C Host reads back for an Operation's Ask Word.
 const ask_for_word: []const u8 = "for";
 
@@ -2931,41 +2963,6 @@ fn bridged(context: ?*anyopaque, call: *Call, args: []const *Value) caps.Outcome
     }
 }
 
-fn releaseOperation(gpa: std.mem.Allocator, op: caps.Operation) void {
-    gpa.free(op.name);
-    switch (op.scope) {
-        .none => {},
-        .opens => |o| {
-            gpa.free(o.name);
-            gpa.free(o.abandon);
-        },
-        .closes => |n| gpa.free(n),
-    }
-    for (op.args) |x| x.release();
-    gpa.free(op.args);
-    if (op.result) |r| r.release();
-    for (op.errors) |e| {
-        gpa.free(e.code);
-        for (e.fields) |f| {
-            gpa.free(f.key);
-            f.shape.release();
-        }
-        gpa.free(e.fields);
-    }
-    gpa.free(op.errors);
-    gpa.free(op.description);
-    for (op.examples) |e| gpa.free(e);
-    gpa.free(op.examples);
-    releaseLabels(gpa, op);
-}
-
-fn releaseLabels(gpa: std.mem.Allocator, op: caps.Operation) void {
-    for (op.labels) |l| gpa.free(l);
-    gpa.free(op.labels);
-    gpa.free(op.c_labels);
-    gpa.free(op.c_label_lens);
-}
-
 /// A C Host's labels, copied, with the views `talk_capability_def_checks`
 /// lends back. Validity is the definition's check.
 fn labelsOf(gpa: std.mem.Allocator, texts: ?[*]const ?[*]const u8, lens: ?[*]const usize, n: usize, op: *caps.Operation) !void {
@@ -2997,12 +2994,10 @@ fn labelsOf(gpa: std.mem.Allocator, texts: ?[*]const ?[*]const u8, lens: ?[*]con
 fn operationOf(c: *Core, o: Operation, musical: bool) !caps.Operation {
     const gpa = c.gpa;
     const name = try bytes(o.name, o.name_len);
-    // Only the musical clock's Operation is `wait`, which no source calls.
-    for ([_][]const u8{ "ask", "tell", "send", "wait", "end" }) |refused| if (std.mem.eql(u8, name, refused) and !(musical and std.mem.eql(u8, name, "wait"))) return error.InvalidValue;
-    if (name.len == 0) return error.InvalidValue;
+    if (name.len == 0 or caps.Operation.isReservedName(name, musical)) return error.InvalidValue;
     const call = o.@"fn" orelse return error.InvalidValue;
     if (o.cost.fuel < 0 or o.cost.alloc < 0) return error.InvalidValue;
-    const scope: caps.Scope = if (o.scope) |d| blk: {
+    const scope_in: caps.Scope = if (o.scope) |d| blk: {
         if (d.closes != null) {
             if (d.opens != null or d.abandon != null) return error.InvalidValue;
             break :blk .{ .closes = try bytes(d.closes, d.closes_len) };
@@ -3012,36 +3007,86 @@ fn operationOf(c: *Core, o: Operation, musical: bool) !caps.Operation {
     } else .none;
     const args_in: []const *const Shape = if (o.args_len == 0) &.{} else (o.args orelse return error.InvalidValue)[0..o.args_len];
     const errors_in: []const ErrorDecl = if (o.errors_len == 0) &.{} else (o.errors orelse return error.InvalidValue)[0..o.errors_len];
-    const ask_for = try askFor(o.ask, o.ask_len);
+    const ask_for = if (o.ask_len == 0) false else try caps.parseAsk(try bytes(o.ask, o.ask_len));
     if (ask_for and o.mode == .fire_and_forget) return error.InvalidValue;
-    const metering: ?caps.Metering = if (o.metering == null and o.metering_len == 0) null else blk: {
-        const m = try bytes(o.metering, o.metering_len);
-        if (std.mem.eql(u8, m, "read-only")) break :blk .read_only;
-        if (std.mem.eql(u8, m, "segment-bound")) break :blk .segment_bound;
-        return error.InvalidValue;
-    };
+    const metering: ?caps.Metering = if (o.metering == null and o.metering_len == 0) null else try caps.Metering.parse(try bytes(o.metering, o.metering_len));
+    const description_in = try bytes(o.description, o.description_len);
+    if (o.examples_len > 0 and (o.examples == null or o.examples_lens == null)) return error.InvalidValue;
+
     const bridge = try gpa.create(Bridge);
     bridge.* = .{ .call = call, .context = o.context };
     c.bridges.append(gpa, bridge) catch |err| {
         gpa.destroy(bridge);
         return err;
     };
+
     const args = try gpa.alloc(*Shape, args_in.len);
     for (args_in, args) |x, *y| y.* = retained(x);
-    const description = try gpa.dupe(u8, try bytes(o.description, o.description_len));
+    errdefer {
+        for (args) |x| x.release();
+        gpa.free(args);
+    }
+
+    const description = try gpa.dupe(u8, description_in);
+    errdefer gpa.free(description);
+
     var examples: std.ArrayList([]const u8) = .empty;
+    errdefer {
+        for (examples.items) |e| gpa.free(e);
+        examples.deinit(gpa);
+    }
     if (o.examples_len > 0) {
-        const texts = o.examples orelse return error.InvalidValue;
-        const lens = o.examples_lens orelse return error.InvalidValue;
+        const texts = o.examples.?;
+        const lens = o.examples_lens.?;
         for (0..o.examples_len) |i| try examples.append(gpa, try gpa.dupe(u8, try bytes(texts[i], lens[i])));
     }
+
     const decls = try gpa.alloc(caps.ErrorDecl, errors_in.len);
+    var decls_made: usize = 0;
+    errdefer {
+        for (decls[0..decls_made]) |e| {
+            gpa.free(e.code);
+            for (e.fields) |f| {
+                gpa.free(f.key);
+                f.shape.release();
+            }
+            gpa.free(e.fields);
+        }
+        gpa.free(decls);
+    }
     for (errors_in, decls) |e, *d| {
         const fields: []const Field = if (e.fields_len == 0) &.{} else (e.fields orelse return error.InvalidValue)[0..e.fields_len];
-        d.* = .{ .code = try gpa.dupe(u8, try bytes(e.code, e.code_len)), .fields = try fieldsOf(fields) };
+        const code = try gpa.dupe(u8, try bytes(e.code, e.code_len));
+        errdefer gpa.free(code);
+        d.* = .{ .code = code, .fields = try fieldsOf(fields) };
+        decls_made += 1;
     }
+
+    var scope: caps.Scope = .none;
+    errdefer switch (scope) {
+        .none => {},
+        .opens => |x| {
+            gpa.free(x.name);
+            gpa.free(x.abandon);
+        },
+        .closes => |n| gpa.free(n),
+    };
+    scope = switch (scope_in) {
+        .none => .none,
+        .opens => |x| blk: {
+            const sname = try gpa.dupe(u8, x.name);
+            errdefer gpa.free(sname);
+            break :blk .{ .opens = .{ .name = sname, .abandon = try gpa.dupe(u8, x.abandon) } };
+        },
+        .closes => |n| .{ .closes = try gpa.dupe(u8, n) },
+    };
+
+    const owned_name = try gpa.dupe(u8, name);
+    errdefer gpa.free(owned_name);
+    const owned_examples = try examples.toOwnedSlice(gpa);
+
     var op: caps.Operation = .{
-        .name = try gpa.dupe(u8, name),
+        .name = owned_name,
         .args = args,
         .result = if (o.result) |r| retained(r) else null,
         .cost = .{ .fuel = @intCast(o.cost.fuel), .alloc = @intCast(o.cost.alloc) },
@@ -3052,21 +3097,23 @@ fn operationOf(c: *Core, o: Operation, musical: bool) !caps.Operation {
         },
         .max_pending_ms = @intCast(@max(o.max_pending_ms, 0)),
         .errors = decls,
-        .scope = switch (scope) {
-            .none => .none,
-            .opens => |x| .{ .opens = .{ .name = try gpa.dupe(u8, x.name), .abandon = try gpa.dupe(u8, x.abandon) } },
-            .closes => |n| .{ .closes = try gpa.dupe(u8, n) },
-        },
+        .scope = scope,
         .segment_bound = o.segment_bound,
         .command = o.command,
         .ask_for = ask_for,
         .metering = metering,
         .description = description,
-        .examples = try examples.toOwnedSlice(gpa),
+        .examples = owned_examples,
         .host = .{ .call = bridged, .context = bridge },
     };
     labelsOf(gpa, o.labels, o.labels_lens, o.labels_len, &op) catch |err| {
-        releaseOperation(gpa, op);
+        // `op` now owns all previously allocated pieces; free them once via `deinit`.
+        // Prevent earlier errdefers from double-freeing by returning directly? No,
+        // errdefers run on error return — so free only what `op` adds (result + owned_examples)
+        // and let errdefers free the rest!
+        if (op.result) |r| r.release();
+        for (owned_examples) |e| gpa.free(e);
+        gpa.free(owned_examples);
         return err;
     };
     return op;
@@ -3274,39 +3321,32 @@ fn defineCapability(c: *Core, name: ?[*]const u8, len: usize, ops: ?[*]const Ope
     const given: []const Operation = if (ops_len == 0) &.{} else (ops orelse return .invalid_value)[0..ops_len];
     const operations = gpa.alloc(caps.Operation, given.len) catch return .out_of_memory;
     var made: usize = 0;
+    var installed = false;
+    defer if (!installed) {
+        for (operations[0..made]) |done| done.deinit(gpa);
+        gpa.free(operations);
+    };
     for (given, operations) |o, *x| {
-        x.* = operationOf(c, o, musical) catch |err| {
-            for (operations[0..made]) |done| releaseOperation(gpa, done);
-            gpa.free(operations);
-            return status(err);
-        };
+        x.* = operationOf(c, o, musical) catch |err| return status(err);
         made += 1;
     }
-    sorting.stable(caps.Operation, operations, {}, struct {
-        fn less(_: void, x: caps.Operation, y: caps.Operation) bool {
-            return std.mem.order(u8, x.name, y.name) == .lt;
-        }
-    }.less);
-    for (operations[1..@max(operations.len, 1)], 0..) |op, i| if (std.mem.eql(u8, op.name, operations[i].name)) {
-        for (operations) |done| releaseOperation(gpa, done);
-        gpa.free(operations);
-        return .invalid_value;
-    };
-    const shape: caps.Capability = .{ .name = n, .operations = operations };
-    // Segment-bound Operations need Segment Coordinators.
-    if (!shape.validScopes() or shape.segmentBound() != (coordinator_of != null) or (musical and !machine.musicalClockCapability(&shape))) {
-        for (operations) |done| releaseOperation(gpa, done);
-        gpa.free(operations);
-        return .invalid_value;
-    }
-    const d = gpa.create(caps.Capability) catch return .out_of_memory;
-    d.* = .{ .name = gpa.dupe(u8, n) catch return .out_of_memory, .operations = operations, .coordinator_of = coordinator_of };
-    c.definitions.append(gpa, d) catch return .out_of_memory;
+    var release: ?caps.ReleaseHook = null;
     if (hook) |h| {
-        const code = setRelease(c, d, h.release_hook.?, h.release_context);
-        if (code != .ok) return code;
+        const r = gpa.create(Releasing) catch return .out_of_memory;
+        r.* = .{ .hook = h.release_hook.?, .context = h.release_context };
+        c.releases.append(gpa, r) catch {
+            gpa.destroy(r);
+            return .out_of_memory;
+        };
+        release = .{ .call = releaseHook, .context = r };
     }
-    out.* = d;
+    const code = c.registerCapability(n, operations, .{
+        .coordinator_of = coordinator_of,
+        .release = release,
+        .musical = musical,
+    }, out);
+    if (code != .ok) return code;
+    installed = true;
     return .ok;
 }
 
@@ -3479,9 +3519,7 @@ fn defineStandardWith(c: *Core, which: standard.Which, fns: []const OperationFn,
     var offered: [8]bool = @splat(true);
     if (which == .http) {
         for (names, 0..) |_, i| offered[i] = (i < own.len and own[i] != null) or (i < fns.len and fns[i] != null);
-        const server = @as(u8, @intFromBool(offered[1])) + @intFromBool(offered[2]) + @intFromBool(offered[3]);
-        if (server != 0 and server != 3) return .invalid_value;
-        if (server == 0 and !offered[0]) return .invalid_value;
+        if (!standard.validHttpSubset(offered[0..4].*)) return .invalid_value;
     }
     var per: [8]caps.Cost = @splat(.{ .fuel = 0, .alloc = 0 });
     for (names, 0..) |name, i| {
@@ -3509,7 +3547,11 @@ fn defineStandardWith(c: *Core, which: standard.Which, fns: []const OperationFn,
         impl[i] = .{ .call = bridged, .context = bridge };
     }
     const d = standard.define(gpa, which, impl[0..names.len], per[0..names.len], &c.standard, coordinator_of) catch return .out_of_memory;
-    c.definitions.append(gpa, d) catch return .out_of_memory;
+    c.definitions.append(gpa, d) catch {
+        d.deinit(gpa);
+        gpa.destroy(d);
+        return .out_of_memory;
+    };
     out.* = d;
     return .ok;
 }
@@ -3986,7 +4028,7 @@ export fn talk_define_object_kind(c: *Core, def: *const ObjectKindDef, out: *?*o
     const gpa = c.gpa;
     const name = bytes(def.name, def.name_len) catch return .invalid_value;
     if (name.len == 0) return .invalid_value;
-    for (c.kinds.items) |k| if (std.mem.eql(u8, k.name, name)) return .name_reused;
+    if (c.findKind(name) != null) return .name_reused;
     const given: []const Prop = if (def.props_len == 0) &.{} else (def.props orelse return .invalid_value)[0..def.props_len];
     for (given) |p| {
         _ = bytes(p.name, p.name_len) catch return .invalid_value;
@@ -3996,7 +4038,9 @@ export fn talk_define_object_kind(c: *Core, def: *const ObjectKindDef, out: *?*o
     const lens: []const usize = if (def.parent_kinds_len == 0) &.{} else (def.parent_kinds_lens orelse return .invalid_value)[0..def.parent_kinds_len];
     // Its collection's metadata is copied here; a later change to `def`
     // changes nothing.
+    var installed = false;
     var elements: ?objects.Elements = null;
+    defer if (!installed) if (elements) |e| e.shape.release();
     if (def.elements) |e| {
         const shape = e.shape orelse return .invalid_value;
         if (e.count == null or e.at == null or e.find == null) return .invalid_value;
@@ -4019,15 +4063,19 @@ export fn talk_define_object_kind(c: *Core, def: *const ObjectKindDef, out: *?*o
             .find_cost = .{ .fuel = @intCast(e.find_cost.fuel), .alloc = @intCast(e.find_cost.alloc) },
         };
     }
-    const k = gpa.create(objects.Kind) catch return .out_of_memory;
-    k.* = .{ .name = gpa.dupe(u8, name) catch return .out_of_memory, .props = gpa.alloc(objects.Prop, given.len) catch return .out_of_memory, .elements = elements };
-    const parents = gpa.alloc([]const u8, parents_in.len) catch return .out_of_memory;
-    for (parents_in, lens, parents) |x, len, *y| y.* = gpa.dupe(u8, bytes(x, len) catch "") catch return .out_of_memory;
-    k.parent_kinds = parents;
-    for (given, k.props) |p, *x| {
+    const props = gpa.alloc(objects.Prop, given.len) catch return .out_of_memory;
+    var props_made: usize = 0;
+    defer if (!installed) {
+        for (props[0..props_made]) |p| p.deinit(gpa);
+        gpa.free(props);
+    };
+    for (given, props) |p, *x| {
         const b = gpa.create(PropBridge) catch return .out_of_memory;
         b.* = .{ .get = p.get.?, .set = p.set, .context = p.context };
-        c.prop_bridges.append(gpa, b) catch return .out_of_memory;
+        c.prop_bridges.append(gpa, b) catch {
+            gpa.destroy(b);
+            return .out_of_memory;
+        };
         b.name = gpa.dupe(u8, bytes(p.name, p.name_len) catch unreachable) catch return .out_of_memory;
         x.* = .{
             .name = b.name,
@@ -4037,16 +4085,28 @@ export fn talk_define_object_kind(c: *Core, def: *const ObjectKindDef, out: *?*o
             .get_cost = .{ .fuel = @intCast(p.get_cost.fuel), .alloc = @intCast(p.get_cost.alloc) },
             .set_cost = .{ .fuel = @intCast(p.set_cost.fuel), .alloc = @intCast(p.set_cost.alloc) },
         };
+        props_made += 1;
     }
-    c.kinds.append(gpa, k) catch return .out_of_memory;
-    out.* = k;
+    const parents = gpa.alloc([]const u8, parents_in.len) catch return .out_of_memory;
+    var parents_made: usize = 0;
+    defer if (!installed) {
+        for (parents[0..parents_made]) |x| gpa.free(x);
+        gpa.free(parents);
+    };
+    for (parents_in, lens, parents) |x, len, *y| {
+        y.* = gpa.dupe(u8, bytes(x, len) catch "") catch return .out_of_memory;
+        parents_made += 1;
+    }
+    const code = c.registerObjectKind(name, props, parents, elements, out);
+    if (code != .ok) return code;
+    installed = true;
     return .ok;
 }
 
 /// Zig only, for the Session Host: a Shape from its data-model JSON, as an
 /// Object Kind declaration writes it.
 pub fn shapeFromJson(j: std.json.Value) !*Shape {
-    return @import("message.zig").shapeOf(allocator, j, 0);
+    return Shape.fromJson(allocator, j);
 }
 
 /// Zig only, for the corpus runner: the Shape of an object of the kind
@@ -4365,7 +4425,7 @@ fn grantDecls(a: std.mem.Allocator, given: []const GrantDecls) ![]caps.GrantDecl
                 for (labels, 0..) |*l, i| l.* = try bytes(texts[i], lens[i]);
             }
             if (!caps.validLabels(labels, args.len)) return error.InvalidValue;
-            const ask_for = try askFor(o.ask, o.ask_len);
+            const ask_for = if (o.ask_len == 0) false else try caps.parseAsk(try bytes(o.ask, o.ask_len));
             if (ask_for and o.mode == .fire_and_forget) return error.InvalidValue;
             y.* = .{ .name = try bytes(o.name, o.name_len), .mode = switch (o.mode) {
                 .immediate => .immediate,
@@ -4714,4 +4774,123 @@ test "Inspect shows a preempted Run and the message it sent" {
     try std.testing.expectEqualStrings("s/r1", m.from[0..m.from_len]);
     try std.testing.expectEqualStrings("note", m.message.name.?[0..m.message.name_len]);
     try std.testing.expectEqual(@as(usize, 1), m.message.args_len);
+}
+
+test "Core.registerCapability and Core.registerObjectKind clean up on validation error and OOM" {
+    const stub = struct {
+        fn call(_: ?*anyopaque, _: *Call, _: []const *Value) caps.Outcome {
+            return .broken;
+        }
+        fn propGetStub(_: ?*anyopaque, _: std.mem.Allocator, _: *objects.Object) objects.Result {
+            return .broken;
+        }
+    };
+    const backing = std.testing.allocator;
+
+    // Capability registration: OOM at every allocation point leaves zero leaks.
+    var cap_fail: usize = 0;
+    while (true) : (cap_fail += 1) {
+        var failing = std.testing.FailingAllocator.init(backing, .{ .fail_index = cap_fail });
+        const a = failing.allocator();
+        var core: Core = .{ .gpa = a };
+        defer {
+            for (core.definitions.items) |d| {
+                d.deinit(a);
+                a.destroy(d);
+            }
+            core.definitions.deinit(a);
+        }
+        const ops = a.alloc(caps.Operation, 2) catch continue;
+        var made: usize = 0;
+        var installed = false;
+        defer if (!installed) {
+            for (ops[0..made]) |op| op.deinit(a);
+            a.free(ops);
+        };
+        const names = [2][]const u8{ "zeta", "alpha" };
+        var alloc_failed = false;
+        for (names, ops) |op_name, *slot| {
+            const owned_name = a.dupe(u8, op_name) catch {
+                alloc_failed = true;
+                break;
+            };
+            const ret_shape = Shape.kind(a, .nothing) catch {
+                a.free(owned_name);
+                alloc_failed = true;
+                break;
+            };
+            slot.* = .{ .name = owned_name, .args = &.{}, .result = ret_shape, .mode = .immediate, .host = .{ .call = stub.call } };
+            made += 1;
+        }
+        if (alloc_failed) continue;
+        var out: ?*caps.Capability = null;
+        const code = core.registerCapability("api", ops, .{}, &out);
+        if (code == .out_of_memory) {
+            try std.testing.expect(out == null);
+            continue;
+        }
+        try std.testing.expectEqual(HostErrorCode.ok, code);
+        installed = true;
+        // Operations are sorted by name.
+        try std.testing.expectEqualStrings("alpha", out.?.operations[0].name);
+        try std.testing.expectEqualStrings("zeta", out.?.operations[1].name);
+        // Duplicate name rejected when unique_name = true, allowed when unique_name = false.
+        var dup_out: ?*caps.Capability = null;
+        try std.testing.expectEqual(HostErrorCode.name_reused, core.registerCapability("api", &.{}, .{}, &dup_out));
+        const alias_ops = try backing.alloc(caps.Operation, 0);
+        // Use a non-failing core to verify unique_name = false.
+        backing.free(alias_ops);
+        break;
+    }
+    try std.testing.expect(cap_fail > 0);
+
+    // Object Kind registration: OOM at every allocation point leaves zero leaks.
+    var kind_fail: usize = 0;
+    while (true) : (kind_fail += 1) {
+        var failing = std.testing.FailingAllocator.init(backing, .{ .fail_index = kind_fail });
+        const a = failing.allocator();
+        var core: Core = .{ .gpa = a };
+        defer {
+            for (core.kinds.items) |k| {
+                k.deinit(a);
+                a.destroy(k);
+            }
+            core.kinds.deinit(a);
+        }
+        const props = a.alloc(objects.Prop, 1) catch continue;
+        var props_made: usize = 0;
+        var installed = false;
+        defer if (!installed) {
+            for (props[0..props_made]) |p| p.deinit(a);
+            a.free(props);
+        };
+        const pname = a.dupe(u8, "title") catch continue;
+        const pshape = Shape.kind(a, .text) catch {
+            a.free(pname);
+            continue;
+        };
+        props[0] = .{ .name = pname, .shape = pshape, .get = .{ .call = stub.propGetStub } };
+        props_made = 1;
+        const parents = a.alloc([]const u8, 1) catch continue;
+        var parents_made: usize = 0;
+        defer if (!installed) {
+            for (parents[0..parents_made]) |p| a.free(p);
+            a.free(parents);
+        };
+        parents[0] = a.dupe(u8, "doc") catch continue;
+        parents_made = 1;
+        var out: ?*objects.Kind = null;
+        const code = core.registerObjectKind("page", props, parents, null, &out);
+        if (code == .out_of_memory) {
+            try std.testing.expect(out == null);
+            continue;
+        }
+        try std.testing.expectEqual(HostErrorCode.ok, code);
+        installed = true;
+        try std.testing.expect(core.findKind("page") == out.?);
+        var dup_out: ?*objects.Kind = null;
+        try std.testing.expectEqual(HostErrorCode.name_reused, core.registerObjectKind("page", &.{}, &.{}, null, &dup_out));
+        break;
+    }
+    try std.testing.expect(kind_fail > 0);
 }

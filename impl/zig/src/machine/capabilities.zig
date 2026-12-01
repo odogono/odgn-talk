@@ -153,6 +153,88 @@ pub const Shape = struct {
         return make(a, .{ .one_of = shapes });
     }
 
+    /// A Shape from its data-model JSON (the Host Manifest's, chapter 9).
+    /// Allocated with `a`, which its parts keep.
+    pub fn fromJson(a: Allocator, j: std.json.Value) (Allocator.Error || error{InvalidValue})!*Shape {
+        return fromJsonDepth(a, j, 0);
+    }
+
+    fn fromJsonDepth(a: Allocator, j: std.json.Value, depth: usize) (Allocator.Error || error{InvalidValue})!*Shape {
+        if (depth > 32) return error.InvalidValue;
+        switch (j) {
+            .string => |s| {
+                const k = Kind.named(s) orelse return error.InvalidValue;
+                return Shape.kind(a, k) catch return error.OutOfMemory;
+            },
+            .object => |obj| {
+                if (obj.get("quantity")) |u| {
+                    const t = jsonText(u) orelse return error.InvalidValue;
+                    return Shape.quantityOf(a, t) catch |e| if (e == error.OutOfMemory) error.OutOfMemory else error.InvalidValue;
+                }
+                if (obj.get("unitKind")) |u| {
+                    const t = jsonText(u) orelse return error.InvalidValue;
+                    return Shape.quantityKind(a, t) catch |e| if (e == error.OutOfMemory) error.OutOfMemory else error.InvalidValue;
+                }
+                if (obj.get("object")) |u| {
+                    const t = jsonText(u) orelse return error.InvalidValue;
+                    return Shape.objectOf(a, t);
+                }
+                if (obj.get("list")) |u| {
+                    const inner = try fromJsonDepth(a, u, depth + 1);
+                    errdefer inner.release();
+                    return Shape.listOf(a, inner);
+                }
+                if (obj.get("optional")) |u| {
+                    const inner = try fromJsonDepth(a, u, depth + 1);
+                    errdefer inner.release();
+                    return Shape.optional(a, inner);
+                }
+                if (obj.get("oneOf")) |u| {
+                    if (u != .array) return error.InvalidValue;
+                    const shapes = try a.alloc(*Shape, u.array.items.len);
+                    var made: usize = 0;
+                    errdefer {
+                        for (shapes[0..made]) |x| x.release();
+                        a.free(shapes);
+                    }
+                    for (u.array.items, shapes) |item, *slot| {
+                        slot.* = try fromJsonDepth(a, item, depth + 1);
+                        made += 1;
+                    }
+                    return Shape.oneOf(a, shapes);
+                }
+                if (obj.get("map")) |u| {
+                    if (u != .array) return error.InvalidValue;
+                    const fields = try a.alloc(Field, u.array.items.len);
+                    var made: usize = 0;
+                    errdefer {
+                        for (fields[0..made]) |f| {
+                            a.free(f.key);
+                            f.shape.release();
+                        }
+                        a.free(fields);
+                    }
+                    for (u.array.items, fields) |item, *slot| {
+                        const key = jsonText(jsonField(item, "key")) orelse return error.InvalidValue;
+                        const shape_j = jsonField(item, "shape") orelse return error.InvalidValue;
+                        const owned_key = try a.dupe(u8, key);
+                        errdefer a.free(owned_key);
+                        const field_shape = try fromJsonDepth(a, shape_j, depth + 1);
+                        slot.* = .{
+                            .key = owned_key,
+                            .shape = field_shape,
+                            .optional = jsonBool(jsonField(item, "optional")) orelse false,
+                        };
+                        made += 1;
+                    }
+                    return Shape.map(a, fields, jsonBool(obj.get("open")) orelse false);
+                }
+                return error.InvalidValue;
+            },
+            else => return error.InvalidValue,
+        }
+    }
+
     /// What the Shape expects, as `wrong kind` writes it.
     pub fn expected(s: *const Shape, a: Allocator) ![]const u8 {
         return switch (s.data) {
@@ -457,7 +539,48 @@ pub const Scope = union(enum) {
     }
 };
 
-pub const Metering = enum { read_only, segment_bound };
+pub const Metering = enum {
+    read_only,
+    segment_bound,
+
+    /// Parses a metering declaration string (`"read-only"` or `"segment-bound"`).
+    pub fn parse(s: []const u8) error{InvalidValue}!Metering {
+        if (std.mem.eql(u8, s, "read-only")) return .read_only;
+        if (std.mem.eql(u8, s, "segment-bound")) return .segment_bound;
+        return error.InvalidValue;
+    }
+};
+
+/// Parses an Operation Declaration's explicit `ask` word (ADR 0185): `"for"`
+/// is the only valid value when present.
+pub fn parseAsk(s: []const u8) error{InvalidValue}!bool {
+    if (std.mem.eql(u8, s, "for")) return true;
+    return error.InvalidValue;
+}
+
+/// The musical clock Capability name (chapter 9, The musical clock).
+pub const musical_clock = "musical-clock";
+
+fn jsonText(v: ?std.json.Value) ?[]const u8 {
+    return switch (v orelse return null) {
+        .string => |s| s,
+        else => null,
+    };
+}
+
+fn jsonBool(v: ?std.json.Value) ?bool {
+    return switch (v orelse return null) {
+        .bool => |b| b,
+        else => null,
+    };
+}
+
+fn jsonField(v: std.json.Value, name: []const u8) ?std.json.Value {
+    return switch (v) {
+        .object => |o| o.get(name),
+        else => null,
+    };
+}
 
 /// Whether a word is a Reserved Word (chapter 1).
 fn reservedWord(word: []const u8) bool {
@@ -528,6 +651,65 @@ pub const Operation = struct {
     /// The Core's own checks of a result beyond its Shape; false makes the
     /// call `host error`.
     after: ?*const fn (op: *const Operation, args: []const *Value, result: *const Value) bool = null,
+
+    /// Operation names reserved by the language; only the musical clock's
+    /// Operation may be `wait`.
+    pub const reserved_names = [_][]const u8{ "ask", "tell", "send", "wait", "end" };
+
+    /// Whether `name` is a reserved Operation name; `wait` is permitted only
+    /// for the musical clock.
+    pub fn isReservedName(name: []const u8, musical: bool) bool {
+        for (reserved_names) |refused| {
+            if (std.mem.eql(u8, name, refused) and !(musical and std.mem.eql(u8, name, "wait"))) return true;
+        }
+        return false;
+    }
+
+    /// Whether this Operation's own declaration fields hold together.
+    pub fn validate(op: *const Operation, musical: bool) bool {
+        if (op.name.len == 0 or isReservedName(op.name, musical)) return false;
+        if (op.command and reservedWord(op.name)) return false;
+        if (!validLabels(op.labels, op.args.len)) return false;
+        if (op.ask_for and op.mode == .fire_and_forget) return false;
+        if (op.segment_bound and op.mode != .immediate) return false;
+        if (op.metering) |metering| switch (metering) {
+            .read_only => if (op.mode == .fire_and_forget or op.segment_bound or op.scope != .none) return false,
+            .segment_bound => if (op.mode != .immediate or !op.segment_bound) return false,
+        };
+        return true;
+    }
+
+    /// Releases every owned field of this Operation, allocated with `gpa`.
+    pub fn deinit(op: Operation, gpa: Allocator) void {
+        gpa.free(op.name);
+        switch (op.scope) {
+            .none => {},
+            .opens => |o| {
+                gpa.free(o.name);
+                gpa.free(o.abandon);
+            },
+            .closes => |n| gpa.free(n),
+        }
+        for (op.args) |x| x.release();
+        gpa.free(op.args);
+        if (op.result) |r| r.release();
+        for (op.errors) |e| {
+            gpa.free(e.code);
+            for (e.fields) |f| {
+                gpa.free(f.key);
+                f.shape.release();
+            }
+            gpa.free(e.fields);
+        }
+        gpa.free(op.errors);
+        gpa.free(op.description);
+        for (op.examples) |e| gpa.free(e);
+        gpa.free(op.examples);
+        for (op.labels) |l| gpa.free(l);
+        gpa.free(op.labels);
+        gpa.free(op.c_labels);
+        gpa.free(op.c_label_lens);
+    }
 
     /// The arguments a call must supply: up to the outer Optional suffix.
     pub fn required(op: Operation) usize {
@@ -686,6 +868,42 @@ pub const Capability = struct {
     pub fn keepsAbandonment(c: *const Capability, kept: []const bool) bool {
         for (c.operations, kept) |op, k| if (k and op.scope == .opens and !kept[c.find(op.scope.opens.abandon).?]) return false;
         return true;
+    }
+
+    /// Whether a Capability can be the musical clock: `musical-clock`, whose
+    /// one Operation is a suspending `wait` of one argument with no
+    /// `maxPending` (chapter 9, The musical clock).
+    pub fn isMusicalClock(c: *const Capability) bool {
+        if (c.operations.len != 1 or !std.mem.eql(u8, c.name, musical_clock)) return false;
+        const op = c.operations[0];
+        return std.mem.eql(u8, op.name, "wait") and op.mode == .suspending and op.args.len == 1 and op.max_pending_ms == 0 and op.scope == .none and !op.segment_bound and op.metering == null;
+    }
+
+    /// Full Capability validation: nonempty name, every Operation valid,
+    /// distinct Operation names, consistent scopes, Segment Coordinator
+    /// presence matching Segment-bound Operations, and musical-clock rules.
+    pub fn validate(c: *const Capability, musical: bool) bool {
+        if (c.name.len == 0) return false;
+        for (c.operations, 0..) |op, i| {
+            if (!op.validate(musical)) return false;
+            for (c.operations[0..i]) |prev| if (std.mem.eql(u8, op.name, prev.name)) return false;
+        }
+        if (!c.validScopes()) return false;
+        if (c.segmentBound() != (c.coordinator_of != null)) return false;
+        if (musical and !c.isMusicalClock()) return false;
+        return true;
+    }
+
+    /// Releases every Operation, Grant and owned name of this Capability.
+    pub fn deinit(c: *Capability, gpa: Allocator) void {
+        for (c.operations) |op| op.deinit(gpa);
+        gpa.free(c.operations);
+        for (c.grants.items) |g| {
+            gpa.free(g.operations);
+            gpa.destroy(g);
+        }
+        c.grants.deinit(gpa);
+        gpa.free(c.name);
     }
 };
 
@@ -1047,4 +1265,97 @@ test "Quantity diagnostics use the Unit only for Quantity Shapes" {
     const checked = try checkValue(a, gpa, text, q);
     defer checked.release();
     try testing.expectEqualStrings("quantity", checked.mismatch.?.wrong_kind.got);
+}
+
+test "Operation and Capability validation rules live in capabilities.zig" {
+    const stub = struct {
+        fn call(_: ?*anyopaque, _: *Call, _: []const *Value) Outcome {
+            return .broken;
+        }
+        fn coord(_: ?*anyopaque, _: *const Grant) ?Coordinator {
+            return null;
+        }
+    };
+    const host: HostFn = .{ .call = stub.call };
+    var text_shape: Shape = .{ .allocator = testing.allocator, .data = .{ .kind = .text } };
+    var nothing_shape: Shape = .{ .allocator = testing.allocator, .data = .{ .kind = .nothing } };
+    var one_arg = [_]*Shape{&text_shape};
+
+    // Reserved Operation names: only musical clock permits `wait`.
+    for (Operation.reserved_names) |name| {
+        try testing.expect(Operation.isReservedName(name, false));
+        const op: Operation = .{ .name = name, .args = &.{}, .result = &nothing_shape, .mode = .immediate, .host = host };
+        try testing.expect(!op.validate(false));
+        if (std.mem.eql(u8, name, "wait")) {
+            try testing.expect(!Operation.isReservedName(name, true));
+            try testing.expect(op.validate(true));
+        } else {
+            try testing.expect(Operation.isReservedName(name, true));
+            try testing.expect(!op.validate(true));
+        }
+    }
+    const empty_op: Operation = .{ .name = "", .args = &.{}, .result = &nothing_shape, .mode = .immediate, .host = host };
+    try testing.expect(!empty_op.validate(false));
+
+    // Ask Word parsing and fire-and-forget rejection (ADR 0185).
+    try testing.expect(try parseAsk("for"));
+    try testing.expectError(error.InvalidValue, parseAsk(""));
+    try testing.expectError(error.InvalidValue, parseAsk("to"));
+    const ask_fire: Operation = .{ .name = "ping", .args = &.{}, .result = null, .mode = .fire_and_forget, .ask_for = true, .host = host };
+    try testing.expect(!ask_fire.validate(false));
+    const ask_imm: Operation = .{ .name = "ping", .args = &.{}, .result = &nothing_shape, .mode = .immediate, .ask_for = true, .host = host };
+    try testing.expect(ask_imm.validate(false));
+
+    // Metering parsing and mode/effect rules.
+    try testing.expectEqual(Metering.read_only, try Metering.parse("read-only"));
+    try testing.expectEqual(Metering.segment_bound, try Metering.parse("segment-bound"));
+    try testing.expectError(error.InvalidValue, Metering.parse("other"));
+
+    // Duplicate Operation names, empty Capability name, and Segment Coordinator matching.
+    var dup_ops = [_]Operation{ ask_imm, ask_imm };
+    const dup_cap: Capability = .{ .name = "api", .operations = &dup_ops };
+    try testing.expect(!dup_cap.validate(false));
+
+    var seg_ops = [_]Operation{.{ .name = "write", .args = &.{}, .result = &nothing_shape, .mode = .immediate, .segment_bound = true, .host = host }};
+    const no_coord: Capability = .{ .name = "api", .operations = &seg_ops };
+    try testing.expect(!no_coord.validate(false));
+    const with_coord: Capability = .{ .name = "api", .operations = &seg_ops, .coordinator_of = .{ .call = stub.coord, .context = null } };
+    try testing.expect(with_coord.validate(false));
+    const empty_name: Capability = .{ .name = "", .operations = &seg_ops, .coordinator_of = .{ .call = stub.coord, .context = null } };
+    try testing.expect(!empty_name.validate(false));
+
+    // Musical clock validation.
+    var wait_ops = [_]Operation{.{ .name = "wait", .args = &one_arg, .result = &nothing_shape, .mode = .suspending, .host = host }};
+    const good_clock: Capability = .{ .name = musical_clock, .operations = &wait_ops };
+    try testing.expect(good_clock.validate(true));
+    const wrong_name_clock: Capability = .{ .name = "other", .operations = &wait_ops };
+    try testing.expect(!wrong_name_clock.validate(true));
+    const coord_clock: Capability = .{ .name = musical_clock, .operations = &wait_ops, .coordinator_of = .{ .call = stub.coord, .context = null } };
+    try testing.expect(!coord_clock.validate(true));
+}
+
+test "Shape.fromJson cleans up partial allocations on invalid input and OOM" {
+    const gpa = testing.allocator;
+    // Map field missing `shape` must not leak its duped `key`.
+    {
+        var parsed = try std.json.parseFromSlice(std.json.Value, gpa, "{\"map\":[{\"key\":\"a\",\"shape\":\"text\"},{\"key\":\"b\"}]}", .{});
+        defer parsed.deinit();
+        try testing.expectError(error.InvalidValue, Shape.fromJson(gpa, parsed.value));
+    }
+    // Deeply nested valid Shape under FailingAllocator.
+    const json_src = "{\"map\":[{\"key\":\"items\",\"shape\":{\"list\":{\"oneOf\":[\"text\",{\"quantity\":\"kg\"},{\"unitKind\":\"mass\"},{\"object\":\"item\"}]}}},{\"key\":\"opt\",\"shape\":{\"optional\":\"number\"},\"optional\":true}],\"open\":true}";
+    var parsed = try std.json.parseFromSlice(std.json.Value, gpa, json_src, .{});
+    defer parsed.deinit();
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        var failing = testing.FailingAllocator.init(gpa, .{ .fail_index = fail_index });
+        const result = Shape.fromJson(failing.allocator(), parsed.value);
+        if (result) |shape| {
+            shape.release();
+            break;
+        } else |err| {
+            try testing.expectEqual(error.OutOfMemory, err);
+        }
+    }
+    try testing.expect(fail_index > 0);
 }
