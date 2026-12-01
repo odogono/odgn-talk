@@ -252,55 +252,30 @@ defmodule NorthTalk.Owner do
     {:reply, :ok, state}
   end
 
-  def handle_call({:close_group, %Group{name: g}}, _from, state) do
-    case Map.pop(state.groups, g) do
-      {nil, _} ->
-        {:reply, {:error, no_group(g)}, state}
+  # Every Script Group call uses `{:group, name, class, op}`, where `class` is
+  # `:input | :worker` for paused-crossing admission (distinct from the Glossary's
+  # broader "Host Input" term). One guard catches every closed-Group call.
+  def handle_call({:group, g, _, _}, _from, state) when not is_map_key(state.groups, g),
+    do: {:reply, {:error, no_group(g)}, state}
 
-      {group, groups} ->
-        if group.timer, do: Process.cancel_timer(group.timer)
-        :ets.match_delete(state.functions, {:_, g, :_})
-        state = %{state | objects: Map.reject(state.objects, &match?({{^g, _, _}, _}, &1))}
-        closed = %HostError{code: "group closed", detail: g}
-        state = fail_group_waiters(state, g, closed)
-        {mine, handles} = Map.split_with(state.handles, fn {_, h} -> h.group == g end)
-        for {_, h} <- mine, {_, from} <- h.awaiters, do: GenServer.reply(from, {:error, closed})
-        {:reply, :ok, %{state | groups: groups, handles: handles}}
-    end
+  def handle_call({:group, g, :worker, :close_group}, _from, state) do
+    {group, groups} = Map.pop!(state.groups, g)
+    if group.timer, do: Process.cancel_timer(group.timer)
+    :ets.match_delete(state.functions, {:_, g, :_})
+    state = %{state | objects: Map.reject(state.objects, &match?({{^g, _, _}, _}, &1))}
+    closed = %HostError{code: "group closed", detail: g}
+    state = fail_group_waiters(state, g, closed)
+    {mine, handles} = Map.split_with(state.handles, fn {_, h} -> h.group == g end)
+    for {_, h} <- mine, {_, from} <- h.awaiters, do: GenServer.reply(from, {:error, closed})
+    {:reply, :ok, %{state | groups: groups, handles: handles}}
   end
-
-  def handle_call({:load, %Group{name: g}, _, _, _}, _from, state) when not is_map_key(state.groups, g),
-    do: {:reply, {:error, no_group(g)}, state}
-
-  def handle_call({:call, %Group{name: g}, _, _}, _from, state) when not is_map_key(state.groups, g),
-    do: {:reply, {:error, no_group(g)}, state}
-
-  def handle_call({m, %Group{name: g}, _}, _from, state)
-      when m in [:add_library, :pump] and not is_map_key(state.groups, g),
-      do: {:reply, {:error, no_group(g)}, state}
-
-  def handle_call({:decide, %Group{name: g}, _, _, _}, _from, state) when not is_map_key(state.groups, g),
-    do: {:reply, {:error, no_group(g)}, state}
-
-  def handle_call({:send, _, %Group{name: g}, _, _, _}, _from, state) when not is_map_key(state.groups, g),
-    do: {:reply, {:error, no_group(g)}, state}
-
-  def handle_call({:pumped, _, %Group{name: g}, _, _}, _from, state) when not is_map_key(state.groups, g),
-    do: {:reply, {:error, no_group(g)}, state}
-
-  def handle_call({m, %Group{name: g}, _, _}, _from, state)
-      when m in [:object_by_id, :set_parent, :dispose] and not is_map_key(state.groups, g),
-      do: {:reply, {:error, no_group(g)}, state}
-
-  def handle_call({:object, %Group{name: g}, _, _, _, _}, _from, state) when not is_map_key(state.groups, g),
-    do: {:reply, {:error, no_group(g)}, state}
 
   def handle_call({:define_object_kind, %ObjectKind{} = kind}, _from, state) do
     {reply, state} = define_kind(state, kind)
     {:reply, reply, state}
   end
 
-  def handle_call({:object, %Group{name: g}, %ObjectKind{} = kind, id, native, opts}, _from, state) do
+  def handle_call({:group, g, :input, {:object, %ObjectKind{} = kind, id, native, opts}}, _from, state) do
     parent = opts[:parent]
 
     with {:ok, state} <- ok_kind(define_kind(state, kind)),
@@ -322,14 +297,14 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  def handle_call({:object_by_id, %Group{name: g}, kind, id}, _from, state) do
+  def handle_call({:group, g, :input, {:object_by_id, kind, id}}, _from, state) do
     reply =
       if Map.has_key?(state.objects, {g, kind, id}), do: {:ok, %Object{kind: kind, id: id, group: g}}, else: :error
 
     {:reply, reply, state}
   end
 
-  def handle_call({:set_parent, %Group{name: g}, object, parent}, _from, state) do
+  def handle_call({:group, g, :input, {:set_parent, object, parent}}, _from, state) do
     with {:ok, held} <- held(state, g, object),
          {:ok, fields} <- parent_field(state, g, parent, %{"group" => g, "object" => held}) do
       {reply, state} = exchange(state, "set-parent", Map.put_new(fields, "parent", nil))
@@ -339,7 +314,7 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  def handle_call({:dispose, %Group{name: g}, object, _}, _from, state) do
+  def handle_call({:group, g, :input, {:dispose, object}}, _from, state) do
     case held(state, g, object) do
       {:ok, held} ->
         {reply, state} = exchange(state, "dispose", %{"group" => g, "object" => held})
@@ -407,7 +382,7 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  def handle_call({:load, %Group{name: g}, name, source, opts}, _from, state) do
+  def handle_call({:group, g, :worker, {:load, name, source, opts}}, _from, state) do
     given = Map.new(Keyword.get(opts, :grants, %{}))
 
     with :ok <- own_grants(given),
@@ -476,12 +451,12 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  def handle_call({:add_library, %Group{name: g}, %Library{} = library}, _from, state) do
+  def handle_call({:group, g, :worker, {:add_library, %Library{} = library}}, _from, state) do
     {reply, state} = exchange(state, "add-library", %{"group" => g, "identity" => identity(library)})
     {:reply, ok(reply, fn _ -> :ok end), state}
   end
 
-  def handle_call({:replace_library, %Group{name: g}, %Library{} = library, opts}, _from, state) do
+  def handle_call({:group, g, :worker, {:replace_library, %Library{} = library, opts}}, _from, state) do
     fields = %{
       "group" => g,
       "identity" => identity(library),
@@ -493,7 +468,7 @@ defmodule NorthTalk.Owner do
     {:reply, reply, state}
   end
 
-  def handle_call({:libraries, %Group{name: g}}, _from, state) do
+  def handle_call({:group, g, :input, :libraries}, _from, state) do
     {reply, state} = exchange(state, "libraries", %{"group" => g})
 
     held = fn ok ->
@@ -503,7 +478,7 @@ defmodule NorthTalk.Owner do
     {:reply, ok(reply, held), state}
   end
 
-  def handle_call({:reload, %Group{name: g}, script, source, opts}, _from, state) do
+  def handle_call({:group, g, :worker, {:reload, script, source, opts}}, _from, state) do
     fields = %{
       "group" => g,
       "script" => script,
@@ -516,17 +491,17 @@ defmodule NorthTalk.Owner do
     {:reply, reply, state}
   end
 
-  def handle_call({:extend, %Group{name: g}, script, source}, _from, state) do
+  def handle_call({:group, g, :worker, {:extend, script, source}}, _from, state) do
     {reply, state} = exchange(state, "extend", %{"group" => g, "script" => script, "source" => source})
     {:reply, done(reply), state}
   end
 
-  def handle_call({:stop, %Group{name: g}, script, reason}, _from, state) do
+  def handle_call({:group, g, :input, {:stop, script, reason}}, _from, state) do
     {reply, state} = exchange(state, "stop", %{"group" => g, "script" => script, "reason" => reason})
     {:reply, done(reply), schedule_pump(state, g)}
   end
 
-  def handle_call({:save, %Group{name: g}}, _from, state) do
+  def handle_call({:group, g, :worker, :save}, _from, state) do
     {reply, state} = exchange(state, "save", %{"group" => g})
     {:reply, ok(reply, &Base.decode64!(&1["save"]["$bytes"])), state}
   end
@@ -550,7 +525,7 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  def handle_call({:settle_restored, %Group{name: g}, call, settlement}, _from, state) do
+  def handle_call({:group, g, :input, {:settle_restored, call, settlement}}, _from, state) do
     {fields, adopt} =
       case settlement do
         {:answer, value} -> {%{"answer" => encode(state, g, value)}, nil}
@@ -584,7 +559,7 @@ defmodule NorthTalk.Owner do
     error in HostError -> {:reply, {:error, error}, state}
   end
 
-  def handle_call({:send, kind, %Group{name: g}, to, name, args}, from, state) do
+  def handle_call({:group, g, :input, {:send, kind, to, name, args}}, from, state) do
     fields = %{"group" => g, "message" => %{"name" => name, "args" => encode(state, g, args)}}
     fields = if kind == "broadcast", do: fields, else: Map.put(fields, "to", target(state, g, to))
     queue(state, kind, g, fields, from)
@@ -595,7 +570,7 @@ defmodule NorthTalk.Owner do
   # A Function Value call has the shape of a request.
   # A Decision's handle settles from its `decided` report, never from a
   # `run end`, so it waits under its own key.
-  def handle_call({:decide, %Group{name: g}, to, name, args}, _from, state) do
+  def handle_call({:group, g, :input, {:decide, to, name, args}}, _from, state) do
     fields = %{"group" => g, "message" => %{"name" => name, "args" => encode(state, g, args)}}
 
     fields =
@@ -617,7 +592,7 @@ defmodule NorthTalk.Owner do
     error in HostError -> {:reply, {:error, error}, state}
   end
 
-  def handle_call({:call, %Group{name: g}, fun, args}, from, state) do
+  def handle_call({:group, g, :input, {:call, fun, args}}, from, state) do
     fields = %{"group" => g, "fn" => encode(state, g, fun), "args" => encode(state, g, args)}
     queue(state, "call", g, fields, from)
   rescue
@@ -626,32 +601,20 @@ defmodule NorthTalk.Owner do
 
   # The Host Shape check (ADR 0176): pure, uncharged, no Group needed. A
   # Group, when given, resolves its Host Objects and Function Values.
-  def handle_call({:explain, %Group{name: g}, _, _}, _from, state) when not is_map_key(state.groups, g),
-    do: {:reply, {:error, no_group(g)}, state}
+  def handle_call({:group, g, :worker, {:explain, value, shape}}, _from, state),
+    do: explain(state, g, value, shape)
 
-  def handle_call({:explain, group, value, shape}, _from, state) do
-    {g, fields} =
-      case group do
-        %Group{name: g} -> {g, %{"group" => g, "value" => encode(state, g, value)}}
-        nil -> {nil, %{"value" => Value.encode(value)}}
-      end
+  def handle_call({:explain, value, shape}, _from, state),
+    do: explain(state, nil, value, shape)
 
-    case exchange(state, "explain", Map.put(fields, "shape", shape)) do
-      {{:ok, ok}, state} -> {:reply, {:ok, decode(state, g, ok["value"])}, state}
-      {error, state} -> {:reply, error, state}
-    end
-  rescue
-    error in HostError -> {:reply, {:error, error}, state}
-  end
-
-  def handle_call({:pump, %Group{name: g}, opts}, _from, state) do
+  def handle_call({:group, g, :worker, {:pump, opts}}, _from, state) do
     {reply, state} = pump(state, g, now(state, opts), Keyword.get(opts, :fuel_slice, state.fuel_slice))
     {:reply, reply, state}
   end
 
   # A combined call: admit once, then Pump once, in one exchange. Each kind
   # is built as its ordinary message would be.
-  def handle_call({:pumped, kind, %Group{name: g}, input, opts}, _from, state) do
+  def handle_call({:group, g, :worker, {:pumped, kind, input, opts}}, _from, state) do
     fields =
       case input do
         {to, name, args} ->
@@ -694,6 +657,21 @@ defmodule NorthTalk.Owner do
         waiters = Map.reject(state.waiters, &match?({_, {:handle, ^id}}, &1))
         {:reply, :ok, %{state | handles: handles, waiters: waiters}}
     end
+  end
+
+  defp explain(state, g, value, shape) do
+    fields =
+      case g do
+        nil -> %{"value" => Value.encode(value)}
+        g -> %{"group" => g, "value" => encode(state, g, value)}
+      end
+
+    case exchange(state, "explain", Map.put(fields, "shape", shape)) do
+      {{:ok, ok}, state} -> {:reply, {:ok, decode(state, g, ok["value"])}, state}
+      {error, state} -> {:reply, error, state}
+    end
+  rescue
+    error in HostError -> {:reply, {:error, error}, state}
   end
 
   # A request sent for a handle waits as a `request_pump` one does, and its
@@ -1419,6 +1397,7 @@ defmodule NorthTalk.Owner do
   defp paused(state, g, %Task{pid: pid, ref: ref} = task, deadline) do
     wait = if deadline, do: max(0, deadline - System.monotonic_time(:millisecond)), else: :infinity
     mine = if state.paused_inputs, do: Map.filter(state.deferred, &match?({_, {^g, _}}, &1)), else: %{}
+    kinds = state.kinds
     open? = state.paused_inputs
 
     receive do
@@ -1432,11 +1411,12 @@ defmodule NorthTalk.Owner do
       {:"$gen_call", {^pid, _} = from, message} ->
         paused(admit(state, g, from, message, true), g, task, deadline)
 
-      {:"$gen_call", from, {:send, _, %Group{name: ^g}, _, _, _} = message} when open? ->
+      {:"$gen_call", from, {:group, ^g, :input, {:object, %ObjectKind{name: name}, _, _, _}} = message}
+      when open? and is_map_key(kinds, name) ->
         paused(admit(state, g, from, message, false), g, task, deadline)
 
-      {:"$gen_call", from, {m, %Group{name: ^g}, _, _} = message}
-      when open? and m in [:call, :stop, :settle_restored] ->
+      {:"$gen_call", from, {:group, ^g, :input, op} = message}
+      when open? and (not is_tuple(op) or elem(op, 0) != :object) ->
         paused(admit(state, g, from, message, false), g, task, deadline)
 
       {:"$gen_call", from, {:settle, r, _} = message} when open? and is_map_key(mine, r) ->
@@ -1452,7 +1432,7 @@ defmodule NorthTalk.Owner do
   defp admit(state, g, from, message, callback?) do
     refusal =
       cond do
-        message in @local or elem(message, 0) in [:release, :await, :release_pending] ->
+        message in @local or (is_tuple(message) and elem(message, 0) in [:release, :await, :release_pending]) ->
           nil
 
         not state.paused_inputs ->
@@ -1480,8 +1460,10 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  defp admissible?(_state, g, {:send, _, %Group{name: g}, _, _, _}), do: true
-  defp admissible?(_state, g, {m, %Group{name: g}, _, _}) when m in [:call, :stop, :settle_restored], do: true
+  defp admissible?(state, g, {:group, g, :input, {:object, %ObjectKind{name: name}, _, _, _}}),
+    do: is_map_key(state.kinds, name)
+
+  defp admissible?(_state, g, {:group, g, :input, _}), do: true
   defp admissible?(state, g, {:settle, r, _}), do: match?({^g, _}, state.deferred[r])
   defp admissible?(_state, _g, _message), do: false
 

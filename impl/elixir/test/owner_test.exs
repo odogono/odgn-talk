@@ -163,4 +163,60 @@ defmodule NorthTalk.OwnerTest do
     assert {:error, %HostError{code: "instance lost"}} = Task.await(task)
     assert_receive {:EXIT, ^owner, {:shutdown, {:instance_lost, _}}}
   end
+
+  test "every Group operation returns group closed after close_group without crashing Owner" do
+    owner = start_supervised!({NorthTalk, drive: :manual}, id: make_ref())
+    sibling = NorthTalk.new_group!(owner, "sibling", [])
+    NorthTalk.load!(sibling, "s", @source, [])
+
+    closed = NorthTalk.new_group!(owner, "closed", [])
+    kind = NorthTalk.ObjectKind.new("item")
+    NorthTalk.define_object_kind!(owner, kind)
+    obj = NorthTalk.object!(closed, kind, "1", :native)
+    lib = NorthTalk.compile_library!(owner, "util", "1.0.0", "function one\n  return 1\nend one\n", [])
+    NorthTalk.load!(closed, "s", "on fn_val\n  return given x: x\nend fn_val\n", [])
+    req = NorthTalk.send_request!(closed, "s", "fn_val", [])
+    NorthTalk.pump!(closed, [])
+    {:ok, %Result{value: fun}} = NorthTalk.await(req)
+
+    assert :ok = NorthTalk.close_group(closed)
+
+    ops = [
+      object: fn -> NorthTalk.object(closed, kind, "2", :native) end,
+      object_by_id: fn -> NorthTalk.object_by_id(closed, "item", "1") end,
+      set_parent: fn -> NorthTalk.set_parent(closed, obj, nil) end,
+      dispose: fn -> NorthTalk.dispose(closed, obj) end,
+      load: fn -> NorthTalk.load(closed, "other", @source) end,
+      add_library: fn -> NorthTalk.add_library(closed, lib) end,
+      replace_library: fn -> NorthTalk.replace_library(closed, lib) end,
+      libraries: fn -> NorthTalk.libraries(closed) end,
+      deliver: fn -> NorthTalk.deliver(closed, "s", "ping") end,
+      broadcast: fn -> NorthTalk.broadcast(closed, "ping") end,
+      decide: fn -> NorthTalk.decide(closed, "s", "check") end,
+      decide_broadcast: fn -> NorthTalk.decide_broadcast(closed, "check") end,
+      request: fn -> NorthTalk.request(closed, "s", "ping") end,
+      send_request: fn -> NorthTalk.send_request(closed, "s", "ping") end,
+      call: fn -> NorthTalk.call(closed, fun, [1]) end,
+      request_pump: fn -> NorthTalk.request_pump(closed, "s", "ping") end,
+      call_pump: fn -> NorthTalk.call_pump(closed, fun, [1]) end,
+      explain: fn -> NorthTalk.explain(closed, 1, "number") end,
+      pump: fn -> NorthTalk.pump(closed) end,
+      stop: fn -> NorthTalk.stop(closed, "s") end,
+      reload: fn -> NorthTalk.reload(closed, "s", @source) end,
+      extend: fn -> NorthTalk.extend(closed, "s", "on extra\nend extra\n") end,
+      save: fn -> NorthTalk.save(closed) end,
+      settle: fn -> NorthTalk.settle(closed, "c1", :reissue) end,
+      close_group: fn -> NorthTalk.close_group(closed) end
+    ]
+
+    for {name, op} <- ops do
+      assert {:error, %HostError{code: "group closed"}} = op.(),
+             "expected #{name} on closed group to return group closed"
+    end
+
+    assert Process.alive?(owner)
+    pending = NorthTalk.send_request!(sibling, "s", "plus", [2, 3])
+    NorthTalk.pump!(sibling, [])
+    assert {:ok, %Result{value: 5}} = NorthTalk.await(pending)
+  end
 end

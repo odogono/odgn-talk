@@ -120,23 +120,23 @@ defmodule NorthTalk do
   its Message Path. A reused id, even of a disposed Object, is `duplicate
   object id`.
   """
-  def object(%Group{owner: owner} = group, %NorthTalk.ObjectKind{} = kind, id, native, opts \\ [])
+  def object(%Group{} = group, %NorthTalk.ObjectKind{} = kind, id, native, opts \\ [])
       when is_binary(id),
-      do: GenServer.call(owner, {:object, group, kind, id, native, opts})
+      do: group_call(group, :input, {:object, kind, id, native, opts})
 
   @doc "The handle of a Group's Host Object by its Kind's name and id, or `:error`."
-  def object_by_id(%Group{owner: owner} = group, kind, id), do: GenServer.call(owner, {:object_by_id, group, kind, id})
+  def object_by_id(%Group{} = group, kind, id), do: group_call(group, :input, {:object_by_id, kind, id})
 
   @doc "Sets a Host Object's parent on its Message Path, or clears it with `nil`."
-  def set_parent(%Group{owner: owner} = group, %NorthTalk.Object{} = object, parent),
-    do: GenServer.call(owner, {:set_parent, group, object, parent})
+  def set_parent(%Group{} = group, %NorthTalk.Object{} = object, parent),
+    do: group_call(group, :input, {:set_parent, object, parent})
 
   @doc """
   Disposes of a Host Object. Sending to it, or reading or setting a
   property of it, then raises `object gone`, and its Owning Script stops.
   """
-  def dispose(%Group{owner: owner} = group, %NorthTalk.Object{} = object),
-    do: GenServer.call(owner, {:dispose, group, object, nil})
+  def dispose(%Group{} = group, %NorthTalk.Object{} = object),
+    do: group_call(group, :input, {:dispose, object})
 
   @doc """
   Grants some of a defined Capability's Operations. Returns a
@@ -174,8 +174,8 @@ defmodule NorthTalk do
   the Script uses to Host Objects of the Group. `forbid_suspension: true` refuses any possible
   Suspension Point in the Script as `can't suspend here`, now and in its later code.
   """
-  def load(%Group{owner: owner} = group, name, source, opts \\ []),
-    do: GenServer.call(owner, {:load, group, name, source, opts})
+  def load(%Group{} = group, name, source, opts \\ []),
+    do: group_call(group, :worker, {:load, name, source, opts})
 
   @doc """
   Compiles a Library. `imports:` lists the `NorthTalk.Library` values it uses,
@@ -188,24 +188,24 @@ defmodule NorthTalk do
     do: GenServer.call(owner, {:compile_library, name, version, source, opts})
 
   @doc "Adds a compiled Library to a Group of the same owner."
-  def add_library(%Group{owner: owner} = group, %Library{} = library),
-    do: GenServer.call(owner, {:add_library, group, library})
+  def add_library(%Group{} = group, %Library{} = library),
+    do: group_call(group, :worker, {:add_library, library})
 
   @doc """
   Delivers a message to a Script or a Host Object and returns once it is accepted, with its
   delivery id. Its Run ends later, in a Pump; `:reports_to` receives the
   report.
   """
-  def deliver(%Group{owner: owner} = group, to, name, args \\ []),
-    do: GenServer.call(owner, {:send, "deliver", group, to, name, args})
+  def deliver(%Group{} = group, to, name, args \\ []),
+    do: group_call(group, :input, {:send, "deliver", to, name, args})
 
   @doc """
   Broadcasts a message to every Script in the Group that currently wants it,
   through a Handler for it or a pending `wait for`, and returns once it is
   accepted, with its delivery id. A Broadcast never climbs a Message Path.
   """
-  def broadcast(%Group{owner: owner} = group, name, args \\ []),
-    do: GenServer.call(owner, {:send, "broadcast", group, nil, name, args})
+  def broadcast(%Group{} = group, name, args \\ []),
+    do: group_call(group, :input, {:send, "broadcast", nil, name, args})
 
   @doc """
   Asks a Script or a Host Object, by a Decision, whether something may
@@ -214,16 +214,16 @@ defmodule NorthTalk do
   end of its first Segment. The Decision climbs a Message Path as a Request
   does, and one that reaches its end is allowed.
   """
-  def decide(%Group{owner: owner} = group, to, name, args \\ []),
-    do: GenServer.call(owner, {:decide, group, to, name, args})
+  def decide(%Group{} = group, to, name, args \\ []),
+    do: group_call(group, :input, {:decide, to, name, args})
 
   @doc """
   Asks every Script that wants the message, as `broadcast/3` sends it, by one
   Decision. It is vetoed if any recipient vetoes, undecided if none does but
   one is undecided, and allowed otherwise, including with no recipients.
   """
-  def decide_broadcast(%Group{owner: owner} = group, name, args \\ []),
-    do: GenServer.call(owner, {:decide, group, :broadcast, name, args})
+  def decide_broadcast(%Group{} = group, name, args \\ []),
+    do: group_call(group, :input, {:decide, :broadcast, name, args})
 
   @doc """
   Sends a message to a Script or a Host Object and waits until the Run that
@@ -232,8 +232,8 @@ defmodule NorthTalk do
   complete, of outcome `"unhandled"` when no Handler took it. `timeout` bounds the wait, 5 s by default; a timeout exits the
   caller, and the Run carries on.
   """
-  def request(%Group{owner: owner} = group, to, name, args \\ [], timeout \\ 5_000),
-    do: GenServer.call(owner, {:send, "request", group, to, name, args}, timeout)
+  def request(%Group{} = group, to, name, args \\ [], timeout \\ 5_000),
+    do: group_call(group, :input, {:send, "request", to, name, args}, timeout)
 
   @doc """
   Sends a message as `request/5` does, but returns its `NorthTalk.Pending` as
@@ -243,8 +243,8 @@ defmodule NorthTalk do
   refusal is `{:error, exception}`, with no handle. Use it when the Host needs
   the delivery id before the Run; otherwise `request_pump/5` saves an exchange.
   """
-  def send_request(%Group{owner: owner} = group, to, name, args \\ []),
-    do: GenServer.call(owner, {:send, :handle, group, to, name, args})
+  def send_request(%Group{} = group, to, name, args \\ []),
+    do: group_call(group, :input, {:send, :handle, to, name, args})
 
   @doc """
   Calls a Function Value a Script gave the Host, through its own Group, and
@@ -253,7 +253,7 @@ defmodule NorthTalk do
   released`. A call through a closed owner is `instance closed`.
   """
   def call(%Group{owner: owner} = group, %NorthTalk.Function{} = fun, args \\ [], timeout \\ 5_000) do
-    GenServer.call(owner, {:call, group, fun, args}, timeout)
+    group_call(group, :input, {:call, fun, args}, timeout)
   catch
     # A timeout still exits the caller, as a request's does.
     :exit, reason ->
@@ -274,15 +274,15 @@ defmodule NorthTalk do
   `pump/2`. A reactor without `request-pump-fields-v1` refuses it before
   admission with `invalid value`; `request/5` and `pump/2` still work there.
   """
-  def request_pump(%Group{owner: owner} = group, to, name, args \\ [], opts \\ []),
-    do: GenServer.call(owner, {:pumped, "request-pump", group, {to, name, args}, opts})
+  def request_pump(%Group{} = group, to, name, args \\ [], opts \\ []),
+    do: group_call(group, :worker, {:pumped, "request-pump", {to, name, args}, opts})
 
   @doc """
   Calls a Function Value and Pumps its Group once, as `request_pump/5` sends
   a message. A stale Function Value fails its Run, not the admission.
   """
-  def call_pump(%Group{owner: owner} = group, %NorthTalk.Function{} = fun, args \\ [], opts \\ []),
-    do: GenServer.call(owner, {:pumped, "call-pump", group, {fun, args}, opts})
+  def call_pump(%Group{} = group, %NorthTalk.Function{} = fun, args \\ [], opts \\ []),
+    do: group_call(group, :worker, {:pumped, "call-pump", {fun, args}, opts})
 
   @doc """
   Waits up to `timeout` ms for a pending request's Run to end, returning what
@@ -325,8 +325,8 @@ defmodule NorthTalk do
   mismatch maps (`code`, `expected`, `got`, `value`, `path`, `alternatives`),
   empty when it fits. Takes what `conforms/3` takes.
   """
-  def explain(%Group{owner: owner} = group, value, shape), do: GenServer.call(owner, {:explain, group, value, shape})
-  def explain(owner, value, shape), do: GenServer.call(owner, {:explain, nil, value, shape})
+  def explain(%Group{} = group, value, shape), do: group_call(group, :worker, {:explain, value, shape})
+  def explain(owner, value, shape), do: GenServer.call(owner, {:explain, value, shape})
 
   @doc """
   Releases a Function Value handle. Later use of it is `function released`.
@@ -346,21 +346,21 @@ defmodule NorthTalk do
   that frees a Group, so its state stays in the instance until the owner
   closes.
   """
-  def close_group(%Group{owner: owner} = group), do: GenServer.call(owner, {:close_group, group})
+  def close_group(%Group{} = group), do: group_call(group, :worker, :close_group)
 
   @doc """
   Pumps a Group once. For `drive: :manual`; an automatic owner Pumps itself.
   Options: `:now`, a `DateTime` Clock reading, and `:fuel_slice`.
   Returns the Group's `state`, `next_deadline`, `fuel_used` and `reports`.
   """
-  def pump(%Group{owner: owner} = group, opts \\ []), do: GenServer.call(owner, {:pump, group, opts})
+  def pump(%Group{} = group, opts \\ []), do: group_call(group, :worker, {:pump, opts})
 
   @doc """
   Stops a Script, as a queued Host Input: its Runs are discarded at the next
   Pump, its Grants released, and it takes no more messages.
   """
-  def stop(%Group{owner: owner} = group, script, reason \\ "stopped"),
-    do: GenServer.call(owner, {:stop, group, script, reason})
+  def stop(%Group{} = group, script, reason \\ "stopped"),
+    do: group_call(group, :input, {:stop, script, reason})
 
   @doc """
   Replaces a Script's code: its Runs are discarded, without `finally`, its
@@ -375,12 +375,12 @@ defmodule NorthTalk do
       both versions declare; `:reset` starts from the new initialiser's.
     * `:keep_mailbox` - keeps the Script's queued messages for the new code.
   """
-  def reload(%Group{owner: owner} = group, script, source, opts \\ []),
-    do: GenServer.call(owner, {:reload, group, script, source, opts})
+  def reload(%Group{} = group, script, source, opts \\ []),
+    do: group_call(group, :worker, {:reload, script, source, opts})
 
   @doc "Adds new Handlers, functions and Script Variables to a Script, leaving its running code alone."
-  def extend(%Group{owner: owner} = group, script, source),
-    do: GenServer.call(owner, {:extend, group, script, source})
+  def extend(%Group{} = group, script, source),
+    do: group_call(group, :worker, {:extend, script, source})
 
   @doc """
   Replaces a Library in a Group with a newer compiled version, reloading
@@ -388,8 +388,8 @@ defmodule NorthTalk do
   all. Takes `reload/4`'s `:variables` and `:keep_mailbox` options, and
   returns the reports.
   """
-  def replace_library(%Group{owner: owner} = group, %Library{} = library, opts \\ []),
-    do: GenServer.call(owner, {:replace_library, group, library, opts})
+  def replace_library(%Group{} = group, %Library{} = library, opts \\ []),
+    do: group_call(group, :worker, {:replace_library, library, opts})
 
   @doc """
   The user Libraries a Group holds now, in the order it added them, with
@@ -398,14 +398,14 @@ defmodule NorthTalk do
   Each carries its `name` and `identity`. It charges nothing and writes
   nothing to the Trace.
   """
-  def libraries(%Group{owner: owner} = group), do: GenServer.call(owner, {:libraries, group})
+  def libraries(%Group{} = group), do: group_call(group, :input, :libraries)
 
   @doc """
   Saves a Group, as bytes only a Zig Core reads. A save holds no Grant
   bindings, callbacks or waiting requests, and is refused with
   `effects pending` while a Capability Scope or Segment participant is live.
   """
-  def save(%Group{owner: owner} = group), do: GenServer.call(owner, {:save, group})
+  def save(%Group{} = group), do: group_call(group, :worker, :save)
 
   @doc """
   Restores a save as a new Group of this owner, named `name`. Returns a
@@ -454,8 +454,11 @@ defmodule NorthTalk do
 
   Settling a call that isn't pending, or settling twice, is `unknown call`.
   """
-  def settle(%Group{owner: owner} = group, call, settlement),
-    do: GenServer.call(owner, {:settle_restored, group, call, settlement})
+  def settle(%Group{} = group, call, settlement),
+    do: group_call(group, :input, {:settle_restored, call, settlement})
+
+  defp group_call(%Group{owner: owner, name: g}, class, op, timeout \\ 5_000),
+    do: GenServer.call(owner, {:group, g, class, op}, timeout)
 
   for {name, arity} <- [
         define_capability: 2,
