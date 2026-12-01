@@ -2701,7 +2701,7 @@ pub const Group = struct {
 
     /// Goes on with a paused Reload or library replacement to deliver its
     /// crossing answer, always clearing `answering_crossing` on exit.
-    pub fn resumePausedWork(g: *Group) !Resumed {
+    pub fn resumeWorkAnswering(g: *Group) !Resumed {
         g.answering_crossing = true;
         defer g.answering_crossing = false;
         return g.resumeWork();
@@ -3307,7 +3307,7 @@ pub const Group = struct {
         if (parent) |p| if (p.disposed) return error.InvalidValue;
         const o = try objects.Object.make(g.gpa, kind, id, native);
         errdefer o.destroy(g.gpa);
-        o.owner = g;
+        o.group = g;
         try g.objects.append(g.gpa, o);
         o.parent = parent;
         if (parent) |p| if (g.trace) |out| {
@@ -4687,7 +4687,7 @@ pub const Group = struct {
     /// queued controls wait until the re-made callback calls `answerTaken`,
     /// and `answering_crossing` is always cleared on exit even if the callback
     /// is never re-made or `resumePump` fails.
-    pub fn resumePausedCrossing(g: *Group) !void {
+    pub fn resumePumpAnswering(g: *Group) !void {
         g.answering_crossing = true;
         defer g.answering_crossing = false;
         return g.resumePump();

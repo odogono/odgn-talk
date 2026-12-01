@@ -1734,7 +1734,7 @@ export fn talk_crossing_answer(g: *Group, end: CallEnd, given: ?*Value, failure:
     g.leavePause();
     // The re-made callback takes the answer; controls queued meanwhile
     // land after its record.
-    g.group.resumePausedCrossing() catch |err| return endPump(g, status(err));
+    g.group.resumePumpAnswering() catch |err| return endPump(g, status(err));
     g.dropAnswered();
     return goOn(g, out);
 }
@@ -3873,7 +3873,7 @@ const no_failure: ScriptError = .{ .code = null, .code_len = 0, .message = null,
 /// The Group whose talk_pump may pause at a crossing for `o`, or null when
 /// `o`'s Group is not in a deferrable Pump.
 fn deferringGroup(o: *objects.Object) ?*Group {
-    const raw = o.owner orelse return null;
+    const raw = o.group orelse return null;
     const mg: *machine.Group = @ptrCast(@alignCast(raw));
     const g: *Group = @fieldParentPtr("group", mg);
     const p = g.pumping orelse return null;

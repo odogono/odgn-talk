@@ -180,7 +180,7 @@ pub const Object = struct {
     owner_of: ?[]const u8 = null,
     /// The Group that owns this handle, set when the Group creates or
     /// restores it.
-    owner: ?*anyopaque = null,
+    group: ?*anyopaque = null,
 
     pub fn make(gpa: Allocator, kind: *const Kind, id: []const u8, native: ?*anyopaque) !*Object {
         const o = try gpa.create(Object);

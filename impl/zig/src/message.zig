@@ -2035,9 +2035,9 @@ const PumpStart = enum { start, resume_pump, resume_crossing };
 /// Runs or resumes a Pump until it ends or pauses at a crossing, and
 /// writes its reply.
 fn runPump(s: *Session, ref: i64, entry: *GroupEntry, how: PumpStart, now: model.dates.Instant, slice: u64, cap: u64) []u8 {
+    defer s.x.stop(s.gpa);
     if (entry.group.memory.refused) return pumpFailure(s, ref, entry, .out_of_memory);
     s.x.start(entry, .pump);
-    defer s.x.stop(s.gpa);
     const mg = &entry.group.group;
     mg.observe_crossings = s.crossing_trace and entry.traced;
     // Load/change-code workers still need the sink for diagnostics when
@@ -2054,7 +2054,7 @@ fn runPump(s: *Session, ref: i64, entry: *GroupEntry, how: PumpStart, now: model
     switch (how) {
         .start => mg.pumpWith(now, slice, cap) catch |e| return pumpFailure(s, ref, entry, talk.status(e)),
         .resume_pump => mg.resumePump() catch |e| return pumpFailure(s, ref, entry, talk.status(e)),
-        .resume_crossing => mg.resumePausedCrossing() catch |e| return pumpFailure(s, ref, entry, talk.status(e)),
+        .resume_crossing => mg.resumePumpAnswering() catch |e| return pumpFailure(s, ref, entry, talk.status(e)),
     }
     entry.group.flush();
     if (mg.pumpPaused()) return pausedReply(s, ref);
@@ -3443,18 +3443,19 @@ fn libraryInputReply(s: *Session, msg: Json, ref: i64, is_replace: bool) []u8 {
 const Work = union(enum) {
     reload: struct { script: *machine.Script, source: []const u8, carry: bool, keep_mailbox: bool },
     replace: struct { library: *machine.Library, carry: bool, keep_mailbox: bool },
-    resumed: bool,
+    resume_work,
+    resume_crossing,
 };
 
 /// Runs a Reload or library replacement, or goes on with a paused one,
 /// where a lifecycle crossing as it ends the old code's Runs may pause
 /// for a need; its reply is that need, or the outcome.
 fn runWork(s: *Session, ref: i64, entry: *GroupEntry, work: Work) []u8 {
+    defer s.x.stop(s.gpa);
     if (entry.group.memory.refused) return workError(s, ref, entry, .out_of_memory);
     const mg = &entry.group.group;
     const c = s.core;
     s.x.start(entry, .work);
-    defer s.x.stop(s.gpa);
     const outcome: machine.Group.Resumed = switch (work) {
         .reload => |x| .{ .reload = mg.reload(x.script, x.source, x.carry, x.keep_mailbox) catch |e| return workError(s, ref, entry, talk.status(e)) },
         .replace => |x| blk: {
@@ -3463,7 +3464,8 @@ fn runWork(s: *Session, ref: i64, entry: *GroupEntry, work: Work) []u8 {
             c.libraries.ensureUnusedCapacity(c.gpa, mg.libraries.items.len) catch return workError(s, ref, entry, .out_of_memory);
             break :blk .{ .replace = mg.replaceLibrary(x.library, x.carry, x.keep_mailbox, c.gpa) catch |e| return workError(s, ref, entry, talk.status(e)) };
         },
-        .resumed => |answering| (if (answering) mg.resumePausedWork() else mg.resumeWork()) catch |e| return workError(s, ref, entry, talk.status(e)),
+        .resume_work => mg.resumeWork() catch |e| return workError(s, ref, entry, talk.status(e)),
+        .resume_crossing => mg.resumeWorkAnswering() catch |e| return workError(s, ref, entry, talk.status(e)),
     };
     entry.group.flush();
     const paused = switch (outcome) {
@@ -3522,7 +3524,7 @@ fn workError(s: *Session, ref: i64, entry: *GroupEntry, code: talk.HostErrorCode
 /// Pump.
 fn goOn(s: *Session, ref: i64, r: Exchange.Resume) []u8 {
     return switch (r.worker) {
-        .work => runWork(s, ref, r.entry, .{ .resumed = r.answering }),
+        .work => runWork(s, ref, r.entry, if (r.answering) .resume_crossing else .resume_work),
         .pump => runPump(s, ref, r.entry, if (r.answering) .resume_crossing else .resume_pump, .{ .seconds = 0, .micros = 0 }, 0, 0),
     };
 }

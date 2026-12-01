@@ -2928,7 +2928,7 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
         const id = try i.name();
         for (g.objects.items) |x| if (std.mem.eql(u8, x.kind.name, kind.name) and std.mem.eql(u8, x.id, id)) return error.InvalidSave;
         const o = objects.Object.make(a, kind, id, null) catch |e| return valueError(e);
-        o.owner = g;
+        o.group = g;
         g.objects.append(a, o) catch |e| {
             o.destroy(a);
             return e;
