@@ -1,27 +1,18 @@
 defmodule NorthTalk.OwnerProtocolTest do
   use ExUnit.Case, async: true
-  alias NorthTalk.{Binary, HostError, ScriptError, Transport}
+  alias NorthTalk.{Binary, HostError, ScriptError, TestTransport, TestWire}
 
-  # A real reactor with observable frames and injected faults.
-  defmodule Reactor do
-    @behaviour Transport
-    defstruct [:wasm, :observer, :scenario]
+  @source "on go\n  ask api to ping\nend go\n"
 
-    @impl true
-    def start(opts) do
-      {:ok, wasm} = Transport.Wasi.start(Keyword.drop(opts, [:observer, :scenario]))
-      observer = opts[:observer]
-      send(observer, {:backend, wasm.pid})
+  defp setup_group(scenario, opts \\ []) do
+    observer = self()
+    opts = if scenario == :malformed_need, do: Keyword.put(opts, :binary_callbacks, true), else: opts
 
-      {:ok, %__MODULE__{wasm: wasm, observer: observer, scenario: opts[:scenario]}}
-    end
+    on_exchange = fn _t, bytes, next ->
+      frame = TestWire.decode(bytes)
+      send(observer, {:frame, frame["m"], frame["ref"]})
 
-    @impl true
-    def exchange(t, bytes) do
-      frame = NorthTalk.TestWire.decode(bytes)
-      send(t.observer, {:frame, frame["m"], frame["ref"]})
-
-      case {t.scenario, frame["m"]} do
+      case {scenario, frame["m"]} do
         {:trap, "pump"} ->
           {:error, :injected_trap}
 
@@ -29,20 +20,20 @@ defmodule NorthTalk.OwnerProtocolTest do
           {:refused, :injected_refusal}
 
         _ ->
-          {:ok, bytes} = Transport.exchange(t.wasm, bytes)
+          {:ok, bytes} = next.()
           binary? = Binary.binary?(bytes)
-          reply = NorthTalk.TestWire.decode(bytes)
+          reply = TestWire.decode(bytes)
 
           reply =
-            if t.scenario == :bad_ref and frame["m"] == "pump",
+            if scenario == :bad_ref and frame["m"] == "pump",
               do: put_in(reply["ref"], -1),
               else: reply
 
-          send(t.observer, {:reply, frame["m"], if(reply["need"], do: :need, else: :final)})
+          send(observer, {:reply, frame["m"], if(reply["need"], do: :need, else: :final)})
           bytes = if(binary?, do: Binary.encode(reply), else: Jason.encode!(reply))
 
           bytes =
-            if t.scenario == :malformed_need and binary? and reply["need"],
+            if scenario == :malformed_need and binary? and reply["need"],
               do: binary_part(bytes, 0, byte_size(bytes) - 1),
               else: bytes
 
@@ -50,17 +41,15 @@ defmodule NorthTalk.OwnerProtocolTest do
       end
     end
 
-    @impl true
-    def memory_bytes(t), do: Transport.memory_bytes(t.wasm)
-    @impl true
-    def stop(t), do: Transport.stop(t.wasm)
-  end
+    {:ok, owner} =
+      NorthTalk.start_link(
+        [
+          transport: TestTransport,
+          on_start: &send(observer, {:backend, &1.pid}),
+          on_exchange: on_exchange
+        ] ++ opts
+      )
 
-  @source "on go\n  ask api to ping\nend go\n"
-
-  defp setup_group(scenario, opts \\ []) do
-    opts = if scenario == :malformed_need, do: Keyword.put(opts, :binary_callbacks, true), else: opts
-    {:ok, owner} = NorthTalk.start_link([transport: Reactor, observer: self(), scenario: scenario] ++ opts)
     ping = fn [], _ -> :not_a_result end
 
     :ok =

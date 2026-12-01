@@ -1,37 +1,6 @@
 defmodule NorthTalk.PausedInputsTest do
   use ExUnit.Case, async: true
-  alias NorthTalk.{Capability, HostError, Transport}
-
-  # The real reactor, which can hide hello features and reports each frame.
-  defmodule Reactor do
-    @behaviour Transport
-    defstruct [:wasm, :observer, :hide]
-
-    @impl true
-    def start(opts) do
-      {:ok, wasm} = Transport.Wasi.start([])
-      {:ok, %__MODULE__{wasm: wasm, observer: opts[:observer], hide: opts[:hide] || []}}
-    end
-
-    @impl true
-    def exchange(t, bytes) do
-      frame = NorthTalk.TestWire.decode(bytes)
-      {:ok, reply} = Transport.exchange(t.wasm, bytes)
-      if t.observer, do: send(t.observer, {:frame, frame["m"], frame["ref"], frame["features"]})
-
-      if frame["m"] == "hello" do
-        reply = Jason.decode!(reply)
-        {:ok, Jason.encode!(update_in(reply, ["ok", "features"], &(&1 -- t.hide)))}
-      else
-        {:ok, reply}
-      end
-    end
-
-    @impl true
-    def memory_bytes(t), do: Transport.memory_bytes(t.wasm)
-    @impl true
-    def stop(t), do: Transport.stop(t.wasm)
-  end
+  alias NorthTalk.{Capability, HostError, ObjectKind, TestTransport, TestWire, Verdict}
 
   @source """
   on go
@@ -69,9 +38,16 @@ defmodule NorthTalk.PausedInputsTest do
         effect: effect
       )
 
+    on_exchange = fn _t, bytes, next ->
+      frame = TestWire.decode(bytes)
+      {:ok, reply} = next.()
+      send(test, {:frame, frame["m"], frame["ref"], frame["features"]})
+      {:ok, reply}
+    end
+
     owner =
       start_supervised!(
-        {NorthTalk, [transport: Reactor, drive: :manual, observer: test, reports_to: test] ++ opts},
+        {NorthTalk, [transport: TestTransport, drive: :manual, on_exchange: on_exchange, reports_to: test] ++ opts},
         id: make_ref()
       )
 
@@ -229,7 +205,7 @@ defmodule NorthTalk.PausedInputsTest do
         effect: effect
       )
 
-    owner = start_supervised!({NorthTalk, transport: Reactor, drive: :manual, observer: test})
+    owner = start_supervised!({NorthTalk, transport: TestTransport, drive: :manual})
     NorthTalk.define_capability!(owner, api)
     grant = NorthTalk.grant!(owner, "api")
     group = NorthTalk.new_group!(owner, "g", [])
@@ -243,5 +219,164 @@ defmodule NorthTalk.PausedInputsTest do
 
     {:ok, next} = NorthTalk.pump(group)
     assert Enum.any?(next.reports, &(&1["kind"] == "run end" and &1["delivery"] == note))
+  end
+
+  test "admits decide and decide_broadcast inside a callback and from another process while paused" do
+    test = self()
+
+    {owner, group} =
+      start(fn call ->
+        d1 = NorthTalk.decide(call.group, "gate", "allow")
+        d2 = NorthTalk.decide_broadcast(call.group, "allow")
+        send(test, {:paused, self()})
+
+        receive do
+          :resume -> {d1, d2}
+        end
+      end)
+
+    NorthTalk.load!(group, "gate", "on allow, deciding\n  veto \"nope\"\nend allow\n", [])
+
+    {:ok, _} = NorthTalk.deliver(group, "s", "go")
+    pumping = Task.async(fn -> NorthTalk.pump(group) end)
+    assert_receive {:paused, callback}
+
+    concurrent = Task.async(fn -> NorthTalk.decide(group, "gate", "allow") end)
+    assert {:ok, p3} = Task.await(concurrent)
+
+    send(callback, :resume)
+    assert {:ok, _pump} = Task.await(pumping)
+    assert_received {:callback, {{:ok, p1}, {:ok, p2}}}
+
+    {:ok, _next} = NorthTalk.pump(group)
+
+    for pending <- [p1, p2, p3] do
+      assert {:ok, %Verdict{verdict: :vetoed, vetoes: [%{script: "gate", reason: "nope"}]}} =
+               NorthTalk.await(pending)
+    end
+
+    assert Process.alive?(owner)
+  end
+
+  test "admits set_parent, dispose, libraries, object_by_id and defined-Kind object inside a callback" do
+    kind = ObjectKind.new("node")
+    unknown = ObjectKind.new("unregistered")
+    test = self()
+
+    {owner, group} =
+      start(fn call ->
+        send(test, {:paused, self()})
+
+        result = %{
+          libraries: NorthTalk.libraries(call.group),
+          found: NorthTalk.object_by_id(call.group, "node", "a"),
+          created: NorthTalk.object(call.group, kind, "b", :b),
+          unregistered: NorthTalk.object(call.group, unknown, "u", :u),
+          set_parent: NorthTalk.set_parent(call.group, %NorthTalk.Object{kind: "node", id: "b", group: "g"}, nil),
+          dispose: NorthTalk.dispose(call.group, %NorthTalk.Object{kind: "node", id: "a", group: "g"})
+        }
+
+        receive do
+          :resume -> result
+        end
+      end)
+
+    NorthTalk.define_object_kind!(owner, kind)
+    a = NorthTalk.object!(group, kind, "a", :a)
+    lib = NorthTalk.compile_library!(owner, "util", "1.0.0", "function one\n  return 1\nend one\n", [])
+    NorthTalk.add_library!(group, lib)
+
+    {:ok, _} = NorthTalk.deliver(group, "s", "go")
+    pumping = Task.async(fn -> NorthTalk.pump(group) end)
+    assert_receive {:paused, callback}
+
+    # A concurrent caller with an undefined Kind waits until the Pump finishes
+    # rather than sending define-object-kind mid-pause.
+    deferred_obj = Task.async(fn -> NorthTalk.object(group, unknown, "u2", :u2) end)
+    refute Task.yield(deferred_obj, 50)
+
+    send(callback, :resume)
+    assert {:ok, _pump} = Task.await(pumping)
+    assert {:ok, %NorthTalk.Object{kind: "unregistered", id: "u2"}} = Task.await(deferred_obj)
+
+    assert_received {:callback, result}
+    assert {:ok, [%NorthTalk.Library{name: "util"}]} = result.libraries
+    assert {:ok, ^a} = result.found
+    assert {:ok, %NorthTalk.Object{kind: "node", id: "b"}} = result.created
+    assert {:error, %HostError{code: "reentrant call"}} = result.unregistered
+    assert :ok = result.set_parent
+    assert :ok = result.dispose
+  end
+
+  test "a property getter queueing dispose keeps the Object live for the rest of the Pump" do
+    owner = start_supervised!({NorthTalk, drive: :manual}, id: make_ref())
+    group = NorthTalk.new_group!(owner, "g", [])
+    test = self()
+
+    box =
+      ObjectKind.new("box",
+        props: %{
+          "first" => [
+            shape: "text",
+            get: fn obj ->
+              send(test, {:dispose, NorthTalk.dispose(group, obj)})
+              {:ok, "one"}
+            end
+          ],
+          "second" => [shape: "text", get: fn _ -> {:ok, "two"} end]
+        }
+      )
+
+    NorthTalk.define_object_kind!(owner, box)
+    obj = NorthTalk.object!(group, box, "b1", %NorthTalk.Object{kind: "box", id: "b1", group: "g"})
+
+    NorthTalk.load!(
+      group,
+      "s",
+      """
+      on read_both o
+        put the first of o into a
+        put the second of o into b
+        return a & ":" & b
+      end read_both
+      """,
+      []
+    )
+
+    first = NorthTalk.send_request!(group, "s", "read_both", [obj])
+    assert {:ok, _} = NorthTalk.pump(group)
+    assert_received {:dispose, :ok}
+    assert {:ok, %NorthTalk.Result{value: "one:two"}} = NorthTalk.await(first)
+
+    # Disposal drains on the next Pump, so reading the property now fails with object gone.
+    after_drain = NorthTalk.send_request!(group, "s", "read_both", [obj])
+    assert {:ok, _} = NorthTalk.pump(group)
+    assert {:error, %NorthTalk.ScriptError{error: %{"code" => "object gone"}}} = NorthTalk.await(after_drain)
+  end
+
+  test "a callback calling a closed sibling Group gets group closed, not reentrant call" do
+    test = self()
+
+    {owner, group} =
+      start(fn _call ->
+        send(test, {:paused, self()})
+
+        receive do
+          {:closed, closed} -> {NorthTalk.libraries(closed), NorthTalk.pump(closed)}
+        end
+      end)
+
+    closed = NorthTalk.new_group!(owner, "closed", [])
+    assert :ok = NorthTalk.close_group(closed)
+
+    {:ok, _} = NorthTalk.deliver(group, "s", "go")
+    pumping = Task.async(fn -> NorthTalk.pump(group) end)
+    assert_receive {:paused, callback}
+    send(callback, {:closed, closed})
+
+    assert {:ok, _} = Task.await(pumping)
+
+    assert_received {:callback,
+                     {{:error, %HostError{code: "group closed"}}, {:error, %HostError{code: "group closed"}}}}
   end
 end

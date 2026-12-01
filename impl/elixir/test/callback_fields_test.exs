@@ -1,58 +1,39 @@
 defmodule NorthTalk.CallbackFieldsTest do
   use ExUnit.Case, async: true
-  alias NorthTalk.{Binary, Result, ScriptError, Transport}
+  alias NorthTalk.{Binary, Result, ScriptError, TestTransport, TestWire}
 
-  defmodule Reactor do
-    @behaviour Transport
-    defstruct [:wasm, :observer, :hide]
+  defp start_owner(opts) do
+    observer = self()
 
-    @impl true
-    def start(opts) do
-      {:ok, wasm} = Transport.Wasi.start([])
-      {:ok, %__MODULE__{wasm: wasm, observer: opts[:observer], hide: opts[:hide] || []}}
-    end
+    on_exchange = fn t, bytes, next ->
+      frame = TestWire.decode(bytes)
+      {:ok, reply} = next.()
+      decoded = TestWire.decode(reply)
+      send(observer, {:wire, frame, Binary.binary?(bytes), decoded, Binary.binary?(reply)})
 
-    @impl true
-    def exchange(t, bytes) do
-      frame = decode(bytes)
-      {:ok, reply} = Transport.exchange(t.wasm, bytes)
-      decoded = decode(reply)
-      send(t.observer, {:wire, frame, Binary.binary?(bytes), decoded, Binary.binary?(reply)})
+      if frame["m"] == "new-group" do
+        # Property registration is not a public Elixir API yet. Set up a real
+        # guest Object to exercise the owner's existing safe refusal path.
+        TestTransport.raw(t, %{
+          "m" => "define-object-kind",
+          "ref" => 1_000_000,
+          "name" => "box",
+          "props" => [%{"name" => "value", "shape" => "any"}]
+        })
 
-      cond do
-        frame["m"] == "hello" ->
-          reply = Jason.decode!(reply)
-          {:ok, Jason.encode!(update_in(reply, ["ok", "features"], &(&1 -- t.hide)))}
-
-        frame["m"] == "new-group" ->
-          # Property registration is not a public Elixir API yet. Set up a real
-          # guest Object to exercise the owner's existing safe refusal path.
-          raw(t, %{
-            "m" => "define-object-kind",
-            "ref" => 1_000_000,
-            "name" => "box",
-            "props" => [%{"name" => "value", "shape" => "any"}]
-          })
-
-          raw(t, %{"m" => "object", "ref" => 1_000_001, "group" => frame["group"], "kind" => "box", "id" => "one"})
-          {:ok, reply}
-
-        true ->
-          {:ok, reply}
+        TestTransport.raw(t, %{
+          "m" => "object",
+          "ref" => 1_000_001,
+          "group" => frame["group"],
+          "kind" => "box",
+          "id" => "one"
+        })
       end
+
+      {:ok, reply}
     end
 
-    defp raw(t, frame) do
-      {:ok, reply} = Transport.exchange(t.wasm, Jason.encode!(frame))
-      %{"ok" => _} = Jason.decode!(reply)
-    end
-
-    defp decode(bytes), do: NorthTalk.TestWire.decode(bytes)
-
-    @impl true
-    def memory_bytes(t), do: Transport.memory_bytes(t.wasm)
-    @impl true
-    def stop(t), do: Transport.stop(t.wasm)
+    start_supervised!({NorthTalk, [transport: TestTransport, on_exchange: on_exchange] ++ opts})
   end
 
   defmodule Api do
@@ -66,7 +47,7 @@ defmodule NorthTalk.CallbackFieldsTest do
   for binary? <- [false, true] do
     @binary binary?
     test "op, effect and release continue a JSON exchange with binary=#{binary?}" do
-      owner = start_supervised!({NorthTalk, transport: Reactor, observer: self(), binary_callbacks: @binary})
+      owner = start_owner(binary_callbacks: @binary)
       NorthTalk.define_capability!(owner, Api)
       grant = NorthTalk.grant!(owner, "api")
       group = NorthTalk.new_group!(owner, "g", [])
@@ -89,7 +70,7 @@ defmodule NorthTalk.CallbackFieldsTest do
     end
 
     test "property getter and Nothing setter are safely refused with binary=#{binary?}" do
-      owner = start_supervised!({NorthTalk, transport: Reactor, observer: self(), binary_callbacks: @binary})
+      owner = start_owner(binary_callbacks: @binary)
       group = NorthTalk.new_group!(owner, "g", [])
       source = "on read o\n return the value of o\nend read\non write o\n set the value of o to nothing\nend write"
       NorthTalk.load!(group, "s", source, [])
@@ -109,8 +90,7 @@ defmodule NorthTalk.CallbackFieldsTest do
   for hidden <- ["request-pump-fields-v1", "callbacks-fields-v1"] do
     @hidden hidden
     test "negotiates the other envelope independently when #{@hidden} is absent" do
-      owner =
-        start_supervised!({NorthTalk, transport: Reactor, observer: self(), hide: [@hidden], binary_callbacks: true})
+      owner = start_owner(hide: [@hidden], binary_callbacks: true)
 
       NorthTalk.define_capability!(owner, Api)
       grant = NorthTalk.grant!(owner, "api")

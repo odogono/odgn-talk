@@ -1,39 +1,6 @@
 defmodule NorthTalk.RequestPumpTest do
   use ExUnit.Case, async: true
-  alias NorthTalk.{Binary, HostError, Pending, Pumped, Result, ScriptError, Transport}
-
-  # A real reactor whose frames are observed, and which can hide the binary
-  # feature as an older Core would.
-  defmodule Reactor do
-    @behaviour Transport
-    defstruct [:wasm, :observer, :hide]
-
-    @impl true
-    def start(opts) do
-      {:ok, wasm} = Transport.Wasi.start(Keyword.drop(opts, [:observer, :hide]))
-      {:ok, %__MODULE__{wasm: wasm, observer: opts[:observer], hide: opts[:hide]}}
-    end
-
-    @impl true
-    def exchange(t, bytes) do
-      binary? = Binary.binary?(bytes)
-      frame = NorthTalk.TestWire.decode(bytes)
-      {:ok, reply} = Transport.exchange(t.wasm, bytes)
-      send(t.observer, {:frame, frame["m"], binary?, Binary.binary?(reply)})
-
-      if t.hide == true and frame["m"] == "hello" do
-        reply = Jason.decode!(reply)
-        {:ok, Jason.encode!(update_in(reply, ["ok", "features"], &(&1 -- [Binary.feature()])))}
-      else
-        {:ok, reply}
-      end
-    end
-
-    @impl true
-    def memory_bytes(t), do: Transport.memory_bytes(t.wasm)
-    @impl true
-    def stop(t), do: Transport.stop(t.wasm)
-  end
+  alias NorthTalk.{Binary, HostError, Pending, Pumped, Result, ScriptError, TestTransport, TestWire}
 
   defmodule Api do
     use NorthTalk.Capability, name: "api"
@@ -81,7 +48,27 @@ defmodule NorthTalk.RequestPumpTest do
   @t0 ~U[2026-10-18 12:00:00Z]
 
   defp start(opts) do
-    {:ok, owner} = NorthTalk.start_link([transport: Reactor, observer: self(), reports_to: self()] ++ opts)
+    observer = self()
+    {hide, opts} = Keyword.pop(opts, :hide, false)
+
+    on_exchange = fn _t, bytes, next ->
+      binary? = Binary.binary?(bytes)
+      frame = TestWire.decode(bytes)
+      {:ok, reply} = next.()
+      send(observer, {:frame, frame["m"], binary?, Binary.binary?(reply)})
+      {:ok, reply}
+    end
+
+    {:ok, owner} =
+      NorthTalk.start_link(
+        [
+          transport: TestTransport,
+          hide: if(hide, do: [Binary.feature()], else: []),
+          on_exchange: on_exchange,
+          reports_to: observer
+        ] ++ opts
+      )
+
     :ok = NorthTalk.define_capability!(owner, Api)
     grant = NorthTalk.grant!(owner, "api", binding: self())
     group = NorthTalk.new_group!(owner, "g", [])
