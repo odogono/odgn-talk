@@ -107,13 +107,15 @@ test("each Script's Manifest lists every Grant as it is declared", () => {
   expect(declarations.transport!.tempo).toMatchObject({ ask: 'for' });
 });
 
+// Each Operation's Ask Word, by name.
+const askWords = (operations: Record<string, { ask?: 'for' }>) =>
+  Object.fromEntries(
+    Object.entries(operations).map(([name, op]) => [name, op.ask ?? 'to']),
+  );
+
 // Operations named for what they give are asked `for` (ADR 0185); the
 // Harness's commands keep `to`.
 test('transport.tempo, harness.page and harness.property are asked for', () => {
-  const askWords = (operations: Record<string, { ask?: 'for' }>) =>
-    Object.fromEntries(
-      Object.entries(operations).map(([name, op]) => [name, op.ask ?? 'to']),
-    );
   expect(askWords(transportGrant.operations)).toMatchObject({ tempo: 'for' });
   expect(askWords(harnessGrant.operations)).toEqual({
     advance: 'to',

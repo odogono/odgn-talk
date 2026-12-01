@@ -2389,22 +2389,22 @@ describe('the Ask Word', () => {
       expect(items.map(i => i.label)).toEqual(['now', 'nap', 'next']);
     }
   });
-  test('rewrites the Ask Word to the one the accepted Operation declares', () => {
-    const edits = (word: string) =>
-      Object.fromEntries(
-        complete(
-          `on demo\n ask clock ${word} \nend demo`,
-          1,
-          12 + word.length,
-        ).map(i => [
-          i.label,
-          (i.additionalTextEdits ?? []).map(e => [
-            e.range.start.character,
-            e.range.end.character,
-            e.newText,
-          ]),
+  const edits = (word: string) =>
+    Object.fromEntries(
+      complete(
+        `on demo\n ask clock ${word} \nend demo`,
+        1,
+        12 + word.length,
+      ).map(i => [
+        i.label,
+        (i.additionalTextEdits ?? []).map(e => [
+          e.range.start.character,
+          e.range.end.character,
+          e.newText,
         ]),
-      );
+      ]),
+    );
+  test('rewrites the Ask Word to the one the accepted Operation declares', () => {
     expect(edits('to')).toEqual({
       now: [[11, 13, 'for']],
       nap: [],

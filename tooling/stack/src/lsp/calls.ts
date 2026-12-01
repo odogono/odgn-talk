@@ -3,7 +3,7 @@ import type { SyntaxElement, SyntaxNode, Token } from '@northtalk/ts';
 // Where an `ask` or `tell`'s word after its receiver is: `to`, or the Ask
 // Word `for` (ADR 0185). The first such token among the call's own children,
 // since an argument's words are in nodes of their own.
-export const askWordIndex = (children: SyntaxElement[]): number =>
+export const askWordIndex = (children: readonly SyntaxElement[]): number =>
   children.findIndex(
     e => e.kind === 'token' && (e.v === 'to' || e.v === 'for'),
   );
