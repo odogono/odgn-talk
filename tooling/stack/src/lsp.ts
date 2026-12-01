@@ -113,7 +113,7 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
   let client: ClientFeatures = { markdown: false, snippets: false };
   const open = new Map<string, Document>();
   const workspace = createWorkspace();
-  let analyses = new WorkspaceSnapshot(null, {});
+  let analyses = new WorkspaceSnapshot([], null, {});
   let examples: ExampleCache = new Map();
   const refresh = () => {
     const documents = new Map(sources.map(source => [source.uri, source]));

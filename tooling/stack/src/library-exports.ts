@@ -20,10 +20,10 @@ export const settleLibraryExports = (
 ): LibraryExports => {
   let exports: LibraryExports = {};
   for (let pass = 0; pass <= names.length; pass++) {
-    const next: LibraryExports = {};
-    for (const name of names) {
-      next[name] = exportsOf(check(name, exports));
-    }
+    // Own keys, even for a Library named `__proto__`.
+    const next: LibraryExports = Object.fromEntries(
+      names.map(name => [name, exportsOf(check(name, exports))]),
+    );
     const settled = JSON.stringify(next) === JSON.stringify(exports);
     exports = next;
     if (settled) {

@@ -1,4 +1,4 @@
-import { parseSourceRecovering, type SemanticNode } from '@northtalk/ts';
+import type { SemanticNode } from '@northtalk/ts';
 import { shapeText } from '../dictionary';
 import type { HostManifest } from './manifest';
 import {
@@ -129,10 +129,7 @@ export const objectProperties = (
   const start = offset - slot[1]!.length;
   const end = offset + after[0].length - after[1]!.length;
   const repaired = source.slice(0, start) + 'propertySlot' + source.slice(end);
-  const checked = all.checkProbe(
-    analysis,
-    parseSourceRecovering(repaired).tree,
-  );
+  const checked = all.checkProbe(analysis, repaired).check();
   const elements = semanticElements(checked.tree.root);
   const property = elements.find(
     (n): n is SemanticNode =>

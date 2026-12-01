@@ -1,7 +1,6 @@
 // Key completion in a Path Literal (ADR 0184, #2376): after a `/`, offer the
 // keys of the value `at` reads through, when that value is statically known.
 import {
-  parseSourceRecovering,
   path,
   type SemanticElement,
   type SemanticNode,
@@ -327,9 +326,9 @@ export const pathKeyCompletion = (
     source.slice(0, start) +
     (negative ? '-1' : PROBE) +
     source.slice(offset + rest.length);
-  const parsed = parseSourceRecovering(text);
+  const probe = all.checkProbe(analysis, text);
   // A PathLiteral node, or a Path token left whole where the parse failed.
-  const inPath = elements<SyntaxElement>(parsed.tree).some(e =>
+  const inPath = elements<SyntaxElement>(probe.tree).some(e =>
     e.kind === 'node'
       ? e.rule === 'PathLiteral' && e.start < start && start < e.end
       : e.t === 'path' && e.pos < start && start < e.end,
@@ -337,7 +336,7 @@ export const pathKeyCompletion = (
   if (!inPath || negative) {
     return inPath ? [] : null;
   }
-  const result = all.checkProbe(analysis, parsed.tree);
+  const result = probe.check();
   const home: Home = { result, text };
   const tree = semanticElements(result.tree.root);
   // The innermost, when one Path is in another's hole.

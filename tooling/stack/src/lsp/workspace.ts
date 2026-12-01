@@ -154,7 +154,8 @@ const shapeDeclaration = (node: SemanticNode): SemanticNode | null => {
 /**
  * The Declaration of the Shape `name` that `root` declares, its index among
  * the Declarations (for its documentation), the Shape declaration inside it
- * and its Shape Expression.
+ * and its Shape Expression. Of two with one name, the first: the checker
+ * binds it and reports the second as a name clash.
  */
 const namedDeclaration = (root: SemanticNode, name: string) => {
   const declarations = root.children.filter(
@@ -197,50 +198,73 @@ export type ResolvedShape = NonNullable<ReturnType<typeof namedDeclaration>> & {
  * the queries features share over them.
  */
 export class WorkspaceSnapshot extends Map<string, Analysis> {
-  #libraries?: Map<string, Analysis>;
+  readonly #libraries = new Map<string, Analysis>();
   readonly #memo = new Map<unknown, WeakMap<Analysis, unknown>>();
+  #sealed = false;
 
   constructor(
+    documents: Iterable<[string, Analysis]>,
     readonly manifest: HostManifest | null,
     /** Each Library's export summary, by Library name. */
     readonly libraryExports: LibraryExports,
   ) {
     super();
+    for (const [uri, analysis] of documents) {
+      super.set(uri, analysis);
+      if (analysis.document.library) {
+        this.#libraries.set(analysis.document.library, analysis);
+      }
+    }
+    this.#sealed = true;
+  }
+
+  // The documents are fixed at analysis time, as its export summaries are.
+  override set(uri: string, analysis: Analysis): this {
+    if (this.#sealed) {
+      throw new TypeError('A WorkspaceSnapshot is read-only');
+    }
+    return super.set(uri, analysis);
+  }
+  override delete(): boolean {
+    throw new TypeError('A WorkspaceSnapshot is read-only');
+  }
+  override clear(): void {
+    throw new TypeError('A WorkspaceSnapshot is read-only');
   }
 
   /** The Analysis of the Library `name`. */
   library(name: string): Analysis | undefined {
-    if (!this.#libraries) {
-      this.#libraries = new Map(
-        [...this.values()].flatMap(a =>
-          a.document.library ? [[a.document.library, a]] : [],
-        ),
-      );
-    }
     return this.#libraries.get(name);
   }
 
   /**
-   * Check an edited copy of a document's syntax as the document itself was
-   * checked, for completion probes that repair the text being typed.
+   * An edited copy of a document, for completion probes that repair the text
+   * being typed: its recovering parse, and a check of it as the document
+   * itself was checked, run on first use.
    */
-  checkProbe(analysis: Analysis, tree: SyntaxNode): SemanticResult {
+  checkProbe(analysis: Analysis, text: string) {
+    const { tree } = parseSourceRecovering(text);
     const libraries = this.libraryExports;
     const manifest = this.manifest;
-    return checkSyntax(
+    let checked: SemanticResult | undefined;
+    return {
       tree,
-      analysis.document.library
-        ? { unit: 'library', libraries }
-        : {
-            libraries,
-            ...(manifest
-              ? {
-                  grants: grantDeclarations(manifest),
-                  objects: manifest.objects,
-                }
-              : {}),
-          },
-    );
+      check: (): SemanticResult =>
+        (checked ??= checkSyntax(
+          tree,
+          analysis.document.library
+            ? { unit: 'library', libraries }
+            : {
+                libraries,
+                ...(manifest
+                  ? {
+                      grants: grantDeclarations(manifest),
+                      objects: manifest.objects,
+                    }
+                  : {}),
+              },
+        )),
+    };
   }
 
   /**
@@ -465,7 +489,7 @@ const analyze = (
     checked.set(doc.uri, result);
     return result.tree;
   });
-  const out = new WorkspaceSnapshot(manifest, exports);
+  const out = new Map<string, Analysis>();
   for (const document of sources.values()) {
     const existing = cached(document);
     if (existing) {
@@ -782,8 +806,9 @@ const analyze = (
       }
     }
   }
-  addSendLints(out, manifest, profile);
-  return out;
+  const snapshot = new WorkspaceSnapshot(out, manifest, exports);
+  addSendLints(snapshot, manifest, profile);
+  return snapshot;
 };
 export const bindingKey = (analysis: Analysis, binding: Binding): string => {
   if (binding.importedFrom) {
