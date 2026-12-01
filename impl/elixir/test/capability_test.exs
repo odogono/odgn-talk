@@ -203,10 +203,8 @@ defmodule NorthTalk.CapabilityTest do
              NorthTalk.load(group, "t", "on go\n  ask feed to latest\nend go\n", grants: %{"feed" => grant})
 
     # A Library is compiled against the same declaration, Ask Word included.
-    assert {:ok, _} =
-             NorthTalk.compile_library(owner, "news", "1", "function newest\n  ask feed for latest\n  return it\nend newest\n",
-               capabilities: ["feed"]
-             )
+    library = "function newest\n  ask feed for latest\n  return it\nend newest\n"
+    assert {:ok, _} = NorthTalk.compile_library(owner, "news", "1", library, capabilities: ["feed"])
   end
 
   test "a Script can call only the Operations it was granted", %{owner: owner, group: group} do
