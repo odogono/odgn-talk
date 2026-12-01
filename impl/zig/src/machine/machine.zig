@@ -993,8 +993,10 @@ pub fn compileLibrary(gpa: Allocator, name: []const u8, label: []const u8, sourc
     defer gpa.free(exports_view);
     const exported = try storage.copy(kept, exports_view);
     var needs: std.ArrayList(check.Need) = .empty;
-    // Its own calls carry their site, which an importer's `use` line names
-    // (chapter 7).
+    // Its own calls carry their site, which an importer's `use` line names,
+    // in source order: the checker records a call after any Lambda in its
+    // arguments (chapter 7).
+    const direct = needs.items.len;
     for (checked.needs) |n| {
         const p = lines.position(n.offset);
         var sited = n;
@@ -1003,6 +1005,11 @@ pub fn compileLibrary(gpa: Allocator, name: []const u8, label: []const u8, sourc
         sited.site_column = @intCast(p.column);
         try needs.append(a, sited);
     }
+    std.sort.block(check.Need, needs.items[direct..], {}, struct {
+        fn lessThan(_: void, x: check.Need, y: check.Need) bool {
+            return x.offset < y.offset;
+        }
+    }.lessThan);
     // Walk original sites, not each import's already flattened list: two
     // branches of a diamond share their dependency's calls. Visit each
     // defining Library once, keeping distinct calls in its own source.
@@ -3155,15 +3162,15 @@ pub const Group = struct {
             for (l.needs) |n| {
                 // Every diagnostic the call would get in the Script (#2395).
                 var problems = check.needProblems(n, grants);
-                if (problems.contains(.missing_grant)) {
+                if (problems.codes.contains(.missing_grant)) {
                     // One per distinct missing Operation.
                     const seen = for (missing.items) |m| {
                         if (std.mem.eql(u8, m.grant, n.grant) and std.mem.eql(u8, m.operation, n.operation)) break true;
                     } else false;
-                    if (seen) problems.remove(.missing_grant) else try missing.append(a, n);
+                    if (seen) problems.codes.remove(.missing_grant) else try missing.append(a, n);
                 }
-                var codes = problems.iterator();
-                while (codes.next()) |code| {
+                const codes = try a.alloc(check.Code, problems.count());
+                for (problems.each(codes)) |code| {
                     const message = try std.fmt.allocPrint(a, "{s}: {s}.{s} at {s}:{d}:{d}", .{ code.spelling(), n.grant, n.operation, n.unit, n.site_line, n.site_column });
                     try out.append(a, .{ .code = code, .offset = offset, .end = end, .message = message });
                 }

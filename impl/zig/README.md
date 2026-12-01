@@ -181,8 +181,10 @@ modes, argument counts, labels and literal Shapes. Each `use` checks original
 sites once per defining Library identity, including shared dependencies in a
 diamond; separate `use` lines repeat the check. Direct calls precede imported
 Libraries in import order, and missing Operations report once per Operation
-per `use`. Message Layer diagnostic messages use catalogue wording and do not
-yet name original Library call sites. Loading raises two
+per `use`, and each call reports every diagnostic it would get in the
+Script. Message Layer diagnostic messages use catalogue wording, except that
+a `use` line's diagnostic names its original Library call site, as
+`wrong mode: feed.post at news:2:3`. Loading raises two
 diagnostics after the checker: `pattern too large` for a Text Pattern literal
 whose compiled program, every copy of a counted repetition counted, runs past
 the default `patternSize`, and `initialiser failed` at the instruction where a

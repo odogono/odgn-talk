@@ -7732,6 +7732,22 @@ test "a use line reports each diagnostic of a Library call, naming its site (#23
         try std.testing.expectEqual(@as(i64, 2), d.object.get("line").?.integer);
         try std.testing.expectEqual(@as(i64, 1), d.object.get("col").?.integer);
     }
+    // Each literal argument that breaks its Shape is a diagnostic of its own.
+    const pair = try okOf(try c.send("{{\"m\":\"compile-library\",\"ref\":{d},\"name\":\"pair\",\"version\":\"1\",\"declarations\":{{\"feed\":{{\"post\":{{\"mode\":\"fire-and-forget\",\"args\":[\"number\",\"number\"]}}}}}},\"source\":\"on both\\n  tell feed to post 1, 2\\nend both\\n\"}}", .{7}));
+    _ = try okOf(try c.send("{{\"m\":\"add-library\",\"ref\":{d},\"group\":\"g\",\"identity\":{{\"$bytes\":\"{s}\"}}}}", .{ 8, pair.object.get("identity").?.object.get("$bytes").?.string }));
+    _ = try okOf(try c.send("{{\"m\":\"define-capability\",\"ref\":{d},\"name\":\"duo\",\"ops\":[{{\"name\":\"post\",\"mode\":\"fire-and-forget\",\"args\":[\"text\",\"text\"]}}]}}", .{9}));
+    const duo = (try okOf(try c.send("{{\"m\":\"grant\",\"ref\":{d},\"capability\":\"duo\",\"ops\":\"all\"}}", .{9}))).object.get("grant").?.integer;
+    const shapes = try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"t\",\"grants\":{{\"feed\":{d}}},\"source\":\"use both from pair\"}}", .{ 9, duo });
+    const wrong = shapes.object.get("err").?.object.get("diagnostics").?.array.items;
+    try std.testing.expectEqual(@as(usize, 2), wrong.len);
+    for (wrong) |d| try std.testing.expectEqualStrings("wrong argument: feed.post at pair:2:3", d.object.get("message").?.string);
+    // A call is named before a call inside its Lambda argument: source order.
+    const outer = try okOf(try c.send("{{\"m\":\"compile-library\",\"ref\":{d},\"name\":\"outer\",\"version\":\"1\",\"declarations\":{{\"feed\":{{\"post\":{{\"mode\":\"fire-and-forget\",\"args\":[\"any\"]}}}}}},\"source\":\"on wrap\\n  tell feed to post given\\n    tell feed to post 1\\n  end given\\nend wrap\\n\"}}", .{10}));
+    _ = try okOf(try c.send("{{\"m\":\"add-library\",\"ref\":{d},\"group\":\"g\",\"identity\":{{\"$bytes\":\"{s}\"}}}}", .{ 11, outer.object.get("identity").?.object.get("$bytes").?.string }));
+    const bare = try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"u\",\"source\":\"use wrap from outer\"}}", .{12});
+    const missing = bare.object.get("err").?.object.get("diagnostics").?.array.items;
+    try std.testing.expectEqual(@as(usize, 1), missing.len);
+    try std.testing.expectEqualStrings("missing grant: feed.post at outer:2:3", missing[0].object.get("message").?.string);
 }
 
 test "export-manifest writes the Host Manifest's bytes, the same each time" {

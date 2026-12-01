@@ -280,7 +280,7 @@ export const checkEffectCall = (
     : decl.mode === 'fire-and-forget';
   // An `ask` writes its Operation's Ask Word, a rule of its own reported
   // alongside the others; a fire-and-forget Operation has none, so asking
-  // one is only `wrong mode` (ADR 0185).
+  // one is never `wrong ask word` (ADR 0185).
   if (node.rule === 'AskTell' && asked && decl.mode !== 'fire-and-forget') {
     const word = node.children[2];
     if (isLeaf(word) && (word.text === 'for') !== (decl.ask === 'for')) {
