@@ -6,9 +6,14 @@ import type {
   DictionaryGrant,
   DictionaryOperation,
 } from '@northtalk/tooling/dictionary';
-import { codeWindow, showCodeWindow, type CodeWindow } from './code-window';
 import { h } from './dom';
-import { bringWindowForward, setWindowOpener } from './windows';
+import {
+  bringWindowForward,
+  floatingWindow,
+  setWindowOpener,
+  showFloatingWindow,
+  type FloatingWindow,
+} from './windows';
 
 /** A Grant, and optionally one of its Operations. */
 export type DictionaryTarget = { grant: string; operation?: string };
@@ -107,7 +112,7 @@ export class DictionaryWindow {
   #dictionary: DictionaryGrant[] = [];
   #scriptLabel = '';
   #selected: DictionaryTarget | undefined;
-  #window: CodeWindow | undefined;
+  #window: FloatingWindow | undefined;
   #body: HTMLElement | undefined;
 
   constructor() {
@@ -127,9 +132,9 @@ export class DictionaryWindow {
       this.#selected = target;
     }
     if (!this.#window) {
-      this.#window = codeWindow({
+      this.#window = floatingWindow({
         id: 'dictionary-window',
-        className: 'dictionary-window',
+        className: 'code-window dictionary-window',
         closeLabel: 'Close Dictionary',
         label: 'Dictionary',
         left: 520,
@@ -137,7 +142,7 @@ export class DictionaryWindow {
       });
       this.#body = h('div', { class: 'dictionary-content' });
       this.#window.node.append(this.#body);
-      showCodeWindow(this.#window);
+      showFloatingWindow(this.#window);
     }
     this.#window.node.hidden = false;
     bringWindowForward(this.#window.node);

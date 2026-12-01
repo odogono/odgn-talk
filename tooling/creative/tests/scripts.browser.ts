@@ -64,6 +64,7 @@ export const runBrowserTests = async () => {
     createElement('text', 'text1'),
   ];
   const shell = mountStack(project);
+  const library = () => shell.editor.project.libraries[0]!.source;
   const storage = await openProjectStorage(indexedDB);
   const stored = await storage.saveProject(undefined, shell.editor.project);
   const autosave = new Autosave(async () => {
@@ -420,6 +421,59 @@ export const runBrowserTests = async () => {
       'Library management is read-only',
     );
     shell.setReadOnly(false);
+  });
+  await test('F2 renames through the Script and its Library as one edit (#2405)', async () => {
+    const win = windows()[0]!;
+    const view = viewOf(win);
+    const problems = () => win.querySelector('.script-problems')!.textContent;
+    const press = () =>
+      view.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'F2', bubbles: true }),
+      );
+    const original = window.prompt;
+    const asked: (string | undefined)[] = [];
+    window.prompt = (_message, placeholder) => {
+      asked.push(placeholder);
+      return 'reply';
+    };
+    try {
+      shell.openScript(shell.editor.project);
+      await until(() => problems() === '✓ No problems');
+      const call = view.state.doc.toString().indexOf('answer()');
+      // While browsing, a rename changes nothing.
+      shell.setReadOnly(true);
+      view.dispatch({ selection: { anchor: call + 2 } });
+      press();
+      await until(() => problems()!.startsWith('Rename:'));
+      assert(
+        library().includes('function answer'),
+        'A rename while browsing changes nothing',
+      );
+      shell.setReadOnly(false);
+      view.dispatch({ selection: { anchor: call + 2 } });
+      press();
+      await until(() => shell.editor.project.script.includes('reply()'));
+      assert(asked.at(-1) === 'answer', 'F2 asks from the old name');
+      assert(
+        view.state.doc.toString().includes('use reply from answers'),
+        'The shown Script follows the rename',
+      );
+      assert(
+        library().includes('function reply'),
+        'The rename reaches the Library',
+      );
+      shell.editor.undo();
+      shell.redraw();
+      assert(
+        shell.editor.project.script.includes('answer()') &&
+          library().includes('function answer'),
+        'One undo takes back the whole rename',
+      );
+      await until(() => problems() === '✓ No problems');
+    } finally {
+      window.prompt = original;
+      shell.setReadOnly(false);
+    }
   });
   await test('Test Scripts create, check, run and link a failure to its line', async () => {
     const win = windows()[0]!;

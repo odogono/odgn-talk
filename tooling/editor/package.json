@@ -10,7 +10,8 @@
     "./editor": "./src/editor.ts",
     "./language": "./src/language.ts",
     "./lsp-client": "./src/lsp-client.ts",
-    "./lsp-protocol": "./src/lsp-protocol.ts"
+    "./lsp-protocol": "./src/lsp-protocol.ts",
+    "./lsp-transport": "./src/lsp-transport.ts"
   },
   "scripts": {
     "typecheck": "tsc",

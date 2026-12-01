@@ -9,7 +9,13 @@ import {
   pausedAt,
 } from '@northtalk/editor/breakpoints';
 import { diagnosticsSpec } from '@northtalk/editor';
-import { northtalkEditor } from '@northtalk/editor/editor';
+import {
+  applyTextEdits,
+  northtalkEditor,
+  type TextEdit,
+} from '@northtalk/editor/editor';
+import { LspClient } from '@northtalk/editor/lsp-client';
+import { workerTransport } from '@northtalk/editor/lsp-transport';
 import { clickAdvice } from './click-advice';
 import {
   patternDiagnostics,
@@ -25,12 +31,6 @@ import {
   type LspDiagnostic,
 } from '@northtalk/tooling/lsp';
 import {
-  codeWindow,
-  languageServer,
-  showCodeWindow,
-  type LanguageServer,
-} from './code-window';
-import {
   renderCodeOutline,
   sourceKey,
   type CodeSelection,
@@ -40,10 +40,11 @@ import {
 import { showContextMenu } from './context-menu';
 import { DictionaryWindow } from './dictionary-window';
 import { h } from './dom';
-import type { StackEditor } from './editing';
+import type { EditorTransaction, StackEditor } from './editing';
 import { freshName } from './model';
 import { closeRecipePicker, openRecipePicker } from './recipe-picker';
 import {
+  languageConfiguration,
   ownerById,
   ownerId,
   scriptManifest,
@@ -54,7 +55,12 @@ import {
 } from './script-manifest';
 import { runProjectTests } from './test-runner';
 import { containingGroups } from './tree/rules';
-import { bringWindowForward, setWindowOpener } from './windows';
+import {
+  bringWindowForward,
+  floatingWindow,
+  setWindowOpener,
+  showFloatingWindow,
+} from './windows';
 import { LiteralEditorWindows } from './literal-editor-windows';
 import { literalAt, literalEditorsFor } from './literal-editors';
 import { literalGutter } from './literal-gutter';
@@ -110,13 +116,13 @@ const verifiedLines = (
 
 type BrowserWindow = {
   addAction: HTMLButtonElement;
+  lsp: LspClient;
   node: HTMLElement;
   outline: HTMLElement;
   path: HTMLElement;
   problems: HTMLElement;
   punchNote: HTMLElement;
   recipes: HTMLElement;
-  server: LanguageServer;
   sourceTitle: HTMLElement;
   stoppedNote: HTMLElement;
   view: EditorView;
@@ -143,6 +149,7 @@ export class CodeBrowser {
   #addMusicSound: (key: string) => Promise<void> = async () => {};
   #soundsShown = '';
   #found: { diagnostics: readonly LspDiagnostic[]; uri: string } | undefined;
+  #unlisten = () => {};
   readonly dictionary = new DictionaryWindow();
   // Literal Editor windows (ADR 0175), each pinned to one literal.
   readonly literals = new LiteralEditorWindows({
@@ -238,19 +245,71 @@ export class CodeBrowser {
       });
       return;
     }
-    this.editor.edit(({ project, tree }) => {
-      if (source.kind === 'library') {
-        tree.setLibrarySource(source.id, text);
-      } else if (source.kind === 'test') {
-        tree.setTestScriptSource(source.id, text);
-      } else {
-        const owner = ownerById(project, source.id);
-        if (owner) {
-          tree.setScript(owner, text);
-        }
+    this.editor.edit(edit => setSource(edit, source, text));
+    this.redraw();
+  }
+
+  // The source a language-server URI names: a Project source, by its own
+  // URI or, for a Library, by its name's.
+  #sourceAt(uri: string): CodeSelection | undefined {
+    const project = this.editor.project;
+    const library = project.libraries.find(
+      l =>
+        uri === libraryUri(l.name) ||
+        uri === this.#uri({ kind: 'library', id: l.id! }),
+    );
+    if (library) {
+      return { kind: 'library', id: library.id! };
+    }
+    return uri === this.#uri() ? this.#selected : undefined;
+  }
+
+  // A rename's edits, as one undoable edit. It changes nothing while
+  // browsing, or when it would reach a source outside the Project.
+  #applyRename(changes: Record<string, TextEdit[]>): void {
+    if (this.editor.readOnly) {
+      this.#report('Rename: the Project cannot change while browsing.');
+      return;
+    }
+    const renamed: { source: CodeSelection; text: string }[] = [];
+    for (const [uri, edits] of Object.entries(changes)) {
+      const source = this.#sourceAt(uri);
+      const text = source && this.#textOf(source);
+      if (!source || text === undefined) {
+        this.#report('Rename: it would change a source outside this Project.');
+        return;
+      }
+      renamed.push({ source, text: applyTextEdits(text, edits) });
+    }
+    this.editor.edit(edit => {
+      for (const { source, text } of renamed) {
+        setSource(edit, source, text);
       }
     });
     this.redraw();
+  }
+
+  #report(text: string): void {
+    if (this.#window) {
+      this.#window.problems.textContent = text;
+    }
+  }
+
+  // Opens the shown source with the language server, hearing its
+  // diagnostics; `#closeShown` undoes it.
+  #openShown(win: BrowserWindow): void {
+    const uri = this.#uri();
+    this.#unlisten();
+    this.#unlisten = win.lsp.diagnostics(uri, found => {
+      this.#found = { diagnostics: found, uri };
+      this.#showDiagnostics();
+    });
+    win.lsp.open(uri, this.#text());
+  }
+  #closeShown(win: BrowserWindow): void {
+    this.#unlisten();
+    this.#unlisten = () => {};
+    win.lsp.close(this.#uri());
   }
 
   // The Literal Editor this Project lists for Mini-Notation, if any.
@@ -326,7 +385,7 @@ export class CodeBrowser {
     ]);
   }
 
-  #state(server: LanguageServer): EditorState {
+  #state(lsp: LspClient): EditorState {
     const source = this.#selected;
     return EditorState.create({
       doc: this.#text(),
@@ -355,40 +414,28 @@ export class CodeBrowser {
         this.#editing.of(EditorState.readOnly.of(this.editor.readOnly)),
         northtalkEditor(
           this.#uri(),
-          server.lsp,
+          lsp,
           {
             changed: text => {
               if (this.#syncing || this.editor.readOnly) {
                 return;
               }
               const source = this.#selected;
-              this.editor.edit(({ project, tree }) => {
-                if (source.kind === 'library') {
-                  tree.setLibrarySource(source.id, text);
-                } else if (source.kind === 'test') {
-                  tree.setTestScriptSource(source.id, text);
-                } else {
-                  const owner = ownerById(project, source.id);
-                  if (owner) {
-                    tree.setScript(owner, text);
-                  }
-                }
-              });
+              this.editor.edit(edit => setSource(edit, source, text));
               this.redraw();
-              server.lsp.change(this.#uri(source), text);
+              lsp.change(this.#uri(source), text);
               // After this update: an edit fades its source's Breakpoints.
               queueMicrotask(() => this.#markBreakpoints());
             },
             goTo: (uri, line) => {
-              const library = this.editor.project.libraries.find(
-                l =>
-                  uri === libraryUri(l.name) ||
-                  uri === this.#uri({ kind: 'library', id: l.id! }),
-              );
-              if (library) {
-                this.openLibrary(library.id!, line + 1);
+              const source = this.#sourceAt(uri);
+              if (source?.kind === 'library') {
+                this.openLibrary(source.id, line + 1);
               }
             },
+            askName: async placeholder =>
+              prompt(`Rename ${placeholder} to`, placeholder) ?? undefined,
+            applyEdits: changes => this.#applyRename(changes),
             references: lines => {
               if (this.#window) {
                 this.#window.problems.textContent = lines.join('\n');
@@ -417,9 +464,9 @@ export class CodeBrowser {
   }
 
   #mount(): BrowserWindow {
-    const win = codeWindow({
+    const win = floatingWindow({
       id: 'code-browser',
-      className: 'script-window code-browser',
+      className: 'code-window script-window code-browser',
       closeLabel: 'Close Code Browser',
       label: 'Code Browser',
       left: 140,
@@ -509,8 +556,10 @@ export class CodeBrowser {
     parent.addEventListener('contextmenu', event =>
       this.#contextMenu(view, event),
     );
-    const server = languageServer();
-    const view = new EditorView({ parent, state: this.#state(server) });
+    const lsp = new LspClient(
+      workerTransport(new Worker('./lsp.worker.js', { type: 'module' })),
+    );
+    const view = new EditorView({ parent, state: this.#state(lsp) });
     const browser = {
       ...win,
       outline,
@@ -519,26 +568,19 @@ export class CodeBrowser {
       addAction,
       recipes,
       problems,
-      server,
+      lsp,
       punchNote,
       stoppedNote,
       view,
     };
     this.#window = browser;
-    server.lsp.onDiagnostics = (uri, found) => {
-      if (uri !== this.#uri()) {
-        return;
-      }
-      this.#found = { diagnostics: found, uri };
-      this.#showDiagnostics();
-    };
     win.close.addEventListener('click', () => {
       closeRecipePicker(recipes);
       win.node.hidden = true;
     });
-    showCodeWindow(win);
+    showFloatingWindow(win);
     this.sync();
-    server.lsp.open(this.#uri(), this.#text());
+    this.#openShown(browser);
     return browser;
   }
 
@@ -851,16 +893,16 @@ export class CodeBrowser {
         state: win.view.state,
         scroll: win.view.scrollSnapshot(),
       });
-      win.server.lsp.close(this.#uri());
+      this.#closeShown(win);
       this.#selected = source;
       this.showPunch(undefined);
       const saved = this.#states.get(sourceKey(source));
-      win.view.setState(saved?.state ?? this.#state(win.server));
+      win.view.setState(saved?.state ?? this.#state(win.lsp));
       if (saved && line === undefined) {
         win.view.dispatch({ effects: saved.scroll });
       }
       this.sync();
-      win.server.lsp.open(this.#uri(), this.#text());
+      this.#openShown(win);
       this.#markBreakpoints();
     }
     win.node.hidden = false;
@@ -898,7 +940,8 @@ export class CodeBrowser {
       const win = this.#window;
       if (win) {
         closeRecipePicker(win.recipes);
-        win.server.dispose();
+        this.#unlisten = () => {};
+        win.lsp.dispose();
         win.view.destroy();
         win.node.remove();
       }
@@ -917,24 +960,26 @@ export class CodeBrowser {
       return;
     }
     if (!this.#owner() && !this.#named()) {
-      win.server.lsp.close(this.#uri());
+      this.#closeShown(win);
       closeRecipePicker(win.recipes);
       this.#selected = { kind: 'script', id: 0 };
-      win.view.setState(this.#state(win.server));
-      win.server.lsp.open(this.#uri(), this.#text());
+      win.view.setState(this.#state(win.lsp));
+      this.#openShown(win);
     }
     this.#syncing = true;
     try {
       const project = this.editor.project;
       const owner = this.#owner();
       const named = this.#named();
-      win.server.configure(
-        this.#manifest(),
-        project.libraries.map(l => ({
-          uri: this.#uri({ kind: 'library', id: l.id! }),
-          text: l.source,
-          library: l.name,
-        })),
+      win.lsp.configure(
+        languageConfiguration(
+          this.#manifest(),
+          project.libraries.map(l => ({
+            uri: this.#uri({ kind: 'library', id: l.id! }),
+            text: l.source,
+            library: l.name,
+          })),
+        ),
       );
       renderCodeOutline(win.outline, {
         project,
@@ -1048,7 +1093,7 @@ export class CodeBrowser {
         win.view.dispatch({
           changes: { from: 0, to: win.view.state.doc.length, insert: text },
         });
-        win.server.lsp.change(this.#uri(), text);
+        win.lsp.change(this.#uri(), text);
       } else if (this.#soundsShown !== this.#sounds()) {
         // Adding or removing a sound changes the pattern checks (#1963).
         this.#showDiagnostics();
@@ -1058,3 +1103,21 @@ export class CodeBrowser {
     }
   }
 }
+
+// Sets one Project source's text, inside an edit.
+const setSource = (
+  { project, tree }: EditorTransaction,
+  source: CodeSelection,
+  text: string,
+): void => {
+  if (source.kind === 'library') {
+    tree.setLibrarySource(source.id, text);
+  } else if (source.kind === 'test') {
+    tree.setTestScriptSource(source.id, text);
+  } else {
+    const owner = ownerById(project, source.id);
+    if (owner) {
+      tree.setScript(owner, text);
+    }
+  }
+};

@@ -209,7 +209,7 @@ export type EditorState = EditorPosition & {
   project: DeepReadonly<Project>;
   revision: number;
 };
-type EditorTransaction = EditorPosition & {
+export type EditorTransaction = EditorPosition & {
   readonly project: DeepReadonly<Project>;
   readonly tree: ProjectTree;
 };

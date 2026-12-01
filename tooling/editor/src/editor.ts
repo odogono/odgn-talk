@@ -1,6 +1,6 @@
 // A NorthTalk editor for the browser: CodeMirror 6 with NorthTalk
-// highlighting, suspension marks, and the language server's diagnostics,
-// completion, hover and navigation. A page adds its own gutters, marks and
+// highlighting and the language server's diagnostics, completion, hover,
+// navigation and rename. A page adds its own gutters, marks and
 // keys around these extensions.
 import {
   autocompletion,
@@ -14,16 +14,18 @@ import {
   indentWithTab,
 } from '@codemirror/commands';
 import { lintGutter } from '@codemirror/lint';
-import { StateEffect, StateField, type Extension } from '@codemirror/state';
 import {
-  Decoration,
+  ChangeSet,
+  Text,
+  type EditorState,
+  type Extension,
+} from '@codemirror/state';
+import {
   drawSelection,
   EditorView,
   highlightActiveLine,
   hoverTooltip,
   keymap,
-  WidgetType,
-  type DecorationSet,
   type KeyBinding,
 } from '@codemirror/view';
 import { applyOf, type CompletionItem } from './completion';
@@ -32,55 +34,39 @@ import { offsetOf, positionOf, type Position } from './diagnostics';
 import { northtalkLanguage } from './language';
 import { northtalkHighlighting, northtalkTheme } from './theme';
 
-// ------------------------------------------------------------- suspension marks
-
-class HintWidget extends WidgetType {
-  constructor(
-    private readonly label: string,
-    private readonly tip: string,
-  ) {
-    super();
-  }
-  override eq(other: HintWidget) {
-    return other.label === this.label && other.tip === this.tip;
-  }
-  override toDOM() {
-    const span = document.createElement('span');
-    span.className = 'cm-hint';
-    span.textContent = this.label;
-    span.title = this.tip;
-    return span;
-  }
-}
-const setHints =
-  StateEffect.define<{ label: string; offset: number; tip: string }[]>();
-const hints = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(value, tr) {
-    value = value.map(tr.changes);
-    for (const e of tr.effects) {
-      if (e.is(setHints)) {
-        value = Decoration.set(
-          e.value
-            .filter(h => h.offset <= tr.state.doc.length)
-            .map(h =>
-              Decoration.widget({
-                widget: new HintWidget(h.label, h.tip),
-                side: -1,
-              }).range(h.offset),
-            ),
-          true,
-        );
-      }
-    }
-    return value;
-  },
-  provide: f => EditorView.decorations.from(f),
-});
-
 // ------------------------------------------------------------- the editor
 
+/** One LSP text edit: `newText` in place of `range`. */
+export type TextEdit = {
+  newText: string;
+  range: { end: Position; start: Position };
+};
+
+/** `text` with `edits` applied; their ranges are all in the original. */
+export const applyTextEdits = (
+  text: string,
+  edits: readonly TextEdit[],
+): string => {
+  const doc = Text.of(text.split('\n'));
+  const changes = ChangeSet.of(
+    edits.map(e => ({
+      from: offsetOf(doc, e.range.start),
+      to: offsetOf(doc, e.range.end),
+      insert: e.newText,
+    })),
+    doc.length,
+  );
+  return changes.apply(doc).toString();
+};
+
 export type LanguageHooks = {
+  /** Applies a rename's edits, by document URI, all or none. */
+  applyEdits?(changes: Record<string, TextEdit[]>): void;
+  /**
+   * Asks for a rename's new name, starting from `placeholder`; undefined
+   * cancels. F2 renames only when a page gives this and `applyEdits`.
+   */
+  askName?(placeholder: string): Promise<string | undefined>;
   changed(text: string): void;
   /** Go to a location in another document, by URI. */
   goTo(uri: string, line: number, character: number): void;
@@ -88,22 +74,23 @@ export type LanguageHooks = {
   selected?(): void;
 };
 
-/**
- * The editor's NorthTalk extensions for the document at `uri`. A page puts
- * its own gutters and marks before them, and its own keys in `bindings`,
- * which come after the language server's F12, Shift-F12 and F2.
- */
-export const northtalkEditor = (
-  uri: string,
-  lsp: LspClient,
-  hooks: LanguageHooks,
-  bindings: readonly KeyBinding[] = [],
-): Extension[] => {
-  const completion = async (
-    context: CompletionContext,
-  ): Promise<CompletionResult | null> => {
+// The characters after which completion opens by itself: a property, and a
+// Path Literal's next key. The server also lists a space, which would open
+// it after every word.
+const triggers = new Set(['.', '/']);
+
+/** The language server's completions for the document at `uri`. */
+export const lspCompletion =
+  (uri: string, lsp: LspClient) =>
+  async (context: CompletionContext): Promise<CompletionResult | null> => {
     const word = context.matchBefore(/[\p{L}\p{N}_]*/u);
-    if (!word || (word.from === word.to && !context.explicit)) {
+    if (!word) {
+      return null;
+    }
+    const triggered = triggers.has(
+      context.state.sliceDoc(word.from - 1, word.from),
+    );
+    if (word.from === word.to && !context.explicit && !triggered) {
       return null;
     }
     const result = await lsp.request<
@@ -130,20 +117,43 @@ export const northtalkEditor = (
       }),
     };
   };
-  const hover = hoverTooltip(async (view, pos) => {
+
+/** The language server's hover text at `pos`, or null. */
+export const lspHover =
+  (uri: string, lsp: LspClient) =>
+  async (state: EditorState, pos: number): Promise<string | null> => {
     const result = await lsp.request<{
       contents: { value: string } | string;
     } | null>('textDocument/hover', {
       textDocument: { uri },
-      position: positionOf(view.state.doc, pos),
+      position: positionOf(state.doc, pos),
     });
     if (!result) {
       return null;
     }
-    const value =
-      typeof result.contents === 'string'
-        ? result.contents
-        : result.contents.value;
+    return typeof result.contents === 'string'
+      ? result.contents
+      : result.contents.value;
+  };
+
+/**
+ * The editor's NorthTalk extensions for the document at `uri`. A page puts
+ * its own gutters and marks before them, and its own keys in `bindings`,
+ * which come after the language server's F12, Shift-F12 and, when the page
+ * gives `askName` and `applyEdits`, F2.
+ */
+export const northtalkEditor = (
+  uri: string,
+  lsp: LspClient,
+  hooks: LanguageHooks,
+  bindings: readonly KeyBinding[] = [],
+): Extension[] => {
+  const hoverText = lspHover(uri, lsp);
+  const hover = hoverTooltip(async (view, pos) => {
+    const value = await hoverText(view.state, pos);
+    if (value === null) {
+      return null;
+    }
     return {
       pos,
       create: () => {
@@ -154,6 +164,7 @@ export const northtalkEditor = (
       },
     };
   });
+  // The commands read only `view.state`, so they run without a DOM.
   const definition = (view: EditorView) => {
     void lsp
       .request<{ range: { start: Position }; uri: string } | null>(
@@ -194,39 +205,43 @@ export const northtalkEditor = (
       );
     return true;
   };
-  const rename = (view: EditorView) => {
-    const position = positionOf(view.state.doc, view.state.selection.main.head);
-    void lsp
-      .request<{ placeholder: string } | null>('textDocument/prepareRename', {
-        textDocument: { uri },
-        position,
-      })
-      .then(async prepared => {
-        if (!prepared) {
-          return;
+  const { askName, applyEdits } = hooks;
+  const rename =
+    askName && applyEdits
+      ? (view: EditorView) => {
+          const position = positionOf(
+            view.state.doc,
+            view.state.selection.main.head,
+          );
+          void lsp
+            .request<{ placeholder: string } | null>(
+              'textDocument/prepareRename',
+              { textDocument: { uri }, position },
+            )
+            .then(async prepared => {
+              if (!prepared) {
+                return;
+              }
+              const newName = await askName(prepared.placeholder);
+              if (!newName || newName === prepared.placeholder) {
+                return;
+              }
+              const edit = await lsp.request<{
+                changes: Record<string, TextEdit[]>;
+              }>('textDocument/rename', {
+                textDocument: { uri },
+                position,
+                newName,
+              });
+              applyEdits(edit.changes);
+            })
+            .catch((error: Error) =>
+              hooks.references([`Rename: ${error.message}`]),
+            );
+          return true;
         }
-        const newName = prompt(
-          `Rename ${prepared.placeholder} to`,
-          prepared.placeholder,
-        );
-        if (!newName || newName === prepared.placeholder) {
-          return;
-        }
-        const edit = await lsp.request<{
-          changes: Record<
-            string,
-            { newText: string; range: { end: Position; start: Position } }[]
-          >;
-        }>('textDocument/rename', { textDocument: { uri }, position, newName });
-        for (const [target, edits] of Object.entries(edit.changes)) {
-          editHook(target, edits);
-        }
-      })
-      .catch((error: Error) => hooks.references([`Rename: ${error.message}`]));
-    return true;
-  };
+      : undefined;
   return [
-    hints,
     lintGutter(),
     history(),
     drawSelection(),
@@ -234,12 +249,12 @@ export const northtalkEditor = (
     northtalkLanguage,
     northtalkHighlighting,
     northtalkTheme,
-    autocompletion({ override: [completion] }),
+    autocompletion({ override: [lspCompletion(uri, lsp)] }),
     hover,
     keymap.of([
       { key: 'F12', run: definition },
       { key: 'Shift-F12', run: references },
-      { key: 'F2', run: rename },
+      ...(rename ? [{ key: 'F2', run: rename }] : []),
       ...bindings,
       indentWithTab,
       ...defaultKeymap,
@@ -254,43 +269,4 @@ export const northtalkEditor = (
       }
     }),
   ];
-};
-
-// Applying a rename's edits needs the page's documents; it registers this hook.
-let editHook: (
-  uri: string,
-  edits: { newText: string; range: { end: Position; start: Position } }[],
-) => void = () => {};
-export const onEdits = (hook: typeof editHook) => {
-  editHook = hook;
-};
-
-/** Fetches the suspension marks for a document and shows them. */
-export const refreshHints = async (
-  view: EditorView,
-  uri: string,
-  lsp: LspClient,
-) => {
-  const doc = view.state.doc;
-  const result = await lsp.request<
-    { label: string; position: Position; tooltip?: string }[] | null
-  >('textDocument/inlayHint', {
-    textDocument: { uri },
-    range: {
-      start: { line: 0, character: 0 },
-      end: positionOf(doc, doc.length),
-    },
-  });
-  if (view.state.doc !== doc) {
-    return;
-  }
-  view.dispatch({
-    effects: setHints.of(
-      (result ?? []).map(h => ({
-        label: h.label,
-        offset: offsetOf(doc, h.position),
-        tip: h.tooltip ?? '',
-      })),
-    ),
-  });
 };
