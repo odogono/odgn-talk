@@ -915,13 +915,18 @@ export class TsGroup implements Group {
       queued.set(a.rootDelivery, (queued.get(a.rootDelivery) ?? 0) + 1);
     };
     for (const s of this.scripts) {
-      for (const r of this.runsOf(s)) {
-        fuel.set(r.id, r.run.fuel);
-      }
       for (const item of s.queue) {
-        if (!('run' in item)) {
+        if ('run' in item) {
+          fuel.set(item.id, item.run.fuel);
+        } else {
           count(item);
         }
+      }
+      for (const r of s.suspended) {
+        fuel.set(r.id, r.run.fuel);
+      }
+      for (const r of s.parked) {
+        fuel.set(r.id, r.run.fuel);
       }
     }
     for (const input of this.inputs) {

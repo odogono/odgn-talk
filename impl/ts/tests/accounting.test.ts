@@ -4,6 +4,8 @@ import { compileLibrary } from '../src/library';
 import { expect, test } from 'bun:test';
 import { num } from '../src/values';
 import { newGroup, restore } from '../src/group';
+import { readRecords } from '../src/save-file';
+import { raw } from './save-edit';
 
 const options = {
   name: 'g',
@@ -280,4 +282,20 @@ test('same-Pump stop retains dispatch, discard and exact final Fuel', () => {
     state: 'discarded',
     fuel: s.counters().fuelTotal,
   });
+});
+
+test('a queued Broadcast counts toward no root until it drains, then each recipient is its own root', () => {
+  const g = newGroup({ name: 'g' });
+  g.load({ name: 's', source: 'on ping\n return 1\nend ping' });
+  g.load({ name: 't', source: 'on ping\n return 2\nend ping' });
+  g.script('s')!.deliver({ name: 'ping' });
+  g.broadcast({ name: 'ping' });
+  // Only the queued Host Delivery is a root while the Broadcast waits.
+  const { header, texts, ...records } = readRecords(g.save(), raw);
+  expect(records.changedRoots).toEqual([1]);
+  const work = g
+    .pump(0n)
+    .reports.filter(r => r.kind === 'causal work')
+    .map(r => r.rootDelivery);
+  expect(work).toEqual(['d1', 'd2', 'd3']);
 });

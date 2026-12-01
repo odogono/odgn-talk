@@ -64,6 +64,9 @@ test('a root goes once it has no live Runs and no queued messages', () => {
   expect(t.changedRoots(census())).toEqual([]);
   expect(kinds(t, census())).toEqual([]);
   expect(t.savedRow('s/r1')).toBeUndefined();
+  // The finished root went: met again, it is new, so the next tail reports it.
+  t.ancestryOf(host(1));
+  expect(t.changedRoots(census())).toEqual([1]);
 });
 
 test('changedRoots names exactly the roots the next tail reports', () => {

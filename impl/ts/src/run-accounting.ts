@@ -227,7 +227,8 @@ export class RunAccountingTable {
    */
   flush(census: AccountingCensus): AccountingReport[] {
     const reports: AccountingReport[] = [];
-    const { live, changed } = this.counts(census);
+    // Counted before ended rows go, since an ended Run changes its root.
+    const roots = this.rootWork(census);
     for (const [id, row] of [...this.runs].sort(
       (a, b) => a[1].order - b[1].order,
     )) {
@@ -245,23 +246,13 @@ export class RunAccountingTable {
       }
       row.reportedFuel = r.fuel;
     }
-    for (const [root, row] of [...this.roots].sort(
-      (a, b) => rootNumber(a[0]) - rootNumber(b[0]),
-    )) {
-      const r: CausalWork = {
-        kind: 'causal work',
-        rootDelivery: root,
-        liveRuns: live.get(root) ?? 0,
-        queuedMessages: census.queued.get(root) ?? 0,
-        discardedMessages: this.discards.get(rootNumber(root)) ?? 0,
-      };
-      const key = this.key(root, live, census);
-      if (row.reported !== key || changed.has(root)) {
-        reports.push(r);
+    for (const { row, work, key, changed } of roots) {
+      if (changed) {
+        reports.push(work);
       }
       row.reported = key;
-      if (!r.liveRuns && !r.queuedMessages) {
-        this.roots.delete(root);
+      if (!work.liveRuns && !work.queuedMessages) {
+        this.roots.delete(work.rootDelivery);
       }
     }
     return reports;
@@ -272,14 +263,9 @@ export class RunAccountingTable {
    * reporting them: what a save holds.
    */
   changedRoots(census: AccountingCensus): number[] {
-    const { live, changed } = this.counts(census);
-    return [...this.roots]
-      .filter(
-        ([root, row]) =>
-          changed.has(root) || row.reported !== this.key(root, live, census),
-      )
-      .map(([root]) => rootNumber(root))
-      .sort((a, b) => a - b);
+    return this.rootWork(census).flatMap(x =>
+      x.changed ? [rootNumber(x.work.rootDelivery)] : [],
+    );
   }
 
   exportSave(census: AccountingCensus): AccountingSave {
@@ -331,33 +317,40 @@ export class RunAccountingTable {
   }
 
   /**
-   * Each root's live Runs, and the roots changed regardless of their counts:
-   * a Run ended, or a live Run charged, since the last tail.
+   * Each active root's Causal Work, in root order, with the key that records
+   * its counts and whether the next tail reports it: its counts differ from
+   * the last reported, or one of its Runs ended or was charged since.
    */
-  private counts(census: AccountingCensus) {
+  private rootWork(census: AccountingCensus) {
     const live = new Map<string, number>();
-    const changed = new Set<string>();
+    const touched = new Set<string>();
     for (const [id, { report: r, reportedFuel }] of this.runs) {
       if (r.state !== 'live') {
-        changed.add(r.rootDelivery);
+        touched.add(r.rootDelivery);
         continue;
       }
       live.set(r.rootDelivery, (live.get(r.rootDelivery) ?? 0) + 1);
       if (reportedFuel !== (census.fuel.get(id) ?? r.fuel)) {
-        changed.add(r.rootDelivery);
+        touched.add(r.rootDelivery);
       }
     }
-    return { live, changed };
-  }
-
-  /** A root's counts, as the last tail recorded them. */
-  private key(
-    root: string,
-    live: ReadonlyMap<string, number>,
-    census: AccountingCensus,
-  ): string {
-    return `${live.get(root) ?? 0}/${census.queued.get(root) ?? 0}/${
-      this.discards.get(rootNumber(root)) ?? 0
-    }`;
+    return [...this.roots]
+      .sort((a, b) => rootNumber(a[0]) - rootNumber(b[0]))
+      .map(([root, row]) => {
+        const work: CausalWork = {
+          kind: 'causal work',
+          rootDelivery: root,
+          liveRuns: live.get(root) ?? 0,
+          queuedMessages: census.queued.get(root) ?? 0,
+          discardedMessages: this.discards.get(rootNumber(root)) ?? 0,
+        };
+        const key = `${work.liveRuns}/${work.queuedMessages}/${work.discardedMessages}`;
+        return {
+          row,
+          work,
+          key,
+          changed: touched.has(root) || row.reported !== key,
+        };
+      });
   }
 }
