@@ -855,83 +855,6 @@ fn resolveFunction(context: ?*anyopaque, home: []const u8, shown: []const u8, to
 
 const Invalid = error{InvalidValue};
 
-/// A Shape from its data-model JSON (the Host Manifest's, chapter 9).
-/// Allocated with `a`, which its parts keep.
-pub fn shapeOf(a: Allocator, j: Json, depth: usize) (Allocator.Error || Invalid)!*caps.Shape {
-    if (depth > 32) return error.InvalidValue;
-    switch (j) {
-        .string => |s| {
-            const k = caps.Kind.named(s) orelse return error.InvalidValue;
-            return caps.Shape.kind(a, k) catch return error.OutOfMemory;
-        },
-        .object => |obj| {
-            if (obj.get("quantity")) |u| {
-                const t = asText(u) orelse return error.InvalidValue;
-                return caps.Shape.quantityOf(a, t) catch |e| if (e == error.OutOfMemory) error.OutOfMemory else error.InvalidValue;
-            }
-            if (obj.get("unitKind")) |u| {
-                const t = asText(u) orelse return error.InvalidValue;
-                return caps.Shape.quantityKind(a, t) catch |e| if (e == error.OutOfMemory) error.OutOfMemory else error.InvalidValue;
-            }
-            if (obj.get("object")) |u| {
-                const t = asText(u) orelse return error.InvalidValue;
-                return caps.Shape.objectOf(a, t);
-            }
-            if (obj.get("list")) |u| {
-                const inner = try shapeOf(a, u, depth + 1);
-                errdefer inner.release();
-                return caps.Shape.listOf(a, inner);
-            }
-            if (obj.get("optional")) |u| {
-                const inner = try shapeOf(a, u, depth + 1);
-                errdefer inner.release();
-                return caps.Shape.optional(a, inner);
-            }
-            if (obj.get("oneOf")) |u| {
-                if (u != .array) return error.InvalidValue;
-                const shapes = try a.alloc(*caps.Shape, u.array.items.len);
-                var made: usize = 0;
-                errdefer {
-                    for (shapes[0..made]) |x| x.release();
-                    a.free(shapes);
-                }
-                for (u.array.items, shapes) |item, *slot| {
-                    slot.* = try shapeOf(a, item, depth + 1);
-                    made += 1;
-                }
-                return caps.Shape.oneOf(a, shapes);
-            }
-            if (obj.get("map")) |u| {
-                if (u != .array) return error.InvalidValue;
-                const fields = try a.alloc(caps.Field, u.array.items.len);
-                var made: usize = 0;
-                errdefer {
-                    for (fields[0..made]) |f| {
-                        a.free(f.key);
-                        f.shape.release();
-                    }
-                    a.free(fields);
-                }
-                for (u.array.items, fields) |item, *slot| {
-                    const key = asText(field(item, "key")) orelse return error.InvalidValue;
-                    slot.* = .{
-                        .key = try a.dupe(u8, key),
-                        .shape = shapeOf(a, field(item, "shape") orelse return error.InvalidValue, depth + 1) catch |e| {
-                            a.free(slot.key);
-                            return e;
-                        },
-                        .optional = asBool(field(item, "optional")) orelse false,
-                    };
-                    made += 1;
-                }
-                return caps.Shape.map(a, fields, asBool(obj.get("open")) orelse false);
-            }
-            return error.InvalidValue;
-        },
-        else => return error.InvalidValue,
-    }
-}
-
 fn costOf(j: ?Json) Invalid!caps.Cost {
     const v = j orelse return .{};
     if (v != .object) return error.InvalidValue;
@@ -1339,37 +1262,6 @@ fn propSet(context: ?*anyopaque, gpa: Allocator, o: *objects.Object, v: *const V
     return propNeed(pc.session, pc, o, @constCast(v));
 }
 
-/// Frees an Operation this layer built but no Capability took, with the
-/// allocator its parts were made with (the Core's).
-fn releaseOp(a: Allocator, op: caps.Operation) void {
-    a.free(op.name);
-    switch (op.scope) {
-        .none => {},
-        .opens => |x| {
-            a.free(x.name);
-            a.free(x.abandon);
-        },
-        .closes => |x| a.free(x),
-    }
-    for (op.args) |x| x.release();
-    a.free(op.args);
-    if (op.result) |r| r.release();
-    for (op.errors) |e| {
-        a.free(e.code);
-        for (e.fields) |f| {
-            a.free(f.key);
-            f.shape.release();
-        }
-        a.free(e.fields);
-    }
-    a.free(op.errors);
-    a.free(op.description);
-    for (op.examples) |e| a.free(e);
-    a.free(op.examples);
-    for (op.labels) |l| a.free(l);
-    a.free(op.labels);
-}
-
 /// One Operation from its declaration JSON, its Host function the
 /// layer's. The Core validates mode, metering, scope and Segment-bound
 /// combinations when the Capability is defined.
@@ -1377,18 +1269,11 @@ fn operationOf(s: *Session, capability: []const u8, j: Json, musical: bool) (All
     const a = s.core.gpa;
     if (j != .object) return error.InvalidValue;
     const name = asText(j.object.get("name")) orelse return error.InvalidValue;
-    if (name.len == 0) return error.InvalidValue;
-    // Only the musical clock's Operation is `wait`, which no source calls.
-    for ([_][]const u8{ "ask", "tell", "send", "wait", "end" }) |refused| if (std.mem.eql(u8, name, refused) and !(musical and std.mem.eql(u8, name, "wait"))) return error.InvalidValue;
+    if (name.len == 0 or caps.Operation.isReservedName(name, musical)) return error.InvalidValue;
     const segment_bound = if (j.object.get("segmentBound")) |b| asBool(b) orelse return error.InvalidValue else false;
     const command = if (j.object.get("command")) |b| asBool(b) orelse return error.InvalidValue else false;
     const mode = try modeOf(j.object.get("mode"));
-    const metering: ?caps.Metering = if (j.object.get("metering")) |v| blk: {
-        const m = asText(v) orelse return error.InvalidValue;
-        if (std.mem.eql(u8, m, "read-only")) break :blk .read_only;
-        if (std.mem.eql(u8, m, "segment-bound")) break :blk .segment_bound;
-        return error.InvalidValue;
-    } else null;
+    const metering: ?caps.Metering = if (j.object.get("metering")) |v| try caps.Metering.parse(asText(v) orelse return error.InvalidValue) else null;
     var scope: caps.Scope = .none;
     errdefer switch (scope) {
         .none => {},
@@ -1421,13 +1306,13 @@ fn operationOf(s: *Session, capability: []const u8, j: Json, musical: bool) (All
         if (given != .array) return error.InvalidValue;
         args = try a.alloc(*caps.Shape, given.array.items.len);
         for (given.array.items, args) |item, *slot| {
-            slot.* = try shapeOf(a, item, 0);
+            slot.* = try caps.Shape.fromJson(a, item);
             args_made += 1;
         }
     }
     var result_shape: ?*caps.Shape = null;
     errdefer if (result_shape) |r| r.release();
-    if (j.object.get("result")) |given| result_shape = try shapeOf(a, given, 0);
+    if (j.object.get("result")) |given| result_shape = try caps.Shape.fromJson(a, given);
     var errors: []caps.ErrorDecl = &.{};
     var errors_made: usize = 0;
     errdefer {
@@ -1463,12 +1348,12 @@ fn operationOf(s: *Session, capability: []const u8, j: Json, musical: bool) (All
                 }
                 for (fs.array.items, fields) |fitem, *fslot| {
                     const key = asText(field(fitem, "key")) orelse return error.InvalidValue;
+                    const fshape_j = field(fitem, "shape") orelse return error.InvalidValue;
+                    const owned_key = try a.dupe(u8, key);
+                    errdefer a.free(owned_key);
                     fslot.* = .{
-                        .key = try a.dupe(u8, key),
-                        .shape = shapeOf(a, field(fitem, "shape") orelse return error.InvalidValue, 0) catch |e| {
-                            a.free(fslot.key);
-                            return e;
-                        },
+                        .key = owned_key,
+                        .shape = try caps.Shape.fromJson(a, fshape_j),
                         .optional = asBool(field(fitem, "optional")) orelse false,
                     };
                     fmade += 1;
@@ -1546,9 +1431,7 @@ fn operationOf(s: *Session, capability: []const u8, j: Json, musical: bool) (All
 /// `to`, and any other value is refused.
 fn askOf(given: ?Json) Invalid!bool {
     const j = given orelse return false;
-    const t = asText(j) orelse return error.InvalidValue;
-    if (!std.mem.eql(u8, t, "for")) return error.InvalidValue;
-    return true;
+    return caps.parseAsk(asText(j) orelse return error.InvalidValue);
 }
 
 /// An Operation Declaration's `labels`, copied: absent is none, and
@@ -2576,7 +2459,7 @@ fn explainReply(s: *Session, msg: Json, ref: i64) []u8 {
     const sj = field(msg, "shape") orelse return hostError(gpa, ref, .invalid_value);
     const v = decodeValue(gpa, vj, entry) catch |e| return hostError(gpa, ref, decodeError(e));
     defer v.release();
-    const shape = shapeOf(gpa, sj, 0) catch |e| return hostError(gpa, ref, if (e == error.OutOfMemory) .out_of_memory else .invalid_value);
+    const shape = caps.Shape.fromJson(gpa, sj) catch |e| return hostError(gpa, ref, if (e == error.OutOfMemory) .out_of_memory else .invalid_value);
     defer shape.release();
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
@@ -2664,7 +2547,7 @@ fn adapterStandardOperation(s: *Session, capability: []const u8, which: standard
     // Store includes the Core-only any-Quantity Shape. Other adapters retain
     // their public factory Shapes, including optional user option values.
     var op = if (which == .store) try standard.declare(s.core.gpa, which, name) else try operationOf(s, capability, j, false);
-    errdefer releaseOp(s.core.gpa, op);
+    errdefer op.deinit(s.core.gpa);
     if (which != .store) {
         var template = try standard.declare(s.core.gpa, which, name);
         const errors = op.errors;
@@ -2673,7 +2556,7 @@ fn adapterStandardOperation(s: *Session, capability: []const u8, which: standard
         op.before = template.before;
         op.after = template.after;
         op.catalogue_errors = true;
-        releaseOp(s.core.gpa, template);
+        template.deinit(s.core.gpa);
     }
     op.cost = try costOf(field(j, "cost"));
     op.command = asBool(field(j, "command")) orelse false;
@@ -2688,9 +2571,10 @@ fn adapterStandardOperation(s: *Session, capability: []const u8, which: standard
 
 fn defineCapabilityReply(s: *Session, msg: Json, ref: i64) []u8 {
     const name = asText(field(msg, "name")) orelse return hostError(s.gpa, ref, .invalid_value);
-    const wire_handle = if (field(msg, "handle")) |h| asText(h) orelse return hostError(s.gpa, ref, .invalid_value) else name;
+    const explicit_handle = field(msg, "handle");
+    const wire_handle = if (explicit_handle) |h| asText(h) orelse return hostError(s.gpa, ref, .invalid_value) else name;
     if (name.len == 0 or wire_handle.len == 0) return hostError(s.gpa, ref, .invalid_value);
-    for (s.capability_handles.items) |h| if (std.mem.eql(u8, h.name, wire_handle)) return hostError(s.gpa, ref, .name_reused);
+    if (s.capabilityNamed(wire_handle) != null) return hostError(s.gpa, ref, .name_reused);
     const lifecycle = asBool(field(msg, "segmentLifecycle")) orelse false;
     const releasing = asBool(field(msg, "release")) orelse false;
     const musical = asBool(field(msg, "musicalClock")) orelse false;
@@ -2714,23 +2598,22 @@ fn defineCapabilityReply(s: *Session, msg: Json, ref: i64) []u8 {
                 if (seen[i]) return hostError(s.gpa, ref, .invalid_value);
                 seen[i] = true;
             }
-            const server = @as(u8, @intFromBool(seen[1])) + @intFromBool(seen[2]) + @intFromBool(seen[3]);
-            if ((server != 0 and server != 3) or (server == 0 and !seen[0])) return hostError(s.gpa, ref, .invalid_value);
+            if (!standard.validHttpSubset(seen)) return hostError(s.gpa, ref, .invalid_value);
         } else if (ops_j.array.items.len != standard.operations(w).len) return hostError(s.gpa, ref, .invalid_value);
     }
     const a = s.core.gpa;
-    const declaration_name = a.dupe(u8, name) catch return hostError(s.gpa, ref, .out_of_memory);
     var installed = false;
-    defer if (!installed) a.free(declaration_name);
     const owned_handle = s.gpa.dupe(u8, wire_handle) catch return hostError(s.gpa, ref, .out_of_memory);
     defer if (!installed) s.gpa.free(owned_handle);
     s.capability_handles.ensureUnusedCapacity(s.gpa, 1) catch return hostError(s.gpa, ref, .out_of_memory);
     const ops = a.alloc(caps.Operation, ops_j.array.items.len) catch return hostError(s.gpa, ref, .out_of_memory);
     var made: usize = 0;
+    defer if (!installed) {
+        for (ops[0..made]) |op| op.deinit(a);
+        a.free(ops);
+    };
     for (ops_j.array.items, ops) |item, *slot| {
         slot.* = (if (which) |w| adapterStandardOperation(s, wire_handle, w, item) else operationOf(s, wire_handle, item, musical)) catch |e| {
-            for (ops[0..made]) |op| releaseOp(a, op);
-            a.free(ops);
             return hostError(s.gpa, ref, if (e == error.OutOfMemory) .out_of_memory else .invalid_value);
         };
         made += 1;
@@ -2749,20 +2632,14 @@ fn defineCapabilityReply(s: *Session, msg: Json, ref: i64) []u8 {
         coordinator_of = .{ .call = coordinatorOf, .context = own };
     }
     const release: ?caps.ReleaseHook = if (releasing) .{ .call = releaseHook, .context = s } else null;
-    if (musical and (lifecycle or !machine.musicalClockCapability(&.{ .name = name, .operations = ops }))) {
-        for (ops) |op| releaseOp(a, op);
-        a.free(ops);
-        return hostError(s.gpa, ref, .invalid_value);
-    }
     var def: ?*caps.Capability = null;
-    const code = talk.defineCapabilityZigWith(s.core, wire_handle, ops, coordinator_of, release, &def);
-    if (code != .ok) {
-        for (ops) |op| releaseOp(a, op);
-        a.free(ops);
-        return hostError(s.gpa, ref, code);
-    }
-    a.free(def.?.name);
-    def.?.name = declaration_name;
+    const code = s.core.registerCapability(name, ops, .{
+        .coordinator_of = coordinator_of,
+        .release = release,
+        .musical = musical,
+        .unique_name = explicit_handle == null,
+    }, &def);
+    if (code != .ok) return hostError(s.gpa, ref, code);
     s.capability_handles.appendAssumeCapacity(.{ .name = owned_handle, .definition = def.? });
     installed = true;
     var o = Out.init(s.gpa);
@@ -3245,116 +3122,110 @@ fn saveStateFingerprintReply(s: *Session, msg: Json, ref: i64) []u8 {
     return finishOk(s, &o, null);
 }
 
+/// Allocates, populates, and registers a `PropContext` on `s`, unwinding on OOM.
+fn newPropContext(s: *Session, kind: []const u8, prop: []const u8) Allocator.Error!*PropContext {
+    const pc = try s.gpa.create(PropContext);
+    errdefer s.gpa.destroy(pc);
+    const owned_kind = try s.gpa.dupe(u8, kind);
+    errdefer s.gpa.free(owned_kind);
+    const owned_prop = try s.gpa.dupe(u8, prop);
+    errdefer s.gpa.free(owned_prop);
+    pc.* = .{ .session = s, .kind = owned_kind, .prop = owned_prop };
+    try s.prop_contexts.append(s.gpa, pc);
+    return pc;
+}
+
 fn defineObjectKindReply(s: *Session, msg: Json, ref: i64) []u8 {
     const a = s.core.gpa;
     const name = asText(field(msg, "name")) orelse return hostError(s.gpa, ref, .invalid_value);
     if (name.len == 0) return hostError(s.gpa, ref, .invalid_value);
-    for (s.core.kinds.items) |k| if (std.mem.eql(u8, k.name, name)) return hostError(s.gpa, ref, .name_reused);
+    if (s.core.findKind(name) != null) return hostError(s.gpa, ref, .name_reused);
     const props_j = field(msg, "props") orelse return hostError(s.gpa, ref, .invalid_value);
     if (props_j != .array) return hostError(s.gpa, ref, .invalid_value);
+
+    var installed = false;
     const props = a.alloc(objects.Prop, props_j.array.items.len) catch return hostError(s.gpa, ref, .out_of_memory);
-    var made: usize = 0;
-    var failed = false;
+    var props_made: usize = 0;
+    defer if (!installed) {
+        for (props[0..props_made]) |p| p.deinit(a);
+        a.free(props);
+    };
     for (props_j.array.items, props) |item, *slot| {
-        const pname = asText(field(item, "name")) orelse {
-            failed = true;
-            break;
+        const pname = asText(field(item, "name")) orelse return hostError(s.gpa, ref, .invalid_value);
+        const shape = caps.Shape.fromJson(a, field(item, "shape") orelse return hostError(s.gpa, ref, .invalid_value)) catch |e| {
+            return hostError(s.gpa, ref, if (e == error.OutOfMemory) .out_of_memory else .invalid_value);
         };
-        const shape = shapeOf(a, field(item, "shape") orelse {
-            failed = true;
-            break;
-        }, 0) catch {
-            failed = true;
-            break;
+        const get_cost = costOf(field(item, "getCost")) catch {
+            shape.release();
+            return hostError(s.gpa, ref, .invalid_value);
         };
-        const pc = s.gpa.create(PropContext) catch {
+        const set_cost = costOf(field(item, "setCost")) catch {
             shape.release();
-            failed = true;
-            break;
+            return hostError(s.gpa, ref, .invalid_value);
         };
-        pc.* = .{ .session = s, .kind = s.gpa.dupe(u8, name) catch {
+        const owned_pname = a.dupe(u8, pname) catch {
             shape.release();
-            s.gpa.destroy(pc);
-            failed = true;
-            break;
-        }, .prop = s.gpa.dupe(u8, pname) catch {
+            return hostError(s.gpa, ref, .out_of_memory);
+        };
+        const pc = newPropContext(s, name, pname) catch {
+            a.free(owned_pname);
             shape.release();
-            s.gpa.free(pc.kind);
-            s.gpa.destroy(pc);
-            failed = true;
-            break;
-        } };
-        s.prop_contexts.append(s.gpa, pc) catch {
-            shape.release();
-            failed = true;
-            break;
+            return hostError(s.gpa, ref, .out_of_memory);
         };
         slot.* = .{
-            .name = a.dupe(u8, pname) catch {
-                shape.release();
-                failed = true;
-                break;
-            },
+            .name = owned_pname,
             .shape = shape,
             .get = .{ .call = propGet, .context = pc },
             .set = if (asBool(field(item, "readOnly")) orelse false) null else .{ .call = propSet, .context = pc },
-            .get_cost = costOf(field(item, "getCost")) catch {
-                shape.release();
-                failed = true;
-                break;
-            },
-            .set_cost = costOf(field(item, "setCost")) catch {
-                shape.release();
-                failed = true;
-                break;
-            },
+            .get_cost = get_cost,
+            .set_cost = set_cost,
         };
-        made += 1;
+        props_made += 1;
     }
-    if (failed) {
-        for (props[0..made]) |p| {
-            a.free(p.name);
-            p.shape.release();
-        }
-        a.free(props);
-        return hostError(s.gpa, ref, .invalid_value);
-    }
+
     var parents: [][]const u8 = &.{};
+    var parents_made: usize = 0;
+    defer if (!installed) {
+        for (parents[0..parents_made]) |p| a.free(p);
+        a.free(parents);
+    };
     if (field(msg, "parentKinds")) |given| {
         if (given != .array) return hostError(s.gpa, ref, .invalid_value);
         parents = a.alloc([]const u8, given.array.items.len) catch return hostError(s.gpa, ref, .out_of_memory);
         for (given.array.items, parents) |item, *slot| {
             const t = asText(item) orelse return hostError(s.gpa, ref, .invalid_value);
             slot.* = a.dupe(u8, t) catch return hostError(s.gpa, ref, .out_of_memory);
+            parents_made += 1;
         }
     }
+
     // Its Object Collection, only after `object-elements-v1` (#1143).
     var elements: ?objects.Elements = null;
+    defer if (!installed) if (elements) |e| e.shape.release();
     if (field(msg, "elements")) |e| if (e != .null) {
         if (!s.object_elements) return protocolError(s.gpa, ref, "an Object Collection needs object-elements-v1");
         if (e != .object) return hostError(s.gpa, ref, .invalid_value);
         const count_cost = costOf(field(e, "countCost") orelse return hostError(s.gpa, ref, .invalid_value)) catch return hostError(s.gpa, ref, .invalid_value);
         const at_cost = costOf(field(e, "atCost") orelse return hostError(s.gpa, ref, .invalid_value)) catch return hostError(s.gpa, ref, .invalid_value);
         const find_cost = costOf(field(e, "findCost") orelse return hostError(s.gpa, ref, .invalid_value)) catch return hostError(s.gpa, ref, .invalid_value);
-        const shape = shapeOf(a, field(e, "shape") orelse return hostError(s.gpa, ref, .invalid_value), 0) catch return hostError(s.gpa, ref, .invalid_value);
+        const shape = caps.Shape.fromJson(a, field(e, "shape") orelse return hostError(s.gpa, ref, .invalid_value)) catch |err| {
+            return hostError(s.gpa, ref, if (err == error.OutOfMemory) .out_of_memory else .invalid_value);
+        };
         if (!objects.validElementShape(shape)) {
             shape.release();
             return hostError(s.gpa, ref, .invalid_value);
         }
-        const pc = s.gpa.create(PropContext) catch {
-            shape.release();
-            return hostError(s.gpa, ref, .out_of_memory);
-        };
-        pc.* = .{ .session = s, .kind = s.gpa.dupe(u8, name) catch "", .prop = s.gpa.dupe(u8, "elements") catch "" };
-        s.prop_contexts.append(s.gpa, pc) catch {
+        const pc = newPropContext(s, name, "elements") catch {
             shape.release();
             return hostError(s.gpa, ref, .out_of_memory);
         };
         elements = .{ .shape = shape, .count = elementCount, .at = elementAt, .find = elementFind, .context = pc, .count_cost = count_cost, .at_cost = at_cost, .find_cost = find_cost };
     };
-    const kind = a.create(objects.Kind) catch return hostError(s.gpa, ref, .out_of_memory);
-    kind.* = .{ .name = a.dupe(u8, name) catch return hostError(s.gpa, ref, .out_of_memory), .props = props, .parent_kinds = parents, .elements = elements };
-    s.core.kinds.append(a, kind) catch return hostError(s.gpa, ref, .out_of_memory);
+
+    var kind: ?*objects.Kind = null;
+    const code = s.core.registerObjectKind(name, props, parents, elements, &kind);
+    if (code != .ok) return hostError(s.gpa, ref, code);
+    installed = true;
     var o = Out.init(s.gpa);
     defer o.deinit();
     beginOk(&o, ref) catch return oomReply();
@@ -3362,8 +3233,7 @@ fn defineObjectKindReply(s: *Session, msg: Json, ref: i64) []u8 {
 }
 
 fn kindNamed(s: *Session, name: []const u8) ?*objects.Kind {
-    for (s.core.kinds.items) |k| if (std.mem.eql(u8, k.name, name)) return k;
-    return null;
+    return s.core.findKind(name);
 }
 
 fn objectReply(s: *Session, msg: Json, ref: i64) []u8 {
@@ -3491,7 +3361,7 @@ fn compileLibraryReply(s: *Session, msg: Json, ref: i64) []u8 {
                 if (args_json != .array) return hostError(s.gpa, ref, .invalid_value);
                 const args = a.alloc(*const caps.Shape, args_json.array.items.len) catch return hostError(s.gpa, ref, .out_of_memory);
                 for (args_json.array.items, args) |item, *arg| {
-                    const shape = shapeOf(s.gpa, item, 0) catch |e| return hostError(s.gpa, ref, if (e == error.OutOfMemory) .out_of_memory else .invalid_value);
+                    const shape = caps.Shape.fromJson(s.gpa, item) catch |e| return hostError(s.gpa, ref, if (e == error.OutOfMemory) .out_of_memory else .invalid_value);
                     shapes.append(a, shape) catch {
                         shape.release();
                         return hostError(s.gpa, ref, .out_of_memory);
@@ -4384,7 +4254,7 @@ fn manifestSpecOf(s: *Session, a: Allocator, msg: Json, shapes: *std.ArrayList(*
             if (args_json != .array) return error.InvalidValue;
             const args = try a.alloc(*const caps.Shape, args_json.array.items.len);
             for (args_json.array.items, args) |arg, *x| {
-                const shape = try shapeOf(s.gpa, arg, 0);
+                const shape = try caps.Shape.fromJson(s.gpa, arg);
                 shapes.append(a, shape) catch |e| {
                     shape.release();
                     return e;
@@ -9822,4 +9692,41 @@ test "the Inspect reply walks the catalogue's views and writes the shared inspec
     try writeInspection(&o, gpa, &inspection);
     try o.raw("}");
     try std.testing.expectEqualStrings(want, o.buf.written());
+}
+
+test "defineObjectKindReply releases props on invalid parentKinds and defineCapabilityReply preserves declaration name with handle" {
+    const gpa = std.testing.allocator;
+    const s = Session.init(gpa).?;
+    defer s.deinit();
+
+    // Invalid parentKinds item must not leak previously decoded props.
+    {
+        var parsed = try std.json.parseFromSlice(Json, gpa, "{\"type\":\"defineObjectKind\",\"ref\":1,\"name\":\"page\",\"props\":[{\"name\":\"title\",\"shape\":\"text\"}],\"parentKinds\":[\"doc\",123]}", .{});
+        defer parsed.deinit();
+        const reply = defineObjectKindReply(s, parsed.value, 1);
+        defer gpa.free(reply);
+        try std.testing.expect(std.mem.indexOf(u8, reply, "\"code\":\"invalid value\"") != null);
+        try std.testing.expect(s.core.findKind("page") == null);
+    }
+
+    // Explicit wire handle allows two capabilities with the same declaration name.
+    {
+        var first = try std.json.parseFromSlice(Json, gpa, "{\"type\":\"defineCapability\",\"ref\":2,\"name\":\"api\",\"handle\":\"api#1\",\"ops\":[{\"name\":\"ping\",\"mode\":\"immediate\",\"args\":[],\"result\":\"nothing\"}]}", .{});
+        defer first.deinit();
+        const r1 = defineCapabilityReply(s, first.value, 2);
+        defer gpa.free(r1);
+        try std.testing.expect(std.mem.indexOf(u8, r1, "\"ok\":{") != null);
+
+        var second = try std.json.parseFromSlice(Json, gpa, "{\"type\":\"defineCapability\",\"ref\":3,\"name\":\"api\",\"handle\":\"api#2\",\"ops\":[{\"name\":\"ping\",\"mode\":\"immediate\",\"args\":[],\"result\":\"nothing\"}]}", .{});
+        defer second.deinit();
+        const r2 = defineCapabilityReply(s, second.value, 3);
+        defer gpa.free(r2);
+        try std.testing.expect(std.mem.indexOf(u8, r2, "\"ok\":{") != null);
+
+        const d1 = s.capabilityNamed("api#1").?;
+        const d2 = s.capabilityNamed("api#2").?;
+        try std.testing.expect(d1 != d2);
+        try std.testing.expectEqualStrings("api", d1.name);
+        try std.testing.expectEqualStrings("api", d2.name);
+    }
 }

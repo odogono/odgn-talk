@@ -37,6 +37,16 @@ pub fn operations(which: Which) []const []const u8 {
     };
 }
 
+/// Whether the subset of `http` Operations (in `operations(.http)` order:
+/// `fetch`, `respond`, `serve`, `unserve`) is valid: `fetch` only, all
+/// three server Operations only, or all four.
+pub fn validHttpSubset(offered: [4]bool) bool {
+    const server = @as(u8, @intFromBool(offered[1])) + @intFromBool(offered[2]) + @intFromBool(offered[3]);
+    if (server != 0 and server != 3) return false;
+    if (server == 0 and !offered[0]) return false;
+    return true;
+}
+
 /// Whether `stdlib.toml` declares the Operation's Ask Word `for` (ADR 0185).
 pub fn askFor(which: Which, name: []const u8) bool {
     for (stdlib.operation) |o| if (std.mem.eql(u8, o.capability, @tagName(which)) and std.mem.eql(u8, o.name, name))
@@ -1096,4 +1106,17 @@ test "store's Operation Declarations, as the Group Fingerprint and the Host Mani
     const kept = try a.alloc(bool, ops.len);
     @memset(kept, true);
     try std.testing.expectEqualStrings("{\"capability\":\"store\",\"operations\":[{\"name\":\"delete\",\"mode\":\"immediate\",\"args\":[\"text\"],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"store busy\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"get\",\"mode\":\"immediate\",\"args\":[\"text\",{\"optional\":\"any\"}],\"result\":\"any\",\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"increment\",\"mode\":\"immediate\",\"args\":[\"text\",{\"optional\":{\"oneOf\":[\"number\",\"quantity\"]}}],\"result\":{\"oneOf\":[\"number\",\"quantity\"]},\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"incompatible units\",\"fields\":[]},{\"code\":\"overflow\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]},{\"code\":\"wrong kind\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"keys\",\"mode\":\"immediate\",\"ask\":\"for\",\"args\":[{\"optional\":\"text\"}],\"result\":{\"list\":\"text\"},\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"set\",\"mode\":\"immediate\",\"args\":[\"text\",\"any\"],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"can't store\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"swap\",\"mode\":\"immediate\",\"args\":[\"text\",\"any\",\"any\"],\"result\":\"boolean\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"can't store\",\"fields\":[]},{\"code\":\"store busy\",\"fields\":[]},{\"code\":\"store full\",\"fields\":[]}],\"segmentBound\":true},{\"name\":\"unwatch\",\"mode\":\"immediate\",\"args\":[\"text\"],\"result\":\"nothing\",\"cost\":{\"fuel\":2,\"alloc\":0},\"errors\":[]},{\"name\":\"watch\",\"mode\":\"immediate\",\"args\":[\"text\",\"text\",{\"optional\":\"text\"}],\"result\":\"nothing\",\"cost\":{\"fuel\":4,\"alloc\":0},\"errors\":[{\"code\":\"watch limit\",\"fields\":[]}]}]}", try fingerprint.grantJson(a, capability, kept));
+}
+
+test "validHttpSubset accepts only fetch-only, server-only, or all four" {
+    for (0..16) |mask| {
+        const offered = [4]bool{
+            (mask & 1) != 0,
+            (mask & 2) != 0,
+            (mask & 4) != 0,
+            (mask & 8) != 0,
+        };
+        const expected = mask == 0b0001 or mask == 0b1110 or mask == 0b1111;
+        try std.testing.expectEqual(expected, validHttpSubset(offered));
+    }
 }

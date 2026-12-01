@@ -43,6 +43,11 @@ pub const Prop = struct {
     set: ?Set = null,
     get_cost: capabilities.Cost = .{},
     set_cost: capabilities.Cost = .{},
+
+    pub fn deinit(p: Prop, gpa: Allocator) void {
+        gpa.free(p.name);
+        p.shape.release();
+    }
 };
 
 /// An Object Kind's ordered, named collection of Host Objects (#1143),
@@ -129,6 +134,23 @@ pub const Kind = struct {
     pub fn writable(k: *const Kind, name: []const u8) bool {
         const p = k.prop(name) orelse return false;
         return p.set != null;
+    }
+
+    /// Whether this Object Kind's declaration fields hold together.
+    pub fn validate(k: *const Kind) bool {
+        if (k.name.len == 0) return false;
+        if (k.elements) |e| if (!validElementShape(e.shape)) return false;
+        return true;
+    }
+
+    /// Releases every owned field of this Object Kind, allocated with `gpa`.
+    pub fn deinit(k: *Kind, gpa: Allocator) void {
+        for (k.props) |p| p.deinit(gpa);
+        gpa.free(k.props);
+        if (k.elements) |e| e.shape.release();
+        for (k.parent_kinds) |x| gpa.free(x);
+        gpa.free(k.parent_kinds);
+        gpa.free(k.name);
     }
 };
 
@@ -221,4 +243,51 @@ test "a path skips disposed objects and stops at the first owner" {
     try std.testing.expect(leaf.owned().? == top);
     try std.testing.expect(top.wouldCycle(leaf));
     try std.testing.expect(!leaf.wouldCycle(top));
+}
+
+test "Kind.validate and Kind.deinit enforce rules and release all owned fields" {
+    const gpa = std.testing.allocator;
+    const stub = struct {
+        fn get(_: ?*anyopaque, _: Allocator, _: *Object) Result {
+            return .broken;
+        }
+        fn at(_: ?*anyopaque, _: Allocator, _: *Object, _: i64) Result {
+            return .broken;
+        }
+        fn find(_: ?*anyopaque, _: Allocator, _: *Object, _: []const u8) Result {
+            return .broken;
+        }
+    };
+    const bad_elem = try capabilities.Shape.kind(gpa, .number);
+    defer bad_elem.release();
+    const empty_name: Kind = .{ .name = "", .props = &.{} };
+    try std.testing.expect(!empty_name.validate());
+    const bad_collection: Kind = .{
+        .name = "box",
+        .props = &.{},
+        .elements = .{ .shape = bad_elem, .count = stub.get, .at = stub.at, .find = stub.find },
+    };
+    try std.testing.expect(!bad_collection.validate());
+
+    const props = try gpa.alloc(Prop, 1);
+    props[0] = .{
+        .name = try gpa.dupe(u8, "title"),
+        .shape = try capabilities.Shape.kind(gpa, .text),
+        .get = .{ .call = stub.get },
+    };
+    const parents = try gpa.alloc([]const u8, 1);
+    parents[0] = try gpa.dupe(u8, "doc");
+    var kind: Kind = .{
+        .name = try gpa.dupe(u8, "page"),
+        .props = props,
+        .parent_kinds = parents,
+        .elements = .{
+            .shape = try capabilities.Shape.objectOf(gpa, "item"),
+            .count = stub.get,
+            .at = stub.at,
+            .find = stub.find,
+        },
+    };
+    try std.testing.expect(kind.validate());
+    kind.deinit(gpa);
 }
