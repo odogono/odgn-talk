@@ -114,8 +114,7 @@ pub fn Paused(comptime Entry: type) type {
 /// - `Entry`, a Group's handle, and `Need`, `Answer`, `Held` (a reply with
 ///   its `entry`), `Release` and `Bin`, each freed with a `gpa`;
 /// - the crossing-pause calls on a Group: `releasePaused`, `pauseForRelease`,
-///   `clearReleasePause`, `tracePaused`, `clearTracePause`, `beginAnswer`
-///   and `answerTaken`;
+///   `clearReleasePause`, `tracePaused`, `clearTracePause` and `answerTaken`;
 /// - `EffectStatus`, an effect's result;
 /// - `parked`, where a Group keeps its own exchange while another Group's
 ///   is loaded (`group-exchanges-v1`).
@@ -160,8 +159,9 @@ pub fn Exchange(comptime Parts: type) type {
             need: ?Need = null,
         };
 
-        /// The worker to go on with, and where.
-        pub const Resume = struct { entry: Entry, worker: Worker };
+        /// The worker to go on with, where, and whether it is resuming with a
+        /// crossing answer (or Trace acknowledgement) rather than a release.
+        pub const Resume = struct { entry: Entry, worker: Worker, answering: bool };
 
         /// Why a worker paused.
         pub const Pause = enum {
@@ -282,10 +282,16 @@ pub fn Exchange(comptime Parts: type) type {
             x.running = .{ .entry = entry, .worker = worker };
         }
 
-        /// The worker has returned, paused or not.
+        /// The worker has returned, paused or not. Any crossing answer that
+        /// the resumed worker did not consume is released and cleared.
         pub fn stop(x: *X, gpa: Allocator) void {
             if (x.running) |*r| if (r.need) |*n| n.release(gpa);
             x.running = null;
+            if (x.answer) |*a| {
+                a.release(gpa);
+                x.answer = null;
+            }
+            x.effect_answer = null;
         }
 
         pub fn runningEntry(x: *const X) ?Entry {
@@ -438,8 +444,7 @@ pub fn Exchange(comptime Parts: type) type {
 
         fn goOn(x: *X) Resume {
             const entry = x.entry.?;
-            Parts.beginAnswer(entry);
-            return .{ .entry = entry, .worker = x.worker };
+            return .{ .entry = entry, .worker = x.worker, .answering = true };
         }
 
         // ------------------------------------------------------ releases
@@ -498,7 +503,7 @@ pub fn Exchange(comptime Parts: type) type {
                     x.state = .idle;
                     const entry = x.entry.?;
                     Parts.clearReleasePause(entry);
-                    return .{ .resume_worker = .{ .entry = entry, .worker = x.worker } };
+                    return .{ .resume_worker = .{ .entry = entry, .worker = x.worker, .answering = false } };
                 },
                 .reply => |h| {
                     if (x.entry) |e| Parts.clearReleasePause(e);
@@ -589,9 +594,6 @@ const TestX = Exchange(struct {
         g.note("clearTracePause");
         g.trace_pause = false;
     }
-    pub fn beginAnswer(g: *TestGroup) void {
-        g.note("beginAnswer");
-    }
     pub fn answerTaken(g: *TestGroup) void {
         g.note("answerTaken");
     }
@@ -647,8 +649,8 @@ test "a need's result resumes the worker that paused, and only that result is ta
     try testing.expectEqual(Gate{ .refuse = .wrong_group }, x.gate(7, .{ .result = .op }, null));
 
     const r = x.answered(gpa, TestX.Answer.make("41"));
-    try testing.expectEqual(TestX.Resume{ .entry = &g, .worker = .work }, r);
-    try expectCalls(&g, &.{"beginAnswer"});
+    try testing.expectEqual(TestX.Resume{ .entry = &g, .worker = .work, .answering = true }, r);
+    try expectCalls(&g, &.{});
     try testing.expect(!x.open());
     x.start(r.entry, r.worker);
     var answer = x.takeAnswer().?;
@@ -672,8 +674,8 @@ test "a Trace pause takes only trace-result under the worker ref" {
     try testing.expectEqual(Gate.trace_result, x.gate(3, .{ .result = .trace }, &g));
     try testing.expectEqual(Gate{ .refuse = .trace_pending }, x.gate(4, .{ .result = .trace }, &g));
     try testing.expectEqual(Gate{ .admit = 3 }, x.gate(3, .input, &g));
-    try testing.expectEqual(TestX.Resume{ .entry = &g, .worker = .pump }, x.traceTaken());
-    try expectCalls(&g, &.{ "clearTracePause", "beginAnswer" });
+    try testing.expectEqual(TestX.Resume{ .entry = &g, .worker = .pump, .answering = true }, x.traceTaken());
+    try expectCalls(&g, &.{"clearTracePause"});
     try testing.expect(!x.open() and !g.trace_pause);
 }
 
@@ -733,7 +735,7 @@ test "a need reply held behind a release leaves its need open" {
     try expectCalls(&g, &.{"clearReleasePause"});
     try testing.expectEqual(Gate{ .result = .effect }, x.gate(9, .{ .result = .effect }, &g));
     try testing.expectEqual(&g, x.entry.?);
-    try testing.expectEqual(TestX.Resume{ .entry = &g, .worker = .pump }, x.effectAnswered(gpa, .ok));
+    try testing.expectEqual(TestX.Resume{ .entry = &g, .worker = .pump, .answering = true }, x.effectAnswered(gpa, .ok));
     x.start(&g, .pump);
     try testing.expectEqual(@as(?TestX.EffectStatus, .ok), x.takeEffectAnswer());
     x.stop(gpa);
@@ -754,10 +756,28 @@ test "a worker paused only for a release goes on without an answer" {
     x.stop(gpa);
     try testing.expectEqual(&g, x.releasing());
     const r = x.releaseAcknowledged(gpa).resume_worker;
-    try testing.expectEqual(TestX.Resume{ .entry = &g, .worker = .work }, r);
-    // No `beginAnswer`: the crossing it paused at was never asked.
+    try testing.expectEqual(TestX.Resume{ .entry = &g, .worker = .work, .answering = false }, r);
+    // Not answering: the crossing it paused at was never asked.
     try expectCalls(&g, &.{"clearReleasePause"});
     try testing.expect(!x.open() and x.entry == &g);
+}
+
+test "stopping a resumed worker discards unconsumed answers" {
+    const gpa = testing.allocator;
+    var g: TestGroup = .{};
+    defer g.calls.deinit(gpa);
+    var x: TestX = .{};
+    defer x.deinit(gpa);
+    x.start(&g, .pump);
+    x.cross(opNeed(&g, .op));
+    _ = x.pause(1);
+    x.stop(gpa);
+    _ = x.answered(gpa, TestX.Answer.make("unused"));
+    x.effect_answer = .ok;
+    x.start(&g, .pump);
+    x.stop(gpa);
+    try testing.expectEqual(@as(?TestX.Answer, null), x.answer);
+    try testing.expectEqual(@as(?TestX.EffectStatus, null), x.effect_answer);
 }
 
 test "a release goes inline only to a Group whose worker has run" {

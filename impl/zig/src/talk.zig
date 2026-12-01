@@ -678,28 +678,13 @@ const Crossing = struct {
     fn release(x: *Crossing, gpa: std.mem.Allocator) void {
         if (x.name.len > 0) gpa.free(x.name);
         if (x.value) |v| v.release();
-        if (x.answer) |r| releaseResult(gpa, r);
+        if (x.answer) |r| r.deinit(gpa);
     }
 };
 
-fn releaseResult(gpa: std.mem.Allocator, r: objects.Result) void {
-    switch (r) {
-        .value => |v| v.release(),
-        .failed => |f| {
-            gpa.free(f.code);
-            if (f.message) |t| gpa.free(t);
-            if (f.data) |d| d.release();
-        },
-        else => {},
-    }
-}
-
 /// talk_pump's reading, options and fuel so far, kept across a Crossing
 /// Pause.
-const Pumping = struct { clock: model.dates.Instant, slice: u64, cap: u64, fuel: u64 = 0 };
-
-/// The Group whose talk_pump may pause at a crossing on this thread.
-threadlocal var deferring: ?*Group = null;
+const Pumping = struct { clock: model.dates.Instant, slice: u64, cap: u64, fuel: u64 = 0, may_pause: bool = false };
 
 pub const PumpOptions = extern struct { fuel_slice: i64, fuel_cap: i64 };
 
@@ -741,27 +726,21 @@ pub const Group = struct {
     crossing: ?Crossing = null,
     /// The talk_pump in progress, paused or not.
     pumping: ?Pumping = null,
-    /// While a crossing waits: the Trace its Host inputs' records wait
-    /// behind, as a native callback's do (paused-crossing-inputs.md).
-    paused_trace: ?*std.Io.Writer = null,
-    paused: bool = false,
+    /// While a crossing waits: the saved Group callback-pause state so Host
+    /// inputs' records wait behind the crossing's (paused-crossing-inputs.md).
+    paused: ?machine.Group.CallbackPause = null,
 
     /// Pauses at the crossing: until it is answered, the Host's inputs are
     /// the callback's, so Stop lands there and their records follow the
     /// crossing's.
     fn enterPause(g: *Group) void {
-        g.paused = true;
-        g.paused_trace = g.group.trace;
-        g.group.pumping = true;
-        g.group.holdCallbackTrace(g.paused_trace, true);
+        g.paused = g.group.enterCallbackPause(.{});
     }
 
     fn leavePause(g: *Group) void {
-        if (!g.paused) return;
-        g.paused = false;
-        g.group.trace = g.paused_trace;
-        g.group.pumping = false;
-        g.paused_trace = null;
+        const saved = g.paused orelse return;
+        g.paused = null;
+        g.group.leaveCallbackPause(saved);
     }
 
     /// Forgets the crossing, answered or not.
@@ -770,12 +749,11 @@ pub const Group = struct {
         g.crossing = null;
     }
 
-    /// Forgets an answer the resumed Pump didn't take, as when a Stop
-    /// landed at the pause and the crossing was never made again.
+    /// Forgets an answer the resumed Pump didn't take, as when a Stop or
+    /// disposal landed at the pause and the crossing was never made again.
     fn dropAnswered(g: *Group) void {
         if (g.crossing) |x| if (x.answer != null) {
             g.dropCrossing();
-            g.group.answerTaken();
         };
     }
 
@@ -1334,6 +1312,7 @@ export fn talk_name(g: *const Group, s: *[*]const u8, len: *usize) void {
 export fn talk_group_release(g: ?*Group) void {
     const group = g orelse return;
     const gpa = group.core.gpa;
+    group.leavePause();
     group.dropCrossing();
     group.group.deinit();
     group.out.deinit();
@@ -1672,10 +1651,7 @@ fn pumpOwned(g: *Group, seconds: i64, micros: i32, o: ?*const PumpOptions, out: 
     const options = pumpOptions(o);
     if (options.fuel_slice < 0 or options.fuel_cap < 0) return .invalid_value;
     g.group.answered_starting.store(false, .release);
-    g.pumping = .{ .clock = clock, .slice = @intCast(options.fuel_slice), .cap = @intCast(options.fuel_cap) };
-    const previous = deferring;
-    deferring = if (may_pause) g else null;
-    defer deferring = previous;
+    g.pumping = .{ .clock = clock, .slice = @intCast(options.fuel_slice), .cap = @intCast(options.fuel_cap), .may_pause = may_pause };
     g.group.pumpOwned(clock, @intCast(options.fuel_slice), @intCast(options.fuel_cap)) catch |err| return endPump(g, status(err));
     return goOn(g, out);
 }
@@ -1754,15 +1730,11 @@ export fn talk_crossing_answer(g: *Group, end: CallEnd, given: ?*Value, failure:
         .set => setResult(gpa, end, given, f),
         .count, .at, .find => elementResult(gpa, end, given, f),
     };
-    const previous = deferring;
-    deferring = g;
-    defer deferring = previous;
     defer g.flush();
     g.leavePause();
     // The re-made callback takes the answer; controls queued meanwhile
     // land after its record.
-    g.group.beginAnswer();
-    g.group.resumePump() catch |err| return endPump(g, status(err));
+    g.group.resumePumpAnswering() catch |err| return endPump(g, status(err));
     g.dropAnswered();
     return goOn(g, out);
 }
@@ -3898,10 +3870,20 @@ fn elementResult(gpa: std.mem.Allocator, end: CallEnd, value: ?*Value, failure: 
 
 const no_failure: ScriptError = .{ .code = null, .code_len = 0, .message = null, .message_len = 0, .data = null };
 
+/// The Group whose talk_pump may pause at a crossing for `o`, or null when
+/// `o`'s Group is not in a deferrable Pump.
+fn deferringGroup(o: *objects.Object) ?*Group {
+    const raw = o.group orelse return null;
+    const mg: *machine.Group = @ptrCast(@alignCast(raw));
+    const g: *Group = @fieldParentPtr("group", mg);
+    const p = g.pumping orelse return null;
+    return if (p.may_pause) g else null;
+}
+
 /// The answer talk_crossing_answer gave the crossing paused at `o`, now
 /// that the resumed Pump makes that crossing again.
 fn answered(o: *objects.Object, prop: []const u8, op: CrossingOp) ?objects.Result {
-    const g = deferring orelse return null;
+    const g = deferringGroup(o) orelse return null;
     const x = if (g.crossing) |*x| x else return null;
     if (x.object != o or x.op != op or !std.mem.eql(u8, x.prop, prop)) return null;
     const r = x.answer orelse return null;
@@ -3915,7 +3897,7 @@ fn answered(o: *objects.Object, prop: []const u8, op: CrossingOp) ?objects.Resul
 /// at the crossing; anywhere else it is host error.
 fn pause(o: *objects.Object, prop: []const u8, op: CrossingOp, index: i64, name: []const u8, value: ?*const Value, given: ?*Value) objects.Result {
     if (given) |v| v.release();
-    const g = deferring orelse return .broken;
+    const g = deferringGroup(o) orelse return .broken;
     g.dropAnswered();
     if (g.crossing != null) return .broken;
     const gpa = g.group.gpa;
