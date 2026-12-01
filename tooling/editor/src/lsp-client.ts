@@ -8,6 +8,11 @@ import type {
 import type { ToLsp } from './lsp-protocol';
 import type { LspTransport } from './lsp-transport';
 
+/** The name of a request's rejection when its client was disposed. */
+export const disposedName = 'LspClientDisposed';
+const disposedError = () =>
+  Object.assign(new Error('LSP client disposed'), { name: disposedName });
+
 type DiagnosticsListener = (diagnostics: LspDiagnostic[]) => void;
 
 export class LspClient {
@@ -70,7 +75,7 @@ export class LspClient {
 
   request<T = unknown>(method: string, params: unknown): Promise<T> {
     if (this.disposed) {
-      return Promise.reject(new Error('LSP client disposed'));
+      return Promise.reject(disposedError());
     }
     const id = this.next++;
     const reply = new Promise<T>((resolve, reject) =>
@@ -139,7 +144,7 @@ export class LspClient {
       return;
     }
     this.disposed = true;
-    const error = new Error('LSP client disposed');
+    const error = disposedError();
     for (const waiting of this.pending.values()) {
       waiting.reject(error);
     }

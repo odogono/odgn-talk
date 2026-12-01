@@ -12,6 +12,7 @@ import { diagnosticsSpec } from '@northtalk/editor';
 import {
   applyTextEdits,
   northtalkEditor,
+  replacedText,
   type TextEdit,
 } from '@northtalk/editor/editor';
 import { LspClient } from '@northtalk/editor/lsp-client';
@@ -48,6 +49,7 @@ import {
   ownerById,
   ownerId,
   scriptManifest,
+  scriptOwners,
   scriptHandlers,
   scriptPage,
   testScriptManifest,
@@ -268,10 +270,11 @@ export class CodeBrowser {
   // browsing, or when it would reach a source outside the Project.
   #applyRename(changes: Record<string, TextEdit[]>): void {
     if (this.editor.readOnly) {
-      this.#report('Rename: the Project cannot change while browsing.');
+      this.#report('Rename: the Project is read-only.');
       return;
     }
     const renamed: { source: CodeSelection; text: string }[] = [];
+    const exports: { library: string; name: string }[] = [];
     for (const [uri, edits] of Object.entries(changes)) {
       const source = this.#sourceAt(uri);
       const text = source && this.#textOf(source);
@@ -280,6 +283,30 @@ export class CodeBrowser {
         return;
       }
       renamed.push({ source, text: applyTextEdits(text, edits) });
+      const library =
+        source.kind === 'library' &&
+        this.editor.project.libraries.find(l => l.id === source.id);
+      if (library && edits[0]) {
+        exports.push({
+          library: library.name,
+          name: replacedText(text, edits[0]),
+        });
+      }
+    }
+    // The language server sees only the shown source and the Libraries, so
+    // a renamed export another Script or Test Script imports would break it.
+    for (const other of this.#otherSources(
+      renamed.map(r => sourceKey(r.source)),
+    )) {
+      const used = exports.find(({ library, name }) =>
+        importsFrom(other.text, library).includes(name),
+      );
+      if (used) {
+        this.#report(
+          `Rename: ${other.label} also imports ${used.name} from ${used.library}, and would not follow the rename.`,
+        );
+        return;
+      }
     }
     this.editor.edit(edit => {
       for (const { source, text } of renamed) {
@@ -287,6 +314,23 @@ export class CodeBrowser {
       }
     });
     this.redraw();
+  }
+
+  // The Project's Scripts and Test Scripts, but those in `skip`.
+  #otherSources(skip: string[]): { label: string; text: string }[] {
+    const project = this.editor.project;
+    return [
+      ...scriptOwners(project).map(owner => ({
+        key: sourceKey({ kind: 'script', id: ownerId(owner) }),
+        label: `the Script of ${owner.name}`,
+        text: owner.script ?? '',
+      })),
+      ...project.testScripts.map(t => ({
+        key: sourceKey({ kind: 'test', id: t.id! }),
+        label: `Test Script ${t.name}`,
+        text: t.source,
+      })),
+    ].filter(({ key }) => !skip.includes(key));
   }
 
   #report(text: string): void {
@@ -1121,3 +1165,11 @@ const setSource = (
     }
   }
 };
+
+// The names a source's `use … from library` lines import, before any `as`.
+const importsFrom = (text: string, library: string): string[] =>
+  text
+    .split(/\r\n|\r|\n/u)
+    .map(line => /^\s*use\s+(.+?)\s+from\s+([\p{L}\p{N}_]+)/u.exec(line))
+    .filter(match => match?.[2] === library)
+    .flatMap(match => match![1]!.split(',').map(name => name.trim()));

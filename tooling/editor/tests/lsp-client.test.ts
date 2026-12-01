@@ -145,6 +145,13 @@ test('`/` opens Path Literal key completion by itself', async () => {
   expect(typed?.from).toBe(source.indexOf('/al') + 1);
 });
 
+test('a Path key replaces the whole key, past the cursor', async () => {
+  const source = 'on go\n  put {alpha: 1, beta: 2} at /al¦pha into x\nend go\n';
+  const result = await complete(source);
+  expect(result?.from).toBe(source.indexOf('/al') + 1);
+  expect(result?.to).toBe(source.indexOf(' into x') - 1);
+});
+
 test('a space alone does not open completion; asking does', async () => {
   expect(await complete('on go\n  put ¦\nend go\n')).toBeNull();
   const asked = await complete('on go\n  put ¦\nend go\n', true);
@@ -229,4 +236,45 @@ test('applyTextEdits applies edits given in any order', () => {
       { newText: 'A', range: { start: at(0, 0), end: at(0, 1) } },
     ]),
   ).toBe('Ab\ncD');
+});
+
+test('applyTextEdits counts CR and CRLF lines and keeps them', () => {
+  expect(
+    applyTextEdits('a\rbb\r\nc', [
+      { newText: 'B', range: { start: at(1, 0), end: at(1, 2) } },
+      { newText: 'C', range: { start: at(2, 0), end: at(2, 1) } },
+    ]),
+  ).toBe('a\rB\r\nC');
+});
+
+test('F2 stops when the source changes before the reply', async () => {
+  const told = Promise.withResolvers<string[]>();
+  let applied = false;
+  const { view, key } = opened('on go\n  put 1 into tot¦al\nend go\n', {
+    askName: async () => {
+      view.dispatch({ changes: { from: 0, insert: '  ' } });
+      return 'sum';
+    },
+    applyEdits: () => {
+      applied = true;
+    },
+    references: lines => told.resolve(lines),
+  });
+  key('F2')!.run!(view);
+  expect(await told.promise).toEqual([
+    'Rename: the source changed; press F2 again',
+  ]);
+  expect(applied).toBe(false);
+});
+
+test('F12 says nothing when its client is disposed meanwhile', async () => {
+  const told: string[][] = [];
+  const { lsp, view, key } = opened('on go\n  put 1 into tot¦al\nend go\n', {
+    references: lines => told.push(lines),
+  });
+  key('F12')!.run!(view);
+  key('Shift-F12')!.run!(view);
+  lsp.dispose();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(told).toEqual([]);
 });

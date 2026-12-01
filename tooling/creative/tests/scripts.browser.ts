@@ -450,6 +450,17 @@ export const runBrowserTests = async () => {
         'A rename while browsing changes nothing',
       );
       shell.setReadOnly(false);
+      // From the Library, the Project Script's import would not follow.
+      shell.openLibrary(shell.editor.project.libraries[0]!.id!);
+      const declared = view.state.doc.toString().indexOf('answer');
+      view.dispatch({ selection: { anchor: declared + 2 } });
+      press();
+      await until(() => problems()!.includes('also imports answer'));
+      assert(
+        library().includes('function answer'),
+        'A rename other Scripts import changes nothing',
+      );
+      shell.openScript(shell.editor.project);
       view.dispatch({ selection: { anchor: call + 2 } });
       press();
       await until(() => shell.editor.project.script.includes('reply()'));

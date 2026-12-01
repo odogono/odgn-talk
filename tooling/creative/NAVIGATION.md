@@ -628,7 +628,11 @@ Loading an edited Script or Library into a browsing session (ADR 0157, #1897).
   [shared editor](../editor/src/editor.ts), whose client and editor are
   unit-tested in [lsp-client.test.ts](../editor/tests/lsp-client.test.ts).
   The Code Browser gives the editor its F2 rename hooks: `askName` prompts,
-  and `applyEdits` applies every document's edits as one undoable edit.
+  and `applyEdits` applies every document's edits as one undoable edit. It
+  refuses, changing nothing, when the Project is read-only, when an edit is
+  outside the Project, and when another Script or Test Script imports a
+  renamed Library export, since the language server sees only the shown
+  source and the Libraries.
 - [scripts.browser.ts](tests/scripts.browser.ts) and
   [play.browser.ts](tests/play.browser.ts) drive real windows.
 - First check: `bun run --cwd tooling/creative typecheck`, then the

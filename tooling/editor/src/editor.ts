@@ -14,12 +14,7 @@ import {
   indentWithTab,
 } from '@codemirror/commands';
 import { lintGutter } from '@codemirror/lint';
-import {
-  ChangeSet,
-  Text,
-  type EditorState,
-  type Extension,
-} from '@codemirror/state';
+import type { EditorState, Extension } from '@codemirror/state';
 import {
   drawSelection,
   EditorView,
@@ -29,8 +24,8 @@ import {
   type KeyBinding,
 } from '@codemirror/view';
 import { applyOf, type CompletionItem } from './completion';
-import type { LspClient } from './lsp-client';
-import { offsetOf, positionOf, type Position } from './diagnostics';
+import { disposedName, type LspClient } from './lsp-client';
+import { positionOf, type Position } from './diagnostics';
 import { northtalkLanguage } from './language';
 import { northtalkHighlighting, northtalkTheme } from './theme';
 
@@ -42,21 +37,50 @@ export type TextEdit = {
   range: { end: Position; start: Position };
 };
 
-/** `text` with `edits` applied; their ranges are all in the original. */
+// An LSP position's offset in `text`, counting lines as the server does.
+const offsetIn = (text: string) => {
+  const starts = [0];
+  for (const ending of text.matchAll(/\r\n|\r|\n/gu)) {
+    starts.push(ending.index + ending[0].length);
+  }
+  return ({ line, character }: Position): number => {
+    const start = starts[line];
+    if (start === undefined) {
+      return text.length;
+    }
+    const end = line + 1 < starts.length ? starts[line + 1]! : text.length;
+    const content = text.slice(start, end).replace(/[\n\r]+$/u, '');
+    return start + Math.min(character, content.length);
+  };
+};
+
+/** The part of `text` an edit replaces. */
+export const replacedText = (text: string, edit: TextEdit): string => {
+  const offset = offsetIn(text);
+  return text.slice(offset(edit.range.start), offset(edit.range.end));
+};
+
+/**
+ * `text` with `edits` applied; their ranges are all in the original. Lines
+ * end at CR, LF or CRLF, as the language server counts them, and the text
+ * keeps its own line endings.
+ */
 export const applyTextEdits = (
   text: string,
   edits: readonly TextEdit[],
 ): string => {
-  const doc = Text.of(text.split('\n'));
-  const changes = ChangeSet.of(
-    edits.map(e => ({
-      from: offsetOf(doc, e.range.start),
-      to: offsetOf(doc, e.range.end),
+  const offset = offsetIn(text);
+  return edits
+    .map(e => ({
+      from: offset(e.range.start),
+      to: offset(e.range.end),
       insert: e.newText,
-    })),
-    doc.length,
-  );
-  return changes.apply(doc).toString();
+    }))
+    .sort((a, b) => b.from - a.from)
+    .reduce(
+      (out, e) => out.slice(0, e.from) + e.insert + out.slice(e.to),
+      text,
+    );
 };
 
 export type LanguageHooks = {
@@ -100,8 +124,19 @@ export const lspCompletion =
       position: positionOf(context.state.doc, context.pos),
     });
     const items = Array.isArray(result) ? result : (result?.items ?? []);
+    // A Path key replaces all of the key, past the cursor too.
+    const key =
+      context.state.sliceDoc(word.from - 1, word.from) === '/'
+        ? /^[\p{L}\p{N}_]*/u.exec(
+            context.state.sliceDoc(
+              context.pos,
+              context.state.doc.lineAt(context.pos).to,
+            ),
+          )![0].length
+        : 0;
     return {
       from: word.from,
+      ...(key ? { to: context.pos + key } : {}),
       options: items.map(i => {
         const apply = applyOf(i);
         return {
@@ -164,6 +199,12 @@ export const northtalkEditor = (
       },
     };
   });
+  // A failed command says so, unless its client was disposed under it.
+  const failed = (command: string) => (error: Error) => {
+    if (error.name !== disposedName) {
+      hooks.references([`${command}: ${error.message}`]);
+    }
+  };
   // The commands read only `view.state`, so they run without a DOM.
   const definition = (view: EditorView) => {
     void lsp
@@ -182,7 +223,8 @@ export const northtalkEditor = (
             location.range.start.character,
           );
         }
-      });
+      })
+      .catch(failed('Definition'));
     return true;
   };
   const references = (view: EditorView) => {
@@ -202,17 +244,23 @@ export const northtalkEditor = (
               `${decodeURIComponent(l.uri.replace(/^.*\//u, ''))}:${l.range.start.line + 1}:${l.range.start.character + 1}`,
           ),
         ),
-      );
+      )
+      .catch(failed('References'));
     return true;
   };
   const { askName, applyEdits } = hooks;
   const rename =
     askName && applyEdits
       ? (view: EditorView) => {
-          const position = positionOf(
-            view.state.doc,
-            view.state.selection.main.head,
-          );
+          // The server's edits are for this text; an edit meanwhile
+          // would move them, so the rename stops.
+          const { doc } = view.state;
+          const unchanged = () => {
+            if (view.state.doc !== doc) {
+              throw new Error('the source changed; press F2 again');
+            }
+          };
+          const position = positionOf(doc, view.state.selection.main.head);
           void lsp
             .request<{ placeholder: string } | null>(
               'textDocument/prepareRename',
@@ -226,6 +274,7 @@ export const northtalkEditor = (
               if (!newName || newName === prepared.placeholder) {
                 return;
               }
+              unchanged();
               const edit = await lsp.request<{
                 changes: Record<string, TextEdit[]>;
               }>('textDocument/rename', {
@@ -233,11 +282,10 @@ export const northtalkEditor = (
                 position,
                 newName,
               });
+              unchanged();
               applyEdits(edit.changes);
             })
-            .catch((error: Error) =>
-              hooks.references([`Rename: ${error.message}`]),
-            );
+            .catch(failed('Rename'));
           return true;
         }
       : undefined;
