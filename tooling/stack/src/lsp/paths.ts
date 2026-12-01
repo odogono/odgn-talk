@@ -1,46 +1,26 @@
 // Key completion in a Path Literal (ADR 0184, #2376): after a `/`, offer the
 // keys of the value `at` reads through, when that value is statically known.
 import {
-  checkSyntax,
-  exportsOf,
   parseSourceRecovering,
   path,
   type SemanticElement,
   type SemanticNode,
-  type SemanticResult,
   type SyntaxElement,
 } from '@northtalk/ts';
-import { grantDeclarations, type HostManifest } from './manifest';
 import { expression } from './properties';
-import { shapeExpression } from './shapes';
-import { elements, semanticElements, type Analysis } from './workspace';
+import {
+  elements,
+  semanticElements,
+  type Analysis,
+  type ShapeHome as Home,
+  type WorkspaceSnapshot,
+} from './workspace';
 
 /** A key the cursor stands in for, so the unfinished Path parses. */
 const PROBE = 'northtalkPathProbe';
-const exported = new WeakMap<
-  SemanticResult['tree'],
-  ReturnType<typeof exportsOf>
->();
-/** Each workspace Library's exports, kept per checked tree. */
-export const libraryExports = (all: Map<string, Analysis>) =>
-  Object.fromEntries(
-    [...all.values()].flatMap(a => {
-      if (!a.document.library) {
-        return [];
-      }
-      let exports = exported.get(a.checked.tree);
-      if (!exports) {
-        exports = exportsOf(a.checked.tree);
-        exported.set(a.checked.tree, exports);
-      }
-      return [[a.document.library, exports]];
-    }),
-  );
 /** How many named Shapes one key lookup may pass through. */
 const DEPTH = 16;
 
-/** Where a known value comes from, and the unit whose names it uses. */
-type Home = { result: SemanticResult; text: string };
 /** A value whose keys are known: a literal, or a Shape Expression. */
 type Known = { home: Home; node: SemanticNode };
 /** One Path segment: a key, a position, or a hole whose value isn't known. */
@@ -68,32 +48,17 @@ const pathLiteral = (level: SemanticElement): SemanticNode | undefined => {
 const namedShape = (
   home: Home,
   name: string,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ): Known | undefined => {
-  const binding = home.result.tree.scopes[0]?.bindings.find(
-    b => b.shape && b.name === name,
-  );
-  if (!binding) {
-    return undefined;
-  }
-  const from = binding.importedFrom;
-  const library = from
-    ? [...all.values()].find(a => a.document.library === from.library)
-    : undefined;
-  const declaring: Home | undefined = from
-    ? library && { result: library.checked, text: library.document.text }
-    : home;
-  const shape =
-    declaring &&
-    shapeExpression(declaring.result.tree.root, from?.name ?? name);
-  return shape && declaring ? { home: declaring, node: shape } : undefined;
+  const found = all.resolveShape(home, name);
+  return found?.expression && { home: found.home, node: found.expression };
 };
 
 // The alternatives a Shape Expression or Term allows, past `optional`,
 // brackets, `or` and named Shapes.
 const alternatives = (
   known: Known,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
   depth = 0,
 ): Known[] => {
   const { home, node: n } = known;
@@ -134,7 +99,7 @@ const entries = (map: SemanticNode) => {
 // Each key a known map has, with the source of its value's Shape when known.
 const keysOf = (
   known: Known,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ): { detail?: string; key: string }[] =>
   alternatives(known, all).flatMap(({ home, node: n }) => {
     const value = n.rule === 'ShapeTerm' ? nodes(n)[0] : n;
@@ -160,7 +125,7 @@ const keysOf = (
 const step = (
   known: Known,
   segment: Segment,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ): Known[] =>
   alternatives(known, all).flatMap(({ home, node: n }) => {
     const reach = (value: SemanticNode | undefined) =>
@@ -217,7 +182,7 @@ const only = (e: SemanticElement | undefined) =>
 const clauseShape = (
   home: Home,
   id: number,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ): Known[] => {
   for (const handler of semanticElements(home.result.tree.root)) {
     if (handler.kind !== 'node' || handler.rule !== 'Handler') {
@@ -256,7 +221,7 @@ const clauseShape = (
 const literal = (
   home: Home,
   value: SemanticNode,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ): Known[] => {
   const inner = expression(value);
   if (inner.kind === 'node' && ['Map', 'List'].includes(inner.rule)) {
@@ -305,7 +270,7 @@ const reachThrough = (
   home: Home,
   access: SemanticNode,
   count: number,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ): Known[] => {
   const [base, ...rest] = access.children.slice(0, count);
   let known = node(base) ? literal(home, node(base)!, all) : [];
@@ -323,7 +288,7 @@ const reachThrough = (
 const walk = (
   start: Known[],
   segments: Segment[],
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ): Known[] =>
   segments.reduce<Known[]>(
     (known, segment) => known.flatMap(k => step(k, segment, all)),
@@ -345,8 +310,7 @@ const keyLabel = (key: string) => {
 export const pathKeyCompletion = (
   analysis: Analysis,
   offset: number,
-  manifest: HostManifest | null,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
 ) => {
   const source = analysis.document.text;
   const typed = /\/(-?)([\p{L}\p{N}_]*)$/u.exec(source.slice(0, offset));
@@ -373,18 +337,7 @@ export const pathKeyCompletion = (
   if (!inPath || negative) {
     return inPath ? [] : null;
   }
-  const libraries = libraryExports(all);
-  const result = checkSyntax(
-    parsed.tree,
-    analysis.document.library
-      ? { unit: 'library', libraries }
-      : {
-          libraries,
-          ...(manifest
-            ? { grants: grantDeclarations(manifest), objects: manifest.objects }
-            : {}),
-        },
-  );
+  const result = all.checkProbe(analysis, parsed.tree);
   const home: Home = { result, text };
   const tree = semanticElements(result.tree.root);
   // The innermost, when one Path is in another's hole.

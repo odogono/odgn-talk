@@ -13,7 +13,6 @@ import {
   type Token,
 } from '@northtalk/ts';
 import { builtinDocs } from '@northtalk/ts/session';
-import { operationCall } from './calls';
 import { suggestionActions } from './suggest';
 import { formatSource } from '../format';
 import { idiomEdit } from '../lint';
@@ -32,9 +31,12 @@ import {
 export type FuelSettings = { caps: FuelCaps; frame?: number };
 import {
   bindingKey,
+  callReceiver,
   elements,
+  operationCall,
   semanticElements,
   type Analysis,
+  type WorkspaceSnapshot,
 } from './workspace';
 import {
   overlaps,
@@ -575,7 +577,7 @@ export const completion = (
   analysis: Analysis,
   offset: number,
   manifest: HostManifest | null,
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
   client: ClientFeatures = { markdown: false, snippets: false },
 ) => {
   const source = analysis.document.text;
@@ -587,7 +589,7 @@ export const completion = (
   );
   // In a Path Literal, only the receiver's keys (#2376). Its keys lex as
   // text, so this comes before the text guard.
-  const keys = pathKeyCompletion(analysis, offset, manifest, all);
+  const keys = pathKeyCompletion(analysis, offset, all);
   if (keys) {
     return keys;
   }
@@ -685,14 +687,15 @@ export const completion = (
   // A `tell` block's line starts with an Operation of its receiver (ADR 0063).
   const lineStart = /^\s*([\p{L}\p{N}_]*)$/u.exec(line);
   if (lineStart) {
-    const block = elements<SyntaxElement>(analysis.syntax).find(
+    const syntax = elements<SyntaxElement>(analysis.syntax);
+    const block = syntax.find(
       (e): e is SyntaxNode =>
         e.kind === 'node' &&
         e.rule === 'TellBlock' &&
         e.start < offset &&
         offset <= e.end,
     );
-    const receiver = block?.children[1];
+    const receiver = block && callReceiver(syntax, block);
     const head = receiver?.kind === 'node' ? receiver : undefined;
     const grant = head && source.slice(head.start, head.end).trim();
     if (head && head.end < offset && grant && /^[\p{L}\p{N}_]+$/u.test(grant)) {
@@ -983,7 +986,7 @@ const fuelAt = (
     : `${fuelText(estimates[at]!)}\n${fuelBoundText(bounds[at]!, estimates[at]!.at.unit, caps, frame)}`;
 };
 export const hover = (
-  all: Map<string, Analysis>,
+  all: WorkspaceSnapshot,
   analysis: Analysis,
   offset: number,
   manifest: HostManifest | null,

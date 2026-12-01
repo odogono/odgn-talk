@@ -1,6 +1,5 @@
 import {
   checkSyntax,
-  exportsOf,
   loadScript,
   lowerTree,
   parseSourceRecovering,
@@ -10,7 +9,6 @@ import {
   type Token,
   UnitLoadError,
   type Binding,
-  type LibraryExport,
   type SemanticElement,
   type SemanticName,
   type SemanticNode,
@@ -18,6 +16,7 @@ import {
   type SyntaxNode,
   type CompiledScript,
 } from '@northtalk/ts';
+import { settleLibraryExports, type LibraryExports } from '../library-exports';
 import { lintSyntax, type Lint, type LintProfile } from '../lint';
 import { addSendLints } from './interface';
 import { grantDeclarations, type HostManifest } from './manifest';
@@ -76,7 +75,214 @@ export const semanticElements = (root: SemanticNode) =>
 export const libraryUri = (name: string) =>
   `northtalk-library:///${encodeURIComponent(name)}.talk`;
 
-let standardWorkspace: Map<string, Analysis> | undefined;
+// ------------------------------------------------------- shared AST queries
+
+/** The innermost node of one of `rules` that holds `start`. */
+export const innermost = (analysis: Analysis, start: number, rules: string[]) =>
+  analysis.nodes
+    .filter(
+      n =>
+        rules.includes(n.rule) && n.span.start <= start && start < n.span.end,
+    )
+    .at(-1);
+
+// Where an `ask` or `tell`'s word after its receiver is: `to`, or the Ask
+// Word `for` (ADR 0185). The first such token among the call's own children,
+// since an argument's words are in nodes of their own.
+export const askWordIndex = (children: readonly SyntaxElement[]): number =>
+  children.findIndex(
+    e => e.kind === 'token' && (e.v === 'to' || e.v === 'for'),
+  );
+
+/**
+ * The receiver an `ask`, a one-line `tell`, a `tell` block or a `tell`
+ * block's line calls an Operation of, in the syntax tree `syntax`.
+ */
+export const callReceiver = (
+  syntax: readonly SyntaxElement[],
+  node: SyntaxNode,
+): SyntaxElement | undefined => {
+  if (node.rule === 'AskTell') {
+    return node.children[askWordIndex(node.children) - 1];
+  }
+  if (node.rule === 'TellBlock') {
+    return node.children[1];
+  }
+  // A `tell` block's line calls an Operation of the block's receiver.
+  const block = syntax.find(
+    (e): e is SyntaxNode =>
+      e.kind === 'node' && e.rule === 'TellBlock' && e.children.includes(node),
+  );
+  return block?.children[1];
+};
+
+// The Operation an `ask`, a one-line `tell` or a `tell` block's line calls,
+// by its Grant's and Operation's name tokens, in the syntax tree of `source`.
+export const operationCall = (
+  syntax: readonly SyntaxElement[],
+  node: SyntaxNode,
+  source: string,
+): { grant: string; op: Token } | undefined => {
+  if (node.rule === 'TellBlock') {
+    return undefined;
+  }
+  const receiver = callReceiver(syntax, node);
+  const op =
+    node.rule === 'AskTell'
+      ? node.children[askWordIndex(node.children) + 1]
+      : node.children[0];
+  const grant =
+    receiver?.kind === 'node'
+      ? source.slice(receiver.start, receiver.end).trim()
+      : '';
+  return op?.kind === 'token' &&
+    op.t === 'word' &&
+    /^[\p{L}\p{N}_]+$/u.test(grant)
+    ? { grant, op }
+    : undefined;
+};
+
+/** The declaration of a Shape, unwrapped from `private`. */
+const shapeDeclaration = (node: SemanticNode): SemanticNode | null => {
+  const [first, second] = node.children;
+  if (first?.kind === 'token' && first.text === 'private') {
+    return second?.kind === 'node' ? shapeDeclaration(second) : null;
+  }
+  return first?.kind === 'token' && first.text === 'shape' ? node : null;
+};
+
+/**
+ * The Declaration of the Shape `name` that `root` declares, its index among
+ * the Declarations (for its documentation), the Shape declaration inside it
+ * and its Shape Expression.
+ */
+const namedDeclaration = (root: SemanticNode, name: string) => {
+  const declarations = root.children.filter(
+    (c): c is SemanticNode => c.kind === 'node' && c.rule === 'Declaration',
+  );
+  for (const [index, declaration] of declarations.entries()) {
+    const shape = shapeDeclaration(declaration);
+    if (
+      shape &&
+      semanticElements(shape).some(
+        e => e.kind === 'name' && e.role === 'declaration' && e.text === name,
+      )
+    ) {
+      const expression = shape.children.find(
+        (c): c is SemanticNode => c.kind === 'node' && c.rule === 'ShapeExpr',
+      );
+      return { declaration, index, shape, expression };
+    }
+  }
+  return undefined;
+};
+
+// ------------------------------------------------------- workspace snapshot
+
+/** A checked unit whose names a lookup uses, and its source text. */
+export type ShapeHome = { result: SemanticResult; text: string };
+export const homeOf = (analysis: Analysis): ShapeHome => ({
+  result: analysis.checked,
+  text: analysis.document.text,
+});
+/** A Named Shape found from where it is used, in the unit that declares it. */
+export type ResolvedShape = NonNullable<ReturnType<typeof namedDeclaration>> & {
+  binding: Binding;
+  home: ShapeHome;
+};
+
+/**
+ * One analysis of the workspace: each document's Analysis by URI, with the
+ * Host Manifest and Library export summaries it was checked against, and
+ * the queries features share over them.
+ */
+export class WorkspaceSnapshot extends Map<string, Analysis> {
+  #libraries?: Map<string, Analysis>;
+  readonly #memo = new Map<unknown, WeakMap<Analysis, unknown>>();
+
+  constructor(
+    readonly manifest: HostManifest | null,
+    /** Each Library's export summary, by Library name. */
+    readonly libraryExports: LibraryExports,
+  ) {
+    super();
+  }
+
+  /** The Analysis of the Library `name`. */
+  library(name: string): Analysis | undefined {
+    if (!this.#libraries) {
+      this.#libraries = new Map(
+        [...this.values()].flatMap(a =>
+          a.document.library ? [[a.document.library, a]] : [],
+        ),
+      );
+    }
+    return this.#libraries.get(name);
+  }
+
+  /**
+   * Check an edited copy of a document's syntax as the document itself was
+   * checked, for completion probes that repair the text being typed.
+   */
+  checkProbe(analysis: Analysis, tree: SyntaxNode): SemanticResult {
+    const libraries = this.libraryExports;
+    const manifest = this.manifest;
+    return checkSyntax(
+      tree,
+      analysis.document.library
+        ? { unit: 'library', libraries }
+        : {
+            libraries,
+            ...(manifest
+              ? {
+                  grants: grantDeclarations(manifest),
+                  objects: manifest.objects,
+                }
+              : {}),
+          },
+    );
+  }
+
+  /**
+   * The Named Shape `name` names in `home` (ADR 0168): declared there, or
+   * imported from a workspace Library, where it is looked up.
+   */
+  resolveShape(home: ShapeHome, name: string): ResolvedShape | undefined {
+    const binding = home.result.tree.scopes[0]?.bindings.find(
+      b => b.shape && b.name === name,
+    );
+    if (!binding) {
+      return undefined;
+    }
+    const from = binding.importedFrom;
+    const library = from && this.library(from.library);
+    const declaring = from ? library && homeOf(library) : home;
+    const found =
+      declaring &&
+      namedDeclaration(declaring.result.tree.root, from?.name ?? name);
+    return found && declaring
+      ? { ...found, binding, home: declaring }
+      : undefined;
+  }
+
+  /** `compute` of one Analysis, worked out once per snapshot. */
+  memo<T>(
+    analysis: Analysis,
+    compute: (all: WorkspaceSnapshot, analysis: Analysis) => T,
+  ): T {
+    let byAnalysis = this.#memo.get(compute);
+    if (!byAnalysis) {
+      byAnalysis = new WeakMap();
+      this.#memo.set(compute, byAnalysis);
+    }
+    if (!byAnalysis.has(analysis)) {
+      byAnalysis.set(analysis, compute(this, analysis));
+    }
+    return byAnalysis.get(analysis) as T;
+  }
+}
+
+let standardWorkspace: WorkspaceSnapshot | undefined;
 
 type Parsed = ReturnType<typeof parseSourceRecovering>;
 /** What one document's last analysis kept, so the next can reuse it. */
@@ -96,13 +302,16 @@ type Entry = {
 };
 type Memo = Map<string, Entry>;
 const importNames = new WeakMap<SemanticResult, string[]>();
+/** A check's key: the export summaries of the Libraries it imports. */
+const summaryKey = (imports: readonly string[], libraries: LibraryExports) =>
+  JSON.stringify(imports.map(name => libraries[name] ?? null));
 
 /** Rebuild bindings as one snapshot so edits in an imported Library update its consumers. */
 export const analyzeWorkspace = (
   documents: readonly Document[],
   manifest: HostManifest | null,
   profile: LintProfile,
-): Map<string, Analysis> => analyze(documents, manifest, profile, new Map());
+): WorkspaceSnapshot => analyze(documents, manifest, profile, new Map());
 
 /**
  * An LSP workspace that keeps each document's analysis between calls and
@@ -116,7 +325,7 @@ export const createWorkspace = () => {
       documents: readonly Document[],
       manifest: HostManifest | null,
       profile: LintProfile,
-    ): Map<string, Analysis> => {
+    ): WorkspaceSnapshot => {
       if (last?.manifest !== manifest || last.profile !== profile) {
         memo = new Map();
       }
@@ -135,7 +344,7 @@ const analyze = (
   profile: LintProfile,
   memo: Memo,
   next: Memo = new Map(),
-): Map<string, Analysis> => {
+): WorkspaceSnapshot => {
   if (!standardWorkspace && (documents.length || manifest)) {
     standardWorkspace = analyzeWorkspace([], null, 'standard');
   }
@@ -218,11 +427,9 @@ const analyze = (
     }
     return imports;
   };
-  const summaryKey = (imports: readonly string[], libraries: typeof exports) =>
-    JSON.stringify(imports.map(name => libraries[name] ?? null));
   const memoCheck = (
     uri: string,
-    libraries: typeof exports,
+    libraries: LibraryExports,
     check: () => SemanticResult,
   ): SemanticResult => {
     const entry = entries.get(uri)!;
@@ -244,32 +451,21 @@ const analyze = (
     entry.checks.set(summaryKey(importsOf(result), libraries), result);
     return result;
   };
-  let exports: Record<string, Record<string, LibraryExport>> = {};
   const checked = new Map<string, SemanticResult>();
-  // Export kinds/contracts are available on the first pass; suspension can
-  // propagate through a chain of Library imports on subsequent passes.
-  for (let pass = 0; pass <= libraries.size; pass++) {
-    const next: typeof exports = {};
-    for (const [name, doc] of libraries) {
-      const libraries = exports;
-      const result =
-        cached(doc)?.checked ??
-        memoCheck(doc.uri, libraries, () =>
-          checkSyntax(parsed.get(doc.uri)!.tree, {
-            unit: 'library',
-            libraries,
-          }),
-        );
-      checked.set(doc.uri, result);
-      next[name] = exportsOf(result.tree);
-    }
-    if (JSON.stringify(next) === JSON.stringify(exports)) {
-      exports = next;
-      break;
-    }
-    exports = next;
-  }
-  const out = new Map<string, Analysis>();
+  const exports = settleLibraryExports([...libraries.keys()], (name, libs) => {
+    const doc = libraries.get(name)!;
+    const result =
+      cached(doc)?.checked ??
+      memoCheck(doc.uri, libs, () =>
+        checkSyntax(parsed.get(doc.uri)!.tree, {
+          unit: 'library',
+          libraries: libs,
+        }),
+      );
+    checked.set(doc.uri, result);
+    return result.tree;
+  });
+  const out = new WorkspaceSnapshot(manifest, exports);
   for (const document of sources.values()) {
     const existing = cached(document);
     if (existing) {

@@ -2,7 +2,7 @@
  * a stdio Host or a browser worker; this module has no file/process imports. */
 import {
   createWorkspace,
-  type Analysis,
+  WorkspaceSnapshot,
   type Document,
   type WorkspaceSource,
 } from './lsp/workspace';
@@ -113,7 +113,7 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
   let client: ClientFeatures = { markdown: false, snippets: false };
   const open = new Map<string, Document>();
   const workspace = createWorkspace();
-  let analyses = new Map<string, Analysis>();
+  let analyses = new WorkspaceSnapshot(null, {});
   let examples: ExampleCache = new Map();
   const refresh = () => {
     const documents = new Map(sources.map(source => [source.uri, source]));
