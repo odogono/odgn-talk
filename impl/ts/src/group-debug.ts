@@ -25,24 +25,23 @@ import { nothing, text, type Value } from './values';
 
 /** Narrow internal host seam `TsGroup` exposes to its debug controller. */
 export type GroupDebugHost = {
-  readonly scripts: readonly ScriptState[];
-  readonly libraryMap: ReadonlyMap<string, Library>;
-  debugController: DebugController | null;
-  debugPump: Generator<DebugPause, PumpResult> | null;
   active: unknown;
   activeStop: unknown;
-  pumping: boolean;
-  inspection(): Inspection;
-  findRun(s: ScriptState, pred: (r: Running) => boolean): Running | undefined;
+  debugController: DebugController | null;
+  debugPump: Generator<DebugPause, PumpResult> | null;
   extension(
     s: ScriptState,
     source: string,
   ): {
+    extendedIdentity: string;
+    links: ReadonlyMap<string, Code>;
     name: string;
     p: ReturnType<typeof prepare>;
-    links: ReadonlyMap<string, Code>;
-    extendedIdentity: string;
   };
+  findRun(s: ScriptState, pred: (r: Running) => boolean): Running | undefined;
+  hostFor(s: ScriptState, run: Run, delivery: string | null): RunHost;
+  inspection(): Inspection;
+  readonly libraryMap: ReadonlyMap<string, Library>;
   loadPrepared(
     name: string,
     p: ReturnType<typeof prepare>,
@@ -54,7 +53,8 @@ export type GroupDebugHost = {
     },
     traced: boolean,
   ): Loaded;
-  hostFor(s: ScriptState, run: Run, delivery: string | null): RunHost;
+  pumping: boolean;
+  readonly scripts: readonly ScriptState[];
 };
 
 /** Fuel an evaluation may spend before it fails. */

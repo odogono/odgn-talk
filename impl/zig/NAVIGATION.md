@@ -113,7 +113,7 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 ## Load-time diagnostics and name resolution
 
 - Implementation: [checker](src/check/check.zig)
-- Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `wrongAskWord` and `needProblems` in [check.zig](src/check/check.zig), the use-line recheck in `libraryNeeds` in [machine.zig](src/machine/machine.zig), `askOf` in [message.zig](src/message.zig)
+- Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `wrongAskWord` and `needProblems` in [check.zig](src/check/check.zig), the use-line recheck in `libraryNeeds` in [compile.zig](src/machine/compile.zig), `askOf` in [message.zig](src/message.zig)
 - Rules: [load-time diagnostics](../../spec/02-grammar.md#load-time-diagnostics), [resolving a name](../../spec/04-expressions-and-statements.md#resolving-a-name), [Suspension Points](../../spec/05-handlers-messages-and-scheduling.md#suspension-points), [`diagnostics.toml`](../../spec/data/diagnostics.toml)
 - Tests and cases: module tests, every corpus unit's expected `diag` lines
 - First check: `cd impl/zig && zig build test`
@@ -134,9 +134,9 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## Running code: Groups, Pumps, the run loop, errors and unwinding, Capability calls, suspension, sends, Joins and `wait for`, the Fallback Handler, Queueing Policies and cancellation, Host Objects and the Message Path, Libraries and the stdlib, Lambdas and Function Values, Built-ins and date arithmetic, and charging
 
-- Implementation: [machine](src/machine/machine.zig), [chunks and properties](src/machine/chunks.zig), [Bytes builds and Binary Patterns](src/machine/binary.zig), [conversions](src/machine/convert.zig), [Text Patterns and the matcher](src/machine/matcher.zig), [Capabilities, Shapes and Grants](src/machine/capabilities.zig), [Shape checks and their diagnostics](src/machine/shape_check.zig) (`run`, called by the `is a Shape` Built-in in builtins.zig and by Clause Shapes), [Standard Capabilities](src/machine/standard.zig), [`http.fetch`'s checks and URL normalization](src/machine/http_fetch.zig), [Host Objects](src/machine/objects.zig), [Group allocator](src/machine/group_allocator.zig), [process allocator and wasm heap](src/process_allocator.zig), [stdlib sources](src/generated/stdlib_sources.zig), [Cost Model](src/machine/costs.zig), [Built-ins](src/machine/builtins.zig), [correctly rounded functions](src/decimal/transcendental.zig), [exports](src/talk.zig)
+- Implementation: [machine](src/machine/machine.zig), [compilation and loading](src/machine/compile.zig) (`compileLibrary`, `load`, `reload`, `extend`, `replaceLibrary`), [unwinding, cleanup and Recovery Offers](src/machine/vm.zig) (`unwind`, `search`, `nextCleanup`, `chooseOffer`, `limitFault`), [chunks and properties](src/machine/chunks.zig), [Bytes builds and Binary Patterns](src/machine/binary.zig), [conversions](src/machine/convert.zig), [Text Patterns and the matcher](src/machine/matcher.zig), [Capabilities, Shapes and Grants](src/machine/capabilities.zig), [Shape checks and their diagnostics](src/machine/shape_check.zig) (`run`, called by the `is a Shape` Built-in in builtins.zig and by Clause Shapes), [Standard Capabilities](src/machine/standard.zig), [`http.fetch`'s checks and URL normalization](src/machine/http_fetch.zig), [Host Objects](src/machine/objects.zig), [Group allocator](src/machine/group_allocator.zig), [process allocator and wasm heap](src/process_allocator.zig), [stdlib sources](src/generated/stdlib_sources.zig), [Cost Model](src/machine/costs.zig), [Built-ins](src/machine/builtins.zig), [correctly rounded functions](src/decimal/transcendental.zig), [exports](src/talk.zig)
 - Rules: [the machine](../../spec/08-the-abstract-machine-and-the-cost-model.md#the-machines-state), [the Cost Model](../../spec/08-the-abstract-machine-and-the-cost-model.md#the-cost-model), [chunks](../../spec/04-expressions-and-statements.md#chunk-expressions), [the Trace](../../spec/11-the-trace-and-conformance.md#the-trace), [Libraries](../../spec/07-libraries-and-the-standard-library.md#libraries)
-- Tests and cases: [replay](src/corpus/replay.zig), [talk.h replay](src/corpus/talk_replay.zig), [C Host tests](tests/talk_h_test.c), [fast path against the general loop](src/machine/fast_steps_test.zig)
+- Tests and cases: [machine unit tests](src/machine/machine_test.zig), [replay](src/corpus/replay.zig), [talk.h replay](src/corpus/talk_replay.zig), [C Host tests](tests/talk_h_test.c), [fast path against the general loop](src/machine/fast_steps_test.zig)
 - First check: `cd impl/zig && zig build corpus -- text-model`
 
 ## Waits, suspending Calls and their abandonment
@@ -176,7 +176,7 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## The Session Host, the REPL and Session Transcripts
 
-- Implementation: [Session Host](src/session/session.zig), [language analysis](src/analysis.zig) (also the Message Layer's `analysis-v1`), [Transcripts](src/session/transcript.zig) and [their replay](src/session/replay.zig), [REPL](src/repl/main.zig), [Transcript cases](src/corpus/session_case.zig), the reactor's [`session-v1`](src/reactor/session_v1.zig) and [its tests](src/reactor/session_v1_test.zig)
+- Implementation: [Session Host](src/session/session.zig), [language analysis](src/analysis.zig) and the Message Layer's `analysis-v1` handlers in [message/analysis.zig](src/message/analysis.zig) (`analyzeEntryReply`, `analyzeSourceReply`, `analysisCatalogueReply`, `messageNameReply`, `explainReply`), [Transcripts](src/session/transcript.zig) and [their replay](src/session/replay.zig), [REPL](src/repl/main.zig), [Transcript cases](src/corpus/session_case.zig), the reactor's [`session-v1`](src/reactor/session_v1.zig) and [its tests](src/reactor/session_v1_test.zig)
 - Rules: [chapter 12](../../spec/12-sessions-and-tooling.md), [Session observation](../../spec/session-observation.md), [`session.toml`](../../spec/data/session.toml)
 - Tests and cases: `corpus/sessions/`
 - First check: `cd impl/zig && zig build corpus -- sessions`; `session-v1` runs every case through its frames in `zig build test`
@@ -197,7 +197,7 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## Reload, extend Script and Library replacement
 
-- Implementation: [machine](src/machine/machine.zig), [checker's inherited names](src/check/check.zig), [lowering](src/lower/lower.zig), [exports](src/talk.zig)
+- Implementation: [compilation and reload](src/machine/compile.zig) (`load`, `reload`, `extend`, `replaceLibrary`, `addLibrary`), [machine](src/machine/machine.zig), [checker's inherited names](src/check/check.zig), [lowering](src/lower/lower.zig), [exports](src/talk.zig)
 - Rules: [Reload and extend](../../spec/10-save-and-restore.md#reload-and-extend), [code units](../../spec/08-the-abstract-machine-and-the-cost-model.md#code-units), [replacing a Library](../../spec/07-libraries-and-the-standard-library.md#registering-identity-and-replacing)
 - Tests and cases: [talk.h replay](src/corpus/talk_replay.zig), [C Host tests](tests/talk_h_test.c)
 - First check: `cd impl/zig && zig build corpus -- reload`
@@ -248,14 +248,14 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## The Message Layer on `wasm32-wasi`: `talk_buffer`/`talk_send`, frames, needs and Reports
 
-- Implementation: [message layer](src/message.zig) (`handle` → `handleFrame` → `dispatch` → `queuedReply`/`pumpReply`), [exchanges](src/exchange.zig) (a Pump's or Reload's state between frames: gating results and paused inputs, pauses, held replies, Grant releases and each Group's parked exchange), [Needs and results](src/need.zig) (each op, prop, effect and release Need's fields, the JSON and fields result parsers, and one layout-neutral mapping to the worker's Answer), [machine](src/machine/machine.zig) (crossing pause, RunEnd reports; `pub const Group`, `fn pump`, `fn startCancel`, `fn cancelDelivery`, `fn preempt`)
+- Implementation: [message layer](src/message.zig) (`handle` → `handleFrame` → `dispatch` → `queuedReply`/`pumpReply`), [WASI exports](src/message/wasm.zig) (`talk_buffer`, `talk_send`, `talk_send_chunk`, `talk_reply_next`, `_initialize`, `wasiInline`), [`analysis-v1` handlers](src/message/analysis.zig), [binary exchanges](src/message/binary.zig), [exchanges](src/exchange.zig) (a Pump's or Reload's state between frames: gating results and paused inputs, pauses, held replies, Grant releases and each Group's parked exchange), [Needs and results](src/need.zig) (each op, prop, effect and release Need's fields, the JSON and fields result parsers, and one layout-neutral mapping to the worker's Answer), [machine](src/machine/machine.zig) (crossing pause, RunEnd reports; `pub const Group`, `fn pump`, `fn startCancel`, `fn cancelDelivery`, `fn preempt`)
 - Rules: [the message layer](../../spec/09-embedding.md#the-message-layer), [decisions on #625](https://github.com/odogono/odgn-talk/issues/625#issuecomment-6111271797)
-- Tests and cases: tests in the module, [WASI checks](../../tools/wasi/zig.py), [the reactor check](../../tools/wasi/check.py), [List memory and fault reuse](../../tools/wasi/list_memory.py)
+- Tests and cases: [message unit tests](src/message/message_test.zig), [WASI checks](../../tools/wasi/zig.py), [the reactor check](../../tools/wasi/check.py), [List memory and fault reuse](../../tools/wasi/list_memory.py)
 - First check: `uv run tools/wasi/check.py impl/zig/zig-out/bin/talk.wasm`
 
 ## Binary Request/Pump and combined calls
 
-- Implementation: [envelope](src/request_pump.zig), [binary Values](src/binary_value.zig), [binary frames](src/message.zig) (`fn handleBinary`; a Load of either layout goes through `fn handleLoad`), [typed records from either layout](src/envelope_codec.zig) ([ADR 0183](../../docs/adr/0183-every-hosts-message-layer-codecs-are-generated-from-one-catalogue.md)), [exports](src/talk.zig)
+- Implementation: [envelope](src/request_pump.zig), [binary Values](src/binary_value.zig), [binary frames](src/message/binary.zig) (`fn handleBinary`, `fn handleBinaryLoad`, `fn handleCallbackResult`; a Load of either layout goes through `fn handleLoad` in [message.zig](src/message.zig)), [typed records from either layout](src/envelope_codec.zig) ([ADR 0183](../../docs/adr/0183-every-hosts-message-layer-codecs-are-generated-from-one-catalogue.md)), [exports](src/talk.zig)
 - Rules: [the binary exchange](../../spec/embedding/request-pump-binary.md), [ADR 0110](../../docs/adr/0110-request-and-pump-have-an-optional-binary-exchange.md), [measurements](../../docs/research/request-pump-binary.md)
 - Tests and cases: tests in the modules; the Go adapter's [combined tests](../go/zig_combined_test.go) run the binary exchange with `TALK_ZIG_REQUEST_PUMP=fields`, as the [Go workflow](../../.github/workflows/go.yml) does
 - First check: `cd impl/zig && zig build test`; envelope gates: `impl/go/request-pump-bench.sh`

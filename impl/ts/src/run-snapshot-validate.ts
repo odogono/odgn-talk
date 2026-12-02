@@ -3,7 +3,15 @@
 // rebinding, throwing `HostError('invalid save')` on any invariant mismatch.
 import type { CodeUnit } from './code-unit';
 import { HostError } from './errors';
-import * as Op from './generated/opcodes';
+import {
+  CatchAccept,
+  EndCleanup,
+  JoinAsk,
+  JoinEnd,
+  JoinSend,
+  JoinSendNamed,
+  JoinSendSpread,
+} from './generated/opcodes';
 import type {
   CodePosition,
   Control,
@@ -35,13 +43,13 @@ export type RunSnapshotView = {
   readonly frames: Frame[];
   readonly fuel: number;
   readonly join: JoinState | null;
+  memberTarget(m: Member): MemberTarget;
   readonly offerAttempt: number;
   readonly raisedAt: CodePosition | null;
   readonly records: RunRecord[];
   readonly script: Script;
   readonly segmentBase: Value[];
   readonly suspended: Suspension | null;
-  memberTarget(m: Member): MemberTarget;
 };
 
 const requireSnapshot = (ok: unknown): void => {
@@ -61,7 +69,7 @@ const cleanupEnd = (unit: CodeUnit, start: number): number => {
     if (pc !== start && starts.has(pc)) {
       depth++;
     }
-    if (unit.code[pc]!.opcode === Op.EndCleanup) {
+    if (unit.code[pc]!.opcode === EndCleanup) {
       if (!depth) {
         return pc + 1;
       }
@@ -153,22 +161,16 @@ export const validateRunSnapshot = (
           knownCode.has(f.code) && f.code.unit.bodies.includes(f.body),
         );
         let end = run.join.start;
-        while (
-          end < f.body.end &&
-          f.code.unit.code[end]!.opcode !== Op.JoinEnd
-        ) {
+        while (end < f.body.end && f.code.unit.code[end]!.opcode !== JoinEnd) {
           end++;
         }
         requireSnapshot(m.site.pc > run.join.start && m.site.pc < end);
         const ins = f.code.unit.code[m.site.pc];
         requireSnapshot(
           ins &&
-            [
-              Op.JoinAsk,
-              Op.JoinSend,
-              Op.JoinSendNamed,
-              Op.JoinSendSpread,
-            ].includes(ins.opcode),
+            [JoinAsk, JoinSend, JoinSendNamed, JoinSendSpread].includes(
+              ins.opcode,
+            ),
         );
         requireSnapshot(m.site.pc >= f.body.start && m.site.pc < f.body.end);
         const t = run.memberTarget(m);
@@ -334,7 +336,7 @@ export const validateRunSnapshot = (
           requireSnapshot(
             t.pc > f.body.start &&
               t.pc < f.body.end &&
-              f.code.unit.code[t.pc - 1]?.opcode === Op.CatchAccept,
+              f.code.unit.code[t.pc - 1]?.opcode === CatchAccept,
           );
           break;
         }

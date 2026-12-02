@@ -107,32 +107,51 @@ export const keepOperations = (
 
 /** Narrow internal host seam `TsGroup` exposes to snapshot restore. */
 export type GroupRestoreHost = {
-  readonly name: string;
-  readonly objects: Map<string, ObjectState>;
-  readonly libraryMap: Map<string, Library>;
-  readonly scripts: ScriptState[];
+  accountDrop(d: Delivery): void;
+  accountEnd(
+    r: Running,
+    state: 'terminal' | 'discarded',
+    reason?: string,
+  ): void;
   readonly accounting: RunAccountingTable;
-  readonly waits: Waits<Running, ScriptState>;
-  readonly issued: Map<string, [number, number, boolean][]>;
-  unsettled: Set<string>;
-  drainReports: Report[];
-  readonly discardedDecisions: Decision[];
-  readonly musicalClock: Grant<unknown> | undefined;
-  readonly functionGroup: object;
-  deliveries: number;
+  accumulateRunCosts(s: ScriptState, run: Run): void;
+  ancestry(d: Delivery): RunAncestry;
+  applyExtension(
+    s: ScriptState,
+    source: string,
+    prepared?: undefined,
+    checkState?: boolean,
+  ): void;
+  attachSession(port: SessionPort): void;
+  broadcastLine(action: Extract<InputAction, { k: 'broadcast' }>): string;
   broadcasts: number;
   chargeCounter: number;
-  waitOrder: number;
-  savedName: string | undefined;
-  saves: number;
-  lastClock: bigint | null;
-  randomState: bigint;
-  restored: boolean;
-  load(o: LoadOptions): unknown;
+  deliveries: number;
+  deliveryLine(
+    record: string,
+    id: string | null,
+    to: string,
+    m: Message,
+    fn?: Value,
+  ): string;
+  readonly discardedDecisions: Decision[];
+  drainReports: Report[];
   fingerprint(): Uint8Array;
-  attachSession(port: SessionPort): void;
-  runsOf(s: ScriptState): Running[];
+  flushAccounting(reports: Report[]): void;
   forgetWait(s: ScriptState, r: Running): void;
+  readonly functionGroup: object;
+  hostFor(s: ScriptState, run: Run, delivery: string | null): RunHost;
+  readonly issued: Map<string, [number, number, boolean][]>;
+  lastClock: bigint | null;
+  readonly libraryMap: Map<string, Library>;
+  load(o: LoadOptions): unknown;
+  mailboxSize(s: ScriptState): number;
+  readonly musicalClock: Grant<unknown> | undefined;
+  readonly name: string;
+  readonly objects: Map<string, ObjectState>;
+  pendingOperations(): PendingCall[];
+  persistentState(s: ScriptState, skip?: number): number;
+  randomState: bigint;
   reportStop(
     s: ScriptState,
     reason: string,
@@ -141,35 +160,16 @@ export type GroupRestoreHost = {
     pendingCalls: string[],
     id?: string | null,
   ): void;
-  applyExtension(
-    s: ScriptState,
-    source: string,
-    prepared?: undefined,
-    checkState?: boolean,
-  ): void;
-  hostFor(s: ScriptState, run: Run, delivery: string | null): RunHost;
-  ancestry(d: Delivery): RunAncestry;
-  accountEnd(
-    r: Running,
-    state: 'terminal' | 'discarded',
-    reason?: string,
-  ): void;
-  accountDrop(d: Delivery): void;
-  flushAccounting(reports: Report[]): void;
-  pendingOperations(): PendingCall[];
-  setInputs(inputs: QueuedInput[]): void;
-  accumulateRunCosts(s: ScriptState, run: Run): void;
-  broadcastLine(action: Extract<InputAction, { k: 'broadcast' }>): string;
+  restored: boolean;
   route(from: ObjectState | null): { at: ObjectState; s: ScriptState } | null;
-  deliveryLine(
-    record: string,
-    id: string | null,
-    to: string,
-    m: Message,
-    fn?: Value,
-  ): string;
-  persistentState(s: ScriptState, skip?: number): number;
-  mailboxSize(s: ScriptState): number;
+  runsOf(s: ScriptState): Running[];
+  savedName: string | undefined;
+  saves: number;
+  readonly scripts: ScriptState[];
+  setInputs(inputs: QueuedInput[]): void;
+  unsettled: Set<string>;
+  waitOrder: number;
+  readonly waits: Waits<Running, ScriptState>;
 };
 
 export const restoreGroup = <G>(
@@ -494,12 +494,12 @@ export const restoreGroup = <G>(
  * A save's second pass: its values, read against the restored Scripts'
  * code, and every section that holds them.
  */
-function readState(
+const readState = (
   host: GroupRestoreHost,
   save: OpenSave,
   objects: readonly ObjectState[],
   changed: boolean | ReadonlySet<string>,
-) {
+) => {
   const stale = (home: string) =>
     changed === true || (changed !== false && changed.has(home));
   const byName = new Map(host.scripts.map(s => [s.name, s]));
@@ -580,15 +580,15 @@ function readState(
     group: save.group,
     save,
   };
-}
+};
 
 /** A unit's code, relative to a Script, as a save names it. */
-function unitCode(
+const unitCode = (
   host: GroupRestoreHost,
   s: ScriptState,
   unit: Unit,
   save: OpenSave,
-): Code {
+): Code => {
   switch (unit.k) {
     case 'own':
       return s.loaded.units[0]!;
@@ -617,10 +617,10 @@ function unitCode(
       return invalidSave();
     }
   }
-}
+};
 
 /** Publishes a save's state in the restored Group. */
-function applyState(
+const applyState = (
   host: GroupRestoreHost,
   state: ReturnType<typeof readState>,
   o: {
@@ -630,7 +630,7 @@ function applyState(
     result: RestoreResult;
     variablesOnly: boolean;
   },
-) {
+) => {
   const { result, variablesOnly, partial, changed, keepMailbox } = o;
   const objects = [...host.objects.values()];
   const g = state.group;
@@ -1121,10 +1121,10 @@ function applyState(
   }
   // A restore reports every live Run and root afresh.
   host.accounting.resetReported();
-}
+};
 
 /** Restores the wait table: each wait's timers, in the order waits began. */
-function importWaits(
+const importWaits = (
   host: GroupRestoreHost,
   state: ReturnType<typeof readState>,
   restored: {
@@ -1133,7 +1133,7 @@ function importWaits(
     running: Running;
     s: ScriptState;
   }[],
-) {
+) => {
   const joins = new Map<Running, JoinWait>();
   const joinOf = (x: (typeof restored)[number]) => {
     let join = joins.get(x.running);
@@ -1303,17 +1303,16 @@ function importWaits(
     }
   }
   host.waits.importTimerSeq(host.waits.exportState().timerSeq);
-}
+};
 
 /** A queued Host input from its record, with the Trace line it was given. */
-function inputOf(
+const inputOf = (
   host: GroupRestoreHost,
   x: Input<Value>,
   deliveryOf: (d: DeliveryRecord<Value>, s: ScriptState | null) => Delivery,
   object: (i: number | undefined) => ObjectState | null,
   decisionOf: (id: string, broadcast: boolean) => Decision,
-): QueuedInput {
-  // eslint-disable-next-line unicorn/consistent-function-scoping -- It reads this Group's Scripts.
+): QueuedInput => {
   const scriptOfRun = (id: string) =>
     host.scripts.find(s => id.startsWith(`${s.name}/r`))?.name ?? invalidSave();
   const failOf = (w: ResumeRecord<Value>): HostScriptError | null =>
@@ -1498,7 +1497,7 @@ function inputOf(
       };
     }
   }
-}
+};
 
 /**
  * Tooling: each of a Script's code units by identity, with its named
