@@ -138,7 +138,7 @@ export class Autosave {
       } catch (error) {
         // The write stored nothing; the in-memory Project is still master.
         this.#dirty = true;
-        if (!isQuotaError(error) && !retried) {
+        if (!isQuotaError(error) && !retried && this.#enabled) {
           retried = true;
           continue;
         }

@@ -1,7 +1,8 @@
 import { thaw } from '../src/readonly';
 // Run on the dedicated test page described in README.md. Exercises real image
 // decoders, IndexedDB and the editor's picker/drop/export/import wiring.
-import { EditLock } from '../src/edit-lock';
+import { pageAddOns, pageTrust } from '../src/add-ons/page';
+import { askToTrust } from '../src/add-ons/trust-prompt';
 import { importImage } from '../src/images';
 import { createProject, type Project } from '../src/model';
 import {
@@ -9,6 +10,7 @@ import {
   serializeProject,
   writeProjectFile,
 } from '../src/project-file';
+import { ProjectWorkspace } from '../src/project-workspace';
 import { mountProjects } from '../src/projects';
 import { mountStack } from '../src/stack';
 import { openProjectStorage } from '../src/storage';
@@ -77,24 +79,22 @@ export const runBrowserTests = async () => {
   const storage = await openProjectStorage(indexedDB);
   const project = createProject(`Image browser check ${Date.now()}`);
   const record = await storage.saveProject(undefined, project);
-  const delegate = {
-    flush: async () => {},
-    onEditing: (_editing: boolean) => {},
-  };
-  const lock = new EditLock(undefined, undefined, {
-    flush: () => delegate.flush(),
-    onEditing: editing => delegate.onEditing(editing),
-  });
-  await lock.acquire(record.id);
-  const shell = mountStack(project);
-  mountProjects({
-    shell,
-    storage,
+  const workspace = new ProjectWorkspace({
     initial: { id: record.id, migrated: false, project, record },
-    lock,
-    lockDelegate: delegate,
-    channel: undefined,
+    storage,
+    addOns: {
+      askToTrust,
+      loader: pageAddOns,
+      trust: pageTrust,
+    },
   });
+  await workspace.start();
+  const shell = mountStack(project, {
+    editor: workspace.editor,
+    images: workspace.images,
+    readOnly: workspace.readOnly.value,
+  });
+  mountProjects({ shell, workspace });
   let exported: Uint8Array | undefined;
   let exportedName = '';
   const blobs = new Map<string, Blob>();
@@ -166,7 +166,7 @@ export const runBrowserTests = async () => {
       );
       assert(!node('page').querySelector('svg, script'), 'SVG markup inserted');
       assert(!('svgExecuted' in globalThis), 'SVG script executed');
-      await delegate.flush();
+      await workspace.flush();
       const bytes = await storage.assetBytes(
         shell.editor.project.assets.map(a => a.hash),
       );
@@ -198,7 +198,7 @@ export const runBrowserTests = async () => {
         shell.editor.edit(({ tree }) =>
           tree.setProjectName('Captured revision'),
         );
-        const flushing = delegate.flush();
+        const flushing = workspace.flush();
         await started;
         shell.editor.edit(({ tree }) => tree.setProjectName('Newer revision'));
         assert(
@@ -216,7 +216,7 @@ export const runBrowserTests = async () => {
         release();
         storage.saveProject = save;
         shell.editor.edit(({ tree }) => tree.setProjectName(originalName));
-        await delegate.flush();
+        await workspace.flush();
       }
     });
     await test('wrong types and undecodable drops preserve the Project and report the reason', async () => {
@@ -299,7 +299,7 @@ export const runBrowserTests = async () => {
         shell.editor.edit(({ tree }) => {
           tree.setProjectName(shell.editor.project.name + ' edited');
         });
-        await delegate.flush();
+        await workspace.flush();
         assert(!node('save-banner').hidden, 'save failure not shown');
         exported = undefined;
         document.querySelector<HTMLElement>('[data-export-now]')!.click();
@@ -313,11 +313,11 @@ export const runBrowserTests = async () => {
       } finally {
         storage.saveProject = save;
         storage.assetBytes = read;
-        await delegate.flush();
+        await workspace.flush();
       }
     });
     await test('export, delete, and import restores the Project and its illustrations under a fresh ID', async () => {
-      await delegate.flush();
+      await workspace.flush();
       const expected = (await readProjectFile(exported!)).project;
       await storage.deleteProject(record.id);
       // The stored export is authoritative, so load a clean desk before import.
@@ -422,7 +422,7 @@ export const runBrowserTests = async () => {
   } finally {
     HTMLAnchorElement.prototype.click = nativeClick;
     URL.createObjectURL = nativeUrl;
-    lock.release();
+    workspace.dispose();
     for (const item of await storage.listProjects()) {
       if (
         item.title.startsWith('Image browser check') ||

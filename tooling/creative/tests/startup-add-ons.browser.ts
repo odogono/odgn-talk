@@ -4,9 +4,11 @@ import {
   INSTRUMENTS_REF,
   synthInstrument,
 } from '../src/add-ons/instruments/ids';
-import { EditLock } from '../src/edit-lock';
+import { pageAddOns, pageTrust } from '../src/add-ons/page';
+import { askToTrust } from '../src/add-ons/trust-prompt';
 import { INSTRUMENT_KINDS } from '../src/instruments/registry';
 import { createProject } from '../src/model';
+import { ProjectWorkspace } from '../src/project-workspace';
 import { mountProjects } from '../src/projects';
 import { mountStack } from '../src/stack';
 import { openProjectStorage } from '../src/storage';
@@ -29,21 +31,23 @@ export const runBrowserTests = async () => {
   const bass = synthInstrument('bass');
   project.instruments.push(bass);
   const record = await storage.saveProject(undefined, project);
-  const lock = new EditLock(undefined, undefined, {
-    flush: async () => {},
-    onEditing: () => {},
+  const workspace = new ProjectWorkspace({
+    initial: { id: record.id, migrated: false, project, record },
+    storage,
+    addOns: {
+      askToTrust,
+      loader: pageAddOns,
+      trust: pageTrust,
+    },
   });
   try {
-    await lock.acquire(record.id);
-    const shell = mountStack(project);
-    mountProjects({
-      shell,
-      storage,
-      initial: { id: record.id, migrated: false, project, record },
-      lock,
-      lockDelegate: { flush: async () => {}, onEditing: () => {} },
-      channel: undefined,
+    await workspace.start();
+    const shell = mountStack(project, {
+      editor: workspace.editor,
+      images: workspace.images,
+      readOnly: workspace.readOnly.value,
     });
+    mountProjects({ shell, workspace });
     await until(
       () => INSTRUMENT_KINDS.has(bass.kind),
       'The synth kind did not load',
@@ -69,7 +73,7 @@ export const runBrowserTests = async () => {
       error: String(error),
     });
   } finally {
-    lock.release();
+    workspace.dispose();
     await storage.deleteProject(record.id);
   }
   return results;

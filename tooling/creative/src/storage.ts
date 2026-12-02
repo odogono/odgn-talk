@@ -72,7 +72,11 @@ export class StorageError extends Error {
 
 /** The `DOMException` or `Error` name of a caught failure. */
 export const errorNameOf = (error: unknown): string =>
-  error instanceof Error ? error.name : 'Error';
+  error instanceof StorageError
+    ? error.errorName
+    : error instanceof Error
+      ? error.name
+      : 'Error';
 
 /** Whether a failure means the browser's storage for this site is full. */
 export const isQuotaError = (error: unknown): boolean =>

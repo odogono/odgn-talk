@@ -2,21 +2,23 @@
 // last Project used, autosaved in the browser with its Project list and
 // earlier versions (#752), and the Code Browser.
 import { coreVersions } from '@northtalk/ts';
-import { browserChannel, browserLocks, EditLock } from './edit-lock';
-import {
-  mountProjects,
-  openInitialProject,
-  type InitialProject,
-  type LockDelegate,
-} from './projects';
+import { pageAddOns, pageTrust } from './add-ons/page';
+import { askToTrust } from './add-ons/trust-prompt';
+import { browserChannel, browserLocks } from './edit-lock';
+import { EXAMPLE_META } from './examples';
 import { mountMenus } from './menus';
 import { mountOffline } from './offline';
-import { mountStack } from './stack';
-import { mountPlay } from './play-view';
-import { openProjectStorage, type ProjectStorage } from './storage';
-import { EXAMPLE_META } from './examples';
 import { openUrlOf, withoutOpenParam } from './open-url';
+import { mountPlay } from './play-view';
+import {
+  openInitialProject,
+  ProjectWorkspace,
+  type InitialProject,
+} from './project-workspace';
+import { mountProjects } from './projects';
 import { sharedLinkOf, withoutFragment } from './shared-link';
+import { mountStack } from './stack';
+import { openProjectStorage, type ProjectStorage } from './storage';
 
 const element = (id: string) => {
   const found = document.getElementById(id);
@@ -67,34 +69,33 @@ const boot = async (): Promise<void> => {
     storage = undefined;
     initial = await openInitialProject(undefined);
   }
-  const channel = browserChannel();
-  // Filled in by mountProjects once autosave exists; the lock needs its
-  // hooks before the first takeover can arrive.
-  const lockDelegate: LockDelegate = {
-    flush: () => Promise.resolve(),
-    onEditing: () => {},
-  };
-  const lock = new EditLock(browserLocks(), channel, {
-    flush: () => lockDelegate.flush(),
-    onEditing: editing => lockDelegate.onEditing(editing),
+  const workspace = new ProjectWorkspace({
+    initial,
+    storage,
+    locks: browserLocks(),
+    channel: browserChannel(),
+    addOns: {
+      askToTrust,
+      loader: pageAddOns,
+      trust: pageTrust,
+    },
   });
-  const editing = await lock.acquire(initial.id);
-  const shell = mountStack(initial.project, { readOnly: !editing });
+  await workspace.start();
+  const shell = mountStack(initial.project, {
+    editor: workspace.editor,
+    images: workspace.images,
+    readOnly: workspace.readOnly.value,
+  });
   mountPlay(shell);
   mountProjects({
-    channel,
     exampleSlug,
     openUrl,
     sharedLink,
-    initial,
-    lock,
-    lockDelegate,
     shell,
-    storage,
     storageError,
+    workspace,
   });
-  // Offline use and updates (#823): an update reload flushes autosave
-  // first, through the same delegate the edit lock uses.
-  mountOffline({ flush: () => lockDelegate.flush() });
+  // Offline use and updates (#823): an update reload flushes autosave first.
+  mountOffline({ flush: () => workspace.flush() });
 };
 void boot();
