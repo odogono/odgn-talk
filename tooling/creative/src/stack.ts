@@ -272,13 +272,17 @@ const toolButton = (kind: string, label: string, icon: string) =>
 
 export const mountStack = (
   initialProject: DeepReadonly<Project>,
-  options: { readOnly?: boolean } = {},
+  options: {
+    editor?: StackEditor;
+    images?: ImageAssets;
+    readOnly?: boolean;
+  } = {},
 ): StackShell => {
-  const editor = new StackEditor(initialProject);
+  const editor = options.editor ?? new StackEditor(initialProject);
   const unmountTitle = mountProjectTitle(byId('project-title'), editor);
   const redrawVersion = signal(0);
   const redrawListeners = new Set<() => void>();
-  const images = new ImageAssets();
+  const images = options.images ?? new ImageAssets();
   const scripts = new CodeBrowser(editor, () => draw());
   window.addEventListener('pagehide', event => {
     stopPreview();
