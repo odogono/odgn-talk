@@ -33,6 +33,8 @@ pub const fingerprint = @import("fingerprint.zig");
 pub const snapshot = @import("snapshot.zig");
 pub const wait_table = @import("waits.zig");
 pub const run_lifecycle = @import("run_lifecycle.zig");
+const compile = @import("compile.zig").bind(@This(), Group.execute);
+const vm = @import("vm.zig").bind(@This());
 pub const verify = @import("verify.zig");
 pub const objects = @import("objects.zig");
 pub const report = @import("reports.zig");
@@ -258,7 +260,7 @@ pub const Delivery = struct {
 
 /// A Handler's Selector: its name, then `:` and each Argument Label
 /// followed by `:`.
-fn handlerSelector(a: Allocator, t: *const ast.Tree, h: ast.Handler) ![]const u8 {
+pub fn handlerSelector(a: Allocator, t: *const ast.Tree, h: ast.Handler) ![]const u8 {
     if (h.labels.len == 0) return t.text(h.name);
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(a, t.text(h.name));
@@ -770,7 +772,7 @@ pub const Script = struct {
 
     /// An extension's definition's value: `@<unit>:<name>`, a Constant of
     /// one of the Script's units, or an imported Library's.
-    fn inheritedDefinition(s: *const Script, d: []const u8, imports: []const *Library) !?*Value {
+    pub fn inheritedDefinition(s: *const Script, d: []const u8, imports: []const *Library) !?*Value {
         // A Constant's Name has no colon; its Host-chosen unit name may.
         const colon = std.mem.lastIndexOfScalar(u8, d, ':') orelse return null;
         if (d[0] != '@') return importedDefinition(imports, d);
@@ -785,7 +787,7 @@ pub const Script = struct {
 };
 
 /// Whether any of `imports` is one of `old` that `next` replaces.
-fn changed(imports: []const *Library, old: []const *Library, given: []const *Library) bool {
+pub fn changed(imports: []const *Library, old: []const *Library, given: []const *Library) bool {
     for (imports) |im| if (std.mem.indexOfScalar(*Library, old, im)) |j| if (given[j] != old[j]) return true;
     return false;
 }
@@ -899,247 +901,10 @@ pub const Compiled = union(enum) {
 /// `diag` record writes them.
 pub const Diagnostic = struct { code: []const u8, line: u32, column: u32, end_line: u32, end_column: u32 };
 
-/// A diagnostic at a raising instruction's position in the source map, which
-/// keeps only its start: its range is the token that starts there, lexed
-/// afresh, or empty where none does, as at a synthetic 1:1 (chapter 2).
-fn rangeAtPosition(a: Allocator, source: []const u8, at: ?lower.Position, mode: lexer.Mode) !struct { start: lower.Position, end: lower.Position } {
-    const p = at orelse return .{ .start = .{ .line = 1, .column = 1 }, .end = .{ .line = 1, .column = 1 } };
-    var lines: lexer.Lines = try .init(a, source);
-    defer lines.deinit(a);
-    const offset = lines.offsetOf(.{ .line = p.line, .column = p.column });
-    const e = lines.position(try lexer.tokenEndAt(a, source, offset, mode));
-    return .{ .start = p, .end = .{ .line = @intCast(e.line), .column = @intCast(e.column) } };
-}
-
-/// Compiles a Library against the Libraries it imports, which must hold
-/// every one its `use` lines name besides the stdlib's.
-pub fn compileLibrary(gpa: Allocator, name: []const u8, label: []const u8, source: []const u8, given: []const *Library, declarations: ?[]const capabilities.GrantDecls) !Compiled {
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    var owns_arena = true;
-    defer if (owns_arena) arena.deinit();
-    const kept = arena.allocator();
-    var scratch: std.heap.ArenaAllocator = .init(gpa);
-    defer scratch.deinit();
-    const a = scratch.allocator();
-    const src = try kept.dupe(u8, source);
-    var lines: lexer.Lines = try .init(a, src);
-    const refused = struct {
-        fn one(al: Allocator, ls: *lexer.Lines, code: []const u8, offset: usize, end: usize) ![]const Diagnostic {
-            const p = ls.position(offset);
-            const e = ls.position(end);
-            const out = try al.alloc(Diagnostic, 1);
-            out[0] = .{ .code = code, .line = @intCast(p.line), .column = @intCast(p.column), .end_line = @intCast(e.line), .end_column = @intCast(e.column) };
-            return out;
-        }
-    };
-    const tree = switch (try parser.parseWithScratch(a, gpa, src)) {
-        .failure => |d| {
-            const diags = try refused.one(gpa, &lines, d.code.spelling(), d.offset, d.end);
-            return .{ .refused = diags };
-        },
-        .tree => |t| t,
-    };
-    const t = try a.create(ast.Tree);
-    t.* = tree;
-    const imports = try resolveImports(kept, t, given);
-    var views: std.ArrayList(check.Library) = .empty;
-    for (given) |l| try views.append(a, .{ .name = l.name, .exports = l.exports });
-    var context: check.Context = .{ .library = true, .libraries = views.items };
-    // Grant declarations by the names its source uses: the modes and
-    // Shapes its Capability calls are checked and lowered against.
-    // They are kept, their Shapes retained, for recompiling it.
-    var shapes_kept = false;
-    const grant_declarations: ?[]const capabilities.GrantDecls = if (declarations) |named| blk: {
-        const declared = try kept.alloc(capabilities.GrantDecls, named.len);
-        for (named, declared) |n, *k| {
-            const checks = try kept.alloc(capabilities.OperationCheck, n.operations.len);
-            for (n.operations, checks) |o, *x| {
-                const labels = try kept.alloc([]const u8, o.labels.len);
-                for (o.labels, labels) |l, *y| y.* = try kept.dupe(u8, l);
-                x.* = .{ .name = try kept.dupe(u8, o.name), .mode = o.mode, .args = try kept.dupe(*capabilities.Shape, o.args), .command = o.command, .labels = labels, .ask_for = o.ask_for };
-            }
-            k.* = .{ .name = try kept.dupe(u8, n.name), .operations = checks };
-        }
-        for (declared) |k| for (k.operations) |o| for (o.args) |x| {
-            _ = x.retain();
-        };
-        shapes_kept = true;
-        break :blk declared;
-    } else null;
-    // Until the Library holds them, on a refusal too.
-    defer if (shapes_kept) releaseDeclarations(grant_declarations);
-    if (grant_declarations) |named| {
-        const viewed = try a.alloc(check.Grant, named.len);
-        for (named, viewed) |n, *v| v.* = .{ .name = n.name, .operations = try capabilities.declaredOperations(a, n.operations) };
-        context.grants = viewed;
-    }
-    const checked = try check.check(a, t, context);
-    if (checked.diagnostics.len > 0) {
-        const diags = try gpa.alloc(Diagnostic, checked.diagnostics.len);
-        for (checked.diagnostics, diags) |d, *x| {
-            const p = d.position(&lines);
-            const e = d.endPosition(&lines);
-            x.* = .{ .code = d.code.spelling(), .line = @intCast(p.line), .column = @intCast(p.column), .end_line = @intCast(e.line), .end_column = @intCast(e.column) };
-        }
-        return .{ .refused = diags };
-    }
-    const own_name = try kept.dupe(u8, name);
-    const temporary = try lower.lower(a, t, &checked, .{ .name = own_name, .context = context, .values = gpa, .scratch = gpa });
-    var owns_values = true;
-    errdefer if (owns_values) for (temporary.values) |v| if (v == .value) v.value.release();
-    const storage = @import("../lower/storage.zig");
-    const unit = try storage.copy(kept, temporary);
-    const exports_view = try check.exportsWithScratch(gpa, gpa, t, &checked);
-    defer gpa.free(exports_view);
-    const exported = try storage.copy(kept, exports_view);
-    var needs: std.ArrayList(check.Need) = .empty;
-    // Its own calls carry their site, which an importer's `use` line names,
-    // in source order: the checker records a call after any Lambda in its
-    // arguments (chapter 7).
-    const direct = needs.items.len;
-    for (checked.needs) |n| {
-        const p = lines.position(n.offset);
-        var sited = n;
-        sited.unit = name;
-        sited.site_line = @intCast(p.line);
-        sited.site_column = @intCast(p.column);
-        try needs.append(a, sited);
-    }
-    std.sort.block(check.Need, needs.items[direct..], {}, struct {
-        fn lessThan(_: void, x: check.Need, y: check.Need) bool {
-            return x.offset < y.offset;
-        }
-    }.lessThan);
-    // Walk original sites, not each import's already flattened list: two
-    // branches of a diamond share their dependency's calls. Visit each
-    // defining Library once, keeping distinct calls in its own source.
-    var seen: std.AutoHashMap([32]u8, void) = .init(a);
-    var pending: std.ArrayList(*Library) = .empty;
-    var i = imports.len;
-    while (i > 0) {
-        i -= 1;
-        try pending.append(a, imports[i]);
-    }
-    while (pending.pop()) |l| {
-        if ((try seen.getOrPut(l.identity)).found_existing) continue;
-        try needs.appendSlice(a, l.needs[0..l.direct_needs]);
-        i = l.imports.len;
-        while (i > 0) {
-            i -= 1;
-            try pending.append(a, l.imports[i]);
-        }
-    }
-    const held_needs = try storage.copy(kept, needs.items);
-    const operations = try operationRefs(kept, held_needs);
-    const version_label = try kept.dupe(u8, label);
-    const l = try gpa.create(Library);
-    l.* = .{
-        .gpa = gpa,
-        .arena = arena,
-        .name = own_name,
-        .version = version_label,
-        .source = src,
-        .identity = codeIdentity(name, source, .library, imports),
-        .unit = unit,
-        .definitions = &.{},
-        .imports = imports,
-        .exports = exported,
-        .needs = held_needs,
-        .direct_needs = checked.needs.len,
-        .operations = operations,
-        .declarations = grant_declarations,
-    };
-    owns_arena = false;
-    owns_values = false;
-    shapes_kept = false;
-    errdefer l.destroy();
-    // Its Constants and defaults: its initialiser, which may use only
-    // literals, Constants and Built-ins, run once.
-    var group: Group = .init(gpa, null);
-    defer group.deinit();
-    group.compiling_library = true;
-    l.definitions = try group.newValues(unit.definitions.len, unit.definitions, imports);
-    var host: Script = .{ .name = own_name, .identity = l.identity, .arena = .init(gpa), .code = .init(gpa), .unit = unit, .variables = &.{}, .definitions = l.definitions };
-    var run: Run = .{ .id = "", .script = &host, .delivery = .{ .id = 0, .message = "", .args = &.{}, .request = false } };
-    defer {
-        group.abandonUnwinding(&run);
-        while (run.frames.items.len > 0) group.popFrame(&run);
-        run.frames.deinit(gpa);
-        if (run.end_handler) |h| h.release();
-    }
-    try group.pushFrame(&run, 0, &.{});
-    switch (try group.execute(&run, false)) {
-        .returned => |v| v.release(),
-        .errored => |v| {
-            // `initialiser failed`, at the raising instruction.
-            v.release();
-            const at = try rangeAtPosition(a, src, run.raised_at, .operator);
-            const diags = try gpa.alloc(Diagnostic, 1);
-            diags[0] = .{ .code = "initialiser failed", .line = at.start.line, .column = at.start.column, .end_line = at.end.line, .end_column = at.end.column };
-            l.destroy();
-            return .{ .refused = diags };
-        },
-        else => {},
-    }
-    // Values retain these identities after the temporary Group goes away.
-    // Their code stays immutable and gains a real Home only in a caller.
-    l.constant_functions = group.functions;
-    group.functions = .empty;
-    for (l.constant_functions.items) |f| if (f.library == null) {
-        f.library = l;
-        f.unit = l.identity;
-    };
-    return .{ .library = l };
-}
-
-/// The Libraries a unit's `use` lines name, in the order first named: from
-/// those given, or the stdlib's.
-fn resolveImports(a: Allocator, t: *const ast.Tree, given: []const *Library) ![]*Library {
-    var out: std.ArrayList(*Library) = .empty;
-    for (t.declarations) |d| if (d.data == .use) {
-        const name = t.text(d.data.use.library);
-        const found = for (given) |l| {
-            if (std.mem.eql(u8, l.name, name)) break l;
-        } else stdlibLibrary(name) orelse continue;
-        for (out.items) |x| {
-            if (x == found) break;
-        } else try out.append(a, found);
-    };
-    return out.items;
-}
-
-/// An imported Constant's value, for a definition named `<library>:<name>`.
-fn importedDefinition(imports: []const *Library, d: []const u8) !?*Value {
-    const colon = std.mem.indexOfScalar(u8, d, ':') orelse return null;
-    for (imports) |l| if (std.mem.eql(u8, l.name, d[0..colon])) {
-        for (l.unit.definitions, l.definitions) |n, v| if (std.mem.eql(u8, n, d[colon + 1 ..])) return v.retain();
-    };
-    return null;
-}
-
-/// The process's allocator for the stdlib Libraries, which live as long as
-/// the process.
-const process_allocator = @import("../process_allocator.zig").allocator;
-var stdlib_compiled: [stdlib_sources.len]?*Library = @splat(null);
-
-/// A stdlib Library, compiled the first time a unit imports it.
-pub fn stdlibLibrary(name: []const u8) ?*Library {
-    for (stdlib_sources, 0..) |src, i| {
-        if (!std.mem.eql(u8, src.name, name)) continue;
-        if (stdlib_compiled[i]) |l| return l;
-        const compiled = compileLibrary(process_allocator, src.name, version.language, src.source, &.{}, null) catch return null;
-        switch (compiled) {
-            .library => |l| {
-                l.stdlib = true;
-                lower.lowerStdlibIntrinsics(&l.unit);
-                stdlib_compiled[i] = l;
-                return l;
-            },
-            .refused => return null,
-        }
-    }
-    return null;
-}
+pub const compileLibrary = compile.compileLibrary;
+pub const stdlibLibrary = compile.stdlibLibrary;
+const importedDefinition = compile.importedDefinition;
+const rangeAtPosition = compile.rangeAtPosition;
 
 /// The code a Function Value runs: its Home Script, the unit its body is
 /// in, a Library's or else the Home Script's own, and the body. A Group
@@ -1172,7 +937,7 @@ pub const FunctionCode = struct {
 
 /// The messages waiting in a Script's mailbox; its Runs don't count.
 /// A Run's number, from its id `<script>/r<n>`.
-fn runNumber(id: []const u8) u64 {
+pub fn runNumber(id: []const u8) u64 {
     const at = std.mem.lastIndexOfScalar(u8, id, 'r') orelse return 0;
     return std.fmt.parseInt(u64, id[at + 1 ..], 10) catch 0;
 }
@@ -1190,7 +955,7 @@ fn writeText(out: *std.Io.Writer, text: []const u8) void {
 
 /// The Fuel a Run may still spend: what its Fuel per Run leaves, or in a
 /// cancelled Run's cleanup, what its Cleanup Budget leaves.
-fn fuelLeft(run: *const Run) u64 {
+pub fn fuelLeft(run: *const Run) u64 {
     if (run.cleanup_from) |from| return run.limits.cleanup_budget -| (run.fuel - from);
     return run.limits.fuel_per_run -| run.fuel;
 }
@@ -1361,7 +1126,7 @@ test "operand storage is reusable after inline, overflow, empty and refused rete
 }
 
 /// A retained frame's size: its slots, their values and its operand stack.
-fn frameSize(f: *const Frame) u64 {
+pub fn frameSize(f: *const Frame) u64 {
     return frameHeader(f) + stackSize(f.stack.items);
 }
 
@@ -1373,13 +1138,13 @@ fn frameHeader(f: *const Frame) u64 {
 }
 
 /// The size of a stack's first `n` slots.
-fn prefixSize(stack: []const Slot, n: u32) u64 {
+pub fn prefixSize(stack: []const Slot, n: u32) u64 {
     return stackSize(stack[0..@min(n, stack.len)]);
 }
 
 /// The stack prefix the `finally` entries of frame `f` covering `place`
 /// need, only those before `before` if given, or null when none does.
-fn finallyPrefix(run: *const Run, f: *const Frame, place: u32, before: ?usize) ?u32 {
+pub fn finallyPrefix(run: *const Run, f: *const Frame, place: u32, before: ?usize) ?u32 {
     const unit = unitOf(run, f);
     const body = unit.bodies[f.body];
     var depth: ?u32 = null;
@@ -1392,7 +1157,7 @@ fn finallyPrefix(run: *const Run, f: *const Frame, place: u32, before: ?usize) ?
     return depth;
 }
 
-fn stackSize(stack: []const Slot) u64 {
+pub fn stackSize(stack: []const Slot) u64 {
     var total: u64 = 0;
     for (stack) |slot| total += switch (slot) {
         .value => |v| if (v.script_name) 0 else costs.size(v),
@@ -1404,7 +1169,7 @@ fn stackSize(stack: []const Slot) u64 {
     return total;
 }
 
-fn mailboxLen(s: *const Script) u64 {
+pub fn mailboxLen(s: *const Script) u64 {
     var n: u64 = 0;
     for (s.work.items) |w| if (w == .message) {
         n += 1;
@@ -1523,27 +1288,14 @@ pub const Fault = enum { fuel, alloc, persistent, depth, pattern, join, cleanup 
 /// The positions of a unit's Text Pattern literals, those with no splices,
 /// whose programs run over `limit` instructions, counting every copy of a
 /// counted repetition.
-fn oversizedPatterns(a: Allocator, unit: *const lower.Unit, limit: u64) ![]lower.Position {
-    var out: std.ArrayList(lower.Position) = .empty;
-    for (unit.code) |ins| {
-        if (ins.op != .@"const") continue;
-        const c = unit.values[@intCast(ins.operands[0].int)];
-        if (c != .pattern) continue;
-        const elements = matcher.read(a, c.pattern, false) catch continue;
-        const program = matcher.compile(a, elements, false) catch continue;
-        if (program.code.len > limit) try out.append(a, ins.position);
-    }
-    return out.items;
-}
+const oversizedPatterns = compile.oversizedPatterns;
+const releaseDeclarations = compile.releaseDeclarations;
+const operationRefs = compile.operationRefs;
 
 /// A well-known object the Host binds at Load, by name.
 pub const NamedObject = struct { name: []const u8, object: *objects.Object };
 
 /// A Grant the Host binds at Load, by the name the Script uses.
-fn releaseDeclarations(declarations: ?[]const capabilities.GrantDecls) void {
-    for (declarations orelse return) |k| for (k.operations) |o| for (o.args) |x| x.release();
-}
-
 pub const NamedGrant = struct { name: []const u8, grant: *capabilities.Grant };
 
 /// The reserved Grant name of the Group's musical clock (chapter 9, The
@@ -1554,28 +1306,6 @@ pub const musical_clock = capabilities.musical_clock;
 /// An Operation by the Grant name that calls it, laid out as talk.h's
 /// `talk_operation_ref`.
 pub const OperationRef = extern struct { capability: [*]const u8, capability_len: usize, operation: [*]const u8, operation_len: usize };
-
-fn refLess(_: void, x: OperationRef, y: OperationRef) bool {
-    return switch (std.mem.order(u8, x.capability[0..x.capability_len], y.capability[0..y.capability_len])) {
-        .lt => true,
-        .gt => false,
-        .eq => std.mem.lessThan(u8, x.operation[0..x.operation_len], y.operation[0..y.operation_len]),
-    };
-}
-
-/// Each distinct Grant name and Operation of `needs`, sorted in code-point
-/// order, which UTF-8's byte order is.
-fn operationRefs(a: Allocator, needs: []const check.Need) ![]const OperationRef {
-    var refs: std.ArrayList(OperationRef) = .empty;
-    for (needs) |n| {
-        const ref: OperationRef = .{ .capability = n.grant.ptr, .capability_len = n.grant.len, .operation = n.operation.ptr, .operation_len = n.operation.len };
-        for (refs.items) |r| {
-            if (!refLess({}, r, ref) and !refLess({}, ref, r)) break;
-        } else try refs.append(a, ref);
-    }
-    sorting.stable(OperationRef, refs.items, {}, refLess);
-    return refs.items;
-}
 
 /// A Script's Grant: the Operations it keeps, by index into its
 /// Capability's.
@@ -1708,7 +1438,7 @@ pub const WhoseHint = struct {
     column: i64,
     name: []u8,
 
-    fn free(h: WhoseHint, gpa: Allocator) void {
+    pub fn free(h: WhoseHint, gpa: Allocator) void {
         gpa.free(h.unit);
         gpa.free(h.name);
     }
@@ -1724,7 +1454,7 @@ pub const SiteMessage = struct {
     code: []const u8,
     message: []u8,
 
-    fn free(m: SiteMessage, gpa: Allocator) void {
+    pub fn free(m: SiteMessage, gpa: Allocator) void {
         gpa.free(m.unit);
         gpa.free(m.message);
     }
@@ -1925,7 +1655,7 @@ pub const Group = struct {
         if (g.worker_claimed or g.pumping or g.reworking or g.crossing_pause or g.paused_work != null) return error.ReentrantCall;
     }
 
-    fn checkCodeChange(g: *const Group) error{ ReentrantCall, EffectStateUnknown }!void {
+    pub fn checkCodeChange(g: *const Group) error{ ReentrantCall, EffectStateUnknown }!void {
         try g.checkWorker();
         if (g.fatal) return error.EffectStateUnknown;
     }
@@ -2183,87 +1913,6 @@ pub const Group = struct {
         w.print(fmt, args) catch {};
     }
 
-    /// Loads a Script: parses, checks and lowers it, and runs its
-    /// initialiser. Writes the `load` record and any `diag` records.
-    pub fn load(g: *Group, name: []const u8, source: []const u8, options: LoadOptions) !LoadResult {
-        try g.checkCodeChange();
-        if (options.grants) |named| for (named) |n| if (std.mem.eql(u8, n.name, musical_clock) and !musicalClock(n.grant)) return error.InvalidValue;
-        const s = try g.gpa.create(Script);
-        s.* = .{ .name = undefined, .identity = undefined, .arena = .init(g.gpa), .code = .init(g.gpa), .unit = undefined, .variables = &.{}, .definitions = &.{}, .limits = options.limits };
-        // Until it joins the Group, a refusal leaves nothing of it behind.
-        var lowered = false;
-        var joined = false;
-        errdefer if (!joined) {
-            if (lowered) for (s.unit.values) |v| if (v == .value) v.value.release();
-            releaseAll(s.variables, g.gpa);
-            releaseAll(s.definitions, g.gpa);
-            s.code.deinit();
-            s.arena.deinit();
-            g.gpa.destroy(s);
-        };
-        const a = s.arena.allocator();
-        const ca = s.code.allocator();
-        s.name = try a.dupe(u8, name);
-        s.source = try ca.dupe(u8, source);
-        var parsed = try g.parseCode(ca, s.source);
-        defer parsed.deinit();
-        s.imports = parsed.imports;
-        s.identity = codeIdentity(name, source, .script, s.imports);
-        g.flushChargeRefusals();
-        g.write("> load {s} identity={x}\n", .{ name, s.identity });
-        const pa = parsed.arena.allocator();
-        var context = try g.codeContext(pa, options.context, options.objects, options.owner);
-        context.forbid_suspension = options.forbid_suspension;
-        s.forbid_suspension = options.forbid_suspension;
-        if (options.grants) |named| {
-            const viewed = try pa.alloc(check.Grant, named.len);
-            for (named, viewed) |n, *v| v.* = .{ .name = try pa.dupe(u8, n.name), .operations = try capabilities.checkOperations(pa, n.grant) };
-            context.grants = viewed;
-        }
-        var refused: usize = 0;
-        const code = try g.lowerCode(ca, name, s.name, &parsed, context, s.limits.pattern_size, &refused) orelse {
-            s.code.deinit();
-            s.arena.deinit();
-            g.gpa.destroy(s);
-            return .{ .refused = refused };
-        };
-        s.unit = code.unit;
-        lowered = true;
-        try s.names.appendSlice(ca, code.names);
-        if (options.grants) |named| s.grants = try keptGrants(a, named, &s.unit, s.imports, options.grants_as_used);
-        for (s.grants) |sg| if (sg.grant.coordinator != null) {
-            s.effects = true;
-        };
-        s.objects = try a.alloc(NamedObject, options.objects.len);
-        for (options.objects, s.objects) |o, *x| x.* = .{ .name = try a.dupe(u8, o.name), .object = o.object };
-        s.variables = try g.newValues(s.unit.variables.len, &.{}, &.{});
-        s.definitions = try g.newValues(s.unit.definitions.len, s.unit.definitions, s.imports);
-        g.generations += 1;
-        s.generation = g.generations;
-        const owner_of: ?[]u8 = if (options.owner != null) try g.gpa.dupe(u8, s.name) else null;
-        g.scripts.append(g.gpa, s) catch |e| {
-            if (owner_of) |x| g.gpa.free(x);
-            return e;
-        };
-        joined = true;
-        if (options.owner) |o| {
-            s.owner = o;
-            if (o.owner_of) |old| g.gpa.free(old);
-            o.owner_of = owner_of;
-        }
-        // An initialiser that raises takes the Script out of the Group.
-        if (!try g.initialise(s, null, name)) {
-            _ = g.scripts.pop();
-            if (s.owner) |o| if (o.owner_of) |x| {
-                g.gpa.free(x);
-                o.owner_of = null;
-            };
-            g.destroyScript(s);
-            return .{ .refused = 1 };
-        }
-        return .{ .loaded = s };
-    }
-
     /// A Script's or extension's temporary parse, and the Libraries its
     /// `use` lines import. The import slice lives in the caller's code
     /// storage; the tree and line index live only until `deinit`.
@@ -2278,391 +1927,16 @@ pub const Group = struct {
         }
     };
 
-    pub fn parseCode(g: *Group, a: Allocator, source: []const u8) !Parsed {
-        var arena: precise.PreciseArena = .init(g.gpa);
-        errdefer arena.deinit();
-        const scratch = arena.allocator();
-        const lines: lexer.Lines = try .init(scratch, source);
-        const result = try parser.parseWithScratch(scratch, g.gpa, source);
-        const imports: []*Library = if (result == .tree) try resolveImports(a, &result.tree, g.libraries.items) else &.{};
-        return .{ .arena = arena, .lines = lines, .result = result, .imports = imports };
-    }
-
-    /// What a Script's code is checked against, from `base`: its well-known
-    /// objects and owner, and the Libraries the Group holds.
-    pub fn codeContext(g: *Group, a: Allocator, base: check.Context, bound: []const NamedObject, owner: ?*objects.Object) !check.Context {
-        var context = base;
-        var held: std.ArrayList(check.Library) = .empty;
-        for (g.libraries.items) |l| try held.append(a, .{ .name = l.name, .exports = l.exports });
-        context.libraries = held.items;
-        const views = try a.alloc(check.Object, bound.len);
-        for (bound, views) |o, *v| v.* = .{ .name = try a.dupe(u8, o.name), .kind = o.object.kind.name };
-        context.objects = views;
-        if (owner) |o| context.owner = o.kind.name;
-        const kinds = try a.create(KindsView);
-        kinds.* = .{ .objects = bound, .owner = owner };
-        context.writable = .{ .context = kinds, .call = KindsView.writable };
-        return context;
-    }
-
     /// A lowered unit, and the names it declares or imports, as an
     /// extension inherits them.
     pub const Lowered = struct { unit: lower.Unit, names: []const check.Inherited };
 
-    /// Forgets the Whose Hints of `label`'s earlier refusal.
-    fn dropWhoseHints(g: *Group, label: []const u8) void {
-        var i: usize = 0;
-        while (i < g.whose_hints.items.len) {
-            const h = g.whose_hints.items[i];
-            if (std.mem.eql(u8, h.unit, label)) {
-                h.free(g.gpa);
-                _ = g.whose_hints.orderedRemove(i);
-            } else i += 1;
-        }
-        i = 0;
-        while (i < g.site_messages.items.len) {
-            const m = g.site_messages.items[i];
-            if (std.mem.eql(u8, m.unit, label)) {
-                m.free(g.gpa);
-                _ = g.site_messages.orderedRemove(i);
-            } else i += 1;
-        }
-    }
-
-    fn addSiteMessage(g: *Group, label: []const u8, line: anytype, column: anytype, code: check.Code, message: []const u8) !void {
-        const unit = try g.gpa.dupe(u8, label);
-        errdefer g.gpa.free(unit);
-        const owned = try g.gpa.dupe(u8, message);
-        errdefer g.gpa.free(owned);
-        try g.site_messages.append(g.gpa, .{ .unit = unit, .line = @intCast(line), .column = @intCast(column), .code = code.spelling(), .message = owned });
-    }
-
-    /// The message of the `nth` diagnostic with `code` at a position, when
-    /// it names an imported Library's call site.
-    pub fn siteMessage(g: *const Group, unit: []const u8, line: i64, column: i64, code: []const u8, nth: usize) ?[]const u8 {
-        var seen: usize = 0;
-        for (g.site_messages.items) |m| {
-            if (m.line != line or m.column != column or !std.mem.eql(u8, m.code, code) or !std.mem.eql(u8, m.unit, unit)) continue;
-            if (seen == nth) return m.message;
-            seen += 1;
-        }
-        return null;
-    }
-
-    fn addWhoseHint(g: *Group, label: []const u8, line: anytype, column: anytype, name: []const u8) !void {
-        const unit = try g.gpa.dupe(u8, label);
-        errdefer g.gpa.free(unit);
-        const owned = try g.gpa.dupe(u8, name);
-        errdefer g.gpa.free(owned);
-        try g.whose_hints.append(g.gpa, .{ .unit = unit, .line = @intCast(line), .column = @intCast(column), .name = owned });
-    }
-
-    /// The Whose Hint for an `unknown name` at a position, if any.
-    pub fn whoseHint(g: *const Group, unit: []const u8, line: i64, column: i64) ?[]const u8 {
-        for (g.whose_hints.items) |h| {
-            if (h.line == line and h.column == column and std.mem.eql(u8, h.unit, unit)) return h.name;
-        }
-        return null;
-    }
-
-    /// Checks and lowers parsed code in `a`, writing its `diag` records
-    /// under `label`: null when refused, with how many in `refused`. A
-    /// successful lowering releases the parse storage before keeping code.
-    pub fn lowerCode(g: *Group, a: Allocator, label: []const u8, unit_name: []const u8, parsed: *Parsed, context: check.Context, pattern_size: u64, refused: *usize) !?Lowered {
-        var arena: precise.PreciseArena = .init(g.gpa);
-        defer arena.deinit();
-        const scratch = arena.allocator();
-        var checking: precise.PreciseArena = .init(g.gpa);
-        defer checking.deinit();
-        var lines = parsed.lines;
-        g.dropWhoseHints(label);
-        const tree = switch (parsed.result) {
-            .failure => |d| {
-                const p = lines.position(d.offset);
-                const e = lines.position(d.end);
-                g.write("diag {s} code=\"{s}\" pos={d}:{d} end={d}:{d}\n", .{ label, d.code.spelling(), p.line, p.column, e.line, e.column });
-                refused.* = 1;
-                return null;
-            },
-            .tree => |t| t,
-        };
-        const t = try scratch.create(ast.Tree);
-        t.* = tree;
-        t.lines = &parsed.lines;
-        const checked = try check.checkWithScratch(checking.allocator(), g.gpa, t, context);
-        var diagnostics: std.ArrayList(check.Diagnostic) = .empty;
-        try diagnostics.appendSlice(scratch, checked.diagnostics);
-        try g.libraryNeeds(scratch, t, context.grants orelse &.{}, &diagnostics);
-        sorting.stable(check.Diagnostic, diagnostics.items, &lines, check.Diagnostic.lessThan);
-        if (diagnostics.items.len > 0) {
-            for (diagnostics.items) |d| {
-                const p = d.position(&lines);
-                const e = d.endPosition(&lines);
-                g.write("diag {s} code=\"{s}\" pos={d}:{d} end={d}:{d}\n", .{ label, d.code.spelling(), p.line, p.column, e.line, e.column });
-                if (d.whose_name) |n| try g.addWhoseHint(label, p.line, p.column, t.text(n));
-                if (d.message) |m| try g.addSiteMessage(label, p.line, p.column, d.code, m);
-            }
-            refused.* = diagnostics.items.len;
-            return null;
-        }
-        const unit = try lower.lower(scratch, t, &checked, .{ .name = unit_name, .context = context, .values = g.gpa, .scratch = g.gpa });
-        // Its constant pool's values are the Group's until the caller holds
-        // the unit.
-        errdefer for (unit.values) |v| if (v == .value) v.value.release();
-        // A Text Pattern literal over the Script's `patternSize` is a load
-        // error, at its opening `<`.
-        const oversized = try oversizedPatterns(scratch, &unit, pattern_size);
-        if (oversized.len > 0) {
-            for (oversized) |p| {
-                // At the literal's opening `<`.
-                const at = try rangeAtPosition(scratch, lines.source, p, .operand);
-                g.write("diag {s} code=\"pattern too large\" pos={d}:{d} end={d}:{d}\n", .{ label, p.line, p.column, at.end.line, at.end.column });
-            }
-            for (unit.values) |v| if (v == .value) v.value.release();
-            refused.* = oversized.len;
-            return null;
-        }
-        // What it declares, linked from `@<unit>`, and what its `use` lines
-        // import, linked from their Libraries.
-        var names: std.ArrayList(check.Inherited) = .empty;
-        defer names.deinit(g.gpa);
-        const link = try std.fmt.allocPrint(scratch, "@{s}", .{unit_name});
-        const exported = try check.exportsWithScratch(scratch, g.gpa, t, &checked);
-        for (exported) |e| try names.append(g.gpa, .{ .name = e.name, .unit = link, .export_ = e });
-        for (t.declarations) |d| if (d.data == .use) {
-            const u = d.data.use;
-            const library = t.text(u.library);
-            for (u.names) |n| {
-                const ex = check.libraryExport(context, library, t.text(n)) orelse continue;
-                try names.append(g.gpa, .{ .name = t.text(u.rename orelse n), .unit = library, .export_ = ex });
-            }
-        };
-        // Lowered code and names borrow only the source or the checker
-        // and lowering storage now. Drop the tree before retaining code.
-        parsed.deinit();
-        const held = try @import("../lower/storage.zig").copy(a, Lowered{ .unit = unit, .names = names.items });
-        return held;
-    }
-
-    /// Runs a unit's initialiser once, uncharged: false, with its
-    /// `initialiser failed` diagnostic under `label`, when it raises.
-    fn initialise(g: *Group, s: *Script, library: ?*Library, label: []const u8) !bool {
-        const source = if (library) |l| l.source else s.source;
-        const definitions = if (library) |l| l.definitions else s.definitions;
-        for (definitions) |*v| {
-            const bound = try g.bindLibraryValue(s, library, v.*);
-            v.*.release();
-            v.* = bound;
-        }
-        // It runs between Pumps, so no Fuel Slice or Fuel cap preempts it.
-        const slice = g.slice;
-        const cap = g.cap;
-        g.slice = 0;
-        g.cap = 0;
-        var run: Run = .{ .id = "", .script = s, .delivery = .{ .id = 0, .message = "", .args = &.{}, .request = false } };
-        defer {
-            g.slice = slice;
-            g.cap = cap;
-            g.abandonUnwinding(&run);
-            while (run.frames.items.len > 0) g.popFrame(&run);
-            run.frames.deinit(g.gpa);
-            if (run.end_handler) |h| h.release();
-        }
-        try g.pushFrameIn(&run, library, 0, &.{});
-        switch (try g.execute(&run, false)) {
-            .returned => |v| v.release(),
-            .errored => |v| {
-                // `initialiser failed`, at the raising instruction.
-                v.release();
-                const at = try rangeAtPosition(g.gpa, source, run.raised_at, .operator);
-                g.write("diag {s} code=\"initialiser failed\" pos={d}:{d} end={d}:{d}\n", .{ label, at.start.line, at.start.column, at.end.line, at.end.column });
-                return false;
-            },
-            else => {},
-        }
-        return true;
-    }
-
-    /// The Grants an extension or a Reload is checked against: the
-    /// Script's unrevoked ones, each with only the Operations it keeps
-    /// (chapter 9, Revoking).
-    /// A restore sees the revoked ones too, as the code was checked first.
-    pub fn keptView(a: Allocator, grants: []const ScriptGrant, revoked: bool) ![]check.Grant {
-        var out: std.ArrayList(check.Grant) = .empty;
-        for (grants) |sg| {
-            if (sg.revoked and !sg.disabled and !revoked) continue;
-            const v = try out.addOne(a);
-            var ops: std.ArrayList(check.Operation) = .empty;
-            const all = try capabilities.checkOperations(a, sg.grant);
-            var at: usize = 0;
-            for (sg.grant.operations, sg.kept) |offered, kept| {
-                if (!offered) continue;
-                if (kept) try ops.append(a, all[at]);
-                at += 1;
-            }
-            v.* = .{ .name = sg.name, .operations = ops.items };
-        }
-        return out.items;
-    }
-
-    /// Releases a Script's code: its unit's constants, its extensions and
-    /// the arena that holds them.
-    pub fn dropCode(g: *Group, s: *Script) void {
-        var definitions = s.library_definitions.valueIterator();
-        while (definitions.next()) |values| releaseAll(values.*, g.gpa);
-        s.library_definitions.deinit(g.gpa);
-        s.library_definitions = .empty;
-        for (s.extensions.items) |x| x.destroy();
-        s.extensions.deinit(g.gpa);
-        for (s.unit.values) |v| if (v == .value) v.value.release();
-        s.code.deinit();
-    }
-
     pub const ExtendResult = enum { extended, refused, name_reused, state_too_large };
-
-    /// Extend Script (chapter 10): compiles an Entry as a new code unit of
-    /// the Script, whose names resolve to the Script's as well as its own,
-    /// and runs its initialiser. A LoadError, a name the Script already has,
-    /// or a Persistent State over its cap leaves the Script unchanged.
-    pub fn extend(g: *Group, s: *Script, source: []const u8) !ExtendResult {
-        try g.checkCodeChange();
-        return g.addExtension(s, source, .input);
-    }
 
     /// How an extension is added: as the Host Input `extend`, rebuilding a
     /// Script whose cap is checked later, or restoring one whose values come
     /// from a save.
     pub const Adding = enum { input, rebuild, rebuild_restored, restore };
-
-    /// Adds an extension to `s`. As an input it writes its record and
-    /// refuses a reused name or a Persistent State over the cap; restoring
-    /// runs no initialiser and leaves its definitions to the save.
-    pub fn addExtension(g: *Group, s: *Script, source: []const u8, how: Adding) !ExtendResult {
-        const input = how == .input;
-        const number: u32 = @intCast(s.extensions.items.len + 1);
-        const l = try g.gpa.create(Library);
-        l.* = .{ .gpa = g.gpa, .arena = .init(g.gpa), .name = "", .version = "", .source = "", .identity = undefined, .unit = undefined, .definitions = &.{}, .imports = &.{}, .exports = &.{}, .needs = &.{}, .extension = number };
-        var kept = false;
-        var lowered = false;
-        defer if (!kept) {
-            if (lowered) for (l.unit.values) |v| if (v == .value) v.value.release();
-            releaseAll(l.definitions, g.gpa);
-            var arena = l.arena;
-            g.gpa.destroy(l);
-            arena.deinit();
-        };
-        const a = l.arena.allocator();
-        l.name = try std.fmt.allocPrint(a, "{s}+{d}", .{ s.name, number });
-        l.source = try a.dupe(u8, source);
-        var parsed = try g.parseCode(a, l.source);
-        defer parsed.deinit();
-        l.identity = codeIdentity(s.name, source, .extension, parsed.imports);
-        const identity = extendedIdentity(s.identity, l.identity);
-        if (input) g.flushChargeRefusals();
-        if (input) if (g.trace) |out| {
-            out.print("> extend {s} source=", .{s.name}) catch {};
-            display.writeSource(out, source) catch {};
-            out.print(" identity={x}\n", .{identity}) catch {};
-        };
-        // Only new names: one the Script has, a Handler's included, is
-        // refused before checking.
-        if (input and parsed.result == .tree) {
-            const t = &parsed.result.tree;
-            for (t.declarations) |d| {
-                const reused = switch (d.data) {
-                    .script_variable => |v| s.hasName(t.text(v.name)),
-                    .constant => |k| s.hasName(t.text(k.name)),
-                    .shape => |k| s.hasName(t.text(k.name)),
-                    .function => |f| s.hasName(t.text(f.name)),
-                    // A Handler is reused only by its Selector: `on move x`
-                    // and `on move x to y` are two names.
-                    .handler => |h| if (h.fallback) s.handlerUnit("any message", .fallback) != null else s.handlerUnit(try handlerSelector(a, t, h), .handler) != null,
-                    .use => |u| for (u.names) |n| {
-                        if (s.hasName(t.text(u.rename orelse n))) break true;
-                    } else false,
-                };
-                if (reused) {
-                    g.write("refused code=\"name reused\"\n", .{});
-                    return .name_reused;
-                }
-            }
-        }
-        const pa = parsed.arena.allocator();
-        var inherited: std.ArrayList(check.Inherited) = .empty;
-        for (s.variableNames()) |n| try inherited.append(pa, .{ .name = n, .variable = true });
-        try inherited.appendSlice(pa, s.names.items);
-        var context = try g.codeContext(pa, .{ .forbid_suspension = s.forbid_suspension }, s.objects, s.owner);
-        context.grants = try keptView(pa, s.grants, how == .restore or how == .rebuild_restored);
-        context.inherited = inherited.items;
-        var refused: usize = 0;
-        const code = try g.lowerCode(a, l.name, l.name, &parsed, context, s.limits.pattern_size, &refused) orelse return .refused;
-        l.unit = code.unit;
-        lowered = true;
-        // It links the Libraries the Script's units import, besides its own.
-        var imports: std.ArrayList(*Library) = .empty;
-        try imports.appendSlice(a, parsed.imports);
-        for (s.imports) |x| {
-            if (std.mem.indexOfScalar(*Library, imports.items, x) == null) try imports.append(a, x);
-        }
-        for (s.extensions.items) |x| for (x.imports) |y| {
-            if (std.mem.indexOfScalar(*Library, imports.items, y) == null) try imports.append(a, y);
-        };
-        l.imports = imports.items;
-        if (how == .restore) {
-            try s.names.ensureUnusedCapacity(s.code.allocator(), code.names.len);
-            try s.extensions.append(g.gpa, l);
-            s.names.appendSliceAssumeCapacity(code.names);
-            s.identity = identity;
-            kept = true;
-            return .extended;
-        }
-        l.definitions = try g.gpa.alloc(*Value, l.unit.definitions.len);
-        var made: usize = 0;
-        errdefer {
-            for (l.definitions[0..made]) |v| v.release();
-            g.gpa.free(l.definitions);
-            l.definitions = &.{};
-        }
-        for (l.definitions, l.unit.definitions) |*v, name| {
-            v.* = try s.inheritedDefinition(name, l.imports) orelse try nothing(g.gpa);
-            made += 1;
-        }
-        // Its Script Variables join the Script's, Nothing until its
-        // initialiser runs; a refusal takes them out again.
-        const old = s.variables;
-        const grown = try g.gpa.alloc(*Value, l.unit.variables.len);
-        var filled: usize = 0;
-        errdefer {
-            for (grown[0..filled]) |v| v.release();
-            g.gpa.free(grown);
-        }
-        for (grown, 0..) |*v, i| {
-            v.* = if (i < old.len) old[i].retain() else try nothing(g.gpa);
-            filled += 1;
-        }
-        s.variables = grown;
-        const ok = blk: {
-            errdefer s.variables = old;
-            if (!try g.initialise(s, l, l.name)) break :blk ExtendResult.refused;
-            if (input and g.persistentState(s) > s.limits.persistent_state) {
-                g.write("refused code=\"state too large\"\n", .{});
-                break :blk ExtendResult.state_too_large;
-            }
-            break :blk ExtendResult.extended;
-        };
-        if (ok != .extended) {
-            s.variables = old;
-            releaseAll(grown, g.gpa);
-            return ok;
-        }
-        releaseAll(old, g.gpa);
-        try s.names.ensureUnusedCapacity(s.code.allocator(), code.names.len);
-        try s.extensions.append(g.gpa, l);
-        s.names.appendSliceAssumeCapacity(code.names);
-        s.identity = identity;
-        kept = true;
-        return .extended;
-    }
 
     pub const ReloadResult = enum { reloaded, refused, state_too_large, stopped, paused };
 
@@ -2673,261 +1947,15 @@ pub const Group = struct {
         reload: struct { script: *Script, fresh: *Script, keep_mailbox: bool },
         replace: struct { rebuilt: []Rebuilt, next: usize, step: ReplaceStep, made: []*Library, libraries: []*Library, keep_mailbox: bool },
     };
+
     pub const Rebuilt = struct { script: *Script, fresh: *Script };
+
     /// Where a library replacement's terminations are: every rollback
     /// first, then each Script's release and stop.
     pub const ReplaceStep = enum { start, rollback, stop };
 
     /// What a paused Reload or library replacement finished with.
     pub const Resumed = union(enum) { reload: ReloadResult, replace: ReplaceResult };
-
-    /// Goes on with a paused Reload or library replacement, from the
-    /// crossing it paused at; it may pause again.
-    pub fn resumeWork(g: *Group) !Resumed {
-        const work = g.paused_work.?;
-        g.paused_work = null;
-        switch (work) {
-            .reload => |x| {
-                const result = g.finishReload(x.script, x.fresh, x.keep_mailbox, true) catch |e| {
-                    g.dropFresh(x.fresh);
-                    return e;
-                };
-                if (result != .paused) g.dropFresh(x.fresh);
-                return .{ .reload = result };
-            },
-            .replace => |x| return .{ .replace = try g.finishReplace(x.rebuilt, x.next, x.step, x.made, x.libraries, x.keep_mailbox) },
-        }
-    }
-
-    /// Goes on with a paused Reload or library replacement to deliver its
-    /// crossing answer, always clearing `answering_crossing` on exit.
-    pub fn resumeWorkAnswering(g: *Group) !Resumed {
-        g.answering_crossing = true;
-        defer g.answering_crossing = false;
-        return g.resumeWork();
-    }
-
-    /// Stop-and-reload (chapter 10, Reload): checks the new source and runs
-    /// its initialiser, carries Script Variables over if asked, then stops
-    /// the Script with reason `reload` and replaces its code and every
-    /// extension at once. A refusal leaves the Script unchanged.
-    pub fn reload(g: *Group, s: *Script, source: []const u8, carry: bool, keep_mailbox: bool) !ReloadResult {
-        try g.checkWorker();
-        if (g.fatal) {
-            g.refuseWorkerWithCode(.{ .reload = .{ .script = s, .source = source, .carry = carry, .keep_mailbox = keep_mailbox } }, "effect state unknown");
-            return error.EffectStateUnknown;
-        }
-        const fresh = try g.newCode(s);
-        // A paused Reload keeps its built code until it resumes.
-        var owned = true;
-        defer if (owned) g.dropFresh(fresh);
-        const ca = fresh.code.allocator();
-        fresh.source = try ca.dupe(u8, source);
-        var parsed = try g.parseCode(ca, fresh.source);
-        defer parsed.deinit();
-        fresh.imports = parsed.imports;
-        fresh.identity = codeIdentity(s.name, source, .script, fresh.imports);
-        g.flushChargeRefusals();
-        if (g.trace) |out| {
-            out.print("> reload {s} carry={s}", .{ s.name, if (carry) "yes" else "no" }) catch {};
-            if (keep_mailbox) out.writeAll(" mailbox=keep") catch {};
-            out.writeAll(" source=") catch {};
-            display.writeSource(out, source) catch {};
-            out.print(" identity={x}\n", .{fresh.identity}) catch {};
-        }
-        if (!try g.buildCode(s, fresh, &parsed, &.{}, false)) return .refused;
-        if (carry) try g.carryOver(s, fresh);
-        if (g.carriedState(s, fresh, keep_mailbox) > s.limits.persistent_state) {
-            g.write("refused code=\"state too large\"\n", .{});
-            return .state_too_large;
-        }
-        // Checked, its termination may pause: the built code waits with it.
-        const result = try g.finishReload(s, fresh, keep_mailbox, false);
-        if (result == .paused) owned = false;
-        return result;
-    }
-
-    /// A checked Reload's termination and replacement. Paused at a
-    /// lifecycle crossing, it keeps `fresh` in `paused_work`; otherwise
-    /// `fresh` is the caller's to drop.
-    fn finishReload(g: *Group, s: *Script, fresh: *Script, keep_mailbox: bool, resuming: bool) !ReloadResult {
-        g.reworking = true;
-        defer g.reworking = false;
-        // Stop is sticky, but each accepted Reload releases all kept Grants,
-        // even when no Runs remain to stop. On resume the release is done.
-        if (!resuming and s.stopped != null) try g.releaseScriptGrants(s, .reload);
-        const replaced = g.replaceCode(s, fresh, keep_mailbox, "reload") catch |e| {
-            if (e != error.Deferred) return e;
-            g.paused_work = .{ .reload = .{ .script = s, .fresh = fresh, .keep_mailbox = keep_mailbox } };
-            return .paused;
-        };
-        return if (replaced) .reloaded else .stopped;
-    }
-
-    /// A detached Script for building new code for `s`: its name, Grants,
-    /// objects and limits, and a new generation.
-    fn newCode(g: *Group, s: *Script) !*Script {
-        const fresh = try g.gpa.create(Script);
-        g.generations += 1;
-        fresh.* = .{ .name = s.name, .identity = undefined, .arena = undefined, .code = .init(g.gpa), .unit = undefined, .variables = &.{}, .definitions = &.{}, .grants = s.grants, .owner = s.owner, .objects = s.objects, .limits = s.limits, .effects = s.effects, .forbid_suspension = s.forbid_suspension, .generation = g.generations };
-        fresh.unit.values = &.{};
-        return fresh;
-    }
-
-    /// Releases a detached Script and whatever code it still holds.
-    fn dropFresh(g: *Group, fresh: *Script) void {
-        releaseAll(fresh.variables, g.gpa);
-        releaseAll(fresh.definitions, g.gpa);
-        g.dropCode(fresh);
-        g.gpa.destroy(fresh);
-    }
-
-    /// Checks and lowers a detached Script's source, against the Script's
-    /// kept Grants, objects and owner, runs its initialiser, and adds each
-    /// of `extensions` in order: false, its diagnostics written, if any
-    /// refuses.
-    /// A variables-only restore checks against its revoked Grants too, which
-    /// still bind their names.
-    pub fn buildCode(g: *Group, s: *Script, fresh: *Script, parsed: *Parsed, extensions: []const []const u8, revoked: bool) !bool {
-        const ca = fresh.code.allocator();
-        const pa = parsed.arena.allocator();
-        var context = try g.codeContext(pa, .{ .forbid_suspension = s.forbid_suspension }, s.objects, s.owner);
-        context.grants = try keptView(pa, s.grants, revoked);
-        var refused: usize = 0;
-        const code = try g.lowerCode(ca, s.name, s.name, parsed, context, s.limits.pattern_size, &refused) orelse return false;
-        fresh.unit = code.unit;
-        try fresh.names.appendSlice(ca, code.names);
-        fresh.variables = try g.newValues(fresh.unit.variables.len, &.{}, &.{});
-        fresh.definitions = try g.newValues(fresh.unit.definitions.len, fresh.unit.definitions, fresh.imports);
-        if (!try g.initialise(fresh, null, s.name)) return false;
-        for (extensions) |x| if (try g.addExtension(fresh, x, if (revoked) .rebuild_restored else .rebuild) != .extended) return false;
-        return true;
-    }
-
-    /// Compiles a restored Script's source and extensions as they were
-    /// first compiled, against all its Grants, without running an
-    /// initialiser or writing the Trace: false if any no longer compiles.
-    pub fn compileSaved(g: *Group, s: *Script, extensions: []const []const u8) !bool {
-        const trace = g.trace;
-        g.trace = null;
-        defer g.trace = trace;
-        const ca = s.code.allocator();
-        var parsed = try g.parseCode(ca, s.source);
-        defer parsed.deinit();
-        s.imports = parsed.imports;
-        s.identity = codeIdentity(s.name, s.source, .script, s.imports);
-        const pa = parsed.arena.allocator();
-        var context = try g.codeContext(pa, .{ .forbid_suspension = s.forbid_suspension }, s.objects, s.owner);
-        context.grants = try keptView(pa, s.grants, true);
-        var refused: usize = 0;
-        const code = try g.lowerCode(ca, s.name, s.name, &parsed, context, s.limits.pattern_size, &refused) orelse return false;
-        s.unit = code.unit;
-        try s.names.appendSlice(ca, code.names);
-        for (extensions) |x| if (try g.addExtension(s, x, .restore) != .extended) return false;
-        return true;
-    }
-
-    /// Carries each Script Variable both codes declare over by name, from
-    /// the Script's prospective post-rollback view: a Run stopped in the
-    /// middle of its Segment gives back its Segment's base.
-    fn carryOver(g: *Group, s: *Script, fresh: *Script) !void {
-        const view = try g.gpa.dupe(*Value, s.variables);
-        defer g.gpa.free(view);
-        var runs: std.ArrayList(*Run) = .empty;
-        defer runs.deinit(g.gpa);
-        try runs.appendSlice(g.gpa, s.live.items);
-        sorting.stable(*Run, runs.items, {}, struct {
-            fn less(_: void, x: *Run, y: *Run) bool {
-                return runNumber(x.id) < runNumber(y.id);
-            }
-        }.less);
-        for (runs.items) |r| if (run_lifecycle.continuing(r)) if (r.segment_base) |base| {
-            @memcpy(view[0..base.len], base);
-        };
-        for (fresh.variableNames(), fresh.variables) |name, *v| {
-            for (s.variableNames(), view) |old, x| if (std.mem.eql(u8, old, name)) {
-                v.*.release();
-                v.* = x.retain();
-                break;
-            };
-        }
-    }
-
-    /// The Persistent State the Script would keep with the new code's
-    /// Script Variables, and its mailbox if it keeps it.
-    fn carriedState(g: *Group, s: *Script, fresh: *Script, keep_mailbox: bool) u64 {
-        _ = g;
-        var total: u64 = 0;
-        for (fresh.variables) |v| total += costs.size(v);
-        if (keep_mailbox) total += mailboxState(s);
-        return total;
-    }
-
-    /// The Persistent State a Script's mailbox holds: each queued message
-    /// at its logical size.
-    pub fn mailboxState(s: *const Script) u64 {
-        var total: u64 = 0;
-        for (s.work.items) |w| switch (w) {
-            .message => |d| {
-                var contents: u64 = 0;
-                for (d.args) |v| contents += costs.size(v);
-                if (d.function) |f| contents += costs.size(f);
-                total += 32 + contents;
-            },
-            .run => {},
-        };
-        return total;
-    }
-
-    /// Stops the Script with reason `reload` and puts the new code and
-    /// Script Variables in place of the old, all at once: false if the stop
-    /// stopped the Group, which prevents replacing it.
-    fn replaceCode(g: *Group, s: *Script, fresh: *Script, keep_mailbox: bool, discard: []const u8) !bool {
-        // A stopped Script has nothing left to stop; Reload isn't sticky, so
-        // it takes new messages after.
-        if (s.stopped == null) try g.stopScript(s, "reload", null, .{ .keep_mailbox = keep_mailbox, .release = .reload, .discard = discard });
-        if (g.release_pause) return error.Deferred;
-        // A stop that left an effect's state unknown stopped the Group, and
-        // prevents replacing it. Made again after a pause, this finishes
-        // stopping any Script whose stop paused.
-        if (g.fatal) {
-            for (g.scripts.items) |x| try g.stopScript(x, "effect state unknown", null, .{});
-            return false;
-        }
-        if (s.stopped) |reason| {
-            g.gpa.free(reason);
-            s.stopped = null;
-        }
-        // The revoked Grants the new code was checked without go.
-        var kept: usize = 0;
-        for (s.grants) |sg| if (!sg.revoked or sg.disabled) {
-            s.grants[kept] = sg;
-            kept += 1;
-        };
-        s.grants = s.grants[0..kept];
-        releaseAll(s.variables, g.gpa);
-        releaseAll(s.definitions, g.gpa);
-        g.dropCode(s);
-        s.code = fresh.code;
-        s.source = fresh.source;
-        s.unit = fresh.unit;
-        s.imports = fresh.imports;
-        s.extensions = fresh.extensions;
-        s.names = fresh.names;
-        s.variables = fresh.variables;
-        s.definitions = fresh.definitions;
-        s.library_definitions = fresh.library_definitions;
-        s.identity = fresh.identity;
-        s.generation = fresh.generation;
-        // The detached Script holds nothing now.
-        fresh.code = .init(g.gpa);
-        fresh.unit.values = &.{};
-        fresh.extensions = .empty;
-        fresh.variables = &.{};
-        fresh.definitions = &.{};
-        fresh.library_definitions = .empty;
-        return true;
-    }
 
     pub const ReplaceResult = union(enum) {
         /// The Libraries recompiled for it, which the caller owns.
@@ -2940,251 +1968,6 @@ pub const Group = struct {
         /// Paused at a lifecycle crossing: `resumeWork` goes on.
         paused,
     };
-
-    /// Replaces a Library the Group holds (chapter 7): recompiles every
-    /// Library that imports it, directly or through another, from the source
-    /// the Group holds, then stop-and-reloads every Script that imports any
-    /// of them, its extensions too, in load order, as one Host Input. If any
-    /// fails, nothing changes. `compiler` makes the recompiled Libraries,
-    /// which outlive the Group. With `keep_mailbox`, every reloaded Script
-    /// keeps its mailbox, as a Reload's does, and it counts toward the cap.
-    pub fn replaceLibrary(g: *Group, l: *Library, carry: bool, keep_mailbox: bool, compiler: Allocator) !ReplaceResult {
-        try g.checkCodeChange();
-        g.flushChargeRefusals();
-        if (g.trace) |out| {
-            out.print("> replace-library {s} carry={s}", .{ l.name, if (carry) "yes" else "no" }) catch {};
-            if (keep_mailbox) out.writeAll(" mailbox=keep") catch {};
-            out.writeAll(" source=") catch {};
-            display.writeSource(out, l.source) catch {};
-            out.print(" identity={x}\n", .{l.identity}) catch {};
-        }
-        const at = for (g.libraries.items, 0..) |x, i| {
-            if (std.mem.eql(u8, x.name, l.name)) break i;
-        } else return .unknown_library;
-        // The Group's Libraries with the replacements in place.
-        const given = try g.gpa.dupe(*Library, g.libraries.items);
-        var owns_given = true;
-        defer if (owns_given) g.gpa.free(given);
-        const old = try g.gpa.dupe(*Library, g.libraries.items);
-        defer g.gpa.free(old);
-        given[at] = l;
-        var made: std.ArrayList(*Library) = .empty;
-        errdefer {
-            for (made.items) |x| x.destroy();
-            made.deinit(g.gpa);
-        }
-        // Libraries are held only after what they import, so one pass in
-        // order recompiles each dependant after its imports.
-        var failed = false;
-        for (old, 0..) |x, i| {
-            if (i == at) continue;
-            if (!changed(x.imports, old, given)) continue;
-            const compiled = try compileLibrary(compiler, x.name, x.version, x.source, given, x.declarations);
-            switch (compiled) {
-                .library => |y| {
-                    try made.append(g.gpa, y);
-                    given[i] = y;
-                },
-                .refused => |diags| {
-                    defer compiler.free(diags);
-                    for (diags) |d| g.write("diag {s} code=\"{s}\" pos={d}:{d} end={d}:{d}\n", .{ x.name, d.code, d.line, d.column, d.end_line, d.end_column });
-                    failed = true;
-                },
-            }
-        }
-        if (failed) {
-            for (made.items) |x| x.destroy();
-            made.deinit(g.gpa);
-            return .refused;
-        }
-        // Each importing Script is rebuilt against them, its extensions too.
-        var rebuilt: std.ArrayList(Rebuilt) = .empty;
-        defer {
-            for (rebuilt.items) |x| g.dropFresh(x.fresh);
-            rebuilt.deinit(g.gpa);
-        }
-        const outcome: ?ReplaceResult = blk: {
-            @memcpy(g.libraries.items, given);
-            defer @memcpy(g.libraries.items, old);
-            for (g.scripts.items) |s| {
-                const uses = changed(s.imports, old, given) or for (s.extensions.items) |x| {
-                    if (changed(x.imports, old, given)) break true;
-                } else false;
-                if (!uses) continue;
-                const fresh = try g.newCode(s);
-                rebuilt.append(g.gpa, .{ .script = s, .fresh = fresh }) catch |e| {
-                    g.dropFresh(fresh);
-                    return e;
-                };
-                const ca = fresh.code.allocator();
-                fresh.source = try ca.dupe(u8, s.source);
-                var parsed = try g.parseCode(ca, fresh.source);
-                defer parsed.deinit();
-                fresh.imports = parsed.imports;
-                const sources = try ca.alloc([]const u8, s.extensions.items.len);
-                for (s.extensions.items, sources) |x, *src| src.* = try ca.dupe(u8, x.source);
-                if (!try g.buildCode(s, fresh, &parsed, sources, false)) break :blk .refused;
-                fresh.identity = codeIdentity(s.name, s.source, .script, fresh.imports);
-                for (fresh.extensions.items) |x| fresh.identity = extendedIdentity(fresh.identity, x.identity);
-                if (carry) try g.carryOver(s, fresh);
-                if (g.carriedState(s, fresh, keep_mailbox) > s.limits.persistent_state) {
-                    g.write("refused code=\"state too large\"\n", .{});
-                    break :blk .state_too_large;
-                }
-            }
-            break :blk null;
-        };
-        if (outcome) |o| {
-            for (made.items) |x| x.destroy();
-            made.deinit(g.gpa);
-            return o;
-        }
-        // Checked, the replacements' terminations may pause: the built code
-        // and the recompiled Libraries wait with them.
-        const owned_made = try made.toOwnedSlice(g.gpa);
-        const pending = rebuilt.toOwnedSlice(g.gpa) catch |e| {
-            for (owned_made) |x| x.destroy();
-            g.gpa.free(owned_made);
-            return e;
-        };
-        owns_given = false;
-        return g.finishReplace(pending, 0, .start, owned_made, given, keep_mailbox);
-    }
-
-    /// A checked library replacement's terminations and replacements, from
-    /// the Script at `from`. Paused at a lifecycle crossing, it keeps its
-    /// state in `paused_work`; otherwise it frees `rebuilt` and gives
-    /// `made` to the caller.
-    fn finishReplace(g: *Group, rebuilt: []Rebuilt, from: usize, step: ReplaceStep, made: []*Library, libraries: []*Library, keep_mailbox: bool) !ReplaceResult {
-        g.reworking = true;
-        defer g.reworking = false;
-        var paused = false;
-        var published = false;
-        defer if (!paused) {
-            g.dropRebuilt(rebuilt);
-            g.gpa.free(libraries);
-            if (!published) {
-                for (made) |l| l.destroy();
-                g.gpa.free(made);
-            }
-        };
-        var i = from;
-        // Every affected Script rolls back before any is released or
-        // stopped: success, and so the `reload` reason, is known only once
-        // all have (chapter 9). Every discarded Call is cancelled first.
-        if (step == .start) for (rebuilt) |x| for (x.script.live.items) |r| g.waits.abandonRun(r, .stopped);
-        if (step != .stop) {
-            while (i < rebuilt.len) : (i += 1) {
-                var runs: std.ArrayList(*Run) = .empty;
-                defer runs.deinit(g.gpa);
-                try runs.appendSlice(g.gpa, rebuilt[i].script.live.items);
-                sorting.stable(*Run, runs.items, {}, struct {
-                    fn less(_: void, x: *Run, y: *Run) bool {
-                        return runNumber(x.id) < runNumber(y.id);
-                    }
-                }.less);
-                for (runs.items) |r| g.cleanupLifecycle(r, .stopped) catch {
-                    g.paused_work = .{ .replace = .{ .rebuilt = rebuilt, .next = i, .step = .rollback, .made = made, .libraries = libraries, .keep_mailbox = keep_mailbox } };
-                    paused = true;
-                    return .paused;
-                };
-            }
-            i = 0;
-        }
-        while (i < rebuilt.len) : (i += 1) {
-            const x = rebuilt[i];
-            // Terminate every old Script before publishing any new code.
-            // A fatal stop may itself pause while cleaning up other Scripts.
-            g.stopScript(x.script, "reload", null, .{ .keep_mailbox = keep_mailbox, .release = .reload, .discard = "library replacement" }) catch |e| {
-                if (e == error.Deferred) {
-                    g.paused_work = .{ .replace = .{ .rebuilt = rebuilt, .next = i, .step = .stop, .made = made, .libraries = libraries, .keep_mailbox = keep_mailbox } };
-                    paused = true;
-                    return .paused;
-                }
-                return e;
-            };
-            // A Grant release hook waits for the Host before the next
-            // Script stops, and before any code is published.
-            if (g.release_pause) {
-                g.paused_work = .{ .replace = .{ .rebuilt = rebuilt, .next = i + 1, .step = .stop, .made = made, .libraries = libraries, .keep_mailbox = keep_mailbox } };
-                paused = true;
-                return .paused;
-            }
-            if (g.fatal) break;
-        }
-        if (g.fatal) {
-            for (g.scripts.items) |s| g.stopScript(s, "effect state unknown", null, .{}) catch |e| {
-                if (e == error.Deferred) {
-                    g.paused_work = .{ .replace = .{ .rebuilt = rebuilt, .next = i, .step = .stop, .made = made, .libraries = libraries, .keep_mailbox = keep_mailbox } };
-                    paused = true;
-                    return .paused;
-                }
-                return e;
-            };
-            return .stopped;
-        }
-        @memcpy(g.libraries.items, libraries);
-        for (rebuilt) |x| {
-            const replaced = try g.replaceCode(x.script, x.fresh, false, "library replacement");
-            std.debug.assert(replaced);
-        }
-        published = true;
-        return .{ .replaced = made };
-    }
-
-    fn dropRebuilt(g: *Group, rebuilt: []Rebuilt) void {
-        for (rebuilt) |x| g.dropFresh(x.fresh);
-        g.gpa.free(rebuilt);
-    }
-
-    /// `n` Script values: Nothing, or for a definition named
-    /// `<library>:<name>`, that imported Constant's value. All or none.
-    pub fn newValues(g: *Group, n: usize, names: []const []const u8, imports: []const *Library) ![]*Value {
-        const out = try g.gpa.alloc(*Value, n);
-        var made: usize = 0;
-        errdefer {
-            for (out[0..made]) |v| v.release();
-            g.gpa.free(out);
-        }
-        for (out, 0..) |*v, i| {
-            v.* = (if (i < names.len) try importedDefinition(imports, names[i]) else null) orelse try nothing(g.gpa);
-            made += 1;
-        }
-        return out;
-    }
-
-    /// Checks the `needs` of every Library a Script imports, directly or
-    /// through another, against its Grants, reporting at each `use` line:
-    /// one `missing grant` per distinct Operation, and each other problem
-    /// per call.
-    fn libraryNeeds(g: *Group, a: Allocator, t: *const ast.Tree, grants: []const check.Grant, out: *std.ArrayList(check.Diagnostic)) !void {
-        for (t.declarations) |d| if (d.data == .use) {
-            const u = d.data.use;
-            const name = t.text(u.library);
-            const l = for (g.libraries.items) |x| {
-                if (std.mem.eql(u8, x.name, name)) break x;
-            } else stdlibLibrary(name) orelse continue;
-            const offset = t.tokens[u.keyword].start;
-            var missing: std.ArrayList(check.Need) = .empty;
-            const end = lexer.rangeEnd(t.tokens[u.keyword]);
-            for (l.needs) |n| {
-                // Every diagnostic the call would get in the Script (#2395).
-                var problems = check.needProblems(n, grants);
-                if (problems.codes.contains(.missing_grant)) {
-                    // One per distinct missing Operation.
-                    const seen = for (missing.items) |m| {
-                        if (std.mem.eql(u8, m.grant, n.grant) and std.mem.eql(u8, m.operation, n.operation)) break true;
-                    } else false;
-                    if (seen) problems.codes.remove(.missing_grant) else try missing.append(a, n);
-                }
-                const codes = try a.alloc(check.Code, problems.count());
-                for (problems.each(codes)) |code| {
-                    const message = try std.fmt.allocPrint(a, "{s}: {s}.{s} at {s}:{d}:{d}", .{ code.spelling(), n.grant, n.operation, n.unit, n.site_line, n.site_column });
-                    try out.append(a, .{ .code = code, .offset = offset, .end = end, .message = message });
-                }
-            }
-        };
-    }
 
     /// Refused worker inputs still belong to the Trace. This only formats
     /// their metadata: it runs no Script code and changes no Group state.
@@ -3199,102 +1982,33 @@ pub const Group = struct {
         counters: []const u8,
     };
 
-    pub fn refuseWorker(g: *Group, input: WorkerInput) void {
-        g.refuseWorkerWithCode(input, "reentrant call");
-    }
+    // --- compilation, load, reload, extend, replaceLibrary (compile.zig) ---
+    /// Loads a Script: parses, checks and lowers it, and runs its
+    /// initialiser. Writes the `load` record and any `diag` records.
+    pub const load = compile.load;
+    pub const parseCode = compile.parseCode;
+    pub const codeContext = compile.codeContext;
+    pub const siteMessage = compile.siteMessage;
+    pub const whoseHint = compile.whoseHint;
+    pub const lowerCode = compile.lowerCode;
+    pub const keptView = compile.keptView;
+    pub const dropCode = compile.dropCode;
+    pub const extend = compile.extend;
+    pub const addExtension = compile.addExtension;
+    pub const resumeWork = compile.resumeWork;
+    pub const resumeWorkAnswering = compile.resumeWorkAnswering;
+    pub const reload = compile.reload;
+    const dropFresh = compile.dropFresh;
+    pub const buildCode = compile.buildCode;
+    pub const compileSaved = compile.compileSaved;
+    pub const mailboxState = compile.mailboxState;
+    pub const replaceLibrary = compile.replaceLibrary;
+    const dropRebuilt = compile.dropRebuilt;
+    pub const newValues = compile.newValues;
+    pub const refuseWorker = compile.refuseWorker;
+    pub const refuseWorkerWithCode = compile.refuseWorkerWithCode;
+    pub const addLibrary = compile.addLibrary;
 
-    /// Early API validation still records the attempted Host Input.
-    pub fn refuseWorkerWithCode(g: *Group, input: WorkerInput, code: []const u8) void {
-        const out = g.trace orelse return;
-        var arena: std.heap.ArenaAllocator = .init(g.gpa);
-        defer arena.deinit();
-        const a = arena.allocator();
-        switch (input) {
-            .pump => |p| {
-                const shown = model.dates.string(a, model.dates.fields(p.now), true) catch return;
-                out.print("> pump clock={s}", .{shown}) catch {};
-                if (p.slice > 0) out.print(" fuel-slice={d}", .{p.slice}) catch {};
-                if (p.cap > 0) out.print(" fuel-cap={d}", .{p.cap}) catch {};
-            },
-            .inspect => out.writeAll("> vars") catch {},
-            .counters => |name| out.print("> counters {s}", .{name}) catch {},
-            .load => |l| {
-                var parsed = g.parseCode(a, l.source) catch return;
-                defer parsed.deinit();
-                out.print("> load {s} identity={x}", .{ l.name, codeIdentity(l.name, l.source, .script, parsed.imports) }) catch {};
-            },
-            .reload => |r| {
-                var parsed = g.parseCode(a, r.source) catch return;
-                defer parsed.deinit();
-                out.print("> reload {s} carry={s}", .{ r.script.name, if (r.carry) "yes" else "no" }) catch {};
-                if (r.keep_mailbox) out.writeAll(" mailbox=keep") catch {};
-                out.writeAll(" source=") catch {};
-                display.writeSource(out, r.source) catch {};
-                out.print(" identity={x}", .{codeIdentity(r.script.name, r.source, .script, parsed.imports)}) catch {};
-            },
-            .extend => |e| {
-                var parsed = g.parseCode(a, e.source) catch return;
-                defer parsed.deinit();
-                out.print("> extend {s} source=", .{e.script.name}) catch {};
-                display.writeSource(out, e.source) catch {};
-                out.print(" identity={x}", .{extendedIdentity(e.script.identity, codeIdentity(e.script.name, e.source, .extension, parsed.imports))}) catch {};
-            },
-            .add_library => |l| out.print("> add-library {s} identity={x}", .{ l.name, l.identity }) catch {},
-            .replace_library => |r| {
-                out.print("> replace-library {s} carry={s}", .{ r.library.name, if (r.carry) "yes" else "no" }) catch {};
-                if (r.keep_mailbox) out.writeAll(" mailbox=keep") catch {};
-                out.writeAll(" source=") catch {};
-                display.writeSource(out, r.library.source) catch {};
-                out.print(" identity={x}", .{r.library.identity}) catch {};
-            },
-        }
-        out.print("\nrefused code=\"{s}\"\n", .{code}) catch {};
-    }
-
-    /// Registers a compiled Library with the Group, writing the
-    /// `add-library` input and any refusal: a stdlib name is `reserved
-    /// name`, a name the Group holds `name reused`, and an import the Group
-    /// doesn't hold with the same identity `library mismatch`.
-    pub fn addLibrary(g: *Group, l: *Library) !void {
-        try g.checkWorker();
-        g.flushChargeRefusals();
-        g.write("> add-library {s} identity={x}\n", .{ l.name, l.identity });
-        const refusal: ?[]const u8 = blk: {
-            for (stdlib_sources) |src| if (std.mem.eql(u8, src.name, l.name)) break :blk "reserved name";
-            for (g.libraries.items) |x| if (std.mem.eql(u8, x.name, l.name)) break :blk "name reused";
-            for (l.imports) |im| {
-                if (im.stdlib) continue;
-                const held = for (g.libraries.items) |x| {
-                    if (x == im or std.mem.eql(u8, &x.identity, &im.identity)) break true;
-                } else false;
-                if (!held) break :blk "library mismatch";
-            }
-            break :blk null;
-        };
-        if (refusal) |code| {
-            g.write("refused code=\"{s}\"\n", .{code});
-            if (std.mem.eql(u8, code, "reserved name")) return error.ReservedName;
-            if (std.mem.eql(u8, code, "name reused")) return error.NameReused;
-            return error.LibraryMismatch;
-        }
-        try g.libraries.append(g.gpa, l);
-    }
-
-    /// The Object Kinds the checker sees through a Script's objects.
-    const KindsView = struct {
-        objects: []const NamedObject,
-        owner: ?*objects.Object,
-
-        fn writable(context: *const anyopaque, kind: []const u8, key: []const u8) ?bool {
-            const v: *const KindsView = @ptrCast(@alignCast(context));
-            if (v.owner) |o| if (std.mem.eql(u8, o.kind.name, kind)) return o.kind.writable(key);
-            for (v.objects) |o| if (std.mem.eql(u8, o.object.kind.name, kind)) return o.object.kind.writable(key);
-            return null;
-        }
-    };
-
-    /// Makes a handle for a Host-owned thing; a duplicate id within its
-    /// kind is refused.
     pub fn object(g: *Group, kind: *const objects.Kind, id: []const u8, native: ?*anyopaque) !*objects.Object {
         return g.objectWithParent(kind, id, native, null);
     }
@@ -3800,7 +2514,7 @@ pub const Group = struct {
 
     /// Ends a cancelled Run's cleanup that failed: the rest of it doesn't
     /// run, and the Run still ends `cancelled`.
-    fn cleanupFailed(g: *Group, run: *Run) Outcome {
+    pub fn cleanupFailed(g: *Group, run: *Run) Outcome {
         g.abandonUnwinding(run);
         while (run.frames.items.len > 0) g.popFrame(run);
         return .cancelled;
@@ -3824,7 +2538,7 @@ pub const Group = struct {
 
     /// Releases every kept Grant, in code-point order, even if a prior
     /// Stop, revocation or disable already released it.
-    fn releaseScriptGrants(g: *Group, s: *const Script, reason: capabilities.ReleaseReason) !void {
+    pub fn releaseScriptGrants(g: *Group, s: *const Script, reason: capabilities.ReleaseReason) !void {
         const order = try g.gpa.alloc(*const ScriptGrant, s.grants.len);
         defer g.gpa.free(order);
         for (s.grants, order) |*sg, *o| o.* = sg;
@@ -3850,7 +2564,7 @@ pub const Group = struct {
 
     /// Queues a Delivery Input with its own copies of the names and the
     /// argument list; a refusal leaves none of them behind.
-    fn queueDelivery(g: *Group, to: []const u8, d: Delivery) !void {
+    pub fn queueDelivery(g: *Group, to: []const u8, d: Delivery) !void {
         g.markRoot(rootOf(d));
         const script_name = try g.gpa.dupe(u8, to);
         errdefer g.gpa.free(script_name);
@@ -6190,7 +4904,7 @@ pub const Group = struct {
         if (join.members.items.len >= run.limits.max_join) return g.faultOn(.join);
     }
 
-    fn abandonJoin(g: *Group, run: *Run) void {
+    pub fn abandonJoin(g: *Group, run: *Run) void {
         const join = run.join orelse return;
         for (join.members.items) |x| {
             // A member still pending, or one whose failure the fail-fast
@@ -6277,7 +4991,7 @@ pub const Group = struct {
     }
 
     /// Puts the Script's Variables back as they were when the Segment began.
-    fn restoreBase(g: *Group, run: *Run) void {
+    pub fn restoreBase(g: *Group, run: *Run) void {
         const base = run.segment_base orelse return;
         for (run.script.variables[0..base.len], base) |*v, b| {
             v.*.release();
@@ -6589,7 +5303,7 @@ pub const Group = struct {
 
     /// Rolls back a drained Stop, cancellation or Rewind, preserving its
     /// abandonment cause across deferred lifecycle crossings.
-    fn cleanupLifecycle(g: *Group, run: *Run, reason: wait_table.AbandonReason) error{Deferred}!void {
+    pub fn cleanupLifecycle(g: *Group, run: *Run, reason: wait_table.AbandonReason) error{Deferred}!void {
         g.waits.abandonReady(run, reason);
         if (run.cleanup == null) run.cleanup = .{ .outcome = .stopped };
         _ = try g.lifecycle(run, &run.cleanup.?, g.draining or g.reworking or g.landing_active);
@@ -6847,7 +5561,7 @@ pub const Group = struct {
     }
 
     /// A message from a Run, which takes `args`: all or nothing.
-    fn newDelivery(g: *Group, name: []const u8, args: []*Value, from: []const u8, root: u64) !Delivery {
+    pub fn newDelivery(g: *Group, name: []const u8, args: []*Value, from: []const u8, root: u64) !Delivery {
         errdefer releaseAll(args, g.gpa);
         const message = try g.gpa.dupe(u8, name);
         errdefer g.gpa.free(message);
@@ -6866,9 +5580,9 @@ pub const Group = struct {
     /// went. A stopped Script stays stopped.
     /// How a Stop goes: a Reload's keeps the mailbox if asked, and releases
     /// the Script's Grants with reason `reload`.
-    const StopHow = struct { keep_mailbox: bool = false, release: capabilities.ReleaseReason = .stop, discard: []const u8 = "stop" };
+    pub const StopHow = struct { keep_mailbox: bool = false, release: capabilities.ReleaseReason = .stop, discard: []const u8 = "stop" };
 
-    fn stopScript(g: *Group, s: *Script, reason: []const u8, running: ?*Run, how: StopHow) !void {
+    pub fn stopScript(g: *Group, s: *Script, reason: []const u8, running: ?*Run, how: StopHow) !void {
         var owned_running = running;
         defer if (owned_running) |r| g.endRun(r, .dropped) catch unreachable;
         if (s.stopped != null) return;
@@ -7205,7 +5919,7 @@ pub const Group = struct {
 
     /// The only terminal settlement of a Delivery, shared across copies
     /// made while climbing. Rewind and forwarding never call this.
-    fn endDelivery(g: *Group, d: Delivery, result: DeliveryResult, how: DeliveryEnd) !void {
+    pub fn endDelivery(g: *Group, d: Delivery, result: DeliveryResult, how: DeliveryEnd) !void {
         const state = d.completion.?;
         if (state.ended) return error.DeliveryAlreadyEnded;
         state.ended = true;
@@ -7279,7 +5993,7 @@ pub const Group = struct {
         try g.route(moved);
     }
 
-    fn copyDelivery(g: *Group, d: Delivery) !Delivery {
+    pub fn copyDelivery(g: *Group, d: Delivery) !Delivery {
         const gpa = g.gpa;
         const args = try gpa.dupe(*Value, d.args);
         for (args) |v| _ = v.retain();
@@ -7350,7 +6064,7 @@ pub const Group = struct {
 
     /// The Script's Persistent State at a Segment's end: its Script
     /// Variables, its mailbox, and its suspended and ready Runs.
-    fn persistentState(g: *Group, s: *Script) u64 {
+    pub fn persistentState(g: *Group, s: *Script) u64 {
         var total: u64 = 0;
         for (s.variables) |v| total += costs.size(v);
         total += mailboxState(s);
@@ -7574,7 +6288,7 @@ pub const Group = struct {
     /// Values keep their identities. Walk containers/captures iteratively and
     /// memoise shared children, so value depth never consumes the native stack.
     /// Templates come from `library` and its imports, or the Script's imports.
-    fn bindLibraryValue(g: *Group, home: *Script, library: ?*Library, value: *Value) !*Value {
+    pub fn bindLibraryValue(g: *Group, home: *Script, library: ?*Library, value: *Value) !*Value {
         if (g.compiling_library) return value.retain();
         switch (value.data) {
             .list, .map, .function => {},
@@ -7661,7 +6375,7 @@ pub const Group = struct {
     /// A Library's immutable definitions, bound once per Home Script. Keep
     /// templates shared while compiling Libraries, and extension definitions
     /// in their owning unit, where the initialiser can still write them.
-    fn definitionsOf(g: *Group, run: *const Run, frame: *const Frame) ![]*Value {
+    pub fn definitionsOf(g: *Group, run: *const Run, frame: *const Frame) ![]*Value {
         const library = frame.library orelse return run.script.definitions;
         if (g.compiling_library or library.extension > 0) return library.definitions;
         if (run.script.library_definitions.get(library)) |values| return values;
@@ -7777,13 +6491,13 @@ pub const Group = struct {
         return false;
     }
 
-    fn pushFrame(g: *Group, run: *Run, body: u32, args: []const *Value) !void {
+    pub fn pushFrame(g: *Group, run: *Run, body: u32, args: []const *Value) !void {
         return g.pushFrameIn(run, null, body, args);
     }
 
     /// Pushes a frame for a body of a Library's code, or with none, of the
     /// Run's Script.
-    fn pushFrameIn(g: *Group, run: *Run, library: ?*Library, body: u32, args: []const *Value) !void {
+    pub fn pushFrameIn(g: *Group, run: *Run, library: ?*Library, body: u32, args: []const *Value) !void {
         // A call that would pass the call depth faults at the call.
         if (run.frames.items.len + heldCount(run) >= run.script.limits.call_depth) return g.faultOn(.depth);
         const b = (if (library) |l| &l.unit else &run.script.unit).bodies[body];
@@ -7830,7 +6544,7 @@ pub const Group = struct {
         return n;
     }
 
-    fn popFrame(g: *Group, run: *Run) void {
+    pub fn popFrame(g: *Group, run: *Run) void {
         var f = run.frames.pop().?;
         for (f.locals) |v| v.release();
         for (f.stack.items) |slot| slot.release(g.gpa);
@@ -7839,7 +6553,7 @@ pub const Group = struct {
 
     // ------------------------------------------------------------ running
 
-    const Outcome = union(enum) {
+    pub const Outcome = union(enum) {
         returned: *Value,
         errored: *Value,
         clause_failed,
@@ -8933,7 +7647,7 @@ pub const Group = struct {
         return model.map(g.gpa, &.{ .{ .key = "unit", .value = unit }, .{ .key = "handler", .value = h }, .{ .key = "line", .value = line }, .{ .key = "column", .value = column } });
     }
 
-    fn writeRaise(g: *Group, run: *Run, err: *Value, pc: u32, ins: lower.Instruction) void {
+    pub fn writeRaise(g: *Group, run: *Run, err: *Value, pc: u32, ins: lower.Instruction) void {
         run.raised_at = ins.position;
         const held_handler = if (err.get("at")) |at| at.get("handler") else null;
         if (held_handler) |h| _ = h.retain();
@@ -8951,708 +7665,28 @@ pub const Group = struct {
         w.print(" at={s}:{d} pos={d}:{d}\n", .{ topName(run), pc, ins.position.line, ins.position.column }) catch {};
     }
 
-    // ------------------------------------------------------------ unwinding
+    // --- unwinding, cleanup, offers, limit faults (vm.zig) ---
+    const guardEntry = vm.guardEntry;
+    const cutStack = vm.cutStack;
+    const unwind = vm.unwind;
+    const search = vm.search;
+    const catchNext = vm.catchNext;
+    const catchAccept = vm.catchAccept;
+    const collect = vm.collect;
+    const startCleanup = vm.startCleanup;
+    const nextCleanup = vm.nextCleanup;
+    const disposeControl = vm.disposeControl;
+    const releaseHeld = vm.releaseHeld;
+    pub const abandonUnwinding = vm.abandonUnwinding;
+    const recovery = vm.recovery;
+    const chooseOffer = vm.chooseOffer;
+    const startTransfer = vm.startTransfer;
+    const offerAvailable = vm.offerAvailable;
+    const limitFault = vm.limitFault;
+    const cleanupLimit = vm.cleanupLimit;
+    const faultOn = vm.faultOn;
 
-    fn covers(e: lower.Unwind, pc: u32) bool {
-        return e.first <= pc and pc <= e.last;
-    }
-
-    /// The guard region of the top frame covering `pc`.
-    fn guardEntry(g: *Group, run: *Run, pc: u32) ?lower.Unwind {
-        _ = g;
-        for (unitOf(run, &run.frames.items[run.frames.items.len - 1]).unwind) |e| if (e.kind == .guard and covers(e, pc)) return e;
-        return null;
-    }
-
-    /// The pc a frame is at: the raising instruction for the top frame, the
-    /// call it waits on for a caller.
-    fn framePc(run: *Run, index: usize, raised: u32) u32 {
-        if (index == run.frames.items.len - 1) return raised;
-        return run.frames.items[index].pc - 1;
-    }
-
-    /// Cuts a frame's operand stack to `depth` slots.
-    fn cutStack(g: *Group, run: *Run, index: usize, depth: u32) !void {
-        const f = &run.frames.items[index];
-        while (f.stack.items.len > depth) f.stack.pop().?.release(g.gpa);
-    }
-
-    /// Whether entry `ei` of frame `index`'s unit is one a search or a
-    /// cleanup may use: in the frame's own body, inside `limit` at its
-    /// frame, and not one `skip` has already done.
-    fn usable(run: *Run, index: usize, e: lower.Unwind, ei: usize, limit: ?Limit, skip: ?Limit) bool {
-        const unit = unitOf(run, &run.frames.items[index]);
-        const body = unit.bodies[run.frames.items[index].body];
-        if (e.first < body.first or e.last > body.last) return false;
-        if (limit) |l| if (index == l.frame and ei >= l.entry) return false;
-        if (skip) |s| if (index == s.frame and ei < s.entry) return false;
-        return true;
-    }
-
-    /// The innermost control bounding an error raised now: a dispatch's
-    /// policy, or the `finally` block a cleanup is running.
-    fn limitOf(run: *Run) ?Limit {
-        const c = if (run.controls.items.len > 0) &run.controls.items[run.controls.items.len - 1] else return null;
-        return switch (c.*) {
-            .dispatch => |d| .{ .frame = d.owner, .entry = d.search.entry - 1 },
-            .cleanup => |u| if (u.next > 0 and !u.cleanups.items[u.next - 1].leave)
-                .{ .frame = u.cleanups.items[u.next - 1].frame, .entry = u.cleanups.items[u.next - 1].entry }
-            else
-                null,
-        };
-    }
-
-    /// Takes a raised error: a guard region skips its clause; otherwise a
-    /// two-phase catch search runs each catch's tests before anything is
-    /// discarded, then the exited `finally` blocks run, innermost first.
-    /// An error inside a Recovery policy or a `finally` block a cleanup is
-    /// running searches only inside it first. Returns the Run's end, if the
-    /// error ends it.
-    fn unwind(g: *Group, run: *Run, err: *Value, pc: u32, ins: lower.Instruction, charged: bool) !?Outcome {
-        const top = run.frames.items.len - 1;
-        if (g.guardEntry(run, pc)) |entry| {
-            defer err.release();
-            if (g.trace) |w| {
-                w.print("guard-skip {s} at={s}:{d} pos={d}:{d} code=", .{ run.id, topName(run), pc, ins.position.line, ins.position.column }) catch {};
-                display.writeTrace(w, err.get("code").?) catch {};
-                w.writeAll("\n") catch {};
-            }
-            try g.cutStack(run, top, entry.depth);
-            run.frames.items[top].pc = entry.target;
-            return null;
-        }
-        g.writeRaise(run, err, pc, ins);
-        return g.search(run, err, .{ .frame = top, .entry = 0, .raised = pc, .limit = limitOf(run), .position = top + 1 }, charged);
-    }
-
-    /// Charges `unwind` for frames a search leaves, as part of the charge of
-    /// the instruction driving it, which faults if the Run can't cover it.
-    fn chargeUnwind(g: *Group, run: *Run, fuel: u64) ?Outcome {
-        if (run.base == 0 and fuel > fuelLeft(run)) {
-            const d = g.driving;
-            return g.limitFault(run, .fuel, d.unit, d.pc, d.ins);
-        }
-        run.fuel += fuel;
-        return null;
-    }
-
-    /// Searches for a catch from `s`'s frame and entry outward, within its
-    /// limit. A covering catch starts its dispatch, and the run loop runs
-    /// its tests. Takes `err`.
-    fn search(g: *Group, run: *Run, err: *Value, s: Search, charged: bool) Allocator.Error!?Outcome {
-        var position = s.position;
-        const lowest = if (s.limit) |l| l.frame else 0;
-        var index = s.frame + 1;
-        while (index > lowest) {
-            index -= 1;
-            const unit = unitOf(run, &run.frames.items[index]);
-            const fpc = framePc(run, index, s.raised);
-            for (unit.unwind, 0..) |e, ei| {
-                if (e.kind != .@"catch" or !covers(e, fpc)) continue;
-                if (index == s.frame and ei < s.entry) continue;
-                if (!usable(run, index, e, ei, s.limit, null)) continue;
-                // Each search step charges the frames it leaves.
-                if (charged) if (g.chargeUnwind(run, 4 * (position -| (index + 1)))) |end| {
-                    err.release();
-                    return end;
-                };
-                position = index + 1;
-                try g.beginDispatch(run, err, index, e, .{ .frame = index, .entry = ei + 1, .raised = s.raised, .limit = s.limit, .position = position, .skip = s.skip });
-                return null;
-            }
-        }
-        if (s.limit == null) {
-            // Nothing catches it, so it leaves any Join; a caught error
-            // abandons one in `catchLeavesJoin`. A limited search goes on
-            // in a later one, or ends a cancelled Run, whose Join is
-            // already dropped.
-            g.abandonJoin(run);
-            if (charged) if (g.chargeUnwind(run, 4 * position)) |end| {
-                err.release();
-                return end;
-            };
-            var cleanups: std.ArrayList(Cleanup) = .empty;
-            errdefer cleanups.deinit(g.gpa);
-            try g.collect(run, &cleanups, 0, null, s.skip, s.raised);
-            try g.startCleanup(run, err, cleanups, .end);
-            // The failing frame's continuation keeps the failed
-            // instruction's operands.
-            if (g.failing_operands > 0) {
-                const u = &run.controls.items[run.controls.items.len - 1].cleanup;
-                const top = run.frames.items.len - 1;
-                u.failed = stackSize(run.frames.items[top].stack.items) + g.failing_operands;
-                u.failed_frame = top;
-                g.failing_operands = 0;
-            }
-            return g.nextCleanup(run, charged);
-        }
-        // It escapes the control that bounds it.
-        const bound = &run.controls.items[run.controls.items.len - 1];
-        switch (bound.*) {
-            .dispatch => return g.abortRecovery(run, err, s.raised, position, s.skip, charged),
-            .cleanup => |*u| {
-                // An error ending a cancelled Run's cleanup keeps its
-                // writes; the rest of the cleanup doesn't run.
-                if (u.then == .cancel) {
-                    if (run.cleanup_code == null) run.cleanup_code = err.get("code").?.retain();
-                    if (g.trace) |w| {
-                        w.print("cleanup-failed {s} code=", .{run.id}) catch {};
-                        display.writeTrace(w, err.get("code").?) catch {};
-                        w.writeAll("\n") catch {};
-                    }
-                    err.release();
-                    return g.cleanupFailed(run);
-                }
-                const at = u.cleanups.items[u.next - 1];
-                // An aborted policy's own `finally` blocks run in its
-                // activation, which this search leaves as a frame.
-                if (charged and u.then == .search and !u.left) if (g.chargeUnwind(run, 4)) |end| {
-                    err.release();
-                    return end;
-                };
-                const replaced = try withDuring(g.gpa, err, u.err);
-                err.release();
-                var popped = run.controls.pop().?;
-                g.disposeControl(&popped);
-                return g.search(run, replaced, .{ .frame = at.frame, .entry = at.entry, .raised = s.raised, .limit = limitOf(run), .position = position }, charged);
-            },
-        }
-    }
-
-    /// Starts a catch's tests in a dispatch activation of frame `owner`: its
-    /// own operand stack, the owner's iterator prefix and the error, over
-    /// the owner's locals. The failed frames above it are held aside, and
-    /// stay retained, until the dispatch ends.
-    fn beginDispatch(g: *Group, run: *Run, err: *Value, owner: usize, entry: lower.Unwind, s: Search) !void {
-        errdefer err.release();
-        const held = try g.gpa.dupe(Frame, run.frames.items[owner + 1 ..]);
-        errdefer g.gpa.free(held);
-        try run.controls.ensureUnusedCapacity(g.gpa, 1);
-        var activation: std.ArrayList(Slot) = .empty;
-        errdefer {
-            for (activation.items) |slot| slot.release(g.gpa);
-            activation.deinit(g.gpa);
-        }
-        const f = &run.frames.items[owner];
-        for (f.stack.items[0..@min(entry.depth, f.stack.items.len)]) |slot| try activation.append(g.gpa, retainSlot(slot));
-        try activation.append(g.gpa, .{ .value = err.retain() });
-        run.frames.shrinkRetainingCapacity(owner + 1);
-        run.controls.appendAssumeCapacity(.{ .dispatch = .{ .err = err, .owner = owner, .place = framePcHeld(run, owner, held, s.raised), .held = held, .owner_stack = f.stack, .owner_pc = f.pc, .search = s } });
-        f.stack = activation;
-        f.pc = entry.target;
-    }
-
-    /// An owner's place, with the frames above it held aside.
-    fn framePcHeld(run: *Run, owner: usize, held: []const Frame, raised: u32) u32 {
-        if (held.len == 0) return raised;
-        return run.frames.items[owner].pc - 1;
-    }
-
-    /// Ends the top dispatch: the owner gets its own stack and place back,
-    /// and the held frames return. Returns it, the caller owning its error.
-    fn endDispatch(g: *Group, run: *Run) Dispatch {
-        const d = run.controls.pop().?.dispatch;
-        const f = &run.frames.items[d.owner];
-        for (f.stack.items) |slot| slot.release(g.gpa);
-        f.stack.deinit(g.gpa);
-        f.stack = d.owner_stack;
-        f.pc = d.owner_pc;
-        // The frames were held from this list, so there is room.
-        run.frames.appendSliceAssumeCapacity(d.held);
-        g.gpa.free(d.held);
-        return d;
-    }
-
-    /// `catch-next`: the search goes on outward from the next entry.
-    fn catchNext(g: *Group, run: *Run, charged: bool) !?Outcome {
-        const d = g.endDispatch(run);
-        return g.search(run, d.err, d.search, charged);
-    }
-
-    /// `catch-accept`: the exited `finally` blocks run, innermost first,
-    /// then the owner goes on at the binding moves with the activation's
-    /// stack.
-    fn catchAccept(g: *Group, run: *Run, charged: bool) !?Outcome {
-        const d = &run.controls.items[run.controls.items.len - 1].dispatch;
-        const f = &run.frames.items[d.owner];
-        const accept: Accept = .{ .frame = d.owner, .pc = f.pc, .stack = f.stack };
-        // The activation's stack goes with the acceptance.
-        f.stack = .empty;
-        const ended = g.endDispatch(run);
-        if (catchLeavesJoin(run, ended)) g.abandonJoin(run);
-        var cleanups: std.ArrayList(Cleanup) = .empty;
-        errdefer cleanups.deinit(g.gpa);
-        try g.collect(run, &cleanups, ended.owner, ended.search.entry - 1, ended.search.skip, ended.search.raised);
-        try g.startCleanup(run, ended.err, cleanups, .{ .accept = accept });
-        return g.nextCleanup(run, charged);
-    }
-
-    /// Whether an accepted catch is outside the Join's body, so the error
-    /// left it and abandons its members. A catch inside the body keeps
-    /// them; rejected catches leave the Join intact while the search goes
-    /// on. An uncaught error abandons them in `search`.
-    fn catchLeavesJoin(run: *Run, ended: Dispatch) bool {
-        const join = run.join orelse return false;
-        if (ended.owner != join.frame) return ended.owner < join.frame;
-        const entry = unitOf(run, &run.frames.items[ended.owner]).unwind[ended.search.entry - 1];
-        return entry.first <= join.start;
-    }
-
-    /// An error escaping a Recovery policy: its original error becomes the
-    /// new one's `during`, the policy's exited `finally` blocks and then
-    /// the failure's run, and the search goes on outward from the catching
-    /// `try`, past its other catches.
-    fn abortRecovery(g: *Group, run: *Run, err: *Value, raised: u32, position: usize, skip: ?Limit, charged: bool) Allocator.Error!?Outcome {
-        const d = &run.controls.items[run.controls.items.len - 1].dispatch;
-        const replaced = try withDuring(g.gpa, err, d.err);
-        err.release();
-        errdefer replaced.release();
-        var cleanups: std.ArrayList(Cleanup) = .empty;
-        errdefer cleanups.deinit(g.gpa);
-        try g.collect(run, &cleanups, d.owner, d.search.entry - 1, skip, raised);
-        try cleanups.append(g.gpa, .{ .leave = true });
-        // The search goes on from where the policy failed, which is outside
-        // the catching `try`'s own offers.
-        var then = d.search;
-        then.position = position;
-        then.raised = if (run.frames.items.len - 1 == d.owner) raised else run.frames.items[d.owner].pc - 1;
-        try g.startCleanup(run, replaced, cleanups, .{ .search = then });
-        return g.nextCleanup(run, charged);
-    }
-
-    /// Appends the `finally` entries covering each frame's place from the
-    /// top down to `low`, innermost first: in `low`, only those before
-    /// `before`, and none `skip` has run.
-    fn collect(g: *Group, run: *Run, list: *std.ArrayList(Cleanup), low: usize, before: ?usize, skip: ?Limit, raised: u32) !void {
-        var index = run.frames.items.len;
-        const limit: ?Limit = if (before) |b| .{ .frame = low, .entry = b } else null;
-        while (index > low) {
-            index -= 1;
-            const unit = unitOf(run, &run.frames.items[index]);
-            const fpc = framePc(run, index, raised);
-            for (unit.unwind, 0..) |e, ei| {
-                if (e.kind != .finally or !covers(e, fpc)) continue;
-                if (!usable(run, index, e, ei, limit, skip)) continue;
-                try list.append(g.gpa, .{ .frame = index, .target = e.target, .depth = e.depth, .entry = ei });
-            }
-        }
-    }
-
-    /// Pushes a cleanup: its `finally` blocks run for `err`, then `then`.
-    /// Takes `err` and `cleanups`.
-    fn startCleanup(g: *Group, run: *Run, err: *Value, cleanups: std.ArrayList(Cleanup), then: Then) !void {
-        run.controls.append(g.gpa, .{ .cleanup = .{ .err = err, .cleanups = cleanups, .then = then } }) catch |e| {
-            var c: Control = .{ .cleanup = .{ .err = err, .cleanups = cleanups, .then = then } };
-            g.disposeControl(&c);
-            return e;
-        };
-    }
-
-    /// Runs the next scheduled `finally` block, or what follows the last.
-    fn nextCleanup(g: *Group, run: *Run, charged: bool) Allocator.Error!?Outcome {
-        while (true) {
-            if (run.controls.items.len == 0) return null;
-            const u = &run.controls.items[run.controls.items.len - 1].cleanup;
-            if (u.next < u.cleanups.items.len) {
-                const c = u.cleanups.items[u.next];
-                u.next += 1;
-                if (c.leave) {
-                    try g.leaveDispatch(run);
-                    continue;
-                }
-                // Entering cleanup doesn't replace the failed continuation's
-                // operands; a cancellation keeps only the prefix.
-                if (u.then != .cancel and u.failed_frame != c.frame) {
-                    // A held frame keeps what its own cleanup cut.
-                    var carried: u64 = 0;
-                    if (u.failed_frame) |k| if (k > c.frame and k < run.frames.items.len) {
-                        carried = u.failed -| stackSize(run.frames.items[k].stack.items);
-                    };
-                    u.failed = carried + stackSize(run.frames.items[c.frame].stack.items);
-                    u.failed_frame = c.frame;
-                }
-                // The failed frames above stay retained until the cleanup
-                // ends; a cancellation's are gone.
-                if (u.then == .cancel) {
-                    while (run.frames.items.len > c.frame + 1) g.popFrame(run);
-                } else if (run.frames.items.len > c.frame + 1) {
-                    try u.held.insertSlice(g.gpa, 0, run.frames.items[c.frame + 1 ..]);
-                    run.frames.shrinkRetainingCapacity(c.frame + 1);
-                }
-                try g.cutStack(run, c.frame, c.depth);
-                run.frames.items[c.frame].pc = c.target;
-                return null;
-            }
-            var done = run.controls.pop().?.cleanup;
-            done.cleanups.deinit(g.gpa);
-            g.releaseHeld(&done);
-            switch (done.then) {
-                .accept => |acc| {
-                    done.err.release();
-                    while (run.frames.items.len > acc.frame + 1) g.popFrame(run);
-                    const f = &run.frames.items[acc.frame];
-                    for (f.stack.items) |slot| slot.release(g.gpa);
-                    f.stack.deinit(g.gpa);
-                    f.stack = acc.stack;
-                    f.pc = acc.pc;
-                    return null;
-                },
-                .end => {
-                    while (run.frames.items.len > 0) g.popFrame(run);
-                    return .{ .errored = done.err };
-                },
-                .cancel => {
-                    done.err.release();
-                    while (run.frames.items.len > 0) g.popFrame(run);
-                    return .cancelled;
-                },
-                .transfer => |t| {
-                    done.err.release();
-                    defer releaseAll(t.args, g.gpa);
-                    try g.enterOffer(run, t);
-                    return null;
-                },
-                .search => |s| {
-                    // The frames above the catching one are gone; it goes on
-                    // from its own place.
-                    while (run.frames.items.len > s.frame + 1) g.popFrame(run);
-                    return g.search(run, done.err, .{ .frame = s.frame, .entry = s.entry, .raised = s.raised, .limit = s.limit, .position = s.position, .skip = .{ .frame = s.frame, .entry = s.entry } }, charged);
-                },
-            }
-        }
-    }
-
-    /// Ends the dispatch under the running cleanup once its policy's own
-    /// `finally` blocks have run, and schedules the failure's: down to the
-    /// offering frame for a transfer, or to the catching one for an abort.
-    fn leaveDispatch(g: *Group, run: *Run) !void {
-        const u_index = run.controls.items.len - 1;
-        const d_index = u_index - 1;
-        // Moved to the top, so the dispatch can end as the top control.
-        std.mem.swap(Control, &run.controls.items[u_index], &run.controls.items[d_index]);
-        const raised = run.controls.items[u_index].dispatch.search.raised;
-        const ended = g.endDispatch(run);
-        const u = &run.controls.items[d_index].cleanup;
-        u.left = true;
-        var more: std.ArrayList(Cleanup) = .empty;
-        defer more.deinit(g.gpa);
-        switch (u.then) {
-            .transfer => |t| try g.collect(run, &more, t.frame, t.offer_entry, null, raised),
-            // A cancellation's cleanup goes on to the next dispatch's
-            // policy, which it leaves in turn, or to the Run's first frame.
-            .cancel => if (d_index > 0 and run.controls.items[d_index - 1] == .dispatch) {
-                const outer = run.controls.items[d_index - 1].dispatch;
-                try g.collect(run, &more, outer.owner, outer.search.entry - 1, null, raised);
-                try more.append(g.gpa, .{ .leave = true });
-            } else try g.collect(run, &more, 0, null, null, raised),
-            else => try g.collect(run, &more, ended.owner, ended.search.entry - 1, null, raised),
-        }
-        // The cleanup holds its own error.
-        ended.err.release();
-        try u.cleanups.insertSlice(g.gpa, u.next, more.items);
-    }
-
-    /// Releases a control's own resources, for a Run that is dropped or a
-    /// control that is abandoned.
-    fn disposeControl(g: *Group, c: *Control) void {
-        switch (c.*) {
-            .dispatch => |*d| {
-                d.err.release();
-                for (d.owner_stack.items) |slot| slot.release(g.gpa);
-                d.owner_stack.deinit(g.gpa);
-                for (d.held) |*f| {
-                    for (f.locals) |v| v.release();
-                    g.gpa.free(f.locals);
-                    for (f.stack.items) |slot| slot.release(g.gpa);
-                    f.stack.deinit(g.gpa);
-                }
-                g.gpa.free(d.held);
-            },
-            .cleanup => |*u| {
-                switch (u.then) {
-                    .accept => |acc| {
-                        var stack = acc.stack;
-                        for (stack.items) |slot| slot.release(g.gpa);
-                        stack.deinit(g.gpa);
-                    },
-                    .transfer => |t| releaseAll(t.args, g.gpa),
-                    .end, .cancel, .search => {},
-                }
-                u.err.release();
-                u.cleanups.deinit(g.gpa);
-                g.releaseHeld(u);
-            },
-        }
-    }
-
-    /// Releases the failed frames a cleanup holds aside.
-    fn releaseHeld(g: *Group, u: *Unwinding) void {
-        for (u.held.items) |*f| {
-            for (f.locals) |v| v.release();
-            @import("group_allocator.zig").freeFrameBuffer(g.gpa, *Value, f.locals);
-            for (f.stack.items) |slot| slot.release(g.gpa);
-            @import("group_allocator.zig").freeFrameBuffer(g.gpa, Slot, f.stack.allocatedSlice());
-        }
-        u.held.deinit(g.gpa);
-        u.held = .empty;
-    }
-
-    /// Drops every control, innermost first, for a Run that ends without
-    /// them.
-    fn abandonUnwinding(g: *Group, run: *Run) void {
-        while (run.controls.pop()) |c| {
-            var x = c;
-            g.disposeControl(&x);
-        }
-        run.controls.deinit(g.gpa);
-        run.controls = .empty;
-    }
-
-    // ------------------------------------------------------------ offers
-
-    /// The innermost dispatch, whose failure chain offers are chosen from.
-    fn recovery(run: *Run) ?*Dispatch {
-        var i = run.controls.items.len;
-        while (i > 0) {
-            i -= 1;
-            switch (run.controls.items[i]) {
-                .dispatch => |*d| return d,
-                .cleanup => {},
-            }
-        }
-        return null;
-    }
-
-    /// The current recovery's failure chain: the innermost dispatch's, or
-    /// once a transfer's dispatch has ended, the frames its cleanup is
-    /// leaving, whose offers stay eligible until the action is entered.
-    const Chain = union(enum) { dispatch: *const Dispatch, frames: ?Limit };
-
-    fn chainOf(run: *Run) ?Chain {
-        var i = run.controls.items.len;
-        while (i > 0) {
-            i -= 1;
-            switch (run.controls.items[i]) {
-                .dispatch => |*d| return .{ .dispatch = d },
-                .cleanup => |u| if (u.left and u.then == .transfer) return .{ .frames = u.then.transfer.limit },
-            }
-        }
-        return null;
-    }
-
-    /// A found offer: its frame, counted with the held frames back in
-    /// place, its `offer` entry and record, and its place in the record.
-    const Found = struct { frame: usize, entry: usize, record: u32, offer: u32 };
-
-    /// Looks `name` up in a dispatch's failure chain: the held frames, the
-    /// owner at its place, then the frames below it within its limit,
-    /// innermost first, each try's offers in source order. `examined`
-    /// counts the frames scanned.
-    fn lookupOffer(run: *Run, chain: Chain, name: []const u8, examined: *u64) ?Found {
-        const d = switch (chain) {
-            .dispatch => |d| d,
-            .frames => |limit| return lookupFrames(run, limit, name, examined),
-        };
-        const lowest = if (d.search.limit) |l| l.frame else 0;
-        var level: usize = d.owner + d.held.len + 1;
-        while (level > lowest) {
-            level -= 1;
-            examined.* += 1;
-            // The frame at this level, and its place in the failure.
-            const frame: *const Frame = if (level > d.owner) &d.held[level - d.owner - 1] else &run.frames.items[level];
-            const place: u32 = if (level == d.owner + d.held.len) d.search.raised else if (level >= d.owner) (if (level == d.owner) d.place else frame.pc - 1) else frame.pc - 1;
-            const unit = unitOf(run, frame);
-            const body = unit.bodies[frame.body];
-            for (unit.unwind, 0..) |e, ei| {
-                if (e.kind != .offer or !covers(e, place)) continue;
-                if (e.first < body.first or e.last > body.last) continue;
-                if (d.search.limit) |l| if (level == l.frame and ei >= l.entry) continue;
-                for (unit.offers[e.target].offers, 0..) |o, j| if (std.mem.eql(u8, o.name, name)) return .{ .frame = level, .entry = ei, .record = e.target, .offer = @intCast(j) };
-            }
-        }
-        return null;
-    }
-
-    /// Looks `name` up in the Run's frames, innermost first, each at the
-    /// instruction it is running or waiting on.
-    fn lookupFrames(run: *Run, limit: ?Limit, name: []const u8, examined: *u64) ?Found {
-        const lowest = if (limit) |l| l.frame else 0;
-        var level = run.frames.items.len;
-        while (level > lowest) {
-            level -= 1;
-            examined.* += 1;
-            const frame = &run.frames.items[level];
-            const place = frame.pc - 1;
-            const unit = unitOf(run, frame);
-            for (unit.unwind, 0..) |e, ei| {
-                if (e.kind != .offer or !covers(e, place)) continue;
-                if (!usable(run, level, e, ei, limit, null)) continue;
-                for (unit.offers[e.target].offers, 0..) |o, j| if (std.mem.eql(u8, o.name, name)) return .{ .frame = level, .entry = ei, .record = e.target, .offer = @intCast(j) };
-            }
-        }
-        return null;
-    }
-
-    /// `choose-offer`: the nearest offer named `name` in the failure chain,
-    /// with exactly `args.len` parameters. Its policy's own `finally`
-    /// blocks run, then the failure's down to the offering `try`, then the
-    /// action is entered. Takes `args`.
-    fn chooseOffer(g: *Group, run: *Run, name: []const u8, args: []*Value, pc: u32, ins: lower.Instruction, m: *costs.Measures) !Step {
-        m.count = args.len;
-        const d = recovery(run) orelse {
-            releaseAll(args, g.gpa);
-            return g.raiseUnavailable(name);
-        };
-        var examined: u64 = 0;
-        const found = lookupOffer(run, .{ .dispatch = d }, name, &examined);
-        m.fuel_extra = 4 * examined;
-        const f = found orelse {
-            releaseAll(args, g.gpa);
-            return g.raiseUnavailable(name);
-        };
-        const frame: *const Frame = if (f.frame > d.owner) &d.held[f.frame - d.owner - 1] else &run.frames.items[f.frame];
-        const offer = unitOf(run, frame).offers[f.record].offers[f.offer];
-        if (offer.binds.len != args.len) {
-            releaseAll(args, g.gpa);
-            return g.raise("wrong arity", &.{});
-        }
-        run.attempts += 1;
-        if (g.trace) |w| {
-            w.print("offer-chosen {s} attempt={d} name=", .{ run.id, run.attempts }) catch {};
-            const shown_name = try model.text(g.gpa, name);
-            defer shown_name.release();
-            display.writeTrace(w, shown_name) catch {};
-            w.print(" at={s}:{d} target={s}:{d}", .{ topName(run), pc, unitName(run, frame), offer.entry }) catch {};
-            if (args.len > 0) {
-                w.writeAll(" args=") catch {};
-                const shown = try model.list(g.gpa, args);
-                defer shown.release();
-                display.writeTrace(w, shown) catch {};
-            }
-            w.writeAll("\n") catch {};
-        }
-        _ = ins;
-        return .{ .transfer = .{ .frame = f.frame, .offer_entry = f.entry, .record = f.record, .offer = f.offer, .args = args, .attempt = run.attempts, .limit = d.search.limit } };
-    }
-
-    fn raiseUnavailable(g: *Group, name: []const u8) error{ Raised, OutOfMemory } {
-        const n = model.text(g.gpa, name) catch return error.OutOfMemory;
-        defer n.release();
-        return g.raise("offer unavailable", &.{.{ .key = "name", .value = n }});
-    }
-
-    /// Starts a chosen transfer: the policy's own `finally` blocks, then
-    /// the failure's, then the action.
-    fn startTransfer(g: *Group, run: *Run, t: Transfer, pc: u32, charged: bool) !?Outcome {
-        errdefer releaseAll(t.args, g.gpa);
-        const d = recovery(run).?;
-        var cleanups: std.ArrayList(Cleanup) = .empty;
-        errdefer cleanups.deinit(g.gpa);
-        try g.collect(run, &cleanups, d.owner, d.search.entry - 1, null, pc);
-        try cleanups.append(g.gpa, .{ .leave = true });
-        const err = d.err.retain();
-        try g.startCleanup(run, err, cleanups, .{ .transfer = t });
-        return g.nextCleanup(run, charged);
-    }
-
-    /// Enters a chosen action: the frames above its `try` are gone, its
-    /// parameters bind at once, and it starts at its entry.
-    fn enterOffer(g: *Group, run: *Run, t: Transfer) !void {
-        while (run.frames.items.len > t.frame + 1) g.popFrame(run);
-        const f = &run.frames.items[t.frame];
-        const unit = unitOf(run, f);
-        const record = unit.offers[t.record];
-        const offer = record.offers[t.offer];
-        try g.cutStack(run, t.frame, record.depth);
-        for (offer.binds, t.args) |slot, v| {
-            f.locals[slot].release();
-            f.locals[slot] = v.retain();
-        }
-        f.pc = offer.entry;
-        g.write("offer-entered {s} attempt={d} target={s}:{d}\n", .{ run.id, t.attempt, unitName(run, f), offer.entry });
-    }
-
-    /// `offerAvailable`: whether the current recovery's failure chain
-    /// offers a valid Name, with the frames it scanned.
-    fn offerAvailable(g: *Group, run: *Run, args: []const *Value, m: *costs.Measures) !*Value {
-        m.builtin = "offerAvailable";
-        m.args = args;
-        if (args[0].data != .text) return g.wrongKind("text", args[0]);
-        const name = args[0].data.text;
-        const chain = chainOf(run) orelse return boolean(g.gpa, false);
-        if (!validName(name)) return boolean(g.gpa, false);
-        var examined: u64 = 0;
-        const found = lookupOffer(run, chain, name, &examined);
-        m.fuel_extra = 4 * examined;
-        return boolean(g.gpa, found != null);
-    }
-
-    /// A Limit Fault at an instruction: its `fault` record, naming the
-    /// Script Variables the rollback changes back, then the Segment's
-    /// bindings restored, its pending calls abandoned and its frames gone.
-    /// Nothing of the instruction's charge is made.
-    fn limitFault(g: *Group, run: *Run, limit: Fault, unit: []const u8, pc: u32, ins: lower.Instruction) Outcome {
-        // A limit during a cancelled Run's cleanup ends the cleanup, and
-        // rolls back its writes.
-        if (run.cleanup_from != null) {
-            return g.cleanupLimit(run, limit);
-        }
-        // The fault names the Handler or function the code is in, as
-        // talk.go's does. Unlike a raise, a Lambda keeps its own body name.
-        const handler = if (run.frames.items.len > 0) blk: {
-            const f = &run.frames.items[run.frames.items.len - 1];
-            break :blk unitOf(run, f).bodies[f.body].name;
-        } else run.handler;
-        run.end_at = .{ .unit = unit, .line = ins.position.line, .column = ins.position.column, .handler = handler, .pc = pc };
-        if (g.trace) |w| {
-            w.print("fault {s} limit={s} at={s}:{d} pos={d}:{d}", .{ run.id, @tagName(limit), unit, pc, ins.position.line, ins.position.column }) catch {};
-            if (run.segment_base) |base| {
-                var first = true;
-                // Variables an extension added since the Segment began
-                // aren't in its base.
-                for (run.script.variables[0..base.len], base, run.script.variableNames()[0..base.len]) |v, b, name| {
-                    if (v == b or (v.equal(b) catch false)) continue;
-                    w.print("{s}{s}", .{ if (first) " rollback=[" else ", ", name }) catch {};
-                    first = false;
-                }
-                if (!first) w.writeAll("]") catch {};
-            }
-            w.writeAll("\n") catch {};
-        }
-        g.restoreBase(run);
-        // A suspension's wait goes with the Run.
-        if (run.waiting) |p| {
-            // A call or a send that waits for a reply is abandoned.
-            if (run.join == null) {
-                const call_id = if (p.call) |c| c.id else p.id;
-                if (call_id.len > 0) g.write("abandon {s}\n", .{call_id});
-            }
-            g.waits.take(p);
-            g.waits.abandonWait(p, .limit);
-            g.destroyPending(p);
-        }
-        g.abandonJoin(run);
-        g.abandonUnwinding(run);
-        while (run.frames.items.len > 0) g.popFrame(run);
-        return .{ .faulted = limit };
-    }
-
-    fn cleanupLimit(g: *Group, run: *Run, limit: Fault) Outcome {
-        // The Fuel a cleanup runs out of is its Cleanup Budget.
-        g.write("cleanup-failed {s} limit={s}\n", .{ run.id, @tagName(if (limit == .fuel) .cleanup else limit) });
-        run.cleanup_limit = @tagName(if (limit == .fuel) .cleanup else limit);
-        g.restoreBase(run);
-        run.cleanup_limited = true;
-        return g.cleanupFailed(run);
-    }
-
-    /// Faults the current instruction on its own limit.
-    fn faultOn(g: *Group, limit: Fault) error{LimitFault} {
-        g.pending_fault = limit;
-        return error.LimitFault;
-    }
-
-    const Step = union(enum) {
+    pub const Step = union(enum) {
         next,
         returned: *Value,
         clause_failed,
@@ -9692,7 +7726,7 @@ pub const Group = struct {
     }
 
     /// Raises a catalogue error with its fields.
-    fn raise(g: *Group, code: []const u8, fields: []const model.Pair) error{ Raised, OutOfMemory } {
+    pub fn raise(g: *Group, code: []const u8, fields: []const model.Pair) error{ Raised, OutOfMemory } {
         var pairs: std.ArrayList(model.Pair) = .empty;
         defer pairs.deinit(g.gpa);
         const code_value = model.text(g.gpa, code) catch return error.OutOfMemory;
@@ -12260,7 +10294,7 @@ pub const Group = struct {
         }
     }
 
-    fn wrongKind(g: *Group, expected: []const u8, got: *const Value) error{ Raised, OutOfMemory } {
+    pub fn wrongKind(g: *Group, expected: []const u8, got: *const Value) error{ Raised, OutOfMemory } {
         const e = model.text(g.gpa, expected) catch return error.OutOfMemory;
         defer e.release();
         const k = model.text(g.gpa, kindName(got)) catch return error.OutOfMemory;
@@ -12323,60 +10357,7 @@ fn errorEntry(code: []const u8) ?errors_table.ErrorsTableErrorEntry {
 /// code calls through it.
 /// The Script's Grants; as used, only the Operations its code or its
 /// Libraries' `needs` call.
-fn keptGrants(a: Allocator, named: []const NamedGrant, unit: *const lower.Unit, imports: []const *Library, as_used: bool) ![]ScriptGrant {
-    var out: std.ArrayList(ScriptGrant) = .empty;
-    for (named) |n| {
-        const kept = try a.dupe(bool, n.grant.operations);
-        // A `wait` may count any Quantity, so the musical clock is kept
-        // whole (chapter 9, The musical clock).
-        if (as_used and !std.mem.eql(u8, n.name, musical_clock)) {
-            for (kept, n.grant.capability.operations) |*k, op| {
-                if (!k.*) continue;
-                k.* = for (unit.code) |ins| switch (ins.op) {
-                    .ask, .tell, .ask_wait, .join_ask => if (std.mem.eql(u8, ins.operands[0].text, n.name) and std.mem.eql(u8, ins.operands[1].text, op.name)) break true,
-                    else => {},
-                } else needed(imports, n.name, op.name);
-            }
-            // A kept opener keeps its abandonment Operation.
-            const ops = n.grant.capability.operations;
-            for (ops, 0..) |op, i| if (kept[i] and op.scope == .opens) {
-                kept[n.grant.capability.find(op.scope.opens.abandon).?] = true;
-            };
-            // A `send` is known to be remote only when it runs, so a `peer`
-            // Grant that can `reach` or `expose` keeps `post` and `call`,
-            // and one that can `expose` keeps `caller` (chapter 7).
-            const c = n.grant.capability;
-            if (std.mem.eql(u8, c.name, "peer")) {
-                const on = struct {
-                    fn f(cap: *const capabilities.Capability, flags: []const bool, name: []const u8) bool {
-                        const i = cap.find(name) orelse return false;
-                        return flags[i];
-                    }
-                }.f;
-                const exposing = on(c, kept, "expose");
-                const reaching = exposing or on(c, kept, "reach");
-                for ([_][]const u8{ "post", "call", "caller" }) |name| {
-                    const wanted = if (std.mem.eql(u8, name, "caller")) exposing else reaching;
-                    if (!wanted) continue;
-                    if (c.find(name)) |i| kept[i] = kept[i] or n.grant.operations[i];
-                }
-            }
-            if (std.mem.indexOfScalar(bool, kept, true) == null) continue;
-        }
-        try out.append(a, .{ .name = try a.dupe(u8, n.name), .grant = n.grant, .kept = kept });
-    }
-    return out.items;
-}
-
-/// Whether a Library's `needs` call the Operation through the Grant name.
-fn needed(imports: []const *Library, grant: []const u8, operation: []const u8) bool {
-    for (imports) |l| for (l.needs) |need| {
-        if (std.mem.eql(u8, need.grant, grant) and std.mem.eql(u8, need.operation, operation)) return true;
-    };
-    return false;
-}
-
-fn retainSlot(slot: Slot) Slot {
+pub fn retainSlot(slot: Slot) Slot {
     return switch (slot) {
         .value => |v| .{ .value = v.retain() },
         .iterator => |it| blk: {
@@ -12400,14 +10381,14 @@ fn retainSlot(slot: Slot) Slot {
 
 /// A map with `key` added at its end.
 /// `err` with `during` added, unless it has one.
-fn withDuring(gpa: Allocator, err: *Value, during: *Value) Allocator.Error!*Value {
+pub fn withDuring(gpa: Allocator, err: *Value, during: *Value) Allocator.Error!*Value {
     if (err.get("during") != null) return err.retain();
     // Adding a key to a map can only run out of memory.
     return withKey(gpa, err, "during", during) catch return error.OutOfMemory;
 }
 
 /// An ordinary Name: an identifier word that isn't a Reserved Word or `_`.
-fn validName(w: []const u8) bool {
+pub fn validName(w: []const u8) bool {
     if (w.len == 0 or std.mem.eql(u8, w, "_")) return false;
     if (!(std.ascii.isAlphabetic(w[0]) or w[0] == '_' or w[0] >= 0x80)) return false;
     for (w) |c| if (!(std.ascii.isAlphanumeric(c) or c == '_' or c >= 0x80)) return false;
@@ -12425,7 +10406,7 @@ fn withKey(gpa: Allocator, map: *Value, key: []const u8, value: *Value) !*Value 
     return out;
 }
 
-fn definitionIndex(unit: *const lower.Unit, name: []const u8) usize {
+pub fn definitionIndex(unit: *const lower.Unit, name: []const u8) usize {
     for (unit.definitions, 0..) |d, i| if (std.mem.eql(u8, d, name)) return i;
     unreachable;
 }
@@ -12436,7 +10417,7 @@ fn chunkKind(name: []const u8) chunks.Kind {
 }
 
 /// A key operand, from its display form.
-fn keyOperand(a: Allocator, shown: []const u8) ![]const u8 {
+pub fn keyOperand(a: Allocator, shown: []const u8) ![]const u8 {
     if (literalKey(shown)) |key| return key;
     const v = display.parse(a, shown, .{}) catch return error.OutOfMemory;
     return v.data.text;
@@ -12445,24 +10426,11 @@ fn keyOperand(a: Allocator, shown: []const u8) ![]const u8 {
 /// A key operand's text when its display form is one quoted piece of
 /// printable ASCII: verbatim between its quotes, which hold no escapes, and
 /// already NFC. Null for any other form, which `display.parse` reads.
-fn literalKey(shown: []const u8) ?[]const u8 {
+pub fn literalKey(shown: []const u8) ?[]const u8 {
     if (shown.len < 2 or shown[0] != '"' or shown[shown.len - 1] != '"') return null;
     const key = shown[1 .. shown.len - 1];
     for (key) |c| if (c < 0x20 or c > 0x7e or c == '"') return null;
     return key;
-}
-
-test "literal key operands read as display.parse reads them" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    for ([_][]const u8{ "\"vx\"", "\"\"", "\"a b\\c~{}\"", "\"id\"" }) |shown| {
-        try std.testing.expectEqualStrings(try keyOperand(a, shown), literalKey(shown).?);
-        try std.testing.expectEqualStrings((try display.parse(a, shown, .{})).data.text, literalKey(shown).?);
-    }
-    // Other forms are parsed.
-    for ([_][]const u8{ "\"caf\u{e9}\"", "\"a\" & quote & \"b\"", "tab", "\"", "x" }) |shown| try std.testing.expect(literalKey(shown) == null);
-    try std.testing.expectEqualStrings("a\"b", try keyOperand(a, "\"a\" & quote & \"b\""));
 }
 
 pub fn kindName(v: *const Value) []const u8 {
@@ -12485,17 +10453,17 @@ pub fn kindName(v: *const Value) []const u8 {
     };
 }
 
-fn nothing(gpa: Allocator) !*Value {
+pub fn nothing(gpa: Allocator) !*Value {
     return model.scalar(gpa, .nothing);
 }
 
-fn boolean(gpa: Allocator, b: bool) !*Value {
+pub fn boolean(gpa: Allocator, b: bool) !*Value {
     return model.scalar(gpa, .{ .bool = b });
 }
 
 pub const releaseValues = releaseAll;
 
-fn releaseAll(values: []*Value, gpa: Allocator) void {
+pub fn releaseAll(values: []*Value, gpa: Allocator) void {
     for (values) |v| v.release();
     gpa.free(values);
 }
@@ -12541,7 +10509,7 @@ pub fn musicalClockCapability(c: *const capabilities.Capability) bool {
 
 /// Whether a Grant can be the musical clock: a musical clock's Capability,
 /// with its `wait` granted.
-fn musicalClock(grant: *const capabilities.Grant) bool {
+pub fn musicalClock(grant: *const capabilities.Grant) bool {
     return musicalClockCapability(grant.capability) and grant.operations[0];
 }
 
@@ -12708,16 +10676,16 @@ pub fn messageName(name: []const u8, count: usize) bool {
 }
 
 /// The code a frame runs: its Library's, or its Run's Script's.
-fn unitOf(run: *const Run, frame: *const Frame) *const lower.Unit {
+pub fn unitOf(run: *const Run, frame: *const Frame) *const lower.Unit {
     return if (frame.library) |l| &l.unit else &run.script.unit;
 }
 
-fn unitName(run: *const Run, frame: *const Frame) []const u8 {
+pub fn unitName(run: *const Run, frame: *const Frame) []const u8 {
     return if (frame.library) |l| l.name else run.script.name;
 }
 
 /// The unit name of the Run's top frame, as `at=` names it.
-fn topName(run: *const Run) []const u8 {
+pub fn topName(run: *const Run) []const u8 {
     return unitName(run, &run.frames.items[run.frames.items.len - 1]);
 }
 
@@ -12756,258 +10724,6 @@ fn blockDeadline(frame: *const Frame) ?Deadline {
     return null;
 }
 
-test "Delivery completion follows path copies and distinguishes Script sends with id zero" {
-    const t = std.testing;
-    var g: Group = .init(t.allocator, null);
-    defer g.deinit();
-    const original = try g.newDelivery("message", &.{}, "sender/r1", 0);
-    defer g.releaseDelivery(original);
-    const copy = try g.copyDelivery(original);
-    defer g.releaseDelivery(copy);
-    const other = try g.newDelivery("message", &.{}, "sender/r1", 0);
-    defer g.releaseDelivery(other);
-    try t.expectEqual(@as(u64, 0), original.id);
-    try t.expectEqual(original.id, other.id);
-    try t.expectEqual(original.completion, copy.completion);
-    try t.expect(!original.completion.?.ended);
-    try g.endDelivery(copy, .{ .failed = .{ .reason = "unhandled" } }, .{});
-    try t.expectError(error.DeliveryAlreadyEnded, g.endDelivery(original, .{ .failed = .{ .reason = "stopped" } }, .{}));
-    try g.endDelivery(other, .{ .failed = .{ .reason = "stopped" } }, .{});
-    try t.expectEqual(@as(u32, 0), g.results.count());
-}
-
-test "Delivery completion rejects duplicate success and failure without replacing Host results" {
-    const t = std.testing;
-    var g: Group = .init(t.allocator, null);
-    defer g.deinit();
-    try g.queueDelivery("receiver", .{ .id = 1, .message = "message", .args = &.{}, .request = true });
-    try g.queueDelivery("receiver", .{ .id = 2, .message = "message", .args = &.{}, .request = true });
-    const success = g.inputs.items[0].deliver.delivery;
-    const failure = g.inputs.items[1].deliver.delivery;
-    try g.endDelivery(success, .{ .returned = try model.text(t.allocator, "answer") }, .{});
-    try t.expectError(error.DeliveryAlreadyEnded, g.endDelivery(success, .{ .failed = .{ .reason = "cancelled" } }, .{}));
-    try t.expectEqualStrings("answer", g.results.get(1).?.data.text);
-    try g.endDelivery(failure, .{ .failed = .{ .reason = "stopped" } }, .{});
-    try t.expectError(error.DeliveryAlreadyEnded, g.endDelivery(failure, .{ .failed = .{ .reason = "unhandled" } }, .{}));
-    try t.expect(g.results.get(2).?.data == .nothing);
-}
-
-/// Host inputs for a Run-lifetime allocation sweep. Loading and initial
-/// admission succeed; every allocation from the first Pump onward is refused
-/// in turn, including later admission, settlement and terminal cleanup.
-const RunSweep = struct {
-    const Step = union(enum) {
-        deliver: bool,
-        pump: struct { seconds: i64 = 0, cap: u64 = 0 },
-        cancel: []const u8,
-        stop,
-        rewind: []const u8,
-        answer: []const u8,
-        charge: []const u8,
-    };
-    const Host = struct {
-        stop_during_call: bool = false,
-        fn call(context: ?*anyopaque, c: *capabilities.Call, _: []const *Value) capabilities.Outcome {
-            const h: *@This() = @ptrCast(@alignCast(context.?));
-            if (h.stop_during_call) {
-                const g: *Group = @ptrCast(@alignCast(c.owner.?));
-                g.stopInput("s", "requested") catch return .broken;
-                return .{ .value = nothing(c.gpa) catch return .broken };
-            }
-            return .started;
-        }
-    };
-
-    fn inputs(g: *Group, steps: []const Step, failing: *std.testing.FailingAllocator, fail_at: usize) !void {
-        var pumping = false;
-        for (steps) |step| switch (step) {
-            .deliver => |request| _ = try g.deliver("s", "go", &.{}, request),
-            .pump => |p| {
-                if (!pumping) {
-                    failing.fail_index = failing.alloc_index + fail_at;
-                    failing.resize_fail_index = failing.resize_index;
-                    pumping = true;
-                }
-                try g.pumpWith(.{ .seconds = p.seconds, .micros = 0 }, 0, p.cap);
-            },
-            .cancel => |id| try g.cancelRunInput(id),
-            .stop => try g.stopInput("s", "requested"),
-            .rewind => |id| try g.rewindRunInput(id),
-            .answer => |id| {
-                const v = try nothing(g.gpa);
-                g.settle(id, .{ .answer = .{ .value = v, .fuel = 0 } }) catch |e| {
-                    v.release();
-                    return e;
-                };
-            },
-            .charge => |id| _ = try g.requestCharge(id, 1001),
-        };
-        try std.testing.expect(pumping);
-    }
-
-    fn check(source: []const u8, steps: []const Step, stop_during_call: bool) !void {
-        const t = std.testing;
-        var fail_at: usize = 0;
-        while (true) : (fail_at += 1) {
-            // Bound an accidentally nonterminating sweep without restricting
-            // the allocation counts exercised by any of these small Scripts.
-            try t.expect(fail_at < 10_000);
-            var failing: t.FailingAllocator = .init(t.allocator, .{});
-            {
-                var host: Host = .{ .stop_during_call = stop_during_call };
-                var shape: capabilities.Shape = .{ .allocator = t.allocator, .data = .{ .kind = .any } };
-                var ops = [_]capabilities.Operation{.{ .name = "fetch", .args = &.{}, .result = &shape, .mode = if (stop_during_call) .immediate else .suspending, .metering = if (stop_during_call) null else .read_only, .host = .{ .call = Host.call, .context = &host } }};
-                var capability: capabilities.Capability = .{ .name = "resource", .operations = &ops };
-                var allowed = [_]bool{true};
-                var grant: capabilities.Grant = .{ .capability = &capability, .operations = &allowed };
-                var g: Group = .init(failing.allocator(), null);
-                defer g.deinit();
-                const loaded = try g.load("s", source, .{ .grants = &.{.{ .name = "api", .grant = &grant }}, .limits = .{ .fuel_per_run = 1000 } });
-                try t.expect(loaded == .loaded);
-                if (inputs(&g, steps, &failing, fail_at)) |_| {
-                    if (!failing.has_induced_failure) {
-                        try t.expectEqual(@as(usize, 0), loaded.loaded.live.items.len);
-                        try t.expectEqual(@as(usize, 0), loaded.loaded.work.items.len);
-                        // Every Request in these sequences must settle.
-                        var id: u64 = 0;
-                        for (steps) |step| if (step == .deliver) {
-                            id += 1;
-                            if (step.deliver) try t.expect(g.results.contains(id));
-                        };
-                    }
-                } else |err| {
-                    if (!failing.has_induced_failure) return err;
-                    try t.expectEqual(error.OutOfMemory, err);
-                }
-            }
-            if (failing.allocated_bytes != failing.freed_bytes) {
-                std.debug.print("Run sweep failed at allocation {d}: {s}\n", .{ fail_at, source });
-            }
-            try t.expectEqual(failing.allocated_bytes, failing.freed_bytes);
-            if (!failing.has_induced_failure) {
-                try t.expect(fail_at > 0);
-                break;
-            }
-        }
-    }
-};
-
-test "Run end sweep: finish as a Request and plain message, including refused completion (#1299, #1331)" {
-    for ([_]bool{ false, true }) |request| for ([_][]const u8{
-        "on go\nend go\n",
-        "script variable n = 1\non go\nreturn n\nend go\n",
-    }) |source| try RunSweep.check(source, &.{ .{ .deliver = request }, .{ .pump = .{} } }, false);
-}
-
-test "Run end sweep: cancelling a parked Run preserves the clause queue (#1063, #1331)" {
-    try RunSweep.check("on go, queued\nwait 1 s\nend go\n", &.{
-        .{ .deliver = true },           .{ .deliver = true },           .{ .deliver = true },
-        .{ .pump = .{} },               .{ .cancel = "s/r2" },          .{ .pump = .{} },
-        .{ .pump = .{ .seconds = 1 } }, .{ .pump = .{ .seconds = 2 } },
-    }, false);
-}
-
-test "Run end sweep: Stop discards suspended Calls (#1331)" {
-    try RunSweep.check("on go\nask api to fetch and wait\nend go\n", &.{
-        .{ .deliver = true }, .{ .deliver = true }, .{ .pump = .{} }, .stop, .{ .pump = .{} },
-    }, false);
-}
-
-test "Run end sweep: Stop lands during a Pump (#1331)" {
-    try RunSweep.check("on go\nask api to fetch\nend go\n", &.{ .{ .deliver = true }, .{ .pump = .{} } }, true);
-}
-
-test "Run end sweep: rewind returns the message and releases the preempted Run (#1331)" {
-    try RunSweep.check("on go\nreturn 42\nend go\n", &.{
-        .{ .deliver = true }, .{ .pump = .{ .cap = 1 } }, .{ .rewind = "s/r1" }, .{ .pump = .{} }, .{ .pump = .{} },
-    }, false);
-}
-
-test "Run end sweep: refused charge ends a suspended Run (#1331)" {
-    try RunSweep.check("on go\nask api to fetch and wait\nend go\n", &.{
-        .{ .deliver = true }, .{ .pump = .{} }, .{ .charge = "s/r1.c1" }, .{ .pump = .{} },
-    }, false);
-}
-
-test "Run end sweep: deferred Call release (#1322, #1331)" {
-    try RunSweep.check("on go\nask api to fetch and wait\nend go\n", &.{
-        .{ .deliver = true }, .{ .pump = .{} }, .{ .answer = "s/r1.c1" }, .{ .pump = .{} },
-        .{ .deliver = true }, .{ .pump = .{} }, .{ .answer = "s/r2.c1" }, .{ .pump = .{} },
-    }, false);
-}
-
-test "Library diamond needs visit identities once and keep distinct equivalent calls (#1394)" {
-    const testing = std.testing;
-    const Build = struct {
-        fn library(name: []const u8, source: []const u8, imports: []const *Library, shape: *capabilities.Shape) !*Library {
-            const result = try compileLibrary(testing.allocator, name, "1", source, imports, &.{.{ .name = "io", .operations = &.{.{ .name = "read", .mode = .immediate, .args = &.{shape} }} }});
-            try testing.expect(result == .library);
-            return result.library;
-        }
-    };
-    const number = try capabilities.Shape.kind(testing.allocator, .number);
-    defer number.release();
-    const source = "function fetch\n ask io to read 1\n ask io to read 1\n return it\nend fetch\n";
-    const base = try Build.library("base", source, &.{}, number);
-    defer base.destroy();
-    // Separate compiled handles of the same code identity still share sites.
-    const copy = try Build.library("base", source, &.{}, number);
-    defer copy.destroy();
-    const left = try Build.library("left", "use fetch from base\nfunction l\n return fetch()\nend l\n", &.{base}, number);
-    defer left.destroy();
-    const right = try Build.library("right", "use fetch from base\nfunction r\n return fetch()\nend r\n", &.{copy}, number);
-    defer right.destroy();
-    const top = try Build.library("top", "use l from left\nuse r from right\nprivate function unused\n ask io to read 99\n return it\nend unused\nfunction run\n return [l(),r()]\nend run\n", &.{ left, right }, number);
-    defer top.destroy();
-    try testing.expectEqual(@as(usize, 1), top.direct_needs);
-    try testing.expectEqual(@as(usize, 3), top.needs.len);
-    try testing.expectEqual(@as(usize, 1), top.operations.len);
-}
-
-test "bound Library definitions reuse containers without allocating on later reads" {
-    const testing = std.testing;
-    const compiled = try compileLibrary(testing.allocator, "helper", "1",
-        \\constant plain = [1, 2, 3]
-        \\constant box = {f: given x: x + 1}
-        \\function read
-        \\  return box
-        \\end read
-        \\
-    , &.{}, null);
-    try testing.expect(compiled == .library);
-    const library = compiled.library;
-    defer library.destroy();
-    var failing = testing.FailingAllocator.init(testing.allocator, .{});
-    var g: Group = .init(failing.allocator(), null);
-    defer g.deinit();
-    try g.addLibrary(library);
-    const loaded = try g.load("a", "use read from helper\n", .{});
-    try testing.expect(loaded == .loaded);
-    var run: Run = .{ .id = "", .script = loaded.loaded, .delivery = .{ .id = 0, .message = "", .args = &.{}, .request = false } };
-    const frame: Frame = .{ .library = library, .body = 0, .pc = 0, .locals = &.{} };
-    const values = try g.definitionsOf(&run, &frame);
-    const box = definitionIndex(&library.unit, "box");
-    const plain = definitionIndex(&library.unit, "plain");
-    try testing.expect(values[box] != library.definitions[box]);
-    try testing.expectEqual(library.definitions[plain], values[plain]);
-    const callback = values[box].data.map.at(0).value;
-    try testing.expectEqualStrings("a", callback.data.function.home);
-    try testing.expect(g.codeOfValue(callback) != null);
-    try testing.expect(g.codeOfValue(library.definitions[box].data.map.at(0).value) == null);
-
-    // Refuse every new allocation: neither a plain container nor a bound
-    // template container may rebuild the import closure or walk its children.
-    failing.fail_index = failing.alloc_index;
-    failing.resize_fail_index = failing.resize_index;
-    for (0..100) |_| {
-        const again = try g.definitionsOf(&run, &frame);
-        try testing.expectEqual(values.ptr, again.ptr);
-        try testing.expectEqual(values[box], again[box]);
-        try testing.expectEqual(values[plain], again[plain]);
-    }
-    try testing.expect(!failing.has_induced_failure);
-}
-
 /// The `capability` and `operation` entries of a refused call's error,
 /// made on first use.
 const CallWhere = struct {
@@ -13032,3 +10748,7 @@ const CallWhere = struct {
         if (w.made) |made| for (made) |p| p.value.release();
     }
 };
+
+test {
+    _ = @import("machine_test.zig");
+}

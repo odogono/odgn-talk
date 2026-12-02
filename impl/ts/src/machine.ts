@@ -2,6 +2,7 @@ import { CallMeter } from './call-meter';
 import { callId } from './call-id';
 import { deferFault, machineDebug } from './debug';
 import { trackOperation } from './operation-promises';
+import { framesAt, validateRunSnapshot } from './run-snapshot-validate';
 /* eslint require-yield: "off" */
 // Chapter 8's Abstract Machine over the code units the lowering produces. A
 // Run's frames, slots and operand stacks follow chapter 8's state; each
@@ -728,12 +729,6 @@ const LEAVE: CleanupStep = {
   leave: true,
   target: 0,
 };
-const requireSnapshot = (ok: unknown): void => {
-  if (!ok) {
-    throw new HostError('invalid save');
-  }
-};
-const snapshotCounter = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
 /**
  * What happened in a Run that a Trace records: each raise, caught or not,
@@ -1756,333 +1751,26 @@ export class Run {
 
   /** Validate decoded control after the graph is complete, before Host rebinding. */
   validateSnapshot(knownCode: ReadonlySet<object>): void {
-    try {
-      this.validateControl(knownCode);
-    } catch {
-      throw new HostError('invalid save');
-    }
-  }
-
-  /**
-   * The error control's records: each refers to the frames, Unwind Table
-   * entries and offers it names, and they nest as the machine makes them.
-   */
-  private validateControls(): void {
-    const cancel = this.controls.findIndex(
-      c => c.k === 'cleanup' && c.then?.k === 'cancel',
+    validateRunSnapshot(
+      {
+        alloc: this.alloc,
+        cancelling: this.cancelling,
+        cleanupFrom: this.cleanupFrom,
+        controls: this.controls,
+        done: this.done,
+        frames: this.frames,
+        fuel: this.fuel,
+        join: this.join,
+        memberTarget: this.memberTarget.bind(this),
+        offerAttempt: this.offerAttempt,
+        raisedAt: this.raisedAt,
+        records: this.records,
+        script: this.script,
+        segmentBase: this.segmentBase,
+        suspended: this.suspended,
+      },
+      knownCode,
     );
-    requireSnapshot(
-      this.cancelling
-        ? cancel < 0
-          ? this.done
-          : cancel === this.controls.length - 1 &&
-            this.controls.every((c, i) => i === cancel || c.k === 'dispatch')
-        : cancel < 0,
-    );
-    requireSnapshot(
-      this.raisedAt === null ||
-        (this.raisedAt &&
-          typeof this.raisedAt.unit === 'string' &&
-          typeof this.raisedAt.handler === 'string' &&
-          [this.raisedAt.pc, this.raisedAt.line, this.raisedAt.col].every(
-            snapshotCounter,
-          )),
-    );
-    // A bound names a frame the Run holds and an entry in its unit.
-    const levels =
-      this.frames.length + this.controls.reduce((n, c) => n + c.held.length, 0);
-    const maxEntries = Math.max(
-      0,
-      ...[...this.frames, ...this.controls.flatMap(c => c.held)].map(
-        f => f.code.unit.unwind.length,
-      ),
-    );
-    const limit = (l: Limit | null) =>
-      l === null ||
-      (l &&
-        snapshotCounter(l.frame) &&
-        snapshotCounter(l.entry) &&
-        l.frame < levels &&
-        l.entry <= maxEntries);
-    const search = (x: Search) =>
-      requireSnapshot(
-        x &&
-          [x.frame, x.entry, x.raised, x.position].every(snapshotCounter) &&
-          limit(x.limit) &&
-          limit(x.skip),
-      );
-    const entryOf = (frame: Frame | undefined, ei: number, kind: string) => {
-      const e = frame?.code.unit.unwind[ei];
-      requireSnapshot(
-        snapshotCounter(ei) &&
-          e &&
-          e.kind === kind &&
-          e.start >= frame!.body.start &&
-          e.end <= frame!.body.end,
-      );
-      return e!;
-    };
-    let owner = -1;
-    for (const [i, c] of this.controls.entries()) {
-      requireSnapshot(Value.isValue(c.error));
-      // The frames as this control had them, and their places.
-      const { frames, pcs } = this.framesAt(i);
-      if (c.k === 'dispatch') {
-        requireSnapshot(c.error.kind === 'map');
-        requireSnapshot(
-          snapshotCounter(c.owner) &&
-            c.owner >= owner &&
-            c.owner < frames.length,
-        );
-        owner = c.owner;
-        requireSnapshot(
-          snapshotCounter(c.place) &&
-            snapshotCounter(c.ownerPc) &&
-            Array.isArray(c.ownerStack),
-        );
-        search(c.search);
-        const f = frames[c.owner]!;
-        requireSnapshot(c.ownerPc >= f.body.start && c.ownerPc < f.body.end);
-        requireSnapshot(c.search.entry > 0);
-        const e = entryOf(f, c.search.entry - 1, 'catch');
-        requireSnapshot(c.place >= e.start && c.place < e.end);
-        requireSnapshot(c.search.frame === c.owner);
-        continue;
-      }
-      requireSnapshot(c.k === 'cleanup');
-      requireSnapshot(
-        Array.isArray(c.cleanups) &&
-          snapshotCounter(c.next) &&
-          c.next <= c.cleanups.length &&
-          typeof c.left === 'boolean' &&
-          snapshotCounter(c.failed) &&
-          (c.failedFrame === null || snapshotCounter(c.failedFrame)),
-      );
-      // A frame by its index once the dispatch under a transfer has left:
-      // the live frames, then those the cleanup holds above them.
-      const levels = frames.length + c.held.length;
-      const at = (index: number) =>
-        index < frames.length ? frames[index] : c.held[index - frames.length];
-      const steps = new Set<string>();
-      for (const step of c.cleanups) {
-        requireSnapshot(step && typeof step.leave === 'boolean');
-        if (step.leave) {
-          continue;
-        }
-        requireSnapshot(snapshotCounter(step.frame) && step.frame < levels);
-        const e = entryOf(at(step.frame), step.entry, 'finally');
-        requireSnapshot(step.target === e.target && step.depth === e.depth);
-        const key = `${step.frame}:${step.entry}`;
-        requireSnapshot(!steps.has(key));
-        steps.add(key);
-      }
-      const running = c.cleanups[c.next - 1];
-      if (running && !running.leave) {
-        const f = frames[running.frame];
-        const pc = f && (pcs.get(f) ?? f.pc);
-        requireSnapshot(
-          f &&
-            pc! >= running.target &&
-            pc! < cleanupEnd(f.code.unit, running.target),
-        );
-      }
-      const t = c.then;
-      requireSnapshot(t && typeof t === 'object');
-      switch (t.k) {
-        case 'end':
-        case 'cancel':
-          break;
-        case 'accept': {
-          requireSnapshot(
-            snapshotCounter(t.frame) &&
-              t.frame < frames.length &&
-              snapshotCounter(t.pc) &&
-              Array.isArray(t.stack),
-          );
-          const f = frames[t.frame]!;
-          requireSnapshot(
-            t.pc > f.body.start &&
-              t.pc < f.body.end &&
-              f.code.unit.code[t.pc - 1]?.opcode === Op.CatchAccept,
-          );
-          break;
-        }
-        case 'search':
-          search(t.search);
-          requireSnapshot(t.search.frame < frames.length);
-          break;
-        case 'transfer': {
-          requireSnapshot(
-            snapshotCounter(t.frame) &&
-              snapshotCounter(t.attempt) &&
-              t.attempt > 0 &&
-              t.attempt <= this.offerAttempt &&
-              limit(t.limit) &&
-              Array.isArray(t.args) &&
-              t.args.every(Value.isValue),
-          );
-          // Until its `leave`, the dispatch under it holds the failed frames
-          // above its owner, which the offer's frame is counted among.
-          const d = this.controls[i - 1];
-          const frame = c.left
-            ? at(t.frame)
-            : d?.k === 'dispatch'
-              ? t.frame <= d.owner
-                ? frames[t.frame]
-                : d.held[t.frame - d.owner - 1]
-              : undefined;
-          const e = entryOf(frame, t.offerEntry, 'offer');
-          const offer = frame!.code.unit.offers?.[t.record]?.offers[t.offer];
-          requireSnapshot(
-            t.record === e.target &&
-              snapshotCounter(t.offer) &&
-              offer &&
-              offer.binds.length === t.args.length,
-          );
-          break;
-        }
-        default:
-          requireSnapshot(false);
-      }
-    }
-  }
-
-  /**
-   * The frames as control `i` had them, before the controls after it held
-   * some aside: each later dispatch gives back the frames it holds above its
-   * owner, whose place is its own pc again, and each later cleanup those it
-   * holds above its running block. `pcs` has the places that differ.
-   */
-  private framesAt(i: number): { frames: Frame[]; pcs: Map<Frame, number> } {
-    let frames = this.frames;
-    const pcs = new Map<Frame, number>();
-    for (let j = this.controls.length - 1; j > i; j--) {
-      const c = this.controls[j]!;
-      if (c.k === 'dispatch') {
-        const owner = frames[c.owner];
-        requireSnapshot(owner);
-        pcs.set(owner!, c.ownerPc);
-        frames = [...frames.slice(0, c.owner + 1), ...c.held];
-        continue;
-      }
-      const step = c.cleanups[c.next - 1];
-      if (step && !step.leave && c.held.length) {
-        requireSnapshot(step.frame < frames.length);
-        frames = [...frames.slice(0, step.frame + 1), ...c.held];
-      }
-    }
-    return { frames, pcs };
-  }
-
-  private validateControl(knownCode: ReadonlySet<object>): void {
-    requireSnapshot(
-      snapshotCounter(this.offerAttempt) &&
-        snapshotCounter(this.fuel) &&
-        snapshotCounter(this.alloc),
-    );
-    requireSnapshot(Array.isArray(this.frames) && Array.isArray(this.controls));
-    requireSnapshot(
-      Array.isArray(this.segmentBase) &&
-        this.segmentBase.length === this.script.variables.length,
-    );
-    requireSnapshot(
-      this.cleanupFrom === null ||
-        (snapshotCounter(this.cleanupFrom) && this.cleanupFrom <= this.fuel),
-    );
-    requireSnapshot(this.done || this.frames.length > 0);
-    const frames = new Set<Frame>();
-    const add = (f: Frame) => {
-      requireSnapshot(f && typeof f === 'object');
-      requireSnapshot(!frames.has(f));
-      frames.add(f);
-    };
-    this.frames.forEach(add);
-    for (const c of this.controls) {
-      requireSnapshot(c && Array.isArray(c.held));
-      c.held.forEach(add);
-    }
-    if (this.suspended?.k === 'join') {
-      requireSnapshot(
-        this.join && this.suspended.members === this.join.members,
-      );
-    }
-    if (this.join) {
-      requireSnapshot(Array.isArray(this.join.members));
-      requireSnapshot(this.frames.includes(this.join.frame));
-      for (const m of this.join.members) {
-        requireSnapshot(
-          m.site &&
-            m.site.frame === this.join.frame &&
-            snapshotCounter(m.site.pc),
-        );
-        const f = m.site.frame;
-        requireSnapshot(
-          knownCode.has(f.code) && f.code.unit.bodies.includes(f.body),
-        );
-        let end = this.join.start;
-        while (
-          end < f.body.end &&
-          f.code.unit.code[end]!.opcode !== Op.JoinEnd
-        ) {
-          end++;
-        }
-        requireSnapshot(m.site.pc > this.join.start && m.site.pc < end);
-        const ins = f.code.unit.code[m.site.pc];
-        requireSnapshot(
-          ins &&
-            [
-              Op.JoinAsk,
-              Op.JoinSend,
-              Op.JoinSendNamed,
-              Op.JoinSendSpread,
-            ].includes(ins.opcode),
-        );
-        requireSnapshot(m.site.pc >= f.body.start && m.site.pc < f.body.end);
-        const t = this.memberTarget(m);
-        requireSnapshot(
-          !t ||
-            ((t.kind === 'local' || t.kind === 'variable') &&
-              snapshotCounter(t.index) &&
-              (t.kind === 'local'
-                ? t.index > 0 && t.index < f.locals.length
-                : t.index < this.script.variables.length)),
-        );
-      }
-    }
-    for (const f of frames) {
-      requireSnapshot(
-        knownCode.has(f.code) && f.code.unit.bodies.includes(f.body),
-      );
-      requireSnapshot(
-        snapshotCounter(f.pc) && f.pc >= f.body.start && f.pc < f.body.end,
-      );
-      requireSnapshot(
-        Array.isArray(f.locals) &&
-          f.locals.length === f.body.locals.length &&
-          f.locals.every(Value.isValue),
-      );
-      requireSnapshot(Array.isArray(f.stack));
-      requireSnapshot(typeof f.restricted === 'boolean');
-    }
-    this.validateControls();
-    const attempts = new Set<number>();
-    for (const r of this.records) {
-      if (r.kind === 'offer-chosen') {
-        requireSnapshot(
-          snapshotCounter(r.attempt) &&
-            r.attempt > 0 &&
-            r.attempt <= this.offerAttempt &&
-            !attempts.has(r.attempt),
-        );
-        attempts.add(r.attempt);
-      }
-    }
-    let lastAttempt = 0;
-    for (const attempt of attempts) {
-      lastAttempt = Math.max(lastAttempt, attempt);
-    }
-    // A save keeps no offer records, only the attempt count they number to.
-    requireSnapshot(this.offerAttempt >= lastAttempt);
   }
 
   get cancelling(): boolean {
@@ -2667,7 +2355,7 @@ export class Run {
       if (c.k === 'cleanup' && c.then.k === 'cancel') {
         return;
       }
-      const { frames, pcs } = this.framesAt(i);
+      const { frames, pcs } = framesAt(this.frames, this.controls, i);
       const step = c.k === 'cleanup' ? c.cleanups[c.next - 1] : undefined;
       const top =
         c.k === 'dispatch'
@@ -6862,25 +6550,6 @@ class ThrownError extends Error {
     super('thrown');
   }
 }
-
-const cleanupEnd = (unit: CodeUnit, start: number): number => {
-  const starts = new Set(
-    unit.unwind.filter(e => e.kind === 'finally').map(e => e.target),
-  );
-  let depth = 0;
-  for (let pc = start; pc < unit.code.length; pc++) {
-    if (pc !== start && starts.has(pc)) {
-      depth++;
-    }
-    if (unit.code[pc]!.opcode === Op.EndCleanup) {
-      if (!depth) {
-        return pc + 1;
-      }
-      depth--;
-    }
-  }
-  return unit.code.length;
-};
 
 /**
  * Start a Run by dispatching a message to a Handler's clauses, and then, for

@@ -19,8 +19,9 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 // from 194,052 to 196,080 (#2105). Reading Library exports from declaration
 // headers took it from 196,917 to 197,068 (#2221). Zone Rules in `toCivil` and
 // `toInstant` took it from 197,600 to 198,190 (#2253). Paths took it to
-// 202,795 (#2366).
-const leanBudget = 203_500;
+// 202,795 (#2366). Checked Group/Run host adapters for extracted restore,
+// debug, and snapshot-validation modules took it to 203,891 (#2435).
+const leanBudget = 204_200;
 
 // A line only that Library's source holds, which a minifier copies unchanged.
 const markers = Object.fromEntries(

@@ -24,3 +24,7 @@ Save bytes, the Trace and the embedding interface stay unchanged. The other Core
 - A save-format change touches `group-snapshot.ts` and, if a new field needs it, the state the Group passes to `encodeGroup`.
 - Since the shared binary format ([ADR 0144](0144-a-save-restores-on-either-core.md)), a change to a section's records touches `save-records.ts`, and a change to the section order or the tables later sections index touches `save-file.ts`. Restore, the test helper and the save tools all read and write saves through `save-file.ts` ([#1804](https://github.com/odogono/odgn-talk/issues/1804)).
 - The module imports only types from `group.ts`, so there's no runtime import cycle.
+
+## Amendment (#2435)
+
+To reduce the size and review blast radius of `group.ts` without widening `TsGroup`'s public API, restore orchestration (`restoreGroup`, `readState`, `applyState`, `importWaits`, `inputOf`) moved into `group-restore.ts` behind an internal, compiler-checked `GroupRestoreHost` adapter constructed inside `TsGroup`, and Run control-stack validation (`validateRunSnapshot`, `framesAt`) moved into `run-snapshot-validate.ts` behind `RunSnapshotView`. `group-snapshot.ts` continues to own save encoding; `group.ts` keeps live load and settlement helpers (`keepOperations`, `failMap`, `settleLine`) independent of restore, and `group-restore.ts` imports only types from `group.ts` (preserving the acyclic dependency direction).
