@@ -6,6 +6,7 @@ import { pageAddOns, pageTrust } from './add-ons/page';
 import { askToTrust } from './add-ons/trust-prompt';
 import { browserChannel, browserLocks } from './edit-lock';
 import { EXAMPLE_META } from './examples';
+import { decodeImage } from './images';
 import { mountMenus } from './menus';
 import { mountOffline } from './offline';
 import { openUrlOf, withoutOpenParam } from './open-url';
@@ -17,6 +18,7 @@ import {
 } from './project-workspace';
 import { mountProjects } from './projects';
 import { sharedLinkOf, withoutFragment } from './shared-link';
+import { decodeSound } from './sounds';
 import { mountStack } from './stack';
 import { openProjectStorage, type ProjectStorage } from './storage';
 
@@ -74,6 +76,8 @@ const boot = async (): Promise<void> => {
     storage,
     locks: browserLocks(),
     channel: browserChannel(),
+    decodeImage,
+    decodeSound,
     addOns: {
       askToTrust,
       loader: pageAddOns,

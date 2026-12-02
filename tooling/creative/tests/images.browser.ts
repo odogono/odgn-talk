@@ -3,7 +3,7 @@ import { thaw } from '../src/readonly';
 // decoders, IndexedDB and the editor's picker/drop/export/import wiring.
 import { pageAddOns, pageTrust } from '../src/add-ons/page';
 import { askToTrust } from '../src/add-ons/trust-prompt';
-import { importImage } from '../src/images';
+import { decodeImage, importImage } from '../src/images';
 import { createProject, type Project } from '../src/model';
 import {
   readProjectFile,
@@ -12,6 +12,7 @@ import {
 } from '../src/project-file';
 import { ProjectWorkspace } from '../src/project-workspace';
 import { mountProjects } from '../src/projects';
+import { decodeSound } from '../src/sounds';
 import { mountStack } from '../src/stack';
 import { openProjectStorage } from '../src/storage';
 import { writeZip } from '../src/zip';
@@ -82,6 +83,8 @@ export const runBrowserTests = async () => {
   const workspace = new ProjectWorkspace({
     initial: { id: record.id, migrated: false, project, record },
     storage,
+    decodeImage,
+    decodeSound,
     addOns: {
       askToTrust,
       loader: pageAddOns,

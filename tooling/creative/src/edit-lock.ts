@@ -80,6 +80,7 @@ export class EditLock {
   readonly #takeoverWaitMs: number;
   #projectId: string | undefined;
   #editing = false;
+  #attempt = 0;
   #releaseHold: (() => void) | undefined;
   /** Settles once the lock request the hold came from has finished. */
   #holdDone: Promise<void> | undefined;
@@ -140,13 +141,25 @@ export class EditLock {
     return result;
   }
 
+  #cancelWaiters(): void {
+    for (const waiter of this.#releasedWaiters) {
+      waiter();
+    }
+    this.#releasedWaiters.clear();
+  }
+
   /** Asks to edit a Project: granted at once, or this tab is read-only. */
   async acquire(projectId: string): Promise<boolean> {
+    const attempt = ++this.#attempt;
+    this.#cancelWaiters();
     const previous = this.#holdDone;
     this.release();
     // A released lock frees asynchronously; asking too soon could refuse
     // a lock this same tab has just given up.
     await previous;
+    if (attempt !== this.#attempt) {
+      return false;
+    }
     this.#projectId = projectId;
     if (!this.#locks) {
       // No Web Locks: single-editor cannot be enforced; allow editing.
@@ -156,6 +169,13 @@ export class EditLock {
     const held = await this.#hold(lockNameFor(projectId), {
       ifAvailable: true,
     });
+    if (attempt !== this.#attempt) {
+      if (held) {
+        this.#releaseHold?.();
+        this.#releaseHold = undefined;
+      }
+      return false;
+    }
     this.#setEditing(held);
     return held;
   }
@@ -177,6 +197,7 @@ export class EditLock {
     if (!projectId) {
       return false;
     }
+    const attempt = ++this.#attempt;
     if (!this.#locks) {
       this.#setEditing(true);
       return true;
@@ -191,7 +212,17 @@ export class EditLock {
     });
     this.#channel?.post({ type: 'taking-over', projectId });
     await released;
+    if (attempt !== this.#attempt || this.#projectId !== projectId) {
+      return false;
+    }
     const held = await this.#hold(lockNameFor(projectId), { steal: true });
+    if (attempt !== this.#attempt || this.#projectId !== projectId) {
+      if (held) {
+        this.#releaseHold?.();
+        this.#releaseHold = undefined;
+      }
+      return false;
+    }
     this.#setEditing(held);
     return held;
   }
@@ -273,6 +304,8 @@ export class EditLock {
   }
 
   dispose(): void {
+    this.#attempt++;
+    this.#cancelWaiters();
     this.release();
     this.#releaseProbe?.();
   }

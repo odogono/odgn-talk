@@ -177,8 +177,8 @@ landed, and the Issue graph job ticks it as they close.
   the loader [play.worker.ts](src/play.worker.ts) gives it, holding later
   requests until it opens (tests: [play-host-add-ons.test.ts](tests/play-host-add-ons.test.ts)). [project.ts](src/add-ons/project.ts)'s
   `projectWithAddOns` reads a Project again once its Add-ons load, turning
-  placeholders into their kinds; [projects.ts](src/projects.ts) calls it on
-  every open. [offered.ts](src/add-ons/offered.ts) says which kinds the Tools window and Info's Instrument menu offer: only those of the Add-ons the Project lists (#2025), loaded on first use; Project ▸ Add-ons… ([add-ons-dialog.ts](src/add-ons/add-ons-dialog.ts)) ticks them, and the tree's `stopUsingAddOn` refuses one in use. Tests: [offered-add-ons.test.ts](tests/offered-add-ons.test.ts).
+  placeholders into their kinds; `ProjectWorkspace.#hydrateAddOns` in
+  [project-workspace.ts](src/project-workspace.ts) calls it on every open. [offered.ts](src/add-ons/offered.ts) says which kinds the Tools window and Info's Instrument menu offer: only those of the Add-ons the Project lists (#2025), loaded on first use; Project ▸ Add-ons… ([add-ons-dialog.ts](src/add-ons/add-ons-dialog.ts)) ticks them, and the tree's `stopUsingAddOn` refuses one in use. Tests: [offered-add-ons.test.ts](tests/offered-add-ons.test.ts).
   Project Add-ons import from a `blob:` URL once [trust.ts](src/add-ons/trust.ts)
   holds their hash; [trust-prompt.ts](src/add-ons/trust-prompt.ts) asks on
   opening, Base Project copies are trusted, a placeholder's Info offers
@@ -255,8 +255,8 @@ landed, and the Issue graph job ticks it as they close.
 ## Add-on signing
 
 - [add-ons/signing.ts](src/add-ons/signing.ts) (#1967): the shipped public
-  key, `verifyAddOn`, `addOnsToAsk` (used by `addOnsFor` in
-  [projects.ts](src/projects.ts)) and `signForPublishing` (used by
+  key, `verifyAddOn`, `addOnsToAsk` (used by `ProjectWorkspace.#hydrateAddOns` in
+  [project-workspace.ts](src/project-workspace.ts)) and `signForPublishing` (used by
   [tools/build.ts](tools/build.ts)); [add-ons/trust.ts](src/add-ons/trust.ts)
   `vouch` trusts a verified hash for the visit.
   [tools/add-on-key.ts](tools/add-on-key.ts) makes a key pair.

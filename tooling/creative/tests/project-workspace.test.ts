@@ -7,15 +7,29 @@ import {
   type ProjectMessage,
 } from '../src/edit-lock';
 import { createProject, type Project } from '../src/model';
+import { sha256Hex } from '../src/project-file';
 import {
   LOST_EDITORSHIP,
   openInitialProject,
   ProjectWorkspace,
+  type ProjectWorkspaceOptions,
   type WorkspaceAddOns,
 } from '../src/project-workspace';
 import { thaw, type DeepReadonly } from '../src/readonly';
 import { openProjectStorage } from '../src/storage';
 import { createFakeIdb } from './fake-indexeddb';
+
+const acceptMedia = async (): Promise<void> => {};
+
+const makeWorkspace = (
+  options: Omit<ProjectWorkspaceOptions, 'decodeImage' | 'decodeSound'> &
+    Partial<Pick<ProjectWorkspaceOptions, 'decodeImage' | 'decodeSound'>>,
+): ProjectWorkspace =>
+  new ProjectWorkspace({
+    decodeImage: acceptMedia,
+    decodeSound: acceptMedia,
+    ...options,
+  });
 
 const quotaError = (): DOMException =>
   new DOMException('The quota has been exceeded.', 'QuotaExceededError');
@@ -156,7 +170,7 @@ test('multi-tab takeover flushes tab A, makes it read-only, and loads its save i
   ];
   const { timers } = fakeTimers();
 
-  const tabA = new ProjectWorkspace({
+  const tabA = makeWorkspace({
     initial: initialA,
     storage,
     locks: origin.forClient('tab-a'),
@@ -164,7 +178,7 @@ test('multi-tab takeover flushes tab A, makes it read-only, and loads its save i
     timers,
     takeoverWaitMs: 50,
   });
-  const tabB = new ProjectWorkspace({
+  const tabB = makeWorkspace({
     initial: initialB,
     storage,
     locks: origin.forClient('tab-b'),
@@ -212,7 +226,7 @@ test('takeOver drops a stale load when the user switches Projects mid-hydration'
   ];
   const { timers } = fakeTimers();
 
-  const tabA = new ProjectWorkspace({
+  const tabA = makeWorkspace({
     initial: {
       id: recordA.id,
       migrated: false,
@@ -237,7 +251,7 @@ test('takeOver drops a stale load when the user switches Projects mid-hydration'
       return { problems: [], project: thaw<Project>(project) };
     },
   };
-  const tabB = new ProjectWorkspace({
+  const tabB = makeWorkspace({
     initial: {
       id: recordA.id,
       migrated: false,
@@ -284,7 +298,7 @@ test('LOST_EDITORSHIP reports the error, drops editing, and preserves hasUnsafeC
   const origin = fakeLockOrigin();
   const { timers, tick } = fakeTimers();
 
-  const workspace = new ProjectWorkspace({
+  const workspace = makeWorkspace({
     initial,
     storage,
     locks: origin.forClient('tab-a'),
@@ -319,11 +333,22 @@ test('LOST_EDITORSHIP reports the error, drops editing, and preserves hasUnsafeC
     expect(workspace.saveError.value?.details).toContain(LOST_EDITORSHIP);
     expect(workspace.hasUnsafeChanges).toBe(true);
 
-    // Switching away is blocked while the unsaved work is unprotected.
+    // Switching away and taking over are both blocked while unsaved work is unprotected.
     const other = await storage.saveProject(undefined, createProject('Other'));
     expect(await workspace.openProject(other.id)).toBe(false);
+    expect(await workspace.takeOver()).toBe(false);
     expect(workspace.currentId.value).toBe(initial.id);
     expect(workspace.editor.project.name).toBe('Unsaved work');
+
+    // Once exported, taking over succeeds without losing unprotected work.
+    const built = await workspace.buildProjectFile();
+    await workspace.markFileSaved(built);
+    expect(workspace.hasUnsafeChanges).toBe(false);
+    const taking = workspace.takeOver();
+    tick(1000);
+    expect(await taking).toBe(true);
+    expect(workspace.editing.value).toBe(true);
+    expect(workspace.editor.project.name).toBe('Untitled');
   } finally {
     releaseThief?.();
     workspace.dispose();
@@ -341,7 +366,7 @@ test('quota failure preserves hasUnsafeChanges until exported', async () => {
   const other = await storage.saveProject(undefined, createProject('Other'));
   const { timers, tick } = fakeTimers();
 
-  const workspace = new ProjectWorkspace({
+  const workspace = makeWorkspace({
     initial,
     storage,
     timers,
@@ -388,7 +413,7 @@ test('mid-switch Add-on hydration race keeps current edits on the desk', async (
 
   const hydrationGate = deferred<void>();
   const hydrationStarted = deferred<void>();
-  const workspace = new ProjectWorkspace({
+  const workspace = makeWorkspace({
     initial,
     storage,
     addOns: {
@@ -435,7 +460,7 @@ test('followLatest drops stale loads on Project switch and waits while hidden', 
   ];
   const { timers } = fakeTimers();
 
-  const tabA = new ProjectWorkspace({
+  const tabA = makeWorkspace({
     initial: {
       id: recordA.id,
       migrated: false,
@@ -451,7 +476,7 @@ test('followLatest drops stale loads on Project switch and waits while hidden', 
   let holdFollow = false;
   const followGate = deferred<void>();
   const followStarted = deferred<void>();
-  const tabB = new ProjectWorkspace({
+  const tabB = makeWorkspace({
     initial: {
       id: recordA.id,
       migrated: false,
@@ -525,7 +550,7 @@ test('version preview, exitPreview, and restoreVersion', async () => {
   ];
   channelObserver.listen(m => posted.push(m));
 
-  const workspace = new ProjectWorkspace({
+  const workspace = makeWorkspace({
     initial: {
       id: record.id,
       migrated: false,
@@ -586,7 +611,7 @@ test('previewVersion drops a stale load if the author edits during hydration', a
   const gate = deferred<void>();
   const started = deferred<void>();
 
-  const workspace = new ProjectWorkspace({
+  const workspace = makeWorkspace({
     initial: {
       id: record.id,
       migrated: false,
@@ -637,7 +662,7 @@ test('hydrateInitial drops stale Add-on hydration when the author edits first', 
   const gate = deferred<void>();
   const started = deferred<void>();
 
-  const workspace = new ProjectWorkspace({
+  const workspace = makeWorkspace({
     initial: {
       id: record.id,
       migrated: false,
@@ -680,7 +705,7 @@ test('deleted in another tab orphans the workspace and keepAsNew recovers it', a
     ProjectChannel,
   ];
 
-  const workspace = new ProjectWorkspace({
+  const workspace = makeWorkspace({
     initial,
     storage,
     channel: channelA,
@@ -699,6 +724,230 @@ test('deleted in another tab orphans the workspace and keepAsNew recovers it', a
     expect(workspace.currentId.value).not.toBe(initial.id);
     expect(workspace.editor.project.name).toBe('Kept copy');
     expect(workspace.hasUnsafeChanges).toBe(false);
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test('openProject keeps a newer edit made while storage.loadProject is paused', async () => {
+  const fake = createFakeIdb();
+  const storage = await openProjectStorage(fake.factory);
+  const initial = await openInitialProject(storage);
+  const target = await storage.saveProject(undefined, createProject('Target'));
+  const { timers } = fakeTimers();
+
+  const readStarted = deferred<void>();
+  const readGate = deferred<void>();
+  const realLoad = storage.loadProject.bind(storage);
+  storage.loadProject = async id => {
+    if (id === target.id) {
+      readStarted.resolve();
+      await readGate.promise;
+    }
+    return realLoad(id);
+  };
+
+  const workspace = makeWorkspace({ initial, storage, timers });
+  try {
+    expect(await workspace.start()).toBe(true);
+    const opening = workspace.openProject(target.id);
+    await readStarted.promise;
+
+    // Author edits A while B is still being read from storage.
+    renameInEditor(workspace, 'Edited during read');
+    readGate.resolve();
+
+    expect(await opening).toBe(false);
+    expect(workspace.currentId.value).toBe(initial.id);
+    expect(workspace.editor.project.name).toBe('Edited during read');
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test('pending takeOver on A cannot make B writable when another tab holds B', async () => {
+  const fake = createFakeIdb();
+  const storage = await openProjectStorage(fake.factory);
+  const recordA = await storage.saveProject(undefined, createProject('Alpha'));
+  const recordB = await storage.saveProject(undefined, createProject('Beta'));
+  const loadedA = await storage.loadProject(recordA.id);
+  const loadedB = await storage.loadProject(recordB.id);
+  const origin = fakeLockOrigin();
+  const [channelHolderA, channelHolderB, channelUser] = fakeChannels(3) as [
+    ProjectChannel,
+    ProjectChannel,
+    ProjectChannel,
+  ];
+  const { timers, tick } = fakeTimers();
+
+  // Holder A holds Alpha (frozen: ignores takeover messages so timeout waits).
+  const holderA = origin.forClient('holder-a');
+  const heldA = deferred<void>();
+  let releaseA!: () => void;
+  void holderA.request(lockNameFor(recordA.id), {}, async () => {
+    heldA.resolve();
+    await new Promise<void>(resolve => {
+      releaseA = resolve;
+    });
+  });
+  await heldA.promise;
+  void channelHolderA;
+
+  // Holder B holds Beta.
+  const tabHolderB = makeWorkspace({
+    initial: {
+      id: recordB.id,
+      migrated: false,
+      project: loadedB.project,
+      record: loadedB.record,
+    },
+    storage,
+    locks: origin.forClient('holder-b'),
+    channel: channelHolderB,
+    timers,
+  });
+
+  const user = makeWorkspace({
+    initial: {
+      id: recordA.id,
+      migrated: false,
+      project: loadedA.project,
+      record: loadedA.record,
+    },
+    storage,
+    locks: origin.forClient('user'),
+    channel: channelUser,
+    timers,
+    takeoverWaitMs: 500,
+  });
+
+  try {
+    expect(await tabHolderB.start()).toBe(true);
+    expect(await user.start()).toBe(false);
+
+    // Start taking over A, then switch to B before the takeover timeout fires.
+    const takingA = user.takeOver();
+    await flushMicrotasks();
+    expect(await user.openProject(recordB.id)).toBe(true);
+    expect(user.currentId.value).toBe(recordB.id);
+    expect(user.editing.value).toBe(false);
+
+    // Advance past the takeover timeout; B must remain read-only.
+    tick(600);
+    expect(await takingA).toBe(false);
+    expect(user.currentId.value).toBe(recordB.id);
+    expect(user.editing.value).toBe(false);
+    expect(user.readOnly.value).toBe(true);
+  } finally {
+    releaseA?.();
+    user.dispose();
+    tabHolderB.dispose();
+  }
+});
+
+test('restoreVersion prepares before writing so exitPreview cannot split desk and storage', async () => {
+  const fake = createFakeIdb();
+  const storage = await openProjectStorage(fake.factory);
+  const record = await storage.saveProject(undefined, createProject('V1'), {
+    now: 1000,
+  });
+  const loaded = await storage.loadProject(record.id);
+  const posted: ProjectMessage[] = [];
+  const [channelA, channelObserver] = fakeChannels(2) as [
+    ProjectChannel,
+    ProjectChannel,
+  ];
+  channelObserver.listen(m => posted.push(m));
+
+  let holdRestoreHydration = false;
+  const started = deferred<void>();
+  const gate = deferred<void>();
+  const workspace = makeWorkspace({
+    initial: {
+      id: record.id,
+      migrated: false,
+      project: loaded.project,
+      record: loaded.record,
+    },
+    storage,
+    channel: channelA,
+    addOns: {
+      loadProject: async project => {
+        if (holdRestoreHydration && project.name === 'V1') {
+          started.resolve();
+          await gate.promise;
+        }
+        return { problems: [], project: thaw<Project>(project) };
+      },
+    },
+  });
+
+  try {
+    expect(await workspace.start()).toBe(true);
+    renameInEditor(workspace, 'V2');
+    await workspace.flush();
+    posted.length = 0;
+
+    expect(await workspace.previewVersion(1, 1000)).toBe(true);
+    holdRestoreHydration = true;
+    const restoring = workspace.restoreVersion();
+    await started.promise;
+
+    // Author clicks Back to latest while restore is still hydrating V1.
+    workspace.exitPreview();
+    gate.resolve();
+
+    expect(await restoring).toBe(false);
+    expect(workspace.editor.project.name).toBe('V2');
+    // Storage must still have V2 as latest (no premature restore write).
+    const reopened = await storage.loadProject(record.id);
+    expect(reopened.project.name).toBe('V2');
+    expect(reopened.record.seq).toBe(2);
+    expect(posted).toEqual([]);
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test('loadAssets decodes stored media through explicit in-process decoders', async () => {
+  const fake = createFakeIdb();
+  const storage = await openProjectStorage(fake.factory);
+  const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0]);
+  const hash = await sha256Hex(pngBytes);
+  const project = createProject('With Image');
+  project.assets.push({
+    name: 'pic',
+    hash,
+    mediaType: 'image/png',
+    size: pngBytes.length,
+    fileName: 'pic.png',
+  });
+  const record = await storage.saveProject(undefined, project, {
+    assets: new Map([
+      [hash, { blob: new Blob([pngBytes]), mediaType: 'image/png' }],
+    ]),
+  });
+  const loaded = await storage.loadProject(record.id);
+
+  let decodedImages = 0;
+  const workspace = makeWorkspace({
+    initial: {
+      id: record.id,
+      migrated: false,
+      project: loaded.project,
+      record: loaded.record,
+    },
+    storage,
+    decodeImage: async () => {
+      decodedImages++;
+    },
+  });
+
+  try {
+    expect(await workspace.start()).toBe(true);
+    await workspace.loadAssets(workspace.editor.project);
+    expect(decodedImages).toBe(1);
+    expect(workspace.images.bytes.get(hash)).toEqual(pngBytes);
   } finally {
     workspace.dispose();
   }

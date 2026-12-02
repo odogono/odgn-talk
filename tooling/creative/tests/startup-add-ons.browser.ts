@@ -6,10 +6,12 @@ import {
 } from '../src/add-ons/instruments/ids';
 import { pageAddOns, pageTrust } from '../src/add-ons/page';
 import { askToTrust } from '../src/add-ons/trust-prompt';
+import { decodeImage } from '../src/images';
 import { INSTRUMENT_KINDS } from '../src/instruments/registry';
 import { createProject } from '../src/model';
 import { ProjectWorkspace } from '../src/project-workspace';
 import { mountProjects } from '../src/projects';
+import { decodeSound } from '../src/sounds';
 import { mountStack } from '../src/stack';
 import { openProjectStorage } from '../src/storage';
 
@@ -34,6 +36,8 @@ export const runBrowserTests = async () => {
   const workspace = new ProjectWorkspace({
     initial: { id: record.id, migrated: false, project, record },
     storage,
+    decodeImage,
+    decodeSound,
     addOns: {
       askToTrust,
       loader: pageAddOns,

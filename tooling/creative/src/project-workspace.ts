@@ -191,8 +191,8 @@ export type ProjectWorkspaceOptions = {
   autosave?: { delayMs?: number; maxDelayMs?: number };
   channel?: ProjectChannel;
   createBase?: typeof createFromBase;
-  decodeImage?: ImageDecoder;
-  decodeSound?: SoundDecoder;
+  decodeImage: ImageDecoder;
+  decodeSound: SoundDecoder;
   editor?: StackEditor;
   images?: ImageAssets;
   initial: InitialProject;
@@ -248,8 +248,8 @@ export class ProjectWorkspace {
     project: DeepReadonly<Project>,
   ) => Promise<{ problems: readonly AddOnProblem[]; project: Project }>;
   readonly #createBase: typeof createFromBase;
-  readonly #decodeImage: ImageDecoder | undefined;
-  readonly #decodeSound: SoundDecoder | undefined;
+  readonly #decodeImage: ImageDecoder;
+  readonly #decodeSound: SoundDecoder;
   readonly #initialMigrated: boolean;
   readonly #unlisten: (() => void) | undefined;
 
@@ -290,6 +290,7 @@ export class ProjectWorkspace {
     { fresh: () => Promise<void>; mine: () => Promise<void> } | undefined;
   #importing = false;
   #switching = false;
+  #restoring = false;
   #behind = false;
   #following = false;
   #hidden = false;
@@ -775,12 +776,12 @@ export class ProjectWorkspace {
       record?: ProjectRecord;
     },
     id: string,
+    stamp: TransitionStamp = this.#captureStamp(),
   ): Promise<boolean> {
-    if (this.#switching) {
+    if (this.#switching || this.#restoring) {
       return false;
     }
     this.#switching = true;
-    const stamp = this.#captureStamp();
     let busy = false;
     try {
       const hydrated = await this.#prepareProject(loaded.project, stamp);
@@ -790,9 +791,23 @@ export class ProjectWorkspace {
         );
         return false;
       }
+      const wasEditing = this.#lock.editing;
       this.#lockBusy.value++;
       busy = true;
       const editingNow = await this.#lock.acquire(id);
+      if (!this.#isStampCurrent(stamp)) {
+        if (this.#currentId.value === stamp.id) {
+          if (wasEditing) {
+            await this.#lock.acquire(stamp.id);
+          } else {
+            this.#lock.release();
+          }
+        }
+        this.showNotice(
+          'Your current edits stay on the desk. Open the other Project from Projects when ready.',
+        );
+        return false;
+      }
       this.#preview.value = undefined;
       this.#orphaned.value = false;
       this.#currentId.value = id;
@@ -837,6 +852,7 @@ export class ProjectWorkspace {
       );
       return false;
     }
+    const stamp = this.#captureStamp();
     let loaded: LoadedProject;
     try {
       loaded = await this.storage.loadProject(id);
@@ -846,7 +862,7 @@ export class ProjectWorkspace {
       );
       return false;
     }
-    return this.#showLoaded(loaded, id);
+    return this.#showLoaded(loaded, id, stamp);
   }
 
   /**
@@ -1268,6 +1284,9 @@ export class ProjectWorkspace {
   }
 
   exitPreview(project?: DeepReadonly<Project>): void {
+    if (this.#restoring) {
+      return;
+    }
     const target = project ?? this.#preview.value?.latest;
     if (!target) {
       return;
@@ -1282,7 +1301,12 @@ export class ProjectWorkspace {
 
   async restoreVersion(): Promise<boolean> {
     const currentPreview = this.#preview.value;
-    if (!this.storage || !currentPreview || !this.#lock.editing) {
+    if (
+      !this.storage ||
+      !currentPreview ||
+      !this.#lock.editing ||
+      this.#restoring
+    ) {
       return false;
     }
     const stamp = this.#captureStamp();
@@ -1290,25 +1314,37 @@ export class ProjectWorkspace {
       this.#lock.release();
       return false;
     }
-    const restored = await this.storage.restoreVersion(
-      stamp.id,
-      currentPreview.seq,
-    );
-    const hydrated = await this.#prepareProject(restored.project, stamp);
-    if (!hydrated) {
+    // Prepare and hydrate before writing so a cancelled or superseded preview
+    // can never leave storage ahead of the desk or skip the saved broadcast.
+    const loaded = await this.storage.loadVersion(stamp.id, currentPreview.seq);
+    const hydrated = await this.#prepareProject(loaded.project, stamp);
+    if (
+      !hydrated ||
+      this.#preview.value?.seq !== currentPreview.seq ||
+      !this.#lock.editing
+    ) {
       return false;
     }
-    this.#record.value = restored.record;
-    this.#channel?.post({
-      type: 'saved',
-      projectId: stamp.id,
-      seq: restored.record.seq,
-    });
-    this.#preview.value = undefined;
-    this.#commitProject(hydrated, { markSafe: 'always' });
-    this.#autosave.setEnabled(
-      this.#lock.editing && !!this.storage && !this.#orphaned.value,
-    );
+    this.#restoring = true;
+    try {
+      const restored = await this.storage.restoreVersion(
+        stamp.id,
+        currentPreview.seq,
+      );
+      this.#record.value = restored.record;
+      this.#channel?.post({
+        type: 'saved',
+        projectId: stamp.id,
+        seq: restored.record.seq,
+      });
+      this.#preview.value = undefined;
+      this.#commitProject(hydrated, { markSafe: 'always' });
+      this.#autosave.setEnabled(
+        this.#lock.editing && !!this.storage && !this.#orphaned.value,
+      );
+    } finally {
+      this.#restoring = false;
+    }
     await this.refreshVersions();
     await this.refreshList();
     return true;
@@ -1321,6 +1357,12 @@ export class ProjectWorkspace {
    * through the stamped transition pipeline.
    */
   async takeOver(): Promise<boolean> {
+    if (this.hasUnsafeChanges) {
+      this.showNotice(
+        "Couldn't save your latest work, so it stays on the desk. Export a copy first.",
+      );
+      return false;
+    }
     const targetId = this.#currentId.value;
     this.#lockBusy.value++;
     try {
@@ -1334,7 +1376,12 @@ export class ProjectWorkspace {
         .catch(() => undefined);
       if (loaded) {
         const hydrated = await this.#prepareProject(loaded.project, stamp);
-        if (!hydrated || this.#preview.value || this.#orphaned.value) {
+        if (
+          !hydrated ||
+          this.#preview.value ||
+          this.#orphaned.value ||
+          this.hasUnsafeChanges
+        ) {
           return false;
         }
         this.#commitProject(hydrated, {
