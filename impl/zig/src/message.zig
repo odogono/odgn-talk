@@ -30,13 +30,8 @@ const exchange = @import("exchange.zig");
 const need_codec = @import("need.zig");
 const envelope = @import("generated/envelope.zig");
 const envelope_codec = @import("envelope_codec.zig");
-const message_analysis = @import("message/analysis.zig");
-const message_binary = @import("message/binary.zig");
-const message_wasm = @import("message/wasm.zig");
-
-comptime {
-    _ = message_wasm;
-}
+const message_analysis = @import("message/analysis.zig").bind(@This());
+const message_binary = @import("message/binary.zig").bind(@This());
 
 const analyzeEntryReply = message_analysis.analyzeEntryReply;
 const analyzeSourceReply = message_analysis.analyzeSourceReply;
@@ -768,7 +763,7 @@ pub fn decodeError(e: anyerror) talk.HostErrorCode {
 
 /// The Session whose frame `handle` is reading, which writes Function
 /// Values' tokens.
-pub var handling: ?*Session = null;
+var handling: ?*Session = null;
 
 /// `{"$function": [home, display, token]}`, with name and arity appended
 /// under `function-metadata-v1`. The token is the base64 of
@@ -4337,6 +4332,8 @@ fn cancelDeliveryReply(s: *Session, msg: Json, ref: i64) []u8 {
 /// (free it with `freeReply`). Never fails: a malformed frame is a
 /// protocol error, and the instance carries on.
 pub fn handle(s: *Session, frame: []const u8) []u8 {
+    handling = s;
+    defer handling = null;
     s.reply_error = false;
     const previous_ref = s.active_ref;
     defer s.active_ref = previous_ref;
@@ -4353,8 +4350,6 @@ pub fn handle(s: *Session, frame: []const u8) []u8 {
 }
 
 fn handleFrame(s: *Session, frame: []const u8) []u8 {
-    handling = s;
-    defer handling = null;
     if (!std.unicode.utf8ValidateSlice(frame)) return protocolError(s.gpa, 0, "the frame is not UTF-8");
     const parsed = std.json.parseFromSlice(Json, s.gpa, frame, .{ .parse_numbers = false, .max_value_len = frame.len }) catch |e| return if (e == error.OutOfMemory) oomReply() else protocolError(s.gpa, 0, "the frame is not JSON");
     defer parsed.deinit();

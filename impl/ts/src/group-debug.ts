@@ -23,12 +23,10 @@ import {
 import { ScriptError as OpScriptError } from './operations';
 import { nothing, text, type Value } from './values';
 
-/** Narrow internal host seam `TsGroup` exposes to its debug controller. */
+/** Narrow internal host seam `TsGroup` supplies to its debug controller. */
 export type GroupDebugHost = {
-  active: unknown;
-  activeStop: unknown;
-  debugController: DebugController | null;
-  debugPump: Generator<DebugPause, PumpResult> | null;
+  clearPump(): void;
+  controller(): DebugController | null;
   extension(
     s: ScriptState,
     source: string,
@@ -53,7 +51,7 @@ export type GroupDebugHost = {
     },
     traced: boolean,
   ): Loaded;
-  pumping: boolean;
+  pump(): Generator<DebugPause, PumpResult> | null;
   readonly scripts: readonly ScriptState[];
 };
 
@@ -63,7 +61,7 @@ const EVALUATION_FUEL = 1_000_000;
 export const createDebugController = (host: GroupDebugHost): DebugController =>
   new DebugController(
     () => debugSnapshot(host),
-    () => advanceDebugPump(host, host.debugPump!),
+    () => advanceDebugPump(host, host.pump()!),
     () => {
       const sources: DebugSource[] = [];
       const seen = new Set<Code>();
@@ -104,7 +102,7 @@ const debugEvaluate = (
   body: string,
   frameIndex: number | undefined,
 ): DebugEvaluation => {
-  const pause = host.debugController!.current!;
+  const pause = host.controller()!.current!;
   const s = host.scripts.find(x => x.name === pause.script)!;
   const paused = host.findRun(s, r => r.id === pause.run)!.run;
   const frames = paused.debugFrames();
@@ -227,13 +225,6 @@ const evaluationHost = (
   };
 };
 
-const clearPump = (host: GroupDebugHost) => {
-  host.debugPump = null;
-  host.active = null;
-  host.activeStop = null;
-  host.pumping = false;
-};
-
 export const advanceDebugPump = (
   host: GroupDebugHost,
   pump: Generator<DebugPause, PumpResult>,
@@ -242,14 +233,14 @@ export const advanceDebugPump = (
   try {
     next = pump.next();
   } catch (error) {
-    clearPump(host);
+    host.clearPump();
     throw error;
   }
   if (next.done) {
-    clearPump(host);
+    host.clearPump();
     return next.value;
   }
-  host.debugController!.enter(next.value);
+  host.controller()!.enter(next.value);
   // A provisional result only. The retained Pump has not written `pumped`.
   return { state: 'sliced', fuelUsed: 0, reports: [] };
 };

@@ -2,11 +2,7 @@ import { CallMeter } from './call-meter';
 import { callId } from './call-id';
 import { deferFault, machineDebug } from './debug';
 import { trackOperation } from './operation-promises';
-import {
-  framesAt,
-  validateRunSnapshot,
-  type RunSnapshotView,
-} from './run-snapshot-validate';
+import { framesAt, validateRunSnapshot } from './run-snapshot-validate';
 /* eslint require-yield: "off" */
 // Chapter 8's Abstract Machine over the code units the lowering produces. A
 // Run's frames, slots and operand stacks follow chapter 8's state; each
@@ -1755,7 +1751,26 @@ export class Run {
 
   /** Validate decoded control after the graph is complete, before Host rebinding. */
   validateSnapshot(knownCode: ReadonlySet<object>): void {
-    validateRunSnapshot(this as unknown as RunSnapshotView, knownCode);
+    validateRunSnapshot(
+      {
+        alloc: this.alloc,
+        cancelling: this.cancelling,
+        cleanupFrom: this.cleanupFrom,
+        controls: this.controls,
+        done: this.done,
+        frames: this.frames,
+        fuel: this.fuel,
+        join: this.join,
+        memberTarget: this.memberTarget.bind(this),
+        offerAttempt: this.offerAttempt,
+        raisedAt: this.raisedAt,
+        records: this.records,
+        script: this.script,
+        segmentBase: this.segmentBase,
+        suspended: this.suspended,
+      },
+      knownCode,
+    );
   }
 
   get cancelling(): boolean {
@@ -2340,7 +2355,7 @@ export class Run {
       if (c.k === 'cleanup' && c.then.k === 'cancel') {
         return;
       }
-      const { frames, pcs } = framesAt(this as unknown as RunSnapshotView, i);
+      const { frames, pcs } = framesAt(this.frames, this.controls, i);
       const step = c.k === 'cleanup' ? c.cleanups[c.next - 1] : undefined;
       const top =
         c.k === 'dispatch'

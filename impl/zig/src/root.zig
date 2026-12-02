@@ -46,6 +46,7 @@ comptime {
     _ = talk;
     // And the Message Layer's, in the wasm32-wasi build.
     _ = message;
+    _ = @import("message/wasm.zig");
     _ = notify;
 }
 

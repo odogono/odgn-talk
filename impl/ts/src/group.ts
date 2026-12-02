@@ -81,12 +81,7 @@ import {
   createDebugController,
   type GroupDebugHost,
 } from './group-debug';
-import {
-  failMap,
-  keepOperations,
-  restoreGroup,
-  settleLine,
-} from './group-restore';
+import { restoreGroup, type GroupRestoreHost } from './group-restore';
 import { hexBytes } from './save-format';
 import { compareCallIds, parseCallId } from './call-id';
 import {
@@ -621,6 +616,40 @@ const declarationsOf = (
       ]),
   );
 
+const keepOperations = (
+  grant: Grant<unknown>,
+  names: ReadonlySet<string>,
+): Grant<unknown> => {
+  const kept = new Set([...grant.ops].filter(name => names.has(name)));
+  for (const name of kept) {
+    const op = grant.capability.operations.get(name)!;
+    if (op.mode === 'immediate' && op.scope && 'opens' in op.scope) {
+      if (!grant.ops.has(op.scope.abandon)) {
+        throw new HostError(
+          'invalid value',
+          'An opener requires granted abandonment',
+        );
+      }
+      kept.add(op.scope.abandon);
+    }
+  }
+  // A `send` is known to be remote only when it runs, so a `peer` Grant
+  // that can `reach` or `expose` keeps `post` and `call`, and one that can
+  // `expose` keeps `caller` (chapter 7, `peer`).
+  if (grant.capability.name === 'peer') {
+    const also = [
+      ...(kept.has('reach') || kept.has('expose') ? ['post', 'call'] : []),
+      ...(kept.has('expose') ? ['caller'] : []),
+    ];
+    for (const name of also) {
+      if (grant.ops.has(name)) {
+        kept.add(name);
+      }
+    }
+  }
+  return { ...grant, ops: kept };
+};
+
 const usedOperations = (tree: SemanticTree, imports: readonly Library[]) => {
   const used = new Map<string, Set<string>>();
   for (const { capability, operation } of [
@@ -883,9 +912,27 @@ export class TsGroup implements Group {
 
   /** TS tooling only, outside the embedding interface and Trace parity. */
   debug(): DebugController {
-    return (this.debugController ??= createDebugController(
-      this as unknown as GroupDebugHost,
-    ));
+    return (this.debugController ??= createDebugController(this.debugHost()));
+  }
+
+  private debugHost(): GroupDebugHost {
+    return {
+      clearPump: () => {
+        this.debugPump = null;
+        this.active = null;
+        this.activeStop = null;
+        this.pumping = false;
+      },
+      controller: () => this.debugController,
+      extension: this.extension.bind(this),
+      findRun: this.findRun.bind(this),
+      hostFor: this.hostFor.bind(this),
+      inspection: this.inspection.bind(this),
+      libraryMap: this.libraryMap,
+      loadPrepared: this.loadPrepared.bind(this),
+      pump: () => this.debugPump,
+      scripts: this.scripts,
+    };
   }
 
   private attachSession(port: SessionPort) {
@@ -1010,9 +1057,58 @@ export class TsGroup implements Group {
     bytes: Uint8Array,
     o: TsRestoreOptions,
   ): { group: TsGroup; result: RestoreResult } {
-    return restoreGroup(bytes, o, TsGroup);
+    return restoreGroup(bytes, o, opts => {
+      const group = new TsGroup(opts);
+      return { group, host: group.restoreHost() };
+    });
   }
 
+  private restoreHost(): GroupRestoreHost {
+    return {
+      accountDrop: this.accountDrop.bind(this),
+      accountEnd: this.accountEnd.bind(this),
+      accounting: this.accounting,
+      accumulateRunCosts: this.accumulateRunCosts.bind(this),
+      ancestry: this.ancestry.bind(this),
+      applyExtension: this.applyExtension.bind(this),
+      assign: fields => {
+        Object.assign(this, fields);
+      },
+      attachSession: this.attachSession.bind(this),
+      broadcastLine: this.broadcastLine.bind(this),
+      deliveryLine: this.deliveryLine.bind(this),
+      discardedDecisions: this.discardedDecisions,
+      failMap,
+      fingerprint: this.fingerprint.bind(this),
+      flushAccounting: this.flushAccounting.bind(this),
+      forgetWait: this.forgetWait.bind(this),
+      functionGroup: this.functionGroup,
+      hostFor: this.hostFor.bind(this),
+      issued: this.issued,
+      keepOperations,
+      libraryMap: this.libraryMap,
+      load: this.load.bind(this),
+      mailboxSize: this.mailboxSize.bind(this),
+      musicalClock: this.musicalClock,
+      name: this.name,
+      objects: this.objects,
+      pendingOperations: this.pendingOperations.bind(this),
+      persistentState: this.persistentState.bind(this),
+      reportStop: this.reportStop.bind(this),
+      route: this.route.bind(this),
+      runsOf: this.runsOf.bind(this),
+      scripts: this.scripts,
+      setInputs: this.setInputs.bind(this),
+      settleLine,
+      waits: this.waits,
+    };
+  }
+
+  /**
+   * Tooling: each of a Script's code units by identity, with its named
+   * functions' Declaration Documentation, so a Session Host can keep it
+   * for Function Values that go stale (chapter 9, `script-units`).
+   */
   scriptUnitDocs(name: string): [string, Map<string, string>][] {
     const s = this.scripts.find(x => x.name === name);
     return (s?.loaded.units ?? []).map(u => [
@@ -3897,7 +3993,7 @@ export class TsGroup implements Group {
     }
     this.pumping = true;
     this.debugPump = this.pumpAtClock(now, o);
-    return advanceDebugPump(this as unknown as GroupDebugHost, this.debugPump);
+    return advanceDebugPump(this.debugHost(), this.debugPump);
   }
 
   private *pumpAtClock(
@@ -5222,6 +5318,44 @@ const location = (at: CodePosition): Location => ({
 });
 // A `Fail` as the Trace's `fail` line writes it: `{}` for what isn't a Script error.
 /** A restored Request's future, which the old Group's Host held. */
+/** A `settle` Host input's Trace line. */
+const settleLine = (id: string, settlement: Settlement) =>
+  recordLine(
+    'settle',
+    [id],
+    [
+      [
+        'how',
+        'answer' in settlement
+          ? 'answer'
+          : 'fail' in settlement
+            ? 'fail'
+            : 'reissue' in settlement
+              ? 'reissue'
+              : 'adopt',
+      ],
+      ['value', 'answer' in settlement ? traceValue(settlement.answer) : null],
+      [
+        'error',
+        'fail' in settlement ? traceValue(failMap(settlement.fail)) : null,
+      ],
+    ],
+    true,
+  );
+
+const failMap = (error: HostScriptError | null): Value =>
+  error
+    ? map([
+        ['code', text(error.code)],
+        ...(error.message
+          ? [['message', text(error.message)] as [string, Value]]
+          : []),
+        ...(Value.isValue(error.data) && error.data.kind === 'map'
+          ? error.data.entries()
+          : []),
+      ])
+    : map([]);
+
 const endReason = (outcome: Outcome): string => {
   switch (outcome.kind) {
     case 'completed':

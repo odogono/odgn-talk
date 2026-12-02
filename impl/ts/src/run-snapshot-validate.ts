@@ -25,7 +25,7 @@ import type {
 } from './machine';
 import { Value } from './values';
 
-type MemberTarget = { index: number; kind: 'local' | 'variable' } | null;
+type MemberTarget = { index: number; kind: 'local' | 'variable' } | undefined;
 
 type JoinState = {
   frame: Frame;
@@ -86,13 +86,14 @@ const cleanupEnd = (unit: CodeUnit, start: number): number => {
  * holds above its running block. `pcs` has the places that differ.
  */
 export const framesAt = (
-  run: RunSnapshotView,
+  runFrames: Frame[],
+  controls: Control[],
   i: number,
 ): { frames: Frame[]; pcs: Map<Frame, number> } => {
-  let frames = run.frames;
+  let frames = runFrames;
   const pcs = new Map<Frame, number>();
-  for (let j = run.controls.length - 1; j > i; j--) {
-    const c = run.controls[j]!;
+  for (let j = controls.length - 1; j > i; j--) {
+    const c = controls[j]!;
     if (c.k === 'dispatch') {
       const owner = frames[c.owner];
       requireSnapshot(owner);
@@ -257,7 +258,7 @@ export const validateRunSnapshot = (
     let owner = -1;
     for (const [i, c] of controls.entries()) {
       requireSnapshot(Value.isValue(c.error));
-      const { frames: atFrames, pcs } = framesAt(run, i);
+      const { frames: atFrames, pcs } = framesAt(runFrames, controls, i);
       if (c.k === 'dispatch') {
         requireSnapshot(c.error.kind === 'map');
         requireSnapshot(

@@ -33,8 +33,8 @@ pub const fingerprint = @import("fingerprint.zig");
 pub const snapshot = @import("snapshot.zig");
 pub const wait_table = @import("waits.zig");
 pub const run_lifecycle = @import("run_lifecycle.zig");
-const compile = @import("compile.zig");
-const vm = @import("vm.zig");
+const compile = @import("compile.zig").bind(@This(), Group.execute);
+const vm = @import("vm.zig").bind(@This());
 pub const verify = @import("verify.zig");
 pub const objects = @import("objects.zig");
 pub const report = @import("reports.zig");
@@ -1913,8 +1913,6 @@ pub const Group = struct {
         w.print(fmt, args) catch {};
     }
 
-    /// Loads a Script: parses, checks and lowers it, and runs its
-    /// initialiser. Writes the `load` record and any `diag` records.
     /// A Script's or extension's temporary parse, and the Libraries its
     /// `use` lines import. The import slice lives in the caller's code
     /// storage; the tree and line index live only until `deinit`.
@@ -1985,6 +1983,8 @@ pub const Group = struct {
     };
 
     // --- compilation, load, reload, extend, replaceLibrary (compile.zig) ---
+    /// Loads a Script: parses, checks and lowers it, and runs its
+    /// initialiser. Writes the `load` record and any `diag` records.
     pub const load = compile.load;
     pub const parseCode = compile.parseCode;
     pub const codeContext = compile.codeContext;
@@ -7245,7 +7245,7 @@ pub const Group = struct {
 
     /// Runs until the bottom frame returns. `charged` is false for the
     /// initialiser, which costs nothing.
-    pub fn execute(g: *Group, run: *Run, charged: bool) !Outcome {
+    fn execute(g: *Group, run: *Run, charged: bool) !Outcome {
         // Reuse the inline storage within this execution. The per-instruction
         // defer releases its owners and clears its metadata on every path.
         var held: Operands = .{};

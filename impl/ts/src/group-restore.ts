@@ -68,44 +68,25 @@ import { placeOf, ValueReader } from './save-values';
 import { MUSICAL_CLOCK } from './standard-capabilities';
 import { standardChecks } from './standard-capability-checks';
 import { idList, recordLine, traceValue } from './trace';
-import { functionValue, listValues, map, nothing, text, Value } from './values';
+import { functionValue, listValues, nothing, text, Value } from './values';
 import type { Waits } from './waits';
 
-export const keepOperations = (
-  grant: Grant<unknown>,
-  names: ReadonlySet<string>,
-): Grant<unknown> => {
-  const kept = new Set([...grant.ops].filter(name => names.has(name)));
-  for (const name of kept) {
-    const op = grant.capability.operations.get(name)!;
-    if (op.mode === 'immediate' && op.scope && 'opens' in op.scope) {
-      if (!grant.ops.has(op.scope.abandon)) {
-        throw new HostError(
-          'invalid value',
-          'An opener requires granted abandonment',
-        );
-      }
-      kept.add(op.scope.abandon);
-    }
-  }
-  // A `send` is known to be remote only when it runs, so a `peer` Grant
-  // that can `reach` or `expose` keeps `post` and `call`, and one that can
-  // `expose` keeps `caller` (chapter 7, `peer`).
-  if (grant.capability.name === 'peer') {
-    const also = [
-      ...(kept.has('reach') || kept.has('expose') ? ['post', 'call'] : []),
-      ...(kept.has('expose') ? ['caller'] : []),
-    ];
-    for (const name of also) {
-      if (grant.ops.has(name)) {
-        kept.add(name);
-      }
-    }
-  }
-  return { ...grant, ops: kept };
+/** Scalar fields `restoreGroup` writes onto `TsGroup` via `assign`. */
+export type RestoredFields = {
+  broadcasts: number;
+  chargeCounter: number;
+  deliveries: number;
+  drainReports: Report[];
+  lastClock: bigint | null;
+  randomState: bigint;
+  restored: boolean;
+  savedName: string | undefined;
+  saves: number;
+  unsettled: Set<string>;
+  waitOrder: number;
 };
 
-/** Narrow internal host seam `TsGroup` exposes to snapshot restore. */
+/** Narrow internal host seam `TsGroup` supplies to snapshot restore. */
 export type GroupRestoreHost = {
   accountDrop(d: Delivery): void;
   accountEnd(
@@ -122,11 +103,9 @@ export type GroupRestoreHost = {
     prepared?: undefined,
     checkState?: boolean,
   ): void;
+  assign(fields: Partial<RestoredFields>): void;
   attachSession(port: SessionPort): void;
   broadcastLine(action: Extract<InputAction, { k: 'broadcast' }>): string;
-  broadcasts: number;
-  chargeCounter: number;
-  deliveries: number;
   deliveryLine(
     record: string,
     id: string | null,
@@ -135,14 +114,17 @@ export type GroupRestoreHost = {
     fn?: Value,
   ): string;
   readonly discardedDecisions: Decision[];
-  drainReports: Report[];
+  failMap(error: HostScriptError | null): Value;
   fingerprint(): Uint8Array;
   flushAccounting(reports: Report[]): void;
   forgetWait(s: ScriptState, r: Running): void;
   readonly functionGroup: object;
   hostFor(s: ScriptState, run: Run, delivery: string | null): RunHost;
   readonly issued: Map<string, [number, number, boolean][]>;
-  lastClock: bigint | null;
+  keepOperations(
+    grant: Grant<unknown>,
+    names: ReadonlySet<string>,
+  ): Grant<unknown>;
   readonly libraryMap: Map<string, Library>;
   load(o: LoadOptions): unknown;
   mailboxSize(s: ScriptState): number;
@@ -151,7 +133,6 @@ export type GroupRestoreHost = {
   readonly objects: Map<string, ObjectState>;
   pendingOperations(): PendingCall[];
   persistentState(s: ScriptState, skip?: number): number;
-  randomState: bigint;
   reportStop(
     s: ScriptState,
     reason: string,
@@ -160,26 +141,22 @@ export type GroupRestoreHost = {
     pendingCalls: string[],
     id?: string | null,
   ): void;
-  restored: boolean;
   route(from: ObjectState | null): { at: ObjectState; s: ScriptState } | null;
   runsOf(s: ScriptState): Running[];
-  savedName: string | undefined;
-  saves: number;
   readonly scripts: ScriptState[];
   setInputs(inputs: QueuedInput[]): void;
-  unsettled: Set<string>;
-  waitOrder: number;
+  settleLine(id: string, settlement: Settlement): string;
   readonly waits: Waits<Running, ScriptState>;
 };
 
 export const restoreGroup = <G>(
   bytes: Uint8Array,
   o: TsRestoreOptions,
-  GroupClass: new (options: GroupOptions) => G,
+  createGroup: (options: GroupOptions) => { group: G; host: GroupRestoreHost },
 ): { group: G; result: RestoreResult } => {
   const save = openSave(bytes);
   let emitting = false;
-  const groupInstance = new GroupClass({
+  const { group: groupInstance, host: group } = createGroup({
     name: o.name,
     onReady: o.onReady,
     ...(o.musicalClock ? { musicalClock: o.musicalClock } : {}),
@@ -191,7 +168,6 @@ export const restoreGroup = <G>(
         }
       : undefined,
   });
-  const group = groupInstance as unknown as GroupRestoreHost;
   const saveId = `s${save.saveIdCounter}`;
   const disposed: [string, string][] = [];
   const unbound: string[] = [];
@@ -281,7 +257,10 @@ export const restoreGroup = <G>(
           ? group.musicalClock
           : o.grants(script.name, grant.name);
       const rebound = offered
-        ? keepOperations(offered, new Set(grant.operations.map(op => op.name)))
+        ? group.keepOperations(
+            offered,
+            new Set(grant.operations.map(op => op.name)),
+          )
         : undefined;
       // A pruned Grant can retain a closer without its opener. These are
       // saved declarations, not a new Host Capability definition.
@@ -471,9 +450,11 @@ export const restoreGroup = <G>(
     droppedMessages: [],
     abandonedCalls: [],
   };
-  group.drainReports = result.reports;
-  group.saves = save.saveIdCounter;
-  group.savedName = save.group.name;
+  group.assign({
+    drainReports: result.reports,
+    saves: save.saveIdCounter,
+    savedName: save.group.name,
+  });
   applyState(group, state, {
     partial,
     changed,
@@ -635,12 +616,14 @@ const applyState = (
   const objects = [...host.objects.values()];
   const g = state.group;
   const lastClock = g.clock.seconds * 1_000_000n + BigInt(g.clock.micros);
-  host.deliveries = g.deliveries;
-  host.broadcasts = g.broadcasts;
-  host.lastClock = lastClock;
-  host.randomState = g.randomState;
-  host.waitOrder = g.timers;
-  host.chargeCounter = g.chargeCounter;
+  host.assign({
+    deliveries: g.deliveries,
+    broadcasts: g.broadcasts,
+    lastClock,
+    randomState: g.randomState,
+    waitOrder: g.timers,
+    chargeCounter: g.chargeCounter,
+  });
   for (const x of g.issued) {
     if (!x.ranges.length) {
       invalidSave();
@@ -1114,10 +1097,12 @@ const applyState = (
         input.action.k === 'settle' ? [input.action.id] : [],
       ),
     );
-    host.unsettled = new Set(
-      result.pending.map(p => p.id).filter(id => !settled.has(id)),
-    );
-    host.restored = true;
+    host.assign({
+      unsettled: new Set(
+        result.pending.map(p => p.id).filter(id => !settled.has(id)),
+      ),
+      restored: true,
+    });
   }
   // A restore reports every live Run and root afresh.
   host.accounting.resetReported();
@@ -1387,7 +1372,7 @@ const inputOf = (
         line: recordLine(
           'fail',
           [x.id],
-          [['error', traceValue(failMap(error))]],
+          [['error', traceValue(host.failMap(error))]],
           true,
         ),
         action: {
@@ -1408,7 +1393,7 @@ const inputOf = (
               ? { reissue: true }
               : { adopt: true };
       return {
-        line: settleLine(x.id, settlement),
+        line: host.settleLine(x.id, settlement),
         action: { k: 'settle', id: x.id, settlement },
       };
     }
@@ -1499,12 +1484,6 @@ const inputOf = (
   }
 };
 
-/**
- * Tooling: each of a Script's code units by identity, with its named
- * functions' Declaration Documentation, so a Session Host can keep it
- * for Function Values that go stale (chapter 9, `script-units`).
- */
-
 const discardDecision = (
   host: GroupRestoreHost,
   delivery: Delivery,
@@ -1576,31 +1555,6 @@ const detachedRequest: NonNullable<Delivery['request']> = {
   resolve: () => {},
   reject: () => {},
 };
-
-/** A `settle` Host input's Trace line. */
-export const settleLine = (id: string, settlement: Settlement) =>
-  recordLine(
-    'settle',
-    [id],
-    [
-      [
-        'how',
-        'answer' in settlement
-          ? 'answer'
-          : 'fail' in settlement
-            ? 'fail'
-            : 'reissue' in settlement
-              ? 'reissue'
-              : 'adopt',
-      ],
-      ['value', 'answer' in settlement ? traceValue(settlement.answer) : null],
-      [
-        'error',
-        'fail' in settlement ? traceValue(failMap(settlement.fail)) : null,
-      ],
-    ],
-    true,
-  );
 
 /** A Script's or Run's limits, in `limits.toml` order. */
 const limitsOf = (values: readonly number[]): Limits => {
@@ -1709,16 +1663,3 @@ const awaitedCallIds = (
   }
   return ids;
 };
-
-export const failMap = (error: HostScriptError | null): Value =>
-  error
-    ? map([
-        ['code', text(error.code)],
-        ...(error.message
-          ? [['message', text(error.message)] as [string, Value]]
-          : []),
-        ...(Value.isValue(error.data) && error.data.kind === 'map'
-          ? error.data.entries()
-          : []),
-      ])
-    : map([]);
