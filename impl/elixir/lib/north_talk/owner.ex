@@ -258,11 +258,16 @@ defmodule NorthTalk.Owner do
   def handle_call({:group, g, _, _}, _from, state) when not is_map_key(state.groups, g),
     do: {:reply, {:error, no_group(g)}, state}
 
+  # Closing leaves nothing of the Group behind: its suspending calls stop
+  # as if abandoned, so a late settlement is an unknown ref, not a pump of
+  # a Group that is gone. A queued {:pump, g} finds no Group and is ignored.
   def handle_call({:group, g, :worker, :close_group}, _from, state) do
     {group, groups} = Map.pop!(state.groups, g)
     if group.timer, do: Process.cancel_timer(group.timer)
     :ets.match_delete(state.functions, {:_, g, :_})
-    state = %{state | objects: Map.reject(state.objects, &match?({{^g, _, _}, _}, &1))}
+    state = abandon(state, g, for({{^g, id}, _} <- state.calls, do: id))
+
+    state = forget_group_keys(state, g)
     closed = %HostError{code: "group closed", detail: g}
     state = fail_group_waiters(state, g, closed)
     {mine, handles} = Map.split_with(state.handles, fn {_, h} -> h.group == g end)
@@ -773,7 +778,10 @@ defmodule NorthTalk.Owner do
   end
 
   # Answers or fails a suspending call. The Core may have abandoned it in
-  # the meantime; its refusal of a late settlement is ignored.
+  # the meantime; its refusal of a late settlement is ignored. A closed
+  # Group has nothing to settle.
+  defp settle_call(state, {g, _}, _) when not is_map_key(state.groups, g), do: state
+
   defp settle_call(state, {g, call}, settlement) do
     fields =
       case settlement do
@@ -1116,6 +1124,9 @@ defmodule NorthTalk.Owner do
 
   defp schedule_pump(%{drive: :auto} = state, g) do
     case state.groups[g] do
+      nil ->
+        state
+
       %{queued: true} ->
         state
 
@@ -1293,13 +1304,17 @@ defmodule NorthTalk.Owner do
 
       error ->
         # Bindings and Host Objects the resolve recorded belong to no Group.
-        {:reply, error,
-         %{
-           state
-           | bindings: Map.reject(state.bindings, &match?({{^name, _, _}, _}, &1)),
-             objects: Map.reject(state.objects, &match?({{^name, _, _}, _}, &1))
-         }}
+        {:reply, error, forget_group_keys(state, name)}
     end
+  end
+
+  # Drops the Grant bindings and Host Objects keyed by {group, _, _}.
+  defp forget_group_keys(state, g) do
+    %{
+      state
+      | bindings: Map.reject(state.bindings, &match?({{^g, _, _}, _}, &1)),
+        objects: Map.reject(state.objects, &match?({{^g, _, _}, _}, &1))
+    }
   end
 
   # A restore's Grant for one Script's name, or nil to restore it revoked.

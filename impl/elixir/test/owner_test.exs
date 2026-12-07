@@ -219,4 +219,105 @@ defmodule NorthTalk.OwnerTest do
     NorthTalk.pump!(sibling, [])
     assert {:ok, %Result{value: 5}} = NorthTalk.await(pending)
   end
+
+  # A suspending Operation that blocks until told, and one that defers.
+  @suspending "on pause\n  ask t to pause and wait\n  return it\nend pause\non hold\n  ask t to hold and wait\n  return it\nend hold\n"
+
+  defp suspending_groups(drive) do
+    me = self()
+    owner = start_supervised!({NorthTalk, drive: drive}, id: make_ref())
+
+    cap =
+      NorthTalk.Capability.from_functions("timed", %{
+        "pause" =>
+          {[mode: :suspending, result: "text"],
+           fn [], call ->
+             send(me, {:task, call.binding, self()})
+             receive do: (:go -> {:ok, "late"})
+           end},
+        "hold" => {[mode: :suspending, result: "text"], fn [], call -> {:defer, {:held, call.binding}} end}
+      })
+
+    :ok = NorthTalk.define_capability!(owner, cap)
+
+    for name <- ["g1", "g2"] do
+      group = NorthTalk.new_group!(owner, name, [])
+      NorthTalk.load!(group, "s", @suspending, grants: %{"t" => NorthTalk.grant!(owner, "timed", binding: name)})
+      NorthTalk.load!(group, "m", @source, [])
+      group
+    end
+    |> then(fn [g1, g2] -> {owner, g1, g2} end)
+  end
+
+  # Starts both suspending calls in `group` and waits until each is held.
+  # Returns the blocked Task and both pending requests.
+  defp suspend(owner, group, pump?) do
+    pause = NorthTalk.send_request!(group, "s", "pause", [])
+    hold = NorthTalk.send_request!(group, "s", "hold", [])
+    if pump?, do: NorthTalk.pump!(group, [])
+    name = group.name
+    assert_receive {:task, ^name, pid}
+    wait_until(fn -> Map.has_key?(:sys.get_state(owner).deferred, {:held, name}) end)
+    {pid, pause, hold}
+  end
+
+  defp wait_until(check, tries \\ 100) do
+    cond do
+      check.() -> :ok
+      tries == 0 -> flunk("condition never held")
+      true -> Process.sleep(10) && wait_until(check, tries - 1)
+    end
+  end
+
+  defp assert_nothing_left(owner, name) do
+    state = :sys.get_state(owner)
+    refute Enum.any?(Map.keys(state.calls), &match?({^name, _}, &1))
+    refute Enum.any?(Map.values(state.monitors), &match?({^name, _}, &1))
+    refute Enum.any?(Map.values(state.deferred), &match?({^name, _}, &1))
+    refute Enum.any?(Map.keys(state.bindings), &match?({^name, _, _}, &1))
+  end
+
+  test "close_group stops a Group's suspending calls and the Owner carries on (auto drive)" do
+    {owner, g1, g2} = suspending_groups(:auto)
+    {pid, _, _} = suspend(owner, g1, false)
+    ref = Process.monitor(pid)
+
+    assert :ok = NorthTalk.close_group(g1)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+    assert_nothing_left(owner, "g1")
+
+    assert {:error, :unknown_ref} = NorthTalk.answer(owner, {:held, "g1"}, "late")
+    assert {:error, :unknown_ref} = NorthTalk.fail(owner, {:held, "g1"}, "gone")
+    assert Process.alive?(owner)
+    assert {:ok, %Result{value: 5}} = NorthTalk.request(g2, "m", "plus", [2, 3])
+  end
+
+  test "close_group stops a Group's suspending calls under manual drive" do
+    {owner, g1, g2} = suspending_groups(:manual)
+    {pid, _, _} = suspend(owner, g1, true)
+    ref = Process.monitor(pid)
+
+    assert :ok = NorthTalk.close_group(g1)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+    assert_nothing_left(owner, "g1")
+    assert {:error, :unknown_ref} = NorthTalk.answer(owner, {:held, "g1"}, "late")
+
+    pending = NorthTalk.send_request!(g2, "m", "plus", [2, 3])
+    NorthTalk.pump!(g2, [])
+    assert {:ok, %Result{value: 5}} = NorthTalk.await(pending)
+  end
+
+  test "a sibling Group's suspending calls survive another Group's close" do
+    {owner, g1, g2} = suspending_groups(:auto)
+    _ = suspend(owner, g1, false)
+    {pid, pause, hold} = suspend(owner, g2, false)
+
+    assert :ok = NorthTalk.close_group(g1)
+    assert Process.alive?(pid)
+    assert :ok = NorthTalk.answer(owner, {:held, "g2"}, "kept")
+    send(pid, :go)
+    assert {:ok, %Result{value: "late"}} = NorthTalk.await(pause)
+    assert {:ok, %Result{value: "kept"}} = NorthTalk.await(hold)
+    assert :sys.get_state(owner).calls == %{}
+  end
 end
