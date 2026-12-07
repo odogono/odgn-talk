@@ -12,7 +12,7 @@ All commands below run from the repository root. See the
 [Spec change-impact guide](../../docs/agents/spec-changes.md) when changing Data
 Files, grammar, or lowering.
 
-The module is `northtalk.org/go` ([ADR 0148](../../docs/adr/0148-the-go-embedding-publishes-as-northtalk-org-go.md)). Its supported packages are the root, `driver`, `session`, `store`, `notify` and `peer`; put anything else under `internal/`. The root `go.work` joins the Go modules, so check tidiness with `tools/go/tidy-check.sh impl/go`, not `go mod tidy`.
+The module is `northtalk.org/go` ([ADR 0148](../../docs/adr/0148-the-go-embedding-publishes-as-northtalk-org-go.md)). Its supported packages are the root, `driver`, `session`, `store`, `notify` and `peer`; put anything else under `internal/`. The root `go.work` joins the Go modules, so check tidiness with `tools/go/tidy-check.sh impl/go`, not `go mod tidy`. The CLI, `internal/cmd/northtalk`, is a separate unpublished module, so `./...` from `impl/go` skips it: name it explicitly, and pass `impl/go/internal/cmd/northtalk` to the tidy check.
 
 ## Language, lowering and execution
 

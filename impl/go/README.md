@@ -563,10 +563,13 @@ Use the [Go task map](NAVIGATION.md) for implementation files, Spec links, tests
   including promoted members. Missing declarations are reported without failing
   until [#141](https://github.com/odogono/odgn-talk/issues/141).
 
-The repository's `go.work` joins this module, `sqlite/` and the benchmark
-modules, and `tools/go/tidy-check.sh` checks them tidy. `sqlite/` is a
+The repository's `go.work` joins this module, `sqlite/`, the CLI and the
+benchmark modules, and `tools/go/tidy-check.sh` checks them tidy. `sqlite/` is a
 separate module, `northtalk.org/go/sqlite`, so that only
-Hosts that offer `sqlite` depend on its driver. Its Core,
+Hosts that offer `sqlite` depend on its driver. The unpublished CLI,
+`internal/cmd/northtalk/`, is its own module too, so its `sqlite` and
+`golang.org/x/text` dependencies stay out of `northtalk.org/go`; under the
+workspace it still imports this module's `internal/` packages. This module's Core,
 `session/`, `driver/` and `internal/cmd/northtalk/` boundaries follow
 [ADR 0046](../../docs/adr/0046-each-core-lives-under-impl-beside-a-shared-spec.md), and the module path, tags and
 supported packages follow [ADR 0148](../../docs/adr/0148-the-go-embedding-publishes-as-northtalk-org-go.md).
@@ -583,6 +586,7 @@ go -C impl/go vet ./...
 go -C impl/go test -v ./...
 go -C impl/go test -race ./...    # skips the exhaustive single-goroutine replays
 go -C impl/go/sqlite test ./...  # the sqlite Host, a separate module
+go -C impl/go test ./internal/cmd/northtalk  # the CLI, a separate module
 gofmt -l impl/go               # must print no paths
 ```
 

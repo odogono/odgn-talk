@@ -4,6 +4,7 @@ use (
 	./bench/go
 	./bench/peers/go
 	./impl/go
+	./impl/go/internal/cmd/northtalk
 	./impl/go/sqlite
 )
 
