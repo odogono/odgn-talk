@@ -371,11 +371,22 @@ pub const Reader = struct {
                     // Every item is at least one byte: a larger count is truncated.
                     const items = if (t == 0x07 or t == 0x11) n *| 2 else n;
                     if (t == 0x13 and n != 6 and n != 7) return error.Malformed;
-                    if (items > r.data.len - r.at) return error.Malformed;
-                    pending += @intCast(items);
+                    const rem = r.data.len - r.at;
+                    if (items > rem) return error.Malformed;
+                    const add: usize = @intCast(items);
+                    if (pending > rem - add) return error.Malformed;
+                    pending += add;
                 },
-                0x09, 0x0a, 0x0e => pending += 2,
-                0x0f => pending += 3,
+                0x09, 0x0a, 0x0e => {
+                    const rem = r.data.len - r.at;
+                    if (rem < 2 or pending > rem - 2) return error.Malformed;
+                    pending += 2;
+                },
+                0x0f => {
+                    const rem = r.data.len - r.at;
+                    if (rem < 3 or pending > rem - 3) return error.Malformed;
+                    pending += 3;
+                },
                 else => return error.Malformed,
             }
         }
@@ -595,4 +606,60 @@ test "envelope integer bounds and canonical magnitudes" {
     }
     const boundary = [_]u8{ 0x10, 128, 128, 128, 128, 128, 128, 128, 128, 128, 2 };
     try std.testing.expectEqual(@as(?i64, null), try intOf(&boundary));
+}
+
+test "Reader.skip bounds cumulative pending counts against remaining bytes" {
+    // 1. Cumulative overflow guard: 2 nested lists in a 10-byte buffer each
+    // claiming 5 items (each <= remaining, but cumulative 4 + 5 = 9 > 6).
+    {
+        const wire = [_]u8{ 0x06, 5, 0x06, 5, 0, 0, 0, 0, 0, 0 };
+        var r: Reader = .{ .data = &wire };
+        try std.testing.expectError(error.Malformed, r.skip());
+        try std.testing.expectEqual(@as(usize, 4), r.at);
+    }
+
+    // 2. Large nested count guard: 16 repeated list headers each claiming the
+    // remaining bytes fail immediately on the second header.
+    {
+        var wire: [32]u8 = undefined;
+        for (0..16) |i| {
+            wire[i * 2] = 0x06;
+            wire[i * 2 + 1] = @intCast(wire.len - (i * 2 + 2));
+        }
+        var r: Reader = .{ .data = &wire };
+        try std.testing.expectError(error.Malformed, r.skip());
+        try std.testing.expectEqual(@as(usize, 4), r.at);
+    }
+
+    // 3. Fixed-arity tags (0x09, 0x0f): fail as soon as cumulative pending > remaining.
+    {
+        const wire_09 = [_]u8{ 0x09, 0x09, 0, 0 };
+        var r9: Reader = .{ .data = &wire_09 };
+        try std.testing.expectError(error.Malformed, r9.skip());
+        try std.testing.expectEqual(@as(usize, 2), r9.at);
+
+        const wire_0f = [_]u8{ 0x0f, 0x0f, 0, 0, 0 };
+        var rf: Reader = .{ .data = &wire_0f };
+        try std.testing.expectError(error.Malformed, rf.skip());
+        try std.testing.expectEqual(@as(usize, 2), rf.at);
+    }
+
+    // 4. Valid nested containers (lists, maps, fixed-arity tags) still skip cleanly.
+    {
+        // list(2): [map(1): {text("a"): 0x09(nothing, true)}, 0x0f(false, true, nothing)] + trailing byte
+        const wire = [_]u8{
+            0x06, 2,
+            0x07, 1,
+            0x05, 1,
+            'a',  0x09,
+            0x00, 0x02,
+            0x0f, 0x01,
+            0x02, 0x00,
+            0xff, // trailing byte outside skipped span
+        };
+        var r: Reader = .{ .data = &wire };
+        const span = try r.skip();
+        try std.testing.expectEqualSlices(u8, wire[0 .. wire.len - 1], span);
+        try std.testing.expectEqual(@as(usize, wire.len - 1), r.at);
+    }
 }
