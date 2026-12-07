@@ -267,12 +267,7 @@ defmodule NorthTalk.Owner do
     :ets.match_delete(state.functions, {:_, g, :_})
     state = abandon(state, g, for({{^g, id}, _} <- state.calls, do: id))
 
-    state = %{
-      state
-      | objects: Map.reject(state.objects, &match?({{^g, _, _}, _}, &1)),
-        bindings: Map.reject(state.bindings, &match?({{^g, _, _}, _}, &1))
-    }
-
+    state = forget_group_keys(state, g)
     closed = %HostError{code: "group closed", detail: g}
     state = fail_group_waiters(state, g, closed)
     {mine, handles} = Map.split_with(state.handles, fn {_, h} -> h.group == g end)
@@ -1309,13 +1304,17 @@ defmodule NorthTalk.Owner do
 
       error ->
         # Bindings and Host Objects the resolve recorded belong to no Group.
-        {:reply, error,
-         %{
-           state
-           | bindings: Map.reject(state.bindings, &match?({{^name, _, _}, _}, &1)),
-             objects: Map.reject(state.objects, &match?({{^name, _, _}, _}, &1))
-         }}
+        {:reply, error, forget_group_keys(state, name)}
     end
+  end
+
+  # Drops the Grant bindings and Host Objects keyed by {group, _, _}.
+  defp forget_group_keys(state, g) do
+    %{
+      state
+      | bindings: Map.reject(state.bindings, &match?({{^g, _, _}, _}, &1)),
+        objects: Map.reject(state.objects, &match?({{^g, _, _}, _}, &1))
+    }
   end
 
   # A restore's Grant for one Script's name, or nil to restore it revoked.
