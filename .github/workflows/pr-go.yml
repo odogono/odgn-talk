@@ -51,7 +51,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27'
-          cache-dependency-path: impl/go/go.sum
+          cache-dependency-path: |
+            impl/go/go.sum
+            impl/go/internal/cmd/northtalk/go.sum
       - uses: actions/cache@v4
         with:
           path: .cache/zig-reactor
@@ -68,7 +70,7 @@ jobs:
             exit 1
           fi
       # Keep the large Corpus replay from overlapping other test packages.
-      - run: go test -p 1 -count=1 ./...
+      - run: go test -p 1 -count=1 ./... ./internal/cmd/northtalk/...
         working-directory: impl/go
 
   go-vet:
@@ -79,6 +81,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27'
-          cache-dependency-path: impl/go/go.sum
-      - run: go vet ./...
+          cache-dependency-path: |
+            impl/go/go.sum
+            impl/go/internal/cmd/northtalk/go.sum
+      - run: go vet ./... ./internal/cmd/northtalk/...
         working-directory: impl/go

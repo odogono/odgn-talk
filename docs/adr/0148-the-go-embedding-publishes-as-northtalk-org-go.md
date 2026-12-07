@@ -8,11 +8,11 @@ The subdirectory field needs Go 1.25 or later, and it was proved before this dec
 
 - **Tags:** `impl/go/vX.Y.Z` and `impl/go/sqlite/vX.Y.Z`, the prefixes the Go command expects for a module in a subdirectory.
 - **Versions:** v0 semver until NorthTalk declares language 1.0 ([#142](https://github.com/odogono/odgn-talk/issues/142)). Until then a minor version may break the API.
-- **Supported packages:** the root package `northtalk`, `driver`, `session`, `store` and `notify`. Everything else is under `internal/`: the CLI, `internal/cmd/northtalk`, since `@northtalk/cli` owns the `northtalk` command; the Store kit and report tools; the HTTP Host; and the multi-tenant Example Host, `internal/examples/tenants`.
+- **Supported packages:** the root package `northtalk`, `driver`, `session`, `store` and `notify`. Everything else is under `internal/`: the CLI, `internal/cmd/northtalk`, since `@northtalk/cli` owns the `northtalk` command (an unpublished module of its own, so its SQLite and `golang.org/x/text` dependencies stay out of `northtalk.org/go`, [#2434](https://github.com/odogono/odgn-talk/issues/2434)); the Store kit and report tools; the HTTP Host; and the multi-tenant Example Host, `internal/examples/tenants`.
 - **The sqlite module** is separate so that only a Host using SQLite downloads its dependencies.
 - **Go floor:** `go 1.26` in every Go module, one version behind the current release, as Go itself supports two.
-- **Licence:** each module holds a copy of the root `LICENSE`, since a module zip holds only its own directory. `bun run check` fails when a copy drifts.
-- **Workspace:** a repository `go.work` covers `impl/go`, `impl/go/sqlite`, `bench/go` and `bench/peers/go`, replacing the `replace` directives in their `go.mod` files, which a consumer would ignore anyway.
+- **Licence:** each published module holds a copy of the root `LICENSE`, since a module zip holds only its own directory. The unpublished CLI module needs none. `bun run check` fails when a copy drifts.
+- **Workspace:** a repository `go.work` covers `impl/go`, `impl/go/sqlite`, `impl/go/internal/cmd/northtalk`, `bench/go` and `bench/peers/go`, replacing the `replace` directives in their `go.mod` files, which a consumer would ignore anyway.
 
 ## Considered Options
 
