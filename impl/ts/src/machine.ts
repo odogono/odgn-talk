@@ -1832,9 +1832,9 @@ export class Run {
   }
 
   /**
-   * Queue cancellation for a Run that isn't active: roll back its active
-   * Segment and abandon its pending calls now, leaving `startCancel` for its
-   * next turn (chapter 6, Cancellation and Stop).
+   * Roll back the active Segment, abandon pending calls, and mark cancellation
+   * pending so `startCancel` runs on the Run's next turn (chapter 6,
+   * Cancellation and Stop).
    */
   prepareCancel(betweenSegments = false) {
     if (this.cancelling || this.done) {
@@ -1903,6 +1903,13 @@ export class Run {
    * `finally` entries need, and an owner or activation none of them needs is
    * gone. The interrupted dispatch contexts count nothing.
    */
+  /** The active cleanup frame for a cancel control, or `frames.length` if none. */
+  private cancelRunningFrame(cancel: number): number {
+    const u = this.controls[cancel] as CleanupControl;
+    const step = u.cleanups[u.next - 1];
+    return step && !step.leave ? step.frame : this.frames.length;
+  }
+
   private cancelKept(
     each: (size: number | null) => void,
     k: number,
@@ -3709,15 +3716,12 @@ export class Run {
         frames += frameSize(f);
       }
     } else {
-      const u = this.controls[cancel] as CleanupControl;
-      const step = u.cleanups[u.next - 1];
-      const running = step && !step.leave ? step.frame : this.frames.length;
       this.cancelKept(
         n => {
           frames += n ?? 0;
         },
         cancel,
-        running,
+        this.cancelRunningFrame(cancel),
       );
     }
     // Each catch dispatch: its Error, its activation, the owner's own stack
@@ -4051,7 +4055,7 @@ export class Run {
 
   private depth() {
     const cancel = this.cancelControl();
-    if (cancel === undefined && !this.pendingCancel) {
+    if (cancel === undefined) {
       let n = this.frames.length;
       for (const c of this.controls) {
         n += c.held.length;
@@ -4059,29 +4063,12 @@ export class Run {
       return n;
     }
     let n = 0;
-    if (cancel === undefined) {
-      let k = this.controls.length;
-      while (k > 0 && this.controls[k - 1]!.k === 'cleanup') {
-        k--;
-      }
-      this.cancelKept(
-        kept => {
-          n += kept === null ? 0 : 1;
-        },
-        k,
-        this.frames.length,
-      );
-      return n;
-    }
-    const u = this.controls[cancel] as CleanupControl;
-    const step = u.cleanups[u.next - 1];
-    const running = step && !step.leave ? step.frame : this.frames.length;
     this.cancelKept(
       kept => {
         n += kept === null ? 0 : 1;
       },
       cancel,
-      running,
+      this.cancelRunningFrame(cancel),
     );
     return n;
   }
