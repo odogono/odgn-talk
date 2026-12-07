@@ -354,6 +354,14 @@ pub const Reader = struct {
         return r.data[r.at..end];
     }
 
+    fn reserve(r: *const Reader, pending: *usize, count: u64) Error!void {
+        const rem = r.data.len - r.at;
+        if (count > rem) return error.Malformed;
+        const n: usize = @intCast(count);
+        if (pending.* > rem - n) return error.Malformed;
+        pending.* += n;
+    }
+
     /// The span of the next whole item, of any tag this experiment uses.
     pub fn skip(r: *Reader) Error![]const u8 {
         const start = r.at;
@@ -371,11 +379,10 @@ pub const Reader = struct {
                     // Every item is at least one byte: a larger count is truncated.
                     const items = if (t == 0x07 or t == 0x11) n *| 2 else n;
                     if (t == 0x13 and n != 6 and n != 7) return error.Malformed;
-                    if (items > r.data.len - r.at) return error.Malformed;
-                    pending += @intCast(items);
+                    try r.reserve(&pending, items);
                 },
-                0x09, 0x0a, 0x0e => pending += 2,
-                0x0f => pending += 3,
+                0x09, 0x0a, 0x0e => try r.reserve(&pending, 2),
+                0x0f => try r.reserve(&pending, 3),
                 else => return error.Malformed,
             }
         }
@@ -595,4 +602,82 @@ test "envelope integer bounds and canonical magnitudes" {
     }
     const boundary = [_]u8{ 0x10, 128, 128, 128, 128, 128, 128, 128, 128, 128, 2 };
     try std.testing.expectEqual(@as(?i64, null), try intOf(&boundary));
+}
+
+test "Reader.skip bounds cumulative pending counts against remaining bytes" {
+    // 1. Cumulative overflow guard: 2 nested lists in a 10-byte buffer each
+    // claiming 5 items (each <= remaining, but cumulative 4 + 5 = 9 > 6).
+    {
+        const wire = [_]u8{ 0x06, 5, 0x06, 5, 0, 0, 0, 0, 0, 0 };
+        var r: Reader = .{ .data = &wire };
+        try std.testing.expectError(error.Malformed, r.skip());
+        try std.testing.expectEqual(@as(usize, 4), r.at);
+    }
+
+    // 2. Multi-byte varint nested count guard: two nested lists each claiming 128
+    // items via 2-byte LEB128 (each <= remaining, cumulative 127 + 128 > 128).
+    // Rejecting immediately at r.at == 6 is the regression signal proving pending
+    // can never exceed remaining bytes (preventing u32 overflow on wasm32-wasi
+    // without allocating a >4 GiB buffer on 64-bit hosts).
+    {
+        var wire: [134]u8 = @splat(0);
+        wire[0] = 0x06;
+        wire[1] = 0x80;
+        wire[2] = 0x01;
+        wire[3] = 0x06;
+        wire[4] = 0x80;
+        wire[5] = 0x01;
+        var r: Reader = .{ .data = &wire };
+        try std.testing.expectError(error.Malformed, r.skip());
+        try std.testing.expectEqual(@as(usize, 6), r.at);
+    }
+
+    // 3. Fixed-arity tags (0x09, 0x0f): fail as soon as cumulative pending > remaining.
+    {
+        const wire_09 = [_]u8{ 0x09, 0x09, 0, 0 };
+        var r9: Reader = .{ .data = &wire_09 };
+        try std.testing.expectError(error.Malformed, r9.skip());
+        try std.testing.expectEqual(@as(usize, 2), r9.at);
+
+        const wire_0f = [_]u8{ 0x0f, 0x0f, 0, 0, 0 };
+        var rf: Reader = .{ .data = &wire_0f };
+        try std.testing.expectError(error.Malformed, rf.skip());
+        try std.testing.expectEqual(@as(usize, 2), rf.at);
+    }
+
+    // 4. Valid nested containers (lists, maps, 0x13 records, fixed-arity tags)
+    // and exact pending == remaining boundary frames still skip cleanly.
+    {
+        // list(3): [map(1): {text("a"): 0x09(nothing, true)}, 0x0f(false, true, nothing), 0x13(6x nothing)] + trailing byte
+        const wire = [_]u8{
+            0x06, 3,
+            0x07, 1,
+            0x05, 1,
+            'a',  0x09,
+            0x00, 0x02,
+            0x0f, 0x01,
+            0x02, 0x00,
+            0x13, 6,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x00,
+            0xff, // trailing byte outside skipped span
+        };
+        var r: Reader = .{ .data = &wire };
+        const span = try r.skip();
+        try std.testing.expectEqualSlices(u8, wire[0 .. wire.len - 1], span);
+        try std.testing.expectEqual(@as(usize, wire.len - 1), r.at);
+
+        // Exact pending == remaining boundary for nested list, 0x13, 0x09, and 0x0f.
+        for ([_][]const u8{
+            &.{ 0x06, 2, 0x06, 2, 0x00, 0x00, 0x00 },
+            &.{ 0x13, 6, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+            &.{ 0x09, 0x00, 0x00 },
+            &.{ 0x0f, 0x00, 0x00, 0x00 },
+        }) |exact| {
+            var re: Reader = .{ .data = exact };
+            try std.testing.expectEqualSlices(u8, exact, try re.skip());
+            try std.testing.expect(re.done());
+        }
+    }
 }
