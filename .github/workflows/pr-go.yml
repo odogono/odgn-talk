@@ -51,7 +51,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27'
-          cache-dependency-path: impl/go/go.sum
+          cache-dependency-path: |
+            impl/go/go.sum
+            impl/go/internal/cmd/northtalk/go.sum
       - uses: actions/cache@v4
         with:
           path: .cache/zig-reactor
@@ -79,6 +81,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27'
-          cache-dependency-path: impl/go/go.sum
+          cache-dependency-path: |
+            impl/go/go.sum
+            impl/go/internal/cmd/northtalk/go.sum
       - run: go vet ./... ./internal/cmd/northtalk/...
         working-directory: impl/go
