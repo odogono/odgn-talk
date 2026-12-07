@@ -633,11 +633,20 @@ class RunWriter {
     const selecting = !!d && !running.selected && !running.delivery.fn;
     const last = lastWaits.get(running);
     const sus = r.suspended;
+    const continuing = !running.resuming && !sus && !running.parked;
     // A Run at a Suspension Point, or ready to resume from one, is one past
     // its suspending instruction; a parked Run is at its first.
-    const waited = !!sus || !!r.waitedOn;
+    const waited =
+      !!sus ||
+      !!r.waitedOn ||
+      (running.cleanupReady === true &&
+        !continuing &&
+        last?.suspendedAt !== 'park');
     const ended =
-      waited || running.parked === true || (running.resuming && !r.resumption);
+      waited ||
+      running.parked === true ||
+      running.cleanupReady === true ||
+      (running.resuming && !r.resumption);
     const named = s.loaded.clauses.get(running.delivery.message)?.length ?? 0;
     return {
       id: running.id,
@@ -658,7 +667,7 @@ class RunWriter {
       // Command Call's clause's, preempted before its first instruction.
       clauseFuel: r.frames.at(-1)?.clauseCharge ? 4 : 0,
       preemptedIn:
-        selecting && running.resuming === false && !sus
+        selecting && running.resuming === false && !sus && !running.cleanupReady
           ? {
               body: {
                 unit: this.unit(s.name, first!.code),
@@ -667,7 +676,7 @@ class RunWriter {
               fallback: r.viaFallback,
             }
           : undefined,
-      continuing: !running.resuming && !sus && !running.parked,
+      continuing,
       clausesSeen: d ? (r.viaFallback ? named : d.next) : 0,
       cleanupFrom: r.cleanupFrom ?? undefined,
       cleanupLimited: false,
@@ -680,9 +689,11 @@ class RunWriter {
       waiting: sus ? this.pending(running, sus) : undefined,
       resumeWith: running.parked
         ? { k: 'none' }
-        : running.resuming && !r.resumption && !r.waitedOn
-          ? { k: 'unparked' }
-          : this.resume(r.resumption),
+        : running.cleanupReady
+          ? { k: 'cancelled' }
+          : running.resuming && !r.resumption && !r.waitedOn
+            ? { k: 'unparked' }
+            : this.resume(r.resumption),
       suspendedAt: last?.suspendedAt ?? '',
       waited: last?.waited ? this.waited(last.waited) : none,
       raisedAt: r.raisedAt
@@ -895,6 +906,9 @@ export const runFromRecord = (
     (rec.resumeWith.k !== 'none' &&
       rec.resumeWith.k !== 'unparked' &&
       rec.resumeWith.k !== 'cancelled') ||
+    (rec.resumeWith.k === 'cancelled' &&
+      !rec.continuing &&
+      rec.suspendedAt !== 'park') ||
     (rec.join !== undefined &&
       rec.suspendedAt === 'join-end' &&
       !rec.continuing &&
@@ -1085,7 +1099,9 @@ export const runFromRecord = (
   r.alloc = rec.alloc;
   r.clause = rec.clause;
   r.viaFallback = rec.fallback;
+  bad(rec.resumeWith.k !== 'cancelled' || rec.cleanupFrom === undefined);
   r.cleanupFrom = rec.cleanupFrom ?? null;
+  r.pendingCancel = rec.resumeWith.k === 'cancelled';
   r.offerAttempt = rec.attempts;
   r.calls = rec.calls;
   const ended =
@@ -1284,7 +1300,12 @@ export const runFromRecord = (
   ) {
     r.suspended = suspension('join-end', rec.waited);
   }
-  if (!rec.waiting && waited && rec.resumeWith.k !== 'none') {
+  if (
+    !rec.waiting &&
+    waited &&
+    rec.resumeWith.k !== 'none' &&
+    rec.resumeWith.k !== 'cancelled'
+  ) {
     const w = rec.waited;
     const s0 = suspension(rec.suspendedAt, w);
     r.waitedOn = s0;
@@ -1333,9 +1354,7 @@ export const runFromRecord = (
       !rec.continuing &&
       !rec.waiting &&
       !rec.parked &&
-      rec.resumeWith.k !== 'none'
-        ? true
-        : rec.resumeWith.k === 'unparked' || rec.resumeWith.k === 'cancelled',
+      rec.resumeWith.k !== 'none',
     ...(rec.parked ? { parked: true } : {}),
     ...(rec.resumeWith.k === 'cancelled' ? { cleanupReady: true } : {}),
     ...(rec.clauseBody && rec.selectAt === undefined ? { selected: true } : {}),
