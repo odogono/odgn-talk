@@ -1659,15 +1659,20 @@ export class TsGroup implements Group {
       return;
     }
     const records = running.run.records.length;
+    const active = this.active?.running === running;
     this.cleaning = true;
     try {
-      running.run.cancel(running.parked || running.resuming);
+      if (active) {
+        running.run.cancel(running.parked || running.resuming);
+      } else {
+        running.run.prepareCancel(running.parked || running.resuming);
+      }
     } finally {
       this.cleaning = false;
     }
     this.writeRecords(running, records);
-    if (this.active?.running === running) {
-      this.active.records = running.run.records.length;
+    if (active) {
+      this.active!.records = running.run.records.length;
     }
     if (running.run.effectStateUnknown) {
       this.stopUnknownEffects();
@@ -1675,7 +1680,7 @@ export class TsGroup implements Group {
     }
     this.forgetWait(s, running);
     running.parked = false;
-    running.cleanupReady = this.active?.running !== running;
+    running.cleanupReady = !active;
     if (!s.queue.includes(running)) {
       running.resuming = true;
       s.queue.push(running);

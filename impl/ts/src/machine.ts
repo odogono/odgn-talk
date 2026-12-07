@@ -1226,6 +1226,7 @@ export type RunState = {
   readonly limits: Limits;
   offerAttempt: number;
   openVerdict: boolean;
+  pendingCancel: boolean;
   raisedAt: CodePosition | null;
   records: RunRecord[];
   resumption: Resumption | null;
@@ -1531,6 +1532,8 @@ export class Run {
   private during: Value = nothing;
   /** Its Fuel when its cancellation cleanup began, if it has been cancelled. */
   private cleanupFrom: number | null = null;
+  /** Cancelled while not active; `startCancel` runs when its next turn starts. */
+  private pendingCancel = false;
   /** Calls abandoned when cancellation landed, traced after the cancel Segment. */
   cancellationAbandons: string[] = [];
 
@@ -1754,7 +1757,7 @@ export class Run {
     validateRunSnapshot(
       {
         alloc: this.alloc,
-        cancelling: this.cancelling,
+        cancelling: this.cleanupFrom !== null,
         cleanupFrom: this.cleanupFrom,
         controls: this.controls,
         done: this.done,
@@ -1774,7 +1777,7 @@ export class Run {
   }
 
   get cancelling(): boolean {
-    return this.cleanupFrom !== null;
+    return this.cleanupFrom !== null || this.pendingCancel;
   }
 
   /** Drop a new Run immediately after dispatch, without entering its body. */
@@ -1824,15 +1827,16 @@ export class Run {
     this.frames = [];
     this.controls = [];
     this.cleanupFrom = null;
+    this.pendingCancel = false;
     return ids;
   }
 
   /**
-   * Cancellation lands here: its Segment rolls back, and its `finally`
-   * blocks run, once, innermost first, on the Cleanup Budget; nothing is
-   * unwound (chapter 6, Cancellation and Stop).
+   * Queue cancellation for a Run that isn't active: roll back its active
+   * Segment and abandon its pending calls now, leaving `startCancel` for its
+   * next turn (chapter 6, Cancellation and Stop).
    */
-  cancel(betweenSegments = false) {
+  prepareCancel(betweenSegments = false) {
     if (this.cancelling || this.done) {
       return;
     }
@@ -1846,9 +1850,28 @@ export class Run {
     }
     const { frames, controls } = this;
     this.cancellationAbandons = this.discard('cancelled', betweenSegments);
-    this.newSegment();
+    this.rebase();
     this.frames = frames;
     this.controls = controls;
+    this.pendingCancel = true;
+  }
+
+  /**
+   * Cancellation lands here: its Segment rolls back, and its `finally`
+   * blocks run, once, innermost first, on the Cleanup Budget; nothing is
+   * unwound (chapter 6, Cancellation and Stop).
+   */
+  cancel(betweenSegments = false) {
+    if (this.cancelling || this.done) {
+      return;
+    }
+    this.prepareCancel(betweenSegments);
+    this.newSegment();
+    this.startCancel();
+  }
+
+  private startCancel() {
+    this.pendingCancel = false;
     this.cleanupFrom = this.fuel;
     // A cleanup it was preempted in ends. A catch dispatch it was preempted
     // in runs its policy's own `finally` blocks, then leaves, bringing its
@@ -1880,11 +1903,11 @@ export class Run {
    * `finally` entries need, and an owner or activation none of them needs is
    * gone. The interrupted dispatch contexts count nothing.
    */
-  private cancelKept(each: (size: number | null) => void) {
-    const k = this.cancelControl()!;
-    const u = this.controls[k] as CleanupControl;
-    const step = u.cleanups[u.next - 1];
-    const running = step && !step.leave ? step.frame : this.frames.length;
+  private cancelKept(
+    each: (size: number | null) => void,
+    k: number,
+    running: number,
+  ) {
     const dispatches = this.controls
       .slice(0, k)
       .filter((c): c is DispatchControl => c.k === 'dispatch');
@@ -1995,7 +2018,8 @@ export class Run {
    */
   enterDispatch(how: 'continue' | 'resume' | 'start', cleanupReady: boolean) {
     if (cleanupReady) {
-      this.rebase();
+      this.newSegment();
+      this.startCancel();
     } else if (
       how === 'resume' &&
       !this.suspended &&
@@ -2043,6 +2067,7 @@ export class Run {
       limits: this.limits,
       offerAttempt: this.offerAttempt,
       openVerdict: this.openVerdict,
+      pendingCancel: this.pendingCancel,
       raisedAt: this.raisedAt,
       records: this.records,
       resumption: this.resumption,
@@ -2073,6 +2098,7 @@ export class Run {
     this.join = state.join;
     this.offerAttempt = state.offerAttempt;
     this.openVerdict = state.openVerdict;
+    this.pendingCancel = state.pendingCancel;
     this.raisedAt = state.raisedAt;
     this.records = state.records;
     this.resumption = state.resumption;
@@ -3661,49 +3687,73 @@ export class Run {
   size(s: Suspension | null = this.suspended ?? this.waitedOn): number {
     let frames = 0;
     // A cancellation's cleanup keeps only the frames and activations it still
-    // needs; the dispatches it interrupted are gone.
+    // needs; the dispatches it interrupted are gone. A cancellation not yet
+    // started keeps the same: every cleanup is still ahead of it, and the
+    // cleanups it was preempted in end.
     const cancel = this.cancelControl();
-    if (cancel === undefined) {
+    const pendingCancel = cancel === undefined && this.pendingCancel;
+    if (pendingCancel) {
+      let k = this.controls.length;
+      while (k > 0 && this.controls[k - 1]!.k === 'cleanup') {
+        k--;
+      }
+      this.cancelKept(
+        n => {
+          frames += n ?? 0;
+        },
+        k,
+        this.frames.length,
+      );
+    } else if (cancel === undefined) {
       for (const f of this.frames) {
         frames += frameSize(f);
       }
     } else {
-      this.cancelKept(n => {
-        frames += n ?? 0;
-      });
+      const u = this.controls[cancel] as CleanupControl;
+      const step = u.cleanups[u.next - 1];
+      const running = step && !step.leave ? step.frame : this.frames.length;
+      this.cancelKept(
+        n => {
+          frames += n ?? 0;
+        },
+        cancel,
+        running,
+      );
     }
     // Each catch dispatch: its Error, its activation, the owner's own stack
     // and the failed frames it holds aside. A pending cleanup has no size of
     // its own; it keeps its Error's context, an acceptance's activation, a
     // transfer's arguments, the failed frames it holds aside and the failed
     // continuation's operands (chapter 8, Pending cleanup state).
-    this.controls.forEach((c, i) => {
-      if (c.k === 'dispatch' && cancel !== undefined && i < cancel) {
-        return;
-      }
-      for (const f of c.held) {
-        frames += frameSize(f);
-      }
-      if (c.k === 'dispatch') {
-        frames += 96 + sizeOf(c.error) + 48 + stackSize(c.ownerStack);
-        return;
-      }
-      const t = c.then;
-      if (t.k === 'accept') {
-        frames += 96 + sizeOf(c.error) + 48 + stackSize(t.stack) + c.failed;
-      } else if (t.k === 'end' || t.k === 'search') {
-        frames += 96 + sizeOf(c.error) + c.failed;
-      } else if (t.k === 'transfer') {
-        // Until its `leave`, the dispatch under it holds the context.
-        if (c.left) {
-          frames += 96 + sizeOf(c.error);
+    if (!pendingCancel) {
+      this.controls.forEach((c, i) => {
+        if (c.k === 'dispatch' && cancel !== undefined && i < cancel) {
+          return;
         }
-        frames +=
-          8 * t.args.length +
-          c.failed +
-          t.args.reduce((total, v) => total + sizeOf(v), 0);
-      }
-    });
+        for (const f of c.held) {
+          frames += frameSize(f);
+        }
+        if (c.k === 'dispatch') {
+          frames += 96 + sizeOf(c.error) + 48 + stackSize(c.ownerStack);
+          return;
+        }
+        const t = c.then;
+        if (t.k === 'accept') {
+          frames += 96 + sizeOf(c.error) + 48 + stackSize(t.stack) + c.failed;
+        } else if (t.k === 'end' || t.k === 'search') {
+          frames += 96 + sizeOf(c.error) + c.failed;
+        } else if (t.k === 'transfer') {
+          // Until its `leave`, the dispatch under it holds the context.
+          if (c.left) {
+            frames += 96 + sizeOf(c.error);
+          }
+          frames +=
+            8 * t.args.length +
+            c.failed +
+            t.args.reduce((total, v) => total + sizeOf(v), 0);
+        }
+      });
+    }
     // Each pending call, and a Join's early answers.
     let calls = 0;
     if (this.resumption) {
@@ -4001,7 +4051,7 @@ export class Run {
 
   private depth() {
     const cancel = this.cancelControl();
-    if (cancel === undefined) {
+    if (cancel === undefined && !this.pendingCancel) {
       let n = this.frames.length;
       for (const c of this.controls) {
         n += c.held.length;
@@ -4009,9 +4059,30 @@ export class Run {
       return n;
     }
     let n = 0;
-    this.cancelKept(kept => {
-      n += kept === null ? 0 : 1;
-    });
+    if (cancel === undefined) {
+      let k = this.controls.length;
+      while (k > 0 && this.controls[k - 1]!.k === 'cleanup') {
+        k--;
+      }
+      this.cancelKept(
+        kept => {
+          n += kept === null ? 0 : 1;
+        },
+        k,
+        this.frames.length,
+      );
+      return n;
+    }
+    const u = this.controls[cancel] as CleanupControl;
+    const step = u.cleanups[u.next - 1];
+    const running = step && !step.leave ? step.frame : this.frames.length;
+    this.cancelKept(
+      kept => {
+        n += kept === null ? 0 : 1;
+      },
+      cancel,
+      running,
+    );
     return n;
   }
 

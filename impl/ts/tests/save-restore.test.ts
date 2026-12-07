@@ -1114,3 +1114,130 @@ test('a queued Host failure keeps its call failed detail through a save', () => 
     detail: expect.stringContaining('the disk is full'),
   });
 });
+
+test('a replacing Run cancelled before its cleanup turn saves and restores', () => {
+  const api = defineCapability('api', {
+    hold: {
+      mode: 'suspending',
+      result: shape.number,
+      cost: { fuel: 1 },
+      start: () => {},
+    },
+  }).grant('all', undefined);
+  const g = newGroup({ name: 'g' });
+  const s = g.load({
+    name: 'b',
+    source: 'on fetch, replacing\n  ask api to hold and wait\nend fetch',
+    grants: { api },
+  });
+  s.deliver({ name: 'fetch' });
+  s.deliver({ name: 'fetch' });
+  // Fuel slice ends after b/r2 suspends, before cancelled b/r1 takes its turn.
+  g.pump(0n, { fuelSlice: 30 });
+  const saved = g.save();
+  const [r1] = readRecords(saved, rawIO).runs;
+  expect(r1!.resumeWith).toEqual({ k: 'cancelled' });
+  expect(r1!.cleanupFrom).toBeUndefined();
+  expect(r1!.frames.length).toBeGreaterThan(0);
+
+  const lines: string[] = [];
+  const { group: copy, result } = restore(saved, {
+    ...options([]),
+    grants: () => api,
+    trace: line => lines.push(line),
+  });
+  expect(result.pending.map(p => p.id)).toEqual(['b/r2.c1']);
+  copy.settle('b/r2.c1', { answer: num(42) });
+  const pump = copy.pump(1n);
+  expect(lines).toContain('abandon b/r1.c1');
+  expect(operationalReports(pump.reports)).toEqual([
+    expect.objectContaining({ delivery: 'd1', outcome: 'cancelled' }),
+    expect.objectContaining({ delivery: 'd2', outcome: 'completed' }),
+  ]);
+});
+
+test('a replacing Run with finally cancelled before its cleanup turn saves and restores', () => {
+  const api = defineCapability('api', {
+    hold: {
+      mode: 'suspending',
+      result: shape.number,
+      cost: { fuel: 1 },
+      start: () => {},
+    },
+  }).grant('all', undefined);
+  const g = newGroup({ name: 'g' });
+  const s = g.load({
+    name: 'b',
+    source: [
+      'script variable cleaned = 0',
+      'on fetch, replacing',
+      '  try',
+      '    ask api to hold and wait',
+      '  finally',
+      '    add 1 to cleaned',
+      '  end try',
+      'end fetch',
+    ].join('\n'),
+    grants: { api },
+  });
+  s.deliver({ name: 'fetch' });
+  s.deliver({ name: 'fetch' });
+  g.pump(0n, { fuelSlice: 30 });
+
+  const { group: copy, result } = restore(g.save(), {
+    ...options([]),
+    grants: () => api,
+  });
+  expect(result.pending.map(p => p.id)).toEqual(['b/r2.c1']);
+  copy.settle('b/r2.c1', { answer: num(1) });
+  const pump = copy.pump(1n);
+  expect(operationalReports(pump.reports)).toEqual([
+    expect.objectContaining({ delivery: 'd1', outcome: 'cancelled' }),
+    expect.objectContaining({ delivery: 'd2', outcome: 'completed' }),
+  ]);
+  expect(copy.inspect().scripts[0]!.vars[0]![1].toString()).toBe('2');
+});
+
+test('a preempted Run cancelled before its cleanup turn saves and restores', () => {
+  const g = newGroup({ name: 'g' });
+  const a = g.load({
+    name: 'a',
+    source:
+      'on spin\n  repeat 20 times\n    put 1 into x\n  end repeat\nend spin',
+  });
+  const b = g.load({
+    name: 'b',
+    source: [
+      'script variable cleaned = 0',
+      'on work',
+      '  try',
+      '    repeat 20 times',
+      '      put 1 into x',
+      '    end repeat',
+      '  finally',
+      '    add 1 to cleaned',
+      '  end try',
+      'end work',
+    ].join('\n'),
+  });
+  b.deliver({ name: 'work' });
+  g.pump(0n, { fuelSlice: 15 });
+  // Cancel preempted b/r1, and let script a consume the next pump's fuel slice
+  // so b/r1 is saved while still waiting for its cancel cleanup turn.
+  g.cancelDelivery('d1');
+  a.deliver({ name: 'spin' });
+  g.pump(1n, { fuelCap: 15 });
+  const saved = g.save();
+  const r1 = readRecords(saved, rawIO).runs.find(r => r.id === 'b/r1');
+  expect(r1!.resumeWith).toEqual({ k: 'cancelled' });
+  expect(r1!.continuing).toBe(true);
+
+  const { group: copy } = restore(saved, options([]));
+  const pump = copy.pump(2n);
+  expect(operationalReports(pump.reports)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ delivery: 'd1', outcome: 'cancelled' }),
+    ]),
+  );
+  expect(copy.inspect().scripts[1]!.vars[0]![1].toString()).toBe('1');
+});
