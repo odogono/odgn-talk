@@ -194,7 +194,15 @@ function filter xs, keep
   needFunction(keep)
   put [] into kept
   repeat for each x in xs
-    if keep(x) then put x after kept
+    try
+      if keep(x) then put x after kept
+    offer skip
+      next repeat
+    offer useValue value
+      if value then put x after kept
+    offer stop
+      return kept
+    end try
   end repeat
   return kept
 end filter
@@ -205,7 +213,15 @@ function map xs, f
   needFunction(f)
   put [] into mapped
   repeat for each x in xs
-    put f(x) after mapped
+    try
+      put f(x) after mapped
+    offer skip
+      next repeat
+    offer useValue value
+      put value after mapped
+    offer stop
+      return mapped
+    end try
   end repeat
   return mapped
 end map
@@ -216,7 +232,15 @@ function reduce xs, f, initial
   needFunction(f)
   put initial into acc
   repeat for each x in xs
-    put f(acc, x) into acc
+    try
+      put f(acc, x) into acc
+    offer skip
+      next repeat
+    offer useValue value
+      put value into acc
+    offer stop
+      return acc
+    end try
   end repeat
   return acc
 end reduce
@@ -227,8 +251,17 @@ function group xs, key
   needFunction(key)
   put {} into groups
   repeat for each x in xs
-    put key(x) into k
-    needText(k)
+    try
+      put key(x) into k
+      needText(k)
+    offer skip
+      next repeat
+    offer useValue value
+      needText(value)
+      put value into k
+    offer stop
+      return groups
+    end try
     if the (k) of groups is nothing then
       put [x] into the (k) of groups
     else
@@ -245,11 +278,24 @@ function partition xs, keep
   put [] into matching
   put [] into others
   repeat for each x in xs
-    if keep(x) then
-      put x after matching
-    else
-      put x after others
-    end if
+    try
+      if keep(x) then
+        put x after matching
+      else
+        put x after others
+      end if
+    offer skip
+      next repeat
+    offer useValue value
+      -- Inlined rather than calling a helper to avoid an extra call per item.
+      if value then
+        put x after matching
+      else
+        put x after others
+      end if
+    offer stop
+      return [matching, others]
+    end try
   end repeat
   return [matching, others]
 end partition

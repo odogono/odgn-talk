@@ -1,7 +1,7 @@
 # Unblessed: function Parameter Shapes, defaults, Library calls, Function Values and restricted callbacks (#2445); first blessing awaits human review.
 
 > add-library helpers identity=c7b8a37d746be5a183f3ef14d8238e01866522b7ca0c25498b302d5590bad17e
-> load s identity=83be58d65b744f3bfbaf4688e2b1b388b5eefb7b944fef07fc4b39292828d344
+> load s identity=a9dfe9d31f5ce698d74dd761f7dabeca1699efeb36e3ae5eea265221d89e031a
 > load bad-default identity=db30b55a92ad6a01d734843d44ab422fcb7b87e5cc57a49ccfee8ebe743054a5
 diag bad-default code="bad default" pos=3:30 end=3:33
 > load bad-shape-default identity=317a414cbeecd9fbeba43255e47645eae6f65ff215df48805e5d6b82e3133704

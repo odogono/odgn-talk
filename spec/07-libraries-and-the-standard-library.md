@@ -1,6 +1,6 @@
 # 7. Libraries and the Standard Library
 
-_Draws on:_ [ADR 0002](../docs/adr/0002-single-decimal-number-type.md), [ADR 0003](../docs/adr/0003-no-implicit-coercion.md), [ADR 0005](../docs/adr/0005-durability-is-a-deferred-extension.md), [ADR 0007](../docs/adr/0007-text-patterns-are-linear-time.md), [ADR 0008](../docs/adr/0008-same-core-save-restore.md), [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0012](../docs/adr/0012-capabilities-are-called-through-tell-and-ask.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0024](../docs/adr/0024-locale-data-comes-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0033](../docs/adr/0033-the-error-catalogue-settles-its-fields-and-codes.md), [ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0036](../docs/adr/0036-a-ranges-ends-are-read-with-two-built-ins.md), [ADR 0037](../docs/adr/0037-errors-raised-in-stdlib-code-point-at-the-scripts-call.md), [ADR 0050](../docs/adr/0050-the-store-is-a-standard-capability-with-segment-bound-writes.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0062](../docs/adr/0062-a-store-key-is-reserved-while-a-segment-holds-an-uncommitted-write.md), [ADR 0069](../docs/adr/0069-segment-bound-grants-share-a-participant-through-a-segment-coordinator.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0096](../docs/adr/0096-random-draws-from-a-seeded-generator-the-script-group-holds.md), [ADR 0179](../docs/adr/0179-zone-rules-are-plain-values-that-let-built-ins-convert-in-a-named-zone.md), [ADR 0191](../docs/adr/0191-shapes-accept-scalar-literal-values.md), [ADR 0192](../docs/adr/0192-functions-may-require-a-shape-of-a-parameter.md).
+_Draws on:_ [ADR 0002](../docs/adr/0002-single-decimal-number-type.md), [ADR 0003](../docs/adr/0003-no-implicit-coercion.md), [ADR 0005](../docs/adr/0005-durability-is-a-deferred-extension.md), [ADR 0007](../docs/adr/0007-text-patterns-are-linear-time.md), [ADR 0008](../docs/adr/0008-same-core-save-restore.md), [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0012](../docs/adr/0012-capabilities-are-called-through-tell-and-ask.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0024](../docs/adr/0024-locale-data-comes-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0033](../docs/adr/0033-the-error-catalogue-settles-its-fields-and-codes.md), [ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0036](../docs/adr/0036-a-ranges-ends-are-read-with-two-built-ins.md), [ADR 0037](../docs/adr/0037-errors-raised-in-stdlib-code-point-at-the-scripts-call.md), [ADR 0050](../docs/adr/0050-the-store-is-a-standard-capability-with-segment-bound-writes.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0062](../docs/adr/0062-a-store-key-is-reserved-while-a-segment-holds-an-uncommitted-write.md), [ADR 0069](../docs/adr/0069-segment-bound-grants-share-a-participant-through-a-segment-coordinator.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0096](../docs/adr/0096-random-draws-from-a-seeded-generator-the-script-group-holds.md), [ADR 0179](../docs/adr/0179-zone-rules-are-plain-values-that-let-built-ins-convert-in-a-named-zone.md), [ADR 0191](../docs/adr/0191-shapes-accept-scalar-literal-values.md), [ADR 0192](../docs/adr/0192-functions-may-require-a-shape-of-a-parameter.md), [ADR 0194](../docs/adr/0194-standard-library-loops-adopt-canonical-recovery-offers.md).
 
 Scripts share code through Libraries: stateless units of source that the Host registers on a Script Group, and whose code runs in the caller's Run. The Standard Library is two tiers. The Built-ins are a small set of functions and Constants that the Cores implement natively and that are always available. The seven stdlib Libraries are written in the language and imported like any other Library. The Standard Capabilities are Capabilities whose Operation Declarations this chapter fixes, and whose answers each Host supplies.
 
@@ -149,6 +149,19 @@ end parseRows
 
 For a failed conversion with `skip` chosen, the order is selection, `parseOne`'s finally, `skip`, the offering try's finally, then the next iteration. An Error escaping deeper cleanup cancels the chosen action; an Error caught locally inside that cleanup does not. Offers remain eligible until action entry, including during cleanup.
 
+#### Canonical Recovery Offers
+
+So outer `catch … before unwind` policies compose across Libraries, the Standard Library and user Libraries share a small canonical offer vocabulary ([ADR 0194](../docs/adr/0194-standard-library-loops-adopt-canonical-recovery-offers.md)):
+
+| Offer | Meaning |
+| --- | --- |
+| `skip` | Omit the failing item or step and continue |
+| `useValue(value)` | Substitute `value` for the failing step's result and continue |
+| `stop` | Finish early and return the partial result accumulated so far |
+| `retry` | Re-attempt the failing step (a convention for suspending or Capability-driven user Libraries; no Standard Library function suspends or offers `retry`) |
+
+A function may also declare a function-specific offer — such as `text.format`'s `keepPlaceholder` — when none of the canonical names fit cleanly. Every offer a Standard Library export declares is listed in [`stdlib.toml`](data/stdlib.toml) and shown in its Library table below.
+
 ### Grants and `needs`
 
 - **A Library has no Grants.** It acts only with its caller's. A [Host Command](05-handlers-messages-and-scheduling.md#calling-a-handler-by-name) in a Library resolves when it is compiled, against its compilation declarations, after its own Handlers and imports, and joins its `needs`.
@@ -202,7 +215,7 @@ These hold for every Built-in function and every stdlib export, unless its own e
   - A stdlib function calls a Function Value argument in list order, once per item unless its entry says otherwise, with the number of arguments its entry says.
   - A Function Value that may suspend, or whose Home Script is another Script, raises `would suspend` when it is called ([ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md)). A Script that waits per item writes a `repeat for each` loop, or a Join around sends.
   - A Function Value that can't take that number of arguments raises `wrong arity`.
-  - An error raised inside a Function Value unwinds out of the stdlib function unchanged.
+  - An error raised inside a Function Value unwinds out of the stdlib function unchanged unless an outer Recovery Catch chooses one of the function's declared Recovery Offers ([ADR 0194](../docs/adr/0194-standard-library-loops-adopt-canonical-recovery-offers.md)). Callback errors propagate without modification — the stdlib function never catches them to inject an index or key, preserving deeper offers inside the callback.
   - A test (`keep` or `test`) must give a boolean, and anything else raises `wrong kind` with `expected` `"boolean"`, as `if 0` does.
 
 ## Built-ins
@@ -527,20 +540,20 @@ A Guard may use the Built-in Constants, and a Script's own name may shadow them 
 
 <!-- generated: stdlib.text -->
 
-| Export | Gives | Also raises |
-| --- | --- | --- |
-| `pad(t, width, fill = " ")` | `t` with `fill` added at the end until it is `width` Characters long | `out of domain` |
-| `padLeft(t, width, fill = " ")` | `t` with `fill` added at the start until it is `width` Characters long | `out of domain` |
-| `trim(t)` | `t` without the white space at its start and end |  |
-| `trimStart(t)` | `t` without the white space at its start |  |
-| `trimEnd(t)` | `t` without the white space at its end |  |
-| `split(t, separator)` | The list of the texts between the matches of `separator`, a text or a Text Pattern, in `t` | `out of domain` |
-| `join(xs, separator = "")` | The items of `xs`, each shown as `&` shows it, with `separator` between each pair |  |
-| `repeated(t, n)` | `n` copies of `t`, joined | `out of domain` |
-| `lastOffset(needle, t)` | The Character position where the last match of `needle`, a text or a Text Pattern, starts in `t`, or 0 if there is none |  |
-| `format(template, values)` | `template` with each `${name}` replaced by the value of that key of `values`, shown as `&` shows it | `out of domain` |
-| `formatNumber(n, symbols, places = nothing)` | The number `n` written with a Locale's `numberSymbols`, rounded to `places` digits after the point if `places` is given | `out of domain` |
-| `parseNumber(t, symbols)` | The number `t` writes with a Locale's `numberSymbols` | `can't convert`, `out of domain` |
+| Export | Gives | Also raises | Offers |
+| --- | --- | --- | --- |
+| `pad(t, width, fill = " ")` | `t` with `fill` added at the end until it is `width` Characters long | `out of domain` |  |
+| `padLeft(t, width, fill = " ")` | `t` with `fill` added at the start until it is `width` Characters long | `out of domain` |  |
+| `trim(t)` | `t` without the white space at its start and end |  |  |
+| `trimStart(t)` | `t` without the white space at its start |  |  |
+| `trimEnd(t)` | `t` without the white space at its end |  |  |
+| `split(t, separator)` | The list of the texts between the matches of `separator`, a text or a Text Pattern, in `t` | `out of domain` |  |
+| `join(xs, separator = "")` | The items of `xs`, each shown as `&` shows it, with `separator` between each pair |  |  |
+| `repeated(t, n)` | `n` copies of `t`, joined | `out of domain` |  |
+| `lastOffset(needle, t)` | The Character position where the last match of `needle`, a text or a Text Pattern, starts in `t`, or 0 if there is none |  |  |
+| `format(template, values)` | `template` with each `${name}` replaced by the value of that key of `values`, shown as `&` shows it | `out of domain` | `useValue(value)`, `keepPlaceholder` |
+| `formatNumber(n, symbols, places = nothing)` | The number `n` written with a Locale's `numberSymbols`, rounded to `places` digits after the point if `places` is given | `out of domain` |  |
+| `parseNumber(t, symbols)` | The number `t` writes with a Locale's `numberSymbols` | `can't convert`, `out of domain` |  |
 
 <!-- end -->
 
@@ -555,7 +568,7 @@ A Guard may use the Built-in Constants, and a Script's own name may shadow them 
 - **`lastOffset(needle, t)`** gives the start of the last of the successive matches the Match Search finds, taking a text needle as a Text Pattern that matches exactly that text. So `lastOffset("aa", "aaa")` is `1`.
 - **`format(template, values)`** fills a Format Template:
   - `${name}` shows the value of the key `name` of the map `values`, as `&` shows it. `$$` is a literal dollar. Other dollar signs and ordinary braces are literal.
-  - A name that isn't a key raises `out of domain` with `value` the name. An unterminated `${` raises it with `value` the template. Keys are looked up exactly, including spaces and punctuation; no expression is evaluated. `$${name}` produces literal `${name}`.
+  - A name that isn't a key raises `out of domain` with `value` the name. Only this missing-key failure is wrapped in an offering `try`, declaring `useValue(value)` (which formats `value` as `&` shows it) and `keepPlaceholder` (which emits literal `${name}`). An unterminated `${` raises `out of domain` with `value` the template and offers no recovery, so `offerAvailable("useValue")` distinguishes a missing key from a malformed template. Keys are looked up exactly, including spaces and punctuation; no expression is evaluated. `$${name}` produces literal `${name}`.
   - There is no width or precision: `pad` and `round` do that.
 
 > **Example.**
@@ -600,26 +613,26 @@ A Guard may use the Built-in Constants, and a Script's own name may shadow them 
 
 <!-- generated: stdlib.list -->
 
-| Export | Gives | Also raises |
-| --- | --- | --- |
-| `sum(xs)` | The items of `xs` added with `+`, left to right, or 0 for an empty list | `incompatible units` |
-| `average(xs)` | The sum of `xs` divided by its length | `out of domain`, `incompatible units` |
-| `zip(xs, ys)` | The list of pairs `[x, y]` of items at the same position, as long as the shorter list |  |
-| `unique(xs)` | `xs` without the items equal to an earlier item |  |
-| `reverse(xs)` | `xs` in reverse order |  |
-| `flatten(xs)` | `xs` with each item that is a list replaced by its items, one level deep |  |
-| `sort(xs, direction = "ascending")` | `xs` sorted by `<`, stably | `out of domain`, `can't compare` |
-| `sortBy(xs, key, direction = "ascending")` | `xs` sorted by `<` on the value `key` gives for each item, stably | `out of domain`, `can't compare` |
-| `sortWith(xs, compare, direction = "ascending")` | `xs` sorted by the two-argument comparator `compare`, stably | `out of domain` |
-| `filter(xs, keep)` | The items of `xs` for which `keep` gives true, in order |  |
-| `map(xs, f)` | The list of what `f` gives for each item of `xs`, in order |  |
-| `reduce(xs, f, initial)` | `f(f(f(initial, x1), x2), …)` over the items of `xs`, or `initial` for an empty list |  |
-| `group(xs, key)` | A map from each text `key` gives to the list of items that gave it, keyed in first-seen order |  |
-| `partition(xs, keep)` | `[matching, rest]`: the items for which `keep` gives true and the others, each in order |  |
-| `any(xs, test)` | Whether `test` gives true for some item, stopping at the first that does |  |
-| `all(xs, test)` | Whether `test` gives true for every item, stopping at the first that doesn't |  |
-| `find(xs, test)` | The first item for which `test` gives true, or Nothing |  |
-| `indexOf(xs, value)` | The position of the first item equal to `value`, or 0 if there is none |  |
+| Export | Gives | Also raises | Offers |
+| --- | --- | --- | --- |
+| `sum(xs)` | The items of `xs` added with `+`, left to right, or 0 for an empty list | `incompatible units` |  |
+| `average(xs)` | The sum of `xs` divided by its length | `out of domain`, `incompatible units` |  |
+| `zip(xs, ys)` | The list of pairs `[x, y]` of items at the same position, as long as the shorter list |  |  |
+| `unique(xs)` | `xs` without the items equal to an earlier item |  |  |
+| `reverse(xs)` | `xs` in reverse order |  |  |
+| `flatten(xs)` | `xs` with each item that is a list replaced by its items, one level deep |  |  |
+| `sort(xs, direction = "ascending")` | `xs` sorted by `<`, stably | `out of domain`, `can't compare` |  |
+| `sortBy(xs, key, direction = "ascending")` | `xs` sorted by `<` on the value `key` gives for each item, stably | `out of domain`, `can't compare` |  |
+| `sortWith(xs, compare, direction = "ascending")` | `xs` sorted by the two-argument comparator `compare`, stably | `out of domain` |  |
+| `filter(xs, keep)` | The items of `xs` for which `keep` gives true, in order |  | `skip`, `useValue(value)`, `stop` |
+| `map(xs, f)` | The list of what `f` gives for each item of `xs`, in order |  | `skip`, `useValue(value)`, `stop` |
+| `reduce(xs, f, initial)` | `f(f(f(initial, x1), x2), …)` over the items of `xs`, or `initial` for an empty list |  | `skip`, `useValue(value)`, `stop` |
+| `group(xs, key)` | A map from each text `key` gives to the list of items that gave it, keyed in first-seen order |  | `skip`, `useValue(value)`, `stop` |
+| `partition(xs, keep)` | `[matching, rest]`: the items for which `keep` gives true and the others, each in order |  | `skip`, `useValue(value)`, `stop` |
+| `any(xs, test)` | Whether `test` gives true for some item, stopping at the first that does |  |  |
+| `all(xs, test)` | Whether `test` gives true for every item, stopping at the first that doesn't |  |  |
+| `find(xs, test)` | The first item for which `test` gives true, or Nothing |  |  |
+| `indexOf(xs, value)` | The position of the first item equal to `value`, or 0 if there is none |  |  |
 
 <!-- end -->
 
@@ -629,6 +642,10 @@ A Guard may use the Built-in Constants, and a Script's own name may shadow them 
 - **`reduce(xs, f, initial)`** calls `f` with two arguments, the value so far and the item.
 - **`group(xs, key)`** calls `key` with one argument. Its result must be text, since map keys are text, and anything else raises `wrong kind` with `expected` `"text"`. Each list keeps its items in input order.
 - **`indexOf(xs, value)`** compares with `=`.
+- **Recovery Offers (`filter`, `map`, `reduce`, `group`, `partition`):** each wraps its per-item callback step (including the boolean test of `filter`/`partition` and the `needText` key check of `group`) in a `try` declaring `skip`, `useValue(value)` and `stop` ([ADR 0194](../docs/adr/0194-standard-library-loops-adopt-canonical-recovery-offers.md)). Pre-loop argument checks (`needList`, `needFunction`) stay outside.
+  - **`skip`** omits the item (from both lists in `partition`) and continues, leaving the accumulator unchanged in `reduce`.
+  - **`useValue(value)`** substitutes the callback's return value: the mapped item in `map`, the next accumulator in `reduce`, the boolean predicate result in `filter` and `partition` (raising `wrong kind` if non-boolean, preserving `filter`'s subset invariant), and the text group key in `group` (raising `wrong kind` if non-text).
+  - **`stop`** returns the partial result accumulated so far (`[matching, others]` in `partition`, the current accumulator in `reduce`).
 
 ### Sorting
 
@@ -659,26 +676,26 @@ A Guard may use the Built-in Constants, and a Script's own name may shadow them 
 
 <!-- generated: stdlib.map -->
 
-| Export | Gives | Also raises |
-| --- | --- | --- |
-| `merge(a, b)` | The map with the entries of `a` and then of `b`, where `b`'s value wins for a key in both |  |
-| `without(m, keys)` | `m` without the entries whose keys are in the list `keys` |  |
-| `pick(m, keys)` | `m` with only the entries whose keys are in the list `keys`, in `m`'s order |  |
-| `entries(m)` | The list of pairs `[key, value]` of `m`, in order |  |
-| `fromEntries(pairs)` | The map with the entries of the list of pairs `pairs`, where a later pair wins for a repeated key |  |
-| `mapValues(m, f)` | `m` with each value replaced by what `f` gives for it, keys and order kept |  |
-| `lookup(m, path, default = nothing)` | The value the Path or Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing |  |
-| `withPath(m, path, v)` | `m` with `v` at the Path or Value Path `path` |  |
-| `withoutPath(m, path)` | `m` with the key or item at the Path or Value Path `path` removed |  |
-| `hasPath(m, path)` | Whether the Path or Value Path `path` locates a value inside `m` that isn't Nothing |  |
-| `transform(value, mapping)` | A complete fresh mapped value, or ordered diagnostics without partial output | `invalid mapping` |
+| Export | Gives | Also raises | Offers |
+| --- | --- | --- | --- |
+| `merge(a, b)` | The map with the entries of `a` and then of `b`, where `b`'s value wins for a key in both |  |  |
+| `without(m, keys)` | `m` without the entries whose keys are in the list `keys` |  |  |
+| `pick(m, keys)` | `m` with only the entries whose keys are in the list `keys`, in `m`'s order |  |  |
+| `entries(m)` | The list of pairs `[key, value]` of `m`, in order |  |  |
+| `fromEntries(pairs)` | The map with the entries of the list of pairs `pairs`, where a later pair wins for a repeated key |  |  |
+| `mapValues(m, f)` | `m` with each value replaced by what `f` gives for it, keys and order kept |  | `skip`, `useValue(value)`, `stop` |
+| `lookup(m, path, default = nothing)` | The value the Path or Value Path `path` locates inside `m`, or `default` if a key or position along it is missing or holds Nothing |  |  |
+| `withPath(m, path, v)` | `m` with `v` at the Path or Value Path `path` |  |  |
+| `withoutPath(m, path)` | `m` with the key or item at the Path or Value Path `path` removed |  |  |
+| `hasPath(m, path)` | Whether the Path or Value Path `path` locates a value inside `m` that isn't Nothing |  |  |
+| `transform(value, mapping)` | A complete fresh mapped value, or ordered diagnostics without partial output | `invalid mapping` |  |
 
 <!-- end -->
 
 - **Order:** maps keep insertion order. `merge(a, b)` gives `a`'s keys in `a`'s order, with `b`'s value for a key in both, then `b`'s other keys in `b`'s order.
 - **Key lists:** `keys` in `without` and `pick` is a list of text. A key that isn't in `m` is ignored.
 - **`fromEntries(pairs)`:** each pair is a list of exactly two items, the first a text. A list of another length raises `out of domain` with `value` the pair. A repeated key keeps its first position and takes the last value.
-- **`mapValues(m, f)`** calls `f` with one argument, the value, in the map's order.
+- **`mapValues(m, f)`** calls `f` with one argument, the value, in the map's order. Each entry's call to `f` is wrapped in a `try` declaring `skip` (omit the key and continue), `useValue(value)` (store `value` under that key and continue) and `stop` (return the map built so far) ([ADR 0194](../docs/adr/0194-standard-library-loops-adopt-canonical-recovery-offers.md)).
 `lookup` remains supported unchanged. [Optional key reads and `otherwise`](04-expressions-and-statements.md#nothing-defaults)
 provide map-only nullable steps and a lazy default. `lookup` evaluates its
 default argument eagerly, validates the whole path before traversal, also
@@ -877,12 +894,12 @@ work and active callback boundaries; no additional snapshot format is needed.
 
 <!-- generated: stdlib.json -->
 
-| Export | Gives | Also raises |
-| --- | --- | --- |
-| `decodeJson(t)` | The value the JSON text `t` holds | `can't decode` |
-| `encodeJson(v)` | The value `v` as compact JSON text | `not encodable` |
-| `pointerPath(t)` | The Path the JSON Pointer text `t` locates, with each array index as a 1-based position |  |
-| `applyPatch(doc, patch)` | `doc` with the RFC 6902 JSON Patch `patch`, a list of operations, applied in order | `can't patch` |
+| Export | Gives | Also raises | Offers |
+| --- | --- | --- | --- |
+| `decodeJson(t)` | The value the JSON text `t` holds | `can't decode` |  |
+| `encodeJson(v)` | The value `v` as compact JSON text | `not encodable` | `skip`, `useValue(value)` |
+| `pointerPath(t)` | The Path the JSON Pointer text `t` locates, with each array index as a 1-based position |  |  |
+| `applyPatch(doc, patch)` | `doc` with the RFC 6902 JSON Patch `patch`, a list of operations, applied in order | `can't patch` | `skip`, `stop` |
 
 <!-- end -->
 
@@ -911,7 +928,8 @@ This mapping is the one rule for plain JSON. The `json` Library follows it, and 
   - Nothing is `null`. A number is written in its canonical form, so trailing zeros survive. A list is an array. A map is an object, in the map's order.
   - A text is a JSON string. `"` and `\` are written `\"` and `\\`. U+0008, U+0009, U+000A, U+000C and U+000D are written `\b`, `\t`, `\n`, `\f` and `\r`, and the other characters below U+0020 as `\u00` and two lowercase hex digits. Every other character is written as itself.
   - A Path is a JSON string of its [text form](03-values.md#paths), so `encodeJson({at: /reviews/2})` gives `{"at":"/reviews/2"}`. Decoding gives the text back, and `as path` reads it, unless a key needed a hole in the text form ([chapter 3](03-values.md#paths)), which `as path` refuses.
-  - A Quantity, range, Civil Date, Instant, Bytes, Text Pattern, Host Object or Function Value raises `not encodable`, with `{kind, path}`: `kind` is its kind name, and `path` the Path that leads to it from `v`, for the first such value in depth-first order. There is no object form for them. A Script converts first: `q as text` gives `"5 kg"`, `q / 1 kg` a plain number, and `formatDate` a date.
+  - A Quantity, range, Civil Date, Instant, Bytes, Text Pattern, Host Object or Function Value raises `not encodable`, with `{kind, path, value}`: `kind` is its kind name, `path` the Path that leads to it from `v` for the first such value in depth-first order, and `value` the offending value itself (`encodeJson` supplies optional `value`; Core-native `not encodable` checks carry only `kind` and `path`). There is no object form for them. A Script converts first: `q as text` gives `"5 kg"`, `q / 1 kg` a plain number, and `formatDate` a date.
+  - **Recovery Offers in `encodeJson`:** the `not encodable` leaf declares `useValue(value)`, which encodes the replacement `value` strictly (without offering `useValue` again, preventing infinite recovery loops). List-item and map-entry loops declare `skip`, omitting the failing item or entry and continuing (advancing input list positions so subsequent error `path`s still locate items in the original input); `skip` is not offered at the root, where omitting the root cannot produce valid JSON, and `stop` is not offered ([ADR 0194](../docs/adr/0194-standard-library-loops-adopt-canonical-recovery-offers.md)). Each Core's Host-side JSON codec follows the same mapping without Recovery Offers.
 
 > **Example.** `encodeJson({name: "Ann", scores: [2.50, nothing]})` gives the text `{"name":"Ann","scores":[2.50,null]}`, and `decodeJson` of that text gives the map back. `encodeJson({total: 5 kg})` raises `not encodable` with `kind` `"quantity"` and `path` `/total`.
 
@@ -920,7 +938,7 @@ This mapping is the one rule for plain JSON. The `json` Library follows it, and 
   - **Operations** are maps with `op`, `path` and, as the RFC says, `value` or `from`. A `value` member may hold Nothing, which is JSON `null`. Other members are ignored.
   - **Pointers** resolve against the value they reach: a token is a key on a map and, written as an array index, a position on a list, counted from 0 as JSON counts. `-` names the place past a list's end, only for `add`. A map key that holds Nothing is present.
   - **`add`** puts a map key, or inserts into a list and moves the later items up. **`remove`** and **`replace`** need their target to exist. **`move`** removes from `from` and adds at `path`, **`copy`** adds a copy, and **`test`** compares with `=`. The empty pointer `""` is `doc` itself.
-  - **Failures** raise `can't patch` with `index`, the operation's 1-based position in `patch`, its `op` and `path` as given, and a `reason`: `"invalid operation"` for a malformed operation, `"invalid pointer"`, `"missing target"` for a target or parent that isn't there, `"test failed"` and `"move into itself"`. `doc` is a value, so a failed patch leaves nothing half done.
+  - **Failures** raise `can't patch` with `index`, the operation's 1-based position in `patch`, its `op` and `path` as given, and a `reason`: `"invalid operation"` for a malformed operation, `"invalid pointer"`, `"missing target"` for a target or parent that isn't there, `"test failed"` and `"move into itself"`. `doc` is a value, so a failed patch leaves nothing half done. Each operation runs inside a `try` declaring `skip` (leave `doc` as it was before that operation, still advance `index`, and continue) and `stop` (return `doc` as patched so far), so a Recovery Catch can filter by `reason` or `path` ([ADR 0194](../docs/adr/0194-standard-library-loops-adopt-canonical-recovery-offers.md)).
 
 ## `date`
 

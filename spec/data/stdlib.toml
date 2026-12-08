@@ -24,6 +24,8 @@
 # [[export]]     a function or Constant a stdlib Library exports
 #   library      the Library
 #   name, call, gives, errors   as for [[builtin]]
+#   offers       optional: Recovery Offers the export declares, in `choose offer`
+#                form (`"skip"`, `"useValue(value)"`, …) (ADR 0194)
 #
 # [[encoding]]   a text encoding that `decodeText` and `encodeText` name
 #   name         its name, as the Script writes it
@@ -567,6 +569,7 @@ name = "format"
 call = "format(template, values)"
 gives = "`template` with each `${name}` replaced by the value of that key of `values`, shown as `&` shows it"
 errors = ["out of domain"]
+offers = ["useValue(value)", "keepPlaceholder"]
 
 [[export]]
 library = "text"
@@ -650,30 +653,35 @@ library = "list"
 name = "filter"
 call = "filter(xs, keep)"
 gives = "The items of `xs` for which `keep` gives true, in order"
+offers = ["skip", "useValue(value)", "stop"]
 
 [[export]]
 library = "list"
 name = "map"
 call = "map(xs, f)"
 gives = "The list of what `f` gives for each item of `xs`, in order"
+offers = ["skip", "useValue(value)", "stop"]
 
 [[export]]
 library = "list"
 name = "reduce"
 call = "reduce(xs, f, initial)"
 gives = "`f(f(f(initial, x1), x2), …)` over the items of `xs`, or `initial` for an empty list"
+offers = ["skip", "useValue(value)", "stop"]
 
 [[export]]
 library = "list"
 name = "group"
 call = "group(xs, key)"
 gives = "A map from each text `key` gives to the list of items that gave it, keyed in first-seen order"
+offers = ["skip", "useValue(value)", "stop"]
 
 [[export]]
 library = "list"
 name = "partition"
 call = "partition(xs, keep)"
 gives = "`[matching, rest]`: the items for which `keep` gives true and the others, each in order"
+offers = ["skip", "useValue(value)", "stop"]
 
 [[export]]
 library = "list"
@@ -738,6 +746,7 @@ library = "map"
 name = "mapValues"
 call = "mapValues(m, f)"
 gives = "`m` with each value replaced by what `f` gives for it, keys and order kept"
+offers = ["skip", "useValue(value)", "stop"]
 
 [[export]]
 library = "map"
@@ -844,6 +853,7 @@ name = "encodeJson"
 call = "encodeJson(v)"
 gives = "The value `v` as compact JSON text"
 errors = ["not encodable"]
+offers = ["skip", "useValue(value)"]
 
 [[export]]
 library = "json"
@@ -857,6 +867,7 @@ name = "applyPatch"
 call = "applyPatch(doc, patch)"
 gives = "`doc` with the RFC 6902 JSON Patch `patch`, a list of operations, applied in order"
 errors = ["can't patch"]
+offers = ["skip", "stop"]
 
 # ---------------------------------------------------------------------------
 # date

@@ -292,7 +292,7 @@ pub const errors: ErrorsTable = .{
                 "kind",
                 "path",
             },
-            .raised_when = "JSON encoding, a data-Shaped Capability argument or a Shape check meets a value plain data can't hold, such as a Quantity or Bytes, or a Remote Send's arguments hold a Host Object that isn't a Peer, with `kind` `\"object\"`; `path` is the Path that locates it inside the value being encoded or checked, the empty Path at its root",
+            .raised_when = "JSON encoding, a data-Shaped Capability argument or a Shape check meets a value plain data can't hold, such as a Quantity or Bytes, or a Remote Send's arguments hold a Host Object that isn't a Peer, with `kind` `\"object\"`; `path` is the Path that locates it inside the value being encoded or checked, the empty Path at its root, and `encodeJson` adds the offending `value`",
             .sources = &.{
                 "ADR 0017",
                 "ADR 0021",
@@ -300,8 +300,12 @@ pub const errors: ErrorsTable = .{
                 "ADR 0033",
                 "ADR 0153",
                 "ADR 0155",
+                "ADR 0194",
             },
             .message = "A {kind} can't be encoded as plain data",
+            .optional = &.{
+                "value",
+            },
         },
         .{
             .code = "out of domain",

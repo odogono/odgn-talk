@@ -527,6 +527,7 @@ stdlib/mappings-limits
 stdlib/mappings-depth
 stdlib/value-paths
 stdlib/json-patch
+stdlib/recovery-offers
 builtins/random
 builtins/named-shapes
 capabilities/result-targets-load-checks

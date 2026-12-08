@@ -42,6 +42,8 @@ The map with the entries of the list of pairs `pairs`, where a later pair wins f
 
 `m` with each value replaced by what `f` gives for it, keys and order kept.
 
+Offers: `skip`, `useValue(value)`, `stop` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
+
 ### lookup
 
 `lookup(m, path, default = nothing)`

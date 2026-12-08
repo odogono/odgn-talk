@@ -1,0 +1,139 @@
+# Unblessed: stdlib Recovery Offers (#2465); first blessing awaits human review.
+
+> load recover identity=55880c12c37c5b6589e46385859b83d406c08511893a3c9556db0b322b52cc87
+> deliver d1 to=recover message=runList
+> deliver d2 to=recover message=runMap
+> deliver d3 to=recover message=runPatch
+> deliver d4 to=recover message=runEncode
+> deliver d5 to=recover message=runFormat
+> deliver d6 to=recover message=runNested
+> pump clock=2026-10-27T09:00:00Z
+raise recover/r1 code="can't convert" at=recover:15 pos=17:12
+offer-chosen recover/r1 attempt=1 name="skip" at=recover:41 target=list:641
+offer-entered recover/r1 attempt=1 target=list:641
+raise recover/r1 code="can't convert" at=recover:15 pos=17:12
+offer-chosen recover/r1 attempt=2 name="useValue" at=recover:66 target=list:643 args=[0]
+offer-entered recover/r1 attempt=2 target=list:643
+raise recover/r1 code="can't convert" at=recover:15 pos=17:12
+offer-chosen recover/r1 attempt=3 name="stop" at=recover:90 target=list:650
+offer-entered recover/r1 attempt=3 target=list:650
+raise recover/r1 code="can't convert" at=recover:1044 pos=40:47
+offer-chosen recover/r1 attempt=4 name="skip" at=recover:114 target=list:600
+offer-entered recover/r1 attempt=4 target=list:600
+raise recover/r1 code="can't convert" at=recover:1049 pos=45:47
+offer-chosen recover/r1 attempt=5 name="useValue" at=recover:139 target=list:602 args=[true]
+offer-entered recover/r1 attempt=5 target=list:602
+raise recover/r1 code="wrong kind" at=list:592 pos=198:7
+offer-chosen recover/r1 attempt=6 name="useValue" at=recover:163 target=list:602 args=[true]
+offer-entered recover/r1 attempt=6 target=list:602
+raise recover/r1 code="can't convert" at=recover:1062 pos=56:39
+offer-chosen recover/r1 attempt=7 name="useValue" at=recover:180 target=list:602 args=["not a bool"]
+offer-entered recover/r1 attempt=7 target=list:602
+raise recover/r1 code="wrong kind" at=list:603 pos=202:7
+raise recover/r1 code="can't convert" at=recover:1067 pos=64:47
+offer-chosen recover/r1 attempt=8 name="stop" at=recover:229 target=list:611
+offer-entered recover/r1 attempt=8 target=list:611
+raise recover/r1 code="can't convert" at=recover:1073 pos=71:58
+offer-chosen recover/r1 attempt=9 name="skip" at=recover:254 target=list:677
+offer-entered recover/r1 attempt=9 target=list:677
+raise recover/r1 code="can't convert" at=recover:1078 pos=76:58
+offer-chosen recover/r1 attempt=10 name="useValue" at=recover:280 target=list:679 args=[100]
+offer-entered recover/r1 attempt=10 target=list:679
+raise recover/r1 code="can't convert" at=recover:1083 pos=81:58
+offer-chosen recover/r1 attempt=11 name="stop" at=recover:305 target=list:682
+offer-entered recover/r1 attempt=11 target=list:682
+raise recover/r1 code="can't convert" at=recover:1087 pos=88:49
+offer-chosen recover/r1 attempt=12 name="useValue" at=recover:330 target=list:713 args=["bad"]
+offer-entered recover/r1 attempt=12 target=list:713
+raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+offer-chosen recover/r1 attempt=13 name="skip" at=recover:357 target=list:711
+offer-entered recover/r1 attempt=13 target=list:711
+raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+offer-chosen recover/r1 attempt=14 name="useValue" at=recover:385 target=list:713 args=["other"]
+offer-entered recover/r1 attempt=14 target=list:713
+raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+offer-chosen recover/r1 attempt=15 name="useValue" at=recover:405 target=list:713 args=[99]
+offer-entered recover/r1 attempt=15 target=list:713
+raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+offer-chosen recover/r1 attempt=16 name="stop" at=recover:457 target=list:719
+offer-entered recover/r1 attempt=16 target=list:719
+raise recover/r1 code="can't convert" at=recover:1107 pos=119:50
+offer-chosen recover/r1 attempt=17 name="skip" at=recover:481 target=list:794
+offer-entered recover/r1 attempt=17 target=list:794
+raise recover/r1 code="can't convert" at=recover:1112 pos=124:50
+offer-chosen recover/r1 attempt=18 name="useValue" at=recover:506 target=list:796 args=[true]
+offer-entered recover/r1 attempt=18 target=list:796
+raise recover/r1 code="can't convert" at=recover:1117 pos=129:50
+offer-chosen recover/r1 attempt=19 name="useValue" at=recover:531 target=list:796 args=[false]
+offer-entered recover/r1 attempt=19 target=list:796
+raise recover/r1 code="can't convert" at=recover:1122 pos=134:50
+offer-chosen recover/r1 attempt=20 name="stop" at=recover:555 target=list:812
+offer-entered recover/r1 attempt=20 target=list:812
+seg recover/r1 start delivery=d1 handler=runList clause=1 fuel=4600 alloc=11472 state=2893 end=return
+run recover/r1 outcome=completed delivery=d1 handler=runList fuel=4600 alloc=11472
+raise recover/r2 code="can't convert" at=recover:15 pos=17:12
+offer-chosen recover/r2 attempt=1 name="skip" at=recover:582 target=map:217
+offer-entered recover/r2 attempt=1 target=map:217
+raise recover/r2 code="can't convert" at=recover:15 pos=17:12
+offer-chosen recover/r2 attempt=2 name="useValue" at=recover:607 target=map:219 args=[0]
+offer-entered recover/r2 attempt=2 target=map:219
+raise recover/r2 code="can't convert" at=recover:15 pos=17:12
+offer-chosen recover/r2 attempt=3 name="stop" at=recover:631 target=map:231
+offer-entered recover/r2 attempt=3 target=map:231
+seg recover/r2 start delivery=d2 handler=runMap clause=1 fuel=670 alloc=1559 state=3238 end=return
+run recover/r2 outcome=completed delivery=d2 handler=runMap fuel=670 alloc=1559
+raise recover/r3 code="can't patch" at=json:2694 pos=589:3
+offer-chosen recover/r3 attempt=1 name="skip" at=recover:694 target=json:1983
+offer-entered recover/r3 attempt=1 target=json:1983
+raise recover/r3 code="can't patch" at=json:2694 pos=589:3
+offer-chosen recover/r3 attempt=2 name="stop" at=recover:700 target=json:1984
+offer-entered recover/r3 attempt=2 target=json:1984
+seg recover/r3 start delivery=d3 handler=runPatch clause=1 fuel=3302 alloc=11187 state=3544 end=return
+run recover/r3 outcome=completed delivery=d3 handler=runPatch fuel=3302 alloc=11187
+raise recover/r4 code="not encodable" at=json:1427 pos=278:5
+offer-chosen recover/r4 attempt=1 name="useValue" at=recover:742 target=json:1429 args=["5 kg"]
+offer-entered recover/r4 attempt=1 target=json:1429
+raise recover/r4 code="not encodable" at=json:1427 pos=278:5
+offer-chosen recover/r4 attempt=2 name="useValue" at=recover:742 target=json:1429 args=["2026-09-27"]
+offer-entered recover/r4 attempt=2 target=json:1429
+raise recover/r4 code="not encodable" at=json:1427 pos=278:5
+offer-chosen recover/r4 attempt=3 name="skip" at=recover:778 target=json:1360
+offer-entered recover/r4 attempt=3 target=json:1360
+raise recover/r4 code="not encodable" at=json:1427 pos=278:5
+offer-chosen recover/r4 attempt=4 name="skip" at=recover:778 target=json:1360
+offer-entered recover/r4 attempt=4 target=json:1360
+raise recover/r4 code="not encodable" at=json:1427 pos=278:5
+offer-chosen recover/r4 attempt=5 name="skip" at=recover:811 target=json:1407
+offer-entered recover/r4 attempt=5 target=json:1407
+raise recover/r4 code="not encodable" at=json:1427 pos=278:5
+offer-chosen recover/r4 attempt=6 name="skip" at=recover:811 target=json:1360
+offer-entered recover/r4 attempt=6 target=json:1360
+raise recover/r4 code="not encodable" at=json:1427 pos=278:5
+offer-chosen recover/r4 attempt=7 name="useValue" at=recover:849 target=json:1429 args=["5 kg"]
+offer-entered recover/r4 attempt=7 target=json:1429
+raise recover/r4 code="not encodable" at=json:1427 pos=278:5
+offer-chosen recover/r4 attempt=8 name="useValue" at=recover:887 target=json:1429 args=[10 m]
+offer-entered recover/r4 attempt=8 target=json:1429
+raise recover/r4 code="not encodable" at=json:1554 pos=308:3
+offer-chosen recover/r4 attempt=9 name="skip" at=recover:889 target=json:1407
+offer-entered recover/r4 attempt=9 target=json:1407
+seg recover/r4 start delivery=d4 handler=runEncode clause=1 fuel=13719 alloc=41535 state=4233 end=return
+run recover/r4 outcome=completed delivery=d4 handler=runEncode fuel=13719 alloc=41535
+raise recover/r5 code="out of domain" at=text:1335 pos=356:3
+offer-chosen recover/r5 attempt=1 name="useValue" at=recover:928 target=text:500 args=[0]
+offer-entered recover/r5 attempt=1 target=text:500
+raise recover/r5 code="out of domain" at=text:1335 pos=356:3
+offer-chosen recover/r5 attempt=2 name="keepPlaceholder" at=recover:954 target=text:509
+offer-entered recover/r5 attempt=2 target=text:509
+raise recover/r5 code="out of domain" at=text:1335 pos=356:3
+seg recover/r5 start delivery=d5 handler=runFormat clause=1 fuel=4079 alloc=10665 state=4510 end=return
+run recover/r5 outcome=completed delivery=d5 handler=runFormat fuel=4079 alloc=10665
+raise recover/r6 code="out of domain" at=text:1335 pos=356:3
+offer-chosen recover/r6 attempt=1 name="keepPlaceholder" at=recover:1038 target=text:509
+offer-entered recover/r6 attempt=1 target=text:509
+seg recover/r6 start delivery=d6 handler=runNested clause=1 fuel=1388 alloc=3236 state=4535 end=return
+run recover/r6 outcome=completed delivery=d6 handler=runNested fuel=1388 alloc=3236
+pumped state=idle fuel=27758
+> vars
+vars recover listResults={mapSkip: [1, 3], mapUse: [1, 0, 3], mapStop: [1], filterSkip: ["3"], filterKeep: ["bad", "3"], filterBadBool: [1, 2], filterBadUse: ["wrong kind", "boolean"], filterStop: ["2"], reduceSkip: 15, reduceUse: 103, reduceStop: 12, groupUseThrow: {lo: ["1"], bad: ["bad"], hi: ["2"]}, groupSkip: {a: [{k: "a"}, {k: "a"}]}, groupUse: {a: [{k: "a"}], other: [{k: 2}], b: [{k: "b"}]}, groupBadUse: ["wrong kind", "text"], groupStop: {a: [{k: "a"}]}, partSkip: [["3"], ["1"]], partTrue: [["bad", "3"], ["1"]], partFalse: [["3"], ["1", "bad"]], partStop: [["3"], []]} mapResults={skip: {a: 1, c: 3}, use: {a: 1, b: 0, c: 3}, stop: {a: 1}} patchResults={doc: {a: 1, b: 2}, seen: [[2, "missing target"], [3, "test failed"]]} encodeResults={converted: "{" & quote & "weight" & quote & ":" & quote & "5 kg" & quote & "," & quote & "day" & quote & ":" & quote & "2026-09-27" & quote & "}", listSkip: "[1,2]", listPaths: [/2, /3], nestedSkip: "{" & quote & "a" & quote & ":1," & quote & "outer" & quote & ":[]," & quote & "c" & quote & ":2}", rootAvail: [false, true], rootConverted: quote & "5 kg" & quote, strictFallback: "{" & quote & "b" & quote & ":1}", strictAvail: [[true, true], [false, true]]} formatResults={use: "count=0, tag=ok", keep: "hi ${who}!", badAvail: [false, false], badErr: ["out of domain", "bad ${oops"]} nestedResult=["a=1", "b=${y}"]

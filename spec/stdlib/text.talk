@@ -143,8 +143,17 @@ function format template, values
       end repeat
       if j > n then outOfDomain("format", template)
       put characters (i + 2)..(j - 1) of template into name
-      if name is not in the keys of values then outOfDomain("format", name)
-      put "" & the (name) of values after parts
+      if name is not in the keys of values then
+        try
+          outOfDomain("format", name)
+        offer useValue value
+          put "" & value after parts
+        offer keepPlaceholder
+          put "${" & name & "}" after parts
+        end try
+      else
+        put "" & the (name) of values after parts
+      end if
       put j + 1 into i
     else
       put c after parts

@@ -1,0 +1,12 @@
+# recovery-offers: Standard Library Recovery Offers across list, map, json and
+# text (spec chapter 7, ADR 0194, #2465).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "recover"
+source = "recover.talk"

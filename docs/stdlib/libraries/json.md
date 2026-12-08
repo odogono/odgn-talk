@@ -22,6 +22,8 @@ The value `v` as compact JSON text.
 
 Also raises: [`not encodable`](../../../spec/06-errors-and-limits.md#the-error-code-catalogue).
 
+Offers: `skip`, `useValue(value)` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
+
 ### pointerPath
 
 `pointerPath(t)`
@@ -35,3 +37,5 @@ The Path the JSON Pointer text `t` locates, with each array index as a 1-based p
 `doc` with the RFC 6902 JSON Patch `patch`, a list of operations, applied in order.
 
 Also raises: [`can't patch`](../../../spec/06-errors-and-limits.md#the-error-code-catalogue).
+
+Offers: `skip`, `stop` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).

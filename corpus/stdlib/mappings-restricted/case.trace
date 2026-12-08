@@ -1,5 +1,5 @@
 
-> load s identity=49f833fbe142d0d8b4b8d8dddbff6d21bb26a0f45246ea82e7471ef87e73bfeb
+> load s identity=f72d513da89b66a82a2a82bf95f2e8782ffc706a1b53fe2be8d828717b80ed47
 > deliver d1 to=s message=go
 > pump clock=2026-10-14T00:00:00Z
 raise s/r1 code="restricted operation" at=s:130 pos=20:10
@@ -8,7 +8,7 @@ raise s/r1 code="restricted operation" at=s:130 pos=20:10
 raise s/r1 code="restricted operation" at=s:179 pos=9:79
 raise s/r1 code="example failure" at=s:165 pos=34:5
 raise s/r1 code="restricted operation" at=s:170 pos=36:5
-raise s/r1 code="would suspend" at=map:440 pos=164:10
+raise s/r1 code="would suspend" at=map:458 pos=172:10
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=10256 alloc=69110 state=4760 end=return
 run s/r1 outcome=completed delivery=d1 handler=go fuel=10256 alloc=69110
 pumped state=idle fuel=10256

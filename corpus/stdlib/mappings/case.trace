@@ -1,5 +1,5 @@
 
-> load s identity=2ff7303488f62ac1fe05ea2d7a90fd0dac2248e47d450308ce9acc5bd5e113ed
+> load s identity=8727490d03a050bdc6db2c1ba7a68f709080fbd0e1759397cfa4cabae52a3123
 > deliver d1 to=s message=go
 > pump clock=2026-10-14T00:00:00Z
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=45680 alloc=271620 state=8805 end=return
