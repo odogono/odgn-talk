@@ -21,6 +21,4 @@ diag put-reference code="not a container" pos=2:14 end=2:21
 diag add-key-reference code="not a container" pos=2:12 end=2:15
 > load delete-reference identity=cfd5733ce6b72dd3e29b1f699bea38eb9c37b4ba54e28723adae361f57d42c74
 diag delete-reference code="not a container" pos=2:10 end=2:13
-> load subtract-name identity=fa4100aeab3c8b2731f1d71558c2deefc7d4bd95041ab6856444f904693d6793
-diag subtract-name code="unexpected token" pos=2:19 end=2:23
 > vars

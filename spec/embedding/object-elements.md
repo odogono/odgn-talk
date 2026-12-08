@@ -129,9 +129,10 @@ around a concatenated selector are required as in the first example.
 needs an ordinary `item` level for the existing delimiter rule.
 
 There is the same contextual-name compatibility cost as for existing chunk
-words: `put element - 1 into n`, previously a subtraction using a variable,
-now starts a reference and needs `put (element) - 1 into n`. The same applies
-to `elements`. Preserve bare-name and no-space function-call uses; document
+words: a variable named `element` can't be followed by a `-` attached to its
+operand, since `element -1 of p` is a reference. A spaced `element - 1` is a
+subtraction ([ADR 0188](../../docs/adr/0188-spacing-decides-whether-minus-after-a-chunk-word-starts-an-index.md)).
+The same applies to `elements`. Preserve bare-name and no-space function-call uses; document
 this narrow migration when activating the grammar. It is an additive
 pre-release grammar change with no language-version bump in this delivery.
 

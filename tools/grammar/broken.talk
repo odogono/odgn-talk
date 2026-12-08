@@ -90,11 +90,11 @@ on t
   send m to x and
   wait 1 s
 end t
--- case: `line` as a variable, minus 1: the chunk reading wins
--- expect: unexpected token at 3:16
+-- case: `line` as a variable, `-` attached: still a chunk index (ADR 0188)
+-- expect: unexpected token at 3:15
 on t
   put 5 into line
-  put line - 1 into x
+  put line -1 into x
 end t
 -- case: a chunk with no index
 -- expect: unexpected token at 2:12
@@ -1578,11 +1578,6 @@ end t
 -- expect: unexpected token at 2:26
 on t
   put every element of p delimited by ";" whose it into xs
-end t
--- case: a subtraction from a variable named `element` now starts a reference
--- expect: unexpected token at 2:19
-on t
-  put element - 1 into n
 end t
 
 -- case: misplaced or non-Name Result Target: tell g

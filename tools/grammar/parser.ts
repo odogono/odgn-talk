@@ -2106,13 +2106,26 @@ export class Parser {
     }
   }
 
+  // A space, tab, line break or the end of the source straight after `t`.
+  spaceAfter(t: Token): boolean {
+    const c = this.lx.src[t.end];
+    return (
+      c === undefined || c === ' ' || c === '\t' || c === '\n' || c === '\r'
+    );
+  }
+
   // After a chunk word: does the next token start its index?
   startsIndex(t: Token): boolean {
     if (t.t === 'num' || t.t === 'str' || t.t === 'template') {
       return true;
     }
     if (t.t === 'op') {
-      return ['-', '[', '('].includes(t.v) && !(t.v === '(' && !t.spaceBefore);
+      // A `-` starts an index only written as a minus sign: a space before,
+      // none after (ADR 0188). So `line - 1` and `line-1` subtract.
+      if (t.v === '-') {
+        return t.spaceBefore && !this.spaceAfter(t);
+      }
+      return t.v === '[' || (t.v === '(' && t.spaceBefore);
     }
     return (
       t.t === 'word' &&
