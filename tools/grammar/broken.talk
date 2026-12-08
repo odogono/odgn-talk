@@ -1928,3 +1928,26 @@ end t
 on t
   put {...} into m
 end t
+-- case: spacing decides whether `-` after a chunk word starts an index (ADR 0188)
+-- expect: parses
+on t report, p, n, i
+  put 5 into line
+  put line - 1 into a
+  put line-1 into b
+  put line- 1 into c
+  put line -1 of report into d
+  put line -n of report into e
+  put line -(i) of report into f
+  put 3 into element
+  put element - 1 into g
+  put element -1 of p into h
+  put items - 1 into k
+  put 2 into elements
+  put elements - 1 into m
+  put elements -1 of p into o
+end t
+-- case: a spaced `-` after a chunk word subtracts, so `of` is unexpected (ADR 0188)
+-- expect: unexpected token at 2:16
+on t report
+  put line - 1 of report into x
+end t

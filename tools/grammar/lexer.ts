@@ -49,8 +49,7 @@ export type Token = {
   segments?: PathSegment[]; // for "path"
 
   // A space, tab, line break or the end of the source straight after it.
-  // Fenced text tokens, which come from the TS Core lexer, leave it out.
-  spaceAfter?: boolean;
+  spaceAfter: boolean;
   spaceBefore: boolean;
   t: TokType;
   v: string;

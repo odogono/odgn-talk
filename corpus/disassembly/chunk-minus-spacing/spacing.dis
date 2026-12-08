@@ -1,0 +1,60 @@
+unit spacing script
+constants
+  0 nothing
+  1 1
+bodies
+  0 init initialiser () locals 1 0000..0001
+  1 handler subtracts clause 1 (line, element) locals 6 0002..0021
+  2 handler indexes clause 1 (report, p, n) locals 8 0022..0050
+code
+  0000 1:1 const 0 ; nothing
+  0001 1:1 return
+  0002 4:7 load 1 ; line
+  0003 4:14 const 1 ; 1
+  0004 4:12 subtract
+  0005 4:3 store 3 ; a
+  0006 5:7 load 1 ; line
+  0007 5:12 const 1 ; 1
+  0008 5:11 subtract
+  0009 5:3 store 4 ; b
+  0010 6:7 load 2 ; element
+  0011 6:17 const 1 ; 1
+  0012 6:15 subtract
+  0013 6:3 store 5 ; c
+  0014 7:11 load 3 ; a
+  0015 7:14 load 4 ; b
+  0016 7:17 load 5 ; c
+  0017 7:10 list 3
+  0018 7:3 return
+  0019 8:1 const 0 ; nothing
+  0020 8:1 return
+  0021 8:1 clause-fail
+  0022 11:13 const 1 ; 1
+  0023 11:12 negate
+  0024 11:18 load 1 ; report
+  0025 11:7 chunk-get line
+  0026 11:3 store 4 ; d
+  0027 12:13 load 3 ; n
+  0028 12:12 negate
+  0029 12:18 load 1 ; report
+  0030 12:7 chunk-get line
+  0031 12:3 store 5 ; e
+  0032 13:14 load 3 ; n
+  0033 13:12 negate
+  0034 13:20 load 1 ; report
+  0035 13:7 chunk-get line
+  0036 13:3 store 6 ; f
+  0037 14:16 const 1 ; 1
+  0038 14:15 negate
+  0039 14:21 load 2 ; p
+  0040 14:7 get-element
+  0041 14:3 store 7 ; g
+  0042 15:11 load 4 ; d
+  0043 15:14 load 5 ; e
+  0044 15:17 load 6 ; f
+  0045 15:20 load 7 ; g
+  0046 15:10 list 4
+  0047 15:3 return
+  0048 16:1 const 0 ; nothing
+  0049 16:1 return
+  0050 16:1 clause-fail

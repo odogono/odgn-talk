@@ -282,9 +282,10 @@ const gap = (previous: Leaf, next: Leaf): string => {
   }
   // `say (x)` is a Command Call; `say(x)` is a function call. The parser
   // deliberately records this lexical distinction, which layout must keep.
-  // A Shape Term's brackets only group, so they always take a space.
+  // A Shape Term's brackets only group, so they always take a space, as does
+  // `(` after a binary operator: `line -(1)` would read as a chunk (ADR 0188).
   if (b.t === 'op' && b.v === '(') {
-    return b.spaceBefore || next.group ? ' ' : '';
+    return b.spaceBefore || next.group || a.t === 'op' ? ' ' : '';
   }
   return ' ';
 };

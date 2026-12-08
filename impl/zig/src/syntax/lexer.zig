@@ -94,6 +94,17 @@ pub const Token = struct {
     pub fn text(self: Token, source: []const u8) []const u8 {
         return source[self.start..self.end];
     }
+
+    /// Whether a space, tab, line break or the end of the source comes
+    /// straight after it, which tells a minus sign from a binary `-` after a
+    /// chunk word (ADR 0188). Read from the source, so tokens stay small.
+    pub fn spaceAfter(self: Token, source: []const u8) bool {
+        if (self.end >= source.len) return true;
+        return switch (source[self.end]) {
+            ' ', '\t', '\n', '\r' => true,
+            else => false,
+        };
+    }
 };
 
 /// The syntax errors of chapter 2, plus the Zig Core's own nesting limit.

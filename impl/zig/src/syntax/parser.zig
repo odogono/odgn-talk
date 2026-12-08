@@ -1876,7 +1876,9 @@ const Parser = struct {
     /// After a chunk word: does the next token start its index?
     fn startsIndex(p: *Parser, t: Token) bool {
         return switch (t.kind) {
-            .number, .text, .template, .minus, .left_bracket => true,
+            .number, .text, .template, .left_bracket => true,
+            // A minus sign, not a binary `-`: a space before, none after (ADR 0188).
+            .minus => t.space_before and !t.spaceAfter(p.lex.shared.source),
             .left_paren => t.space_before,
             .word => (p.isName(t) or p.isWord(t, "the") or p.isWord(t, "it") or p.isWord(t, "me")) and !follow.has(p.word(t)),
             else => false,
@@ -3334,7 +3336,11 @@ test "object element references and counts (#1143)" {
     try expectOutcome("on t\n  set element 3 of p to 1\nend t\n", "parses");
     try expectOutcome("on t\n  put 1 into element 3 of p\nend t\n", "not a container at 2:14");
     try expectOutcome("on t\n  delete the fill of element 3 of p\nend t\n", "not a container at 2:10");
-    try expectOutcome("on t\n  put element - 1 into n\nend t\n", "unexpected token at 2:19");
+    // Spacing decides whether `-` starts an index (ADR 0188).
+    try expectShape("element - 1", "(subtract element 1)");
+    try expectShape("element-1", "(subtract element 1)");
+    try expectShape("element -1 of p", "(element (negate 1) p)");
+    try expectOutcome("on t\n  put element -1 into n\nend t\n", "unexpected token at 2:18");
 }
 
 test "walking an Object Collection (#1627)" {
