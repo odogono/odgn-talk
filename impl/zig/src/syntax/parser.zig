@@ -203,7 +203,7 @@ const Parser = struct {
     whose_key_at: ?usize = null,
     /// The open brackets when a Command Call's or Operation call's
     /// arguments started, while one is parsed directly in them; there `at`
-    /// is Path Access only before a Path Literal (ADR 0184).
+    /// always yields to Argument Labels (ADR 0190).
     arg_brackets: ?usize = null,
     depth: usize = 0,
     failure: ?Diagnostic = null,
@@ -1148,67 +1148,59 @@ const Parser = struct {
 
     fn wait(p: *Parser, block_allowed: bool) Error!*Stmt {
         const first = try p.next(.operand);
+        var sender: ?*Expr = null;
         if (try p.atWord("from", .operand)) {
             _ = try p.next(.operand);
-            const sender = try p.expr();
+            sender = try p.expr();
             _ = try p.expectWord("for", .operator);
-            const ev = try p.event(sender);
-            var timeout: ?*Expr = null;
-            if (try p.atWord("or", .operator)) {
-                _ = try p.next(.operator);
-                timeout = try p.expr();
-            }
-            // A Guard comes after any timeout, so the timeout ends at `where` and
-            // an `or` in the Guard is boolean (ADR 0109).
-            var guard: ?ast.Guard = null;
-            if (try p.atWord("where", .operator)) guard = try p.guardClause();
-            return p.stmt(first, .{ .wait_for = .{ .event = ev, .timeout = timeout, .guard = guard } });
-        }
-        if (!try p.atWord("for", .operand)) return p.stmt(first, .{ .wait = try p.expr() });
-        _ = try p.next(.operand);
-        if (!block_allowed and (try p.atWord("all", .operand) or try p.atEnd(.operand))) return p.fail(.operand);
-        if (try p.atWord("all", .operand)) {
+        } else if (!try p.atWord("for", .operand)) {
+            return p.stmt(first, .{ .wait = try p.expr() });
+        } else {
             _ = try p.next(.operand);
-            const t = try p.peek(.operator);
-            if (t.kind != .newline) return p.failAt(t);
-            try p.endOfStatement();
-            const b = try p.block(&.{"end"});
-            const end = try p.expectWord("end", .operand);
-            try p.endSuffix("wait");
-            return p.stmt(first, .{ .join = .{ .body = b, .end = end } });
-        }
-        if (try p.atEnd(.operand)) {
-            try p.endOfStatement();
-            var branches: std.ArrayList(ast.WaitBranch) = .empty;
-            while (true) {
-                try p.skipNewlines();
-                const t = try p.peek(.operand);
-                if (p.isWord(t, "when")) {
-                    const keyword = try p.next(.operand);
-                    var sender: ?*Expr = null;
-                    if (try p.atWord("from", .operand)) {
-                        _ = try p.next(.operand);
-                        sender = try p.expr();
-                        _ = try p.expect(.colon, .operator);
-                    }
-                    const ev = try p.event(sender);
-                    var guard: ?ast.Guard = null;
-                    if (try p.atWord("where", .operator)) guard = try p.guardClause();
-                    _ = try p.expectWord("then", .operator);
-                    try branches.append(p.a, .{ .keyword = keyword, .data = .{ .when = .{ .event = ev, .guard = guard } }, .body = try p.branchBody(&.{ "when", "after", "end" }) });
-                } else if (p.isWord(t, "after")) {
-                    const keyword = try p.next(.operand);
-                    const d = try p.expr();
-                    _ = try p.expectWord("then", .operator);
-                    try branches.append(p.a, .{ .keyword = keyword, .data = .{ .after = d }, .body = try p.branchBody(&.{ "when", "after", "end" }) });
-                } else if (p.isWord(t, "end")) {
-                    const end = try p.next(.operand);
-                    try p.endSuffix("wait");
-                    return p.stmt(first, .{ .wait_block = .{ .branches = try p.list(ast.WaitBranch, &branches), .end = end } });
-                } else return p.failAt(t);
+            if (!block_allowed and (try p.atWord("all", .operand) or try p.atEnd(.operand))) return p.fail(.operand);
+            if (try p.atWord("all", .operand)) {
+                _ = try p.next(.operand);
+                const t = try p.peek(.operator);
+                if (t.kind != .newline) return p.failAt(t);
+                try p.endOfStatement();
+                const b = try p.block(&.{"end"});
+                const end = try p.expectWord("end", .operand);
+                try p.endSuffix("wait");
+                return p.stmt(first, .{ .join = .{ .body = b, .end = end } });
+            }
+            if (try p.atEnd(.operand)) {
+                try p.endOfStatement();
+                var branches: std.ArrayList(ast.WaitBranch) = .empty;
+                while (true) {
+                    try p.skipNewlines();
+                    const t = try p.peek(.operand);
+                    if (p.isWord(t, "when")) {
+                        const keyword = try p.next(.operand);
+                        var branch_sender: ?*Expr = null;
+                        if (try p.atWord("from", .operand)) {
+                            _ = try p.next(.operand);
+                            branch_sender = try p.expr();
+                            _ = try p.expect(.colon, .operator);
+                        }
+                        const ev = try p.event(branch_sender);
+                        var guard: ?ast.Guard = null;
+                        if (try p.atWord("where", .operator)) guard = try p.guardClause();
+                        _ = try p.expectWord("then", .operator);
+                        try branches.append(p.a, .{ .keyword = keyword, .data = .{ .when = .{ .event = ev, .guard = guard } }, .body = try p.branchBody(&.{ "when", "after", "end" }) });
+                    } else if (p.isWord(t, "after")) {
+                        const keyword = try p.next(.operand);
+                        const d = try p.expr();
+                        _ = try p.expectWord("then", .operator);
+                        try branches.append(p.a, .{ .keyword = keyword, .data = .{ .after = d }, .body = try p.branchBody(&.{ "when", "after", "end" }) });
+                    } else if (p.isWord(t, "end")) {
+                        const end = try p.next(.operand);
+                        try p.endSuffix("wait");
+                        return p.stmt(first, .{ .wait_block = .{ .branches = try p.list(ast.WaitBranch, &branches), .end = end } });
+                    } else return p.failAt(t);
+                }
             }
         }
-        const ev = try p.event(null);
+        const ev = try p.event(sender);
         var timeout: ?*Expr = null;
         if (try p.atWord("or", .operator)) {
             _ = try p.next(.operator);

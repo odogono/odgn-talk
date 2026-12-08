@@ -232,7 +232,7 @@ describe('wait for Host Object targets', () => {
     expect(seen(group, 'watcher')).toBe('[{name: "ping", args: [1]}]');
   });
 
-  test('wait for from me matches Script-addressed messages by their owner Target', () => {
+  test('wait from me matches Script-addressed messages by their owner Target', () => {
     const group = newGroup({ name: 'wait' });
     const owner = group.object(room, 'owner', null);
     const watcher = group.load({

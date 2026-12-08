@@ -1,0 +1,58 @@
+# Unblessed: Argument Label `from`, prefix `wait from`/`when from`, and `at` yielding in call arguments (ADR 0190, #2448); first blessing awaits human review.
+> load a identity=dec4b47fe99db4eaf5f023972dfa8b77c7e7fec55f82881326a1681d4a5f883c
+> load b identity=1ca1493a6b140a6636c0e66a5fdea05efe49eef93a602379624892bf1ab11082
+> stub world.transfer value="transferred"
+> deliver d1 to=a message=go
+> pump clock=2026-09-30T09:00:00Z
+send a/r1.c1 to=b message=move:from:to: args=["rook", "a1", "a8"] wait=yes
+seg a/r1 start delivery=d1 handler=go clause=1 fuel=91 alloc=229 state=383 end=send-wait
+seg b/r1 start from=a/r1.c1 handler=move:from:to: clause=1 fuel=32 alloc=126 state=0 end=return
+run b/r1 outcome=completed handler=move:from:to: value="b:rook:a1->a8" fuel=32 alloc=126
+call a/r1.c2 op=world.transfer args=["pass", "hangar", "dock"] result="transferred"
+call a/r1.c3 op=world.mark args=[{bay: "A"}, /bay]
+call a/r1.c4 op=world.mark args=["A"]
+seg a/r1 resume fuel=172 alloc=642 state=551 end=wait-for until=2026-09-30T09:00:01Z
+pumped state=idle fuel=295 next=2026-09-30T09:00:01Z
+> deliver d2 to=a message=move:from:to: args=["host", "a1", "a2"]
+> deliver d3 to=b message=notify:from:to: args=["queen", "d1", "d8"]
+> pump clock=2026-09-30T09:00:00Z
+seg a/r2 start delivery=d2 handler=move:from:to: clause=2 fuel=39 alloc=96 state=551 end=return
+run a/r2 outcome=completed delivery=d2 handler=move:from:to: value="host:a1->a2" fuel=39 alloc=96
+send b/r2 to=a message=move:from:to: args=["queen", "d1", "d8"]
+seg b/r2 start delivery=d3 handler=notify:from:to: clause=1 fuel=34 alloc=89 state=0 end=return
+run b/r2 outcome=completed delivery=d3 handler=notify:from:to: fuel=34 alloc=89
+seg a/r3 start from=b/r2 handler=move:from:to: clause=2 fuel=39 alloc=100 state=782 end=return
+run a/r3 outcome=completed handler=move:from:to: value="queen:d1->d8" fuel=39 alloc=100
+seg a/r1 resume fuel=23 alloc=614 state=604 end=return
+run a/r1 outcome=completed delivery=d1 handler=go fuel=297 alloc=1582
+pumped state=idle fuel=146
+> deliver d4 to=a message=branch
+> pump clock=2026-09-30T09:00:01Z
+seg a/r4 start delivery=d4 handler=branch clause=1 fuel=16 alloc=0 state=860 end=wait-for-any until=2026-09-30T09:00:02Z
+pumped state=idle fuel=16 next=2026-09-30T09:00:02Z
+> deliver d5 to=a message=move:from:to: args=["host", "a1", "h8"]
+> deliver d6 to=b message=notify:from:to: args=["bishop", "c1", "f4"]
+> deliver d7 to=b message=notify:from:to: args=["bishop", "c1", "h8"]
+> deliver d8 to=a message=move:from:to: args=["pass", "a1", "a2"]
+> pump clock=2026-09-30T09:00:01Z
+seg a/r5 start delivery=d5 handler=move:from:to: clause=2 fuel=39 alloc=96 state=948 end=return
+run a/r5 outcome=completed delivery=d5 handler=move:from:to: value="host:a1->h8" fuel=39 alloc=96
+send b/r3 to=a message=move:from:to: args=["bishop", "c1", "f4"]
+seg b/r3 start delivery=d6 handler=notify:from:to: clause=1 fuel=34 alloc=90 state=90 end=return
+run b/r3 outcome=completed delivery=d6 handler=notify:from:to: fuel=34 alloc=90
+seg a/r6 start delivery=d8 handler=move:from:to: clause=1 fuel=30 alloc=0 state=950 end=pass
+run a/r6 outcome=completed delivery=d8 handler=move:from:to: fuel=30 alloc=0
+unhandled d8 message=move:from:to: args=["pass", "a1", "a2"]
+send b/r4 to=a message=move:from:to: args=["bishop", "c1", "h8"]
+seg b/r4 start delivery=d7 handler=notify:from:to: clause=1 fuel=34 alloc=90 state=0 end=return
+run b/r4 outcome=completed delivery=d7 handler=notify:from:to: fuel=34 alloc=90
+seg a/r7 start from=b/r3 handler=move:from:to: clause=2 fuel=39 alloc=104 state=950 end=return
+run a/r7 outcome=completed handler=move:from:to: value="bishop:c1->f4" fuel=39 alloc=104
+seg a/r8 start from=b/r4 handler=move:from:to: clause=2 fuel=39 alloc=104 state=1093 end=return
+run a/r8 outcome=completed handler=move:from:to: value="bishop:c1->h8" fuel=39 alloc=104
+seg a/r4 resume fuel=30 alloc=618 state=917 end=return
+run a/r4 outcome=completed delivery=d4 handler=branch fuel=71 alloc=716
+pumped state=idle fuel=270
+> vars
+vars a seen=["knight:a1->e4", "b:rook:a1->a8", "transferred", [{bay: "A"}, /bay], "A", ["queen", "d1", "d8", {name: "move:from:to:", args: ["queen", "d1", "d8"]}], ["bishop", "c1", "h8", {name: "move:from:to:", args: ["bishop", "c1", "h8"]}]]
+vars b

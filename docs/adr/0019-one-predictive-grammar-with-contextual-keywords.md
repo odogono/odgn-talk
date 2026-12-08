@@ -87,7 +87,7 @@ The grammar is written once, in a normative notation. The parts most likely to d
   - **Modifiers:** `delimited by` attaches to the outermost Chunk Expression of an `of` chain. On a Text Pattern element, `ignoring case` is trailing (`"x" ignoring case`).
   - **Patterns:** Text Pattern elements group with a nested `<…>` (`one or more of <letter or digit>`), because `( … )` always means an expression.
   - **Binary builds:** inside `<< >>`, `as` followed by an integer type is the field type, so `<< the length of b as uint16, b >>` needs no parentheses.
-  - **`wait for`:** `from` takes a postfix-level operand, so in `wait for click from okButton or 30 s` the `or` is the timeout.
+  - **`wait for`:** `from` takes a postfix-level operand, so in `wait for click from okButton or 30 s` the `or` is the timeout. Superseded by [ADR 0190](0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md): `from` is reserved and allowed as an Argument Label, and `wait`/`when` take a prefix sender (`wait from okButton for click`, `when from okButton: click`).
   - **Kinds:** a kind or Unit after `is a`, `can be` or `as` is never a Reserved Word.
   - **Error positions:** the spec must say where the end-of-line token sits (the prototype puts it after a trailing comment), and that a lexer error is reported where its token starts (unterminated text at the opening quote). It must also say whether "not a Container" is a syntax error or a checker diagnostic, since that changes which error comes first.
   - **Source:** the [parser prototype](https://github.com/odogono/odgn-talk/tree/prototype/parser-sketch/prototypes/parser-sketch) is the primary source: its `FINDINGS.md`, the draft `grammar.toml`, and `broken.talk`.
@@ -101,7 +101,7 @@ The grammar is written once, in a normative notation. The parts most likely to d
 - **Narrowed by ADR 0020:**
   - The loader's `and wait` check covers Command Calls too: a Command Call to a Handler that may suspend, local or imported, is written `name args and wait`, checked both ways, with the result left in `it`.
   - Functions, and Handlers called function-style, may never suspend, which settles the syntax sketch's `put report(s, day) into …`.
-  - `use`, `from`, `as`, `constant` and `private` start top-level declarations, and none of them is reserved.
+  - `use`, `from`, `as`, `constant` and `private` start top-level declarations, and none of them is reserved. Amended by [ADR 0190](0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md): `from` is now reserved (and allowed as an Argument Label).
 - **Narrowed by ADR 0021:**
   - The built-in property list is `length`, `keys`, `values`, `items`, `lines`, `words`, `characters`, `bytes` and `code points`. Every other function, Script functions included, is called `f(x, y)`, which settles `the f of x`.
   - A Guard may call Built-ins but never a Script or Library function.
