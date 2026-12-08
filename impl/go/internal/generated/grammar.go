@@ -891,7 +891,7 @@ var Grammar = GrammarTable{
 		},
 		GrammarTableDecisionEntry{
 			Name: "chunk-word",
-			Rule: "a chunk word, `element` or `elements` followed by a token that can start an index, and isn't a FOLLOW-set word, is a Chunk Expression or an Object Element Reference; otherwise it is a name",
+			Rule: "a chunk word, `element` or `elements` followed by a token that can start an index, and isn't a FOLLOW-set word, is a Chunk Expression or an Object Element Reference; otherwise it is a name. A `-` starts an index only with a space before it and none after",
 		},
 		GrammarTableDecisionEntry{
 			Name: "code-point",

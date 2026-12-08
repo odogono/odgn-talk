@@ -79,7 +79,7 @@ The grammar is written once, in a normative notation. The parts most likely to d
     - `to`, `into`, `be`, `then` and `where` aren't needed to parse valid code. They stay reserved because they put first errors on the right token.
   - **Chunk words:** a chunk word followed by a token that can start an index is a Chunk Expression.
     - `grammar.toml` publishes a FOLLOW set: the contextual words that may follow a complete expression (`as`, `mod`, `contains`, `ignoring`, …). None of them starts an index.
-    - A chunk word followed by `-` is a chunk, so `line - 1` with a variable `line` needs parentheses.
+    - A chunk word followed by `-` is a chunk, so `line - 1` with a variable `line` needs parentheses. Superseded by [ADR 0188](0188-spacing-decides-whether-minus-after-a-chunk-word-starts-an-index.md): only a `-` with a space before it and none after starts an index.
   - **Keys:** a word followed by `:` is a key in `{…}` and in Destructuring too, Reserved Words included. `{to: who}` is read back with `the "to" of m`.
   - **Handler heads:** after a comma, `replacing`, `dropping`, `queued` and `deciding` are modifiers, and `every time` and `during name` are decided on their second word. None of them can be a parameter name there.
   - **Calls:** `name(` with no space is a call. With a space, `(` is grouping, so `say (a + b) & "!"` works.

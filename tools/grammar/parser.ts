@@ -2112,7 +2112,12 @@ export class Parser {
       return true;
     }
     if (t.t === 'op') {
-      return ['-', '[', '('].includes(t.v) && !(t.v === '(' && !t.spaceBefore);
+      // A `-` starts an index only written as a minus sign: a space before,
+      // none after (ADR 0188). So `line - 1` and `line-1` subtract.
+      if (t.v === '-') {
+        return t.spaceBefore && !t.spaceAfter;
+      }
+      return t.v === '[' || (t.v === '(' && t.spaceBefore);
     }
     return (
       t.t === 'word' &&

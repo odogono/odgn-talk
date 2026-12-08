@@ -13,7 +13,9 @@ the unblessed cases”.
 - [`objects/element-host-failures`](../../../corpus/objects/element-host-failures/case.trace)
   pins Host callback failures.
 - [`load-diagnostics/element-references`](../../../corpus/load-diagnostics/element-references/case.trace)
-  pins load diagnostics for Guards, initializers and container targets.
+  pins load diagnostics for Guards, initializers and container targets. Its
+  `subtract-name` script was removed by ADR 0188 (#2443), since
+  `put element - 1 into n` now subtracts.
 - [`cancellation/element-crossings`](../../../corpus/cancellation/element-crossings/case.trace)
   pins control landing at collection crossings.
 - [`restricted-kit/object-element`](../../../corpus/restricted-kit/object-element.trace)

@@ -66,9 +66,3 @@ objects = { thisPage = { kind = "page", id = "main" } }
 name = "delete-reference"
 source = "delete-reference.talk"
 objects = { thisPage = { kind = "page", id = "main" } }
-
-[[scripts]]
-name = "subtract-name"
-source = "subtract-name.talk"
-objects = { thisPage = { kind = "page", id = "main" } }
-

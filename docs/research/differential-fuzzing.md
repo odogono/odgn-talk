@@ -103,7 +103,7 @@ Load diagnostics are normative. That covers the first syntax error, then every c
 - Move a `veto` or `pass` below a `wait`, or into a function or Lambda.
 - Replace a Built-in call in a Guard with a call to a Script function.
 - Add `, queued` to a `, deciding` clause.
-- Use a Reserved Word as a variable name, or a chunk word followed by `-` (`line - 1`, ADR 0019).
+- Use a Reserved Word as a variable name, or a chunk word followed by an attached `-` (`put line -1 into x`, ADR 0188).
 - Remove a Grant from the setup while the Script still calls it.
 - Break a line inside an expression where no bracket, operator or comma continues it.
 

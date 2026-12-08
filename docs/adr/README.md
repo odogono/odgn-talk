@@ -178,3 +178,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0185: An Operation named for what it gives is asked `for`](0185-an-operation-named-for-what-it-gives-is-asked-for.md)
 - [0186: Conditional expressions use prefix `if … then … else`](0186-conditional-expressions-use-prefix-if-then-else.md)
 - [0187: Text Patterns splice with `${…}` and group with `(…)`](0187-text-patterns-splice-with-dollar-brace-and-group-with-parentheses.md)
+- [0188: Spacing decides whether `-` after a chunk word starts an index](0188-spacing-decides-whether-minus-after-a-chunk-word-starts-an-index.md)
