@@ -278,6 +278,9 @@ pub const Literal = union(enum) {
     quantity: []const u8,
     list,
     map: []const []const u8,
+    /// A map literal with a spread: a map whose keys are only known at run
+    /// time, so only its kind is checked (ADR 0189).
+    open_map,
 };
 
 pub const Accepts = struct {
@@ -1931,10 +1934,10 @@ const Checker = struct {
             .list => .list,
             .map => |entries| blk: {
                 // A literal with a spread is not closed: its keys are only
-                // known at run time (ADR 0189).
+                // known at run time, so only its kind is checked (ADR 0189).
                 const keys = try c.a.alloc([]const u8, entries.len);
                 for (entries, keys) |entry, *k| {
-                    const key = entry.key orelse break :blk null;
+                    const key = entry.key orelse break :blk .open_map;
                     const tok = c.tree.tokens[key];
                     k.* = try unicode.nfc(c.a, if (tok.kind == .text) c.literalText(key) else c.text(key));
                 }
