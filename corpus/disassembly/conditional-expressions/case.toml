@@ -1,5 +1,3 @@
-# Unblessed: conditional expression disassembly (ADR 0186, #2446); first blessing awaits human review.
-
 kind = "disassembly"
 
 [versions]

@@ -1,5 +1,3 @@
-# Unblessed: conditional expressions runtime, guards and load checks (ADR 0186, #2446); first blessing awaits human review.
-
 > load cond identity=47833b5287117bf4191be59577ab18e5a0ad6d2053a75a1c1da82eb2a089e3d0
 > load bad identity=5179cbbbd478dc57ca9094fd8581f69e95f649771b6e97bf3cc5a7b4e9aceef8
 diag bad code="unknown name" pos=1:41 end=1:52
