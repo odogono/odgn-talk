@@ -1930,10 +1930,13 @@ const Checker = struct {
             .group => |inner| c.literal(inner),
             .list => .list,
             .map => |entries| blk: {
+                // A literal with a spread is not closed: its keys are only
+                // known at run time (ADR 0189).
                 const keys = try c.a.alloc([]const u8, entries.len);
                 for (entries, keys) |entry, *k| {
-                    const tok = c.tree.tokens[entry.key];
-                    k.* = try unicode.nfc(c.a, if (tok.kind == .text) c.literalText(entry.key) else c.text(entry.key));
+                    const key = entry.key orelse break :blk null;
+                    const tok = c.tree.tokens[key];
+                    k.* = try unicode.nfc(c.a, if (tok.kind == .text) c.literalText(key) else c.text(key));
                 }
                 break :blk .{ .map = keys };
             },
@@ -2581,12 +2584,16 @@ const Checker = struct {
             .list => |items| for (items) |item| try c.expr(s, item.value, in),
             .map => |entries| {
                 var keys: std.ArrayList([]const u8) = .empty;
+                // Written and shorthand keys count; a spread's keys are only
+                // known at run time (ADR 0189).
                 for (entries) |entry| {
-                    const tok = c.tree.tokens[entry.key];
-                    const raw = if (tok.kind == .text) c.literalText(entry.key) else c.text(entry.key);
-                    const key = try unicode.nfc(c.a, raw);
-                    if (among(key, keys.items)) try c.report(.duplicate_key, entry.key);
-                    try keys.append(c.a, key);
+                    if (entry.key) |t| {
+                        const tok = c.tree.tokens[t];
+                        const raw = if (tok.kind == .text) c.literalText(t) else c.text(t);
+                        const key = try unicode.nfc(c.a, raw);
+                        if (among(key, keys.items)) try c.report(.duplicate_key, t);
+                        try keys.append(c.a, key);
+                    }
                     try c.expr(s, entry.value, in);
                 }
             },
@@ -3670,4 +3677,40 @@ test "named Shapes: `bad shape` at load, and `is a` with a Shape (ADR 0168)" {
     } }} };
     try expectDiagnostics("use Line, Plain from lib\nshape S is list of Line\non t x\n  put x is a Line into y\nend t", context, "");
     try expectDiagnostics("use Line, Plain from lib\nshape S is list of Plain", context, "bad shape at 2:20\n");
+}
+
+test "map literal keys are duplicates across keyed and shorthand entries, never spreads (ADR 0189)" {
+    try expectDiagnostics(
+        \\on t a, b
+        \\  put {a, b, offer: 1, to: 2} into m
+        \\  put {a: 1, a: 2} into m
+        \\  put {a, b: 1, a: 2} into m
+        \\  put {...a, x: 1, ...a, x: 2} into m
+        \\  put {...a, x: 1, ...a} into m
+        \\  put {...a, a} into m
+        \\  put {c} into m
+        \\  put {...absent} into m
+        \\end t
+    , .{}, "duplicate key at 3:14\nduplicate key at 4:17\nduplicate key at 5:26\nunknown name at 8:8\nunknown name at 9:11\n");
+}
+
+test "a map literal with a spread is not closed, so its keys are not checked against a Shape (ADR 0189)" {
+    const no_x = struct {
+        fn call(_: *const anyopaque, _: usize, literal: Literal) bool {
+            if (literal != .map) return true;
+            for (literal.map) |k| if (std.mem.eql(u8, k, "x")) return false;
+            return true;
+        }
+    };
+    const grants = [_]Grant{.{ .name = "world", .operations = &.{
+        .{ .name = "put", .mode = .fire_and_forget, .required = 1, .total = 1, .accepts = .{ .context = undefined, .call = no_x.call } },
+    } }};
+    try expectDiagnostics(
+        \\on t a, x
+        \\  tell world to put {x: 1}
+        \\  tell world to put {x}
+        \\  tell world to put {...a, x: 1}
+        \\  tell world to put {y: 1}
+        \\end t
+    , .{ .grants = &grants }, "wrong argument at 2:21\nwrong argument at 3:21\n");
 }
