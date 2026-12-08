@@ -2791,6 +2791,17 @@ const Frame = struct {
             },
             .call => try f.call(e, false),
             .lambda => |lam| try f.lambda(e, lam),
+            .if_expr => |ie| {
+                const alt = try f.newLabel();
+                const end = try f.newLabel();
+                try f.expr(ie.cond);
+                try f.jump(.branch_false, alt, at);
+                try f.expr(ie.then_expr);
+                try f.jump(.jump, end, at);
+                try f.mark(alt);
+                try f.expr(ie.else_expr);
+                try f.mark(end);
+            },
             .pin => |t| try f.nameValue(t, l.checked.refs.get(t).?),
         }
     }

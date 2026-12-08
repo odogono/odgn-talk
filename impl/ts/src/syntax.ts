@@ -67,6 +67,7 @@ export type SyntaxRule =
   | 'IgnoringCase'
   | 'Expression'
   | 'Lambda'
+  | 'IfExpression'
   | 'Whose'
   | 'EveryHead'
   | 'WhoseKey'

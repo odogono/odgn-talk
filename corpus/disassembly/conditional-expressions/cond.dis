@@ -1,0 +1,141 @@
+unit cond script
+constants
+  0 true
+  1 1
+  2 2
+  3 false
+  4 "a"
+  5 "b"
+  6 10
+  7 20
+  8 nothing
+  9 90
+  10 "A"
+  11 80
+  12 "B"
+  13 "C"
+  14 0
+  15 5
+  16 /1
+definitions
+  0 initial
+  1 pick.b
+variables
+  0 mode
+bodies
+  0 init initialiser () locals 1 0000..0019
+  1 function pick (flag, a, b = 1) locals 4 0020..0027
+  2 function grade (score) locals 2 0028..0043
+  3 handler guarded clause 1 (n, xs, a, b) locals 9 0044..0097
+  4 lambda guarded:14:7 (z) captures 1 locals 3 0098..0107
+code
+  0000 1:23 const 0 ; true
+  0001 1:20 branch-false 0004
+  0002 1:33 const 1 ; 1
+  0003 1:20 jump 0005
+  0004 1:40 const 2 ; 2
+  0005 1:1 store-definition initial
+  0006 2:27 const 3 ; false
+  0007 2:24 branch-false 0010
+  0008 2:38 const 4 ; "a"
+  0009 2:24 jump 0011
+  0010 2:47 const 5 ; "b"
+  0011 2:1 store-var 0 ; mode
+  0012 4:31 const 0 ; true
+  0013 4:28 branch-false 0016
+  0014 4:41 const 6 ; 10
+  0015 4:28 jump 0017
+  0016 4:49 const 7 ; 20
+  0017 4:24 store-definition pick.b
+  0018 1:1 const 8 ; nothing
+  0019 1:1 return
+  0020 5:13 load 1 ; flag
+  0021 5:10 branch-false 0024
+  0022 5:23 load 2 ; a
+  0023 5:10 jump 0025
+  0024 5:30 load 3 ; b
+  0025 5:3 return
+  0026 6:1 const 8 ; nothing
+  0027 6:1 return
+  0028 9:13 load 1 ; score
+  0029 9:22 const 9 ; 90
+  0030 9:19 greater-or-equal
+  0031 9:10 branch-false 0034
+  0032 9:30 const 10 ; "A"
+  0033 9:10 jump 0041
+  0034 9:42 load 1 ; score
+  0035 9:51 const 11 ; 80
+  0036 9:48 greater-or-equal
+  0037 9:39 branch-false 0040
+  0038 9:59 const 12 ; "B"
+  0039 9:39 jump 0041
+  0040 9:68 const 13 ; "C"
+  0041 9:3 return
+  0042 10:1 const 8 ; nothing
+  0043 10:1 return
+  0044 12:33 load 1 ; n
+  0045 12:37 const 14 ; 0
+  0046 12:35 greater
+  0047 12:30 branch-false 0052
+  0048 12:44 load 1 ; n
+  0049 12:48 const 6 ; 10
+  0050 12:46 less
+  0051 12:30 jump 0053
+  0052 12:56 const 3 ; false
+  0053 12:30 branch-false 0097
+  0054 13:24 list 0
+  0055 13:24 store 7 ; (7)
+  0056 13:21 load 2 ; xs
+  0057 13:13 property items
+  0058 13:24 iterate
+  0059 13:24 next 0078
+  0060 13:24 store 8 ; (8)
+  0061 13:33 load 1 ; n
+  0062 13:37 const 15 ; 5
+  0063 13:35 greater
+  0064 13:30 branch-false 0069
+  0065 13:44 load 8 ; (8)
+  0066 13:49 const 14 ; 0
+  0067 13:47 greater
+  0068 13:30 jump 0072
+  0069 13:56 load 8 ; (8)
+  0070 13:61 const 14 ; 0
+  0071 13:59 less
+  0072 13:24 branch-false 0059
+  0073 13:24 load 7 ; (7)
+  0074 13:24 load 8 ; (8)
+  0075 13:24 list-append
+  0076 13:24 store 7 ; (7)
+  0077 13:24 jump 0059
+  0078 13:24 pop
+  0079 13:24 load 7 ; (7)
+  0080 13:3 store 5 ; ys
+  0081 14:7 load 1 ; n
+  0082 14:7 make-closure 4 1 ; guarded:14:7
+  0083 14:3 store 6 ; fn
+  0084 15:11 load 2 ; xs
+  0085 15:17 const 16 ; /1
+  0086 15:14 path-get
+  0087 15:8 branch-false 0092
+  0088 15:25 load 3 ; a
+  0089 15:30 const 16 ; /1
+  0090 15:27 path-get
+  0091 15:8 jump 0093
+  0092 15:38 load 4 ; b
+  0093 15:43 load 5 ; ys
+  0094 15:3 send-up dock:at: 2
+  0095 16:1 const 8 ; nothing
+  0096 16:1 return
+  0097 16:1 clause-fail
+  0098 14:19 load 2 ; n
+  0099 14:23 const 14 ; 0
+  0100 14:21 greater
+  0101 14:16 branch-false 0106
+  0102 14:30 load 1 ; z
+  0103 14:34 load 2 ; n
+  0104 14:32 add
+  0105 14:16 jump 0107
+  0106 14:41 load 1 ; z
+  0107 14:7 return
+unwind
+  0044..0053 guard -> 0097 depth 0

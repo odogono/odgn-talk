@@ -171,7 +171,7 @@ fn isSingular(word: []const u8) bool {
 
 const continuing_words = [_][]const u8{ "otherwise", "and", "or", "is", "mod", "div", "contains", "matches", "with", "be", "contain", "match", "than", "least", "most" };
 const block_keywords = [_][]const u8{ "if", "repeat", "match", "try", "wait", "tell", "timeout" };
-const operand_words = [_][]const u8{ "the", "not", "true", "false", "nothing", "it", "me", "given", "replace" };
+const operand_words = [_][]const u8{ "the", "not", "true", "false", "nothing", "it", "me", "given", "if", "replace" };
 
 fn among(word: []const u8, comptime list: []const []const u8) bool {
     inline for (list) |w| if (std.mem.eql(u8, w, word)) return true;
@@ -1442,6 +1442,7 @@ const Parser = struct {
         try p.enter(t);
         defer p.leave();
         if (p.isWord(t, "given")) return p.lambda();
+        if (p.isWord(t, "if")) return p.ifExpr();
         // A Whose Clause is a whole Expression, as a Lambda is.
         if (p.isWord(t, "every")) {
             const n = try p.peek2("every-chunk", .operator);
@@ -1501,6 +1502,40 @@ const Parser = struct {
             _ = try p.next(.operator);
         }
         return p.mk(given, .{ .lambda = .{ .given = given, .params = try p.list(*Pattern, &params), .body = .{ .block = b }, .end = end } }, &.{});
+    }
+
+    /// `if cond then a else b` (ADR 0186). `cond` and `then` are delimited by
+    /// `then` and `else`, so `at` inside them is always Path Access; `else`
+    /// inherits the enclosing call-argument context so a trailing `at` label
+    /// still reads as one.
+    fn ifExpr(p: *Parser) Error!*Expr {
+        const if_tok = try p.next(.operand);
+        const cond = blk: {
+            const saved_args = p.arg_brackets;
+            const saved_build = p.build;
+            p.arg_brackets = null;
+            p.build = 0;
+            defer {
+                p.arg_brackets = saved_args;
+                p.build = saved_build;
+            }
+            break :blk try p.expr();
+        };
+        _ = try p.expectWord("then", .operator);
+        const then_expr = blk: {
+            const saved_args = p.arg_brackets;
+            const saved_build = p.build;
+            p.arg_brackets = null;
+            p.build = 0;
+            defer {
+                p.arg_brackets = saved_args;
+                p.build = saved_build;
+            }
+            break :blk try p.expr();
+        };
+        _ = try p.expectWord("else", .operator);
+        const else_expr = try p.expr();
+        return p.mk(if_tok, .{ .if_expr = .{ .cond = cond, .then_expr = then_expr, .else_expr = else_expr } }, &.{ cond, then_expr, else_expr });
     }
 
     fn binary(p: *Parser, pos: Tok, op: ast.BinaryOp, left: *Expr, right: *Expr, negated: bool) Error!*Expr {

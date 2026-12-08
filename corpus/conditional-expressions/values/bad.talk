@@ -1,0 +1,9 @@
+constant badConst = if true then 1 else missingName
+
+function helper
+  return 1
+end helper
+
+on guarded x where if true then true else helper() = 1
+  return x
+end guarded

@@ -386,3 +386,23 @@ test('keeps trivia before a Path hole closer (ADR 0184)', () => {
   expect(formatSource(formatted).source).toBe(formatted);
   expect(code(formatted)).toBe(code(source));
 });
+
+test('formats conditional expressions and preserves lowering (ADR 0186)', () => {
+  const source = [
+    'function pick n, down',
+    '  put (if  down  then n<0  else  n>0) into flag',
+    '  return  if n>10 then "many"  else  if n>1 then "some" else "few"',
+    'end pick',
+    '',
+  ].join('\n');
+  const formatted = [
+    'function pick n, down',
+    '  put (if down then n < 0 else n > 0) into flag',
+    '  return if n > 10 then "many" else if n > 1 then "some" else "few"',
+    'end pick',
+    '',
+  ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+  expect(code(formatted)).toBe(code(source));
+});

@@ -1,0 +1,45 @@
+constant lazyConst = if true then 42 else 1 / 0
+script variable lazyVar = if false then 1 / 0 else "ok"
+script variable results = []
+script variable guardLog = []
+script variable calls = 0
+
+function bump v
+  add 1 to calls
+  return v
+end bump
+
+function withDefault x = if true then 7 else 1 / 0
+  return x
+end withDefault
+
+function grade score
+  return if score >= 90 then "A" else if score >= 80 then "B" else "C"
+end grade
+
+on runBasic
+  put if true then bump("t") else bump("f") into a
+  put if false then bump("t") else bump("f") into b
+  put (if true then 10 else 1 / 0) + (if false then 1 / 0 else 5) into sum
+  put [grade(95), grade(82), grade(50)] into grades
+  put given n: if n > 0 then n else 0 into clamp
+  put [clamp(3), clamp(-2)] into clamped
+  put every item of [-2, -1, 0, 1, 2] whose if true then it > 0 else it < 0 into pos
+  put [lazyConst, lazyVar, withDefault(), a, b, calls, sum, grades, clamped, pos] into results
+end runBasic
+
+on runNonBool
+  put if 0 then "a" else "b" into x
+end runNonBool
+
+on check x where if x is a number then x > 0 else false
+  put "pos:" & x after guardLog
+end check
+
+on check x where if x = "bad" then 1 / 0 else x
+  put "never" after guardLog
+end check
+
+on check x
+  put "fallback:" & x after guardLog
+end check

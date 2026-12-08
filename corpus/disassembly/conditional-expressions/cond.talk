@@ -1,0 +1,16 @@
+constant initial = if true then 1 else 2
+script variable mode = if false then "a" else "b"
+
+function pick flag, a, b = if true then 10 else 20
+  return if flag then a else b
+end pick
+
+function grade score
+  return if score >= 90 then "A" else if score >= 80 then "B" else "C"
+end grade
+
+on guarded n, xs, a, b where if n > 0 then n < 10 else false
+  put every item of xs whose if n > 5 then it > 0 else it < 0 into ys
+  put given z: if n > 0 then z + n else z into fn
+  dock if xs at /1 then a at /1 else b at ys
+end guarded

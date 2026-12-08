@@ -393,6 +393,7 @@ pub const Expr = struct {
         /// condition, read as `the amount of it`.
         whose_key: Tok,
         group: *Expr,
+        if_expr: struct { cond: *Expr, then_expr: *Expr, else_expr: *Expr },
         binary: Binary,
         /// `is a`, `is not a`.
         is_kind: struct { value: *Expr, kind: Kind, negated: bool, ignoring: ?Tok },
