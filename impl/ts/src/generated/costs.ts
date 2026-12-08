@@ -61,6 +61,8 @@ export const makeCostRates = (measure: Measure): readonly ((m: Measured, into?: 
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 2 + Math.ceil((1 * (m.count ?? 0)) / 1) + Math.ceil((1 * measure(7, m.result)) / 16); into.alloc = Math.ceil((1 * (m.resultSize ?? measure(1, m.result))) / 1); return into; },
   // map
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 2 + Math.ceil((2 * (m.count ?? 0)) / 1); into.alloc = Math.ceil((1 * (m.resultSize ?? measure(1, m.result))) / 1); return into; },
+  // map-extend
+  (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 4 + Math.ceil((1 * measure(8, m.result)) / 16); into.alloc = Math.ceil((1 * (m.resultSize ?? measure(1, m.result))) / 1); return into; },
   // make-pattern
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 20 + Math.ceil((2 * measure(12, m.result)) / 1); into.alloc = Math.ceil((1 * (m.resultSize ?? measure(1, m.result))) / 1); return into; },
   // bytes-field

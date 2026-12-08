@@ -81,6 +81,7 @@ test {
     _ = @import("machine/random.zig");
     _ = @import("machine/group_allocator.zig");
     _ = @import("machine/nothing_defaults_test.zig");
+    _ = @import("machine/map_literals_test.zig");
     _ = @import("machine/restricted_test.zig");
     _ = @import("machine/metering_test.zig");
     _ = @import("machine/musical_wait_test.zig");

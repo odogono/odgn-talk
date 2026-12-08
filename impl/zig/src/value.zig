@@ -1410,6 +1410,80 @@ pub fn mapSet(root: **Value, key: []const u8, item: *Value) Error!void {
     root.* = next;
     old.release();
 }
+/// `old` with each of `other`'s entries put in turn, for `map-extend`
+/// (ADR 0189): a later value wins and a key already present keeps its
+/// position. Both inputs stay borrowed and unchanged; new storage belongs
+/// to `gpa`. The result hides a Core-raised `message` only when the map
+/// that gave its `message` did.
+pub fn mapExtend(gpa: std.mem.Allocator, old: *Value, other: *const Value) Error!*Value {
+    if (old.data != .map or other.data != .map) return error.InvalidValue;
+    const prior = old.data.map;
+    const added = other.data.map;
+    if (added.len == 0) return old.retain();
+    // Each slot is a borrowed pair; keys are already NFC and distinct.
+    var pairs: std.ArrayList(Pair) = .empty;
+    defer pairs.deinit(gpa);
+    try prior.appendTo(gpa, &pairs);
+    var index: std.StringHashMapUnmanaged(usize) = .empty;
+    defer index.deinit(gpa);
+    try index.ensureTotalCapacity(gpa, @intCast(prior.len + added.len));
+    for (pairs.items, 0..) |p, i| index.putAssumeCapacity(p.key, i);
+    var message_from_other = false;
+    for (0..added.len) |i| {
+        const p = added.at(i);
+        if (std.mem.eql(u8, p.key, "message")) message_from_other = true;
+        const slot = index.getOrPutAssumeCapacity(p.key);
+        if (slot.found_existing) pairs.items[slot.value_ptr.*].value = p.value else {
+            slot.value_ptr.* = pairs.items.len;
+            try pairs.append(gpa, p);
+        }
+    }
+    const out = try Map.init(gpa, pairs.items.len);
+    errdefer out.freeStorage(gpa);
+    var initialized: usize = 0;
+    errdefer for (0..initialized) |i| {
+        const p = out.at(i);
+        releaseKey(gpa, p.key);
+        p.value.release();
+    };
+    const old_keys = gpa.ptr == old.allocator.ptr and gpa.vtable == old.allocator.vtable;
+    const other_keys = gpa.ptr == other.allocator.ptr and gpa.vtable == other.allocator.vtable;
+    for (pairs.items, 0..) |p, i| {
+        // A key is shared only within one allocator, which frees it.
+        const shared = if (i < prior.len) old_keys else other_keys;
+        const key = if (shared) retainKey(p.key) else try newKey(gpa, p.key);
+        out.slot(i).* = .{ .key = key, .value = p.value.retain() };
+        initialized += 1;
+    }
+    const v = try mapOwned(gpa, out);
+    v.core_message = if (message_from_other) other.core_message else old.core_message;
+    return v;
+}
+test "mapExtend overrides in place, appends new keys and keeps inputs" {
+    const gpa = std.testing.allocator;
+    const one = try scalar(gpa, .{ .bool = true });
+    defer one.release();
+    const two = try scalar(gpa, .nothing);
+    defer two.release();
+    const a = try map(gpa, &.{ .{ .key = "x", .value = one }, .{ .key = "y", .value = one } });
+    defer a.release();
+    const b = try map(gpa, &.{ .{ .key = "z", .value = two }, .{ .key = "x", .value = two } });
+    defer b.release();
+    const r = try mapExtend(gpa, a, b);
+    defer r.release();
+    try std.testing.expectEqual(@as(usize, 3), r.data.map.len);
+    try std.testing.expectEqualStrings("x", r.data.map.at(0).key);
+    try std.testing.expect(r.data.map.at(0).value == two);
+    try std.testing.expectEqualStrings("y", r.data.map.at(1).key);
+    try std.testing.expectEqualStrings("z", r.data.map.at(2).key);
+    try std.testing.expect(a.data.map.at(0).value == one);
+    try std.testing.expectEqual(mapSize(r.data.map), r.measure);
+    const empty = try map(gpa, &.{});
+    defer empty.release();
+    const same = try mapExtend(gpa, a, empty);
+    defer same.release();
+    try std.testing.expect(same == a);
+}
 /// Returns a Map without the NFC key. The input remains borrowed and unchanged.
 /// Like the former machine reconstruction, deletion clears Core error metadata.
 pub fn mapDelete(gpa: std.mem.Allocator, old: *const Value, key: []const u8) Error!*Value {

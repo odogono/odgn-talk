@@ -46,6 +46,7 @@ import * as Op from './generated/opcodes';
 import { builtins, grammar } from './generated/syntax';
 import {
   appendTo,
+  extendMap,
   arithmetic,
   builtin,
   builtinDefaults,
@@ -5600,6 +5601,18 @@ export class Run {
           throw wrongKind('list', e);
         }
         m.result = appendTo(this.peek(1), e, 'append-all');
+        return this.replace(2, rate);
+      }
+      // A map literal's spread or later run (ADR 0189).
+      case Op.MapExtend: {
+        const base = this.peek(1);
+        const part = this.peek();
+        m.result = extendMap(base, part);
+        // The result hides a Core-raised `message` only when the map that
+        // gave its `message` did (chapter 11), as the Zig Core's does.
+        if (coreRaised.has(part.hasKey('message') ? part : base)) {
+          coreRaised.add(m.result);
+        }
         return this.replace(2, rate);
       }
       case Op.Map: {

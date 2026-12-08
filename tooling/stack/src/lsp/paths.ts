@@ -90,6 +90,11 @@ const entries = (map: SemanticNode) => {
     const value = node(map.children[i + 1]);
     if (key?.rule === 'MapKey' && value) {
       out.push({ key: tokenText(key.children[0]) ?? '', value });
+    } else if (key?.rule === 'Name') {
+      // A shorthand `{name}` is `name: name` (ADR 0189); a spread's keys
+      // aren't known.
+      const name = key.children[0];
+      out.push({ key: name?.kind === 'name' ? name.text : '', value: key });
     }
   });
   return out;

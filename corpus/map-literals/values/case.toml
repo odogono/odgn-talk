@@ -1,0 +1,21 @@
+# values: map literal shorthand `{name}`, spread `{...m}` and bare `offer:`
+# keys (ADR 0189, #2444). Covers left-to-right overriding with first
+# positions kept, a spread first, a later run after a spread, nested and
+# empty spreads, Reserved Words as bare keys, `wrong kind` for a Nothing or
+# list spread at `...`, and `duplicate key` for written and shorthand keys
+# but not for a key a spread brings, and a spread of a Core-raised error
+# keeping its `message` hidden unless a later entry gives its own.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "maps"
+source = "maps.talk"
+
+[[scripts]]
+name = "bad"
+source = "bad.talk"

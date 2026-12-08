@@ -713,7 +713,12 @@ const checkParsed = (
             prefix?.v === '^' ? 'value' : 'binding',
             prefix?.v !== '^',
           );
-        } else if (parent.rule === 'FieldType' || parent.rule === 'Primary') {
+        } else if (
+          parent.rule === 'FieldType' ||
+          parent.rule === 'Primary' ||
+          // A map literal's shorthand `{name}` reads `name` (ADR 0189).
+          parent.rule === 'Map'
+        ) {
           mark(head, 'value');
         }
         break;

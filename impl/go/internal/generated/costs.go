@@ -136,6 +136,10 @@ var Costs = CostsTable{
 			Issue:  "#2384",
 			Change: "Language 1.0-rc.5 activates the Ask Word (ADR 0185) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration.",
 		},
+		CostsTableChangeEntry{
+			Issue:  "#2444",
+			Change: "map-extend joins a map literal's spread and later entries (ADR 0189) at 4 + entries(result) / 16 Fuel and size(result) allocation; Cost Model 0 remains provisional.",
+		},
 	},
 	Measure: CostsTableMeasure{
 		Size:       "the logical size of the value, as the [[size]] table gives it",
@@ -409,6 +413,11 @@ var Costs = CostsTable{
 		CostsTableRateEntry{
 			Key:   "map",
 			Fuel:  "2 + 2 * count",
+			Alloc: "size(result)",
+		},
+		CostsTableRateEntry{
+			Key:   "map-extend",
+			Fuel:  "4 + entries(result) / 16",
 			Alloc: "size(result)",
 		},
 		CostsTableRateEntry{

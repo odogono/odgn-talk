@@ -1150,7 +1150,7 @@ fn shapeTakes(s: *const Shape, literal: check.Literal) bool {
             break :blk ofKind(u, name);
         },
         .list => literal == .list,
-        .map => |m| literal == .map and blk: {
+        .map => |m| literal == .open_map or literal == .map and blk: {
             if (m.open) break :blk true;
             for (literal.map) |key| if (field(m.fields, key) == null) break :blk false;
             for (m.fields) |f| {
@@ -1234,6 +1234,19 @@ test "Shapes name what they expect and find the first node that breaks them" {
     const fine = try checkValue(a, gpa, form, ok);
     defer fine.release();
     try testing.expect(fine.mismatch == null);
+}
+
+test "a map literal with a spread has its kind checked but not its keys (ADR 0189)" {
+    const gpa = testing.allocator;
+    const text = try Shape.kind(gpa, .text);
+    defer text.release();
+    try testing.expect(!shapeTakes(text, .open_map));
+    const fields = try gpa.alloc(Field, 1);
+    fields[0] = .{ .key = try gpa.dupe(u8, "name"), .shape = text.retain() };
+    const form = try Shape.map(gpa, fields, false);
+    defer form.release();
+    try testing.expect(shapeTakes(form, .open_map));
+    try testing.expect(!shapeTakes(form, .{ .map = &.{"other"} }));
 }
 
 test "Function Values under scalar Shapes are wrong kind" {

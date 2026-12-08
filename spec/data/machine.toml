@@ -902,6 +902,17 @@ cost = "map"
 does = "Pops `count` values and pushes a map with the keys the constant lists, in order"
 
 [[instruction]]
+name = "map-extend"
+group = "building"
+operands = []
+pops = 2
+pushes = 1
+suspends = false
+cost = "map-extend"
+errors = ["wrong kind"]
+does = "`...e` or a later run of entries in a map literal: pops a map and the map so far, and pushes the map so far with each of the popped map's entries put in turn, a later value winning"
+
+[[instruction]]
 name = "make-pattern"
 group = "building"
 operands = ["constant", "count"]

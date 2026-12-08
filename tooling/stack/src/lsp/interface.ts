@@ -285,6 +285,10 @@ export const literalOf = (expression: SemanticNode, text: string): Literal => {
       } else if (child.rule === 'Expression' && key !== null) {
         entries.set(key, literalOf(child, text));
         key = null;
+      } else if (child.rule === 'Name' && key === null) {
+        // A shorthand `{name}` reads a variable (ADR 0189).
+        const name = child.children[0];
+        entries.set(name?.kind === 'name' ? name.text : '', unknown);
       } else {
         return unknown;
       }

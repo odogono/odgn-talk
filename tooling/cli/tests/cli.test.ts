@@ -589,7 +589,7 @@ test('a failed assertEqual prints values that paste back as expected', () => {
   expect(failed.code).toBe(1);
   const actual = /, actual: (.*)}\n/.exec(failed.stdout)?.[1];
   expect(actual).toBe(
-    '{"offer": ("2026-09-27" as civil date), if: [`"x`, `a\\n\\${`]}',
+    '{offer: ("2026-09-27" as civil date), if: [`"x`, `a\\n\\${`]}',
   );
   writeFileSync(join(dir, 'counter.test.talk'), pasteTest(actual!));
   expect(run(['test', '--manifest', manifest, dir]).code).toBe(0);

@@ -2258,10 +2258,10 @@ const Parser = struct {
         return e;
     }
 
-    /// A word other than `offer`, or a text, followed by `:`.
+    /// A word, Reserved Words included, or a text, followed by `:`.
     fn mapKey(p: *Parser) Error!Tok {
         const t = try p.peek(.operand);
-        if ((t.kind == .text or (t.kind == .word and !p.isWord(t, "offer"))) and (try p.peek2("map-key", .operator)).kind == .colon) {
+        if ((t.kind == .text or t.kind == .word) and (try p.peek2("map-key", .operator)).kind == .colon) {
             const key = try p.next(.operand);
             _ = try p.next(.operator);
             return key;
@@ -2275,10 +2275,25 @@ const Parser = struct {
         var depth: u16 = 0;
         if (!try p.atKind(.right_brace, .operand)) {
             while (true) {
-                const key = try p.mapKey();
-                const e = try p.nested(expr);
-                depth = @max(depth, e.depth);
-                try entries.append(p.a, .{ .key = key, .value = e });
+                // A spread, a shorthand `{name}` or a keyed entry (ADR 0189).
+                const t = try p.peek(.operand);
+                if (t.kind == .ellipsis) {
+                    const spread = try p.next(.operand);
+                    const e = try p.nested(expr);
+                    depth = @max(depth, e.depth);
+                    try entries.append(p.a, .{ .key = null, .spread = spread, .value = e });
+                } else if (t.kind == .word and switch ((try p.peek2("map-key", .operator)).kind) {
+                    .comma, .right_brace => true,
+                    else => false,
+                }) {
+                    const n = try p.name(.operand);
+                    try entries.append(p.a, .{ .key = n, .value = try p.mk(n, .{ .name = n }, &.{}) });
+                } else {
+                    const key = try p.mapKey();
+                    const e = try p.nested(expr);
+                    depth = @max(depth, e.depth);
+                    try entries.append(p.a, .{ .key = key, .value = e });
+                }
                 if (!try p.atKind(.comma, .operator)) break;
                 _ = try p.next(.operator);
             }
@@ -2887,6 +2902,29 @@ test "first syntax errors" {
     try expectOutcome("constant x = `${1 2}`\n", "unexpected token at 1:19");
     try expectOutcome("put 1 into x\n", "unexpected token at 1:1");
     try expectOutcome("on t\n  put 5 s^-1 into x\nend t\n", "bad unit at 2:9");
+}
+
+test "map literals take keyed, shorthand and spread entries, and `offer` keys (ADR 0189)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const parsed = try parse(a, "on t a, b\n  return {a, ...b, offer: 1, \"t\": a}\nend t\n");
+    const entries = parsed.tree.declarations[0].data.handler.body[0].data.@"return".?.data.map;
+    try testing.expectEqual(@as(usize, 4), entries.len);
+    try testing.expectEqualStrings("a", parsed.tree.text(entries[0].key.?));
+    try testing.expectEqualStrings("a", parsed.tree.text(entries[0].value.data.name));
+    try testing.expect(entries[0].spread == null);
+    try testing.expect(entries[1].key == null);
+    try testing.expectEqualStrings("...", parsed.tree.text(entries[1].spread.?));
+    try testing.expectEqualStrings("b", parsed.tree.text(entries[1].value.data.name));
+    try testing.expectEqualStrings("offer", parsed.tree.text(entries[2].key.?));
+    try testing.expectEqualStrings("\"t\"", parsed.tree.text(entries[3].key.?));
+    try expectOutcome("on t\n  let {offer: o} be {}\n  return {...{offer: o}}\nend t\n", "parses");
+    try expectOutcome("shape S is {offer: number}\n", "parses");
+    try expectOutcome("on t\n  put {me} into m\nend t\n", "reserved word at 2:8");
+    try expectOutcome("on t\n  put {a, it} into m\nend t\n", "reserved word at 2:11");
+    try expectOutcome("on t\n  put {...} into m\nend t\n", "unexpected token at 2:11");
+    try expectOutcome("on t\n  put {a b} into m\nend t\n", "unexpected token at 2:8");
 }
 
 test "an ask may name a Result Target, before and wait (ADR 0112)" {

@@ -256,12 +256,15 @@ const keyRead = (root: SemanticNode): KeyRead | undefined => {
     }
   }
 };
+// A map literal's keys, shorthand included; a spread's aren't known (ADR 0189).
 const literalKeys = (root: SemanticNode): Set<string> | undefined => {
   const value = unwrap(root);
-  return value.kind === 'node' && value.rule === 'Map'
+  return value.kind === 'node' &&
+    value.rule === 'Map' &&
+    !leaves(value).some(t => t.text === '...')
     ? new Set(
         nodes(value)
-          .filter(n => n.rule === 'MapKey')
+          .filter(n => n.rule === 'MapKey' || n.rule === 'Name')
           .map(n => first(n)!.text),
       )
     : undefined;

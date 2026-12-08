@@ -70,6 +70,8 @@ on valuesTour
   put person's age into a           -- 34, the same thing written with 's
   put the "full name" of person into fn   -- a quoted key can be any text
   put [...fruit, "plums"] into more -- spread builds a new list
+  put {...person, age: 35} into older -- and a new map: later keys win
+  put {n, fruit} into picked        -- shorthand for {n: n, fruit: fruit}
   put the email of person into email -- a missing key gives Nothing...
   -- ...but reading a key of Nothing is an error. `optional` reads give
   -- Nothing instead, and each step that may be missing says so:

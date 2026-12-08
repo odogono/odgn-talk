@@ -1384,6 +1384,23 @@ export const setKey = (m: Value, key: string, value: Value): Value => {
   cacheMapWrite(result, m, nfc, value);
   return result;
 };
+/**
+ * `map-extend` (ADR 0189): each entry of `part`, in its order, put into the
+ * map so far; a later value wins and a present key keeps its place.
+ */
+export const extendMap = (m: Value, part: Value): Value => {
+  if (part.kind !== 'map') {
+    throw wrongKind('map', part);
+  }
+  if (!part.mapSize) {
+    return m;
+  }
+  const entries = new Map(m.entries());
+  for (const [key, value] of part.entries()) {
+    entries.set(key, value);
+  }
+  return map([...entries]);
+};
 export const deleteKey = (m: Value, key: string): Value => {
   if (m.kind !== 'map') {
     throw wrongKind('map', m);

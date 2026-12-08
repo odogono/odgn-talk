@@ -441,6 +441,16 @@ export const lintSyntax = (
     if (node.rule === 'MapKey' && context.map && propertyNames.has(first.v)) {
       emit('key-shadows-property', first, { key: first.v });
     }
+    // A shorthand `{name}` writes the key `name` too (ADR 0189).
+    if (node.rule === 'Map') {
+      for (const child of node.children) {
+        const name =
+          child.kind === 'node' && child.rule === 'Name' && child.children[0];
+        if (name && name.kind === 'token' && propertyNames.has(name.v)) {
+          emit('key-shadows-property', name, { key: name.v });
+        }
+      }
+    }
     if (node.rule === 'Conversion') {
       // Each direct `as` has its own Kind node. Only a literal first operand
       // is known; after any earlier conversion its value needs evaluation.

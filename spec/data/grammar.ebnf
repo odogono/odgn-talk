@@ -234,8 +234,10 @@ Whose          ::= 'whose' Expression
 ReplaceExpression ::= 'replace' 'first'? ChunkLevel 'in' Or 'with' Concat
 List           ::= '[' ( ListItem ( ',' ListItem )* )? ']'
 ListItem       ::= '...'? Expression
-Map            ::= '{' ( MapKey Expression ( ',' MapKey Expression )* )? '}'
-MapKey         ::= ( Word | Text ) ':'  /* a Word key may not be `offer` */
+Map            ::= '{' ( MapEntry ( ',' MapEntry )* )? '}'
+MapEntry       ::= MapKey Expression | '...' Expression | Name
+                   /* a Name is the shorthand `{name}` only when `,` or `}` follows it */
+MapKey         ::= ( Word | Text ) ':'
 
 /* ## patterns */
 

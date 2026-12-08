@@ -3375,13 +3375,8 @@ export class BodyCompiler {
         this.at(n);
         this.emit('path-get');
         return;
-      case 'Map': {
-        n.entries.forEach((e: Node) => this.expr(e.value));
-        this.at(n);
-        const keys = `[${n.entries.map((e: Node) => textConstant(e.key)).join(', ')}]`;
-        this.emit('map', [this.u.constant(keys), n.entries.length], [keys]);
-        return;
-      }
+      case 'Map':
+        return this.map(n);
       case 'TextPattern': {
         const splices = splicesOf(n);
         const src = patternSource(n, { n: 0 });
@@ -3584,6 +3579,38 @@ export class BodyCompiler {
       this.expr(i.k === 'Spread' ? i.e : i);
       this.emit(i.k === 'Spread' ? 'list-extend' : 'list-append');
     }
+  }
+
+  // A map literal: each run of written entries is one `map`, and a spread,
+  // or a run after one, joins the map so far with `map-extend` (ADR 0189).
+  map(n: Node) {
+    let run: Node[] = [];
+    let first = true;
+    const flush = () => {
+      if (!first && !run.length) {
+        return;
+      }
+      run.forEach((e: Node) => this.expr(e.value));
+      this.at(n);
+      const keys = `[${run.map((e: Node) => textConstant(e.key)).join(', ')}]`;
+      this.emit('map', [this.u.constant(keys), run.length], [keys]);
+      if (!first) {
+        this.emit('map-extend');
+      }
+      first = false;
+      run = [];
+    };
+    for (const e of n.entries) {
+      if (e.k !== 'Spread') {
+        run.push(e);
+        continue;
+      }
+      flush();
+      this.expr(e.e);
+      this.at(e);
+      this.emit('map-extend');
+    }
+    flush();
   }
 
   binaryBuild(n: Node) {

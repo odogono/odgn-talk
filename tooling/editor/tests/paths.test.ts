@@ -83,3 +83,28 @@ test('divides after operand words and a parameter named at', () => {
 test('ends a Path at the line break', () => {
   expect(tokens('put /a/b')).toContainEqual(['/b', 'string.special']);
 });
+
+test('highlights map keys, shorthand and spread entries (ADR 0189)', () => {
+  expect(tokens('put {...m, id, offer: 1, end: 2} into x')).toEqual([
+    ['put', 'keyword'],
+    ['{', 'operator'],
+    ['.', 'operator'],
+    ['.', 'operator'],
+    ['.', 'operator'],
+    ['m', 'variableName'],
+    [',', 'operator'],
+    ['id', 'variableName'],
+    [',', 'operator'],
+    ['offer', 'variableName'],
+    [':', 'operator'],
+    ['1', 'number'],
+    [',', 'operator'],
+    ['end', 'variableName'],
+    [':', 'operator'],
+    ['2', 'number'],
+    ['}', 'operator'],
+    ['into', 'keyword'],
+    ['x', 'variableName'],
+  ]);
+  expect(tokens('choose offer retry')).toContainEqual(['offer', 'keyword']);
+});

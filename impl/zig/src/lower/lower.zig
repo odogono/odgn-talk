@@ -2577,6 +2577,23 @@ const Frame = struct {
         return f.keyTextOf(if (l.tree.tokens[t].kind == .text) literalText(l, t) else l.text(t));
     }
 
+    /// A run of a map literal's written entries as one `map`, then
+    /// `map-extend` when it follows a spread (ADR 0189).
+    fn mapRun(f: *Frame, run: []const ast.MapEntry, extend: bool, at: Tok) Allocator.Error!void {
+        const l = f.l;
+        var keys: std.ArrayList(u8) = .empty;
+        try keys.append(l.a, '[');
+        for (run, 0..) |entry, i| {
+            if (i > 0) try keys.appendSlice(l.a, ", ");
+            try keys.appendSlice(l.a, try f.keyText(entry.key.?));
+        }
+        try keys.append(l.a, ']');
+        for (run) |entry| try f.expr(entry.value);
+        const c = try l.constant(try l.print("k{s}", .{keys.items}), keys.items);
+        try f.emit(.map, &.{ .{ .int = c }, .{ .int = @intCast(run.len) } }, at, l.constants.items[c]);
+        if (extend) try f.emit(.map_extend, &.{}, at, "");
+    }
+
     /// A key as text in the display form.
     fn keyTextOf(f: *Frame, raw: []const u8) Allocator.Error![]const u8 {
         const l = f.l;
@@ -2766,16 +2783,20 @@ const Frame = struct {
                 }
             },
             .map => |entries| {
-                var keys: std.ArrayList(u8) = .empty;
-                try keys.append(l.a, '[');
+                // Each run of written entries is one `map`; a spread, or a
+                // run after one, joins the map so far with `map-extend`
+                // (ADR 0189). A spread's `map-extend` is at its `...`.
+                var run_start: usize = 0;
+                var first = true;
                 for (entries, 0..) |entry, i| {
-                    if (i > 0) try keys.appendSlice(l.a, ", ");
-                    try keys.appendSlice(l.a, try f.keyText(entry.key));
+                    const spread = entry.spread orelse continue;
+                    if (first or i > run_start) try f.mapRun(entries[run_start..i], !first, at);
+                    first = false;
+                    try f.expr(entry.value);
+                    try f.emit(.map_extend, &.{}, spread, "");
+                    run_start = i + 1;
                 }
-                try keys.append(l.a, ']');
-                for (entries) |entry| try f.expr(entry.value);
-                const c = try l.constant(try l.print("k{s}", .{keys.items}), keys.items);
-                try f.emit(.map, &.{ .{ .int = c }, .{ .int = @intCast(entries.len) } }, at, l.constants.items[c]);
+                if (first or entries.len > run_start) try f.mapRun(entries[run_start..], !first, at);
             },
             .text_pattern => |tp| try f.textPatternValue(tp),
             .build => |fields| try f.build(e, fields),
@@ -3711,6 +3732,49 @@ test "otherwise lowers at its own token, optional reads at `the`, and each branc
     if (std.mem.indexOf(u8, out.written(), code) == null) {
         std.debug.print("{s}\n", .{out.written()});
         return error.TestUnexpectedDisassembly;
+    }
+}
+
+test "a map literal's runs are `map` at `{`, and each spread is `map-extend` at its `...` (ADR 0189)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source =
+        \\on go a, b
+        \\ return [{a, x: 1}, {...a, x: 1, ...b}, {x: 2, ...a}]
+        \\end go
+    ;
+    const parsed = try parser.parse(a, source);
+    const checked = try check.check(a, &parsed.tree, .{});
+    try testing.expectEqual(@as(usize, 0), checked.diagnostics.len);
+    const unit = try lower(a, &parsed.tree, &checked, .{ .name = "t" });
+    var out: std.Io.Writer.Allocating = .init(a);
+    try disassemble(&unit, &out.writer);
+    const code =
+        \\ 2:11 load 1 ; a
+        \\ 2:17 const 1 ; 1
+        \\ 2:10 map 2 2 ; ["a", "x"]
+        \\ 2:21 map 3 0 ; []
+        \\ 2:25 load 1 ; a
+        \\ 2:22 map-extend
+        \\ 2:31 const 1 ; 1
+        \\ 2:21 map 4 1 ; ["x"]
+        \\ 2:21 map-extend
+        \\ 2:37 load 2 ; b
+        \\ 2:34 map-extend
+        \\ 2:45 const 5 ; 2
+        \\ 2:41 map 4 1 ; ["x"]
+        \\ 2:51 load 1 ; a
+        \\ 2:48 map-extend
+    ;
+    var lines = std.mem.splitScalar(u8, code, '\n');
+    var from: usize = 0;
+    while (lines.next()) |want| {
+        const at = std.mem.indexOfPos(u8, out.written(), from, want) orelse {
+            std.debug.print("{s}\nmissing: {s}\n", .{ out.written(), want });
+            return error.TestUnexpectedDisassembly;
+        };
+        from = at + want.len;
     }
 }
 

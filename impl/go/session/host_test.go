@@ -65,7 +65,7 @@ func TestOfferMapKeyEchoReadsBack(t *testing.T) {
 		}
 	}
 	out := h.Input("m")
-	if !reflect.DeepEqual(out, []string{`{"offer": 1, if: true}`}) {
+	if !reflect.DeepEqual(out, []string{`{offer: 1, if: true}`}) {
 		t.Fatal("map echo", out)
 	}
 	echo := out[0]

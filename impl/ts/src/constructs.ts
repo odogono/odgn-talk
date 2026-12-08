@@ -194,9 +194,12 @@ const checkDeletePath = (node: SemanticNode, report: ConstructReport) => {
   }
 };
 
+// Written keys, shorthand included, but never a spread's (ADR 0189).
 const checkMap = (node: SemanticNode, report: ConstructReport) => {
   const seen = new Set<string>();
-  for (const key of nodes(node).filter(child => child.rule === 'MapKey')) {
+  for (const key of nodes(node).filter(
+    child => child.rule === 'MapKey' || child.rule === 'Name',
+  )) {
     const leaf = firstLeaf(key);
     const name = leaf.kind === 'token' ? normalizeNFC(leaf.text) : leaf.text;
     if (seen.has(name)) {

@@ -259,18 +259,18 @@
     "syntaxDiagnostic": ["reserved word", 2, 12]
   },
   {
-    "name": "reserved map key",
+    "name": "bare offer map key",
     "source": "on t\nput {offer: 1} into x\nend t",
-    "syntaxError": true,
+    "syntaxError": false,
     "diagnostics": [],
-    "syntaxDiagnostic": ["unexpected token", 2, 6]
+    "syntaxDiagnostic": []
   },
   {
-    "name": "reserved map pattern key",
+    "name": "bare offer map pattern key",
     "source": "on t\nlet {offer: x} be {}\nend t",
-    "syntaxError": true,
+    "syntaxError": false,
     "diagnostics": [],
-    "syntaxDiagnostic": ["unexpected token", 2, 6]
+    "syntaxDiagnostic": []
   },
   {
     "name": "spaced choice call",

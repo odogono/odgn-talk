@@ -79,6 +79,7 @@ pub const Opcode = enum(u8) {
     list_append,
     list_extend,
     map,
+    map_extend,
     make_pattern,
     bytes_field,
     bytes_sized,

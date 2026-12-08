@@ -238,6 +238,7 @@ Each operator does what [chapter 3](03-values.md) and [chapter 4](04-expressions
 | `list-append` |  | 2 | 1 | Pops a value and a list, and pushes the list with the value added last |  |
 | `list-extend` |  | 2 | 1 | `...e` in a list literal: pops a list and the list so far, and pushes them joined | `wrong kind` |
 | `map` | `constant`, `count` | count | 1 | Pops `count` values and pushes a map with the keys the constant lists, in order |  |
+| `map-extend` |  | 2 | 1 | `...e` or a later run of entries in a map literal: pops a map and the map so far, and pushes the map so far with each of the popped map's entries put in turn, a later value winning | `wrong kind` |
 | `make-pattern` | `constant`, `count` | count | 1 | Builds a Text Pattern from the constant's template and `count` spliced values | `wrong kind`, `can't convert` |
 | `bytes-field` | `field` | 2 | 1 | One field of a `<< … >>` build: pops the value and the Bytes so far, and pushes them extended | `wrong kind`, `out of range` |
 | `bytes-sized` | `field` | 3 | 1 | A `v as n bytes` field of a build: pops the size, the value and the Bytes so far, and pushes them extended | `wrong kind`, `out of range` |
@@ -495,7 +496,8 @@ In the rules, ⟦e⟧ is the lowering of `e`. For an expression, it pushes one v
 | a Whose Clause | [below](#whose-clauses) |
 | `[a, b, …]` | ⟦a⟧ ⟦b⟧ … `list n` |
 | a list with a `...` item | `list 0`, then for each item ⟦item⟧ `list-append`, or ⟦e⟧ `list-extend` for `...e` |
-| `{k1: a, k2: b, …}` | ⟦a⟧ ⟦b⟧ … `map` of the key list's constant and `n` |
+| `{k1: a, k2: b, …}` | ⟦a⟧ ⟦b⟧ … `map` of the key list's constant and `n`, a shorthand `k` lowering as `k: k` |
+| a map with a `...` entry | its first run of written entries, possibly empty, as above; then ⟦e⟧ `map-extend` for each `...e`, and each later run of written entries as above followed by `map-extend` |
 | a Path Literal with no holes | `const` of its Path |
 | a Path Literal with holes | the `const` of the Path of its leading keys and positions, `/` if there are none; then, in order, each hole `${e}` as ⟦e⟧ `make-path 1` `path-join`, each splice `${...e}` as ⟦e⟧ `path-join`, and each run of keys and positions as the `const` of its Path and `path-join`. So each hole is checked before the next is evaluated |
 | `x at p` | ⟦x⟧ ⟦p⟧ `path-get` |
@@ -859,6 +861,7 @@ Some rules emit instructions for constructs the list doesn't place. Their positi
 - **Joins:** `join-end` is the closing `end` token, whether bare or written `end wait`. The Join's `join-start` and following `store 0` keep the `wait for all` head's position.
 - **Waiting:** an event test's own instructions (its bindings' `load`s, `list`, `return` and `clause-fail`), the `load`s of its captures, and a block `wait for` branch's `load t` `const i` `equal` `branch-false` and `jump`, are the branch's first word, or the `wait` of a one-line `wait for`.
 - **Builds:** a field's `bytes-field` or `bytes-sized`, and a run of bit fields' `bytes-bits`, are the first token of the field, or of the run's first field.
+- **Maps:** a spread's `map-extend` is its `...`. A map literal's other `map` and `map-extend` instructions are the literal's, and each value's own expression keeps its position.
 - **Sends:** a spreading `send`'s `const` of its static name, `list 0`, `list-append`s and `list-extend`s are the `send`'s, while each item's own expression keeps its position.
 - **`tell` blocks:** a line's `ask`, `ask-wait`, `join-ask` or `tell`, and the `store 0` after an `ask`, are its Operation name, since the line has no `ask` or `tell` of its own.
 - **Result Targets:** the `move`, or the `load 0` and `store-var`, of an ordinary call's Result Target are its Name. A Join Member's destination operands keep the call instruction's position; `join-end` completion charging and assignment belong to the closing `end`.
@@ -1139,6 +1142,7 @@ Cost Model **0**.
 | `set-property` | `10 + size(input) / 32` | 0 | the value set |
 | `list` | `2 + count + items(result) / 16` | `size(result)` |  |
 | `map` | `2 + 2 * count` | `size(result)` |  |
+| `map-extend` | `4 + entries(result) / 16` | `size(result)` |  |
 | `make-pattern` | `20 + 2 * program(result)` | `size(result)` |  |
 | `bytes-field` | `3 + bytes(input) / 8` | `size(result)` | the field's value |
 | `match` | `6 + steps` | `size(result)` | the text matched |
@@ -1273,6 +1277,7 @@ Cost Model 0 is provisional, so it changes in place, and each change is listed i
 | [#2365](https://github.com/odogono/odgn-talk/issues/2365) | Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): the path size, Paths counted by items and contents, and the rates path-get (also test-path), path-set and make-path, each step charged exactly as the matching key or item read or write, a path-set leaf written but not read; `compare` scans a Path pair as a list pair of its segments |
 | [#2364](https://github.com/odogono/odgn-talk/issues/2364) | Language 1.0-rc.4 activates Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration. |
 | [#2384](https://github.com/odogono/odgn-talk/issues/2384) | Language 1.0-rc.5 activates the Ask Word ([ADR 0185](../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration. |
+| [#2444](https://github.com/odogono/odgn-talk/issues/2444) | map-extend joins a map literal's spread and later entries ([ADR 0189](../docs/adr/0189-map-literals-take-shorthand-and-spread-entries-and-their-keys-stay-static.md)) at 4 + entries(result) / 16 Fuel and size(result) allocation; Cost Model 0 remains provisional. |
 
 <!-- end -->
 

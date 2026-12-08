@@ -1178,6 +1178,19 @@ pub const machine: MachineTable = .{
             .does = "Pops `count` values and pushes a map with the keys the constant lists, in order",
         },
         .{
+            .name = "map-extend",
+            .group = "building",
+            .operands = &.{},
+            .pops = .{ .int = 2 },
+            .pushes = .{ .int = 1 },
+            .suspends = false,
+            .cost = "map-extend",
+            .does = "`...e` or a later run of entries in a map literal: pops a map and the map so far, and pushes the map so far with each of the popped map's entries put in turn, a later value winning",
+            .errors = &.{
+                "wrong kind",
+            },
+        },
+        .{
             .name = "make-pattern",
             .group = "building",
             .operands = &.{

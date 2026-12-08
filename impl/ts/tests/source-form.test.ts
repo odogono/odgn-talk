@@ -50,7 +50,8 @@ const readable: [string, string][] = [
   ['-2..-1', '-2..-1'],
   ['3 m/s..7 m/s', '3 m/s..7 m/s'],
   ['{if: true, sku: "A1"}', '{if: true, sku: "A1"}'],
-  ['{"offer": 1}', '{"offer": 1}'],
+  ['{"offer": 1}', '{offer: 1}'],
+  ['{offer: 1}', '{offer: 1}'],
   ['{"unit price": 2}', '{"unit price": 2}'],
   ['{`"x`: 1}', '{`"x`: 1}'],
   ['{`a\\nb`: 1}', '{`a\\nb`: 1}'],
@@ -109,7 +110,7 @@ describe('the source form', () => {
     host.input('put 1 into the offer of m');
     host.input('put [("2026-09-27" as civil date)] into the if of m');
     const source = sourceForm(value('m'));
-    expect(source).toBe('{"offer": 1, if: [("2026-09-27" as civil date)]}');
+    expect(source).toBe('{offer: 1, if: [("2026-09-27" as civil date)]}');
     expect(host.input(`(${source}) = m`)).toEqual(['true']);
   });
 

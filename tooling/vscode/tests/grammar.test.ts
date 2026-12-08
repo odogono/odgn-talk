@@ -287,3 +287,15 @@ describe('Path Literals (ADR 0184)', () => {
     }
   });
 });
+
+describe('map literals (ADR 0189)', () => {
+  test('scopes Reserved Word map keys as keys', () => {
+    const tokens = tokenize('put {...m, id, offer: 1, end: 2} into x');
+    expect(tokens).toContainEqual(['offer', 'variable.other.northtalk']);
+    expect(tokens).toContainEqual(['end', 'variable.other.northtalk']);
+    expect(tokens).toContainEqual(['id', 'variable.other.northtalk']);
+    expect(scopeOf('  choose offer retry', 'offer')).toBe(
+      'keyword.control.northtalk',
+    );
+  });
+});

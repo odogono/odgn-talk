@@ -1215,9 +1215,9 @@ export const displayText = (s: string): string => {
   flush();
   return pieces.length ? pieces.join(' & ') : '""';
 };
-// A Word key is bare, except `offer`, which source reserves as a key (chapter 2).
+// A Word key is bare, Reserved Words included (chapter 11).
 const displayKey = (key: string): string => {
-  if (key !== 'offer' && /^[A-Z_a-z]\w*$/.test(key)) {
+  if (/^[A-Z_a-z]\w*$/.test(key)) {
     return key;
   }
   const display = displayText(key);
@@ -1369,7 +1369,7 @@ const sourceText = (s: string): string => {
   return display === `"${s}"` ? display : backtickText(s);
 };
 const sourceKey = (key: string): string =>
-  key !== 'offer' && /^[A-Z_a-z]\w*$/.test(key) ? key : sourceText(key);
+  /^[A-Z_a-z]\w*$/.test(key) ? key : sourceText(key);
 const backtickText = (s: string): string => {
   let out = '';
   const chars = [...s];

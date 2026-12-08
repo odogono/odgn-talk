@@ -488,7 +488,10 @@ pub const Whose = struct {
     condition: *Expr,
 };
 
-pub const MapEntry = struct { key: Tok, value: *Expr };
+/// A map literal entry (ADR 0189): `key: value`, the shorthand `name`
+/// (its value a read of the Name at the key token), or the spread `...e`
+/// (no key, `spread` its `...`).
+pub const MapEntry = struct { key: ?Tok, spread: ?Tok = null, value: *Expr };
 
 pub const BuildField = struct { first: Tok, value: *Expr, type: ?FieldType };
 

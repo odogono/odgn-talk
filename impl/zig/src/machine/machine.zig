@@ -8689,6 +8689,16 @@ pub const Group = struct {
                 m.result = r.retain();
                 try g.push(frame, r);
             },
+            .map_extend => {
+                const v = pop(frame);
+                defer v.release();
+                const so_far = pop(frame);
+                defer so_far.release();
+                if (v.data != .map) return g.wrongKind("map", v);
+                const r = model.mapExtend(gpa, so_far, v) catch return error.OutOfMemory;
+                m.result = r.retain();
+                try g.push(frame, r);
+            },
             .iterate, .iterate_times => {
                 const v = pop(frame);
                 const it = try gpa.create(Iterator);

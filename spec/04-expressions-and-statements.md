@@ -291,7 +291,13 @@ A Whose Clause, `whose c`, keeps only the chunks for which `c` is `true` ([ADR 0
 ## Lists and maps
 
 - **A list literal** evaluates its items in order. `...xs` splices the elements of the list `xs` in, and any other value there raises `wrong kind` with `expected` `"list"`.
-- **A map literal** evaluates its values in order, and its keys are the words or texts before each `:`. A literal with the same key twice is a load error.
+- **A map literal** evaluates its entries in order, and puts each in turn, so a later value wins and a key already present keeps its place ([ADR 0189](../docs/adr/0189-map-literals-take-shorthand-and-spread-entries-and-their-keys-stay-static.md)). A `key: value` entry's key is the word or text before `:`. A shorthand `name` is `name: name`. `...m` puts every entry of the map `m`, in its order, and any other value there, Nothing included, raises `wrong kind` with `expected` `"map"`. A literal that writes the same key twice, shorthand included, is a load error, but a written key may override a spread's or be overridden by a later spread.
+
+> ```talk
+> put {id, x: 1} into point                 -- {id: id, x: 1}
+> put {...point, x: 2, label: "p"} into p2  -- {id: id, x: 2, label: "p"}
+> put {offer: 3} into deal                  -- `offer` is a bare key like any other
+> ```
 
 ## Paths
 

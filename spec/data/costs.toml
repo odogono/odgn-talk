@@ -320,6 +320,11 @@ fuel = "2 + 2 * count"
 alloc = "size(result)"
 
 [[rate]]
+key = "map-extend"
+fuel = "4 + entries(result) / 16"
+alloc = "size(result)"
+
+[[rate]]
 key = "make-pattern"
 fuel = "20 + 2 * program(result)"
 alloc = "size(result)"
@@ -833,3 +838,7 @@ change = "Language 1.0-rc.4 activates Paths (ADR 0184) under the prerelease exce
 [[change]]
 issue = "#2384"
 change = "Language 1.0-rc.5 activates the Ask Word (ADR 0185) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration."
+
+[[change]]
+issue = "#2444"
+change = "map-extend joins a map literal's spread and later entries (ADR 0189) at 4 + entries(result) / 16 Fuel and size(result) allocation; Cost Model 0 remains provisional."

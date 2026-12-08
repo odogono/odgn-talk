@@ -245,6 +245,22 @@ export const references = (
         .map(o => location(o.analysis, o.start, o.end))
     : [];
 };
+// Whether an occurrence is a `{name}` shorthand entry, whose key is its name.
+const isShorthand = (doc: Analysis, o: Occurrence) =>
+  doc.nodes.some(
+    n =>
+      (n.rule === 'Map' ||
+        (n.rule === 'PatternPrimary' &&
+          n.children[0]?.kind === 'token' &&
+          n.children[0].text === '{')) &&
+      n.children.some(
+        c =>
+          c.kind === 'node' &&
+          c.rule === 'Name' &&
+          c.span.start === o.start &&
+          c.span.end === o.end,
+      ),
+  );
 export const rename = (
   all: Map<string, Analysis>,
   analysis: Analysis,
@@ -334,9 +350,12 @@ export const rename = (
             rangeAt(doc.document.text, occurrence.start).start.character,
       )
     ) {
+      // A shorthand `{name}` keeps its key: it becomes `{name: newName}`
+      // (ADR 0189), in a map literal or a Map Pattern.
+      const old = doc.document.text.slice(occurrence.start, occurrence.end);
       edits.push({
         range: rangeAt(doc.document.text, occurrence.start, occurrence.end),
-        newText: newName,
+        newText: isShorthand(doc, occurrence) ? `${old}: ${newName}` : newName,
       });
     }
   }

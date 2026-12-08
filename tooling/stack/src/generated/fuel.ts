@@ -191,6 +191,13 @@ export const fuelRates = [
     ]
   },
   {
+    "key": "map-extend",
+    "fixed": 4,
+    "open": [
+      "entries(result) / 16"
+    ]
+  },
+  {
     "key": "make-pattern",
     "fixed": 20,
     "open": [

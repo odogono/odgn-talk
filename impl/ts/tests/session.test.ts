@@ -54,7 +54,7 @@ test('an echoed map with an offer key reads back as an equal map', () => {
   expect(host.input('put 1 into the offer of m')).toEqual([]);
   expect(host.input('put true into the if of m')).toEqual([]);
   const [echo] = host.input('m');
-  expect(echo).toBe('{"offer": 1, if: true}');
+  expect(echo).toBe('{offer: 1, if: true}');
   expect(host.input(echo!)).toEqual([echo!]);
   expect(host.input(`(${echo}) = m`)).toEqual(['true']);
 });

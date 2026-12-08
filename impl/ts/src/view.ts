@@ -19,6 +19,10 @@ import { shapeData, type ShapeData } from './shapes';
 export type Pos = { col: number; line: number };
 export type Leaf = SemanticName | SemanticToken;
 
+/** A map literal's entry: a written key, or a spread at its `...` (ADR 0189). */
+export type MapEntry =
+  { key: string; value: Expr } | { key: null; pos: Pos; value: Expr };
+
 export type Expr =
   | { k: 'number'; pos: Pos; text: string }
   | { k: 'quantity'; number: string; pos: Pos; unit: string }
@@ -58,7 +62,7 @@ export type Expr =
   | { items: { e: Expr; spread: boolean }[]; k: 'list'; pos: Pos }
   | { k: 'path'; pos: Pos; segments: PathSegment[] }
   | { base: Expr; k: 'path-get'; path: Expr; pos: Pos }
-  | { entries: { key: string; value: Expr }[]; k: 'map'; pos: Pos }
+  | { entries: MapEntry[]; k: 'map'; pos: Pos }
   | { k: 'pattern'; pattern: TextPattern; pos: Pos }
   | { fields: BuildField[]; k: 'build'; pos: Pos }
   | { k: 'match-all'; pat: Expr; pos: Pos; src: Expr }
@@ -1063,13 +1067,26 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
     case 'MapKey':
       return (first as Leaf).text;
     case 'Map': {
-      const entries: { key: string; value: Expr }[] = [];
-      for (let i = 1; i + 1 < children.length; i++) {
+      // A keyed entry, a shorthand Name or a `...` spread (ADR 0189).
+      const entries: MapEntry[] = [];
+      for (let i = 1; i < children.length; i++) {
         const child = children[i]!;
-        if (child.kind === 'node' && child.rule === 'MapKey') {
+        if (isToken(child, '...')) {
+          entries.push({
+            key: null,
+            pos: pos(child),
+            value: of<Expr>(children[++i]),
+          });
+        } else if (child.kind === 'node' && child.rule === 'MapKey') {
           entries.push({
             key: of<string>(child),
-            value: of<Expr>(children[i + 1]),
+            value: of<Expr>(children[++i]),
+          });
+        } else if (child.kind === 'node' && child.rule === 'Name') {
+          const name = of<SemanticName>(child);
+          entries.push({
+            key: name.text,
+            value: { k: 'name', pos: pos(child), name },
           });
         }
       }
