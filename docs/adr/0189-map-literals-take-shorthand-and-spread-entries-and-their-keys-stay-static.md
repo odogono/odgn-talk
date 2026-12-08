@@ -21,5 +21,7 @@ Maps are NorthTalk's record, message, error and JSON structure, yet map literals
 ## Consequences
 
 - Strictly additive: no valid Script changes meaning, and lifting the `offer` exception only accepts code that was refused before. The language version is not bumped by this change alone. It rides the next version together with other language changes.
+- The display form writes the key `offer` bare, `{offer: 1}`, as it writes every other Word key. It quoted `offer` only so that a displayed map would read back as source, and that reason is gone ([chapter 11](../../spec/11-the-trace-and-conformance.md#maps)).
+- A spread copies a Core-raised error's entries, so the result keeps that error's `message` out of the Trace unless a later entry gives its own `message`.
 - Existing `.talk` code, the stdlib included, is not swept to the new forms, so its Fuel and disassembly are unchanged. Spec and tour examples show the new forms.
 - One new instruction, `map-extend`, joins `machine.toml`, and both Cores, the conformance corpus and tooling (formatter, LSP, highlighting) change together in one PR. After that PR merges, a new reactor tag is published and Elixir re-pins it.
