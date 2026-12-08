@@ -3042,6 +3042,7 @@ test "every corpus source parses losslessly, or fails as its case expects" {
 fn shape(tree: *const ast.Tree, e: *const Expr, w: *std.Io.Writer) !void {
     switch (e.data) {
         .name, .number, .text => |t| try w.writeAll(tree.text(t)),
+        .quantity => |q| try w.print("{s} {s}", .{ tree.text(q.number), tree.text(q.unit) }),
         .word => |x| try w.writeAll(@tagName(x)),
         .whose_key => |t| try w.print("(it's {s})", .{tree.text(t)}),
         .group => |g| {
@@ -3290,8 +3291,10 @@ test "unary minus binds looser than ^ and stays accepted on its right (#2447)" {
     try expectShape("2 ^ - -3", "(power 2 (negate (negate 3)))");
     try expectShape("2 ^ -3 ^ 2", "(power 2 (negate (power 3 2)))");
     try expectShape("2 ^ 3 ^ 2", "(power 2 (power 3 2))");
+    try expectShape("-2 ^ 3 ^ 4 + (5 * 6)", "(add (negate (power 2 (power 3 4))) (group (multiply 5 6)))");
     try expectShape("2 * -3 ^ 2", "(multiply 2 (negate (power 3 2)))");
     try expectShape("-2 ^ 2 * 3", "(multiply (negate (power 2 2)) 3)");
+    try expectShape("-2 m ^ 2", "(negate (power 2 m 2))");
     try expectShape("-x as number", "(negate (as x number))");
     try expectShape("x as number ^ 2", "(power (as x number) 2)");
     try expectShape("2 ^ -x as number", "(power 2 (negate (as x number)))");

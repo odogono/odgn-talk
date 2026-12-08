@@ -501,7 +501,7 @@ The operators, lowest precedence first:
 - **Kinds:** a kind or Unit after `is a`, `can be` or `as` is a Name, `civil date`, or `function`, the one Reserved Word that names a kind, so `f is a function` works. After `is a`, the Name may also be a named Shape. Which names are kinds or Shapes is a load rule ([chapter 3](03-values.md)).
 - **Unary minus** binds looser than `^` on the left and is still accepted on the right: `-2 ^ 2` is `-(2 ^ 2)` (`-4`), `(-2) ^ 2` is `4`, `2 ^ -3` is `0.125`, and `2 ^ -3 ^ 2` is `2 ^ -(3 ^ 2)`.
 
-  > **Rationale.** Matching standard mathematical notation (as Python, Lua, Julia and Ruby do) avoids silent sign errors in formulas such as `-x ^ 2` without rejecting ordinary expressions as a syntax error.
+  > **Rationale.** Standard mathematical notation (as in Python, Lua, Julia and Ruby) avoids silent sign errors in formulas such as `-x ^ 2`. JavaScript rejects unparenthesized `-x ** 2` as a syntax error, which would also break ordinary expressions; HyperTalk and Excel give `-2 ^ 2` as `4`, the behaviour this replaces.
 
 Each trailing modifier attaches to its own construct:
 

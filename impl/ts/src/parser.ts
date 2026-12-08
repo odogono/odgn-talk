@@ -207,6 +207,7 @@ const OTHERWISE = 0;
 const NOT = 3;
 const COMPARISON = 4;
 const RANGE = 6;
+const MULTIPLICATIVE = 8;
 const UNARY = 9;
 const POWER = 10;
 
@@ -2716,7 +2717,7 @@ class Parser {
             return level;
           }
           break;
-        case UNARY - 1:
+        case MULTIPLICATIVE:
           if (this.isOp(t, '*', '/') || this.isWord(t, 'mod', 'div')) {
             return level;
           }
@@ -2836,7 +2837,7 @@ class Parser {
 
   *multiplicative(): ParseTask<Node> {
     if (this.compact) {
-      return (yield this.climb(UNARY - 1)) as Node;
+      return (yield this.climb(MULTIPLICATIVE)) as Node;
     }
     const frame = this.enter('Multiplicative');
     try {
