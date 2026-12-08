@@ -2468,7 +2468,14 @@ const Parser = struct {
         return p.create(ast.TextPattern, .{ .open = open, .elements = try p.list(*ast.PatternElement, &elements), .close = close });
     }
 
-    fn parsePatternSplice(p: *Parser, tok_splice: lexer.Token) Error!*Expr {
+    fn parsePatternSplice(p: *Parser, tok_splice: lexer.Token) Error!struct { open: Tok, expr: *Expr } {
+        _ = p.tokens.pop();
+        const open = try p.push(.{
+            .kind = .pattern_splice,
+            .start = tok_splice.start,
+            .end = tok_splice.start + 2,
+            .space_before = tok_splice.space_before,
+        });
         const h: lexer.Hole = .{
             .dollar = tok_splice.start,
             .start = tok_splice.start + 2,
@@ -2506,8 +2513,21 @@ const Parser = struct {
         const e = try p.expr();
         const end = try p.peek(.operator);
         if (end.kind != .eof) return p.failAt(end);
+        // Record any trailing line breaks before the `}`, then the `}` itself.
+        while (p.offset < h.end) {
+            const nl = try p.lex.next(p.offset, .operator);
+            if (nl.kind != .newline) break;
+            _ = try p.push(nl);
+            p.offset = nl.end;
+        }
+        _ = try p.push(.{
+            .kind = .right_brace,
+            .start = h.end,
+            .end = tok_splice.end,
+            .space_before = false,
+        });
         if (e.depth + 1 > max_depth) return p.failCode(.source_nesting_too_deep, tok_splice);
-        return e;
+        return .{ .open = open, .expr = e };
     }
 
     fn atom(p: *Parser) Error!*ast.PatternElement {
@@ -2528,9 +2548,9 @@ const Parser = struct {
                 return p.element(open, .{ .group = try p.patternGroupAfter(open) });
             },
             .pattern_splice => {
-                const open = try p.next(.pattern);
-                const e = try p.parsePatternSplice(t);
-                return p.element(open, .{ .splice = e });
+                _ = try p.next(.pattern);
+                const s = try p.parsePatternSplice(t);
+                return p.element(s.open, .{ .splice = s.expr });
             },
             .word => {},
             else => return p.failAt(t),

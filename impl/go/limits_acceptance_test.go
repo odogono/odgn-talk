@@ -15,7 +15,7 @@ func TestLimitFaultsNeverEnterCatchFinallyOrErrorHandler(t *testing.T) {
 		{"alloc", "put [1, 2, 3] into state", Limits{AllocPerRun: 8}},
 		{"persistent", "put [1, 2, 3] into state\nwait 0 ms", Limits{PersistentState: 24}},
 		{"depth", "recurse", Limits{CallDepth: 2}},
-		{"pattern", "put \"abc\" into needle\nput <(needle)> into state", Limits{PatternSize: 2}},
+		{"pattern", "put \"abc\" into needle\nput <${needle}> into state", Limits{PatternSize: 2}},
 		{"join", "wait for all\nask probe to later and wait\nask probe to later and wait\nend wait", Limits{MaxJoin: 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -599,7 +599,7 @@ describe('constants', () => {
     expect(section(unit, 'constants')).toContain('1 <${1}, "-", (${2})>');
     expect(code(unit).slice(0, 3)).toEqual([
       '0002 2:13 load 1 ; a',
-      '0003 2:26 load 2 ; b',
+      '0003 2:25 load 2 ; b',
       '0004 2:10 make-pattern 1 2 ; <${1}, "-", (${2})>',
     ]);
   });
