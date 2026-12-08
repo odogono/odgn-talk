@@ -458,13 +458,7 @@ export const loadScript = (
   });
   script.link(libraries, script.home ?? script);
   unit.constants.forEach((_, i) => {
-    const c = script.constants[i]!;
-    if (
-      c.k === 'oversized' ||
-      (c.k === 'value' &&
-        c.value.kind === 'pattern' &&
-        c.value.asPattern()!.program > script.limits.patternSize)
-    ) {
+    if (script.constants[i]!.k === 'oversized') {
       const at = unit.code.find(
         ins => ins.opcode === Op.Const && ins.operands[0] === i,
       );
@@ -5791,9 +5785,6 @@ export class Run {
             throw new LimitFaultError('patternSize', frame.pc);
           }
           throw error;
-        }
-        if (pattern.asPattern()!.program > this.limits.patternSize) {
-          throw new LimitFaultError('patternSize', frame.pc);
         }
         m.result = pattern;
         return this.replace(n, rate);

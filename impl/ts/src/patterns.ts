@@ -88,6 +88,8 @@ export const compile = (
     }
     return code.push(op) - 1;
   };
+  const wouldExceed = (needed: number) =>
+    Number.isFinite(maxInstructions) && needed >= maxInstructions - code.length;
   const literal = (text: string, folding: boolean) => {
     for (const c of characters(normalizeNFC(text))) {
       emit({ op: 'char', c, fold: folding ? simpleFold(c) : null });
@@ -171,11 +173,7 @@ export const compile = (
         if (delta === 0 && captures.length === step.startCaptures) {
           continue;
         }
-        if (
-          delta > 0 &&
-          Number.isFinite(maxInstructions) &&
-          step.remaining * delta >= maxInstructions - code.length
-        ) {
+        if (delta > 0 && wouldExceed(step.remaining * delta)) {
           throw new PatternTooLargeError(maxInstructions);
         }
         work.push({
@@ -269,10 +267,7 @@ export const compile = (
         const inner = e.e;
         const keyword = inner.k === 'words' ? plural[inner.words] : undefined;
         if (keyword === 'word') {
-          if (
-            Number.isFinite(maxInstructions) &&
-            4 * n - 2 >= maxInstructions - code.length
-          ) {
+          if (wouldExceed(4 * n - 2)) {
             throw new PatternTooLargeError(maxInstructions);
           }
           word(lazy);
@@ -283,10 +278,7 @@ export const compile = (
           return;
         }
         if (keyword) {
-          if (
-            Number.isFinite(maxInstructions) &&
-            n >= maxInstructions - code.length
-          ) {
+          if (wouldExceed(n)) {
             throw new PatternTooLargeError(maxInstructions);
           }
           for (let i = 0; i < n; i++) {

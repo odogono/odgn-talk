@@ -8150,8 +8150,8 @@ pub const Group = struct {
                 const size = matcher.programSizeBounded(a, r, run.script.limits.pattern_size) catch |err| {
                     r.release();
                     return switch (err) {
-                        error.PatternTooLarge => g.faultOn(.pattern),
-                        else => error.OutOfMemory,
+                        error.PatternTooLarge, error.InvalidValue => g.faultOn(.pattern),
+                        error.OutOfMemory => error.OutOfMemory,
                     };
                 };
                 r.measure = size;

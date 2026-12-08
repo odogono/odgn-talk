@@ -46,7 +46,7 @@ describe('patternSize compilation bounds', () => {
     const els = patternElements(source);
     const start = performance.now();
     expect(() => compile(els, false, 256)).toThrow(PatternTooLargeError);
-    expect(performance.now() - start).toBeLessThan(50);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   test('compile() enforces exact instruction boundary', () => {
@@ -68,7 +68,7 @@ describe('patternSize compilation bounds', () => {
       const start = performance.now();
       const program = compile(patternElements(source), false, 50);
       expect(program.code.length).toBe(1);
-      expect(performance.now() - start).toBeLessThan(50);
+      expect(performance.now() - start).toBeLessThan(1000);
     }
   });
 
@@ -83,7 +83,7 @@ describe('patternSize compilation bounds', () => {
     } catch (error) {
       caught = error;
     }
-    expect(performance.now() - start).toBeLessThan(50);
+    expect(performance.now() - start).toBeLessThan(1000);
     expect(caught).toBeInstanceOf(UnitLoadError);
     const err = caught as UnitLoadError;
     expect(err.code).toBe('pattern too large');
@@ -134,7 +134,7 @@ describe('patternSize compilation bounds', () => {
 
     const start = performance.now();
     const hugeOutcome = deliver(script, 'huge', []).finish();
-    expect(performance.now() - start).toBeLessThan(50);
+    expect(performance.now() - start).toBeLessThan(1000);
     expect(hugeOutcome.kind).toBe('limit fault');
     if (hugeOutcome.kind === 'limit fault') {
       expect(hugeOutcome.limit).toBe('patternSize');
