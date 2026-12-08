@@ -427,13 +427,13 @@ ops = ["*", "/", "mod", "div"]
 
 [[operator]]
 level = 10
-assoc = "right"
-ops = ["^"]
+assoc = "prefix"
+ops = ["-"]
 
 [[operator]]
 level = 11
-assoc = "prefix"
-ops = ["-"]
+assoc = "right"
+ops = ["^"]
 
 [[operator]]
 level = 12

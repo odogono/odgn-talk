@@ -859,7 +859,7 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
     case 'Additive':
     case 'Multiplicative':
     case 'Power': {
-      // Power is right-associative, and its right operand is already a Power.
+      // Power is right-associative; its right operand is a Unary (which may wrap Power).
       let left = of<Expr>(first);
       for (let i = 1; i + 1 < children.length; i += 2) {
         const op = children[i] as SemanticToken;

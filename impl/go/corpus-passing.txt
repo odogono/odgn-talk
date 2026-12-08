@@ -301,6 +301,7 @@ math/floats
 math/fractional-power
 math/fractional-power-errors
 math/number-functions
+math/unary-power-precedence
 musical-time/bar-waits
 musical-time/errors
 musical-time/no-musical-time

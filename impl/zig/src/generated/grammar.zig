@@ -785,16 +785,16 @@ pub const grammar: GrammarTable = .{
         },
         .{
             .level = 10,
-            .assoc = "right",
+            .assoc = "prefix",
             .ops = &.{
-                "^",
+                "-",
             },
         },
         .{
             .level = 11,
-            .assoc = "prefix",
+            .assoc = "right",
             .ops = &.{
-                "-",
+                "^",
             },
         },
         .{

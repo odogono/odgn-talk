@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parseSource, syntaxText, type SyntaxNode } from '../src';
+import { checkSource, checkSourceForLoad } from '../src/checker';
+import { viewSource, type Expr } from '../src/view';
 
 const rules = (node: SyntaxNode): string[] => [
   node.rule,
@@ -91,6 +93,67 @@ describe('lossless Core parser', () => {
       ]),
     );
     expect(syntaxText(result.tree!)).toBe('constant n = -2^3^4 + (5 * 6)\n');
+  });
+
+  test('unary minus binds looser than `^` in lossless and compact parses (#2447)', () => {
+    const shape = (expr: Expr): string => {
+      switch (expr.k) {
+        case 'number':
+          return expr.text;
+        case 'quantity':
+          return `${expr.number} ${expr.unit}`;
+        case 'name':
+          return expr.name.text;
+        case 'negate':
+          return `(negate ${shape(expr.e)})`;
+        case 'convert':
+          return `(as ${shape(expr.e)} ${expr.kind})`;
+        case 'binary':
+          return `(${expr.op} ${shape(expr.l)} ${shape(expr.r)})`;
+        default:
+          return expr.k;
+      }
+    };
+    const parseExpr = (source: string, compact: boolean): string => {
+      const full = `on t x\n  return ${source}\nend t\n`;
+      const result = compact ? checkSourceForLoad(full) : checkSource(full);
+      expect(result.error).toBeNull();
+      expect(result.diagnostics).toEqual([]);
+      const decl = viewSource(result.tree!.root)[0];
+      expect(decl?.k).toBe('handler');
+      if (decl?.k !== 'handler') {
+        throw new Error('expected handler');
+      }
+      const stmt = decl.body[0];
+      expect(stmt?.k).toBe('return');
+      if (stmt?.k !== 'return' || !stmt.value) {
+        throw new Error('expected return expression');
+      }
+      return shape(stmt.value);
+    };
+    const cases: [string, string][] = [
+      ['-2 ^ 2', '(negate (power 2 2))'],
+      ['(-2) ^ 2', '(power (negate 2) 2)'],
+      ['- -2 ^ 2', '(negate (negate (power 2 2)))'],
+      ['2 ^ -3', '(power 2 (negate 3))'],
+      ['2 ^ - -3', '(power 2 (negate (negate 3)))'],
+      ['2 ^ -3 ^ 2', '(power 2 (negate (power 3 2)))'],
+      ['2 ^ 3 ^ 2', '(power 2 (power 3 2))'],
+      [
+        '-2 ^ 3 ^ 4 + (5 * 6)',
+        '(add (negate (power 2 (power 3 4))) (multiply 5 6))',
+      ],
+      ['2 * -3 ^ 2', '(multiply 2 (negate (power 3 2)))'],
+      ['-2 ^ 2 * 3', '(multiply (negate (power 2 2)) 3)'],
+      ['-2 m ^ 2', '(negate (power 2 m 2))'],
+      ['-x as number', '(negate (as x number))'],
+      ['x as number ^ 2', '(power (as x number) 2)'],
+      ['2 ^ -x as number', '(power 2 (negate (as x number)))'],
+    ];
+    for (const [source, expected] of cases) {
+      expect(parseExpr(source, false)).toBe(expected);
+      expect(parseExpr(source, true)).toBe(expected);
+    }
   });
 
   test('first syntax error has its exact code, scalar position and token span', () => {

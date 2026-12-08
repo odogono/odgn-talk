@@ -200,15 +200,16 @@ const LEVEL_RULES: SyntaxRule[] = [
   'Range',
   'Additive',
   'Multiplicative',
-  'Power',
   'Unary',
+  'Power',
 ];
 const OTHERWISE = 0;
 const NOT = 3;
 const COMPARISON = 4;
 const RANGE = 6;
-const POWER = 9;
-const UNARY = 10;
+const MULTIPLICATIVE = 8;
+const UNARY = 9;
+const POWER = 10;
 
 class Parser {
   lx: Lexer;
@@ -2669,7 +2670,7 @@ class Parser {
       cap = UNARY - 1;
     } else {
       left = (yield this.conversion()) as Node;
-      cap = UNARY - 1;
+      cap = POWER;
     }
     for (;;) {
       const level = this.operatorLevel(min, cap);
@@ -2684,7 +2685,7 @@ class Parser {
         } else if (level === RANGE || level === POWER) {
           const op = this.next('operator');
           const r = (yield this.climb(
-            level === POWER ? POWER : RANGE + 1,
+            level === POWER ? UNARY : RANGE + 1,
           )) as Node;
           left = this.at(op, { k: op.v, l: left, r });
         } else {
@@ -2716,7 +2717,7 @@ class Parser {
             return level;
           }
           break;
-        case POWER - 1:
+        case MULTIPLICATIVE:
           if (this.isOp(t, '*', '/') || this.isWord(t, 'mod', 'div')) {
             return level;
           }
@@ -2836,36 +2837,19 @@ class Parser {
 
   *multiplicative(): ParseTask<Node> {
     if (this.compact) {
-      return (yield this.climb(POWER - 1)) as Node;
+      return (yield this.climb(MULTIPLICATIVE)) as Node;
     }
     const frame = this.enter('Multiplicative');
     try {
-      let l = (yield this.power()) as Node;
+      let l = (yield this.unary()) as Node;
       for (;;) {
         const t = this.peek(0, 'operator');
         if (!(this.isOp(t, '*', '/') || this.isWord(t, 'mod', 'div'))) {
           return l;
         }
         this.next('operator');
-        l = this.at(t, { k: t.v, l, r: (yield this.power()) as Node });
+        l = this.at(t, { k: t.v, l, r: (yield this.unary()) as Node });
       }
-    } finally {
-      this.leave(frame);
-    }
-  }
-
-  *power(): ParseTask<Node> {
-    if (this.compact) {
-      return (yield this.climb(POWER)) as Node;
-    }
-    const frame = this.enter('Power');
-    try {
-      const l = (yield this.unary()) as Node;
-      if (this.isOp(this.peek(0, 'operator'), '^')) {
-        const op = this.next('operator');
-        return this.at(op, { k: '^', l, r: (yield this.power()) as Node });
-      }
-      return l;
     } finally {
       this.leave(frame);
     }
@@ -2881,7 +2865,24 @@ class Parser {
         const op = this.next();
         return this.at(op, { k: 'neg', e: (yield this.unary()) as Node });
       }
-      return (yield this.conversion()) as Node;
+      return (yield this.power()) as Node;
+    } finally {
+      this.leave(frame);
+    }
+  }
+
+  *power(): ParseTask<Node> {
+    if (this.compact) {
+      return (yield this.climb(POWER)) as Node;
+    }
+    const frame = this.enter('Power');
+    try {
+      const l = (yield this.conversion()) as Node;
+      if (this.isOp(this.peek(0, 'operator'), '^')) {
+        const op = this.next('operator');
+        return this.at(op, { k: '^', l, r: (yield this.unary()) as Node });
+      }
+      return l;
     } finally {
       this.leave(frame);
     }

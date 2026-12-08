@@ -196,9 +196,9 @@ IgnoringCase   ::= 'ignoring' 'case'
 Concat         ::= Range ( '&' Range )*
 Range          ::= Additive ( '..' Additive )?
 Additive       ::= Multiplicative ( ( '+' | '-' ) Multiplicative )*
-Multiplicative ::= Power ( ( '*' | '/' | 'mod' | 'div' ) Power )*
-Power          ::= Unary ( '^' Power )?
-Unary          ::= '-' Unary | Conversion
+Multiplicative ::= Unary ( ( '*' | '/' | 'mod' | 'div' ) Unary )*
+Unary          ::= '-' Unary | Power
+Power          ::= Conversion ( '^' Unary )?
 Conversion     ::= PathAccess ( 'as' ( Unit | Kind ) )*
                    /* inside a BuildField, `as` before an integer type, a number, `(` or `^` ends the value */
 Kind           ::= 'civil' 'date' | 'function' | Name
