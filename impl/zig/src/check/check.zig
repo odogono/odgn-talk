@@ -65,6 +65,7 @@ pub const Code = enum {
     not_a_property,
     not_constant,
     default_order,
+    bad_default,
     initialiser_failed,
     nothing_to_fold,
     no_item_chunk,

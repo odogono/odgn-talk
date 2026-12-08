@@ -565,6 +565,10 @@ export class Parser {
     if (this.isOp(t, '{')) {
       return this.shapeMap();
     }
+    const lit = this.scalarLiteral('type', 'ShapeLiteral');
+    if (lit) {
+      return lit;
+    }
     if (this.isWord(t, 'optional')) {
       this.next();
       return { k: 'ShapeOptional', shape: this.shapeTerm() };
@@ -753,16 +757,23 @@ export class Parser {
   func(): Node {
     const fn = this.next();
     const name = this.name('a function name', 'operand', 'a function');
-    const params: { default: Node | null; name: string }[] = [];
-    // A parameter is a name, then `=` and a default (ADR 0035).
+    const params: {
+      default: Node | null;
+      name: string;
+      shape: Node | null;
+    }[] = [];
+    // A parameter is a name, an optional Parameter Shape `is a Kind`
+    // (ADR 0192), and an optional `=` default (ADR 0035).
     const param = () => {
       const name = this.name('a parameter name', 'operand', 'a parameter');
+      const q = this.shapeQualifier();
+      const shape: Node | null = q ? { k: 'ParameterShape', ...q } : null;
       let dflt: Node | null = null;
       if (this.isOp(this.peek(0, 'operator'), '=')) {
         this.next('operator');
         dflt = this.expr();
       }
-      params.push({ name, default: dflt });
+      params.push({ name, shape, default: dflt });
     };
     if (!this.atEnd('operand')) {
       param();
@@ -2491,12 +2502,17 @@ export class Parser {
 
   // ---------------------------------------------------------------- Destructuring
 
-  // A Handler parameter: a pattern, then an optional Clause Shape,
-  // `is a Kind` (ADR 0171). `is not a` parses; the loader refuses it.
-  headParam(): Node {
-    const p = this.pattern();
+  // Optional `is [not] (a|an) Kind`: shared by Handler Clause Shapes (ADR 0171)
+  // and function Parameter Shapes (ADR 0192). `is not` parses; the loader
+  // refuses it as `negated shape`.
+  shapeQualifier(): {
+    col: number;
+    kind: string;
+    line: number;
+    neg: boolean;
+  } | null {
     if (!this.atOperatorWord('is')) {
-      return p;
+      return null;
     }
     const is = this.next('operator');
     let neg = false;
@@ -2510,13 +2526,59 @@ export class Parser {
     }
     this.next();
     return {
-      k: 'ClauseShape',
-      p,
       neg,
       kind: this.kind(),
       line: is.line,
       col: is.col,
     };
+  }
+
+  // A scalar Literal: static text, signed number or Quantity, true, false or
+  // nothing. Shared by ShapeTerm (ADR 0191) and PatternPrimary.
+  scalarLiteral(mode: Mode, kind: 'Literal' | 'ShapeLiteral'): Node | null {
+    const t = this.peek(0, mode);
+    if (t.t === 'str') {
+      this.next(mode);
+      return { k: kind, lit: 'text', v: t };
+    }
+    if (this.isOp(t, '-') || t.t === 'num') {
+      const neg = this.isOp(t, '-');
+      if (neg) {
+        this.next(mode);
+      }
+      const n = neg ? this.peek(0) : t;
+      if (n.t !== 'num') {
+        this.fail(n, 'a number');
+      }
+      this.next(neg ? 'operand' : mode);
+      const u = this.peek(0, 'unit');
+      const unit =
+        u.t === 'unit' || u.t === 'error' ? this.next('unit').v : null;
+      return {
+        k: kind,
+        lit: unit ? 'quantity' : 'number',
+        neg,
+        v: n.v,
+        unit,
+      };
+    }
+    if (this.isWord(t, 'true', 'false')) {
+      this.next(mode);
+      return { k: kind, lit: 'bool', v: t.v };
+    }
+    if (this.isWord(t, 'nothing')) {
+      this.next(mode);
+      return { k: kind, lit: 'nothing', v: t.v };
+    }
+    return null;
+  }
+
+  // A Handler parameter: a pattern, then an optional Clause Shape,
+  // `is a Kind` (ADR 0171). `is not a` parses; the loader refuses it.
+  headParam(): Node {
+    const p = this.pattern();
+    const q = this.shapeQualifier();
+    return q ? { k: 'ClauseShape', p, ...q } : p;
   }
 
   pattern(): Node {
@@ -2607,31 +2669,9 @@ export class Parser {
       this.next();
       return { k: 'Pin', name: this.name() };
     }
-    if (t.t === 'str') {
-      this.next();
-      return { k: 'Literal', v: t };
-    }
-    if (this.isOp(t, '-') || t.t === 'num') {
-      const neg = this.isOp(t, '-');
-      if (neg) {
-        this.next();
-      }
-      const n = this.peek(0);
-      if (n.t !== 'num') {
-        this.fail(n, 'a number');
-      }
-      this.next();
-      const u = this.peek(0, 'unit');
-      return {
-        k: 'Literal',
-        neg,
-        v: n.v,
-        unit: u.t === 'unit' || u.t === 'error' ? this.next('unit').v : null,
-      };
-    }
-    if (this.isWord(t, 'true', 'false', 'nothing')) {
-      this.next();
-      return { k: 'Literal', v: t.v };
+    const lit = this.scalarLiteral('operand', 'Literal');
+    if (lit) {
+      return lit;
     }
     if (this.isWord(t, '_')) {
       this.next();

@@ -1,6 +1,6 @@
 # 8. The Abstract Machine and the Cost Model
 
-_Draws on:_ [ADR 0001](../docs/adr/0001-value-semantics.md), [ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md), [ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md), [ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0037](../docs/adr/0037-errors-raised-in-stdlib-code-point-at-the-scripts-call.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0186](../docs/adr/0186-conditional-expressions-use-prefix-if-then-else.md).
+_Draws on:_ [ADR 0001](../docs/adr/0001-value-semantics.md), [ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md), [ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md), [ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0037](../docs/adr/0037-errors-raised-in-stdlib-code-point-at-the-scripts-call.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0186](../docs/adr/0186-conditional-expressions-use-prefix-if-then-else.md), [ADR 0192](../docs/adr/0192-functions-may-require-a-shape-of-a-parameter.md).
 
 Every Script and Library compiles to a code unit for one Abstract Machine: a stack machine with numbered local slots. The instruction set, and the exact instructions each construct lowers to, are normative, including which local slot each name gets and the order of the constant pool ([ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md)). Each instruction is one language-level operation, and is charged Fuel by the Cost Model. So both Cores charge the same Fuel, fault at the same instruction and report the same positions, and a Disassembly Case can pin a Script's lowering exactly ([chapter 11](11-the-trace-and-conformance.md)).
 
@@ -770,7 +770,12 @@ A Handler Clause's body lowers to:
 2. The body, or its `try` with its `finally` block.
 3. `const nothing` `return`, then F: `clause-fail`.
 
-A function's body is its statements, then `const nothing` `return`. Its parameters are plain names.
+A function's body lowers to each Parameter Shape, left to right at its parameter's `is`, then its statements, then `const nothing` `return` ([ADR 0192](../docs/adr/0192-functions-may-require-a-shape-of-a-parameter.md)). Its parameters are plain names:
+
+- A Kind or `integer` Parameter Shape lowers to `load` of the parameter's slot and `check-kind <kind>` (pops 1, pushes 0, cost `test`, raising `wrong kind` with `expected` `<kind>`, `got` `kindOf(v)` and `value` `v`).
+- A named Shape Parameter Shape lowers to `load` of the parameter's slot, `load-definition` of the named Shape, `call-builtin check 2` and `pop`.
+
+Both forms are pure and permitted in restricted callbacks.
 
 ### Guards
 
@@ -1189,7 +1194,7 @@ Each Built-in has one rate ([ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-bu
 | `rangeStart` | `2` | 0 |  |
 | `rangeEnd` | `2` | 0 |  |
 | `kindOf` | `2` | `size(result)` |  |
-| `conforms` | `4 + scanned` | 0 | `scanned` is the Shape definition work and matching work of chapter 7's Shape checks: each Shape node and map entry examined in validation, the scalar values of each kind, Unit and Unit Kind text read, and each value/Shape pair attempted, through the first mismatch or the end |
+| `conforms` | `4 + scanned` | 0 | `scanned` is the Shape definition work and matching work of chapter 7's Shape checks: each Shape node and map entry examined in validation, the scalar values of each kind, Unit and Unit Kind text read, each value/Shape pair attempted, and for a text literal Shape compared against text, the Characters compared through the first that differs or the end of the shorter text, through the first mismatch or the end |
 | `check` | `4 + scanned` | 0 | `scanned` is as for `conforms`; a successful `check` returns its first argument itself, so it allocates nothing |
 | `explain` | `4 + scanned` | `size(result)` | `scanned` is as for `conforms`, but matching continues through every independently checkable failure, so every attempted pair counts, including each failed union alternative's |
 | `functionArity` | `2` | `size(result)` |  |

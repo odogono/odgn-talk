@@ -1803,9 +1803,6 @@ end file
 on t shape
   put shape into a
 end t
--- case: a text literal is not a Shape Term (left for literal-value Shapes)
--- expect: unexpected token at 1:24
-shape State is text or "draft"
 -- case: `...` comes last in a Shape Map
 -- expect: unexpected token at 1:16
 shape S is {..., a: text}

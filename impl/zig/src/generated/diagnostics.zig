@@ -390,11 +390,13 @@ pub const diagnostics: DiagnosticsTable = .{
         },
         .{
             .code = "negated shape",
-            .raised_when = "A Handler head's Clause Shape is written `is not a` or `is not an`; write the test as a Guard",
+            .raised_when = "A Handler head's Clause Shape or a `function` head's Parameter Shape is written `is not a` or `is not an`; write the test as a Guard or in the body",
             .at = "`not`",
             .sources = &.{
                 "ADR 0171",
+                "ADR 0192",
                 "#2056",
+                "#2445",
             },
         },
         .{
@@ -446,6 +448,15 @@ pub const diagnostics: DiagnosticsTable = .{
             .sources = &.{
                 "ADR 0035",
                 "#115",
+            },
+        },
+        .{
+            .code = "bad default",
+            .raised_when = "A `function` parameter's evaluated default value doesn't fit its Parameter Shape (chapter 7)",
+            .at = "the default expression's first token",
+            .sources = &.{
+                "ADR 0192",
+                "#2445",
             },
         },
         .{
