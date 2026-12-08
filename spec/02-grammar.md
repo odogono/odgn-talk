@@ -458,9 +458,9 @@ IgnoringCase   ::= 'ignoring' 'case'
 Concat         ::= Range ( '&' Range )*
 Range          ::= Additive ( '..' Additive )?
 Additive       ::= Multiplicative ( ( '+' | '-' ) Multiplicative )*
-Multiplicative ::= Power ( ( '*' | '/' | 'mod' | 'div' ) Power )*
-Power          ::= Unary ( '^' Power )?
-Unary          ::= '-' Unary | Conversion
+Multiplicative ::= Unary ( ( '*' | '/' | 'mod' | 'div' ) Unary )*
+Unary          ::= '-' Unary | Power
+Power          ::= Conversion ( '^' Unary )?
 Conversion     ::= PathAccess ( 'as' ( Unit | Kind ) )*
                    /* inside a BuildField, `as` before an integer type, a number, `(` or `^` ends the value */
 Kind           ::= 'civil' 'date' | 'function' | Name
@@ -485,8 +485,8 @@ The operators, lowest precedence first:
 | 7 | none | `..` |
 | 8 | left | `+`, `-` |
 | 9 | left | `*`, `/`, `mod`, `div` |
-| 10 | right | `^` |
-| 11 | prefix | `-` |
+| 10 | prefix | `-` |
+| 11 | right | `^` |
 | 12 | postfix | `as` |
 | 13 | left | `at` |
 | 14 | postfix | `of`, `'s`, `f(…)` |
@@ -499,7 +499,9 @@ The operators, lowest precedence first:
 - **`is`:** after `is` or `is not`, `in` tests membership, `a` or `an` before a kind tests the kind, `empty` tests emptiness, `greater than`, `less than`, `at least` and `at most` order, and anything else is equality. So `x is a number` is a kind test, and `x is a then …` compares `x` with a variable `a`. Likewise `x is at least 3` orders, and `x is at` compares `x` with a variable `at`.
 - **English comparison words** spell existing comparisons ([ADR 0075](../docs/adr/0075-english-comparison-words-spell-the-existing-comparisons.md)). `does not` takes `contain`, `begin with`, `end with` or `match`, and anything else after it is a syntax error at that token. `comes` takes `before` or `after`. Each is decided on its first two words: `does` without `not`, and `comes` without `before` or `after`, end the expression, as `begins` without `with` does.
 - **Kinds:** a kind or Unit after `is a`, `can be` or `as` is a Name, `civil date`, or `function`, the one Reserved Word that names a kind, so `f is a function` works. After `is a`, the Name may also be a named Shape. Which names are kinds or Shapes is a load rule ([chapter 3](03-values.md)).
-- **Unary minus** binds tighter than `^`, so `-2 ^ 2` is `4`.
+- **Unary minus** binds looser than `^` on the left and is still accepted on the right: `-2 ^ 2` is `-(2 ^ 2)` (`-4`), `(-2) ^ 2` is `4`, `2 ^ -3` is `0.125`, and `2 ^ -3 ^ 2` is `2 ^ -(3 ^ 2)`.
+
+  > **Rationale.** Matching standard mathematical notation (as Python, Lua, Julia and Ruby do) avoids silent sign errors in formulas such as `-x ^ 2` without rejecting ordinary expressions as a syntax error.
 
 Each trailing modifier attaches to its own construct:
 

@@ -1878,24 +1878,15 @@ export class Parser {
   }
 
   multiplicative(): Node {
-    let l = this.power();
+    let l = this.unary();
     for (;;) {
       const t = this.peek(0, 'operator');
       if (!(this.isOp(t, '*', '/') || this.isWord(t, 'mod', 'div'))) {
         return l;
       }
       this.next('operator');
-      l = this.at(t, { k: t.v, l, r: this.power() });
+      l = this.at(t, { k: t.v, l, r: this.unary() });
     }
-  }
-
-  power(): Node {
-    const l = this.unary();
-    if (this.isOp(this.peek(0, 'operator'), '^')) {
-      const op = this.next('operator');
-      return this.at(op, { k: '^', l, r: this.power() });
-    }
-    return l;
   }
 
   unary(): Node {
@@ -1903,7 +1894,16 @@ export class Parser {
       const op = this.next();
       return this.at(op, { k: 'neg', e: this.unary() });
     }
-    return this.conversion();
+    return this.power();
+  }
+
+  power(): Node {
+    const l = this.conversion();
+    if (this.isOp(this.peek(0, 'operator'), '^')) {
+      const op = this.next('operator');
+      return this.at(op, { k: '^', l, r: this.unary() });
+    }
+    return l;
   }
 
   // Postfix `as`: tighter than every binary operator, looser than `of` and `'s`.

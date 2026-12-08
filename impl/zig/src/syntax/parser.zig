@@ -1667,7 +1667,7 @@ const Parser = struct {
     }
 
     fn multiplicative(p: *Parser) Error!*Expr {
-        var l = try p.power();
+        var l = try p.unary();
         while (true) {
             const t = try p.peek(.operator);
             const op: ast.BinaryOp = switch (t.kind) {
@@ -1677,20 +1677,8 @@ const Parser = struct {
                 else => return l,
             };
             const pos = try p.next(.operator);
-            l = try p.binary(pos, op, l, try p.power(), false);
+            l = try p.binary(pos, op, l, try p.unary(), false);
         }
-    }
-
-    fn power(p: *Parser) Error!*Expr {
-        const l = try p.unary();
-        if (try p.atKind(.caret, .operator)) {
-            const t = try p.peek(.operator);
-            try p.enter(t);
-            defer p.leave();
-            const op = try p.next(.operator);
-            return p.binary(op, .power, l, try p.power(), false);
-        }
-        return l;
     }
 
     fn unary(p: *Parser) Error!*Expr {
@@ -1702,7 +1690,19 @@ const Parser = struct {
             const e = try p.unary();
             return p.mk(op, .{ .negate = e }, &.{e});
         }
-        return p.conversion();
+        return p.power();
+    }
+
+    fn power(p: *Parser) Error!*Expr {
+        const l = try p.conversion();
+        if (try p.atKind(.caret, .operator)) {
+            const t = try p.peek(.operator);
+            try p.enter(t);
+            defer p.leave();
+            const op = try p.next(.operator);
+            return p.binary(op, .power, l, try p.unary(), false);
+        }
+        return l;
     }
 
     /// Postfix `as`: tighter than every binary operator, looser than `of`,
@@ -3049,6 +3049,22 @@ fn shape(tree: *const ast.Tree, e: *const Expr, w: *std.Io.Writer) !void {
             try shape(tree, g, w);
             try w.writeAll(")");
         },
+        .negate => |n| {
+            try w.writeAll("(negate ");
+            try shape(tree, n, w);
+            try w.writeAll(")");
+        },
+        .conversion => |c| {
+            try w.writeAll("(as ");
+            try shape(tree, c.value, w);
+            try w.writeAll(" ");
+            if (c.unit) |u| {
+                try w.writeAll(tree.text(u));
+            } else if (c.kind) |k| {
+                if (k.civil_date) try w.writeAll("civil date") else try w.writeAll(tree.text(k.name));
+            }
+            try w.writeAll(")");
+        },
         .binary => |b| {
             try w.print("({t} ", .{b.op});
             try shape(tree, b.left, w);
@@ -3264,4 +3280,19 @@ test "Path Literals, `at` and Path Patterns parse; in call arguments `at` reads 
     try expectOutcome("on t\n put /user${id} into p\nend t\n", "bad path at 2:11");
     try expectOutcome("on t\n put /2a into p\nend t\n", "bad path at 2:8");
     try expectOutcome("on t\n set x at /a to 1\nend t\n", "unexpected token at 2:8");
+}
+
+test "unary minus binds looser than ^ and stays accepted on its right (#2447)" {
+    try expectShape("-2 ^ 2", "(negate (power 2 2))");
+    try expectShape("(-2) ^ 2", "(power (group (negate 2)) 2)");
+    try expectShape("- -2 ^ 2", "(negate (negate (power 2 2)))");
+    try expectShape("2 ^ -3", "(power 2 (negate 3))");
+    try expectShape("2 ^ - -3", "(power 2 (negate (negate 3)))");
+    try expectShape("2 ^ -3 ^ 2", "(power 2 (negate (power 3 2)))");
+    try expectShape("2 ^ 3 ^ 2", "(power 2 (power 3 2))");
+    try expectShape("2 * -3 ^ 2", "(multiply 2 (negate (power 3 2)))");
+    try expectShape("-2 ^ 2 * 3", "(multiply (negate (power 2 2)) 3)");
+    try expectShape("-x as number", "(negate (as x number))");
+    try expectShape("x as number ^ 2", "(power (as x number) 2)");
+    try expectShape("2 ^ -x as number", "(power 2 (negate (as x number)))");
 }

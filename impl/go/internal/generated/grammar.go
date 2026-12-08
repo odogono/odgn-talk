@@ -786,16 +786,16 @@ var Grammar = GrammarTable{
 		},
 		GrammarTableOperatorEntry{
 			Level: 10,
-			Assoc: "right",
+			Assoc: "prefix",
 			Ops: []string{
-				"^",
+				"-",
 			},
 		},
 		GrammarTableOperatorEntry{
 			Level: 11,
-			Assoc: "prefix",
+			Assoc: "right",
 			Ops: []string{
-				"-",
+				"^",
 			},
 		},
 		GrammarTableOperatorEntry{

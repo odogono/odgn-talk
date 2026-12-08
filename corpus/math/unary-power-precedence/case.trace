@@ -1,0 +1,14 @@
+# Unblessed: unary minus binds looser than ^ (#2447); first blessing awaits human review.
+> load prec identity=7e253ad64ec881ca5b5742f3e5454a7df6aae376c3f9de3159f129f9b8cff432
+> deliver d1 to=prec message=go
+> deliver d2 to=prec message=badBase
+> pump clock=2026-09-30T09:00:00Z
+seg prec/r1 start delivery=d1 handler=go clause=1 fuel=272 alloc=880 state=384 end=return
+run prec/r1 outcome=completed delivery=d1 handler=go fuel=272 alloc=880
+raise prec/r2 code="wrong kind" at=prec:76 pos=10:15
+seg prec/r2 start delivery=d2 handler=badBase clause=1 fuel=18 alloc=0 state=352 end=error
+run prec/r2 outcome=errored delivery=d2 handler=badBase error={code: "wrong kind", expected: "number", got: "text", value: "a", at: {unit: "prec", handler: "badBase", line: 10, column: 15}} fuel=18 alloc=0
+pumped state=idle fuel=290
+
+> vars
+vars prec values=[-4, 4, 4, 0.125, 8, 0.001953125, 512, -18, -12, -4 m^2] converted=[-5, 9, 0.125]

@@ -1,0 +1,11 @@
+# Unary minus binds looser than ^ on the left and stays accepted on the right
+# (-2 ^ 2 = -4, 2 ^ -3 ^ 2 = 2 ^ -(3 ^ 2)), while postfix `as` stays above both.
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "prec"
+source = "prec.talk"
