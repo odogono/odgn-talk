@@ -327,3 +327,73 @@ describe('`at` in a labelled call', () => {
     );
   });
 });
+
+describe('non-normative Argument Label parser hints (ADR 0190)', () => {
+  test('end of line after a label hints at missing operator/comma and no line continuation', () => {
+    const missingOp = parseSource('on t\n  say total count\nend t\n');
+    expect(missingOp.error?.code).toBe('unexpected token');
+    expect([missingOp.error?.tok.line, missingOp.error?.tok.col]).toEqual([
+      2, 18,
+    ]);
+    expect(missingOp.error?.message).toContain('label `count`');
+    expect(missingOp.error?.message).toContain('missing operator or comma');
+    expect(missingOp.error?.message).toContain('stay on one line');
+
+    const lineBreak = parseSource('on t\n  move knight to\n    "e4"\nend t\n');
+    expect(lineBreak.error?.code).toBe('unexpected token');
+    expect([lineBreak.error?.tok.line, lineBreak.error?.tok.col]).toEqual([
+      2, 17,
+    ]);
+    expect(lineBreak.error?.message).toContain('label `to`');
+
+    const headBreak = parseSource('on move p to\n  q\nend move\n');
+    expect(headBreak.error?.code).toBe('unexpected token');
+    expect([headBreak.error?.tok.line, headBreak.error?.tok.col]).toEqual([
+      1, 13,
+    ]);
+    expect(headBreak.error?.message).toContain('label `to`');
+  });
+
+  test('failed Chunk Expression and Element Reference expecting `of` suggest parentheses', () => {
+    const chunk = parseSource('on t\n  move word toward x\nend t\n');
+    expect(chunk.error?.code).toBe('unexpected token');
+    expect([chunk.error?.tok.line, chunk.error?.tok.col]).toEqual([2, 20]);
+    expect(chunk.error?.message).toContain('`of` after `word`');
+    expect(chunk.error?.message).toContain('`(word)`');
+
+    const elem = parseSource('on t\n  move element toward x\nend t\n');
+    expect(elem.error?.code).toBe('unexpected token');
+    expect([elem.error?.tok.line, elem.error?.tok.col]).toEqual([2, 23]);
+    expect(elem.error?.message).toContain('`of` after `element`');
+    expect(elem.error?.message).toContain('`(element)`');
+  });
+
+  test('stray operand after a Quantity hints at wrapping the number in parentheses', () => {
+    const qty = parseSource('on t\n  scale 3 m 4\nend t\n');
+    expect(qty.error?.code).toBe('unexpected token');
+    expect([qty.error?.tok.line, qty.error?.tok.col]).toEqual([2, 13]);
+    expect(qty.error?.message).toContain('`m` parsed as a Unit');
+    expect(qty.error?.message).toContain('wrap the number in parentheses');
+
+    const clamp = parseSource('on t\n  clamp 5 min 0 max 10\nend t\n');
+    expect(clamp.error?.code).toBe('unexpected token');
+    expect([clamp.error?.tok.line, clamp.error?.tok.col]).toEqual([2, 15]);
+    expect(clamp.error?.message).toContain('`min` parsed as a Unit');
+  });
+
+  test('old trailing `wait for ... from` syntax hints at prefix `wait from` / `when from`', () => {
+    const oneLine = parseSource(
+      'on t\n  wait for click from okButton\nend t\n',
+    );
+    expect(oneLine.error?.code).toBe('reserved word');
+    expect([oneLine.error?.tok.line, oneLine.error?.tok.col]).toEqual([2, 18]);
+    expect(oneLine.error?.message).toContain('wait from <sender> for');
+
+    const block = parseSource(
+      'on t\n  wait for\n    when click from okButton then say "hi"\n  end wait\nend t\n',
+    );
+    expect(block.error?.code).toBe('reserved word');
+    expect([block.error?.tok.line, block.error?.tok.col]).toEqual([3, 16]);
+    expect(block.error?.message).toContain('when from <sender>:');
+  });
+});

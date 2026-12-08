@@ -319,6 +319,22 @@ export const lintCatalogue = [
     "standard": "hint",
     "message": "This Handler answers this Script's {name} calls, so they never call the Host Command {name} of {grant}.",
     "status": "implemented"
+  },
+  {
+    "id": "unmatched-labelled-command",
+    "flags": "a labelled Command Call matching no local or imported Handler, Host Command or Host Manifest message for its full Selector when `say`, a local or imported Handler, or a Host Command shares its first word",
+    "beginner": "warning",
+    "standard": "warning",
+    "message": "No Handler or Host Command matches {selector}. {hint}",
+    "status": "implemented"
+  },
+  {
+    "id": "label-matches-unit",
+    "flags": "a Handler head whose Argument Label matches a Unit in `units.toml`, so a number literal before it lexes as a Quantity",
+    "beginner": "warning",
+    "standard": "hint",
+    "message": "The Argument Label {label} is also a Unit. A number literal before it lexes as a Quantity unless wrapped in parentheses.",
+    "status": "implemented"
   }
 ] as const;
 export const longJoinBodyLines = 20;
@@ -385,6 +401,60 @@ export const properties = [
   "bytes",
   "code points",
   "elements"
+] as const;
+export const unitNames = [
+  "mg",
+  "g",
+  "kg",
+  "lb",
+  "oz",
+  "mm",
+  "cm",
+  "m",
+  "km",
+  "inch",
+  "inches",
+  "ft",
+  "yd",
+  "mi",
+  "mL",
+  "L",
+  "ms",
+  "s",
+  "min",
+  "hr",
+  "day",
+  "days",
+  "week",
+  "weeks",
+  "month",
+  "months",
+  "year",
+  "years",
+  "degC",
+  "degF",
+  "Hz",
+  "kHz",
+  "cent",
+  "cents",
+  "semitone",
+  "semitones",
+  "octave",
+  "octaves",
+  "bar",
+  "bars",
+  "beat",
+  "beats",
+  "USD",
+  "EUR",
+  "GBP",
+  "JPY",
+  "CHF",
+  "CNY",
+  "CAD",
+  "AUD",
+  "INR",
+  "SEK"
 ] as const;
 export const builtins = [
   {

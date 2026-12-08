@@ -19,7 +19,12 @@ import {
   idiomEdit,
   type HostManifest,
 } from '../src/lint';
-import { fixtureManifest, fixtures } from './fixtures';
+import {
+  commandManifest,
+  fixtureManifest,
+  fixtures,
+  labelledCommandManifest,
+} from './fixtures';
 
 for (const { id, positive, negative, options } of fixtures) {
   describe(`${id}: ${positive.split('\n')[1] ?? positive}`, () => {
@@ -42,10 +47,10 @@ for (const { id, positive, negative, options } of fixtures) {
   });
 }
 
-test('ships forty implemented catalogue entries', () => {
-  expect(lintCatalogue).toHaveLength(40);
+test('ships forty-two implemented catalogue entries', () => {
+  expect(lintCatalogue).toHaveLength(42);
   expect(lintCatalogue.every(item => item.status === 'implemented')).toBe(true);
-  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(40);
+  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(42);
 });
 
 test('the Host or user selects the profile; default is standard', () => {
@@ -1653,4 +1658,188 @@ test('redundant guard advice finds tests the pattern already makes', async () =>
       'redundant-guard',
     ),
   ).toHaveLength(2);
+});
+
+test('unmatched-labelled-command warns on unmatched labelled calls sharing a known base word (ADR 0190)', () => {
+  // `say` with `at` suggests Path Access parentheses in both profiles.
+  const sayAt = 'on demo product\n  say product at /reviews/2/by\nend demo';
+  for (const profile of ['standard', 'beginner'] as const) {
+    const items = lint(sayAt, { profile }).lints.filter(
+      item => item.id === 'unmatched-labelled-command',
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: 'unmatched-labelled-command',
+      level: 'warning',
+      span: { line: 2, col: 3 },
+    });
+    expect(items[0]!.message).toContain('say at');
+    expect(items[0]!.message).toContain('Path Access');
+    expect(items[0]!.message).toContain('parentheses');
+  }
+  expect(
+    lint('on demo product\n  say (product at /reviews/2/by)\nend demo').lints,
+  ).toEqual([]);
+
+  // `say` with a non-`at` label suggests checking the label or a missing operator/comma.
+  const sayWords = 'on demo a, b, c\n  say a b c\nend demo';
+  const wordItems = lint(sayWords).lints.filter(
+    item => item.id === 'unmatched-labelled-command',
+  );
+  expect(wordItems).toHaveLength(1);
+  expect(wordItems[0]!.message).toContain('missing operator or comma');
+
+  // Local Handler sharing its first word (`dock` vs `dock:at:`, `move:to:` vs `move:from:`).
+  const localAt =
+    'on dock ship\nend dock\non demo ship\n  dock ship at /bay\nend demo';
+  expect(
+    lint(localAt).lints.find(item => item.id === 'unmatched-labelled-command')
+      ?.message,
+  ).toContain('Path Access');
+  expect(
+    lint(
+      'on dock ship\nend dock\non dock ship at spot\nend dock\non demo ship\n  dock ship at /bay\nend demo',
+    ).lints.filter(item => item.id === 'unmatched-labelled-command'),
+  ).toEqual([]);
+  const localWrongLabel =
+    'on move piece to sq\nend move\non demo piece, sq\n  move piece from sq\nend demo';
+  expect(
+    lint(localWrongLabel).lints.find(
+      item => item.id === 'unmatched-labelled-command',
+    )?.message,
+  ).toContain('missing operator or comma');
+
+  // Imported Handler from a manifest Library.
+  const libManifest: HostManifest = {
+    ...fixtureManifest,
+    libraries: [{ name: 'helpers', source: 'on log msg\nend log' }],
+  };
+  expect(
+    lint('use log from helpers\non demo err\n  log err at /x\nend demo', {
+      manifest: libManifest,
+    }).lints.filter(item => item.id === 'unmatched-labelled-command'),
+  ).toHaveLength(1);
+
+  // Host Command from manifest and from checkOptions.grants.
+  expect(
+    lint('on demo card\n  hide card at /x\nend demo', {
+      manifest: commandManifest,
+    }).lints.filter(item => item.id === 'unmatched-labelled-command'),
+  ).toHaveLength(1);
+  expect(
+    lint('on demo a, b\n  move a from b\nend demo', {
+      manifest: labelledCommandManifest,
+    }).lints.filter(item => item.id === 'unmatched-labelled-command'),
+  ).toHaveLength(1);
+  expect(
+    lint('on demo a, b\n  move a to b\nend demo', {
+      manifest: labelledCommandManifest,
+    }).lints.filter(item => item.id === 'unmatched-labelled-command'),
+  ).toEqual([]);
+  expect(
+    lint('on demo a, b\n  ping a at /x\nend demo', {
+      checkOptions: {
+        grants: {
+          net: {
+            ping: {
+              mode: 'fire-and-forget',
+              args: [{ k: 'value' }],
+              command: true,
+            },
+          },
+        },
+      },
+    }).lints.filter(item => item.id === 'unmatched-labelled-command'),
+  ).toHaveLength(1);
+
+  // Full Selector declared in Host Manifest messages is not flagged.
+  const manifestWithLabelledMsg: HostManifest = {
+    ...fixtureManifest,
+    messages: [...fixtureManifest.messages, 'dock:at:'],
+    messageDecls: new Map([
+      ...fixtureManifest.messageDecls,
+      [
+        'dock:at:',
+        { name: 'dock:at:', args: [{ k: 'value' }, { k: 'value' }] },
+      ],
+    ]),
+  };
+  expect(
+    lint(localAt, { manifest: manifestWithLabelledMsg }).lints.filter(
+      item => item.id === 'unmatched-labelled-command',
+    ),
+  ).toEqual([]);
+
+  // Unknown base word (not `say`, Handler, or Host Command) is left alone.
+  expect(
+    lint('on demo a, b\n  teleport a at b\nend demo').lints.filter(
+      item => item.id === 'unmatched-labelled-command',
+    ),
+  ).toEqual([]);
+
+  // Malformed labelled call (`say total count`) reports syntax error only, not a spurious lint.
+  const broken = lint('on demo total, count\n  say total count\nend demo');
+  expect(broken.diagnostics).toHaveLength(1);
+  expect(
+    broken.lints.filter(item => item.id === 'unmatched-labelled-command'),
+  ).toEqual([]);
+
+  // Suppression works on the preceding line.
+  expect(
+    lint(
+      'on demo product\n  -- lint: ignore unmatched-labelled-command\n  say product at /reviews/2/by\nend demo',
+    ).lints.filter(item => item.id === 'unmatched-labelled-command'),
+  ).toEqual([]);
+});
+
+test('label-matches-unit flags Handler Argument Labels matching units.toml (ADR 0190)', () => {
+  const source = 'on clamp x min lo max hi\nend clamp';
+  const standard = lint(source, { profile: 'standard' }).lints.filter(
+    item => item.id === 'label-matches-unit',
+  );
+  expect(standard).toHaveLength(1);
+  expect(standard[0]).toMatchObject({
+    id: 'label-matches-unit',
+    level: 'hint',
+    span: { line: 1, col: 12 },
+  });
+  expect(standard[0]!.message).toContain('min');
+  expect(standard[0]!.message).toContain('parentheses');
+
+  const beginner = lint(source, { profile: 'beginner' }).lints.filter(
+    item => item.id === 'label-matches-unit',
+  );
+  expect(beginner).toHaveLength(1);
+  expect(beginner[0]!.level).toBe('warning');
+
+  // Plurals and exact case match units.toml; multiple Unit labels each emit once.
+  const multi = 'on move x m y days z L w M q\nend move';
+  expect(
+    lint(multi)
+      .lints.filter(item => item.id === 'label-matches-unit')
+      .map(item => [item.span.col, item.message]),
+  ).toEqual([
+    [11, expect.stringContaining(' m ')],
+    [15, expect.stringContaining(' days ')],
+    [22, expect.stringContaining(' L ')],
+  ]);
+
+  // Call-site labels inside a body are not flagged; Library Handlers are.
+  expect(
+    lint('on demo\n  scale (3) m 4\nend demo').lints.filter(
+      item => item.id === 'label-matches-unit',
+    ),
+  ).toEqual([]);
+  expect(
+    lint('on scale x m y\nend scale', {
+      checkOptions: { unit: 'library' },
+    }).lints.filter(item => item.id === 'label-matches-unit'),
+  ).toHaveLength(1);
+
+  // Suppression on the preceding line suppresses the Handler head lint.
+  expect(
+    lint(
+      '-- lint: ignore label-matches-unit\non scale x m y\nend scale',
+    ).lints.filter(item => item.id === 'label-matches-unit'),
+  ).toEqual([]);
 });

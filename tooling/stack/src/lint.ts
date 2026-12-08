@@ -18,6 +18,7 @@ import {
   lintCatalogue,
   longJoinBodyLines,
   properties,
+  unitNames,
 } from './generated/lints';
 import { settleLibraryExports } from './library-exports';
 import { lintBindings } from './lint-bindings';
@@ -165,6 +166,7 @@ const blockRules = new Set([
   'TimeoutBlock',
 ]);
 const propertyNames = new Set<string>(properties);
+const unitNameSet = new Set<string>(unitNames);
 const catalogue = new Map(lintCatalogue.map(entry => [entry.id, entry]));
 type Context = {
   argument: boolean;
@@ -316,6 +318,16 @@ export const lintSyntax = (
         }
       }
       emit('prefer-explicit-end', ending, { ending: suffix });
+    }
+    if (node.rule === 'Handler') {
+      for (const child of children) {
+        if (child.rule === 'Label' && !summaries.get(child)?.malformed) {
+          const label = summaries.get(child)?.first;
+          if (label && unitNameSet.has(label.v)) {
+            emit('label-matches-unit', label, { label: label.v });
+          }
+        }
+      }
     }
     if (isJoin && ending) {
       const lines = ending.line - first.line - 1;
@@ -603,6 +615,7 @@ export const lintSyntax = (
     emitAt,
     options.checkOptions?.unit,
     Object.keys(options.checkOptions?.libraries ?? {}),
+    options.checkOptions?.grants,
   );
   return lints.sort(
     (a, b) => a.span.start - b.span.start || a.id.localeCompare(b.id),

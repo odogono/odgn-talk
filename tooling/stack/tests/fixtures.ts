@@ -169,6 +169,27 @@ export const fixtures: readonly {
     options: { manifest: labelledCommandManifest },
   },
   {
+    id: 'unmatched-labelled-command',
+    positive: script('say product at /reviews/2/by'),
+    negative: script('say (product at /reviews/2/by)'),
+  },
+  {
+    id: 'unmatched-labelled-command',
+    positive: script('move 1 from 2'),
+    negative: script('move 1 to 2'),
+    options: { manifest: labelledCommandManifest },
+  },
+  {
+    id: 'label-matches-unit',
+    positive: 'on scale x m y\nend scale',
+    negative: 'on scale x by y\nend scale',
+  },
+  {
+    id: 'label-matches-unit',
+    positive: 'on pause x days y\nend pause',
+    negative: 'on pause x over y\nend pause',
+  },
+  {
     id: 'unknown-message',
     positive: 'on other\nend other',
     negative: 'on demo\nend demo',
