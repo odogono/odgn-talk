@@ -1,7 +1,7 @@
 // Map literal shorthand `{name}`, spread `{...m}` and bare `offer` keys
 // (ADR 0189, #2444): parsing, load checks, lowering and `map-extend`.
 import { describe, expect, test } from 'bun:test';
-import type { LoadError } from '../src/group';
+import type { LoadError } from '../src/errors';
 import {
   checkSource,
   compileSource,
