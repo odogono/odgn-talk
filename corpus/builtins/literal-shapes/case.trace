@@ -1,0 +1,22 @@
+# Unblessed: literal-value Shapes across shape declarations, Built-ins and Capability arguments (#2445); first blessing awaits human review.
+
+> load s identity=4f3a576f41b6dde8270306c777a4e58a0d951a053b3d9e60342d8727f28e04e9
+> load bad identity=22aa4845ab6e9e51262a818ce707b4631eb430d971752e0bf37e11b656715d13
+diag bad code="wrong argument" pos=4:22 end=4:32
+diag bad code="wrong argument" pos=5:25 end=5:28
+> stub orders.sort value="sorted"
+> stub orders.measure value="measured"
+> deliver d1 to=s message=go
+> pump clock=2026-12-08T09:00:00Z
+raise s/r1 code="invalid shape" at=s:197 pos=52:23
+raise s/r1 code="invalid shape" at=s:204 pos=53:23
+raise s/r1 code="invalid shape" at=s:210 pos=54:23
+call s/r1.c1 op=orders.sort args=["ascending"] result="sorted"
+call s/r1.c2 op=orders.measure args=[1.0 m] result="measured"
+raise s/r1 code="wrong kind" at=s:213 pos=64:5
+raise s/r1 code="wrong kind" at=s:221 pos=69:5
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=702 alloc=14954 state=5402 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=702 alloc=14954
+pumped state=idle fuel=702
+> vars
+vars s log=[[{literal: 0}, {literal: 10 days}, "nothing"], [true, true, false, true, true, false, false, true], [[{code: "wrong kind", expected: quote & "ascending" & quote & " or " & quote & "descending" & quote, got: "text", value: "sideways", alternatives: [[{code: "wrong kind", expected: quote & "ascending" & quote, got: "text", value: "sideways"}], [{code: "wrong kind", expected: quote & "descending" & quote, got: "text", value: "sideways"}]]}], [{code: "wrong kind", expected: "1 m", got: "quantity", value: 100 cm}], [{code: "wrong kind", expected: "true", got: "boolean", value: false}]], [true, false], [{err: {code: "invalid shape", reason: "invalid literal", path: /literal, value: nothing, at: {unit: "s", handler: "go", line: 52, column: 23}}}, {err: {code: "invalid shape", reason: "invalid literal", path: /literal, value: [1], at: {unit: "s", handler: "go", line: 53, column: 23}}}, {err: {code: "invalid shape", reason: "ambiguous shape", path: /, value: {literal: "a", list: "text"}, at: {unit: "s", handler: "go", line: 54, column: 23}}}], "sorted", "measured", {err: {code: "wrong kind", expected: quote & "ascending" & quote & " or " & quote & "descending" & quote, got: "text", value: "sideways", capability: "orders", operation: "sort", argument: 1, at: {unit: "s", handler: "go", line: 64, column: 5}}}, {err: {code: "wrong kind", expected: "1 m", got: "quantity", value: 100 cm, capability: "orders", operation: "measure", argument: 1, at: {unit: "s", handler: "go", line: 69, column: 5}}}]

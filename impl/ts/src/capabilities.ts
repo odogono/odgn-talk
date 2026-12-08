@@ -29,6 +29,7 @@ import { unitKinds } from './generated/syntax';
 import type { Group } from './embedding';
 import { RESERVED } from './lexer';
 import { validArgumentLabel } from './selectors';
+import { characters } from './text';
 
 declare const plainForm: unique symbol;
 /**
@@ -40,6 +41,7 @@ type ShapeNode =
   | { k: 'any' }
   | { k: 'value' }
   | { k: 'kind'; kind: string }
+  | { k: 'literal'; value: Value }
   | { k: 'object'; kind: string }
   | { k: 'quantity'; unit: string }
   | { k: 'unitKind'; kind: string }
@@ -67,6 +69,36 @@ const fieldsOf = (fields: Record<string, FieldShape>) =>
       ? { key, optional: true, shape: f.shape }
       : { key, optional: false, shape: f },
   );
+const literalShapeValue = (v: unknown): Value => {
+  if (typeof v === 'string') {
+    return text(v);
+  }
+  if (typeof v === 'boolean') {
+    return bool(v);
+  }
+  if (isDecimal(v)) {
+    return dec(v.toString());
+  }
+  if (
+    Value.isValue(v) &&
+    (v.kind === 'text' ||
+      v.kind === 'boolean' ||
+      v.kind === 'number' ||
+      v.kind === 'quantity')
+  ) {
+    return v;
+  }
+  return invalidValue(
+    'A literal Shape requires text, a number, a Quantity or a boolean',
+  );
+};
+function literalShape(v: string): Shape<string>;
+function literalShape(v: boolean): Shape<boolean>;
+function literalShape(v: Decimal): Shape<Decimal>;
+function literalShape(v: Value): Shape<Value>;
+function literalShape(v: string | boolean | Decimal | Value): Shape {
+  return { k: 'literal', value: literalShapeValue(v) };
+}
 /** The Shape constructors of `talk.ts`. */
 export const shape = {
   any: { k: 'any' } as Shape<Value>,
@@ -82,6 +114,7 @@ export const shape = {
   path: kind('path') as Shape<Value>,
   pattern: kind('pattern') as Shape<Value>,
   function: kind('function') as Shape<Value>,
+  literal: literalShape,
   object: <N>(kind: ObjectKind<N>): Shape<HostObject<N>> => ({
     k: 'object',
     kind: kind.name,
@@ -123,6 +156,8 @@ export const expectedOf = (s: Shape): string => {
     case 'kind':
     case 'object':
       return s.kind;
+    case 'literal':
+      return s.value.toString();
     case 'quantity':
       return s.unit;
     case 'unitKind':
@@ -155,6 +190,30 @@ const gotOf = (v: Value, s: Shape) =>
     ? unitText(v.asQuantityRef()!.unit)
     : v.kind;
 
+const literalFits = (v: Value, target: Value): boolean => {
+  if (v.kind !== target.kind) {
+    return false;
+  }
+  if (v.kind === 'quantity') {
+    const lq = v.asQuantityRef()!;
+    const rq = target.asQuantityRef()!;
+    return unitText(lq.unit) === unitText(rq.unit) && v.equals(target);
+  }
+  return v.equals(target);
+};
+const literalTextScanned = (a: string, b: string): number => {
+  const x = characters(a);
+  const y = characters(b);
+  let i = 0;
+  while (i < x.length && i < y.length) {
+    i++;
+    if (x[i - 1] !== y[i - 1]) {
+      break;
+    }
+  }
+  return i;
+};
+
 export const mismatch = (
   v: Value,
   s: Shape,
@@ -175,6 +234,8 @@ export const mismatch = (
         : deepFunction(v, path);
     case 'kind':
       return v.kind === s.kind ? null : wrong();
+    case 'literal':
+      return literalFits(v, s.value) ? null : wrong();
     case 'object':
       return v.asObjectRef()?.kind === s.kind ? null : wrong();
     case 'quantity': {
@@ -320,6 +381,7 @@ const scalarKinds = new Set([
   'object',
 ]);
 const wrapperKeys = [
+  'literal',
   'quantity',
   'unitKind',
   'object',
@@ -471,6 +533,18 @@ export const decodeShape = (
         const key = present[0]!;
         const payload = entries.get(key)!;
         switch (key) {
+          case 'literal': {
+            if (
+              payload.kind !== 'text' &&
+              payload.kind !== 'number' &&
+              payload.kind !== 'quantity' &&
+              payload.kind !== 'boolean'
+            ) {
+              return fail('invalid literal', [...path, key], payload);
+            }
+            results.push({ k: 'literal', value: payload });
+            break;
+          }
           case 'quantity': {
             if (payload.kind !== 'text') {
               return fail('invalid unit', [...path, key], payload);
@@ -850,6 +924,18 @@ export const shapeDiagnostics = (
               wrong(sink, trial, value, shape, path);
             }
             break;
+          case 'literal': {
+            if (value.kind === 'text' && shape.value.kind === 'text') {
+              scanned += literalTextScanned(
+                value.asText()!,
+                shape.value.asText()!,
+              );
+            }
+            if (!literalFits(value, shape.value)) {
+              wrong(sink, trial, value, shape, path);
+            }
+            break;
+          }
           case 'object':
             if (value.asObjectRef()?.kind !== shape.kind) {
               wrong(sink, trial, value, shape, path);
@@ -1559,6 +1645,16 @@ const plainArg = (s: Shape | undefined, v: Value): unknown => {
           return v.asInstant();
       }
       return v;
+    case 'literal':
+      switch (s.value.kind) {
+        case 'boolean':
+          return v.asBool();
+        case 'number':
+          return v.asDecimal();
+        case 'text':
+          return v.asText();
+      }
+      return v;
     case 'object': {
       const ref = v.asObjectRef()!;
       return (
@@ -1603,6 +1699,20 @@ const resultValue = (s: Shape | undefined, r: unknown): unknown => {
             : r;
         case 'instant':
           return typeof r === 'bigint' ? instant(r) : r;
+      }
+      return r;
+    case 'literal':
+      switch (s.value.kind) {
+        case 'boolean':
+          return typeof r === 'boolean' ? bool(r) : r;
+        case 'number':
+          return isDecimal(r)
+            ? dec(r.toString())
+            : typeof r === 'bigint'
+              ? num(r)
+              : r;
+        case 'text':
+          return typeof r === 'string' ? text(r) : r;
       }
       return r;
     case 'object':

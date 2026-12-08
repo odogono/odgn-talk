@@ -177,6 +177,7 @@ Each operator does what [chapter 3](03-values.md) and [chapter 4](04-expressions
 | `greater-or-equal` | `fold` (optional) | 2 | 1 | `a >= b` | `can't compare` |
 | `member` | `fold` (optional) | 2 | 1 | `a is in b` | `wrong kind`, `can't compare` |
 | `is-kind` | `kind` | 1 | 1 | `a is a K`, and `a is an integer` |  |
+| `check-kind` | `kind` | 1 | 0 | Checks a `function` Parameter Shape for a kind or `integer`, raising `wrong kind` on mismatch | `wrong kind` |
 | `is-empty` |  | 1 | 1 | `a is empty` |  |
 | `can-convert` | `kind` | 1 | 1 | `a can be K` |  |
 | `convert` | `kind` | 1 | 1 | `a as K` | `can't convert`, `out of range` |

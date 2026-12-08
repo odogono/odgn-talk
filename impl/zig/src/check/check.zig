@@ -269,14 +269,14 @@ pub const Operation = struct {
     }
 };
 
-/// A literal argument, as the loader sees it: its kind, a Quantity's Unit,
-/// or a map's keys.
+/// A literal argument, as the loader sees it: its kind, scalar literal value,
+/// a Quantity's Unit, or a map's keys (ADR 0191).
 pub const Literal = union(enum) {
-    number,
-    text,
-    boolean,
+    number: struct { neg: bool, raw: []const u8 },
+    text: []const u8,
+    boolean: bool,
     nothing,
-    quantity: []const u8,
+    quantity: struct { neg: bool, raw: []const u8, unit: []const u8 },
     list,
     map: []const []const u8,
     /// A map literal with a spread: a map whose keys are only known at run
@@ -1023,6 +1023,12 @@ const Checker = struct {
         const s = try c.newScope(.function, null);
         s.body = try c.addBody(.function, decl, null);
         for (f.params) |p| try c.param(s, p.name);
+        // A Parameter Shape names a kind or a Shape, as on Handler clauses
+        // (ADR 0192), and `is not a` is refused.
+        for (f.params) |p| if (p.shape) |k| {
+            if (k.not) |n| try c.report(.negated_shape, n);
+            try c.kindTest(k.kind);
+        };
         try c.collectBlock(s, f.body);
         try c.block(s, f.body, .{});
         const done = try c.finishBody(s);
@@ -1919,15 +1925,24 @@ const Checker = struct {
         if (!ok or (op.into != null and o.mode == .fire_and_forget)) try c.report(.wrong_mode, if (line) op.operation else keyword);
     }
 
-    /// A literal argument's kind, or null for anything else: the loader
-    /// infers nothing beyond literals.
+    /// A literal argument's kind and scalar value, or null for anything else:
+    /// the loader infers nothing beyond literals.
     fn literal(c: *Checker, e: *const Expr) Allocator.Error!?Literal {
         return switch (e.data) {
-            .number => .number,
-            .text => .text,
-            .quantity => |q| .{ .quantity = c.text(q.unit) },
+            .number => |t| .{ .number = .{ .neg = false, .raw = c.text(t) } },
+            .text => |t| .{ .text = try unicode.nfc(c.a, c.literalText(t)) },
+            .quantity => |q| .{ .quantity = .{ .neg = false, .raw = c.text(q.number), .unit = c.text(q.unit) } },
+            .negate => |inner| blk: {
+                const sub = try c.literal(inner) orelse break :blk null;
+                break :blk switch (sub) {
+                    .number => |n| .{ .number = .{ .neg = !n.neg, .raw = n.raw } },
+                    .quantity => |q| .{ .quantity = .{ .neg = !q.neg, .raw = q.raw, .unit = q.unit } },
+                    else => null,
+                };
+            },
             .word => |w| switch (w) {
-                .true, .false => .boolean,
+                .true => .{ .boolean = true },
+                .false => .{ .boolean = false },
                 .nothing => .nothing,
                 else => null,
             },
@@ -2411,6 +2426,9 @@ const Checker = struct {
                 if (!c.isShape(name)) try c.report(.bad_shape, k.name);
             },
             .unit, .object => {},
+            .literal => |l| {
+                if (c.tree.tokens[l.value].kind == .number) try c.number(l.value);
+            },
             .unit_kind => |t| if (!isUnitKind(c.text(t))) try c.report(.bad_shape, t),
             .list, .optional => |x| try c.shapeTerm(x, edges),
             .one_of => |xs| for (xs) |x| try c.shapeTerm(x, edges),
@@ -3613,7 +3631,7 @@ test "every corpus unit gives the diagnostics its case expects" {
             "examples/tenants-globex",                  "load-diagnostics/implicit-property-targets", "capabilities/host-commands-library",
             "capabilities/host-commands-load-checks",   "capabilities/argument-labels-library",       "capabilities/argument-labels-load-checks",
             "libraries/needs-diamond",                  "reload/forbid-suspension",                   "libraries/ask-word-needs",
-            "load-diagnostics/mode-and-arguments",
+            "load-diagnostics/mode-and-arguments",      "builtins/literal-shapes",                    "functions/parameter-shapes",
         })) continue;
         const toml = try dir.readFileAlloc(io, entry.path, a, .unlimited);
         const trace = dir.readFileAlloc(io, try std.fmt.allocPrint(a, "{s}/case.trace", .{case}), a, .unlimited) catch "";

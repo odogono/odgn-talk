@@ -591,6 +591,21 @@ pub const machine: MachineTable = .{
             .does = "`a is a K`, and `a is an integer`",
         },
         .{
+            .name = "check-kind",
+            .group = "operators",
+            .operands = &.{
+                "kind",
+            },
+            .pops = .{ .int = 1 },
+            .pushes = .{ .int = 0 },
+            .suspends = false,
+            .cost = "test",
+            .does = "Checks a `function` Parameter Shape for a kind or `integer`, raising `wrong kind` on mismatch",
+            .errors = &.{
+                "wrong kind",
+            },
+        },
+        .{
             .name = "is-empty",
             .group = "operators",
             .operands = &.{},

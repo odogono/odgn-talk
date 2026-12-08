@@ -1,0 +1,72 @@
+-- s.talk: literal-value Shapes in declarations, Built-ins and Capability calls.
+
+shape Event is {type: "invoice", amount: GBP} or {type: "refund", reason: text}
+shape Direction is "ascending" or "descending"
+shape Meter is 1 m
+shape Zero is -0
+shape Span is 10 days
+shape MaybeNothing is nothing
+shape LongWord is "aaaaaaaaaa"
+
+script variable log = []
+
+function catchError fn
+  try
+    return {ok: fn()}
+  catch e
+    return {err: e}
+  end try
+end catchError
+
+on go
+  -- Lowered canonical Shape data (`nothing` -> "nothing", `-0` -> 0, `10 days` -> 10 day).
+  put [Zero, Span, MaybeNothing] after log
+
+  -- Acceptance: discriminated unions, numeric equality, exact Quantity Unit.
+  put [
+    {type: "invoice", amount: 50 GBP} is an Event,
+    {type: "refund", reason: "damaged"} is an Event,
+    {type: "credit", amount: 50 GBP} is an Event,
+    conforms(1.0, {literal: 1}),
+    conforms(1.0 m, Meter),
+    conforms(100 cm, Meter),
+    conforms("Ascending", Direction),
+    conforms("ascending", Direction)
+  ] after log
+
+  -- Mismatch diagnostics: `expected` is chapter 11 display form, `got` is value Kind.
+  put [
+    explain("sideways", Direction),
+    explain(100 cm, Meter),
+    explain(false, {literal: true})
+  ] after log
+
+  -- Text-vs-text Fuel metering: equal vs early-mismatch long text.
+  put [
+    conforms("aaaaaaaaaa", LongWord),
+    conforms("baaaaaaaaa", LongWord)
+  ] after log
+
+  -- Hand-written invalid Shape data: `invalid literal` and `ambiguous shape`.
+  put [
+    catchError(given: conforms(nothing, {literal: nothing})),
+    catchError(given: conforms([1], {literal: [1]})),
+    catchError(given: conforms("a", {literal: "a", list: "text"}))
+  ] after log
+
+  -- Capability literal Shapes: runtime acceptance and mismatch.
+  ask orders to sort "ascending" into sorted
+  put sorted after log
+  ask orders to measure 1.0 m into measured
+  put measured after log
+  put "sideways" into d
+  put catchError(given
+    ask orders to sort d into r
+    return r
+  end given) after log
+  put 100 cm into q
+  put catchError(given
+    ask orders to measure q into r
+    return r
+  end given) after log
+end go

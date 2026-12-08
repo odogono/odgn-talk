@@ -2,14 +2,14 @@
 
 Handler Clauses can declare Clause Shapes in their heads ([ADR 0171](0171-a-handler-clause-may-require-a-shape-of-a-parameter.md)), while `function` parameters accept only `Name (= Expression)?` ([ADR 0035](0035-trailing-function-parameters-may-have-constant-defaults.md)). Real functions — including nearly every export of `spec/stdlib/list.talk` and `spec/stdlib/map.talk` — therefore repeat boilerplate kind checks (`needList`, `needText`, `needFunction`) at the top of their bodies, hidden from readers and tooling ([#2445](https://github.com/odogono/odgn-talk/issues/2445)). A `function` parameter may now carry a **Parameter Shape** (`is a S` / `is an S`), which enforces the Shape on entry and raises an error on mismatch.
 
-```text
+```talk
 function sum xs is a list
   if xs is empty then return 0
-  ...
+  -- …
 end sum
 
 function sort xs is a list, direction is a text = "ascending"
-  ...
+  -- …
 end sort
 ```
 

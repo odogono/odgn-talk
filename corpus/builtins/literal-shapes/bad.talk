@@ -1,0 +1,6 @@
+-- bad.talk: Capability load-time `wrong argument` against literal Shapes.
+
+on go
+  ask orders to sort "sideways" into a
+  ask orders to measure 100 cm into b
+end go

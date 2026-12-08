@@ -1,0 +1,72 @@
+unit s script
+constants
+  0 "type"
+  1 "invoice"
+  2 ["literal"]
+  3 ["key", "shape"]
+  4 "code"
+  5 200
+  6 "zero"
+  7 0
+  8 "window"
+  9 10 days
+  10 "active"
+  11 true
+  12 "note"
+  13 "nothing"
+  14 ["map"]
+  15 1
+  16 nothing
+definitions
+  0 Tag
+  1 checked.n
+bodies
+  0 init initialiser () locals 1 0000..0030
+  1 function checked (xs, tag, n = 1) locals 4 0031..0045
+code
+  0000 3:1 const 0 ; "type"
+  0001 3:1 const 1 ; "invoice"
+  0002 3:1 map 2 1 ; ["literal"]
+  0003 3:1 map 3 2 ; ["key", "shape"]
+  0004 3:1 const 4 ; "code"
+  0005 3:1 const 5 ; 200
+  0006 3:1 map 2 1 ; ["literal"]
+  0007 3:1 map 3 2 ; ["key", "shape"]
+  0008 3:1 const 6 ; "zero"
+  0009 3:1 const 7 ; 0
+  0010 3:1 negate
+  0011 3:1 map 2 1 ; ["literal"]
+  0012 3:1 map 3 2 ; ["key", "shape"]
+  0013 3:1 const 8 ; "window"
+  0014 3:1 const 9 ; 10 days
+  0015 3:1 map 2 1 ; ["literal"]
+  0016 3:1 map 3 2 ; ["key", "shape"]
+  0017 3:1 const 10 ; "active"
+  0018 3:1 const 11 ; true
+  0019 3:1 map 2 1 ; ["literal"]
+  0020 3:1 map 3 2 ; ["key", "shape"]
+  0021 3:1 const 12 ; "note"
+  0022 3:1 const 13 ; "nothing"
+  0023 3:1 map 3 2 ; ["key", "shape"]
+  0024 3:1 list 6
+  0025 3:1 map 14 1 ; ["map"]
+  0026 3:1 store-definition Tag
+  0027 5:64 const 15 ; 1
+  0028 5:46 store-definition checked.n
+  0029 1:1 const 16 ; nothing
+  0030 1:1 return
+  0031 5:21 load 1 ; xs
+  0032 5:21 check-kind list
+  0033 5:36 load 2 ; tag
+  0034 5:36 load-definition Tag
+  0035 5:36 call-builtin check 2
+  0036 5:36 pop
+  0037 5:48 load 3 ; n
+  0038 5:48 check-kind integer
+  0039 6:11 load 1 ; xs
+  0040 6:15 load 3 ; n
+  0041 6:18 load 2 ; tag
+  0042 6:10 list 3
+  0043 6:3 return
+  0044 7:1 const 16 ; nothing
+  0045 7:1 return

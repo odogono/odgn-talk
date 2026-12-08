@@ -7,6 +7,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const model = @import("../value.zig");
+const unicode = @import("../unicode/unicode.zig");
 const units = @import("../units.zig");
 const capabilities = @import("capabilities.zig");
 const Shape = capabilities.Shape;
@@ -42,7 +43,7 @@ pub const Outcome = struct {
     }
 };
 
-const wrapper_keys = [_][]const u8{ "quantity", "unitKind", "object", "list", "oneOf", "optional", "map" };
+const wrapper_keys = [_][]const u8{ "quantity", "unitKind", "object", "literal", "list", "oneOf", "optional", "map" };
 
 fn scalars(s: []const u8) u64 {
     const view = std.unicode.Utf8View.init(s) catch return s.len;
@@ -241,6 +242,13 @@ fn decode(c: *Ctx, data: *Value) !*Shape {
                 } else if (std.mem.eql(u8, key, "object")) {
                     if (payload.data != .text) return c.invalid("invalid object kind", try c.childKey(e.path, key), payload);
                     try results.append(c.a, try Shape.objectOf(c.gpa, payload.data.text));
+                } else if (std.mem.eql(u8, key, "literal")) {
+                    const ok = switch (payload.data) {
+                        .text, .number, .quantity, .bool => true,
+                        else => false,
+                    };
+                    if (!ok) return c.invalid("invalid literal", try c.childKey(e.path, key), payload);
+                    try results.append(c.a, Shape.literal(c.gpa, payload) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else c.invalid("invalid literal", try c.childKey(e.path, key), payload));
                 } else if (std.mem.eql(u8, key, "list") or std.mem.eql(u8, key, "optional")) {
                     try stack.append(c.a, .{ .wrap = if (key[0] == 'l') .list else .optional });
                     try stack.append(c.a, .{ .enter = .{ .data = payload, .path = try c.childKey(e.path, key) } });
@@ -510,6 +518,33 @@ fn diagnostics(c: *Ctx, v: *Value, s: *const Shape, first: bool) ![]Diagnostic {
                     },
                     .object => |name| {
                         if (f.v.data != .object or !std.mem.eql(u8, f.v.data.object.kind, name)) try m.wrong(f.out, f.trial, f.s, f.v, f.path);
+                    },
+                    .literal => |want| {
+                        const ok = switch (want.data) {
+                            .text => |wt| blk: {
+                                if (f.v.data != .text) break :blk false;
+                                const gt = f.v.data.text;
+                                // Count compared Characters through the first differing
+                                // Character or end of shorter text (ADR 0191).
+                                var i: usize = 0;
+                                var j: usize = 0;
+                                var eq = true;
+                                while (i < wt.len and j < gt.len) {
+                                    const ei = unicode.grapheme.end(wt, i);
+                                    const ej = unicode.grapheme.end(gt, j);
+                                    c.scanned += 1;
+                                    if (!std.mem.eql(u8, wt[i..ei], gt[j..ej])) {
+                                        eq = false;
+                                        break;
+                                    }
+                                    i = ei;
+                                    j = ej;
+                                }
+                                break :blk eq and i == wt.len and j == gt.len;
+                            },
+                            else => capabilities.literalMatches(want, f.v),
+                        };
+                        if (!ok) try m.wrong(f.out, f.trial, f.s, f.v, f.path);
                     },
                     .list => |inner| {
                         if (f.v.data != .list) {

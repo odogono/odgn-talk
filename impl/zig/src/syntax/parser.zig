@@ -570,6 +570,23 @@ const Parser = struct {
             const u = try p.next(.conversion);
             return p.create(ast.ShapeExpr, .{ .first = u, .data = .{ .unit = u } });
         }
+        if (t.kind == .text) {
+            const v = try p.next(.operand);
+            return p.create(ast.ShapeExpr, .{ .first = v, .data = .{ .literal = .{ .minus = null, .value = v, .unit = null } } });
+        }
+        if (t.kind == .minus or t.kind == .number) {
+            var minus: ?Tok = null;
+            if (t.kind == .minus) minus = try p.next(.operand);
+            if (!try p.atKind(.number, .operand)) return p.fail(.operand);
+            const v = try p.next(.operand);
+            const u = try p.peek(.unit);
+            const unit: ?Tok = if (u.kind == .unit or u.kind == .invalid) try p.next(.unit) else null;
+            return p.create(ast.ShapeExpr, .{ .first = minus orelse v, .data = .{ .literal = .{ .minus = minus, .value = v, .unit = unit } } });
+        }
+        if (p.isWord(t, "true") or p.isWord(t, "false") or p.isWord(t, "nothing")) {
+            const v = try p.next(.operand);
+            return p.create(ast.ShapeExpr, .{ .first = v, .data = .{ .literal = .{ .minus = null, .value = v, .unit = null } } });
+        }
         if (t.kind == .left_paren) {
             _ = try p.next(.operand);
             const e = try p.nested(shapeExpr);
@@ -740,19 +757,25 @@ const Parser = struct {
         };
     }
 
-    /// A Handler parameter: a pattern, then an optional Clause Shape, `is a`
-    /// and a kind or Shape name (ADR 0171). `is not a` parses; the loader
-    /// refuses it.
-    fn headParam(p: *Parser, params: *std.ArrayList(*Pattern), shapes: *std.ArrayList(?ast.ClauseShape)) Error!void {
-        try params.append(p.a, try p.pattern());
-        if (!try p.atWord("is", .operator)) return shapes.append(p.a, null);
+    /// An optional Clause Shape, `is a` and a kind or Shape name (ADR 0171,
+    /// ADR 0192). `is not a` parses; the loader refuses it.
+    fn shapeQualifier(p: *Parser) Error!?ast.ClauseShape {
+        if (!try p.atWord("is", .operator)) return null;
         const is = try p.next(.operator);
         var not: ?Tok = null;
         if (try p.atWord("not", .operand)) not = try p.next(.operand);
         const a = try p.peek(.operand);
         if (!(p.isWord(a, "a") or p.isWord(a, "an"))) return p.failAt(a);
         _ = try p.next(.operand);
-        try shapes.append(p.a, .{ .is = is, .not = not, .kind = try p.kind(.operand) });
+        return .{ .is = is, .not = not, .kind = try p.kind(.operand) };
+    }
+
+    /// A Handler parameter: a pattern, then an optional Clause Shape, `is a`
+    /// and a kind or Shape name (ADR 0171). `is not a` parses; the loader
+    /// refuses it.
+    fn headParam(p: *Parser, params: *std.ArrayList(*Pattern), shapes: *std.ArrayList(?ast.ClauseShape)) Error!void {
+        try params.append(p.a, try p.pattern());
+        try shapes.append(p.a, try p.shapeQualifier());
     }
 
     fn guardClause(p: *Parser) Error!ast.Guard {
@@ -767,12 +790,15 @@ const Parser = struct {
         if (!try p.atEnd(.operand)) {
             while (true) {
                 const param = try p.name(.operand);
+                const param_shape = try p.shapeQualifier();
                 var default: ?*Expr = null;
+                var default_start: usize = 0;
                 if (try p.atKind(.equal, .operator)) {
                     _ = try p.next(.operator);
+                    default_start = (try p.peek(.operand)).start;
                     default = try p.expr();
                 }
-                try params.append(p.a, .{ .name = param, .default = default });
+                try params.append(p.a, .{ .name = param, .shape = param_shape, .default = default, .default_start = default_start });
                 if (!try p.atKind(.comma, .operator)) break;
                 _ = try p.next(.operator);
             }

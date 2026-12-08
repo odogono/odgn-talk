@@ -177,6 +177,14 @@ const shapeSize = (shape: Shape | null, caps: FuelCaps): number => {
     case 'quantity':
     case 'unitKind':
       return 24;
+    case 'literal':
+      return shape.value.kind === 'boolean'
+        ? 8
+        : shape.value.kind === 'number'
+          ? 16
+          : shape.value.kind === 'quantity'
+            ? 24
+            : 16 + 4 * caps.text;
     case 'kind': {
       const sizes: Record<string, number> = {
         boolean: 8,

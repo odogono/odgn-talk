@@ -539,3 +539,5 @@ load-diagnostics/negated-shape
 fallback/clause-mismatches
 conditional-expressions/values
 map-literals/values
+builtins/literal-shapes
+functions/parameter-shapes

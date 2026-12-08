@@ -1,0 +1,20 @@
+# Unblessed: Parameter Shapes and literal-value Shapes lowering (#2445); first blessing awaits human review.
+# parameter-shapes: pins chapter 8's lowering of literal-value Shapes
+# (ADR 0191) and function Parameter Shapes (ADR 0192). Scalar literals lower
+# to `{literal: v}` with singular Units and `-0` normalised to `0`, while
+# `nothing` lowers to `"nothing"`. Kind and `integer` Parameter Shapes lower
+# to `load p; check-kind <kind>` at `is`; Named Shape Parameter Shapes lower
+# to `load p; load-definition S; call-builtin check 2; pop` at `is`.
+kind = "disassembly"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+
+[[disassembly]]
+unit = "s"
+expected = "s.dis"

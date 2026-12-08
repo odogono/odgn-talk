@@ -1,0 +1,5 @@
+-- bad-unit.talk: bare Unit on a Parameter Shape reports `unknown kind`.
+
+function f x is a GBP
+  return x
+end f

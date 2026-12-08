@@ -188,11 +188,34 @@ const clauseShape = (
   id: number,
   all: WorkspaceSnapshot,
 ): Known[] => {
-  for (const handler of semanticElements(home.result.tree.root)) {
-    if (handler.kind !== 'node' || handler.rule !== 'Handler') {
+  for (const el of semanticElements(home.result.tree.root)) {
+    if (el.kind !== 'node') {
       continue;
     }
-    const children = handler.children;
+    if (el.rule === 'Parameter') {
+      const name = el.children[0];
+      const kind = el.children.find(
+        (c): c is SemanticNode => c.kind === 'node' && c.rule === 'Kind',
+      );
+      if (
+        name?.kind === 'name' &&
+        name.binding?.id === id &&
+        kind &&
+        el.children.some(c => tokenText(c) === 'is')
+      ) {
+        const shape = namedShape(
+          home,
+          kind.children.map(tokenText).join(' '),
+          all,
+        );
+        return shape ? [shape] : [];
+      }
+      continue;
+    }
+    if (el.rule !== 'Handler') {
+      continue;
+    }
+    const children = el.children;
     for (const [i, pattern] of children.entries()) {
       if (pattern.kind !== 'node' || pattern.rule !== 'Pattern') {
         continue;

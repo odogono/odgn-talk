@@ -8016,13 +8016,23 @@ pub const Group = struct {
                 defer x.release();
                 const want = ops[0].text;
                 const is = if (std.mem.eql(u8, want, "integer"))
-                    x.data == .number and (if (x.data.number.integer(i64)) |_| true else |_| false)
+                    x.data == .number and x.data.number.isInteger()
                 else
                     std.mem.eql(u8, kindName(x), want);
                 // An `operator`: its boolean is a new value.
                 const r = try boolean(gpa, is);
                 m.result = r.retain();
                 try g.push(frame, r);
+            },
+            .check_kind => {
+                const x = pop(frame);
+                defer x.release();
+                const want = ops[0].text;
+                const ok = if (std.mem.eql(u8, want, "integer"))
+                    x.data == .number and x.data.number.isInteger()
+                else
+                    std.mem.eql(u8, kindName(x), want);
+                if (!ok) return g.wrongKind(want, x);
             },
             .convert, .can_convert => {
                 const v = pop(frame);

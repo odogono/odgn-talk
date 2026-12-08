@@ -1980,3 +1980,47 @@ end t
 on t report
   put line - 1 of report into x
 end t
+-- case: literal-value Shapes (ADR 0191)
+-- expect: parses
+shape Event is {type: "invoice", amount: GBP} or {type: "refund", reason: text}
+shape Direction is "ascending" or "descending"
+shape RawTag is """exact""" or `static\nline`
+shape Bounds is -10 or 0 or 1.5 or -5 GBP or 10 days or 1 1/s
+shape Flag is true or false
+shape Empty is nothing
+shape MaybeText is text or nothing
+shape Nested is {ok: true, value: optional (1 or "none"), ...}
+-- case: interpolated text is not a literal-value Shape (ADR 0191)
+-- expect: unexpected token at 1:14
+shape Bad is `hello ${name}`
+-- case: minus in a Shape must precede a number (ADR 0191)
+-- expect: unexpected token at 1:16
+shape Bad is - text
+-- case: bad Unit on a Quantity literal in a Shape (ADR 0191)
+-- expect: bad unit at 1:17
+shape Bad is 10 m/foo
+-- case: Parameter Shapes on function parameters (ADR 0192)
+-- expect: parses
+shape Invoice is {type: "invoice", amount: GBP}
+function sum xs is a list
+  return 0
+end sum
+function sort xs is a list, direction is a text = "ascending"
+  return xs
+end sort
+function pay inv is an Invoice, retries is an integer = 3, note is a civil date = "2026-12-08" as civil date
+  return inv
+end pay
+function negated x is not a text
+  return x
+end negated
+-- case: Parameter Shape needs an article after `is` (ADR 0192)
+-- expect: unexpected token at 1:19
+function bad x is text
+  return x
+end bad
+-- case: Parameter Shape rejects inline compound Shapes (ADR 0192)
+-- expect: unexpected token at 1:27
+function bad xs is a list of text
+  return xs
+end bad

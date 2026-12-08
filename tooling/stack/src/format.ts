@@ -238,7 +238,8 @@ const leaves = (tree: SyntaxNode, source: string): Leaf[] => {
         attachRight:
           child.kind === 'token' &&
           child.t === 'op' &&
-          ((element.rule === 'Unary' && child.v === '-') ||
+          (((element.rule === 'Unary' || element.rule === 'ShapeTerm') &&
+            child.v === '-') ||
             (child.v === '^' && child.mode !== 'operator')),
         group:
           (element.rule === 'ShapeTerm' || element.rule === 'PatternGroup') &&

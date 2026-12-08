@@ -17,6 +17,8 @@ import {
   type SemanticToken,
 } from './semantic';
 import { parseUnit, unitEntry, unitText, UnitError } from './units';
+import { dec, quantity } from './values';
+import { numberText } from './canonical';
 
 export type OperationMode = 'immediate' | 'suspending' | 'fire-and-forget';
 /** Each Grant's Operations, by the name the Script uses. */
@@ -52,40 +54,68 @@ const nodesOf = (n: SemanticNode, rule: string) =>
   n.children.filter(
     (c): c is SemanticNode => c.kind === 'node' && c.rule === rule,
   );
-// An Expression that is a single Primary, down the chain of one-child nodes.
-const primaryOf = (e: SemanticNode): SemanticNode | undefined => {
+// An Expression that is a single Primary, optionally prefixed by unary `-`.
+const primaryOf = (
+  e: SemanticNode,
+): { neg: boolean; primary: SemanticNode } | undefined => {
   let current: SemanticNode = e;
+  let neg = false;
   while (current.rule !== 'Primary') {
+    if (
+      current.rule === 'Unary' &&
+      current.children.length === 2 &&
+      current.children[0]?.kind === 'token' &&
+      current.children[0].text === '-' &&
+      current.children[1]?.kind === 'node'
+    ) {
+      neg = !neg;
+      current = current.children[1];
+      continue;
+    }
     const only = current.children.filter(c => c.kind === 'node');
     if (only.length !== 1 || current.children.length !== 1) {
       return undefined;
     }
     current = only[0] as SemanticNode;
   }
-  return current;
+  return { neg, primary: current };
 };
 
 // A literal argument, as far as the load-time check can see it.
 type Literal =
-  | { k: 'kind'; kind: string }
-  | { k: 'quantity'; unit: string | null }
+  | { k: 'kind'; kind: 'nothing' }
+  | { k: 'kind'; kind: 'boolean'; value: boolean }
+  | { k: 'kind'; kind: 'text'; value: string }
+  | { k: 'kind'; kind: 'number'; text: string | null }
+  | { k: 'quantity'; text: string | null; unit: string | null }
   | { k: 'list' }
   | { k: 'map'; keys: string[]; open: boolean };
+const signedNumberText = (raw: string, neg: boolean): string | null => {
+  try {
+    return numberText(raw, neg);
+  } catch {
+    return null;
+  }
+};
 const literalOf = (e: SemanticNode): Literal | undefined => {
-  const p = primaryOf(e);
-  if (!p) {
+  const found = primaryOf(e);
+  if (!found) {
     return undefined;
   }
+  const { neg, primary: p } = found;
   const [a, b] = p.children;
   if (p.children.length === 1 && a?.kind === 'token') {
     if (a.type === 'num') {
-      return { k: 'kind', kind: 'number' };
+      return { k: 'kind', kind: 'number', text: signedNumberText(a.text, neg) };
+    }
+    if (neg) {
+      return undefined;
     }
     if (a.type === 'str') {
-      return { k: 'kind', kind: 'text' };
+      return { k: 'kind', kind: 'text', value: a.text };
     }
     if (a.type === 'word' && (a.text === 'true' || a.text === 'false')) {
-      return { k: 'kind', kind: 'boolean' };
+      return { k: 'kind', kind: 'boolean', value: a.text === 'true' };
     }
     if (a.type === 'word' && a.text === 'nothing') {
       return { k: 'kind', kind: 'nothing' };
@@ -98,14 +128,18 @@ const literalOf = (e: SemanticNode): Literal | undefined => {
     b?.kind === 'token' &&
     b.type === 'unit'
   ) {
+    const text = signedNumberText(a.text, neg);
     try {
-      return { k: 'quantity', unit: unitText(parseUnit(b.text)) };
+      return { k: 'quantity', text, unit: unitText(parseUnit(b.text)) };
     } catch (error) {
       if (error instanceof UnitError) {
-        return { k: 'quantity', unit: null };
+        return { k: 'quantity', text, unit: null };
       }
       throw error;
     }
+  }
+  if (neg) {
+    return undefined;
   }
   if (p.children.length === 1 && a?.kind === 'node' && a.rule === 'List') {
     return { k: 'list' };
@@ -138,6 +172,42 @@ const fits = (l: Literal, s: Shape): boolean => {
       return s.of.some(option => fits(l, option));
     case 'optional':
       return (l.k === 'kind' && l.kind === 'nothing') || fits(l, s.of);
+    case 'literal': {
+      const target = s.value;
+      if (target.kind === 'text') {
+        return (
+          l.k === 'kind' && l.kind === 'text' && l.value === target.asText()
+        );
+      }
+      if (target.kind === 'boolean') {
+        return (
+          l.k === 'kind' && l.kind === 'boolean' && l.value === target.asBool()
+        );
+      }
+      if (target.kind === 'number') {
+        if (l.k !== 'kind' || l.kind !== 'number') {
+          return false;
+        }
+        if (l.text === null) {
+          return true;
+        }
+        return dec(l.text).equals(target);
+      }
+      if (target.kind === 'quantity') {
+        if (l.k !== 'quantity') {
+          return false;
+        }
+        if (l.unit === null || l.text === null) {
+          return true;
+        }
+        const q = target.asQuantityRef()!;
+        return (
+          l.unit === unitText(q.unit) &&
+          quantity(dec(l.text), l.unit).equals(target)
+        );
+      }
+      return false;
+    }
     case 'kind':
       return (
         (l.k === 'kind' && l.kind === s.kind) ||

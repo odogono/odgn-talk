@@ -458,6 +458,13 @@ export const decodeShape = (raw: unknown): Shape => {
     if (k === 'oneOf' && Array.isArray(v)) {
       return { k, of: v.map(decodeShape) };
     }
+    if (k === 'literal') {
+      try {
+        return shape.literal(decodeValue(canonicalJSON(v), () => undefined));
+      } catch {
+        return malformed('invalid literal Shape');
+      }
+    }
     if (k === 'object') {
       return { k, kind: string(v) };
     }

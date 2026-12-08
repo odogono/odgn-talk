@@ -1,0 +1,11 @@
+-- helpers.talk: exported Shape and functions with Parameter Shapes.
+
+shape Direction is "ascending" or "descending"
+
+function order xs is a list, dir is a Direction = "ascending"
+  return {xs: xs, dir: dir}
+end order
+
+function bump n is an integer
+  return n + 1
+end bump

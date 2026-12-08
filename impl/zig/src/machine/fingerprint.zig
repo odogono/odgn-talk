@@ -6,6 +6,7 @@
 const std = @import("std");
 const sorting = @import("../sort.zig");
 const Allocator = std.mem.Allocator;
+const encoding = @import("../encoding.zig");
 const capabilities = @import("capabilities.zig");
 const version = @import("../generated/version.zig").version;
 const cost_model = @import("../generated/costs.zig").costs;
@@ -39,6 +40,11 @@ pub fn writeShape(w: *std.Io.Writer, s: *const capabilities.Shape) std.Io.Writer
         .object => |k| {
             try w.writeAll("{\"object\":");
             try writeString(w, k);
+            try w.writeByte('}');
+        },
+        .literal => |v| {
+            try w.writeAll("{\"literal\":");
+            encoding.write(w, v) catch return error.WriteFailed;
             try w.writeByte('}');
         },
         .list => |x| {

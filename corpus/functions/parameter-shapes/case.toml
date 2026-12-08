@@ -1,0 +1,40 @@
+# Unblessed: function Parameter Shapes, defaults, Library calls, Function Values and restricted callbacks (#2445); first blessing awaits human review.
+# parameter-shapes: pins function Parameter Shapes (ADR 0192): Kind, `integer`
+# and Named Shape checks left to right on entry; `at` at `is`; nested `path`
+# and `not encodable`; defaults checked on entry and at load (`bad default`,
+# no cascade after `initialiser failed`); `negated shape` and bare Unit
+# `unknown kind`; Library calls, Function Value calls, and restricted callbacks.
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[libraries]]
+name = "helpers"
+version = "1"
+source = "helpers.talk"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+
+[[scripts]]
+name = "bad-default"
+source = "bad-default.talk"
+
+[[scripts]]
+name = "bad-shape-default"
+source = "bad-shape-default.talk"
+
+[[scripts]]
+name = "bad-init"
+source = "bad-init.talk"
+
+[[scripts]]
+name = "bad-negated"
+source = "bad-negated.talk"
+
+[[scripts]]
+name = "bad-unit"
+source = "bad-unit.talk"

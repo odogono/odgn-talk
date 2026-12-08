@@ -249,6 +249,7 @@ typedef struct talk_field {
     bool optional;
 } talk_field;
 
+talk_host_error_code talk_literal(const talk_value *v, talk_shape **out);
 talk_host_error_code talk_quantity_of(const char *unit, size_t len, talk_shape **out);
 talk_host_error_code talk_quantity_kind(const char *kind, size_t len, talk_shape **out);
 talk_host_error_code talk_list_of(const talk_shape *s, talk_shape **out);

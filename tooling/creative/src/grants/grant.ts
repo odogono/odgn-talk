@@ -2,6 +2,7 @@
 // Script Manifest and the Library declarations are derived, and the
 // Capability a Play Session builds from them over the state it passes in.
 import {
+  encodeValue,
   shape,
   type CapabilityDef,
   type Grant,
@@ -79,6 +80,8 @@ export const shapeData = (s: Shape): unknown => {
       return { quantity: s.unit };
     case 'unitKind':
       return { unitKind: s.kind };
+    case 'literal':
+      return { literal: JSON.parse(encodeValue(s.value)) };
     case 'list':
       return { list: shapeData(s.of) };
     case 'oneOf':

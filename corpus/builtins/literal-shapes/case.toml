@@ -1,0 +1,38 @@
+# Unblessed: literal-value Shapes across shape declarations, Built-ins and Capability arguments (#2445); first blessing awaits human review.
+# literal-shapes: pins scalar literal Shapes (ADR 0191): `ShapeExpr` lowering
+# (including `nothing` -> `"nothing"`, `-0` -> `0`, singular Unit normalisation),
+# acceptance (`1.0` matches `1`, `1.0 m` matches `1 m`, `100 cm` does not),
+# exact NFC text matching and Character-metered Fuel, hand-written `{literal: v}`
+# validation (`invalid literal`, `ambiguous shape`), and Capability `{literal = ...}`
+# load-time `wrong argument` and runtime `wrong kind`.
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[operations]]
+capability = "orders"
+name = "sort"
+mode = "immediate"
+args = [{ oneOf = [{ literal = "\"ascending\"" }, { literal = "\"descending\"" }] }]
+result = "text"
+cost = { fuel = 10 }
+
+[[operations]]
+capability = "orders"
+name = "measure"
+mode = "immediate"
+args = [{ literal = "1 m" }]
+result = "text"
+cost = { fuel = 10 }
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { orders = { ops = "all" } }
+
+[[scripts]]
+name = "bad"
+source = "bad.talk"
+grants = { orders = { ops = "all" } }

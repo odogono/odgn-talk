@@ -1,8 +1,14 @@
 // Operation Declarations in the Host Manifest's data model, shared by saves
 // and Group Fingerprints. Bindings and executable Host functions stay out.
-import type { Grant, ValueOperation, Shape } from './capabilities';
-import { quoteJSON } from './encoding';
+import {
+  shape,
+  type Grant,
+  type ValueOperation,
+  type Shape,
+} from './capabilities';
+import { encodeValue, quoteJSON } from './encoding';
 import { HostError } from './errors';
+import { bool, dec, quantity, text } from './values';
 import type { Library, OperationRef } from './library';
 import type { ObjectKind } from './objects';
 import { languageVersion } from './generated/machine';
@@ -39,6 +45,8 @@ export const shapeData = (shape: Shape): unknown => {
       return 'value';
     case 'kind':
       return shape.kind;
+    case 'literal':
+      return { literal: JSON.parse(encodeValue(shape.value)) as unknown };
     case 'object':
       return { object: shape.kind };
     case 'quantity':
@@ -218,6 +226,41 @@ export const shapeOf = (data: unknown): Shape => {
         : { k: 'kind', kind: data };
   }
   const d = data as Record<string, unknown>;
+  if ('literal' in d) {
+    try {
+      const lit = d.literal;
+      if (typeof lit === 'string') {
+        return shape.literal(text(lit));
+      }
+      if (typeof lit === 'boolean') {
+        return shape.literal(bool(lit));
+      }
+      if (typeof lit === 'number' && Number.isSafeInteger(lit)) {
+        return shape.literal(dec(String(lit)));
+      }
+      if (lit && typeof lit === 'object' && !Array.isArray(lit)) {
+        const obj = lit as Record<string, unknown>;
+        const keys = Object.keys(obj);
+        if (keys.length === 1 && typeof obj.$dec === 'string') {
+          return shape.literal(dec(obj.$dec));
+        }
+        if (
+          keys.length === 1 &&
+          Array.isArray(obj.$quantity) &&
+          obj.$quantity.length === 2 &&
+          typeof obj.$quantity[0] === 'string' &&
+          typeof obj.$quantity[1] === 'string'
+        ) {
+          return shape.literal(
+            quantity(dec(obj.$quantity[0]), obj.$quantity[1]),
+          );
+        }
+      }
+      throw new HostError('invalid save');
+    } catch {
+      throw new HostError('invalid save');
+    }
+  }
   if (typeof d.object === 'string') {
     return { k: 'object', kind: d.object };
   }

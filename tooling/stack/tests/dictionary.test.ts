@@ -101,3 +101,42 @@ test('an Operation that declares labels is written as its labelled call', () => 
     }),
   ).toThrow();
 });
+
+test('manifest reads and dictionary prints literal Shapes (ADR 0191)', () => {
+  const [sort] = readDictionary({
+    ...manifest({}),
+    grants: [
+      {
+        name: 'orders',
+        capability: 'orders',
+        operations: [
+          {
+            name: 'sort',
+            mode: 'immediate',
+            args: [
+              { oneOf: [{ literal: 'ascending' }, { literal: 'descending' }] },
+              { literal: { $quantity: ['10', 'day'] } },
+            ],
+          },
+        ],
+      },
+    ],
+  })[0]!.operations;
+  expect(sort!.call).toBe(
+    'ask orders to sort ‹"ascending" or "descending"›, ‹10 days›',
+  );
+  expect(() =>
+    readManifest({
+      ...manifest({}),
+      grants: [
+        {
+          name: 'orders',
+          capability: 'orders',
+          operations: [
+            { name: 'bad', mode: 'immediate', args: [{ literal: null }] },
+          ],
+        },
+      ],
+    }),
+  ).toThrow();
+});

@@ -2,7 +2,7 @@
 
 Named Shapes ([ADR 0168](0168-scripts-declare-named-shapes-in-an-english-spelling.md)) and Clause Shapes ([ADR 0171](0171-a-handler-clause-may-require-a-shape-of-a-parameter.md)) let Scripts declare and test structured data, yet NorthTalk's tagged maps (`{type: "invoice", amount: GBP}`, `{code: "timeout", …}`) and enumerated options (`"ascending" or "descending"`) can only constrain a field to `"text"`, leaving discriminated unions unable to distinguish their variants ([#2445](https://github.com/odogono/odgn-talk/issues/2445), [#2054](https://github.com/odogono/odgn-talk/issues/2054), [#861](https://github.com/odogono/odgn-talk/issues/861)). Shapes now accept exact scalar literal values as a first-class `{literal: v}` Shape across `ShapeExpr`, the Shape check Built-ins, Host Shape constructors, the Host Manifest and the Group Fingerprint.
 
-```text
+```talk
 shape Event is {type: "invoice", amount: GBP} or {type: "refund", reason: text}
 shape Direction is "ascending" or "descending"
 ```

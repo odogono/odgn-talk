@@ -2721,6 +2721,9 @@ export fn talk_quantity_of(unit: ?[*]const u8, len: usize, out: *?*Shape) HostEr
 export fn talk_quantity_kind(kind: ?[*]const u8, len: usize, out: *?*Shape) HostErrorCode {
     return shapeResult(out, Shape.quantityKind(allocator, bytes(kind, len) catch return .invalid_value));
 }
+export fn talk_literal(v: *const Value, out: *?*Shape) HostErrorCode {
+    return shapeResult(out, Shape.literal(allocator, v));
+}
 export fn talk_list_of(inner: *const Shape, out: *?*Shape) HostErrorCode {
     const r = retained(inner);
     return shapeResult(out, Shape.listOf(allocator, r) catch |err| {

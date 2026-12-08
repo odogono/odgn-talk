@@ -32,10 +32,12 @@ import {
 } from './objects';
 import type { HostObject } from './objects';
 import type { SqliteBinding } from './sqlite-capability';
+import { readDisplay } from './readers';
 import type { TranscriptItem } from './session/transcript';
 
 export type ShapeSpec =
   | string
+  | { literal: string }
   | { quantity: string }
   | { unitKind: string }
   | { list: ShapeSpec }
@@ -210,6 +212,8 @@ export const shapeSpec = (s: Shape): ShapeSpec => {
   switch (s.k) {
     case 'kind':
       return s.kind;
+    case 'literal':
+      return { literal: s.value.toString() };
     case 'any':
     case 'value':
       return s.k;
@@ -421,6 +425,9 @@ export const shapeOf = (s: ShapeSpec): Shape => {
       throw new Error(`Unknown Shape ${s}`);
     }
     return k;
+  }
+  if ('literal' in s) {
+    return shape.literal(readDisplay(s.literal));
   }
   if ('quantity' in s) {
     return shape.quantityOf(s.quantity);

@@ -459,6 +459,17 @@ cost = "operator"
 does = "`a is a K`, and `a is an integer`"
 
 [[instruction]]
+name = "check-kind"
+group = "operators"
+operands = ["kind"]
+pops = 1
+pushes = 0
+suspends = false
+cost = "test"
+errors = ["wrong kind"]
+does = "Checks a `function` Parameter Shape for a kind or `integer`, raising `wrong kind` on mismatch"
+
+[[instruction]]
 name = "is-empty"
 group = "operators"
 operands = []

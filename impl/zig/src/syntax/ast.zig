@@ -97,7 +97,10 @@ pub const Function = struct {
     end: Tok,
 };
 
-pub const Parameter = struct { name: Tok, default: ?*Expr };
+pub const Parameter = struct { name: Tok, shape: ?ClauseShape = null, default: ?*Expr, default_start: usize = 0 };
+
+/// A text, `-`? number with an optional Unit, `true`, `false` or `nothing`.
+pub const Literal = struct { minus: ?Tok, value: Tok, unit: ?Tok };
 
 pub const Constant = struct { keyword: Tok, name: Tok, value: *Expr };
 
@@ -121,6 +124,8 @@ pub const ShapeExpr = struct {
         optional: *ShapeExpr,
         one_of: []const *ShapeExpr,
         map: ShapeMap,
+        /// A scalar literal Shape term (ADR 0191).
+        literal: Literal,
     },
 };
 
@@ -512,7 +517,7 @@ pub const Pattern = struct {
         pin: Tok,
         /// A text, `-`? number with an optional Unit, `true`, `false` or
         /// `nothing`.
-        literal: struct { minus: ?Tok, value: Tok, unit: ?Tok },
+        literal: Literal,
         list: []const ListPatternItem,
         map: []const MapPatternEntry,
         text: *TextPattern,

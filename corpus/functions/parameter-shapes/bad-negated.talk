@@ -1,0 +1,5 @@
+-- bad-negated.talk: `is not a` reports `negated shape` at `not`.
+
+function f x is not a text
+  return x
+end f

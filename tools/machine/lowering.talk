@@ -4,6 +4,12 @@
 
 use map from list
 
+shape Tag is {type: "ok", code: 200}
+
+function checkedTag xs is a list, n is an integer, tag is a Tag
+  return [xs, n, tag]
+end checkedTag
+
 on coverage door, k, row, packet
   set the (k) of door to "open"
   refresh and wait

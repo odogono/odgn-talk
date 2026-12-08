@@ -514,6 +514,7 @@ export const checkConstructs = (
         checkComparison(node, report, isShape);
         break;
       case 'Handler':
+      case 'Parameter':
         checkClauseShapes(node, report, isShape);
         break;
       case 'Conversion':

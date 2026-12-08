@@ -38,6 +38,43 @@ func TestConformsAndExplain(t *testing.T) {
 	}
 }
 
+func TestLiteralShape(t *testing.T) {
+	text := func(s string) Value { v, _ := Text(s); return v }
+	dir := OneOf(Literal(text("ascending")), Literal(text("descending")))
+	if !Conforms(text("ascending"), dir) {
+		t.Fatal("exact text literal should conform")
+	}
+	if Conforms(text("Ascending"), dir) {
+		t.Fatal("literal text must be case-sensitive")
+	}
+	wantDir := `[{"code":"wrong kind","expected":"\"ascending\" or \"descending\"","got":"text","value":"sideways",` +
+		`"alternatives":[[{"code":"wrong kind","expected":"\"ascending\"","got":"text","value":"sideways"}],` +
+		`[{"code":"wrong kind","expected":"\"descending\"","got":"text","value":"sideways"}]]}]`
+	if got := encoded(t, Explain(text("sideways"), dir)); got != wantDir {
+		t.Fatalf("dir explain = %s", got)
+	}
+	meter := Literal(must(Quantity(mustDec(Int(1)), "m")))
+	onePointZeroM := must(Quantity(mustDec(must(Dec("1.0"))), "m"))
+	hundredCM := must(Quantity(mustDec(Int(100)), "cm"))
+	if !Conforms(onePointZeroM, meter) {
+		t.Fatal("1.0 m should conform to 1 m")
+	}
+	if Conforms(hundredCM, meter) {
+		t.Fatal("100 cm must not conform to 1 m")
+	}
+	if got := encoded(t, Explain(hundredCM, meter)); got != `[{"code":"wrong kind","expected":"1 m","got":"quantity","value":{"$quantity":["100","cm"]}}]` {
+		t.Fatalf("meter explain = %s", got)
+	}
+	defer func() {
+		r := recover()
+		he, ok := r.(*HostError)
+		if !ok || he.Code != InvalidValue {
+			t.Fatalf("Literal(Nothing) panic = %#v, want InvalidValue", r)
+		}
+	}()
+	_ = Literal(Nothing)
+}
+
 func must(v Value, err error) Value {
 	if err != nil {
 		panic(err)

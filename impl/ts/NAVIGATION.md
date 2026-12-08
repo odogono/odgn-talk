@@ -58,10 +58,10 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 ## Shapes and Shape checks
 
-- Implementation: `decodeShape` and `shapeDiagnostics` in [capabilities.ts](src/capabilities.ts), the `is a Shape` Built-in in [operations.ts](src/operations.ts), Clause Shape `mismatches` in [group.ts](src/group.ts)
-- Rules: [Shape checks](../../spec/07-libraries-and-the-standard-library.md#shape-checks), [Shape declarations](../../spec/07-libraries-and-the-standard-library.md#shape-declarations), [Shapes at the boundary](../../spec/09-embedding.md#shapes)
-- Tests and cases: [shape-checks.test.ts](tests/shape-checks.test.ts), [named-shapes.test.ts](tests/named-shapes.test.ts), [object-shapes.test.ts](tests/object-shapes.test.ts), [Clause Shape cases](../../corpus/fallback/clause-shapes/)
-- First check: `bun test impl/ts/tests/shape-checks.test.ts && bun run corpus:run fallback`
+- Implementation: `decodeShape`, `shape.literal` and `shapeDiagnostics` in [capabilities.ts](src/capabilities.ts), `ShapeTerm` literals and `shapeQualifier` in [parser.ts](src/parser.ts) / [shapes.ts](src/shapes.ts), `check-kind` and `bad default` in [lowering.ts](src/lowering.ts) / [machine.ts](src/machine.ts), the `is a Shape` Built-in in [operations.ts](src/operations.ts), Clause Shape `mismatches` in [group.ts](src/group.ts)
+- Rules: [Shape checks](../../spec/07-libraries-and-the-standard-library.md#shape-checks), [Shape declarations](../../spec/07-libraries-and-the-standard-library.md#shape-declarations), [Shapes at the boundary](../../spec/09-embedding.md#shapes), [ADR 0191](../../docs/adr/0191-shapes-accept-scalar-literal-values.md), [ADR 0192](../../docs/adr/0192-functions-may-require-a-shape-of-a-parameter.md)
+- Tests and cases: [shape-checks.test.ts](tests/shape-checks.test.ts), [named-shapes.test.ts](tests/named-shapes.test.ts), [literal-and-parameter-shapes.test.ts](tests/literal-and-parameter-shapes.test.ts), [object-shapes.test.ts](tests/object-shapes.test.ts), [Clause Shape cases](../../corpus/fallback/clause-shapes/), [literal Shapes](../../corpus/builtins/literal-shapes/), [Parameter Shapes](../../corpus/functions/parameter-shapes/)
+- First check: `bun test impl/ts/tests/shape-checks.test.ts impl/ts/tests/literal-and-parameter-shapes.test.ts && bun run corpus:run fallback builtins/literal-shapes functions/parameter-shapes`
 
 ## Values and collections
 

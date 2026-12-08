@@ -958,6 +958,29 @@ class Parser {
       if (this.isOp(t, '{')) {
         return (yield this.shapeMap()) as Node;
       }
+      if (t.t === 'str') {
+        this.next('type');
+        return { k: 'ShapeLiteral', v: t };
+      }
+      if (this.isOp(t, '-') || t.t === 'num') {
+        const neg = this.isOp(t, '-');
+        if (neg) {
+          this.next('type');
+        }
+        const n = neg ? this.peek(0) : t;
+        if (n.t !== 'num') {
+          this.fail(n, 'a number');
+        }
+        this.next(neg ? 'operand' : 'type');
+        const u = this.peek(0, 'unit');
+        const unit =
+          u.t === 'unit' || u.t === 'error' ? this.next('unit').v : null;
+        return { k: 'ShapeLiteral', neg, v: n.v, unit };
+      }
+      if (this.isWord(t, 'true', 'false', 'nothing')) {
+        this.next('type');
+        return { k: 'ShapeLiteral', v: t.v };
+      }
       if (this.isWord(t, 'optional')) {
         this.next();
         return { k: 'ShapeOptional', shape: (yield this.shapeTerm()) as Node };
@@ -1162,13 +1185,12 @@ class Parser {
     }
   }
 
-  // A Handler parameter: a pattern, then an optional Clause Shape, `is a`
-  // and a kind or Shape name (ADR 0171). Its words are the Handler's own
-  // leaves after the Pattern. `is not a` parses; the loader refuses it.
-  private *headParam(): ParseTask<Node> {
-    const p = (yield this.pattern()) as Node;
+  // Optional `is [not] (a|an) Kind`, shared by Handler Clause Shapes (ADR 0171)
+  // and function Parameter Shapes (ADR 0192). `is not a` parses; the loader
+  // refuses it as `negated shape`.
+  private *shapeQualifier(): ParseTask<void> {
     if (!this.atOperatorWord('is')) {
-      return p;
+      return;
     }
     this.next('operator');
     if (this.atWord('not')) {
@@ -1180,6 +1202,14 @@ class Parser {
     }
     this.next();
     yield this.kind();
+  }
+
+  // A Handler parameter: a pattern, then an optional Clause Shape, `is a`
+  // and a kind or Shape name (ADR 0171). Its words are the Handler's own
+  // leaves after the Pattern. `is not a` parses; the loader refuses it.
+  private *headParam(): ParseTask<Node> {
+    const p = (yield this.pattern()) as Node;
+    yield this.shapeQualifier();
     return p;
   }
 
@@ -1191,6 +1221,7 @@ class Parser {
         'operand',
         'a parameter',
       )) as string;
+      yield this.shapeQualifier();
       let dflt: Node | null = null;
       if (this.isOp(this.peek(0, 'operator'), '=')) {
         this.next('operator');
