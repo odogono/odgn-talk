@@ -1160,24 +1160,38 @@ export class Parser {
     };
   }
 
-  askTell(): Node {
-    const verb = this.next().v;
+  // Receiver and Ask Word shared by statement `ask`/`tell` and expression
+  // `(ask …)` (ADR 0185, ADR 0193). `tell` takes only `to`.
+  operationHead(allowFor: boolean): { askFor?: true; target: Node } {
     const target = this.expr();
-    // `ask` takes its Ask Word, `to` or `for` (ADR 0185); which one a call
-    // must write is a load rule. The word after it is always an Operation
-    // name, reserved or not.
-    const askFor = verb === 'ask' && this.atWord('for');
+    const askFor = allowFor && this.atWord('for');
     if (askFor) {
       this.next();
     } else {
       this.expectWord('to', 'operator');
     }
+    return { target, ...(askFor ? { askFor: true as const } : {}) };
+  }
+
+  askTell(): Node {
+    const verb = this.next().v;
     return {
       k: verb,
-      target,
-      ...(askFor ? { askFor } : {}),
+      ...this.operationHead(verb === 'ask'),
       ...this.operation(verb === 'ask', verb === 'ask'),
     };
+  }
+
+  // `(ask g to/for op args)` in expression position (ADR 0193). Same receiver,
+  // Ask Word, Operation name and `OperationArgs` rules as statement `ask`, with
+  // neither a Result Target nor `and wait`.
+  askExpr(): Node {
+    const at = this.next();
+    return this.at(at, {
+      k: 'AskExpr',
+      ...this.operationHead(true),
+      ...this.operation(false, false),
+    });
   }
 
   // `tell g to op args`, or, where a block may go, a `tell g` block of
@@ -2205,6 +2219,11 @@ export class Parser {
       case 'op':
         if (t.v === '(') {
           this.next();
+          if (this.atWord('ask')) {
+            const e = this.nested(() => this.askExpr());
+            this.expectOp(')');
+            return e;
+          }
           const e = this.nested(() => this.expr());
           this.expectOp(')');
           return { k: 'Group', e };

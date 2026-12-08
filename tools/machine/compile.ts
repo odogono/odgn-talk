@@ -747,6 +747,11 @@ const freeNames = (e: any): string[] => {
       walk(x.body, inner);
       return;
     }
+    if (x.k === 'AskExpr') {
+      // The Grant name after `ask` is not a local variable to capture (ADR 0193).
+      walk(x.args, bound);
+      return;
+    }
     if (x.k === 'Name' || x.k === 'Pin') {
       add(x.name);
     }
@@ -2690,25 +2695,31 @@ export class BodyCompiler {
     this.storeResultTarget(s.into);
   }
 
-  askTell(s: Node) {
-    if (s.target.k !== 'Name') {
-      this.fail(s.target, "`ask` and `tell` take a Grant's name");
+  // Shared prelude for statement `ask`/`tell` and expression `(ask …)`:
+  // validate the Grant name and optional mode, lower arguments, and set `at`.
+  prepareOperationCall(
+    n: Node,
+    expectedMode: 'immediate' | 'suspending' | 'fire-and-forget',
+  ): string {
+    if (n.target.k !== 'Name') {
+      this.fail(n.target, "`ask` and `tell` take a Grant's name");
     }
-    const mode = this.u.opts.grants?.[s.target.name]?.[s.op]?.mode;
+    const mode = this.u.opts.grants?.[n.target.name]?.[n.op]?.mode;
+    if (mode && mode !== expectedMode) {
+      this.fail(n, 'the call does not fit its Operation (wrong mode)');
+    }
+    n.args.forEach((a: Node) => this.expr(a));
+    this.at(n);
+    return n.target.name;
+  }
+
+  askTell(s: Node) {
     if (s.k === 'tell' && s.into) {
       this.fail(s, 'a fire-and-forget Operation has no result (wrong mode)');
     }
-    if (
-      mode &&
-      (s.k === 'tell'
-        ? mode !== 'fire-and-forget'
-        : mode !== (s.wait ? 'suspending' : 'immediate'))
-    ) {
-      this.fail(s, 'the call does not fit its Operation (wrong mode)');
-    }
-    s.args.forEach((a: Node) => this.expr(a));
-    this.at(s);
-    const g = s.target.name;
+    const expectedMode =
+      s.k === 'tell' ? 'fire-and-forget' : s.wait ? 'suspending' : 'immediate';
+    const g = this.prepareOperationCall(s, expectedMode);
     if (s.k === 'tell') {
       return void this.emit('tell', [g, s.op, s.args.length]);
     }
@@ -2723,6 +2734,13 @@ export class BodyCompiler {
     this.emit(s.wait ? 'ask-wait' : 'ask', [g, s.op, s.args.length]);
     this.emit('store', [0], ['it']);
     this.storeResultTarget(s.into);
+  }
+
+  // `(ask g to/for op args)` lowers as statement `ask` without `store 0`,
+  // positioned at `ask` (ADR 0193).
+  askExpr(n: Node) {
+    const g = this.prepareOperationCall(n, 'immediate');
+    this.emit('ask', [g, n.op, n.args.length]);
   }
 
   storeResultTarget(n?: Node) {
@@ -3269,6 +3287,8 @@ export class BodyCompiler {
         return void this.load(n.name, n);
       case 'Call':
         return this.call(n, false);
+      case 'AskExpr':
+        return this.askExpr(n);
       case 'otherwise': {
         const end = this.label();
         this.expr(n.l);

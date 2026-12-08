@@ -215,9 +215,11 @@ ChunkLevel     ::= Postfix ( 'delimited' 'by' Postfix )?
                    /* `delimited by` only after a Chunk Expression or a plural chunk property */
 Postfix        ::= Primary ( "'s" Key )*
 Key            ::= 'code' 'points' | Word
-Primary        ::= Number Unit? | Text | InterpolatedText | PathLiteral | TextPattern | BinaryBuild | '(' Expression ')'
+Primary        ::= Number Unit? | Text | InterpolatedText | PathLiteral | TextPattern | BinaryBuild
+                 | '(' Expression ')' | AskExpression
                  | List | Map | 'true' | 'false' | 'nothing' | 'it' | 'me'
                  | The | ReplaceExpression | MatchSearch | ObjectElement | Chunk | Call | Name
+AskExpression  ::= '(' 'ask' Expression ( 'to' | 'for' ) Word OperationArgs? ')'
 Call           ::= Name CallOpen ExpressionList? ')'
 Chunk          ::= ChunkWord Range 'of' Postfix
 ChunkWord      ::= 'code' ( 'point' | 'points' ) | Name  /* a chunk kind's singular or plural */
