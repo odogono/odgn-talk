@@ -93,6 +93,7 @@ const OPERAND_WORDS = new Set([
   'it',
   'me',
   'given',
+  'if',
   'replace',
 ]);
 // Words that end a line in operator position and so continue it.
@@ -1634,6 +1635,9 @@ export class Parser {
     if (this.atWord('given')) {
       return this.lambda();
     }
+    if (this.atWord('if')) {
+      return this.ifExpression();
+    }
     // A Whose Clause is a whole Expression, as a Lambda is (ADR 0074): an
     // Every Head is decided at the start of one, and an ordinal Chunk
     // Expression takes `whose` only when it is the whole operand.
@@ -1709,6 +1713,25 @@ export class Parser {
       body,
       end: { line: end.line, col: end.col },
     };
+  }
+
+  // `if cond then a else b` (ADR 0186). `cond` and `then` are delimited by
+  // `then` and `else`, so `at` inside them is always Path Access; `else`
+  // inherits the enclosing call-argument context so a trailing `at` label
+  // still reads as one.
+  ifExpression(): Node {
+    const at = this.next();
+    const cond = this.nested(() => this.expr());
+    this.expectWord('then', 'operator');
+    const thenExpr = this.nested(() => this.expr());
+    this.expectWord('else', 'operator');
+    const elseExpr = this.expr();
+    return this.at(at, {
+      k: 'IfExpr',
+      cond,
+      then: thenExpr,
+      else: elseExpr,
+    });
   }
 
   defaultExpression(): Node {

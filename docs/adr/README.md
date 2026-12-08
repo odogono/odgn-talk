@@ -176,3 +176,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0183: Every Host's Message Layer codecs are generated from one catalogue](0183-every-hosts-message-layer-codecs-are-generated-from-one-catalogue.md)
 - [0184: Paths are a value kind written as Path Literals](0184-paths-are-a-value-kind-written-as-path-literals.md)
 - [0185: An Operation named for what it gives is asked `for`](0185-an-operation-named-for-what-it-gives-is-asked-for.md)
+- [0186: Conditional expressions use prefix `if … then … else`](0186-conditional-expressions-use-prefix-if-then-else.md)
