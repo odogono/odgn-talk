@@ -174,12 +174,13 @@ TimeoutBlock   ::= 'with' 'timeout' 'of' Expression NL Block 'end' 'timeout'?
 
 /* ## expressions */
 
-Expression     ::= Lambda | EveryHead Whose | Default Whose?
+Expression     ::= Lambda | IfExpression | EveryHead Whose | Default Whose?
                    /* `Whose` after `Default` only when it is an ordinal Chunk Expression, with or without its `delimited by`,
                       or an ordinal Object Element Reference */
 Default        ::= Or ( 'otherwise' Or )*
 OptionalKey    ::= Key | Text | '(' Expression ')'
 Lambda         ::= 'given' ( Pattern ( ',' Pattern )* )? ( ':' Expression | NL Block 'end' 'given'? )
+IfExpression   ::= 'if' Expression 'then' Expression 'else' Expression
 Or             ::= And ( 'or' And )*
 And            ::= Not ( 'and' Not )*  /* never `and` before `wait` */
 Not            ::= 'not' Not | Comparison

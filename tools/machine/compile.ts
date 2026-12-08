@@ -3237,6 +3237,20 @@ export class BodyCompiler {
         this.place(end);
         return;
       }
+      case 'IfExpr': {
+        const alt = this.label();
+        const end = this.label();
+        this.expr(n.cond);
+        this.at(n);
+        this.emit('branch-false', [alt]);
+        this.expr(n.then);
+        this.at(n);
+        this.emit('jump', [end]);
+        this.place(alt);
+        this.expr(n.else);
+        this.place(end);
+        return;
+      }
       case 'and':
       case 'or':
         return this.logical(n);

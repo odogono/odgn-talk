@@ -1,6 +1,6 @@
 # 8. The Abstract Machine and the Cost Model
 
-_Draws on:_ [ADR 0001](../docs/adr/0001-value-semantics.md), [ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md), [ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md), [ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0037](../docs/adr/0037-errors-raised-in-stdlib-code-point-at-the-scripts-call.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md).
+_Draws on:_ [ADR 0001](../docs/adr/0001-value-semantics.md), [ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md), [ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md), [ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0037](../docs/adr/0037-errors-raised-in-stdlib-code-point-at-the-scripts-call.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0186](../docs/adr/0186-conditional-expressions-use-prefix-if-then-else.md).
 
 Every Script and Library compiles to a code unit for one Abstract Machine: a stack machine with numbered local slots. The instruction set, and the exact instructions each construct lowers to, are normative, including which local slot each name gets and the order of the constant pool ([ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md)). Each instruction is one language-level operation, and is charged Fuel by the Cost Model. So both Cores charge the same Fuel, fault at the same instruction and report the same positions, and a Disassembly Case can pin a Script's lowering exactly ([chapter 11](11-the-trace-and-conformance.md)).
 
@@ -487,6 +487,7 @@ In the rules, ⟦e⟧ is the lowering of `e`. For an expression, it pushes one v
 | `not a`, `-a` | ⟦a⟧ `not`, or `negate` |
 | `a and b` | ⟦a⟧ `branch-false L1` ⟦b⟧ `check-boolean` `jump L2`, L1: `const false`, L2: |
 | `a or b` | ⟦a⟧ `branch-true L1` ⟦b⟧ `check-boolean` `jump L2`, L1: `const true`, L2: |
+| `if c then a else b` (expression) | ⟦c⟧ `branch-false L1` ⟦a⟧ `jump L2`, L1: ⟦b⟧, L2: |
 | `the k of x`, `x's k` | ⟦x⟧ `get-key k` |
 | `the (k) of x` | ⟦k⟧ ⟦x⟧ `get-key-computed` |
 | `the p of x`, for a Built-in property | ⟦x⟧ `property p`, or ⟦x⟧ ⟦d⟧ `property-delimited p` with `delimited by d` |
@@ -513,6 +514,15 @@ In the rules, ⟦e⟧ is the lowering of `e`. For an expression, it pushes one v
 The branch pops and pushes the same value, without copying or conversion,
 and preserves it on both edges. Its stack signature requires an incoming
 value. Both branch and pop point at `otherwise`.
+
+`if c then a else b` lowers to ⟦c⟧ `branch-false L1` ⟦a⟧ `jump L2`, L1: ⟦b⟧, L2:
+([ADR 0186](../docs/adr/0186-conditional-expressions-use-prefix-if-then-else.md)).
+Both `branch-false` and `jump` point at that expression's `if` token, so in an
+`else if` chain each nested conditional expression points its own `branch-false`
+and `jump` at its own `if`. It adds no instructions or Cost Model rates: a true
+branch pays 2 Fuel (`branch` plus `jump`) beyond ⟦c⟧ and ⟦a⟧, a false branch
+pays 1 Fuel (`branch`) beyond ⟦c⟧ and ⟦b⟧, and the unselected branch pays no
+Fuel or allocation.
 
 `the optional k of x` lowers to ⟦x⟧ `get-optional-key k`;
 `the optional (k) of x` lowers to ⟦k⟧ ⟦x⟧ `get-optional-key-computed`.
@@ -836,7 +846,7 @@ Each instruction has a source position, the second column of its disassembly lin
 - for a statement, its first token, for a `when`, `catch` or `wait for` branch, its first word, and for a Guard, its first token
 - for a Container write, each level's instructions (its index's `store`, its test, its read and its write) are that level's, and the value's `store`, the root's `load` and the root's `store` are the statement's
 - for a pattern, its first token, and for a Binary Pattern field, the field's first token
-- for a Lambda, `given`
+- for a Lambda, `given`, and for a conditional expression, `if`
 - for a body's closing `const nothing` and `return`, the `end` that closes it, or line 1, column 1 in the initialiser. A clause's `clause-fail` has the same position
 
 Some rules emit instructions for constructs the list doesn't place. Their positions are:
