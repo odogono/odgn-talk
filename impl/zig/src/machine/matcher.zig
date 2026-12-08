@@ -532,8 +532,11 @@ pub const Program = struct {
     captures: []Capture,
 };
 
+pub const CompileError = Allocator.Error || error{ InvalidValue, PatternTooLarge };
+
 const Compiler = struct {
     a: Allocator,
+    max_instructions: ?u64 = null,
     code: std.ArrayList(Inst) = .empty,
     captures: std.ArrayList(Capture) = .empty,
     tasks: std.ArrayList(Task) = .empty,
@@ -542,7 +545,10 @@ const Compiler = struct {
         return @intCast(c.code.items.len);
     }
 
-    fn emit(c: *Compiler, i: Inst) !void {
+    fn emit(c: *Compiler, i: Inst) CompileError!void {
+        if (c.max_instructions) |max| {
+            if (c.code.items.len >= max) return error.PatternTooLarge;
+        }
         try c.code.append(c.a, i);
     }
 
@@ -622,6 +628,9 @@ const Compiler = struct {
         element: struct { e: Element, fold: bool },
         /// `n` more copies of a count's atom.
         copies: struct { e: Element, fold: bool, n: usize },
+        /// After the first copy of a count's atom: stop if it emitted nothing,
+        /// check against `max_instructions`, otherwise continue with `n` copies.
+        after_first_copy: struct { e: Element, fold: bool, n: usize, start_code: usize, start_captures: usize },
         /// After `one or more of`'s body: split back to `l`.
         one_or_more: struct { l: u32, lazily: bool },
         /// After `zero or more of`'s body: jump back to the split at `l`.
@@ -642,8 +651,22 @@ const Compiler = struct {
         try c.tasks.append(c.a, .{ .element = .{ .e = e, .fold = fold } });
         while (c.tasks.pop()) |t| switch (t) {
             .element => |x| try c.step(x.e, x.fold),
+            .after_first_copy => |x| {
+                const delta = c.code.items.len - x.start_code;
+                if (delta == 0 and c.captures.items.len == x.start_captures) continue;
+                if (c.max_instructions) |max| {
+                    if (delta > 0) {
+                        const room = max -| c.code.items.len;
+                        const needed = std.math.mul(u64, x.n, delta) catch return error.PatternTooLarge;
+                        if (needed >= room) return error.PatternTooLarge;
+                    }
+                }
+                try c.tasks.append(c.a, .{ .copies = .{ .e = x.e, .fold = x.fold, .n = x.n } });
+            },
             .copies => |x| if (x.n > 0) {
-                try c.tasks.append(c.a, .{ .copies = .{ .e = x.e, .fold = x.fold, .n = x.n - 1 } });
+                if (x.n > 1) {
+                    try c.tasks.append(c.a, .{ .copies = .{ .e = x.e, .fold = x.fold, .n = x.n - 1 } });
+                }
                 try c.tasks.append(c.a, .{ .element = .{ .e = x.e, .fold = x.fold } });
             },
             .one_or_more => |x| {
@@ -715,8 +738,13 @@ const Compiler = struct {
             .count => |n| {
                 var atom = n.atom.*;
                 atom.lazily = atom.lazily or e.lazily;
+                if (n.n == 0) return;
                 if (atom.node == .keyword and atom.node.keyword == .words) {
-                    if (n.n == 0) return;
+                    if (c.max_instructions) |max| {
+                        const room = max -| c.code.items.len;
+                        const needed = (std.math.mul(u64, n.n, 4) catch return error.PatternTooLarge) - 2;
+                        if (needed >= room) return error.PatternTooLarge;
+                    }
                     try c.word(atom.lazily);
                     for (1..n.n) |_| {
                         try c.oneOrMore(.whitespace, atom.lazily);
@@ -725,7 +753,18 @@ const Compiler = struct {
                     return;
                 }
                 if (atom.node == .keyword) atom.node.keyword = atom.node.keyword.singular();
-                try c.tasks.append(c.a, .{ .copies = .{ .e = atom, .fold = fold, .n = n.n } });
+                if (n.n == 1) {
+                    try c.tasks.append(c.a, .{ .element = .{ .e = atom, .fold = fold } });
+                    return;
+                }
+                try c.tasks.append(c.a, .{ .after_first_copy = .{
+                    .e = atom,
+                    .fold = fold,
+                    .n = n.n - 1,
+                    .start_code = c.code.items.len,
+                    .start_captures = c.captures.items.len,
+                } });
+                try c.tasks.append(c.a, .{ .element = .{ .e = atom, .fold = fold } });
             },
             .capture => |cap| {
                 const i: u32 = @intCast(c.captures.items.len);
@@ -752,13 +791,19 @@ const Compiler = struct {
     }
 };
 
-/// Compiles a pattern's elements, with every text literal folded under a
-/// use-site `ignoring case`.
-pub fn compile(a: Allocator, elements: []const Element, fold: bool) !Program {
-    var c: Compiler = .{ .a = a };
+/// Compiles a pattern's elements with an optional instruction cap, with
+/// every text literal folded under a use-site `ignoring case`.
+pub fn compileBounded(a: Allocator, elements: []const Element, fold: bool, max_instructions: ?u64) CompileError!Program {
+    var c: Compiler = .{ .a = a, .max_instructions = max_instructions };
     for (elements) |e| try c.element(e, fold);
     try c.emit(.match);
     return .{ .code = c.code.items, .captures = c.captures.items };
+}
+
+/// Compiles a pattern's elements, with every text literal folded under a
+/// use-site `ignoring case`.
+pub fn compile(a: Allocator, elements: []const Element, fold: bool) CompileError!Program {
+    return compileBounded(a, elements, fold, null);
 }
 
 /// The program of a text needle: a `char` per unit, then `match`.
@@ -774,11 +819,16 @@ pub fn programOf(a: Allocator, v: *const Value, fold: bool) !Program {
     return compile(a, try read(a, v.data.pattern, false), fold);
 }
 
-/// The `program` measure: the size of a pattern value's program.
-pub fn programSize(v: *const Value) u64 {
-    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+/// The `program` measure: the size of a pattern value's program, bounded by
+/// `max_instructions` when set, using `a` for temporary compiler state.
+pub fn programSizeBounded(a: Allocator, v: *const Value, max_instructions: ?u64) CompileError!u64 {
+    var arena: std.heap.ArenaAllocator = .init(a);
     defer arena.deinit();
-    const p = programOf(arena.allocator(), v, false) catch return 0;
+    const elements = read(arena.allocator(), v.data.pattern, false) catch |err| return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        else => error.InvalidValue,
+    };
+    const p = try compileBounded(arena.allocator(), elements, false, max_instructions);
     return p.code.len;
 }
 
@@ -1091,7 +1141,7 @@ fn onSmallStack(comptime f: fn () anyerror!void) !void {
 }
 
 fn deepPatterns() !void {
-    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const depth = 100_000;
@@ -1134,4 +1184,47 @@ fn deepPatterns() !void {
 
 test "reading, writing, compiling and matching never recurse on a pattern" {
     try onSmallStack(deepPatterns);
+}
+
+test "compileBounded aborts on large counted repetitions and enforces exact boundary" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    for ([_][]const u8{
+        "<1000000 digits>",
+        "<1000000 words>",
+        "<1000 (1000 digits)>",
+        "<1000 (1000 \"a\")>",
+    }) |source| {
+        const els = try read(a, source, false);
+        try testing.expectError(error.PatternTooLarge, compileBounded(a, els, false, 256));
+    }
+
+    const exact = try compileBounded(a, try read(a, "<49 digits>", false), false, 50);
+    try testing.expectEqual(@as(usize, 50), exact.code.len);
+    try testing.expectError(error.PatternTooLarge, compileBounded(a, try read(a, "<50 digits>", false), false, 50));
+
+    const exact_words = try compileBounded(a, try read(a, "<2 words>", false), false, 7);
+    try testing.expectEqual(@as(usize, 7), exact_words.code.len);
+    try testing.expectError(error.PatternTooLarge, compileBounded(a, try read(a, "<2 words>", false), false, 6));
+
+    for ([_][]const u8{ "<1000000 \"\">", "<1000000 (1000000 \"\")>" }) |source| {
+        const empty = try compileBounded(a, try read(a, source, false), false, 50);
+        try testing.expectEqual(@as(usize, 1), empty.code.len);
+    }
+}
+
+test "programSizeBounded uses caller allocator and enforces bounds" {
+    const v = try model.scalar(testing.allocator, .{ .pattern = try testing.allocator.dupe(u8, "<1000000 digits>") });
+    defer v.release();
+    try testing.expectError(error.PatternTooLarge, programSizeBounded(testing.allocator, v, 256));
+
+    const small = try model.scalar(testing.allocator, .{ .pattern = try testing.allocator.dupe(u8, "<49 digits>") });
+    defer small.release();
+    try testing.expectEqual(@as(u64, 50), try programSizeBounded(testing.allocator, small, 50));
+    try testing.expectError(error.PatternTooLarge, programSizeBounded(testing.allocator, small, 49));
+
+    var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 0 });
+    try testing.expectError(error.OutOfMemory, programSizeBounded(failing.allocator(), small, 50));
 }

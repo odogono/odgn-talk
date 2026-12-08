@@ -1987,8 +1987,11 @@ export const appendTo = (
 
 const folded = new WeakMap<PatternData, Program>();
 /** A Text Pattern value from resolved elements. */
-export const makePatternValue = (els: readonly PatternElement[]): Value => {
-  const data = patternData(els);
+export const makePatternValue = (
+  els: readonly PatternElement[],
+  maxInstructions = Infinity,
+): Value => {
+  const data = patternData(els, maxInstructions);
   return patternValue({
     source: data.source,
     data,
@@ -2023,6 +2026,7 @@ const programOf = (needle: Value, fold: boolean): Program => {
 export const splice = (
   template: readonly PatternElement[],
   values: readonly Value[],
+  maxInstructions = Infinity,
 ): Value => {
   let next = 0;
   const names = new Set<string>();
@@ -2094,7 +2098,7 @@ export const splice = (
   if (clash) {
     throw cantConvert(clash, 'pattern');
   }
-  return makePatternValue(els);
+  return makePatternValue(els, maxInstructions);
 };
 
 export const subjectText = (s: Value) => {

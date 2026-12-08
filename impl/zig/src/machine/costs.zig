@@ -7,7 +7,6 @@ const unicode = @import("../unicode/unicode.zig");
 const rates = @import("../generated/rates.zig");
 const machine = @import("../generated/machine.zig").machine;
 const Opcode = @import("../generated/opcodes.zig").Opcode;
-const matcher = @import("matcher.zig");
 const Value = model.Value;
 
 /// What one instruction's formulas measure. The values are owned references.
@@ -201,7 +200,7 @@ inline fn measure(which: u8, v: *const Value) u64 {
         rates.measure_bytes => if (v.data == .bytes) v.data.bytes.len else 0,
         rates.measure_items => items(v),
         rates.measure_entries => if (v.data == .map) v.data.map.len else 0,
-        rates.measure_program => if (v.data == .pattern) matcher.programSize(v) else 0,
+        rates.measure_program => if (v.data == .pattern) model.patternProgramSize(v) else 0,
         rates.measure_digits => switch (v.data) {
             .number => |n| digits(n.coefficient),
             .quantity => |q| digits(q.number.coefficient),

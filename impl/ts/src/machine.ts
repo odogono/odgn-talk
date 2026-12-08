@@ -90,6 +90,7 @@ import {
   smallArithmetic,
   smallCoefficientOf,
 } from './operations';
+import { PatternTooLargeError } from './patterns';
 import { readDisplay } from './readers';
 import { decodeShapeCached, shapeDiagnostics } from './capabilities';
 import { validComputedMessageName } from './selectors';
@@ -236,6 +237,7 @@ const builtinConstants: Record<string, Value> = {
 type Constant =
   | { k: 'value'; value: Value }
   | { els: readonly PatternElement[]; k: 'template' }
+  | { k: 'oversized' }
   | { k: 'unimplemented'; what: string };
 
 /**
@@ -266,6 +268,7 @@ export class Code {
   constructor(
     readonly unit: CodeUnit,
     readonly identity = '',
+    maxPatternSize = Infinity,
   ) {
     const targets = new Map<string, UnitConversion | undefined>();
     for (const ins of unit.code) {
@@ -283,9 +286,17 @@ export class Code {
     this.constants = unit.constants.map((display, i) => {
       const els = unit.patterns.get(i);
       if (els) {
-        return /\${\d+}/.test(display) && hasSplice(els)
-          ? { k: 'template', els }
-          : { k: 'value', value: makePatternValue(els) };
+        if (/\${\d+}/.test(display) && hasSplice(els)) {
+          return { k: 'template', els };
+        }
+        try {
+          return { k: 'value', value: makePatternValue(els, maxPatternSize) };
+        } catch (error) {
+          if (error instanceof PatternTooLargeError) {
+            return { k: 'oversized' };
+          }
+          throw error;
+        }
       }
       if (display in builtinConstants) {
         return { k: 'value', value: builtinConstants[display]! };
@@ -318,7 +329,11 @@ export class Code {
       return c.value;
     }
     throw new NotImplementedError(
-      c.k === 'template' ? 'a template constant' : c.what,
+      c.k === 'template'
+        ? 'a template constant'
+        : c.k === 'oversized'
+          ? 'an oversized pattern constant'
+          : c.what,
     );
   }
 
@@ -371,7 +386,7 @@ export class Script extends Code {
     readonly home?: Script,
     identity = '',
   ) {
-    super(unit, identity);
+    super(unit, identity, limits.patternSize);
     this.variableNames = [...unit.variables];
     this.variables = unit.variables.map(() => nothing);
   }
@@ -443,18 +458,11 @@ export const loadScript = (
   });
   script.link(libraries, script.home ?? script);
   unit.constants.forEach((_, i) => {
-    const c = script.constants[i]!;
-    if (c.k === 'value' && c.value.kind === 'pattern') {
-      if (c.value.asPattern()!.program > script.limits.patternSize) {
-        const at = unit.code.find(
-          ins => ins.opcode === Op.Const && ins.operands[0] === i,
-        );
-        throw new UnitLoadError(
-          'pattern too large',
-          at?.line ?? 1,
-          at?.col ?? 1,
-        );
-      }
+    if (script.constants[i]!.k === 'oversized') {
+      const at = unit.code.find(
+        ins => ins.opcode === Op.Const && ins.operands[0] === i,
+      );
+      throw new UnitLoadError('pattern too large', at?.line ?? 1, at?.col ?? 1);
     }
   });
   const run = new Run(script, unit.bodies[0]!, [], {
@@ -5765,12 +5773,18 @@ export class Run {
         }
         const n = b as number;
         m.count = n;
-        const pattern = splice(
-          template.els,
-          this.frame.stack.slice(this.frame.stack.length - n) as Value[],
-        );
-        if (pattern.asPattern()!.program > this.limits.patternSize) {
-          throw new LimitFaultError('patternSize', frame.pc);
+        let pattern: Value;
+        try {
+          pattern = splice(
+            template.els,
+            this.frame.stack.slice(this.frame.stack.length - n) as Value[],
+            this.limits.patternSize,
+          );
+        } catch (error) {
+          if (error instanceof PatternTooLargeError) {
+            throw new LimitFaultError('patternSize', frame.pc);
+          }
+          throw error;
         }
         m.result = pattern;
         return this.replace(n, rate);

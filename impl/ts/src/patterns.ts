@@ -45,6 +45,13 @@ export class PatternError extends Error {
   override name = 'PatternError';
 }
 
+export class PatternTooLargeError extends PatternError {
+  override name = 'PatternTooLargeError';
+  constructor(readonly maxInstructions: number) {
+    super(`pattern exceeds ${maxInstructions} instructions`);
+  }
+}
+
 const plural: Record<string, string> = {
   characters: 'character',
   digits: 'digit',
@@ -71,10 +78,18 @@ const classOf: Record<string, ClassName> = {
 export const compile = (
   els: readonly PatternElement[],
   fold = false,
+  maxInstructions = Infinity,
 ): Program => {
   const code: Op[] = [];
   const captures: Program['captures'] = [];
-  const emit = (op: Op) => code.push(op) - 1;
+  const emit = (op: Op) => {
+    if (code.length >= maxInstructions) {
+      throw new PatternTooLargeError(maxInstructions);
+    }
+    return code.push(op) - 1;
+  };
+  const wouldExceed = (needed: number) =>
+    Number.isFinite(maxInstructions) && needed >= maxInstructions - code.length;
   const literal = (text: string, folding: boolean) => {
     for (const c of characters(normalizeNFC(text))) {
       emit({ op: 'char', c, fold: folding ? simpleFold(c) : null });
@@ -122,7 +137,24 @@ export const compile = (
   };
   // The elements nest, so they compile from an explicit stack of steps.
   type Step =
-    (() => void) | { e: PatternElement; fold: boolean; lazy: boolean };
+    | (() => void)
+    | { e: PatternElement; fold: boolean; lazy: boolean }
+    | {
+        e: PatternElement;
+        fold: boolean;
+        k: 'afterFirstCopy';
+        lazy: boolean;
+        remaining: number;
+        start: number;
+        startCaptures: number;
+      }
+    | {
+        e: PatternElement;
+        fold: boolean;
+        k: 'copies';
+        lazy: boolean;
+        remaining: number;
+      };
   const work: Step[] = [];
   const run = (steps: Step[]) => {
     for (let i = steps.length - 1; i >= 0; i--) {
@@ -136,6 +168,34 @@ export const compile = (
       const step = work.pop()!;
       if (typeof step === 'function') {
         step();
+      } else if ('k' in step && step.k === 'afterFirstCopy') {
+        const delta = code.length - step.start;
+        if (delta === 0 && captures.length === step.startCaptures) {
+          continue;
+        }
+        if (delta > 0 && wouldExceed(step.remaining * delta)) {
+          throw new PatternTooLargeError(maxInstructions);
+        }
+        work.push({
+          k: 'copies',
+          e: step.e,
+          fold: step.fold,
+          lazy: step.lazy,
+          remaining: step.remaining,
+        });
+      } else if ('k' in step && step.k === 'copies') {
+        if (step.remaining > 0) {
+          if (step.remaining > 1) {
+            work.push({
+              k: 'copies',
+              e: step.e,
+              fold: step.fold,
+              lazy: step.lazy,
+              remaining: step.remaining - 1,
+            });
+          }
+          work.push({ e: step.e, fold: step.fold, lazy: step.lazy });
+        }
       } else {
         element(step.e, step.fold, step.lazy);
       }
@@ -201,22 +261,48 @@ export const compile = (
         }, false);
       case 'count': {
         const n = Number(numberText(e.n));
+        if (n <= 0) {
+          return;
+        }
         const inner = e.e;
         const keyword = inner.k === 'words' ? plural[inner.words] : undefined;
-        const steps: Step[] = [];
-        for (let i = 0; i < n; i++) {
-          if (keyword === 'word' && i > 0) {
-            steps.push(() =>
-              plus(() => emit({ op: 'class', k: 'whitespace' }), lazy),
-            );
+        if (keyword === 'word') {
+          if (wouldExceed(4 * n - 2)) {
+            throw new PatternTooLargeError(maxInstructions);
           }
-          steps.push(
-            keyword
-              ? () => singular(keyword, lazy)
-              : { e: inner, fold: f, lazy },
-          );
+          word(lazy);
+          for (let i = 1; i < n; i++) {
+            plus(() => emit({ op: 'class', k: 'whitespace' }), lazy);
+            word(lazy);
+          }
+          return;
         }
-        return run(steps);
+        if (keyword) {
+          if (wouldExceed(n)) {
+            throw new PatternTooLargeError(maxInstructions);
+          }
+          for (let i = 0; i < n; i++) {
+            singular(keyword, lazy);
+          }
+          return;
+        }
+        if (n === 1) {
+          work.push({ e: inner, fold: f, lazy });
+          return;
+        }
+        work.push(
+          {
+            k: 'afterFirstCopy',
+            e: inner,
+            fold: f,
+            lazy,
+            remaining: n - 1,
+            start: code.length,
+            startCaptures: captures.length,
+          },
+          { e: inner, fold: f, lazy },
+        );
+        return;
       }
       case 'repeat': {
         const body = nested(e.e, f, false);
@@ -453,11 +539,17 @@ export const matchSearch = (
 };
 
 /** A Text Pattern's data from resolved elements: its program and canonical source. */
-export const patternData = (els: readonly PatternElement[]): PatternData => ({
-  els,
-  source: patternSource({ els: [...els], pos: { line: 0, col: 0 } }),
-  program: compile(els),
-});
+export const patternData = (
+  els: readonly PatternElement[],
+  maxInstructions = Infinity,
+): PatternData => {
+  const program = compile(els, false, maxInstructions);
+  return {
+    els,
+    source: patternSource({ els: [...els], pos: { line: 0, col: 0 } }),
+    program,
+  };
+};
 
 /** A text needle runs as the program of a literal of it (chapter 8). */
 export const literalProgram = (needle: string, fold: boolean): Program =>

@@ -314,15 +314,33 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
 
         pub fn oversizedPatterns(a: Allocator, unit: *const lower.Unit, limit: u64) ![]lower.Position {
             var out: std.ArrayList(lower.Position) = .empty;
+            errdefer out.deinit(a);
+            var scratch: std.heap.ArenaAllocator = .init(a);
+            defer scratch.deinit();
             for (unit.code) |ins| {
                 if (ins.op != .@"const") continue;
                 const c = unit.values[@intCast(ins.operands[0].int)];
                 if (c != .pattern) continue;
-                const elements = matcher.read(a, c.pattern, false) catch continue;
-                const program = matcher.compile(a, elements, false) catch continue;
-                if (program.code.len > limit) try out.append(a, ins.position);
+                _ = scratch.reset(.retain_capacity);
+                const sa = scratch.allocator();
+                const elements = matcher.read(sa, c.pattern, false) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.Overflow => {
+                        try out.append(a, ins.position);
+                        continue;
+                    },
+                    else => continue,
+                };
+                _ = matcher.compileBounded(sa, elements, false, limit) catch |err| switch (err) {
+                    error.PatternTooLarge => {
+                        try out.append(a, ins.position);
+                        continue;
+                    },
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.InvalidValue => continue,
+                };
             }
-            return out.items;
+            return out.toOwnedSlice(a);
         }
 
         pub fn releaseDeclarations(declarations: ?[]const capabilities.GrantDecls) void {

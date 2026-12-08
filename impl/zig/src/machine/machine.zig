@@ -1288,7 +1288,7 @@ pub const Fault = enum { fuel, alloc, persistent, depth, pattern, join, cleanup 
 /// The positions of a unit's Text Pattern literals, those with no splices,
 /// whose programs run over `limit` instructions, counting every copy of a
 /// counted repetition.
-const oversizedPatterns = compile.oversizedPatterns;
+pub const oversizedPatterns = compile.oversizedPatterns;
 const releaseDeclarations = compile.releaseDeclarations;
 const operationRefs = compile.operationRefs;
 
@@ -8147,10 +8147,14 @@ pub const Group = struct {
                 const r = model.scalar(gpa, .{ .pattern = try gpa.dupe(u8, source) }) catch return error.OutOfMemory;
                 // Its own limit: a program over the Text Pattern size
                 // faults, uncharged.
-                if (matcher.programSize(r) > run.script.limits.pattern_size) {
+                const size = matcher.programSizeBounded(a, r, run.script.limits.pattern_size) catch |err| {
                     r.release();
-                    return g.faultOn(.pattern);
-                }
+                    return switch (err) {
+                        error.PatternTooLarge, error.InvalidValue => g.faultOn(.pattern),
+                        error.OutOfMemory => error.OutOfMemory,
+                    };
+                };
+                r.measure = size;
                 m.result = r.retain();
                 try g.push(frame, r);
             },
