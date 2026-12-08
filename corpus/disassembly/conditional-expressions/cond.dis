@@ -27,7 +27,9 @@ bodies
   1 function pick (flag, a, b = 1) locals 4 0020..0027
   2 function grade (score) locals 2 0028..0043
   3 handler guarded clause 1 (n, xs, a, b) locals 9 0044..0097
-  4 lambda guarded:14:7 (z) captures 1 locals 3 0098..0107
+  4 handler either clause 1 (limit) locals 4 may suspend 0098..0111
+  5 lambda guarded:14:7 (z) captures 1 locals 3 0112..0121
+  6 event paid (…) captures 1 locals 4 0122..0138
 code
   0000 1:23 const 0 ; true
   0001 1:20 branch-false 0004
@@ -111,7 +113,7 @@ code
   0079 13:24 load 7 ; (7)
   0080 13:3 store 5 ; ys
   0081 14:7 load 1 ; n
-  0082 14:7 make-closure 4 1 ; guarded:14:7
+  0082 14:7 make-closure 5 1 ; guarded:14:7
   0083 14:3 store 6 ; fn
   0084 15:11 load 2 ; xs
   0085 15:17 const 16 ; /1
@@ -127,15 +129,49 @@ code
   0095 16:1 const 8 ; nothing
   0096 16:1 return
   0097 16:1 clause-fail
-  0098 14:19 load 2 ; n
-  0099 14:23 const 14 ; 0
-  0100 14:21 greater
-  0101 14:16 branch-false 0106
-  0102 14:30 load 1 ; z
-  0103 14:34 load 2 ; n
-  0104 14:32 add
-  0105 14:16 jump 0107
-  0106 14:41 load 1 ; z
-  0107 14:7 return
+  0098 20:5 load 1 ; limit
+  0099 19:3 wait-for-any 0
+  0100 19:3 store 3 ; (3)
+  0101 19:3 store 0 ; it
+  0102 20:5 load 3 ; (3)
+  0103 20:5 const 1 ; 1
+  0104 20:5 equal
+  0105 20:5 branch-false 0109
+  0106 21:14 load 2 ; o
+  0107 21:7 return
+  0108 20:5 jump 0109
+  0109 23:1 const 8 ; nothing
+  0110 23:1 return
+  0111 23:1 clause-fail
+  0112 14:19 load 2 ; n
+  0113 14:23 const 14 ; 0
+  0114 14:21 greater
+  0115 14:16 branch-false 0120
+  0116 14:30 load 1 ; z
+  0117 14:34 load 2 ; n
+  0118 14:32 add
+  0119 14:16 jump 0121
+  0120 14:41 load 1 ; z
+  0121 14:7 return
+  0122 20:15 load 1 ; (1)
+  0123 20:15 test-map 0138
+  0124 20:15 load 1 ; (1)
+  0125 20:15 map-get "order" 0138
+  0126 20:23 store 2 ; o
+  0127 20:35 load 2 ; o
+  0128 20:39 load 3 ; limit
+  0129 20:37 greater
+  0130 20:32 branch-false 0133
+  0131 20:50 const 0 ; true
+  0132 20:32 jump 0134
+  0133 20:60 const 3 ; false
+  0134 20:32 branch-false 0138
+  0135 20:5 load 2 ; o
+  0136 20:5 list 1
+  0137 20:5 return
+  0138 20:5 clause-fail
 unwind
   0044..0053 guard -> 0097 depth 0
+  0122..0134 guard -> 0138 depth 0
+events
+  0 when paid body 6 captures 1 binds 2

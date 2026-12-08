@@ -3266,6 +3266,11 @@ fn exprReads(l: *Lowerer, e: *const Expr, out: *std.ArrayList([]const u8)) Alloc
             try exprReads(l, b.left, out);
             try exprReads(l, b.right, out);
         },
+        .if_expr => |ie| {
+            try exprReads(l, ie.cond, out);
+            try exprReads(l, ie.then_expr, out);
+            try exprReads(l, ie.else_expr, out);
+        },
         .is_kind => |k| try exprReads(l, k.value, out),
         .is_empty => |k| try exprReads(l, k.value, out),
         .can_be => |k| try exprReads(l, k.value, out),

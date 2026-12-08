@@ -14,3 +14,10 @@ on guarded n, xs, a, b where if n > 0 then n < 10 else false
   put given z: if n > 0 then z + n else z into fn
   dock if xs at /1 then a at /1 else b at ys
 end guarded
+
+on either limit
+  wait for
+    when paid {order: o} where if o > limit then true else false then
+      return o
+  end wait
+end either

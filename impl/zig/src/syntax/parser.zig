@@ -1431,9 +1431,14 @@ const Parser = struct {
     /// Runs `f` outside any build value, where `as uint16` is a conversion
     /// again.
     fn nested(p: *Parser, comptime f: anytype) @typeInfo(@TypeOf(f)).@"fn".return_type.? {
-        const saved = p.build;
+        const saved_build = p.build;
+        const saved_args = p.arg_brackets;
         p.build = 0;
-        defer p.build = saved;
+        p.arg_brackets = null;
+        defer {
+            p.build = saved_build;
+            p.arg_brackets = saved_args;
+        }
         return f(p);
     }
 
@@ -1510,29 +1515,9 @@ const Parser = struct {
     /// still reads as one.
     fn ifExpr(p: *Parser) Error!*Expr {
         const if_tok = try p.next(.operand);
-        const cond = blk: {
-            const saved_args = p.arg_brackets;
-            const saved_build = p.build;
-            p.arg_brackets = null;
-            p.build = 0;
-            defer {
-                p.arg_brackets = saved_args;
-                p.build = saved_build;
-            }
-            break :blk try p.expr();
-        };
+        const cond = try p.nested(expr);
         _ = try p.expectWord("then", .operator);
-        const then_expr = blk: {
-            const saved_args = p.arg_brackets;
-            const saved_build = p.build;
-            p.arg_brackets = null;
-            p.build = 0;
-            defer {
-                p.arg_brackets = saved_args;
-                p.build = saved_build;
-            }
-            break :blk try p.expr();
-        };
+        const then_expr = try p.nested(expr);
         _ = try p.expectWord("else", .operator);
         const else_expr = try p.expr();
         return p.mk(if_tok, .{ .if_expr = .{ .cond = cond, .then_expr = then_expr, .else_expr = else_expr } }, &.{ cond, then_expr, else_expr });
