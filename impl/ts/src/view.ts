@@ -324,9 +324,9 @@ export type Parameter = {
   default: Expr | null;
   name: SemanticName;
   pos: Pos;
-  shape: ClauseShape | null;
+  shape: ShapeQualifier | null;
 };
-export type ClauseShape = { kind: string; pos: Pos };
+export type ShapeQualifier = { kind: string; pos: Pos };
 export type Handler = {
   body: Stmt[];
   deciding: boolean;
@@ -345,7 +345,7 @@ export type Handler = {
   private?: boolean;
   scope: number;
   /** Each parameter's Clause Shape, `p is a S`, or null (ADR 0171). */
-  shapes: (ClauseShape | null)[];
+  shapes: (ShapeQualifier | null)[];
 };
 export type Function = {
   /** The function's own binding, which calls and bare names resolve to. */
@@ -1353,7 +1353,7 @@ const handler = (node: SemanticNode, of: Of): Handler => {
   // `on any message m`: the Fallback Handler (ADR 0064).
   const fallback = isToken(children[1], 'any');
   const params: Pattern[] = [];
-  const shapes: (ClauseShape | null)[] = [];
+  const shapes: (ShapeQualifier | null)[] = [];
   let guard: Guard | null = null;
   let during: SemanticName | null = null;
   let body: Stmt[] = [];

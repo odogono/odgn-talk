@@ -410,6 +410,26 @@ const handlerHead = (
   const head = handlerHeadSpan(analysis, selector);
   return head && analysis.document.text.slice(head.start, head.end).trim();
 };
+// A Function's head line in source, including Parameter Shapes and defaults.
+const functionHead = (analysis: Analysis, name: string): string | undefined => {
+  const declaration = analysis.names.find(
+    n => n.role === 'declaration' && n.text === name,
+  );
+  const node =
+    declaration &&
+    analysis.nodes.find(
+      n =>
+        n.rule === 'Function' &&
+        n.span.start <= declaration.span.start &&
+        declaration.span.end <= n.span.end,
+    );
+  if (!node) {
+    return undefined;
+  }
+  const slice = analysis.document.text.slice(node.span.start, node.span.end);
+  const nl = slice.search(/[\r\n]/);
+  return (nl >= 0 ? slice.slice(0, nl) : slice).trim();
+};
 // A Handler's head without `on`, as a signature whose slots are its
 // Parameter Patterns, each after its label: `move piece to square`.
 const handlerSignature = (
@@ -1183,7 +1203,7 @@ export const hover = (
     display = `${display}\nHome Script: ${analysis.document.library ?? analysis.document.uri}`;
   } else if (binding?.kind === 'function' || binding?.kind === 'handler') {
     // A Function Value in Library code acquires the importing Script's Home.
-    display = `Home Script: ${analysis.document.library ?? analysis.document.uri}\n${binding.kind === 'handler' ? (handlerHead(home, definitionName ?? '') ?? messagePhrase(definitionName ?? '')) : `function ${definitionName}`}`;
+    display = `Home Script: ${analysis.document.library ?? analysis.document.uri}\n${binding.kind === 'handler' ? (handlerHead(home, definitionName ?? '') ?? messagePhrase(definitionName ?? '')) : (functionHead(home, definitionName ?? '') ?? `function ${definitionName}`)}`;
   }
   let docs: string[] = [];
   if (

@@ -677,7 +677,7 @@ const Parser = struct {
             _ = try p.next(.operand);
         } else handler_name = try p.messageName();
         var params: std.ArrayList(*Pattern) = .empty;
-        var shapes: std.ArrayList(?ast.ClauseShape) = .empty;
+        var shapes: std.ArrayList(?ast.ShapeQualifier) = .empty;
         var labels: std.ArrayList(Tok) = .empty;
         var suffixes: std.ArrayList(Tok) = .empty;
         var guard: ?ast.Guard = null;
@@ -747,7 +747,7 @@ const Parser = struct {
             .name = handler_name,
             .labels = try p.list(Tok, &labels),
             .params = try p.list(*Pattern, &params),
-            .shapes = try p.list(?ast.ClauseShape, &shapes),
+            .shapes = try p.list(?ast.ShapeQualifier, &shapes),
             .guard = guard,
             .suffixes = try p.list(Tok, &suffixes),
             .during = during,
@@ -757,9 +757,9 @@ const Parser = struct {
         };
     }
 
-    /// An optional Clause Shape, `is a` and a kind or Shape name (ADR 0171,
+    /// An optional Shape qualifier, `is a` and a kind or Shape name (ADR 0171,
     /// ADR 0192). `is not a` parses; the loader refuses it.
-    fn shapeQualifier(p: *Parser) Error!?ast.ClauseShape {
+    fn shapeQualifier(p: *Parser) Error!?ast.ShapeQualifier {
         if (!try p.atWord("is", .operator)) return null;
         const is = try p.next(.operator);
         var not: ?Tok = null;
@@ -773,7 +773,7 @@ const Parser = struct {
     /// A Handler parameter: a pattern, then an optional Clause Shape, `is a`
     /// and a kind or Shape name (ADR 0171). `is not a` parses; the loader
     /// refuses it.
-    fn headParam(p: *Parser, params: *std.ArrayList(*Pattern), shapes: *std.ArrayList(?ast.ClauseShape)) Error!void {
+    fn headParam(p: *Parser, params: *std.ArrayList(*Pattern), shapes: *std.ArrayList(?ast.ShapeQualifier)) Error!void {
         try params.append(p.a, try p.pattern());
         try shapes.append(p.a, try p.shapeQualifier());
     }

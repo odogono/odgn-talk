@@ -193,7 +193,7 @@ const clauseShape = (
       continue;
     }
     if (el.rule === 'Parameter') {
-      const name = el.children[0];
+      const name = only(el.children[0]);
       const kind = el.children.find(
         (c): c is SemanticNode => c.kind === 'node' && c.rule === 'Kind',
       );

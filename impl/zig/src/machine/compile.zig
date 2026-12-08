@@ -699,16 +699,6 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
             unreachable;
         }
 
-        fn valueIsKind(v: *const Value, want: []const u8) bool {
-            if (std.mem.eql(u8, want, "integer")) return v.data == .number and v.data.number.isInteger();
-            const got: []const u8 = switch (v.data) {
-                .bool => "boolean",
-                .civil_date => "civil date",
-                inline else => |_, tag| @tagName(tag),
-            };
-            return std.mem.eql(u8, got, want);
-        }
-
         /// Checks each function parameter default that also has a Parameter
         /// Shape (ADR 0192), returning the first failing default's position.
         fn checkDefaultShapes(a: Allocator, gpa: Allocator, unit: *const lower.Unit, definitions: []*Value) !?lower.Position {
@@ -716,7 +706,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                 for (body.default_checks) |dc| {
                     const val = definitionByName(unit, definitions, dc.definition);
                     if (dc.kind) |want| {
-                        if (!valueIsKind(val, want)) return dc.at;
+                        if (!machine.isKind(val, want)) return dc.at;
                     } else if (dc.shape_definition) |sdef| {
                         const shape_val = definitionByName(unit, definitions, sdef);
                         const outcome = try shape_check.run(a, gpa, val, shape_val, true, null);

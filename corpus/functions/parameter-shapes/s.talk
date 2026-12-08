@@ -23,9 +23,10 @@ function accept entry is an Entry
 end accept
 
 on go
-  -- Direct calls: passing, defaulted, integer mismatch, left-to-right order.
+  -- Direct calls: passing, defaulted, integer mismatch, large integer (> i64), left-to-right order.
   put pair(4) after log
   put pair(4, "custom") after log
+  put [100000000000000000000 is an integer, pair(100000000000000000000)] after log
   put catchError(given: pair(1.5, 99)) after log
   put catchError(given: pair(4, 99)) after log
 

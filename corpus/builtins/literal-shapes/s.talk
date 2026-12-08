@@ -59,6 +59,8 @@ on go
   put sorted after log
   ask orders to measure 1.0 m into measured
   put measured after log
+  ask orders to greet "café" into greeted
+  put greeted after log
   put "sideways" into d
   put catchError(given
     ask orders to sort d into r

@@ -43,7 +43,7 @@ import {
   viewSource,
   type BinaryField,
   type BuildField,
-  type ClauseShape,
+  type ShapeQualifier,
   type Decl,
   type Event,
   type Expr,
@@ -786,7 +786,7 @@ class BodyLowering {
     args: number[],
     guard: Guard | null,
     failed: Label,
-    shapes: (ClauseShape | null)[] = [],
+    shapes: (ShapeQualifier | null)[] = [],
   ): Task {
     for (const [i, p] of params.entries()) {
       if (p.k !== 'bind') {

@@ -256,10 +256,10 @@ export const shapeOf = (data: unknown): Shape => {
           );
         }
       }
-      throw new HostError('invalid save');
     } catch {
-      throw new HostError('invalid save');
+      // Fall through to invalid save below.
     }
+    throw new HostError('invalid save');
   }
   if (typeof d.object === 'string') {
     return { k: 'object', kind: d.object };

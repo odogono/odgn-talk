@@ -2938,4 +2938,27 @@ describe('Path key completion (#2376)', () => {
       'total',
     );
   });
+
+  test('offers a function Parameter Shape’s keys and hovers its full head (ADR 0192)', () => {
+    expect(
+      keysAt(
+        'shape Order is {id: number, total: GBP}\nfunction show order is an Order\n return order at /|\nend show\n',
+      ),
+    ).toEqual(['id', 'total']);
+    const source = [
+      'shape Direction is "ascending" or "descending"',
+      'function sort xs is a list, direction is a Direction = "ascending"',
+      '  return xs',
+      'end sort',
+      'on go',
+      '  put sort([1, 2]) into out',
+      'end go',
+      '',
+    ].join('\n');
+    const { request } = setup(source);
+    const hovered = request('textDocument/hover', at(5, 6));
+    expect(hovered?.contents.value).toContain(
+      'function sort xs is a list, direction is a Direction = "ascending"',
+    );
+  });
 });

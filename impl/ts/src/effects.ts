@@ -17,6 +17,7 @@ import {
   type SemanticToken,
 } from './semantic';
 import { parseUnit, unitEntry, unitText, UnitError } from './units';
+import { normalizeNFC } from './unicode';
 import { dec, quantity } from './values';
 import { numberText } from './canonical';
 
@@ -176,7 +177,9 @@ const fits = (l: Literal, s: Shape): boolean => {
       const target = s.value;
       if (target.kind === 'text') {
         return (
-          l.k === 'kind' && l.kind === 'text' && l.value === target.asText()
+          l.k === 'kind' &&
+          l.kind === 'text' &&
+          normalizeNFC(l.value) === target.asText()
         );
       }
       if (target.kind === 'boolean') {

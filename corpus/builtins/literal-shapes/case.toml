@@ -27,6 +27,14 @@ args = [{ literal = "1 m" }]
 result = "text"
 cost = { fuel = 10 }
 
+[[operations]]
+capability = "orders"
+name = "greet"
+mode = "immediate"
+args = [{ literal = "\"café\"" }]
+result = "text"
+cost = { fuel = 10 }
+
 [[scripts]]
 name = "s"
 source = "s.talk"

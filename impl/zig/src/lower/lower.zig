@@ -550,6 +550,8 @@ const Lowerer = struct {
         var default_checks: std.ArrayList(DefaultCheck) = .empty;
         for (fun.params, 0..) |p, i| if (p.shape) |k| {
             const slot = param_slots.items[i];
+            var shape_def: ?[]const u8 = null;
+            var kind_name: ?[]const u8 = null;
             if (!k.kind.civil_date and l.isShape(l.text(k.kind.name))) {
                 const shape_name = l.text(k.kind.name);
                 try f.load(slot, k.is);
@@ -557,29 +559,25 @@ const Lowerer = struct {
                 try f.emit(.call_builtin, &.{ .{ .text = "check" }, .{ .int = 2 } }, k.is, "");
                 try f.emit(.pop, &.{}, k.is, "");
                 if (p.default != null) {
-                    const shape_def = if (l.localShape(shape_name) != null) shape_name else blk: {
+                    shape_def = if (l.localShape(shape_name) != null) shape_name else blk: {
                         const im = l.imports.get(shape_name).?;
                         break :blk try l.print("{s}:{s}", .{ im.library, im.name });
                     };
-                    const pos = l.lines.position(p.default_start);
-                    try default_checks.append(l.a, .{
-                        .definition = try l.print("{s}.{s}", .{ l.text(fun.name), l.text(p.name) }),
-                        .shape_definition = shape_def,
-                        .at = .{ .line = @intCast(pos.line), .column = @intCast(pos.column) },
-                    });
                 }
             } else {
-                const kind_name = try f.kindText(k.kind);
+                const kind = try f.kindText(k.kind);
                 try f.load(slot, k.is);
-                try f.emit(.check_kind, &.{.{ .text = kind_name }}, k.is, "");
-                if (p.default != null) {
-                    const pos = l.lines.position(p.default_start);
-                    try default_checks.append(l.a, .{
-                        .definition = try l.print("{s}.{s}", .{ l.text(fun.name), l.text(p.name) }),
-                        .kind = kind_name,
-                        .at = .{ .line = @intCast(pos.line), .column = @intCast(pos.column) },
-                    });
-                }
+                try f.emit(.check_kind, &.{.{ .text = kind }}, k.is, "");
+                kind_name = kind;
+            }
+            if (p.default != null) {
+                const pos = l.lines.position(p.default_start);
+                try default_checks.append(l.a, .{
+                    .definition = try l.print("{s}.{s}", .{ l.text(fun.name), l.text(p.name) }),
+                    .shape_definition = shape_def,
+                    .kind = kind_name,
+                    .at = .{ .line = @intCast(pos.line), .column = @intCast(pos.column) },
+                });
             }
         };
         f.body.info.default_checks = try default_checks.toOwnedSlice(l.a);

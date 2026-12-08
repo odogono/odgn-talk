@@ -45,8 +45,8 @@ func Literal(v Value) Shape {
 		panic(&HostError{InvalidValue, "A literal Shape requires text, a number, a Quantity or a boolean"})
 	}
 }
-func ListOf(s Shape) Shape           { return Shape{shape.Shape{Kind: "list", Of: []shape.Shape{s.inner}}} }
-func Optional(s Shape) Shape         { return Shape{shape.Shape{Kind: "optional", Of: []shape.Shape{s.inner}}} }
+func ListOf(s Shape) Shape   { return Shape{shape.Shape{Kind: "list", Of: []shape.Shape{s.inner}}} }
+func Optional(s Shape) Shape { return Shape{shape.Shape{Kind: "optional", Of: []shape.Shape{s.inner}}} }
 func OneOf(ss ...Shape) Shape {
 	out := shape.Shape{Kind: "oneOf"}
 	for _, s := range ss {

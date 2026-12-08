@@ -43,6 +43,7 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 ## Capability Operations
 
 - Implementation: [definitions and Grants](capability.go), [Shapes](shape.go), [`invokeOperation`](group.go), [Host callback `operation`](zig_callback.go)
+- Literal-value Shapes ([ADR 0191](../../docs/adr/0191-shapes-accept-scalar-literal-values.md)): `Literal` in [shape.go](shape.go), literal matching and `scanned` metering in [internal/shape/shape.go](internal/shape/shape.go) and [internal/shape/script.go](internal/shape/script.go), reactor encoding in [zig_capability.go](zig_capability.go); tests in [shape_check_test.go](shape_check_test.go) and [internal/shape/script_test.go](internal/shape/script_test.go)
 - Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `Operation.Ask` validation in [capability.go](capability.go), sent as `ask` by [zig_capability.go](zig_capability.go) and [zig_library.go](zig_library.go); tests in [operation_ask_test.go](operation_ask_test.go)
 - Rules: [Capabilities and Shapes](../../spec/09-embedding.md#capabilities), [costs](../../spec/08-the-abstract-machine-and-the-cost-model.md)
 - Tests and cases: [embedding tests](capability_test.go), [Capability cases](../../corpus/capabilities/)
