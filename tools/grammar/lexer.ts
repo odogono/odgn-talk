@@ -17,7 +17,7 @@ import units from '../../spec/data/units.toml';
 export type Mode =
   | 'operand' // `<` opens a Text Pattern, `<<` opens a Binary Pattern
   | 'operator' // `<` is less-than, `<<` is lexed only to be refused, `>>` closes a Binary Pattern
-  | 'pattern' // inside `<…>`: `<` nests, and `>` always closes, one character at a time
+  | 'pattern' // inside `<…>`: `>` always closes, one character at a time, and `${…}` splices
   | 'unit' // after a numeric literal: a Unit if one starts here, else as "operator"
   | 'type'; // after `as`: a Compound Unit if one starts here, else as "operand"
 
@@ -30,6 +30,7 @@ export type TokType =
   | 'unit'
   | 'patopen'
   | 'patclose'
+  | 'splice'
   | 'binopen'
   | 'path'
   | 'nl'
@@ -40,6 +41,7 @@ export type Token = {
   code?: string; // for "error": the syntax error code
   col: number;
   end: number;
+  hole?: { at: number; end: number; start: number }; // for "splice"
   line: number;
   mode: Mode;
   parts?: TextPart[];
@@ -269,10 +271,26 @@ export class Lexer {
       return T('op', "'s");
     }
 
-    if (c === '<') {
-      if (mode === 'pattern') {
-        return T('patopen', '<');
+    if (mode === 'pattern' && c === '$' && s[pos + 1] === '{') {
+      const end = this.holeEnd(pos + 2);
+      if (typeof end !== 'number') {
+        return this.tok('error', end.v, end.pos, end.end, sp, mode, end.code);
       }
+      if (end < 0) {
+        return T(
+          'error',
+          'a hole has no closing `}`',
+          2,
+          'unterminated interpolation',
+        );
+      }
+      return {
+        ...this.tok('splice', s.slice(pos, end + 1), pos, end + 1, sp, mode),
+        hole: { at: pos, start: pos + 2, end },
+      };
+    }
+
+    if (c === '<') {
       if (mode === 'operand') {
         return s[pos + 1] === '<' ? T('binopen', '<<') : T('patopen', '<');
       }
@@ -363,6 +381,9 @@ export class Lexer {
         const splice = s.startsWith('...', i + 2);
         const start = i + 2 + (splice ? 3 : 0);
         const end = this.holeEnd(start);
+        if (typeof end !== 'number') {
+          return this.tok('error', end.v, end.pos, end.end, sp, mode, end.code);
+        }
         if (end < 0) {
           return this.tok(
             'error',
@@ -404,31 +425,45 @@ export class Lexer {
   // Where a hole's `}` is, -1 if none. It reads tokens as an Interpolation
   // Hole does, with the Core lexer's trivia, so a comment or text inside the
   // hole can't close it.
-  private holeEnd(cursor: number): number {
+  private holeEnd(
+    cursor: number,
+  ): number | { code?: string; end: number; pos: number; v: string } {
     let depth = 0;
     let mode: Mode = 'operand';
+    let inPattern = false;
     for (;;) {
       // After an operand a `/` divides, as in an Interpolation Hole.
-      const t = this.fenced.lex(cursor, mode);
-      mode = modeAfter(t);
+      const t = this.fenced.lex(cursor, inPattern ? 'pattern' : mode);
       if (t.t === 'eof') {
         return -1;
       }
       if (t.t === 'error') {
-        if (!this.src.startsWith('${', t.pos)) {
-          return -1;
+        if (!inPattern && !this.src.startsWith('${', t.pos)) {
+          return t;
         }
-        depth++; // a nested Path hole
-        cursor = t.pos + 2;
-        continue;
+        if (this.src.startsWith('${', t.pos)) {
+          depth++;
+          cursor = t.pos + 2;
+          continue;
+        }
+        return t;
       }
       if (t.t === 'op' && t.v === '}') {
         if (depth === 0) {
           return t.pos;
         }
         depth--;
+        mode = 'operator';
       } else if (t.t === 'op' && t.v === '{') {
         depth++;
+        mode = 'operand';
+      } else if (t.t === 'patopen') {
+        inPattern = true;
+      } else if (t.t === 'patclose') {
+        inPattern = false;
+        mode = 'operator';
+      } else if (!inPattern) {
+        mode = modeAfter(t);
       }
       cursor = t.end;
     }

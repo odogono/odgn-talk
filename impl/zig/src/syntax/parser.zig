@@ -2457,6 +2457,59 @@ const Parser = struct {
         }
     }
 
+    fn patternGroupAfter(p: *Parser, open: Tok) Error!*ast.TextPattern {
+        var elements: std.ArrayList(*ast.PatternElement) = .empty;
+        try elements.append(p.a, try p.alternation());
+        while (try p.atKind(.comma, .pattern)) {
+            _ = try p.next(.pattern);
+            try elements.append(p.a, try p.alternation());
+        }
+        const close = try p.expect(.right_paren, .pattern);
+        return p.create(ast.TextPattern, .{ .open = open, .elements = try p.list(*ast.PatternElement, &elements), .close = close });
+    }
+
+    fn parsePatternSplice(p: *Parser, tok_splice: lexer.Token) Error!*Expr {
+        const h: lexer.Hole = .{
+            .dollar = tok_splice.start,
+            .start = tok_splice.start + 2,
+            .end = tok_splice.end - 1,
+        };
+        const outer = p.lex;
+        const saved_offset = p.offset;
+        const saved_brackets = p.brackets;
+        const saved_base = p.nl_base;
+        const saved_prev = p.prev;
+        const saved_build = p.build;
+        const saved_whose = p.whose_key_at;
+        const saved_args = p.arg_brackets;
+        p.arg_brackets = null;
+        defer {
+            p.lex = outer;
+            p.offset = saved_offset;
+            p.buffered = 0;
+            p.brackets = saved_brackets;
+            p.nl_base = saved_base;
+            p.prev = saved_prev;
+            p.build = saved_build;
+            p.whose_key_at = saved_whose;
+            p.arg_brackets = saved_args;
+        }
+        p.lex = outer.hole(h);
+        p.offset = h.start;
+        p.buffered = 0;
+        p.prev = null;
+        p.build = 0;
+        p.brackets = .empty;
+        try p.brackets.append(p.a, .left_brace);
+        p.nl_base = .empty;
+        try p.nl_base.append(p.a, 0);
+        const e = try p.expr();
+        const end = try p.peek(.operator);
+        if (end.kind != .eof) return p.failAt(end);
+        if (e.depth + 1 > max_depth) return p.failCode(.source_nesting_too_deep, tok_splice);
+        return e;
+    }
+
     fn atom(p: *Parser) Error!*ast.PatternElement {
         const t = try p.peek(.pattern);
         try p.enter(t);
@@ -2470,14 +2523,13 @@ const Parser = struct {
                 const n = try p.next(.pattern);
                 return p.element(n, .{ .count = .{ .number = n, .atom = try p.atom() } });
             },
-            .pattern_open => {
-                const open = try p.next(.pattern);
-                return p.element(open, .{ .group = try p.textPatternAfter(open) });
-            },
             .left_paren => {
                 const open = try p.next(.pattern);
-                const e = try p.nested(expr);
-                _ = try p.expect(.right_paren, .operator);
+                return p.element(open, .{ .group = try p.patternGroupAfter(open) });
+            },
+            .pattern_splice => {
+                const open = try p.next(.pattern);
+                const e = try p.parsePatternSplice(t);
                 return p.element(open, .{ .splice = e });
             },
             .word => {},

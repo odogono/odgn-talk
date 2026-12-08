@@ -3783,6 +3783,23 @@ class Parser {
     }
   }
 
+  *patGroup(): ParseTask<Node> {
+    const frame = this.enter('PatternGroup');
+    try {
+      this.next('pattern'); // opening `(`
+      const els: Node[] = [];
+      els.push((yield this.patAlt()) as Node);
+      while (this.isOp(this.peek(0, 'pattern'), ',')) {
+        this.next('pattern');
+        els.push((yield this.patAlt()) as Node);
+      }
+      this.expectOp(')', 'pattern');
+      return { k: 'Group', els };
+    } finally {
+      this.leave(frame);
+    }
+  }
+
   *patAtom(): ParseTask<Node> {
     const frame = this.enter('Atom');
     try {
@@ -3795,14 +3812,44 @@ class Parser {
         this.next('pattern');
         return { k: 'Count', n: t.v, e: (yield this.patAtom()) as Node };
       }
-      if (t.t === 'patopen') {
-        return { ...((yield this.textPattern()) as Node), k: 'Group' };
-      }
       if (this.isOp(t, '(')) {
+        return (yield this.patGroup()) as Node;
+      }
+      if (t.t === 'splice') {
         this.next('pattern');
-        const e = (yield this.nested(() => this.expr())) as Node;
-        this.expectOp(')');
-        return { k: 'Splice', e };
+        this.frames.at(-1)!.children.pop();
+        const hole = t.hole!;
+        try {
+          const open = this.lx.tok(
+            'op',
+            '${',
+            hole.at,
+            hole.start,
+            t.spaceBefore,
+            'pattern',
+          );
+          open.leadingTrivia = t.leadingTrivia;
+          const inner = new Parser(this.lx);
+          inner.offset = hole.start;
+          inner.brackets = ['{'];
+          if (inner.peek(0).pos === hole.end) {
+            throw new ParseError(
+              this.lx.tok('error', '', hole.at, hole.start, false, 'operand'),
+              'empty interpolation',
+              'empty interpolation',
+            );
+          }
+          const e = (yield inner.expr()) as Node;
+          const close = inner.peek(0, 'operator');
+          if (close.pos !== hole.end) {
+            inner.fail(close, 'the end of the splice');
+          }
+          this.frames.at(-1)!.children.push(open, inner.tree, close);
+          return { k: 'Splice', e };
+        } catch (error) {
+          this.frames.at(-1)!.children.push(t);
+          throw error;
+        }
       }
       if (t.t !== 'word') {
         this.fail(t, 'a Text Pattern element');
@@ -3859,7 +3906,7 @@ class Parser {
       }
       this.fail(
         t,
-        'a Text Pattern element, a Capture (`name:`) or a splice (`(…)`)',
+        'a Text Pattern element, a Capture (`name:`), a group (`(…)`) or a splice (`${…}`)',
       );
     } finally {
       this.leave(frame);

@@ -856,7 +856,7 @@ const checkParsed = (
       const child = pending.pop()!;
       if (child.kind === 'node') {
         // The only expression embedded in an Atom is a pattern splice.
-        if (child.rule !== 'Atom' || tokens(child)[0]?.v !== '(') {
+        if (child.rule !== 'Atom' || tokens(child)[0]?.v !== '${') {
           pending.push(...child.children);
         }
       } else {

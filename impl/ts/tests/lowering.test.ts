@@ -578,13 +578,8 @@ describe('constants', () => {
 
   test('a Text Pattern constant is its canonical source', () => {
     expect(patternOf('<  "ID" ,0x04  digits >')).toBe('<"ID", 4 digits>');
-    expect(patternOf('<<4 digits> , "x">'.replace('<<', '< <'))).toBe(
-      '< <4 digits>, "x">',
-    );
-    expect(patternOf('<<"a"> lazily>'.replace('<<', '< <'))).toBe(
-      '< <"a"> lazily>',
-    );
-    expect(patternOf('<"a", <>, < <> >, "b">')).toBe('<"a", "b">');
+    expect(patternOf('<(4 digits) , "x">')).toBe('<(4 digits), "x">');
+    expect(patternOf('<("a") lazily>')).toBe('<("a") lazily>');
     expect(patternOf('<digits lazily ignoring case as number>')).toBe(
       '<digits as number ignoring case lazily>',
     );
@@ -595,17 +590,17 @@ describe('constants', () => {
       '<uppercase letters, text start, a number>',
     );
     expect(patternOf('<"é">')).toBe('<"é">');
-    expect(patternOf('<(1), "x", (2)>')).toBe('<(1), "x", (2)>');
+    expect(patternOf('<${1}, "x", ${2}>')).toBe('<${1}, "x", ${2}>');
     expect(patternOf('<>')).toBe('<>');
   });
 
   test('a Text Pattern with splices is a template, its splices numbered', () => {
-    const unit = compile('on h a, b\n  return <(a), "-", <(b)>>\nend h');
-    expect(section(unit, 'constants')).toContain('1 <(1), "-", <(2)>>');
+    const unit = compile('on h a, b\n  return <${a}, "-", (${b})>\nend h');
+    expect(section(unit, 'constants')).toContain('1 <${1}, "-", (${2})>');
     expect(code(unit).slice(0, 3)).toEqual([
-      '0002 2:12 load 1 ; a',
-      '0003 2:23 load 2 ; b',
-      '0004 2:10 make-pattern 1 2 ; <(1), "-", <(2)>>',
+      '0002 2:13 load 1 ; a',
+      '0003 2:26 load 2 ; b',
+      '0004 2:10 make-pattern 1 2 ; <${1}, "-", (${2})>',
     ]);
   });
 });

@@ -294,10 +294,55 @@ end t
 on t
   if x is a then say "same as a"
 end t
--- case: parses, but `( … )` splices the boolean expression `letter or digit`
+-- case: parses: `(…)` groups Text Pattern elements (ADR 0187)
 -- expect: parses
 on t
   put <one or more of (letter or digit)> into ident
+  put <"ID-", ${ident}> into prefixed
+end t
+-- case: empty `()` group in a Text Pattern is `unexpected token` (ADR 0187)
+-- expect: unexpected token at 2:14
+on t
+  put <"a", ()> into p
+end t
+-- case: nested `<…>` grouping in a Text Pattern is removed (ADR 0187)
+-- expect: unexpected token at 2:23
+on t
+  put <one or more of <letter or digit>> into ident
+end t
+-- case: empty `${}` splice in a Text Pattern is `empty interpolation` (ADR 0187)
+-- expect: empty interpolation at 2:13
+on t
+  put <"a", ${}> into p
+end t
+-- case: comment-only `${…}` splice in a Text Pattern is `empty interpolation` (ADR 0187)
+-- expect: empty interpolation at 2:13
+on t
+  put <"a", ${ -- nothing
+  }> into p
+end t
+-- case: unclosed `${…` splice in a Text Pattern is `unterminated interpolation` (ADR 0187)
+-- expect: unterminated interpolation at 2:13
+on t
+  put <"a", ${x
+end t
+-- case: bare `$` in a Text Pattern is `bad character` (ADR 0187)
+-- expect: bad character at 2:13
+on t
+  put <"a", $x> into p
+end t
+-- case: `${...x}` spread is not valid in a Text Pattern splice (ADR 0187)
+-- expect: unexpected token at 2:15
+on t
+  put <"a", ${...x}> into p
+end t
+-- case: parses: nested Text Pattern and map inside a Text Pattern splice (ADR 0187)
+-- expect: parses
+on t
+  put <"a", ${<"b", ${x}>}> into p
+  put <"a", ${the k of {k: "b"}}> into q
+  put `${<"a", ${x}>}` into s
+  put /a/${<"b", ${x}>} into pathVal
 end t
 -- case: parses, but `send refund` sends a message called `refund`
 -- expect: parses

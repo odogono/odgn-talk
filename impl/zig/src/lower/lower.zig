@@ -3320,19 +3320,18 @@ fn exprReads(l: *Lowerer, e: *const Expr, out: *std.ArrayList([]const u8)) Alloc
     }
 }
 
-/// A Text Pattern's canonical source (chapter 11), with each splice as
-/// `(1)`, `(2)`, … when `template`.
+/// A Text Pattern's canonical source (chapter 11), with each splice numbered
+/// `${1}`, `${2}`, … when `template`.
 fn canonicalPattern(l: *Lowerer, tp: *const ast.TextPattern, out: *std.ArrayList(u8), splices: *std.ArrayList(*const Expr), top: bool) Allocator.Error!void {
-    _ = top;
-    try out.append(l.a, '<');
+    try out.append(l.a, if (top) '<' else '(');
     var first = true;
     for (tp.elements) |el| {
         if (el.data == .group and el.data.group.elements.len == 0) continue;
-        if (!first) try out.appendSlice(l.a, ", ") else if (el.data == .group or (el.data == .splice and false)) try out.append(l.a, ' ');
+        if (!first) try out.appendSlice(l.a, ", ");
         first = false;
         try canonicalElement(l, el, out, splices);
     }
-    try out.append(l.a, '>');
+    try out.append(l.a, if (top) '>' else ')');
 }
 
 fn canonicalElement(l: *Lowerer, el: *const ast.PatternElement, out: *std.ArrayList(u8), splices: *std.ArrayList(*const Expr)) Allocator.Error!void {
@@ -3343,7 +3342,7 @@ fn canonicalElement(l: *Lowerer, el: *const ast.PatternElement, out: *std.ArrayL
             const shown = display.string(l.a, v) catch return error.OutOfMemory;
             if (shown[0] == '"' and std.mem.indexOf(u8, shown, " & ") == null) {
                 try out.appendSlice(l.a, shown);
-            } else try out.print(l.a, "({s})", .{shown});
+            } else try out.print(l.a, "${{{s}}}", .{shown});
         },
         .count => |n| {
             try out.print(l.a, "{s} ", .{try canonicalNumber(l, l.text(n.number))});
@@ -3352,7 +3351,7 @@ fn canonicalElement(l: *Lowerer, el: *const ast.PatternElement, out: *std.ArrayL
         .group => |g| try canonicalPattern(l, g, out, splices, false),
         .splice => |e| {
             try splices.append(l.a, e);
-            try out.print(l.a, "({d})", .{splices.items.len});
+            try out.print(l.a, "${{{d}}}", .{splices.items.len});
         },
         .capture => |c| {
             try out.print(l.a, "{s}: ", .{l.text(c.name)});

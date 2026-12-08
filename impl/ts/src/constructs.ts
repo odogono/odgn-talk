@@ -360,7 +360,8 @@ const digitsAt = (node: SemanticNode, of: (child: SemanticNode) => Digits) => {
   const [head] = node.children;
   const children = nodes(node);
   switch (node.rule) {
-    case 'TextPattern': {
+    case 'TextPattern':
+    case 'PatternGroup': {
       // A sequence: only digits throughout, and at least one element non-empty.
       const parts = children.map(of);
       return {
@@ -383,7 +384,7 @@ const digitsAt = (node: SemanticNode, of: (child: SemanticNode) => Digits) => {
       return anything;
   }
   const words = leaves(node).map(leaf => leaf.text);
-  if (isOp(head, '(')) {
+  if (isOp(head, '${')) {
     return anything;
   }
   if (head?.kind === 'token' && head.type === 'str') {
@@ -392,7 +393,7 @@ const digitsAt = (node: SemanticNode, of: (child: SemanticNode) => Digits) => {
   const inner = children.find(
     child =>
       child.rule === 'Atom' ||
-      child.rule === 'TextPattern' ||
+      child.rule === 'PatternGroup' ||
       child.rule === 'Alternation',
   );
   if (inner?.rule === 'Atom') {

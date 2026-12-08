@@ -58,24 +58,23 @@ A Function Value is `<function`, a space, its Home Script and where its code is,
 A Text Pattern's canonical source is its source written on one line, with its splices resolved. Two Text Patterns are equal when their canonical sources are ([chapter 3](03-values.md#equality)).
 
 - **Its shape:** `<`, its elements separated by `, `, then `>`, and `<>` with none. Alternatives are separated by ` or `, and every other word by one space.
-- **A leading group:** when the first element is a nested `<…>`, one space follows the opening `<`, as in `< <4 digits>, "x">`. So no canonical source starts with `<<`, which starts Bytes, here and in source ([chapter 1](01-lexical-structure.md#modes)).
-- **Kept as written:** the elements, their grouping into nested `<…>`, singular and plural keywords, and counts. So `<digit, digit>` and `<2 digits>` are unequal, though they match the same text.
-- **A text literal** is written between quotes, in NFC, when its display form is a single quoted piece. Otherwise it is written as its display form in parentheses, which splices the same text: `(quote & "x")`.
+- **Kept as written:** the elements, their grouping into `(…)`, singular and plural keywords, and counts. So `<digit, digit>` and `<2 digits>` are unequal, though they match the same text.
+- **A text literal** is written between quotes, in NFC, when its display form is a single quoted piece. Otherwise it is written as its display form in a splice, which splices the same text: `${quote & "x"}`.
 - **Keywords, classes, anchors and `a number`** are their words: `uppercase letters`, `text start`, `a number`.
 - **Repetitions** are `one or more of e`, `zero or more of e`, `optional e`, and `n e` with `n` in canonical text, so `0x04 digits` is `4 digits`.
 - **A Capture** is `name: e`.
 - **Suffixes:** each suffix an element has, once, in the order `as number`, `ignoring case`, `lazily`.
-- **Splices:** a spliced Text Pattern is its canonical source, as a nested `<…>`. Spliced text is a text literal, as above.
-- **Empty groups:** a nested `<>` is left out, since it matches only where the rest would.
+- **Splices:** a non-empty spliced Text Pattern is its elements inside `(…)`. Spliced text is a text literal, as above.
+- **Empty groups:** any group—written or spliced—whose elements all resolve to empty is left out of a sequence; where a single element is required (such as a Capture, alternation, repetition or suffixed element), it is written as `""`.
 - **Not part of it:** a use-site `ignoring case`, which belongs to the operation, not the pattern ([chapter 4](04-expressions-and-statements.md#matching)).
 
-> **Example.** `< "ID" ,(sep),  (tail) >`, with `sep` holding the text `"-"` and `tail` the pattern `<0x04 digits>`, has the canonical source `<"ID", "-", <4 digits>>`. `<last: word, ", ", first: word>` is already canonical. `<(tail), "x">` has the canonical source `< <4 digits>, "x">`, and `<(tail)>` has `< <4 digits>>`.
+> **Example.** `< "ID" ,${sep},  ${tail} >`, with `sep` holding the text `"-"` and `tail` the pattern `<0x04 digits>`, has the canonical source `<"ID", "-", (4 digits)>`. `<last: word, ", ", first: word>` is already canonical. `<${tail}, "x">` has the canonical source `<(4 digits), "x">`, and `<${tail}>` has `<(4 digits)>`.
 
 ### Reading it
 
 - **The grammar** below decides where each value ends, so a Trace needs no quoting around values, and `2.50 GBP` is one value.
 - **A Unit** follows a number after one space, and is never followed by `=`, so `value=2.50 GBP fuel=9` reads a Quantity, then the key `fuel`.
-- **A Text Pattern** is read with the Text Pattern grammar of [chapter 2](02-grammar.md#text-patterns), and a parenthesised piece in it as display-form text.
+- **A Text Pattern** is read with the Text Pattern grammar of [chapter 2](02-grammar.md#text-patterns), and a `${…}` splice in it as display-form text.
 - **A Function Value or Host Object** is read against the Host that holds it. A Host can't build either, so each one a Trace's Host Input names is one that crossed to the Host earlier: the runner uses the latest value with that display form that it received, and a Host Object that `case.toml` declares.
 - **A malformed value** in a case makes the case malformed. That is an error in the case, not a divergence between Cores.
 
@@ -117,8 +116,7 @@ Time           ::= [0-9] [0-9] ':' [0-9] [0-9] ':' [0-9] [0-9] ( '.' [0-9]+ )?
                    /* one to six fraction digits, the last not 0 */
 PatternValue   ::= '<' [^#xA]* '>'
                    /* a Text Pattern's canonical source, read with chapter 2's
-                      TextPattern production; `<<` starts Bytes, never this,
-                      since a leading nested group is written `< <` */
+                      TextPattern production; `<<` starts Bytes, never this */
 FunctionValue  ::= '<function ' Word ( '+' Digits )? ':' ( Word ':' )?
                    ( Digits ':' Digits | Word ) ( ' ' MapValue )? '>'
 ObjectValue    ::= '<object ' Word ' ' TextValue '>'
@@ -132,7 +130,7 @@ The constants of a [canonical disassembly](08-the-abstract-machine-and-the-cost-
 
 - **A Built-in Constant by name** is its name, such as `pi` or `newline`.
 - **A list of map keys** is a list of text, `["sku", "qty"]`.
-- **A Text Pattern template** is its canonical source, with `(1)`, `(2)`, … where its splices stand.
+- **A Text Pattern template** is its canonical source, with its splices numbered `${1}`, `${2}`, ….
 - **A list of bit-field widths** is a list of numbers, `[4, 4]`.
 
 ## Ids

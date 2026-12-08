@@ -38,7 +38,7 @@ constants
   35 -1
   36 ","
   37 <"ID-", id: 4 digits as number>
-  38 <(1), " ", rest: text lazily>
+  38 <${1}, " ", rest: text lazily>
   39 <<>>
   40 "ok"
   41 [4, 4]
@@ -315,8 +315,8 @@ code
   0257 40:7 list-append
   0258 40:3 store 3 ; a
   0259 41:8 const 37 ; <"ID-", id: 4 digits as number>
-  0260 41:43 load 1 ; x
-  0261 41:41 make-pattern 38 1 ; <(1), " ", rest: text lazily>
+  0260 41:44 load 1 ; x
+  0261 41:41 make-pattern 38 1 ; <${1}, " ", rest: text lazily>
   0262 41:7 list 2
   0263 41:3 store 4 ; b
   0264 42:8 const 39 ; <<>>

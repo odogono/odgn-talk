@@ -37,7 +37,7 @@ The state is defined abstractly. A Core may represent it any way it likes, as lo
 
 A code unit is the compiled form of one Script, Library or Script extension. It holds, in order:
 
-1. **The constant pool:** each distinct constant, in the order the lowering first uses it. A Lambda's or an event test's body is lowered where its construct appears, so its constants are numbered there. A constant is a number, a Quantity, a text, `true`, `false` or `nothing`, a Built-in Constant by name, a list of map keys, a Text Pattern with no splices, a Text Pattern template whose splices are numbered `(1)`, `(2)`, …, a list of bit-field widths, or the empty Bytes `<<>>`.
+1. **The constant pool:** each distinct constant, in the order the lowering first uses it. A Lambda's or an event test's body is lowered where its construct appears, so its constants are numbered there. A constant is a number, a Quantity, a text, `true`, `false` or `nothing`, a Built-in Constant by name, a list of map keys, a Text Pattern with no splices, a Text Pattern template whose splices are numbered `${1}`, `${2}`, …, a list of bit-field widths, or the empty Bytes `<<>>`.
 2. **The definitions:** first each Constant that a `use` line imports or the unit declares, in source order, then each function parameter's default, in source order. The initialiser computes the unit's own ones when the unit loads.
 3. **The variables:** the Script Variables, in declaration order.
 4. **The objects:** each well-known object name and Script name the code uses, in first-use order. The Host binds them at load ([chapter 9](09-embedding.md)).
@@ -910,13 +910,13 @@ A pattern's program is the code of its elements in order, then `match`. In the r
 | `optional p` | L: `split L+1 E`, P, E: |
 | `p or q` | L: `split L+1 M`, P, `jump E`, M: Q, E: |
 | `n p` | P, `n` times. For a plural keyword, `n` copies of its singular, and for `words`, `word`, then `n - 1` times one or more of `class whitespace` and `word` |
-| `<p, q, …>` | P, Q, … |
+| `(p, q, …)` | P, Q, … |
 | `name: p` | `save 2i`, P, `save 2i+1`, where `i` counts the pattern's Captures from 0, in order |
 | an anchor | `assert` of it |
-| `(e)`, a spliced pattern | its elements' code, with its Captures numbered on from the ones before |
-| `(e)`, spliced text | the code of a literal of it |
+| `${e}`, a spliced Text Pattern | its elements' code, with its Captures numbered on from the ones before |
+| `${e}`, spliced text | the code of a literal of it |
 
-- **Lazily:** `lazily` swaps the two targets of each `split` the element's own repetition makes, so it prefers to match less: `one or more of p lazily` is L: P, `split E L`, E:. The element's own repetition is its `one or more of`, `zero or more of` or `optional`, or every repetition in a plural keyword's, `text`'s or `words`'s code. On a Capture it applies to the Capture's element. It doesn't reach the elements inside a nested `<…>`, a repetition or an `or`.
+- **Lazily:** `lazily` swaps the two targets of each `split` the element's own repetition makes, so it prefers to match less: `one or more of p lazily` is L: P, `split E L`, E:. The element's own repetition is its `one or more of`, `zero or more of` or `optional`, or every repetition in a plural keyword's, `text`'s or `words`'s code. On a Capture it applies to the Capture's element. It doesn't reach the elements inside a `(…)` group, a repetition or an `or`.
 - **When:** a pattern with no splices compiles when its code unit loads, as a constant. One with splices compiles at its `make-pattern`, which charges for it by the program's size.
 - **Conversions** (`as number`, `a number`'s value) aren't code. They are done to the Captures after the match.
 - **Size:** a program over the Text Pattern size limit fails as [chapter 6](06-errors-and-limits.md#limits) says. A pattern's logical size counts its program ([Logical sizes](#logical-sizes)).

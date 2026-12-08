@@ -87,36 +87,41 @@ export const capturesOf = (pattern: TextPattern) => {
 };
 
 /**
- * A Text Pattern's canonical source (chapter 11), with each splice written
- * `(n)` by its position, as a template constant shows it.
+ * A Text Pattern's canonical source (chapter 11), with each splice numbered
+ * `${n}` by its position, as a template constant shows it.
  */
 export const patternSource = (pattern: TextPattern): string => {
   let splice = 0;
-  // A nested `<>` is left out, since it matches only where the rest would.
+  // Any group whose elements all resolve to empty is omitted from a sequence.
   const empty = (e: PatternElement): boolean =>
     e.k === 'group' && e.els.every(empty);
-  const list = function* (els: readonly PatternElement[]): Task<string> {
+  const list = function* (
+    els: readonly PatternElement[],
+    top: boolean,
+  ): Task<string> {
     const parts: string[] = [];
     for (const e of els) {
       if (!empty(e)) {
         parts.push((yield element(e)) as string);
       }
     }
-    // No canonical source starts with `<<`, which starts Bytes.
-    return `<${parts[0]?.startsWith('<') ? ' ' : ''}${parts.join(', ')}>`;
+    if (top) {
+      return `<${parts.join(', ')}>`;
+    }
+    return parts.length ? `(${parts.join(', ')})` : '""';
   };
   const element = function* (e: PatternElement): Task<string> {
     switch (e.k) {
       case 'text': {
         const display = textDisplay(e.value);
-        return /^"[^"]*"$/.test(display) ? display : `(${display})`;
+        return /^"[^"]*"$/.test(display) ? display : `\${${display}}`;
       }
       case 'count':
         return `${numberText(e.n)} ${(yield element(e.e)) as string}`;
       case 'group':
-        return (yield list(e.els)) as string;
+        return (yield list(e.els, false)) as string;
       case 'splice':
-        return `(${++splice})`;
+        return `\${${++splice}}`;
       case 'capture':
         return `${e.name.text}: ${(yield element(e.e)) as string}`;
       case 'words':
@@ -141,5 +146,5 @@ export const patternSource = (pattern: TextPattern): string => {
         );
     }
   };
-  return runTask(list(pattern.els));
+  return runTask(list(pattern.els, true));
 };

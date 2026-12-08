@@ -651,8 +651,10 @@ Literal        ::= Text | '-'? Number Unit? | 'true' | 'false' | 'nothing'
 TextPattern    ::= PatternOpen ( Alternation ( ',' Alternation )* )? PatternClose
 Alternation    ::= Element ( 'or' Element )*
 Element        ::= Atom ( 'as' Kind | 'lazily' | 'ignoring' 'case' )*
-Atom           ::= Text | Number Atom | TextPattern | '(' Expression ')' | Capture
+Atom           ::= Text | Number Atom | PatternGroup | PatternSplice | Capture
                  | Anchor | PatternClass | Repetition | Article Kind | PatternKeyword
+PatternGroup   ::= '(' Alternation ( ',' Alternation )* ')'
+PatternSplice  ::= '${' Expression '}'  /* ordinary nested expression syntax */
 Capture        ::= Name ':' Alternation
 Anchor         ::= ( 'text' | 'line' ) ( 'start' | 'end' ) | 'word' 'break'
 PatternClass   ::= ( 'uppercase' | 'lowercase' ) ( 'letter' | 'letters' )
@@ -674,7 +676,8 @@ PatternKeyword ::= Name  /* one of grammar.toml's Text Pattern keywords */
 - **Bare words:** a bare Word inside `<…>` is a Text Pattern keyword, part of a class, anchor or repetition, the article of a Typed Element (`a number`), or, when a `:` follows, a Capture. Anything else is a syntax error at the word.
 - **Captures:** a Word followed by `:` names a Capture, and a Reserved Word can't, so `<end: word>` is a syntax error at `end`.
 - **Anchors** are two words, decided on two tokens. `end` alone means nothing inside `<…>`.
-- **Grouping** is a nested `<…>`: `one or more of <letter or digit>`. `( … )` always holds an expression, whose value is spliced in (`<"ID-", (idPat)>`), so `(letter or digit)` would splice a boolean.
+- **Grouping** is `(…)`, with at least one element inside: `<one or more of (letter or digit)>`. An empty `()` is `unexpected token`, and nested `<…>` is not allowed ([ADR 0187](../docs/adr/0187-text-patterns-splice-with-dollar-brace-and-group-with-parentheses.md)).
+- **Splicing** is `${expr}`: `<"ID-", ${idPat}>`. Inside `${…}` is ordinary expression syntax (multiline expressions, comments, nested strings, maps, Text Patterns and nested `${…}` forms) up to the matching `}`, with `empty interpolation` on `${}` and `unterminated interpolation` at `${` on EOF. Bare `$` stays `bad character`.
 - **Modifiers** trail the element they modify: `"x" ignoring case`, `text lazily`, `4 digits as number`.
 
 ## Binary Patterns

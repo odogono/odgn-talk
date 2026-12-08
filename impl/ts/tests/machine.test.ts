@@ -421,9 +421,9 @@ describe('Text Patterns', () => {
     ).toBe('["Ann Smith", "+a+b+"]');
     expect(
       value(
-        '  put <4 digits> into tail\n  return [<"ID", ("-"), (tail)>, <(tail), "x">]',
+        '  put <4 digits> into tail\n  put <> into emptyPat\n  return [<"ID", ${"-"}, ${tail}>, <${tail}, "x">, <(${emptyPat}), "x">, <n: (${emptyPat})>]',
       ),
-    ).toBe('[<"ID", "-", <4 digits>>, < <4 digits>, "x">]');
+    ).toBe('[<"ID", "-", (4 digits)>, <(4 digits), "x">, <"x">, <n: "">]');
   });
 
   test('destructuring with a Text Pattern binds its Captures', () => {

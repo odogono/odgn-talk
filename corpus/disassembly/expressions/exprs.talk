@@ -38,7 +38,7 @@ end reading
 
 on building x, n
   put [x, ...n, 3] into a
-  put [<"ID-", id: 4 digits as number>, <(x), " ", rest: text lazily>] into b
+  put [<"ID-", id: 4 digits as number>, <${x}, " ", rest: text lazily>] into b
   put [<< 0x02, x as uint16 little, "ok", n as 3 bytes >>, << 1 as 4 bits, x as 4 bits >>] into c
   put every match of <digits> in x into found
   return [found, replace <d: digit> in x with d & d]

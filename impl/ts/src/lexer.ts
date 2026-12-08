@@ -8,7 +8,7 @@ import { parseUnit, unitEntry, UnitError } from './units';
 export type Mode =
   | 'operand' // `<` opens a Text Pattern, `<<` opens a Binary Pattern
   | 'operator' // `<` is less-than, `<<` is lexed only to be refused, `>>` closes a Binary Pattern
-  | 'pattern' // inside `<…>`: `<` nests, and `>` always closes, one character at a time
+  | 'pattern' // inside `<…>`: `>` always closes, one character at a time, and `${…}` splices
   | 'unit' // after a numeric literal: a Unit if one starts here, else as "operator"
   | 'type'; // after `as`: a Compound Unit if one starts here, else as "operand"
 
@@ -21,6 +21,7 @@ export type TokType =
   | 'unit'
   | 'patopen'
   | 'patclose'
+  | 'splice'
   | 'binopen'
   | 'path'
   | 'nl'
@@ -31,6 +32,7 @@ export type Token = {
   code?: SyntaxErrorCode; // for "error": the syntax error code
   col: number;
   end: number;
+  hole?: { at: number; end: number; start: number }; // for "splice"
   incomplete?: boolean;
   kind: 'token';
   leadingTrivia: readonly Trivia[];
@@ -326,13 +328,14 @@ export class Lexer {
         let cursor = i + 2;
         let depth = 0;
         let mode: Mode = 'operand';
+        let inPattern = false;
         for (;;) {
           const next = this.trivia(cursor).pos;
+          const scanMode: Mode = inPattern ? 'pattern' : mode;
           const t =
             s[next] === '`' || s.startsWith('"""', next)
-              ? ((yield this.fenced(next, true, 'operand')) as Token)
-              : this.lex(cursor, mode);
-          mode = modeAfter(t);
+              ? ((yield this.fenced(next, true, scanMode)) as Token)
+              : this.lex(cursor, scanMode);
           if (t.t === 'error') {
             return {
               ...t,
@@ -358,9 +361,17 @@ export class Lexer {
           }
           if (t.t === 'op' && t.v === '{') {
             depth++;
-          }
-          if (t.t === 'op' && t.v === '}') {
+            mode = 'operand';
+          } else if (t.t === 'op' && t.v === '}') {
             depth--;
+            mode = 'operator';
+          } else if (t.t === 'patopen') {
+            inPattern = true;
+          } else if (t.t === 'patclose') {
+            inPattern = false;
+            mode = 'operator';
+          } else if (!inPattern) {
+            mode = modeAfter(t);
           }
           cursor = t.end;
         }
@@ -623,10 +634,35 @@ export class Lexer {
 
     const interpretation =
       mode === 'unit' ? 'operator' : mode === 'type' ? 'operand' : mode;
-    if (c === '<') {
-      if (interpretation === 'pattern') {
-        return T('patopen', '<');
+    if (interpretation === 'pattern' && c === '$' && s[pos + 1] === '{') {
+      const end = this.holeEnd(pos + 2);
+      if (typeof end !== 'number') {
+        return { ...end, leadingTrivia: trivia };
       }
+      if (end < 0) {
+        return T(
+          'error',
+          'unterminated interpolation',
+          2,
+          'unterminated interpolation',
+        );
+      }
+      return {
+        ...this.tok(
+          'splice',
+          s.slice(pos, end + 1),
+          pos,
+          end + 1,
+          sp,
+          mode,
+          undefined,
+          trivia,
+        ),
+        hole: { at: pos, start: pos + 2, end },
+      };
+    }
+
+    if (c === '<') {
       if (interpretation === 'operand') {
         return s[pos + 1] === '<' ? T('binopen', '<<') : T('patopen', '<');
       }
@@ -767,13 +803,14 @@ export class Lexer {
   private holeEnd(cursor: number): number | Token {
     let depth = 0;
     let mode: Mode = 'operand';
+    let inPattern = false;
     for (;;) {
       const next = this.trivia(cursor).pos;
+      const scanMode: Mode = inPattern ? 'pattern' : mode;
       const t =
         this.src[next] === '`' || this.src.startsWith('"""', next)
-          ? runTask(this.fenced(next, true, 'operand'))
-          : this.lex(cursor, mode);
-      mode = modeAfter(t);
+          ? runTask(this.fenced(next, true, scanMode))
+          : this.lex(cursor, scanMode);
       if (t.t === 'eof') {
         return -1;
       }
@@ -785,8 +822,17 @@ export class Lexer {
           return t.pos;
         }
         depth--;
+        mode = 'operator';
       } else if (t.t === 'op' && t.v === '{') {
         depth++;
+        mode = 'operand';
+      } else if (t.t === 'patopen') {
+        inPattern = true;
+      } else if (t.t === 'patclose') {
+        inPattern = false;
+        mode = 'operator';
+      } else if (!inPattern) {
+        mode = modeAfter(t);
       }
       cursor = t.end;
     }

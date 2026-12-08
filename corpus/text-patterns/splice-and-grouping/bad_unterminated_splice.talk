@@ -1,0 +1,3 @@
+on t
+  put <"a", ${x
+end t

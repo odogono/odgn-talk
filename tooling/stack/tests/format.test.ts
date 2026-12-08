@@ -118,9 +118,14 @@ test('keeps continuation line breaks and indents continuations', () => {
   );
 });
 
-test('keeps nested Text Pattern openers separate from Binary Patterns', () => {
-  const source = 'constant p = < <4 digits>, "x">\n';
-  expect(formatSource(source).source).toBe(source);
+test('formats Text Pattern groups and splices', () => {
+  expect(
+    formatSource(
+      'constant p = < ( 4 digits ) , "x" >\non go y\n  put < "ID-", ${ y } , one or more of(letter or digit) > into q\nend go\n',
+    ).source,
+  ).toBe(
+    'constant p = <(4 digits), "x">\non go y\n  put <"ID-", ${y}, one or more of (letter or digit)> into q\nend go\n',
+  );
 });
 
 test('formats block waits containing only a timeout branch', () => {

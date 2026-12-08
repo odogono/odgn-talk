@@ -18,7 +18,7 @@ pub const Mode = enum {
     operand,
     /// `<` is less-than and `>>` closes a Binary Pattern.
     operator,
-    /// Inside `<…>`: `<` nests and `>` closes, one character at a time.
+    /// Inside `<…>`: `>` closes, one character at a time, and `${…}` splices.
     pattern,
     /// After a Number: a Unit if one starts here, else as `operator`.
     unit,
@@ -70,6 +70,7 @@ pub const Kind = enum {
     possessive,
     pattern_open,
     pattern_close,
+    pattern_splice,
     binary_open,
     /// A lexical error: the parse fails here with `code`, at `offset`, which
     /// for fenced text may lie inside the literal.
@@ -329,8 +330,11 @@ pub const Lexer = struct {
         if (std.ascii.isAlphabetic(c) or c == '_') return tok(.word, at, wordLength(s[at..self.limit]), space);
         const rest = s[at..self.limit];
         if (c == '\'' and rest.len >= 2 and rest[1] == 's' and (rest.len == 2 or !isWordChar(rest[2]))) return tok(.possessive, at, 2, space);
+        if (mode == .pattern and c == '$' and rest.len >= 2 and rest[1] == '{') {
+            const end = try self.holeEnd(at);
+            return tok(.pattern_splice, at, end + 1 - at, space);
+        }
         if (c == '<') {
-            if (mode == .pattern) return tok(.pattern_open, at, 1, space);
             if (mode == .operand) {
                 return if (std.mem.startsWith(u8, rest, "<<")) tok(.binary_open, at, 2, space) else tok(.pattern_open, at, 1, space);
             }
@@ -1026,7 +1030,11 @@ test "punctuators in operator position" {
 
 test "modes change only angle brackets" {
     try expectTokens("<< < <=", .operand, "binary_open:<< pattern_open:< pattern_open:< equal:= eof");
-    try expectTokens("<< >>", .pattern, "pattern_open:< pattern_open:< pattern_close:> pattern_close:> eof");
+    try expectTokens("<< >> ${x}", .pattern, "shift:<< pattern_close:> pattern_close:> pattern_splice:${x} eof");
+    try expectFailure("${}", .pattern, .empty_interpolation, 1, 1);
+    try expectFailure("${ -- nothing\n }", .pattern, .empty_interpolation, 1, 1);
+    try expectFailure("${x", .pattern, .unterminated_interpolation, 1, 1);
+    try expectFailure("$x", .pattern, .bad_character, 1, 1);
 }
 
 test "comments, spaces, line breaks and the byte order mark" {

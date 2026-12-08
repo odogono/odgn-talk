@@ -3,6 +3,6 @@ script variable composed
 script variable found
 
 on go
-  put <(empty), "x"> into composed
+  put <${empty}, "x"> into composed
   put "x" matches composed into found
 end go

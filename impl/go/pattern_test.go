@@ -43,7 +43,7 @@ func TestPatternLiteralSizeCountsNormativeProgram(t *testing.T) {
 
 func TestPatternCompositionReportsWrongKind(t *testing.T) {
 	g := New().NewGroup(GroupOptions{})
-	s, err := g.Load(LoadOptions{Name: "pattern", Source: "on go\n return <(42)>\nend go\n"})
+	s, err := g.Load(LoadOptions{Name: "pattern", Source: "on go\n return <${42}>\nend go\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,30 +67,30 @@ func TestPatternCompositionReportsWrongKind(t *testing.T) {
 func TestPatternCompositionCapturesAndCanonicalSource(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{`put <n: digits as number> into p
- return every match of <"$", (p)> in "$0042"`, `[{text: "$0042", range: 1..5, captures: {n: 42}, ranges: {n: 2..5}}]`},
-		{`return every match of < <n: digit> or ""> in "a"`, `[{text: "", range: 1..0, captures: {n: nothing}, ranges: {n: nothing}}, {text: "", range: 2..1, captures: {n: nothing}, ranges: {n: nothing}}]`},
-		{`put quote & newline & "(2)" into a
+ return every match of <"$", ${p}> in "$0042"`, `[{text: "$0042", range: 1..5, captures: {n: 42}, ranges: {n: 2..5}}]`},
+		{`return every match of <(n: digit) or ""> in "a"`, `[{text: "", range: 1..0, captures: {n: nothing}, ranges: {n: nothing}}, {text: "", range: 2..1, captures: {n: nothing}, ranges: {n: nothing}}]`},
+		{`put quote & newline & "${2}" into a
  put "x" into b
- return (a & b) matches <(a), (b)>`, `true`},
+ return (a & b) matches <${a}, ${b}>`, `true`},
 		{`put <"A", uppercase letter> into p
- return ["aB" matches <(p)> ignoring case, "ab" matches <(p)> ignoring case]`, `[true, false]`},
+ return ["aB" matches <${p}> ignoring case, "ab" matches <${p}> ignoring case]`, `[true, false]`},
 		{`put <n: digit> into p
  try
-  return <(p), (p)>
+  return <${p}, ${p}>
  catch e
   return [the code of e, the to of e]
  end try`, `["can't convert", "pattern"]`},
 		{`put <n: digit> into p
  try
-  return <optional (p)>
+  return <optional ${p}>
  catch e
   return [the code of e, the to of e]
  end try`, `["can't convert", "pattern"]`},
 		{`put <0x04 digits> into p
- put <(p), "x"> into composed
- return [composed, composed = < <4 digits>, "x">]`, `[< <4 digits>, "x">, true]`},
+ put <${p}, "x"> into composed
+ return [composed, composed = <(4 digits), "x">]`, `[<(4 digits), "x">, true]`},
 		{`put <> into p
- return <(p), "x">`, `<"x">`},
+ return [<${p}, "x">, <(${p}), "x">, <n: (${p})>]`, `[<"x">, <"x">, <n: "">]`},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			g := New().NewGroup(GroupOptions{})
@@ -115,7 +115,7 @@ func TestPatternCompositionCapturesAndCanonicalSource(t *testing.T) {
 
 func TestPatternCompositionCostModelZero(t *testing.T) {
 	g := New().NewGroup(GroupOptions{})
-	s, err := g.Load(LoadOptions{Name: "pattern", Source: "on go needle\n return <(needle)>\nend go\n"})
+	s, err := g.Load(LoadOptions{Name: "pattern", Source: "on go needle\n return <${needle}>\nend go\n"})
 	if err != nil {
 		t.Fatal(err)
 	}

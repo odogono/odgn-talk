@@ -49,7 +49,7 @@ Comment        ::= '--' [^#xA#xD]*
 Space          ::= ( #x20 | #x9 )+
 NL             ::= LineBreak  /* one that ends its line; the end of the source is one too */
 CallOpen       ::= '('  /* straight after a Name, with nothing between */
-PatternOpen    ::= '<'  /* in operand position, or inside a Text Pattern */
+PatternOpen    ::= '<'  /* in operand position */
 PatternClose   ::= '>'  /* inside a Text Pattern, always one character */
 BinaryOpen     ::= '<<'  /* in operand position */
 
@@ -254,8 +254,10 @@ Literal        ::= Text | '-'? Number Unit? | 'true' | 'false' | 'nothing'
 TextPattern    ::= PatternOpen ( Alternation ( ',' Alternation )* )? PatternClose
 Alternation    ::= Element ( 'or' Element )*
 Element        ::= Atom ( 'as' Kind | 'lazily' | 'ignoring' 'case' )*
-Atom           ::= Text | Number Atom | TextPattern | '(' Expression ')' | Capture
+Atom           ::= Text | Number Atom | PatternGroup | PatternSplice | Capture
                  | Anchor | PatternClass | Repetition | Article Kind | PatternKeyword
+PatternGroup   ::= '(' Alternation ( ',' Alternation )* ')'
+PatternSplice  ::= '${' Expression '}'  /* ordinary nested expression syntax */
 Capture        ::= Name ':' Alternation
 Anchor         ::= ( 'text' | 'line' ) ( 'start' | 'end' ) | 'word' 'break'
 PatternClass   ::= ( 'uppercase' | 'lowercase' ) ( 'letter' | 'letters' )

@@ -7,7 +7,7 @@ import (
 )
 
 func TestDisplayRoundTrips(t *testing.T) {
-	for _, s := range []string{`nothing`, `true`, `2.50`, `"a" & newline & quote & fromCodePoint(8206)`, `"C:\new"`, `{if: true, "" & quote: 1, "unit price": 2.50 GBP}`, `<<0x0D, 0x0A>>`, `[1, "a", [nothing]]`, `3 m/s..7 m/s`, `2026-09-27T14:30:00.5`, `1969-12-31T23:59:59.999999Z`, `<"ID-", 4 digits>`, `< <4 digits>, "x">`, `<last: word, ", ", first: word>`} {
+	for _, s := range []string{`nothing`, `true`, `2.50`, `"a" & newline & quote & fromCodePoint(8206)`, `"C:\new"`, `{if: true, "" & quote: 1, "unit price": 2.50 GBP}`, `<<0x0D, 0x0A>>`, `[1, "a", [nothing]]`, `3 m/s..7 m/s`, `2026-09-27T14:30:00.5`, `1969-12-31T23:59:59.999999Z`, `<"ID-", 4 digits>`, `<(4 digits), "x">`, `<last: word, ", ", first: word>`} {
 		v, e := ParseDisplay(s, nil)
 		if e != nil {
 			t.Fatal(s, e)
@@ -56,7 +56,7 @@ func TestFunctionDisplayPlaces(t *testing.T) {
 	}
 }
 func TestPatternsReparseAndCanonicalize(t *testing.T) {
-	for _, tt := range []struct{ s, want string }{{`< "ID" , "-" , <0x04 digits> >`, `<"ID", "-", <4 digits>>`}, {`<4 digits lazily ignoring case as number>`, `<4 digits as number ignoring case lazily>`}, {`< <>, "x">`, `<"x">`}, {`<(quote & "x")>`, `<(quote & "x")>`}} {
+	for _, tt := range []struct{ s, want string }{{`< "ID" , "-" , (0x04 digits) >`, `<"ID", "-", (4 digits)>`}, {`<4 digits lazily ignoring case as number>`, `<4 digits as number ignoring case lazily>`}, {`<${quote & "x"}>`, `<${quote & "x"}>`}} {
 		v, e := ParsePattern(tt.s)
 		if e != nil || v.Display() != tt.want {
 			t.Fatal(tt.s, v.Display(), e)

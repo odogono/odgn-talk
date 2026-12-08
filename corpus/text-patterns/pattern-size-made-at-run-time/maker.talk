@@ -9,11 +9,11 @@ script variable made = nothing
 
 -- 1 + 29 + 1 = 31 instructions: made.
 on small
-  put <"x", (unit)> into made
+  put <"x", ${unit}> into made
 end small
 
 -- 29 + 29 + 1 = 59 instructions: over the limit, a Limit Fault.
 on big
   put "started" into status
-  put <(unit), (unit)> into made
+  put <${unit}, ${unit}> into made
 end big

@@ -376,7 +376,7 @@ A Text Pattern is a readable alternative to regular expressions, run on a linear
 ### Making a pattern
 
 - **A `<…>` literal** makes a pattern value each time it is evaluated.
-- **Splicing:** `( e )` inside it evaluates `e` then. A Text Pattern is spliced in as an element, and text as a literal element. Any other value raises `wrong kind` with `expected` `"pattern"`.
+- **Splicing:** `${e}` inside it evaluates `e` then ([ADR 0187](../docs/adr/0187-text-patterns-splice-with-dollar-brace-and-group-with-parentheses.md)). A Text Pattern is spliced in as an element, and text as a literal element. Any other value raises `wrong kind` with `expected` `"pattern"`.
 - **Spliced Captures** stay Captures. If splicing gives two Captures the same name, or puts a Capture inside a repetition, making the pattern raises `can't convert` with `to` `"pattern"`.
 
 ### Elements
@@ -400,7 +400,7 @@ A Text Pattern is a readable alternative to regular expressions, run on a linear
 | `words` | one or more `word`, separated by one or more `whitespace` |
 | `text` | zero or more Characters |
 | `a number` | an optional `-`, `digits`, then optionally `.` and `digits`, giving a number |
-| `<…>` | the elements inside it, as one element |
+| `(…)` | the elements inside it, as one element |
 | `a or b` | `a`, or else `b` |
 
 - **Sequences:** elements separated by commas match one after another.

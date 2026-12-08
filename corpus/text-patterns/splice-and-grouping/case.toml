@@ -1,0 +1,30 @@
+# splice-and-grouping: Text Pattern `${expr}` splicing and `(…)` grouping (ADR 0187, #2442).
+# Covers non-empty `(…)` groups, `${expr}` splices (patterns, plain text,
+# non-plain text, nested patterns and maps), written and spliced empty-group
+# canonical source, Replace captures inside groups, and rejected syntax cases.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "patterns"
+source = "patterns.talk"
+
+[[scripts]]
+name = "bad_empty_group"
+source = "bad_empty_group.talk"
+
+[[scripts]]
+name = "bad_nested"
+source = "bad_nested.talk"
+
+[[scripts]]
+name = "bad_empty_splice"
+source = "bad_empty_splice.talk"
+
+[[scripts]]
+name = "bad_unterminated_splice"
+source = "bad_unterminated_splice.talk"
