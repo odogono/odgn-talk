@@ -427,7 +427,7 @@ const functionHead = (analysis: Analysis, name: string): string | undefined => {
     return undefined;
   }
   const slice = analysis.document.text.slice(node.span.start, node.span.end);
-  const nl = slice.search(/[\r\n]/);
+  const nl = slice.search(/[\n\r]/);
   return (nl >= 0 ? slice.slice(0, nl) : slice).trim();
 };
 // A Handler's head without `on`, as a signature whose slots are its
