@@ -67,22 +67,21 @@ end handle
 on patterns
   put <4 digits> into year
   put <2 digits> into twoDigit
-  put <(year), "-", (twoDigit), "-", (twoDigit)> into isoDate
-  -- ADR 0019: `( … )` splices; a bare word is always a keyword or a Capture.
+  put <${year}, "-", ${twoDigit}, "-", ${twoDigit}> into isoDate
+  -- ADR 0187: `${…}` splices; `(…)` groups; a bare word is always a keyword or a Capture.
   -- ?? Inside `<…>`, is `year` a variable holding a pattern, or a keyword element
   --    like `word`/`digits`? Rule sketch: pattern keywords win, anything else is
   --    looked up as a variable and must hold a Text Pattern or text (load-time
   --    check where possible). That means a variable named `word` can't be spliced.
   -- ALT: <{year}, "-", {twoDigit}>             -- explicit splice, looks like a map
   -- ALT: <pattern year, "-", pattern twoDigit> -- explicit, wordy
-  put <y: (year), "-", m: (twoDigit)> into yearMonth  -- capture a spliced pattern
+  put <y: ${year}, "-", m: ${twoDigit}> into yearMonth  -- capture a spliced pattern
   if "2026-09-27" matches isoDate then say "a date"
 
-  put <one or more of <letter or digit>> into ident
+  put <one or more of (letter or digit)> into ident
   put <uppercase letter, zero or more of lowercase letters> into capitalised
-  -- ?? was `(letter or digit)`. Under ADR 0019 `( … )` splices an expression,
-  --    so that parsed as the boolean `letter or digit`. Grouping is `<…>` here.
-  put <"#", tag: (ident)> into hashtag
+  -- ADR 0187: `(…)` is the sole grouping syntax inside `<…>`.
+  put <"#", tag: ${ident}> into hashtag
   -- [advanced]
   put <"<", body: text lazily, ">"> into angled
   put <"id", "x" ignoring case> into mixed          -- per-element case modifier
@@ -100,7 +99,7 @@ on details s
   let {text, range, captures: {n}} be m
   say "found " & text & " at " & range     -- range prints as "5..7"
 
-  repeat for each hit in every match of <tag: (ident)> in s
+  repeat for each hit in every match of <tag: ${ident}> in s
     say the tag of the captures of hit
     -- ALT: say hit's captures's tag           -- 's chains get ugly fast
   end repeat

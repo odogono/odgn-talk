@@ -70,13 +70,13 @@ pub const Node = union(enum) {
     /// `a number`.
     number: []const u8,
     anchor: Anchor,
-    /// `<…>`.
+    /// `(…)`.
     group: []Element,
     alternation: []Element,
     repetition: struct { kind: Repeat, atom: *Element },
     count: struct { n: usize, atom: *Element },
     capture: struct { name: []const u8, body: *Element },
-    /// A template's `(k)`, from 1.
+    /// A template's `${k}`, from 1.
     splice: usize,
 };
 
@@ -118,6 +118,7 @@ const Parser = struct {
     /// next element, an element or a prefix for its atom, and a Capture for
     /// its body.
     const Frame = union(enum) {
+        pattern: std.ArrayList(Element),
         group: std.ArrayList(Element),
         alternation: std.ArrayList(Element),
         element,
@@ -129,9 +130,12 @@ const Parser = struct {
     /// Reads a `<…>`. Constructs wait on an explicit stack of frames, so a
     /// deeply nested source never deepens the native stack.
     fn pattern(p: *Parser) ![]Element {
-        if (!std.mem.startsWith(u8, p.rest(), "<")) return error.InvalidValue;
+        if (!p.reader.take("<")) return error.InvalidValue;
+        if (p.reader.take(">")) return &.{};
         var frames: std.ArrayList(Frame) = .empty;
         defer frames.deinit(p.a());
+        try frames.append(p.a(), .{ .pattern = .empty });
+        try p.alternation(&frames);
         var next = try p.atom(&frames);
         while (true) {
             const e = next orelse {
@@ -175,13 +179,24 @@ const Parser = struct {
                     _ = frames.pop();
                     break :blk .{ .node = .{ .alternation = items } };
                 },
-                .group => |*xs| blk: {
+                .pattern => |*xs| blk: {
                     try xs.append(p.a(), e);
                     if (p.reader.take(", ")) {
                         try p.alternation(&frames);
                         break :blk null;
                     }
                     try p.expect(">");
+                    const items = xs.items;
+                    _ = frames.pop();
+                    break :blk .{ .node = .{ .group = items } };
+                },
+                .group => |*xs| blk: {
+                    try xs.append(p.a(), e);
+                    if (p.reader.take(", ")) {
+                        try p.alternation(&frames);
+                        break :blk null;
+                    }
+                    try p.expect(")");
                     const items = xs.items;
                     _ = frames.pop();
                     break :blk .{ .node = .{ .group = items } };
@@ -212,28 +227,32 @@ const Parser = struct {
     fn leaf(p: *Parser, frames: *std.ArrayList(Frame)) !?Node {
         const s = p.rest();
         if (s.len == 0) return error.InvalidValue;
-        if (s[0] == '<') {
+        if (s[0] == '(') {
             p.reader.pos += 1;
-            if (p.reader.take(">")) return .{ .group = &.{} };
-            _ = p.reader.take(" ");
             try frames.append(p.a(), .{ .group = .empty });
             try p.alternation(frames);
             return null;
         }
-        if (s[0] == '(' and p.template) {
-            var i: usize = 1;
-            while (i < s.len and std.ascii.isDigit(s[i])) : (i += 1) {}
-            if (i > 1 and i < s.len and s[i] == ')') {
-                p.reader.pos += i + 1;
-                return .{ .splice = try std.fmt.parseInt(usize, s[1..i], 10) };
+        if (std.mem.startsWith(u8, s, "${")) {
+            if (p.template) {
+                var i: usize = 2;
+                while (i < s.len and std.ascii.isDigit(s[i])) : (i += 1) {}
+                if (i > 2 and i < s.len and s[i] == '}') {
+                    p.reader.pos += i + 1;
+                    return .{ .splice = try std.fmt.parseInt(usize, s[2..i], 10) };
+                }
             }
-        }
-        if (s[0] == '"' or s[0] == '(') {
-            const parens = p.reader.take("(");
+            p.reader.pos += 2;
             const v = try p.reader.read();
             defer v.release();
             if (v.data != .text) return error.InvalidValue;
-            if (parens) try p.expect(")");
+            try p.expect("}");
+            return .{ .literal = try p.a().dupe(u8, v.data.text) };
+        }
+        if (s[0] == '"') {
+            const v = try p.reader.read();
+            defer v.release();
+            if (v.data != .text) return error.InvalidValue;
             return .{ .literal = try p.a().dupe(u8, v.data.text) };
         }
         if (std.ascii.isDigit(s[0])) {
@@ -382,10 +401,11 @@ pub fn write(a: Allocator, elements: []const Element) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     var stack: std.ArrayList(Writing) = .empty;
     defer stack.deinit(a);
-    try stack.append(a, .{ .group = elements });
+    try stack.append(a, .{ .pattern = elements });
     while (stack.pop()) |w| switch (w) {
         .text => |s| try out.appendSlice(a, s),
-        .group => |xs| try pushGroup(a, &stack, xs),
+        .pattern => |xs| try pushGroup(a, &stack, xs, true),
+        .group => |xs| try pushGroup(a, &stack, xs, false),
         .element => |e| try writeElement(a, &out, &stack, e),
         .suffix => |e| {
             if (e.as_number) try out.appendSlice(a, " as number");
@@ -398,39 +418,46 @@ pub fn write(a: Allocator, elements: []const Element) ![]u8 {
 
 const Writing = union(enum) {
     text: []const u8,
+    pattern: []const Element,
     group: []const Element,
     element: Element,
     /// An element's `as number`, `ignoring case` and `lazily`.
     suffix: Element,
 };
 
-/// Pushes a `<…>` so that it is written in order. Empty groups are dropped,
-/// and a leading group is written `< <`, never `<<`.
-fn pushGroup(a: Allocator, stack: *std.ArrayList(Writing), elements: []const Element) !void {
+/// Pushes a `<…>` (top) or `(…)` (nested) so that it is written in order.
+/// Groups whose elements all resolve to empty are dropped from sequences,
+/// and written as `""` where a single element is required.
+fn pushGroup(a: Allocator, stack: *std.ArrayList(Writing), elements: []const Element, top: bool) !void {
     const lead = for (elements, 0..) |e, i| {
-        if (!dropped(e)) break i;
+        if (!try dropped(a, e)) break i;
     } else elements.len;
-    try stack.append(a, .{ .text = ">" });
+    if (!top and lead == elements.len) {
+        try stack.append(a, .{ .text = "\"\"" });
+        return;
+    }
+    try stack.append(a, .{ .text = if (top) ">" else ")" });
     var i = elements.len;
     while (i > lead) {
         i -= 1;
         const e = elements[i];
-        if (dropped(e)) continue;
+        if (try dropped(a, e)) continue;
         try stack.append(a, .{ .element = e });
-        if (i > lead) try stack.append(a, .{ .text = ", " }) else if (startsWithGroup(e)) try stack.append(a, .{ .text = " " });
+        if (i > lead) try stack.append(a, .{ .text = ", " });
     }
-    try stack.append(a, .{ .text = "<" });
+    try stack.append(a, .{ .text = if (top) "<" else "(" });
 }
 
-fn dropped(e: Element) bool {
-    return e.node == .group and e.node.group.len == 0 and !e.as_number and !e.fold and !e.lazily;
-}
-
-/// Whether an element's source starts with `<`.
-fn startsWithGroup(e: Element) bool {
-    var x = e;
-    while (x.node == .alternation) x = x.node.alternation[0];
-    return x.node == .group;
+fn dropped(a: Allocator, root: Element) !bool {
+    if (root.node != .group or root.as_number or root.fold or root.lazily) return false;
+    var work: std.ArrayList(Element) = .empty;
+    defer work.deinit(a);
+    try work.appendSlice(a, root.node.group);
+    while (work.pop()) |e| {
+        if (e.node != .group or e.as_number or e.fold or e.lazily) return false;
+        try work.appendSlice(a, e.node.group);
+    }
+    return true;
 }
 
 /// Writes an element's leaf, or the start of its construct, and pushes the
@@ -444,7 +471,7 @@ fn writeElement(a: Allocator, out: *std.ArrayList(u8), stack: *std.ArrayList(Wri
             const shown = try display.string(a, v);
             if (shown[0] == '"' and std.mem.indexOf(u8, shown, " & ") == null) {
                 try out.appendSlice(a, shown);
-            } else try out.print(a, "({s})", .{shown});
+            } else try out.print(a, "${{{s}}}", .{shown});
         },
         .keyword => |k| try out.appendSlice(a, k.source()),
         .number => |article| try out.print(a, "{s} number", .{article}),
@@ -480,7 +507,7 @@ fn writeElement(a: Allocator, out: *std.ArrayList(u8), stack: *std.ArrayList(Wri
             try out.print(a, "{s}: ", .{c.name});
             try stack.append(a, .{ .element = c.body.* });
         },
-        .splice => |k| try out.print(a, "({d})", .{k}),
+        .splice => |k| try out.print(a, "${{{d}}}", .{k}),
     }
 }
 
@@ -1045,7 +1072,7 @@ test "canonical sources survive reading and writing" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    for ([_][]const u8{ "<>", "<\"ID-\", 4 digits>", "< <4 digits>, \"x\">", "<last: word, \", \", first: word>", "<(quote & \"x\"), optional digit>", "<one or more of uppercase letters lazily>", "<n: digits as number, text end>" }) |s| {
+    for ([_][]const u8{ "<>", "<\"ID-\", 4 digits>", "<(4 digits), \"x\">", "<last: word, \", \", first: word>", "<${quote & \"x\"}, optional digit>", "<one or more of uppercase letters lazily>", "<n: digits as number, text end>" }) |s| {
         try testing.expectEqualStrings(s, try write(a, try read(a, s, false)));
     }
 }
@@ -1071,12 +1098,13 @@ fn deepPatterns() !void {
     var steps: u64 = 0;
     const subject = try Subject.ofText(a, "xab");
 
-    // Groups nested 100,000 deep, as `put <(p)> into p` makes them.
+    // Groups nested 100,000 deep, as `put <${p}> into p` makes them.
     var nested: std.ArrayList(u8) = .empty;
-    try nested.appendNTimes(a, '<', 1);
-    for (0..depth) |_| try nested.appendSlice(a, " <");
-    try nested.appendSlice(a, "\"a\">");
-    try nested.appendNTimes(a, '>', depth);
+    try nested.append(a, '<');
+    try nested.appendNTimes(a, '(', depth);
+    try nested.appendSlice(a, "\"a\"");
+    try nested.appendNTimes(a, ')', depth);
+    try nested.append(a, '>');
     const elements = try read(a, nested.items, false);
     try testing.expectEqualStrings(nested.items, try write(a, elements));
     const found = try run(a, try compile(a, elements, false), subject, 0, .search, true, &steps);
@@ -1084,7 +1112,7 @@ fn deepPatterns() !void {
 
     const inner = try model.scalar(a, .{ .pattern = nested.items });
     var problem: ?Problem = null;
-    const spliced = try splice(a, "<(1), \"b\">", &.{inner}, &problem);
+    const spliced = try splice(a, "<${1}, \"b\">", &.{inner}, &problem);
     try testing.expectEqual(@as(usize, 2), (try run(a, try compile(a, spliced, false), subject, 0, .search, true, &steps)).?.end - 1);
 
     // An `or` of 100,000 alternatives, and repetitions nested as deep: the

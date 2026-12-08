@@ -8,7 +8,7 @@ import { parseUnit, unitEntry, UnitError } from './units';
 export type Mode =
   | 'operand' // `<` opens a Text Pattern, `<<` opens a Binary Pattern
   | 'operator' // `<` is less-than, `<<` is lexed only to be refused, `>>` closes a Binary Pattern
-  | 'pattern' // inside `<…>`: `<` nests, and `>` always closes, one character at a time
+  | 'pattern' // inside `<…>`: `>` always closes, one character at a time, and `${…}` splices
   | 'unit' // after a numeric literal: a Unit if one starts here, else as "operator"
   | 'type'; // after `as`: a Compound Unit if one starts here, else as "operand"
 
@@ -21,6 +21,7 @@ export type TokType =
   | 'unit'
   | 'patopen'
   | 'patclose'
+  | 'splice'
   | 'binopen'
   | 'path'
   | 'nl'
@@ -31,6 +32,7 @@ export type Token = {
   code?: SyntaxErrorCode; // for "error": the syntax error code
   col: number;
   end: number;
+  hole?: { at: number; end: number; start: number }; // for "splice"
   incomplete?: boolean;
   kind: 'token';
   leadingTrivia: readonly Trivia[];
@@ -57,6 +59,11 @@ export type PathStep = { k: 'index'; v: string } | { k: 'key'; v: string };
 /** One segment of a Path Literal (ADR 0184). A hole's `start`..`end` is its expression. */
 export type PathSegment =
   PathStep | { at: number; end: number; k: 'hole' | 'splice'; start: number };
+
+type HoleScan =
+  | { end: number; kind: 'closed'; pos: number }
+  | { kind: 'eof' }
+  | { kind: 'error'; tok: Token };
 
 export const RESERVED = new Set<string>(grammar.reserved);
 
@@ -323,47 +330,28 @@ export class Lexer {
       }
       if (!raw && s.startsWith('${', i)) {
         const at = i;
-        let cursor = i + 2;
-        let depth = 0;
-        let mode: Mode = 'operand';
-        for (;;) {
-          const next = this.trivia(cursor).pos;
-          const t =
-            s[next] === '`' || s.startsWith('"""', next)
-              ? ((yield this.fenced(next, true, 'operand')) as Token)
-              : this.lex(cursor, mode);
-          mode = modeAfter(t);
-          if (t.t === 'error') {
-            return {
-              ...t,
-              parts: t.incomplete
-                ? []
-                : [...parts.filter(p => p.hole), ...(t.parts ?? [])],
-            };
-          }
-          if (t.t === 'eof') {
-            // Reported at its dollar-brace opener, both characters (chapter 2).
-            return error('unterminated interpolation', at, true, 2);
-          }
-          if (t.t === 'op' && t.v === '}' && depth === 0) {
-            parts.push({
-              start,
-              end: at,
-              value: '',
-              hole: { at, start: at + 2, end: t.pos },
-            });
-            i = t.end;
-            start = i;
-            break;
-          }
-          if (t.t === 'op' && t.v === '{') {
-            depth++;
-          }
-          if (t.t === 'op' && t.v === '}') {
-            depth--;
-          }
-          cursor = t.end;
+        const found = (yield this.scanHole(i + 2)) as HoleScan;
+        if (found.kind === 'error') {
+          const t = found.tok;
+          return {
+            ...t,
+            parts: t.incomplete
+              ? []
+              : [...parts.filter(p => p.hole), ...(t.parts ?? [])],
+          };
         }
+        if (found.kind === 'eof') {
+          // Reported at its dollar-brace opener, both characters (chapter 2).
+          return error('unterminated interpolation', at, true, 2);
+        }
+        parts.push({
+          start,
+          end: at,
+          value: '',
+          hole: { at, start: at + 2, end: found.pos },
+        });
+        i = found.end;
+        start = i;
         continue;
       }
       i++;
@@ -623,10 +611,35 @@ export class Lexer {
 
     const interpretation =
       mode === 'unit' ? 'operator' : mode === 'type' ? 'operand' : mode;
-    if (c === '<') {
-      if (interpretation === 'pattern') {
-        return T('patopen', '<');
+    if (interpretation === 'pattern' && c === '$' && s[pos + 1] === '{') {
+      const end = this.holeEnd(pos + 2);
+      if (typeof end !== 'number') {
+        return { ...end, leadingTrivia: trivia };
       }
+      if (end < 0) {
+        return T(
+          'error',
+          'unterminated interpolation',
+          2,
+          'unterminated interpolation',
+        );
+      }
+      return {
+        ...this.tok(
+          'splice',
+          s.slice(pos, end + 1),
+          pos,
+          end + 1,
+          sp,
+          mode,
+          undefined,
+          trivia,
+        ),
+        hole: { at: pos, start: pos + 2, end },
+      };
+    }
+
+    if (c === '<') {
       if (interpretation === 'operand') {
         return s[pos + 1] === '<' ? T('binopen', '<<') : T('patopen', '<');
       }
@@ -762,33 +775,54 @@ export class Lexer {
     }
   }
 
-  // Where a Path hole's `}` is, -1 at the end of the source, or the error
-  // token inside it. Tokens are read as an Interpolation Hole reads them.
-  private holeEnd(cursor: number): number | Token {
+  // Scans from after `${` (or `${...`) to its matching `}`, tracking nested
+  // `{…}` and `<…>` so comments, text, nested fenced literals and patterns
+  // can't close the hole prematurely.
+  private *scanHole(cursor: number): Task<HoleScan> {
     let depth = 0;
     let mode: Mode = 'operand';
+    let inPattern = false;
     for (;;) {
       const next = this.trivia(cursor).pos;
+      const scanMode: Mode = inPattern ? 'pattern' : mode;
       const t =
         this.src[next] === '`' || this.src.startsWith('"""', next)
-          ? runTask(this.fenced(next, true, 'operand'))
-          : this.lex(cursor, mode);
-      mode = modeAfter(t);
+          ? ((yield this.fenced(next, true, scanMode)) as Token)
+          : this.lex(cursor, scanMode);
       if (t.t === 'eof') {
-        return -1;
+        return { kind: 'eof' };
       }
       if (t.t === 'error') {
-        return t;
+        return { kind: 'error', tok: t };
       }
       if (t.t === 'op' && t.v === '}') {
         if (depth === 0) {
-          return t.pos;
+          return { kind: 'closed', pos: t.pos, end: t.end };
         }
         depth--;
+        mode = 'operator';
       } else if (t.t === 'op' && t.v === '{') {
         depth++;
+        mode = 'operand';
+      } else if (t.t === 'patopen') {
+        inPattern = true;
+      } else if (t.t === 'patclose') {
+        inPattern = false;
+        mode = 'operator';
+      } else if (!inPattern) {
+        mode = modeAfter(t);
       }
       cursor = t.end;
     }
+  }
+
+  // Where a Path or Pattern splice hole's `}` is, -1 at EOF, or the error
+  // token inside it.
+  private holeEnd(cursor: number): number | Token {
+    const found = runTask(this.scanHole(cursor));
+    if (found.kind === 'eof') {
+      return -1;
+    }
+    return found.kind === 'error' ? found.tok : found.pos;
   }
 }

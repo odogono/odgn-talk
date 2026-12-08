@@ -1,0 +1,3 @@
+on t
+  put <one or more of <letter or digit>> into p
+end t

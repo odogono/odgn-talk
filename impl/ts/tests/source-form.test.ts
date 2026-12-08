@@ -69,8 +69,8 @@ const readable: [string, string][] = [
     '("2026-09-28T09:00:00.25Z" as instant)',
   ],
   ['<"ID-", 4 digits>', '<"ID-", 4 digits>'],
-  ['< <4 digits>, "x">', '< <4 digits>, "x">'],
-  ['<(quote & "x"), 2 digits>', '<(quote & "x"), 2 digits>'],
+  ['<(4 digits), "x">', '<(4 digits), "x">'],
+  ['<${quote & "x"}, 2 digits>', '<${quote & "x"}, 2 digits>'],
 ];
 
 describe('the source form', () => {

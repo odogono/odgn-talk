@@ -15,6 +15,7 @@ Files, grammar, or lowering.
 
 - Implementation: [parser](src/parser.ts), [syntax tree](src/syntax.ts), [Selectors](src/selectors.ts), [checker](src/checker.ts)
 - Conditional expressions ([ADR 0186](../../docs/adr/0186-conditional-expressions-use-prefix-if-then-else.md)): `ifExpression` in [parser.ts](src/parser.ts), `'IfExpression'` in [syntax.ts](src/syntax.ts), `'if-expr'` in [view.ts](src/view.ts) and [lowering.ts](src/lowering.ts)
+- Text Pattern splicing and grouping ([ADR 0187](../../docs/adr/0187-text-patterns-splice-with-dollar-brace-and-group-with-parentheses.md)): `'splice'` in [lexer.ts](src/lexer.ts), `patGroup` / `patAtom` in [parser.ts](src/parser.ts), `'PatternGroup'` in [syntax.ts](src/syntax.ts), [view.ts](src/view.ts), [constructs.ts](src/constructs.ts), [canonical.ts](src/canonical.ts) and [machine.ts](src/machine.ts)
 - Rules: [grammar](../../spec/02-grammar.md)
 - Tests and cases: [parser tests](tests/parser.test.ts), [checker tests](tests/checker.test.ts)
 - First check: `bun test impl/ts/tests/parser.test.ts impl/ts/tests/checker.test.ts`

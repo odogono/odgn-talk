@@ -61,7 +61,7 @@ function split t, separator
   needText(t)
   if separator is a text then
     if separator is empty then outOfDomain("split", separator)
-    put every match of <(separator)> in t into found
+    put every match of <${separator}> in t into found
   else if separator is a pattern then
     put every match of separator in t into found
   else
@@ -109,7 +109,7 @@ end repeated
 --| The Character position where the last match of `needle`, a text or a Text Pattern, starts in `t`, or 0 if there is none
 function lastOffset needle, t
   if needle is a text then
-    put <(needle)> into p
+    put <${needle}> into p
   else if needle is a pattern then
     put needle into p
   else

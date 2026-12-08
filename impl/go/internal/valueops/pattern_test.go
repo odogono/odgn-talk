@@ -15,7 +15,7 @@ func TestPatternSize(t *testing.T) {
 	}{
 		{`<"a" or "b", optional digit lazily, 3 words>`, 17},
 		{`<n: a number, ",", m: digits as number, line start>`, 17},
-		{`<uppercase letter, lowercase letters ignoring case, zero or more of <"ab" or space>>`, 11},
+		{`<uppercase letter, lowercase letters ignoring case, zero or more of ("ab" or space)>`, 11},
 		{`<text>`, 4},
 		{`<200000 digits>`, 100001},
 	} {

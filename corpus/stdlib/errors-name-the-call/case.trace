@@ -3,7 +3,7 @@
 # in the Lambda, at its `/`. Its Fuel, allocation and state figures are Cost
 # Model 0's, as the TS Core blessed them.
 
-> load checks identity=b7af2f84bdf04e638ad5406cd136d1757f255dd6ad055bd5852a702b9e3e1b65
+> load checks identity=eb2daf89c1430cc4094bdc005d59b1321141b0d07930584d71ce1688bd0e79c3
 > deliver d1 to=checks message=go
 > deliver d2 to=checks message=parse
 > deliver d3 to=checks message=invert

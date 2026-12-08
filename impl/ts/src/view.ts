@@ -1089,6 +1089,7 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
     case 'PatternPrimary':
       return patternPrimary(node, of);
     case 'TextPattern':
+    case 'PatternGroup':
       return {
         pos: at,
         els: children.flatMap(child =>

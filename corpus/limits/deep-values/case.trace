@@ -6,7 +6,7 @@
 # Allocation Budget makes the same build a Limit Fault rather than a Host
 # error (spec chapter 6, Limits).
 
-> load deep identity=5a098cd8520ceb80aeedfc202140e4c155de936815bd17b5b2e945e839883a34
+> load deep identity=dcc47a90e6790e6f9cb71abd8dfadf122a5299025920d9c21af04de543bee9c7
 > deliver d1 to=deep message=build args=[1000]
 > pump clock=2026-09-30T09:00:00Z
 seg deep/r1 start delivery=d1 handler=build clause=1 fuel=30311 alloc=77182209 state=65120 end=return

@@ -169,18 +169,20 @@ const pathDisplay = (segments: Node[]): string =>
 const numberConstant = (v: string) =>
   v.startsWith('0x') ? BigInt(v).toString() : v;
 
-// A Text Pattern's source, with each splice written `(n)` by its position.
+// A Text Pattern's source, with each splice numbered `${n}` by its position.
 const patternSource = (n: Node, splices: { n: number }): string => {
   const el = (e: Node): string => {
     switch (e.k) {
-      case 'Text':
-        return textConstant(e.v);
+      case 'Text': {
+        const display = textConstant(e.v);
+        return /^"[^"]*"$/.test(display) ? display : `\${${display}}`;
+      }
       case 'Count':
         return `${e.n} ${el(e.e)}`;
       case 'Group':
-        return `<${e.els.map(el).join(', ')}>`;
+        return `(${e.els.map(el).join(', ')})`;
       case 'Splice':
-        return `(${++splices.n})`;
+        return `\${${++splices.n}}`;
       case 'Capture':
         return `${e.name}: ${el(e.e)}`;
       case 'Anchor':

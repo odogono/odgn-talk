@@ -1,6 +1,6 @@
 # 1. Lexical structure
 
-_Draws on:_ [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md).
+_Draws on:_ [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0053](../docs/adr/0053-backticks-interpolate-and-raw-fences-preserve-text.md), [ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md), [ADR 0187](../docs/adr/0187-text-patterns-splice-with-dollar-brace-and-group-with-parentheses.md).
 
 This chapter turns source text into tokens. [Chapter 2](02-grammar.md) turns tokens into a parse. The lexical productions are the `tokens` and `units` sections of [`grammar.ebnf`](data/grammar.ebnf), shown below.
 
@@ -79,7 +79,7 @@ Comment        ::= '--' [^#xA#xD]*
 Space          ::= ( #x20 | #x9 )+
 NL             ::= LineBreak  /* one that ends its line; the end of the source is one too */
 CallOpen       ::= '('  /* straight after a Name, with nothing between */
-PatternOpen    ::= '<'  /* in operand position, or inside a Text Pattern */
+PatternOpen    ::= '<'  /* in operand position */
 PatternClose   ::= '>'  /* inside a Text Pattern, always one character */
 BinaryOpen     ::= '<<'  /* in operand position */
 ```
@@ -184,7 +184,7 @@ The lexer is modal, and the parser drives it. For each token, the parser names t
 
 - **Operand position:** `<` opens a Text Pattern and `<<` opens a Binary Pattern, and both are brackets. `/` starts a Path Literal ([below](#path-literals)). `...` is spread or rest.
 - **Operator position:** `/` is division. `<` is less-than, alongside `<=` and `<>`. `<<` is lexed, but no production accepts it, since there are no shift operators, so `put a << b into c` fails at `<<`. `>>` closes a Binary Pattern.
-- **Inside a Text Pattern:** `<` opens a nested Text Pattern, and `>` closes one, always one character at a time, so `<one or more of <letter or digit>>` closes twice.
+- **Inside a Text Pattern:** `>` closes the Text Pattern, always one character at a time; `${` opens a splice in ordinary expression syntax until its matching `}`, with `empty interpolation` on `${}` and `unterminated interpolation` at `${` on EOF ([chapter 2](02-grammar.md#text-patterns)). `<` does not open a nested Text Pattern here.
 - **After a Number:** a Unit, if one starts there (below). Otherwise the token is lexed as in operator position.
 - **After `as`:** a Compound Unit, if one starts there. Otherwise the token is lexed as in operand position.
 

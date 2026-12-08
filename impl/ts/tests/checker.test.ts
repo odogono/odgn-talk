@@ -396,9 +396,14 @@ describe('Core name resolution', () => {
     ).toEqual([]);
     expect(
       diagnostics(
-        'on t\n put replace <(<x: digit>)> in "1" with x into y\nend t',
+        'on t\n put replace <(x: digit)> in "1" with x into y\nend t',
       ),
-    ).toEqual([['unknown name', 2, 41]]);
+    ).toEqual([]);
+    expect(
+      diagnostics(
+        'on t\n put replace <${<x: digit>}> in "1" with x into y\nend t',
+      ),
+    ).toEqual([['unknown name', 2, 42]]);
   });
 
   test('singular Binary Pattern size units resolve names', () => {
@@ -922,9 +927,9 @@ const expectAt = (source: string, expected: Expected[], options = {}) => {
   );
 };
 
-/** One `as number` after 3000 nested Text Patterns around `atom`. */
+/** One `as number` after 3000 nested Text Pattern groups around `atom`. */
 const nested = (atom: string) =>
-  `on t\n put < ${'< '.repeat(3000)}${atom}${'>'.repeat(3000)} as number> into a\nend t`;
+  `on t\n put <${'('.repeat(3000)}${atom}${')'.repeat(3000)} as number> into a\nend t`;
 
 describe('Core construct and Guard checks', () => {
   test('map literals report the second of two equal keys after NFC', () => {
@@ -1045,7 +1050,7 @@ describe('Core construct and Guard checks', () => {
 
   test('Text Pattern Captures inside any repetition report the Capture name', () => {
     expectAt(
-      'on t s\n put [<n: digit, rest: text>, <one or more of <a: digit>>, <zero or more of <<b: digit>>>, <optional <c: "x" or d: "y">>, <3 <e: letter>>, <2 <f: <g: digit>>>] into a\nend t',
+      'on t s\n put [<n: digit, rest: text>, <one or more of (a: digit)>, <zero or more of ((b: digit))>, <optional (c: "x" or d: "y")>, <3 (e: letter)>, <2 (f: (g: digit))>] into a\nend t',
       [
         ['capture in repetition', 'a:'],
         ['capture in repetition', 'b:'],
@@ -1060,7 +1065,7 @@ describe('Core construct and Guard checks', () => {
 
   test('a Text Pattern spliced inside a repetition is checked as its own pattern', () => {
     expect(
-      diagnostics('on t\n put <one or more of (<n: digit>)> into a\nend t'),
+      diagnostics('on t\n put <one or more of ${<n: digit>}> into a\nend t'),
     ).toEqual([]);
   });
 
@@ -1074,11 +1079,11 @@ describe('Core construct and Guard checks', () => {
   test('Text Pattern as number needs an element that matches only ASCII digits', () => {
     expect(
       diagnostics(
-        'on t\n put <a number as number, digits as number, digit as number, "42" as number, one or more of digit as number, 4 digits as number, <digit, optional digit> as number, n: digits as number, <"1" or "2"> as number, digits lazily as number> into a\nend t',
+        'on t\n put <a number as number, digits as number, digit as number, "42" as number, one or more of digit as number, 4 digits as number, (digit, optional digit) as number, n: digits as number, ("1" or "2") as number, digits lazily as number> into a\nend t',
       ),
     ).toEqual([]);
     expectAt(
-      'on t\n put <letters as number, "4a" as number, "" as number, optional digit as number, zero or more of digit as number, 0 digit as number, <text start> as number, ("1") as number, <"1" or "x"> as number, <a number, digit> as number, digits as text, digits as widget> into a\nend t',
+      'on t\n put <letters as number, "4a" as number, "" as number, optional digit as number, zero or more of digit as number, 0 digit as number, (text start) as number, ${"1"} as number, ("1" or "x") as number, (a number, digit) as number, digits as text, digits as widget> into a\nend t',
       [
         ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(
           nth => ['no conversion', 'as ', nth] as Expected,

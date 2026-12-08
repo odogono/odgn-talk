@@ -698,7 +698,7 @@ test('call depth fault rolls back the participating Segment', () => {
 
 test('runtime pattern-size fault rolls back the participating Segment', () => {
   const { group, host } = start(
-    'ask db to change\nput <4 digits> into p\nput <(p), digit> into q',
+    'ask db to change\nput <4 digits> into p\nput <${p}, digit> into q',
     transactionalHost(),
     { patternSize: 5 },
   );

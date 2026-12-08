@@ -2676,14 +2676,34 @@ export class Parser {
       this.next('pattern');
       return { k: 'Count', n: t.v, e: this.patAtom() };
     }
-    if (t.t === 'patopen') {
-      this.next('pattern');
-      return { ...this.textPattern(), k: 'Group' };
-    }
     if (this.isOp(t, '(')) {
       this.next('pattern');
-      const e = this.nested(() => this.expr());
-      this.expectOp(')');
+      const els = [this.patAlt()];
+      while (this.isOp(this.peek(0, 'pattern'), ',')) {
+        this.next('pattern');
+        els.push(this.patAlt());
+      }
+      this.expectOp(')', 'pattern');
+      return { k: 'Group', els };
+    }
+    if (t.t === 'splice') {
+      this.next('pattern');
+      const hole = t.hole!;
+      const inner = new Parser(this.lx.src, this.stats);
+      inner.offset = hole.start;
+      inner.brackets = ['{'];
+      const first = inner.peek(0);
+      if (first.pos === hole.end) {
+        throw new SyntaxError(
+          { ...first, ...this.lx.where(hole.at), pos: hole.at },
+          'empty interpolation',
+          'empty interpolation',
+        );
+      }
+      const e = inner.expr();
+      if (inner.peek(0, 'operator').pos !== hole.end) {
+        inner.fail(inner.peek(0, 'operator'), 'end of interpolation');
+      }
       return { k: 'Splice', e };
     }
     if (t.t !== 'word') {
@@ -2745,7 +2765,7 @@ export class Parser {
     }
     this.fail(
       t,
-      'a Text Pattern element, a Capture (`name:`) or a splice (`(…)`)',
+      'a Text Pattern element, a Capture (`name:`), a group (`(…)`) or a splice (`${…}`)',
     );
   }
 

@@ -198,6 +198,10 @@ export const northtalkParser: StreamParser<State> = {
       }
       return 'string';
     }
+    if (stream.match('${')) {
+      state.regions.push({ kind: 'hole', depth: 0 });
+      return 'operator';
+    }
     if (region?.kind === 'hole') {
       if (stream.match('{')) {
         region.depth++;

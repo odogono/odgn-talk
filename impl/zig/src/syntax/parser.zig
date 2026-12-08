@@ -1927,6 +1927,68 @@ const Parser = struct {
         return p.failAt(t);
     }
 
+    const HoleScope = struct {
+        lex: lexer.Lexer,
+        offset: usize,
+        brackets: std.ArrayList(Kind),
+        nl_base: std.ArrayList(usize),
+        prev: @FieldType(Parser, "prev"),
+        build: usize,
+        whose_key_at: ?usize,
+        arg_brackets: ?usize,
+
+        fn enter(p: *Parser) HoleScope {
+            const saved: HoleScope = .{
+                .lex = p.lex,
+                .offset = p.offset,
+                .brackets = p.brackets,
+                .nl_base = p.nl_base,
+                .prev = p.prev,
+                .build = p.build,
+                .whose_key_at = p.whose_key_at,
+                .arg_brackets = p.arg_brackets,
+            };
+            p.buffered = 0;
+            p.arg_brackets = null;
+            return saved;
+        }
+
+        fn restore(self: HoleScope, p: *Parser, offset: usize) void {
+            p.lex = self.lex;
+            p.offset = offset;
+            p.buffered = 0;
+            p.brackets = self.brackets;
+            p.nl_base = self.nl_base;
+            p.prev = self.prev;
+            p.build = self.build;
+            p.whose_key_at = self.whose_key_at;
+            p.arg_brackets = self.arg_brackets;
+        }
+    };
+
+    fn parseHoleExpr(p: *Parser, outer: lexer.Lexer, h: lexer.Hole) Error!*Expr {
+        p.lex = outer.hole(h);
+        p.offset = h.start;
+        p.buffered = 0;
+        p.prev = null;
+        p.build = 0;
+        p.brackets = .empty;
+        try p.brackets.append(p.a, .left_brace);
+        p.nl_base = .empty;
+        try p.nl_base.append(p.a, 0);
+        const e = try p.expr();
+        const end = try p.peek(.operator);
+        if (end.kind != .eof) return p.failAt(end);
+        // Record any trailing line breaks before the `}`.
+        while (p.offset < h.end) {
+            const nl = try p.lex.next(p.offset, .operator);
+            if (nl.kind != .newline) break;
+            _ = try p.push(nl);
+            p.offset = nl.end;
+        }
+        return e;
+    }
+
     /// A backtick literal with holes: its pieces become tokens around each
     /// hole's, and each hole is parsed as an expression ending at its `}`.
     fn template(p: *Parser) Error!*Expr {
@@ -1935,16 +1997,8 @@ const Parser = struct {
         // Consume the whole literal, then lay its pieces out as tokens.
         _ = try p.next(.operand);
         _ = p.tokens.pop();
-        p.buffered = 0;
-        const outer = p.lex;
-        const saved_brackets = p.brackets;
-        const saved_base = p.nl_base;
-        const saved_prev = p.prev;
-        const saved_build = p.build;
-        const saved_whose = p.whose_key_at;
-        const saved_args = p.arg_brackets;
-        p.arg_brackets = null;
-        defer p.arg_brackets = saved_args;
+        const saved = HoleScope.enter(p);
+        defer saved.restore(p, t.end);
         var holes = try p.a.alloc(*Expr, lit.holes.len);
         var open: Tok = undefined;
         var start = t.start;
@@ -1952,37 +2006,11 @@ const Parser = struct {
         for (lit.holes, 0..) |h, i| {
             const piece = try p.push(.{ .kind = .template, .start = start, .end = h.start, .space_before = i == 0 and t.space_before });
             if (i == 0) open = piece;
-            p.lex = outer.hole(h);
-            p.offset = h.start;
-            p.buffered = 0;
-            p.prev = null;
-            p.build = 0;
-            p.brackets = .empty;
-            try p.brackets.append(p.a, .left_brace);
-            p.nl_base = .empty;
-            try p.nl_base.append(p.a, 0);
-            holes[i] = try p.expr();
+            holes[i] = try p.parseHoleExpr(saved.lex, h);
             depth = @max(depth, holes[i].depth);
-            const end = try p.peek(.operator);
-            if (end.kind != .eof) return p.failAt(end);
-            // Record the line breaks before the `}`.
-            while (p.offset < h.end) {
-                const nl = try p.lex.next(p.offset, .operator);
-                if (nl.kind != .newline) break;
-                _ = try p.push(nl);
-                p.offset = nl.end;
-            }
             start = h.end;
         }
         _ = try p.push(.{ .kind = .template, .start = start, .end = t.end, .space_before = false });
-        p.lex = outer;
-        p.offset = t.end;
-        p.buffered = 0;
-        p.brackets = saved_brackets;
-        p.nl_base = saved_base;
-        p.prev = saved_prev;
-        p.build = saved_build;
-        p.whose_key_at = saved_whose;
         const e = try p.mk(open, .{ .template = .{ .open = open, .holes = holes } }, &.{});
         e.depth = depth + 1;
         if (e.depth > max_depth) return p.failCode(.source_nesting_too_deep, t);
@@ -2010,16 +2038,8 @@ const Parser = struct {
         }
         _ = try p.next(.operand);
         _ = p.tokens.pop();
-        p.buffered = 0;
-        const outer = p.lex;
-        const saved_brackets = p.brackets;
-        const saved_base = p.nl_base;
-        const saved_prev = p.prev;
-        const saved_build = p.build;
-        const saved_whose = p.whose_key_at;
-        const saved_args = p.arg_brackets;
-        p.arg_brackets = null;
-        defer p.arg_brackets = saved_args;
+        const saved = HoleScope.enter(p);
+        defer saved.restore(p, scan.end);
         var open: ?Tok = null;
         var start = t.start;
         var depth: u16 = 0;
@@ -2031,37 +2051,12 @@ const Parser = struct {
             const h = g.hole;
             const piece = try p.push(.{ .kind = .path, .start = start, .end = h.start, .space_before = open == null and t.space_before });
             if (open == null) open = piece;
-            p.lex = outer.hole(h);
-            p.offset = h.start;
-            p.buffered = 0;
-            p.prev = null;
-            p.build = 0;
-            p.brackets = .empty;
-            try p.brackets.append(p.a, .left_brace);
-            p.nl_base = .empty;
-            try p.nl_base.append(p.a, 0);
-            const e = try p.expr();
+            const e = try p.parseHoleExpr(saved.lex, h);
             depth = @max(depth, e.depth);
-            const end = try p.peek(.operator);
-            if (end.kind != .eof) return p.failAt(end);
-            while (p.offset < h.end) {
-                const nl = try p.lex.next(p.offset, .operator);
-                if (nl.kind != .newline) break;
-                _ = try p.push(nl);
-                p.offset = nl.end;
-            }
             start = h.end;
             out.* = if (g.kind == .splice) .{ .splice = e } else .{ .hole = e };
         }
         _ = try p.push(.{ .kind = .path, .start = start, .end = scan.end, .space_before = false });
-        p.lex = outer;
-        p.offset = scan.end;
-        p.buffered = 0;
-        p.brackets = saved_brackets;
-        p.nl_base = saved_base;
-        p.prev = saved_prev;
-        p.build = saved_build;
-        p.whose_key_at = saved_whose;
         const e = try p.mk(open.?, .{ .path = .{ .segments = segments } }, &.{});
         e.depth = depth + 1;
         if (e.depth > max_depth) return p.failCode(.source_nesting_too_deep, t);
@@ -2457,6 +2452,43 @@ const Parser = struct {
         }
     }
 
+    fn patternGroupAfter(p: *Parser, open: Tok) Error!*ast.TextPattern {
+        var elements: std.ArrayList(*ast.PatternElement) = .empty;
+        try elements.append(p.a, try p.alternation());
+        while (try p.atKind(.comma, .pattern)) {
+            _ = try p.next(.pattern);
+            try elements.append(p.a, try p.alternation());
+        }
+        const close = try p.expect(.right_paren, .pattern);
+        return p.create(ast.TextPattern, .{ .open = open, .elements = try p.list(*ast.PatternElement, &elements), .close = close });
+    }
+
+    fn parsePatternSplice(p: *Parser, tok_splice: lexer.Token) Error!struct { open: Tok, expr: *Expr } {
+        _ = p.tokens.pop();
+        const open = try p.push(.{
+            .kind = .pattern_splice,
+            .start = tok_splice.start,
+            .end = tok_splice.start + 2,
+            .space_before = tok_splice.space_before,
+        });
+        const h: lexer.Hole = .{
+            .dollar = tok_splice.start,
+            .start = tok_splice.start + 2,
+            .end = tok_splice.end - 1,
+        };
+        const saved = HoleScope.enter(p);
+        defer saved.restore(p, saved.offset);
+        const e = try p.parseHoleExpr(saved.lex, h);
+        _ = try p.push(.{
+            .kind = .right_brace,
+            .start = h.end,
+            .end = tok_splice.end,
+            .space_before = false,
+        });
+        if (e.depth + 1 > max_depth) return p.failCode(.source_nesting_too_deep, tok_splice);
+        return .{ .open = open, .expr = e };
+    }
+
     fn atom(p: *Parser) Error!*ast.PatternElement {
         const t = try p.peek(.pattern);
         try p.enter(t);
@@ -2470,15 +2502,14 @@ const Parser = struct {
                 const n = try p.next(.pattern);
                 return p.element(n, .{ .count = .{ .number = n, .atom = try p.atom() } });
             },
-            .pattern_open => {
-                const open = try p.next(.pattern);
-                return p.element(open, .{ .group = try p.textPatternAfter(open) });
-            },
             .left_paren => {
                 const open = try p.next(.pattern);
-                const e = try p.nested(expr);
-                _ = try p.expect(.right_paren, .operator);
-                return p.element(open, .{ .splice = e });
+                return p.element(open, .{ .group = try p.patternGroupAfter(open) });
+            },
+            .pattern_splice => {
+                _ = try p.next(.pattern);
+                const s = try p.parsePatternSplice(t);
+                return p.element(s.open, .{ .splice = s.expr });
             },
             .word => {},
             else => return p.failAt(t),

@@ -4,7 +4,7 @@
 # make-pattern costs 24 Fuel and allocates 32 bytes. Matching takes 2 steps,
 # costing 6 Fuel; dispatch and the remaining instructions cost 14 Fuel.
 # Retained state is 24 + 32 + 8 = 64 bytes.
-> load empty identity=cb32a475c1959e8d2710718e6780fe474a865c98667f5adfbc53191bf7ab3999
+> load empty identity=616bc05ff8bd360cea62b280d0f1f4f80733092e46e6533b3fc2f6c470b784c0
 > deliver d1 to=empty message=go
 > pump clock=2026-09-30T09:00:00Z
 seg empty/r1 start delivery=d1 handler=go clause=1 fuel=44 alloc=32 state=64 end=return

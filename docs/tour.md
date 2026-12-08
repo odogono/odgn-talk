@@ -601,8 +601,8 @@ on patternsTour msg
   -- replaces one. The expression form gives back the new text:
   put replace <"-"> in "a-b-c" with "+" into plussed   -- "a+b+c"
   put <4 digits> into yearPat
-  put <(yearPat), "-", 2 digits> into yearMonth        -- ( … ) splices
-  put <one or more of <letter or digit>> into ident    -- nested <…> groups
+  put <${yearPat}, "-", 2 digits> into yearMonth       -- ${…} splices
+  put <one or more of (letter or digit)> into ident    -- ( … ) groups
   if msg contains <word break, "cat", word break> then say "a cat"   -- anchors
   put offset(<"warn" ignoring case>, msg) into pos     -- where it starts
 

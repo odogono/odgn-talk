@@ -19,8 +19,8 @@ pumped state=idle fuel=18
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=17 alloc=39 state=30 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 value="hello 5" fuel=17 alloc=39
 pumped state=idle fuel=17
-> extend session source="use format from text" identity=bcb661ae483715222116131541276000d99bd10d21bc50cf56a34faf6a489df1
-> extend session source="on entry4" & newline & "return format(" & quote & quote & quote & "${name} $${literal}" & quote & quote & quote & ", {name: " & quote & "Ann" & quote & "})" & newline & "end entry4" & newline identity=0680790dab7232e0d56c3031f0c571ece20159aeb4b1e0558400d80a97e0d0e7
+> extend session source="use format from text" identity=5001e9f6e797b3533948ae6e4377fb047f6ac939d9d6c64e98cfa0d000013f9f
+> extend session source="on entry4" & newline & "return format(" & quote & quote & quote & "${name} $${literal}" & quote & quote & quote & ", {name: " & quote & "Ann" & quote & "})" & newline & "end entry4" & newline identity=01414adfcfd9666867b8b261841c7f1a6d378aff9975fb20406f319c92ab12c2
 > request d4 to=session message=entry4
 > pump clock=2026-10-04T09:00:00Z
 seg session/r4 start delivery=d4 handler=entry4 clause=1 fuel=1979 alloc=5417 state=30 end=return

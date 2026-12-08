@@ -77,7 +77,13 @@ func (p *patternReader) word(w string) bool {
 	return false
 }
 func (p *patternReader) pattern() (patternNode, error) {
-	if !p.r.Take("<") {
+	return p.delimited("<", ">", true)
+}
+func (p *patternReader) group() (patternNode, error) {
+	return p.delimited("(", ")", false)
+}
+func (p *patternReader) delimited(open, close string, allowEmpty bool) (patternNode, error) {
+	if !p.r.Take(open) {
 		return patternNode{}, p.r.Error()
 	}
 	p.space()
@@ -85,20 +91,18 @@ func (p *patternReader) pattern() (patternNode, error) {
 	digits := true
 	capture := false
 	tree := patternTree("text-pattern", "")
-	if !p.r.Take(">") {
+	if !(allowEmpty && p.r.Take(close)) {
 		for {
 			node, e := p.alternation()
 			if e != nil {
 				return patternNode{}, e
 			}
-			if node.text != "<>" {
-				parts = append(parts, node.text)
-			}
+			parts = append(parts, node.text)
 			digits = digits && node.digits
 			capture = capture || node.capture
 			tree.Children = append(tree.Children, node.tree)
 			p.space()
-			if p.r.Take(">") {
+			if p.r.Take(close) {
 				break
 			}
 			if !p.r.Take(",") {
@@ -107,11 +111,7 @@ func (p *patternReader) pattern() (patternNode, error) {
 			p.space()
 		}
 	}
-	text := strings.Join(parts, ", ")
-	if strings.HasPrefix(text, "<") {
-		text = " " + text
-	}
-	return patternNode{"<" + text + ">", digits, capture, tree}, nil
+	return patternNode{open + strings.Join(parts, ", ") + close, digits, capture, tree}, nil
 }
 func (p *patternReader) alternation() (patternNode, error) {
 	node, e := p.element()
@@ -178,25 +178,25 @@ func (p *patternReader) element() (patternNode, error) {
 func (p *patternReader) atom() (patternNode, error) {
 	p.space()
 	r := p.r
-	if r.peek("<") {
-		return p.pattern()
+	if r.peek("(") {
+		return p.group()
 	}
-	if r.peek(`"`) || r.peek("(") {
-		parenthesized := r.Take("(")
+	if r.peek(`"`) || r.peek("${") {
+		spliced := r.Take("${")
 		p.space()
 		begin := r.At
 		s, e := r.TextValue()
 		if e != nil {
 			return patternNode{}, e
 		}
-		if !parenthesized {
+		if !spliced {
 			firstEnd := strings.IndexByte(r.Text[begin+1:], '"')
 			if firstEnd < 0 || r.At != begin+firstEnd+2 {
 				return patternNode{}, r.Error()
 			}
 		}
 		p.space()
-		if parenthesized && !r.Take(")") {
+		if spliced && !r.Take("}") {
 			return patternNode{}, r.Error()
 		}
 		v, e := NewText(s)
@@ -209,7 +209,7 @@ func (p *patternReader) atom() (patternNode, error) {
 			complex = complex || cp == '"' || hidden(cp)
 		}
 		if complex {
-			text = "(" + text + ")"
+			text = "${" + text + "}"
 		}
 		digits := v.Text() != ""
 		for _, c := range v.Text() {

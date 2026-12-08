@@ -101,6 +101,7 @@ export type SyntaxRule =
   | 'PatternPrimary'
   | 'PathPattern'
   | 'TextPattern'
+  | 'PatternGroup'
   | 'Alternation'
   | 'Element'
   | 'Atom'

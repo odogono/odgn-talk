@@ -241,7 +241,7 @@ const leaves = (tree: SyntaxNode, source: string): Leaf[] => {
           ((element.rule === 'Unary' && child.v === '-') ||
             (child.v === '^' && child.mode !== 'operator')),
         group:
-          element.rule === 'ShapeTerm' &&
+          (element.rule === 'ShapeTerm' || element.rule === 'PatternGroup') &&
           child.kind === 'token' &&
           child.v === '(',
       };
@@ -261,10 +261,7 @@ const gap = (previous: Leaf, next: Leaf): string => {
   const a = previous.token;
   const b = next.token;
   // Joining two minus tokens would turn them into a comment.
-  if (
-    (a.t === 'op' && a.v === '-' && b.t === 'op' && b.v === '-') ||
-    (a.t === 'patopen' && b.t === 'patopen')
-  ) {
+  if (a.t === 'op' && a.v === '-' && b.t === 'op' && b.v === '-') {
     return ' ';
   }
   if (next.attachLeft) {
@@ -278,7 +275,7 @@ const gap = (previous: Leaf, next: Leaf): string => {
   }
   if (
     previous.attachRight ||
-    (a.t === 'op' && ['(', '[', '{', '..', '...'].includes(a.v)) ||
+    (a.t === 'op' && ['(', '[', '{', '${', '..', '...'].includes(a.v)) ||
     a.t === 'patopen'
   ) {
     return '';

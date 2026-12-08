@@ -190,3 +190,17 @@ test('an invalid escape before a hole does not suppress completion within that h
     ),
   ).toContain('name');
 });
+
+test('LSP offers completion and hover inside a Text Pattern splice', () => {
+  const { request } = setup(
+    'constant idPat = <4 digits>\non go prefix\n put <${prefix}, "-", ${idPat}> into pat\n return pat\nend go',
+  );
+  const completions = request('textDocument/completion', 2, 10) as {
+    label: string;
+  }[];
+  expect(completions.map(item => item.label)).toContain('prefix');
+  const hover = request('textDocument/hover', 2, 25) as {
+    contents: { value: string };
+  } | null;
+  expect(hover?.contents.value).toContain('<4 digits>');
+});

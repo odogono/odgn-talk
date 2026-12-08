@@ -21,7 +21,7 @@ on go
   put subject contains girl into hasGirl                      -- false
   put subject contains woman into hasWoman                    -- false
   put subject contains family into hasFamily                  -- true
-  put subject contains <(girl)> into patternGirl              -- false
+  put subject contains <${girl}> into patternGirl              -- false
   put offset(girl, subject) into girlAt                       -- 0
   put offset(family, subject) into familyAt                   -- 2
 end go

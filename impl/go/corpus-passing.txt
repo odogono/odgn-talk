@@ -500,6 +500,7 @@ text-patterns/or-is-leftmost-first
 text-patterns/pattern-size-literal-limit
 text-patterns/pattern-size-made-at-run-time
 text-patterns/replace-all-empty-matches
+text-patterns/splice-and-grouping
 text-patterns/splice-wrong-kind
 whose/keys
 whose/maps

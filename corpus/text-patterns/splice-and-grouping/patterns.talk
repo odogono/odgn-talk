@@ -1,0 +1,29 @@
+-- patterns.talk: Text Pattern `${expr}` splicing and `(…)` grouping (ADR 0187).
+
+script variable identPat = <one or more of (letter or digit)>
+script variable emptyPat = <>
+script variable results = []
+script variable canonicals = []
+
+on go
+  put <4 digits> into yearPat
+  put <"ID-", y: ${yearPat}, "-", tag: ${identPat}> into fullPat
+  let <"ID-", y: ${yearPat}, "-", tag: ${identPat}> be "ID-2026-abc9"
+  put [y, tag, "a1_b" matches identPat, "a1b" matches identPat] into r1
+
+  let <n: (digit, digit) as number, ("a" or "b") ignoring case> be "42B"
+  put "Smith, Ann" into flipped
+  replace <(last: word), ", ", (first: word)> in flipped with first & " " & last
+  put [n, flipped] into r2
+
+  put "x" into tail
+  put <"a", ${<"b", ${tail}>}, ${the k of {k: "!"}}> into nested
+  put "abx!" matches nested into r3
+
+  put quote & "x" into nonPlain
+  put <${nonPlain}, 2 digits> into quotedPat
+  put (quote & "x42") matches quotedPat into r4
+
+  put [<(${emptyPat}), "x">, <(${emptyPat}, ${emptyPat})>, <n: (${emptyPat})>, quotedPat, nested] into canonicals
+  put [r1, r2, r3, r4] into results
+end go

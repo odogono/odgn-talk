@@ -281,7 +281,7 @@ export class Code {
     this.constants = unit.constants.map((display, i) => {
       const els = unit.patterns.get(i);
       if (els) {
-        return /\(\d+\)/.test(display) && hasSplice(els)
+        return /\${\d+}/.test(display) && hasSplice(els)
           ? { k: 'template', els }
           : { k: 'value', value: makePatternValue(els) };
       }

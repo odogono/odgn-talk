@@ -98,7 +98,7 @@ It preserves all other
 line breaks, including their LF, CRLF or CR spelling, the BOM, and whether
 the source ends in a newline. Comments are only re-indented; trailing comments
 have one space before them. Spacing that distinguishes syntax, such as
-`say (x)` versus `say(x)` and `< <` versus `<<`, is retained. Labelled
+`say (x)` versus `say(x)`, is retained. Labelled
 Handler heads, Command Calls, `pass`, event patterns and target-first `send`
 keep their labels and parse identically after formatting.
 
