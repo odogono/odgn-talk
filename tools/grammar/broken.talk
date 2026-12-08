@@ -96,6 +96,11 @@ on t
   put 5 into line
   put line -1 into x
 end t
+-- case: `element` as a variable, `-` attached: still a reference index (ADR 0188)
+-- expect: unexpected token at 2:18
+on t
+  put element -1 into n
+end t
 -- case: a chunk with no index
 -- expect: unexpected token at 2:12
 on t

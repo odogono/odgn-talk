@@ -17,4 +17,4 @@
 ## Consequences
 
 - Overrides the chunk-word bullet of ADR 0019. `put element - 1 into n`, which the Object Element Reference contract recorded as needing `(element) - 1`, is subtraction again.
-- Each Core's lexer records the space after a `-` token, and its `chunk-word` decision reads it. The reference parser, `grammar.toml` and chapters 1 and 2 change in the spec PR; the Cores, the corpus and the grammar fixtures follow in the implementation PR.
+- Each Core's lexer records the space after a `-` token, and its `chunk-word` decision reads it. The spec PR changes chapters 1 and 2, `grammar.toml`, the reference parser, `broken.talk`, and stages the new parses in `staged.talk`; it drops the `subtract-name` load diagnostic. The Cores, the staged cases' move into `broken.talk` and a Disassembly Case pinning each spacing follow in the implementation PR.

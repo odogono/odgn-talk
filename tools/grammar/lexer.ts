@@ -48,6 +48,9 @@ export type Token = {
   pos: number;
   segments?: PathSegment[]; // for "path"
 
+  // A space, tab, line break or the end of the source straight after it.
+  // Fenced text tokens, which come from the TS Core lexer, leave it out.
+  spaceAfter?: boolean;
   spaceBefore: boolean;
   t: TokType;
   v: string;
@@ -181,7 +184,24 @@ export class Lexer {
     mode: Mode,
     code?: string,
   ): Token {
-    return { t, v, code, pos, end, ...this.where(pos), spaceBefore, mode };
+    const next = this.src[end];
+    const spaceAfter =
+      next === undefined ||
+      next === ' ' ||
+      next === '\t' ||
+      next === '\n' ||
+      next === '\r';
+    return {
+      t,
+      v,
+      code,
+      pos,
+      end,
+      ...this.where(pos),
+      spaceAfter,
+      spaceBefore,
+      mode,
+    };
   }
 
   // Skips spaces, tabs and comments. A line break is a token: whether it ends

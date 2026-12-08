@@ -100,6 +100,9 @@ on t report, p, n, i
   put element - 1 into g
   put element -1 of p into h
   put items - 1 into k
+  put 2 into elements
+  put elements - 1 into m
+  put elements -1 of p into o
 end t
 -- case: a spaced `-` after a chunk word subtracts, so `of` is unexpected (ADR 0188)
 -- expect: unexpected token at 2:16
