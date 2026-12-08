@@ -183,3 +183,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0190: `from` is a reserved Argument Label and `at` always yields to labels in call arguments](0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md)
 - [0191: Shapes accept scalar literal values](0191-shapes-accept-scalar-literal-values.md)
 - [0192: Functions may require a Shape of a parameter](0192-functions-may-require-a-shape-of-a-parameter.md)
+- [0193: An immediate Operation may be asked in parentheses inside an expression](0193-an-immediate-operation-may-be-asked-in-parentheses-inside-an-expression.md)

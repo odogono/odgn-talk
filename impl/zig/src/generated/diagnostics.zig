@@ -185,15 +185,17 @@ pub const diagnostics: DiagnosticsTable = .{
         },
         .{
             .code = "wrong mode",
-            .raised_when = "A call doesn't fit its Operation's mode: `ask … and wait` on an immediate Operation, `ask` without `and wait` on a suspending one, `ask` on a fire-and-forget one, `tell … to` on one that isn't fire-and-forget, a `tell` block line or Host Command whose `and wait` is there on an Operation that isn't suspending, or missing on one that is, or a fire-and-forget `tell` block line or Host Command (including `say`) with a Result Target",
+            .raised_when = "A call doesn't fit its Operation's mode: `ask … and wait` on an immediate Operation, `ask` without `and wait` (including an expression `ask`) on a suspending one, `ask` (statement or expression) on a fire-and-forget one, `tell … to` on one that isn't fire-and-forget, a `tell` block line or Host Command whose `and wait` is there on an Operation that isn't suspending, or missing on one that is, or a fire-and-forget `tell` block line or Host Command (including `say`) with a Result Target",
             .at = "`ask` or `tell`, a `tell` block line's Operation name, or the Host Command's name",
             .sources = &.{
                 "ADR 0012",
                 "ADR 0063",
                 "ADR 0094",
                 "ADR 0114",
+                "ADR 0193",
                 "#115",
                 "#1350",
+                "#2257",
                 "#2395",
             },
         },
@@ -288,22 +290,26 @@ pub const diagnostics: DiagnosticsTable = .{
         },
         .{
             .code = "not in a guard",
-            .raised_when = "A Guard calls anything but a Built-in, a call through a name that shadows a Built-in included, holds a Lambda, reads a non-id key of a Host Object known at load, or holds an Object Element Reference or Element Count; a computed key on such an object must be the text literal id",
-            .at = "the call's name, the Lambda's `given`, the key's `the` or `'s`, or the reference's first token",
+            .raised_when = "A Guard calls anything but a Built-in, a call through a name that shadows a Built-in included, holds a Lambda or an expression `ask`, reads a non-id key of a Host Object known at load, or holds an Object Element Reference or Element Count; a computed key on such an object must be the text literal id; or a Binary Pattern size holds an expression `ask`",
+            .at = "the call's name, the Lambda's `given`, the expression's `ask`, the key's `the` or `'s`, or the reference's first token",
             .sources = &.{
                 "ADR 0025",
                 "ADR 0100",
+                "ADR 0193",
                 "#115",
                 "#1143",
+                "#2257",
             },
         },
         .{
             .code = "not in a whose",
-            .raised_when = "A Whose Clause's condition calls anything but a Built-in, a call through a name that shadows a Built-in included, or holds a Lambda",
-            .at = "the call's name, or the Lambda's `given`",
+            .raised_when = "A Whose Clause's condition calls anything but a Built-in, a call through a name that shadows a Built-in included, or holds a Lambda or an expression `ask`",
+            .at = "the call's name, the Lambda's `given`, or the expression's `ask`",
             .sources = &.{
                 "ADR 0074",
+                "ADR 0193",
                 "#525",
+                "#2257",
             },
         },
         .{
@@ -434,11 +440,13 @@ pub const diagnostics: DiagnosticsTable = .{
         },
         .{
             .code = "not constant",
-            .raised_when = "The initialiser of a Constant or a Script Variable, or a parameter's default, uses anything but literals, Constants declared above it and Built-ins, calls `random`, or holds an Object Element Reference or Element Count",
+            .raised_when = "The initialiser of a Constant or a Script Variable, or a parameter's default, uses anything but literals, Constants declared above it and Built-ins, calls `random`, or holds an expression `ask`, an Object Element Reference or Element Count",
             .at = "the first token that isn't allowed",
             .sources = &.{
                 "ADR 0035",
+                "ADR 0193",
                 "#115",
+                "#2257",
             },
         },
         .{

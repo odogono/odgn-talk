@@ -86,3 +86,73 @@ on go xs, p
   end given
   forEach xs with given x: x at p
 end go
+-- case: parenthesised immediate ask expressions (ADR 0193)
+-- expect: parses
+on exprAsk t, zone, doc, m, xs, id, x
+  put (ask clock for now) + 1 hr into later
+  put (ask calendar for offset t, zone) + 1 hr into local
+  put (ask store to get "user")'s name into who
+  put the length of (ask store for keys) into count
+  put (ask store to get "doc") at /items/1 into firstItem
+  put item (ask store to get "idx") of xs into picked
+  put every item of (ask store for keys) whose it begins with "u:" into users
+  put (ask store to get "a") otherwise (ask store to get "b") into val
+  put `now: ${(ask clock for now)}` into line
+  put f((ask clock for now)) into wrapped
+  put the ((ask store to get "k")) of m into dynamic
+  send ((ask router for msg)) to x
+  put (ask files to delete "tmp") into removed
+  put (ask world to move "pass" to "red hangar") into moved
+  put (ask store to read doc at /users/1) into row
+  put (ask store to get (doc at /id)) into nested
+  put (ask store to get (ask store to get "key")) into chained
+  put given n: (ask locale to upper n) into up
+  put (
+    ask sqlite to query
+      "SELECT * FROM items WHERE id = ?",
+      [id]
+  ) into rows
+  if ready and (ask store to swap "lock", false, true) then
+    return (ask store to increment "hits")
+  end if
+end exprAsk
+-- case: expression ask rejects Result Target (ADR 0193)
+-- expect: unexpected token at 2:22
+on bad g, a
+  put (ask g to op a into x) into y
+end bad
+-- case: expression ask rejects `and wait` (ADR 0193)
+-- expect: unexpected token at 2:22
+on bad g, a
+  put (ask g to op a and wait) into y
+end bad
+-- case: expression ask keeps its own parentheses inside a function call (ADR 0193)
+-- expect: unexpected token at 2:9
+on bad
+  put f(ask clock for now) into x
+end bad
+-- case: expression ask keeps its own parentheses inside a computed key (ADR 0193)
+-- expect: unexpected token at 2:12
+on bad m
+  put the (ask store to get "k") of m into x
+end bad
+-- case: expression ask keeps its own parentheses inside computed send (ADR 0193)
+-- expect: unexpected token at 2:9
+on bad x
+  send (ask router for msg) to x
+end bad
+-- case: expression ask is not a Container (ADR 0193)
+-- expect: not a container at 2:14
+on bad
+  put 1 into (ask store to get "m")'s x
+end bad
+-- case: expression ask is not a set property target root (ADR 0193)
+-- expect: not a container at 2:7
+on bad p
+  set the text of (ask elements to find "v", p) to "Won"
+end bad
+-- case: expression ask is not a standalone statement (ADR 0193)
+-- expect: unexpected token at 2:3
+on bad
+  (ask clock for now)
+end bad
