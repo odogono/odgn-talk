@@ -2454,6 +2454,17 @@ class BodyLowering {
         yield this.expr(e.r);
         return void this.place(end);
       }
+      case 'if-expr': {
+        const alt = this.label();
+        const end = this.label();
+        yield this.expr(e.cond);
+        this.emit(at, 'branch-false', alt);
+        yield this.expr(e.then);
+        this.emit(at, 'jump', end);
+        this.place(alt);
+        yield this.expr(e.else);
+        return void this.place(end);
+      }
       case 'and':
       case 'or': {
         const short = this.label();

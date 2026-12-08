@@ -1,0 +1,15 @@
+# Unblessed: conditional expression disassembly (ADR 0186, #2446); first blessing awaits human review.
+
+kind = "disassembly"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "cond"
+source = "cond.talk"
+
+[[disassembly]]
+unit = "cond"
+expected = "cond.dis"

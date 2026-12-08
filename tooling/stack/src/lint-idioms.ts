@@ -1153,10 +1153,16 @@ export const idiomEdit = (
       return undefined;
     }
     // A comparison's operands bind tighter than `and`, `or`, `not`, a
-    // comparison and `otherwise`, so an argument using one keeps parentheses.
-    const loose = ['Default', 'Or', 'And', 'Not', 'Comparison'].includes(
-      core(kinded.argument).rule,
-    );
+    // comparison, `otherwise` and conditional expressions, so an argument using
+    // one keeps parentheses.
+    const loose = [
+      'IfExpression',
+      'Default',
+      'Or',
+      'And',
+      'Not',
+      'Comparison',
+    ].includes(core(kinded.argument).rule);
     const argument = sourceOf(source, kinded.argument);
     return {
       ...spanOf(comparison),

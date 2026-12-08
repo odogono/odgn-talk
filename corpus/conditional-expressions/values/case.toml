@@ -1,0 +1,19 @@
+# values: prefix conditional expressions (`if c then a else b`, ADR 0186, #2446).
+# Covers short-circuit evaluation and Fuel, `else if` chains, non-boolean
+# `wrong kind` at `if`, Guards (select, skip, non-boolean skip, error skip),
+# Whose Clauses, Constants/Script Variables/parameter defaults, Lambdas and
+# load-time checks across unselected branches.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "cond"
+source = "cond.talk"
+
+[[scripts]]
+name = "bad"
+source = "bad.talk"

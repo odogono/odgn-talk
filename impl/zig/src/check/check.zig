@@ -1288,6 +1288,11 @@ const Checker = struct {
                 try c.collectExpr(s, at.path);
             },
             .group, .not, .negate => |x| try c.collectExpr(s, x),
+            .if_expr => |ie| {
+                try c.collectExpr(s, ie.cond);
+                try c.collectExpr(s, ie.then_expr);
+                try c.collectExpr(s, ie.else_expr);
+            },
             .binary => |b| {
                 try c.collectExpr(s, b.left);
                 try c.collectExpr(s, b.right);
@@ -2614,6 +2619,11 @@ const Checker = struct {
             },
             .call => try c.callExpr(s, e, in, false),
             .lambda => |l| try c.lambda(s, e, l, in),
+            .if_expr => |ie| {
+                try c.expr(s, ie.cond, in);
+                try c.expr(s, ie.then_expr, in);
+                try c.expr(s, ie.else_expr, in);
+            },
             .pin => |t| if (try c.resolve(s, t)) |r| try c.refs.put(c.a, t, r) else try c.report(.unknown_name, t),
         }
         if (e.data == .target) {

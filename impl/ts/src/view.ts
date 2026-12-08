@@ -35,6 +35,7 @@ export type Expr =
   | { e: Expr; k: 'can-convert' | 'convert'; kind: string; pos: Pos }
   | { e: Expr; k: 'not' | 'negate'; pos: Pos }
   | { k: 'and' | 'or' | 'otherwise'; l: Expr; pos: Pos; r: Expr }
+  | { cond: Expr; else: Expr; k: 'if-expr'; pos: Pos; then: Expr }
   | { base: Expr; k: 'key'; key: string; optional?: boolean; pos: Pos }
   | { base: Expr; k: 'computed'; key: Expr; optional?: boolean; pos: Pos }
   | {
@@ -790,6 +791,19 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
               : [],
         end: colon >= 0 ? null : pos(children[end]!),
       } satisfies Lambda;
+    }
+    case 'IfExpression': {
+      const exprs = children.filter(
+        (child): child is SemanticNode =>
+          child.kind === 'node' && child.rule === 'Expression',
+      );
+      return {
+        k: 'if-expr',
+        pos: at,
+        cond: of<Expr>(exprs[0]),
+        then: of<Expr>(exprs[1]),
+        else: of<Expr>(exprs[2]),
+      };
     }
     case 'Whose': {
       const cond = of<Expr>(children[2]);

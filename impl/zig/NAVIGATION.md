@@ -106,6 +106,7 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 ## Parsing and the syntax tree
 
 - Implementation: [parser](src/syntax/parser.zig), [tree](src/syntax/ast.zig)
+- Conditional expressions ([ADR 0186](../../docs/adr/0186-conditional-expressions-use-prefix-if-then-else.md)): `ifExpr` in [parser.zig](src/syntax/parser.zig), `.if_expr` in [ast.zig](src/syntax/ast.zig), [check.zig](src/check/check.zig) and [lower.zig](src/lower/lower.zig) (`expr` and `exprReads`)
 - Rules: [chapter 2](../../spec/02-grammar.md), [`grammar.ebnf`](../../spec/data/grammar.ebnf), [`grammar.toml`](../../spec/data/grammar.toml)
 - Tests and cases: module tests, [broken sources](../../tools/grammar/broken.talk), every corpus `.talk` file
 - First check: `cd impl/zig && zig build test`
