@@ -108,6 +108,15 @@ test('keeps lexical spacing for commands, calls, negative numbers, pins and patt
   );
 });
 
+test('spaces a binary `-` before `(`, so a subtraction stays one (ADR 0188)', () => {
+  const source =
+    'on go line, n\nput line-(1) into x\nput n*(2) into y\nput line -(1) of n into z\nend go\n';
+  const formatted =
+    'on go line, n\n  put line - (1) into x\n  put n * (2) into y\n  put line -(1) of n into z\nend go\n';
+  expect(formatSource(source).source).toBe(formatted);
+  expect(formatSource(formatted).source).toBe(formatted);
+});
+
 test('keeps continuation line breaks and indents continuations', () => {
   expect(
     formatSource(

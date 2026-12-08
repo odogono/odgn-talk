@@ -180,12 +180,12 @@ describe('lossless Core parser', () => {
       ['line -1 of r', 'chunk'],
       ['line -n of r', 'chunk'],
       ['line -(n) of r', 'chunk'],
+      ['element -1 of p', 'element'],
     ];
     for (const [source, expected] of cases) {
       expect(kindOf(source, false)).toBe(expected);
       expect(kindOf(source, true)).toBe(expected);
     }
-    expect(kindOf('element -1 of p', false)).not.toBe('subtract');
     const trap = parseSource('on t r\n  put line - 1 of r into x\nend t\n');
     expect(trap.error?.code).toBe('unexpected token');
     expect(trap.error?.tok).toMatchObject({ line: 2, col: 16, raw: 'of' });
