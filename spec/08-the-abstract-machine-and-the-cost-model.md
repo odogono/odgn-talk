@@ -756,7 +756,7 @@ A Handler ending in `finally` is this with no catch clauses around its body.
 
 #### Waiting
 
-- **`wait for m p… [from x] [or d]`:** ⟦x⟧, the `load` of each local the event's test captures, then ⟦d⟧, then `wait-for` of its event entry, then `store 0`.
+- **`wait [from x] for m p… [or d]`:** ⟦x⟧, the `load` of each local the event's test captures, then ⟦d⟧, then `wait-for` of its event entry, then `store 0`.
 - **The block form:** for each branch in order, ⟦x⟧ and its captures for a `when`, or ⟦d⟧ for an `after`, then `wait-for-any` of its entry, then `store t` of the branch number and `store 0` of the message. Then for each branch, numbered from 1, with F its own label: `load t` `const i` `equal` `branch-false F`, the branch's body, `jump L`, F:. And L:.
 - **Bindings:** when an event matches, the Core writes the values its test gives into the slots its entry lists at once, before its Run is ready, then resumes it.
 - **A Timeout Block's deadline:** `wait`, `wait-for`, `wait-for-any`, `ask-wait`, each `send…-wait` and `join-end` are bounded by the topmost deadline on their frame's operand stack, if there is one. It is the innermost Timeout Block's, which `timeout-start` already made the earliest in force. A Lambda runs in a frame of its own, so a block outside it bounds none of its waits ([chapter 5](05-handlers-messages-and-scheduling.md#timeout-blocks)).

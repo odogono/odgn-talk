@@ -698,19 +698,17 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
     case 'Wait':
       return wait(node, of);
     case 'Event': {
-      const fromAt = children.findIndex(child => isToken(child, 'from'));
-      const end = fromAt < 0 ? children.length : fromAt;
       return {
         message: of<SemanticName>(first).text,
         pos: at,
         pats: children
-          .slice(1, end)
+          .slice(1)
           .flatMap(child =>
             child.kind === 'node' && child.rule === 'Pattern'
               ? [of<Pattern>(child)]
               : [],
           ),
-        from: fromAt < 0 ? null : of<Expr>(children[fromAt + 1]),
+        from: null,
       } satisfies Event;
     }
     case 'If':
@@ -1534,6 +1532,21 @@ const simpleStatement = (node: SemanticNode, of: Of): Stmt => {
 const wait = (node: SemanticNode, of: Of): Stmt => {
   const { children } = node;
   const at = pos(node);
+  if (isToken(children[1], 'from')) {
+    const from = of<Expr>(children[2]);
+    const event = { ...of<Event>(children[4]), from };
+    const or = children.findIndex((child, i) => i >= 5 && isToken(child, 'or'));
+    const where = children.findIndex(
+      (child, i) => i >= 5 && isToken(child, 'where'),
+    );
+    return {
+      k: 'wait-for',
+      pos: at,
+      event,
+      timeout: or < 0 ? null : of<Expr>(children[or + 1]),
+      guard: where < 0 ? null : guardAt(children[where + 1], of),
+    };
+  }
   if (!isToken(children[1], 'for')) {
     return { k: 'wait', pos: at, duration: of<Expr>(children[1]) };
   }
@@ -1562,8 +1575,14 @@ const wait = (node: SemanticNode, of: Of): Stmt => {
   for (let i = 2; i < children.length; i++) {
     const child = children[i]!;
     if (isToken(child, 'when')) {
-      const event = of<Event>(children[i + 1]);
-      let j = i + 2;
+      let from: Expr | null = null;
+      let evAt = i + 1;
+      if (isToken(children[i + 1], 'from')) {
+        from = of<Expr>(children[i + 2]);
+        evAt = i + 4;
+      }
+      const event = { ...of<Event>(children[evAt]), from };
+      let j = evAt + 1;
       let guard: Guard | null = null;
       if (isToken(children[j], 'where')) {
         guard = guardAt(children[j + 1], of);

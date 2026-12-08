@@ -131,7 +131,14 @@ test('else branch keeps call-argument `at` labels while cond and then use Path A
   const { code: literalPath } = bodyCode(
     'on t ready, p, q, ship1, ship2\n  dock if ready at p then ship1 at q else ship2 at /bay\nend t\n',
   );
-  expect(literalPath.filter(i => i.op === 'path-get').length).toBe(3);
-  const sendPlain = literalPath.find(i => i.op === 'send-up')!;
+  expect(literalPath.filter(i => i.op === 'path-get').length).toBe(2);
+  const sendLabelledPath = literalPath.find(i => i.op === 'send-up')!;
+  expect(sendLabelledPath.args).toEqual(['dock:at:', 2]);
+
+  const { code: groupedPath } = bodyCode(
+    'on t ready, p, q, ship1, ship2\n  dock if ready at p then ship1 at q else (ship2 at /bay)\nend t\n',
+  );
+  expect(groupedPath.filter(i => i.op === 'path-get').length).toBe(3);
+  const sendPlain = groupedPath.find(i => i.op === 'send-up')!;
   expect(sendPlain.args).toEqual(['dock', 1]);
 });

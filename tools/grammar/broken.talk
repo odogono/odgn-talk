@@ -619,10 +619,10 @@ end t
 on t
   ask world to move "pass", 3 to "hangar"
 end t
--- case: `from` can't be an Operation's label
--- expect: unexpected token at 2:28
+-- case: `from` is an Argument Label on Operations (ADR 0190)
+-- expect: parses
 on t
-  ask world to move "pass" from "hangar"
+  ask world to move "pass" from "hangar" to "dock"
 end t
 -- case: `into` is an `ask`'s Result Target, never a label, so it takes a bare Name
 -- expect: unexpected token at 2:33
@@ -666,15 +666,47 @@ end t
 on t
   move knight in sq
 end t
--- case: `from` can't be a label
--- expect: unexpected token at 2:15
-on t
-  move knight from sq
-end t
--- case: `from` can't be a label in a Handler head
--- expect: unexpected token at 1:15
-on move piece from square
+-- case: `from` is an Argument Label in Command Calls and Handler heads (ADR 0190)
+-- expect: parses
+on move piece from origin to square
+  pass move from to
 end move
+on t
+  move knight from "a1" to "e4"
+  send to board: move knight from "a1" to "e4"
+  wait for move p from a to b
+  wait from board for move p from a to b or 30 s
+  wait for
+    when from board: move p from a to b then say p
+  end wait
+end t
+-- case: `from` is a Reserved Word, so it can't name a variable or Handler (ADR 0190)
+-- expect: reserved word at 2:14
+on t
+  put 1 into from
+end t
+-- case: `from` puts a missing right operand error in `subtract` on `from` (ADR 0190)
+-- expect: unexpected token at 2:16
+on t
+  subtract 1 + from x
+end t
+-- case: old trailing `wait for ... from` syntax without a pattern fails at `from` (ADR 0190)
+-- expect: reserved word at 2:18
+on t
+  wait for click from okButton
+end t
+-- case: `wait from` requires `for` after the sender (ADR 0190)
+-- expect: unexpected token at 2:19
+on t
+  wait from board click
+end t
+-- case: `when from` requires `:` after the sender (ADR 0190)
+-- expect: unexpected token at 3:21
+on t
+  wait for
+    when from board click then say "hi"
+  end wait
+end t
 -- case: `of` can't be a label
 -- expect: unexpected token at 2:13
 on t
@@ -695,8 +727,8 @@ end t
 on t
   scale (3) m 4
 end t
--- case: `from` can't be a label, so in `wait for` it is the source
--- expect: unexpected token at 2:26
+-- case: `from` is a label in `wait for` events too (ADR 0190)
+-- expect: parses
 on t
   wait for move p from a to b
 end t

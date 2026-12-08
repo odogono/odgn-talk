@@ -33,7 +33,7 @@ on go p, w, gone
     put e after seen
   end try
   try
-    wait for paid from p
+    wait from p for paid
   catch e
     put e after seen
   end try

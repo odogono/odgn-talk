@@ -103,7 +103,7 @@ end checkout
 
 -- One-line form, for the common case
 on greet
-  wait for click from okButton or 30 s
+  wait from okButton for click or 30 s
   -- `from` takes a postfix-level operand, so the `or` is the timeout, not a
   -- boolean `okButton or 30 s`.
 end greet

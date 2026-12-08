@@ -32,12 +32,12 @@ on ping info
 end ping
 
 on filtered
-  wait for ping info from s or 0 s
+  wait from s for ping info or 0 s
   put it after seen
 end filtered
 
 on watchError
-  wait for error {code: c} from s
+  wait from s for error {code: c}
   put c after seen
 end watchError
 

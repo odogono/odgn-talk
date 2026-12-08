@@ -51,14 +51,14 @@ reserved = [
   "replace", "return", "send", "set", "subtract", "tell", "throw", "veto",
   "wait",
   # Separators and expression words.
-  "and", "be", "in", "into", "is", "not", "of", "or", "the", "to",
+  "and", "be", "from", "in", "into", "is", "not", "of", "or", "the", "to",
   # Constants.
   "false", "it", "me", "nothing", "true",
 ]
 
 follow = [
   "as", "before", "begins", "by", "can", "collecting", "comes", "contains",
-  "delimited", "div", "does", "ends", "from", "ignoring", "matches", "mod",
+  "delimited", "div", "does", "ends", "ignoring", "matches", "mod",
   "otherwise", "times", "whose", "with",
 ]
 
@@ -73,10 +73,10 @@ properties = [
 ]
 
 [labels]
-# `on` starts a Handler only at the start of a statement (ADR 0160).
-reserved = ["on", "to"]
-# `from` and an operand in `wait for` is the event's source.
-excluded = ["from", "otherwise"]
+# `from`, `on` and `to` are Reserved Words that may also be labels (ADR 0055, ADR 0160, ADR 0190).
+reserved = ["from", "on", "to"]
+# `otherwise` is a binary operator in operator position.
+excluded = ["otherwise"]
 
 [[contextual]]
 word = "a"
@@ -104,7 +104,7 @@ positions = ["after the value in `put`", "after a catch pattern, before `unwind`
 
 [[contextual]]
 word = "at"
-positions = ["after `is` or `is not`, before `least` or `most`", "operator position, Path Access `x at p`; directly in a Command Call's or Operation call's arguments, only before a Path Literal"]
+positions = ["after `is` or `is not`, before `least` or `most`", "operator position, Path Access `x at p`, outside a Command Call's or Operation call's direct arguments"]
 
 [[contextual]]
 word = "begins"
@@ -213,10 +213,6 @@ positions = ["operand position, before `match` (the Match Search)", "at the star
 [[contextual]]
 word = "forever"
 positions = ["straight after `repeat`"]
-
-[[contextual]]
-word = "from"
-positions = ["after the value in `subtract`", "after the event in `wait for`", "after the imported names in `use`"]
 
 [[contextual]]
 word = "greater"
@@ -491,10 +487,6 @@ name = "as-in-build"
 rule = "inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` ends the value and gives the field type"
 
 [[decision]]
-name = "at-path"
-rule = "directly in a Command Call's or Operation call's arguments, `at` followed by a Path Literal is Path Access, and otherwise the word ends the argument, so it may be an Argument Label; everywhere else `at` in operator position is Path Access"
-
-[[decision]]
 name = "begins-with"
 rule = "`begins` or `ends` followed by `with` is the operator; otherwise the word ends the expression"
 
@@ -605,10 +597,6 @@ rule = "at top level, `script` followed by `variable` starts a Script Variable"
 [[decision]]
 name = "target"
 rule = "after `the`, `target` not followed by `of` is `the target`"
-
-[[decision]]
-name = "wait-from"
-rule = "in an event, `from` followed by a token that can start an operand is the sender; otherwise it is a name in the event's patterns"
 
 [[decision]]
 name = "when-contains"

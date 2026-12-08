@@ -447,7 +447,7 @@ on awaitPayment order
 end awaitPayment
 
 on confirm
-  wait for click from okButton or 30 s
+  wait from okButton for click or 30 s
   if it is nothing then say "timed out"   -- `it`: the message, or Nothing
   -- A one-line wait takes a Guard too, after any timeout:
   wait for pressed key or 10 s where key = "Y"

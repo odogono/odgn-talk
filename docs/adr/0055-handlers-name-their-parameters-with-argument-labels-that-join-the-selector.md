@@ -75,3 +75,4 @@ Settled in #338.
 - **The language stays `1.0-rc.2`.** Every source that parsed before parses the same way, and the language is still a prerelease. A new version would re-bless the whole corpus before either Core has labels.
 - **Checked by `tools/grammar/`** (#338): no new two-token decision and no relexes. The sketch, every `talk` block in `docs/` and `spec/`, the stdlib and the corpus parse unchanged.
 - Amended by [ADR 0160](0160-a-labelled-operation-call-may-skip-an-optional-argument.md): `on` and `with` may be labels.
+- Amended by [ADR 0190](0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md): `from` is reserved and may be a label, with `wait` and `when` taking a prefix sender.

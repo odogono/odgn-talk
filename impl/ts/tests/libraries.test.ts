@@ -190,10 +190,10 @@ describe('compiling and adding Libraries', () => {
   test('a Library Handler may wait for a message, but not from a named Script', () => {
     expect(
       codes(
-        'on watch who\n  wait for go from who\n  wait for\n    when go then return 1\n  end wait\nend watch',
+        'on watch who\n  wait from who for go\n  wait for\n    when go then return 1\n  end wait\nend watch',
       ),
     ).toEqual([]);
-    expect(codes('on watch\n  wait for go from board\nend watch')).toEqual([
+    expect(codes('on watch\n  wait from board for go\nend watch')).toEqual([
       'not in a library',
     ]);
   });

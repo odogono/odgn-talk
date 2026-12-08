@@ -640,7 +640,7 @@ A place where a Run may pause and let other Runs of the same Script proceed: a `
 _Avoid_: await, yield point
 
 **Wait**:
-What a Run suspended at a Suspension Point is waiting for: an Operation's answer, a reply to `send … and wait`, a `wait for` event or a deadline. A Wait ends when it is answered, when it times out, or when it is abandoned because the Run no longer needs it. The Host may still answer an abandoned Operation, but that answer resumes nothing.
+What a Run suspended at a Suspension Point is waiting for: an Operation's answer, a reply to `send … and wait`, a `wait for` or `wait from` event or a deadline. A Wait ends when it is answered, when it times out, or when it is abandoned because the Run no longer needs it. The Host may still answer an abandoned Operation, but that answer resumes nothing.
 _Avoid_: pending, promise, future
 
 **Join**:

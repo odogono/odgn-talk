@@ -227,8 +227,8 @@ func TestMultipleReceiverNamesOnStackHaveNoValueSize(t *testing.T) {
 	g := New().NewGroup(GroupOptions{})
 	s, err := g.Load(LoadOptions{Name: "s", Source: `on watch
  wait for
- when ping from a then return
- when pong from b then return
+ when from a: ping then return
+ when from b: pong then return
  end wait
 end watch`})
 	if err != nil {

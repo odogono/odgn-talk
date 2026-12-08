@@ -1,7 +1,7 @@
 # Corrected event-test Fuel agrees on Go and TS ordinary/save-restore execution.
 # A named delivery's owner Target does not match watched; the moved leaf does.
 > load old identity=bdfed2452763d89dbc93ec196bc681832cb45fa5899b7aa20c793d23dc89068e
-> load next identity=a017c380c2a05263b6978f60d1a27e00b6274f44e9b9ee0dc476621e2e05f459
+> load next identity=ac7b77b562ce6a3b3da394d07ba8eaf3fdf4cac63ae7d0cd3c35f11b3365ec4f
 > set-parent object=<object room "leaf"> parent=<object room "old">
 > deliver d1 to=next message=watch
 > pump clock=2026-09-30T09:00:00Z

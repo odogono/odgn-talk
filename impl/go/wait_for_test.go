@@ -180,7 +180,7 @@ func TestWaitForObservesInternalErrorWithoutAnErrorHandler(t *testing.T) {
 	g := New().NewGroup(GroupOptions{})
 	s, err := g.Load(LoadOptions{Name: "s", Source: `script variable seen = nothing
 on watch
- wait for error e from s
+ wait from s for error e
  put the code of e into seen
 end watch
 on broken
@@ -200,7 +200,7 @@ end broken
 
 func TestWaitForInvalidFilterRaisesBeforeRegistration(t *testing.T) {
 	g := New().NewGroup(GroupOptions{})
-	s, err := g.Load(LoadOptions{Name: "s", Source: "on watch\n wait for go from 7\nend watch\n"})
+	s, err := g.Load(LoadOptions{Name: "s", Source: "on watch\n wait from 7 for go\nend watch\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestOwnerlessPassCompletesRunThenAllowsAtEndOfPath(t *testing.T) {
 
 func TestWaitForNamedScriptWaitsForOneLoadedLater(t *testing.T) {
 	g := New().NewGroup(GroupOptions{})
-	s, err := g.Load(LoadOptions{Name: "s", Source: "script variable got\non watch\n wait for go from later\n put \"go\" into got\nend watch\n"})
+	s, err := g.Load(LoadOptions{Name: "s", Source: "script variable got\non watch\n wait from later for go\n put \"go\" into got\nend watch\n"})
 	if err != nil {
 		t.Fatal(err)
 	}

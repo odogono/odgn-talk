@@ -1,6 +1,6 @@
 # 2. Grammar
 
-_Draws on:_ [ADR 0007](../docs/adr/0007-text-patterns-are-linear-time.md), [ADR 0012](../docs/adr/0012-capabilities-are-called-through-tell-and-ask.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0027](../docs/adr/0027-layers-are-a-tooling-view-over-one-language.md), [ADR 0028](../docs/adr/0028-tooling-is-one-ts-stack-and-nothing-it-produces-is-normative.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0031](../docs/adr/0031-a-decisions-verdict-is-sealed-at-the-end-of-its-first-segment.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0042](../docs/adr/0042-block-ending-suffixes-are-optional-and-explicitness-is-lint-advice.md), [ADR 0055](../docs/adr/0055-handlers-name-their-parameters-with-argument-labels-that-join-the-selector.md), [ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0112](../docs/adr/0112-an-ask-may-name-a-result-target.md), [ADR 0186](../docs/adr/0186-conditional-expressions-use-prefix-if-then-else.md), [ADR 0188](../docs/adr/0188-spacing-decides-whether-minus-after-a-chunk-word-starts-an-index.md).
+_Draws on:_ [ADR 0007](../docs/adr/0007-text-patterns-are-linear-time.md), [ADR 0012](../docs/adr/0012-capabilities-are-called-through-tell-and-ask.md), [ADR 0013](../docs/adr/0013-binary-patterns-are-sequential-destructuring.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-built-in-core-plus-libraries-written-in-the-language.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0027](../docs/adr/0027-layers-are-a-tooling-view-over-one-language.md), [ADR 0028](../docs/adr/0028-tooling-is-one-ts-stack-and-nothing-it-produces-is-normative.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0031](../docs/adr/0031-a-decisions-verdict-is-sealed-at-the-end-of-its-first-segment.md), [ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md), [ADR 0042](../docs/adr/0042-block-ending-suffixes-are-optional-and-explicitness-is-lint-advice.md), [ADR 0055](../docs/adr/0055-handlers-name-their-parameters-with-argument-labels-that-join-the-selector.md), [ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0112](../docs/adr/0112-an-ask-may-name-a-result-target.md), [ADR 0186](../docs/adr/0186-conditional-expressions-use-prefix-if-then-else.md), [ADR 0188](../docs/adr/0188-spacing-decides-whether-minus-after-a-chunk-word-starts-an-index.md), [ADR 0190](../docs/adr/0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md).
 
 The grammar is one set of productions, in [`grammar.ebnf`](data/grammar.ebnf), and one set of word lists, in [`grammar.toml`](data/grammar.toml). This chapter shows both and states the rules they can't. What each construct means is in the chapters that follow.
 
@@ -24,7 +24,7 @@ The Recovery Offer, choice and Recovery Catch forms below use [chapter 4's struc
 
 <!-- generated: grammar.reserved -->
 
-`add`, `after`, `and`, `ask`, `be`, `catch`, `delete`, `divide`, `else`, `end`, `exit`, `false`, `finally`, `for`, `function`, `given`, `if`, `in`, `into`, `is`, `it`, `let`, `match`, `me`, `multiply`, `not`, `nothing`, `of`, `offer`, `on`, `or`, `pass`, `put`, `repeat`, `replace`, `return`, `send`, `set`, `subtract`, `tell`, `the`, `then`, `throw`, `to`, `true`, `try`, `until`, `veto`, `wait`, `when`, `where`, `while`
+`add`, `after`, `and`, `ask`, `be`, `catch`, `delete`, `divide`, `else`, `end`, `exit`, `false`, `finally`, `for`, `from`, `function`, `given`, `if`, `in`, `into`, `is`, `it`, `let`, `match`, `me`, `multiply`, `not`, `nothing`, `of`, `offer`, `on`, `or`, `pass`, `put`, `repeat`, `replace`, `return`, `send`, `set`, `subtract`, `tell`, `the`, `then`, `throw`, `to`, `true`, `try`, `until`, `veto`, `wait`, `when`, `where`, `while`
 
 <!-- end -->
 
@@ -34,7 +34,7 @@ A Reserved Word is never a Name, anywhere. Each one is reserved for a reason:
 - **The words that start statements:** if `add` were contextual, `add 1 to x` and a Command Call `add 1` would differ only at `to`, arbitrarily far in. The same holds for every word that starts a statement, except `next`: `next repeat` is decided on its two tokens, so `next` stays contextual.
 - **`given`** starts a Lambda and **`if`** starts a conditional expression in operand position, each decided on its first token.
 - **`in`** makes `x is in r` (membership) a decision on one token, not three. **`wait`** makes `… and wait` a decision on two. **`the`, `of`, `is`, `not`, `and` and `or`** are the expression words.
-- **`to`, `into`, `be`, `then` and `where`** aren't needed to parse valid source. They are reserved because they put first errors on the right token: `put 1 + into x` fails at `into`, not at `x`.
+- **`to`, `from`, `into`, `be`, `then` and `where`** put first errors on the right token (`put 1 + into x` fails at `into`, `subtract 1 + from x` at `from`), and `from` also lets `wait from` and `when from` decide on one token ([ADR 0190](../docs/adr/0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md)).
 - **Constants:** `true`, `false`, `nothing`, `it` and `me`.
 
 > **Note.** A Reserved Word can still be a map key, since a word followed by `:` in `{…}` is always a key (`{to: who}`), and it can be read back with `the to of m` or `m's to`. It can't be a variable, a parameter, a Capture or a Handler name, and one written where the grammar wants a Name is the syntax error `reserved word`, reported at the word ([#2089](https://github.com/odogono/odgn-talk/issues/2089)).
@@ -50,7 +50,7 @@ A Reserved Word is never a Name, anywhere. Each one is reserved for a reason:
 | `an` | as `a` |
 | `any` | after `on`, `pass` or a Handler's `end`, before `message` (the Fallback Handler) |
 | `as` | after an operand (a conversion); after a pattern (binding the whole value); after the Library name in `use`, before the new name; after a Text Pattern element; after the value of a Binary Pattern build field |
-| `at` | after `is` or `is not`, before `least` or `most`; operator position, Path Access `x at p`; directly in a Command Call's or Operation call's arguments, only before a Path Literal |
+| `at` | after `is` or `is not`, before `least` or `most`; operator position, Path Access `x at p`, outside a Command Call's or Operation call's direct arguments |
 | `before` | after the value in `put`; after a catch pattern, before `unwind`; after `comes` |
 | `begin` | after `does not`, before `with` |
 | `begins` | operator position, before `with` |
@@ -78,7 +78,6 @@ A Reserved Word is never a Name, anywhere. Each one is reserved for a reason:
 | `ends` | operator position, before `with` |
 | `every` | operand position, before `match` (the Match Search); at the start of an expression, before a chunk kind's singular or `code` (an Every Head) |
 | `forever` | straight after `repeat` |
-| `from` | after the value in `subtract`; after the event in `wait for`; after the imported names in `use` |
 | `greater` | after `is` or `is not`, before `than` |
 | `ignoring` | after a comparison, a `match` subject or a Text Pattern element, before `case` |
 | `lazily` | after a Text Pattern element |
@@ -118,7 +117,7 @@ The chunk kinds, the ordinals, the Built-in property names, the Text Pattern key
 
 <!-- generated: grammar.follow -->
 
-`as`, `before`, `begins`, `by`, `can`, `collecting`, `comes`, `contains`, `delimited`, `div`, `does`, `ends`, `from`, `ignoring`, `matches`, `mod`, `otherwise`, `times`, `whose`, `with`
+`as`, `before`, `begins`, `by`, `can`, `collecting`, `comes`, `contains`, `delimited`, `div`, `does`, `ends`, `ignoring`, `matches`, `mod`, `otherwise`, `times`, `whose`, `with`
 
 <!-- end -->
 
@@ -130,8 +129,8 @@ Any Name may be an [Argument Label](#argument-labels), except these. Of the Rese
 
 <!-- generated: grammar.labels -->
 
-- **Reserved Words that may be labels:** `on`, `to`.
-- **Names that may not be labels:** `from`, `otherwise`.
+- **Reserved Words that may be labels:** `from`, `on`, `to`.
+- **Names that may not be labels:** `otherwise`.
 
 <!-- end -->
 
@@ -210,7 +209,7 @@ HandlerHead    ::= ( HeadParam ( ( ',' HeadParam )* | ( Label HeadParam )+ ) )? 
 FallbackHead   ::= HeadParam Guard? ( ',' Suffix )*
 HeadParam      ::= Pattern ( 'is' 'not'? Article Kind )?
                    /* a Clause Shape; `is not` parses, and is the load error `negated shape` */
-Label          ::= Name | 'to'
+Label          ::= Name | 'from' | 'on' | 'to'
                    /* an Argument Label: any Name but those grammar.toml's [labels]
                       excludes, or one of its Reserved Words; never the start of an
                       operator that can continue the expression before it */
@@ -256,8 +255,8 @@ An Argument Label names the parameter after it, in a Handler's head and at its c
 
 - **The Selector:** the message name and its labels make the message's Selector, written with a colon after each part. `on move piece to square` handles `move:to:`, and `on move piece` handles `move`, a different message. A message with no labels keeps its plain name.
 - **Where labels go:** one leading parameter or argument, then any number of `label parameter` pairs. There is no comma after a label, no label before the first parameter, and no labels after a comma-separated list. The same shape holds in a Handler head, a Command Call, an event of `wait for`, the phrase of a target-first `send`, and the arguments of an Operation call (`ask`, the one-line `tell` and a `tell` block line).
-- **Decided on one token:** after a complete parameter or argument, a label word in operator position starts a label. Any reading that continues the expression comes first, so `as`, `mod`, `div`, `contains` and `matches`, and `at`, `begins`, `ends`, `can`, `does`, `comes`, `ignoring` and `delimited` when their [two-token decision](#two-token-decisions) gives the operator, are never labels there. `at` is the one operator that yields to a label: directly in a Command Call's or Operation call's arguments it is Path Access only before a Path Literal, so `dock ship at bay` keeps its label and `dock ship at /bay` reads Path Access. Everywhere else, inside brackets and a function call's `( … )` included, `at` takes any operand, so `dock (ship at p)` passes a computed Path. The parser always knows when it is in such arguments, so one token still decides ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)).
-- **Lines:** a label at the end of a line doesn't continue the line. A long labelled call goes in brackets.
+- **Decided on one token:** after a complete parameter or argument, a label word in operator position starts a label. Any reading that continues the expression comes first, so `as`, `mod`, `div`, `contains` and `matches`, and `begins`, `ends`, `can`, `does`, `comes`, `ignoring` and `delimited` when their [two-token decision](#two-token-decisions) gives the operator, are never labels there. `at` is the one operator that yields to a label: directly in a Command Call's or Operation call's arguments, `at` is never Path Access, so `dock ship at bay`, `dock ship at p` and `dock ship at /bay` all read `at` as an Argument Label; Path Access there goes in parentheses (`dock (ship at p)`, `say (product at /reviews/2/by)`). Everywhere else—inside brackets, function calls `f(…)`, Lambda bodies, `if` condition/`then` branches and receiver-last `send … with … to`—`at` is Path Access for any operand. The parser always knows when it is directly in call arguments, so one token decides ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md), [ADR 0190](../docs/adr/0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md)).
+- **Lines:** a label at the end of a line doesn't continue the line. To wrap a long labelled call across lines, wrap individual arguments in `(…)`, `[…]` or `{…}`, or bind intermediate values with `let`.
 - **Traps:** the existing reading wins. A chunk word before an open label starts a Chunk Expression (`move word toward x` reads `word toward …`), and a number before a Unit-named label is a Quantity (`scale 3 m 4`). Brackets avoid both: `move (word) toward x`, `scale (3) m 4`.
 - **Errors:** a word in operator position after an argument is now a label, so a mistake such as `log error rest` fails at the end of the line, where `rest` has no argument.
 
@@ -282,7 +281,7 @@ An Argument Label names the parameter after it, in a Handler's head and at its c
 ```ebnf
 Block          ::= ( Statement? NL )*
 Statement      ::= If | Repeat | Match | Try | Wait | TellBlock | TimeoutBlock | Simple
-Inline         ::= Simple | 'wait' ( 'for' Event Timeout? Guard? | Expression )
+Inline         ::= Simple | 'wait' ( 'for' Event Timeout? Guard? | 'from' Expression 'for' Event Timeout? Guard? | Expression )
 Simple         ::= Put | Let | Set | Add | Subtract | Multiply | Divide | Delete
                  | Send | Ask | Tell | Return | Veto | Pass | Exit | Next | Throw
                  | Replace | ChooseOffer | CallStatement | CommandCall
@@ -373,11 +372,13 @@ CatchClause    ::= 'catch' Pattern RecoveryMarker? Guard? NL Block
 RecoveryMarker ::= 'before' 'unwind'
 FinallyClause  ::= 'finally' NL Block
 ChooseOffer    ::= 'choose' 'offer' Name ( CallOpen ExpressionList? ')' )?
-Wait           ::= 'wait' ( 'for' ( Join | WaitBlock | Event Timeout? Guard? ) | Expression )
+Wait           ::= 'wait' ( 'for' ( Join | WaitBlock | Event Timeout? Guard? )
+                          | 'from' Expression 'for' Event Timeout? Guard?
+                          | Expression )
 Join           ::= 'all' NL Block 'end' 'wait'?
 WaitBlock      ::= NL ( NL | WaitBranch )* 'end' 'wait'?
-WaitBranch     ::= 'when' Event Guard? 'then' Body | 'after' Expression 'then' Body
-Event          ::= MessageName ( Pattern ( ( ',' Pattern )* | ( Label Pattern )+ ) )? ( 'from' ChunkLevel )?
+WaitBranch     ::= 'when' ( 'from' Expression ':' )? Event Guard? 'then' Body | 'after' Expression 'then' Body
+Event          ::= MessageName ( Pattern ( ( ',' Pattern )* | ( Label Pattern )+ ) )?
 Timeout        ::= 'or' Expression
 TellBlock      ::= 'tell' Expression NL ( OperationLine? NL )* 'end' 'tell'?
 OperationLine  ::= Word OperationArgs? ResultTarget? AndWait?
@@ -391,7 +392,7 @@ TimeoutBlock   ::= 'with' 'timeout' 'of' Expression NL Block 'end' 'timeout'?
 - **`repeat`:** `forever` straight after `repeat` always means a loop with no end, and never a count. A count is any expression before `times`.
 - **`collecting`:** any `repeat` head may end with one `collecting e into v`, where `v` is a Name. `collecting` is in the FOLLOW set, so `repeat for each c in item collecting c into cs` reads `item` as a Name, and `into` ends `e`, since it isn't an operator. So `collecting x into item 1 of xs` is a syntax error at `1`, and a second `collecting` at that word ([ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md)).
 - **`match`:** each `when` has one pattern, then an optional Guard. `when contains <…>` searches rather than matching the whole value. At most one `else` comes last. A branch body is an `Inline` statement on the same line, or a block.
-- **`wait for`:** an event, optionally with `from` and a timeout (`wait for click from okButton or 30 s`). An event's patterns take [Argument Labels](#argument-labels) as a head's parameters do (`wait for move p to sq`), and since `from` is never a label, it always starts the source. `from` takes a postfix-level operand, so the `or` there is the timeout. A Guard comes last, after any timeout (`wait for pressed key or 30 s where key = "Y"`): the timeout's expression ends at `where`, and the Guard runs to the end of the line, so an `or` in it is boolean ([ADR 0109](../docs/adr/0109-a-one-line-wait-for-takes-a-guard-after-its-timeout.md)). At the end of a line, `wait for` starts a block of `when` and `after` branches, and `wait for all` starts a Join. Neither block has a one-line form.
+- **`wait for` / `wait from`:** an event, optionally with a prefix sender (`wait from okButton for click or 30 s`) and a timeout. An event's patterns take [Argument Labels](#argument-labels) as a head's parameters do, `from` included (`wait from board for move p from a to b or 30 s`). In a `wait for` block, a `when` branch takes an optional prefix sender with a colon (`when from board: move p from a to b then …`), mirroring `send to …:`. Because `from` is reserved and `for` and `:` unambiguously end the sender, both forms decide on one token and take any full `Expression` as the sender ([ADR 0190](../docs/adr/0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md)). A Guard comes last, after any timeout (`wait for pressed key or 30 s where key = "Y"`): the timeout's expression ends at `where`, and the Guard runs to the end of the line, so an `or` in it is boolean ([ADR 0109](../docs/adr/0109-a-one-line-wait-for-takes-a-guard-after-its-timeout.md)). At the end of a line, `wait for` starts a block of `when` and `after` branches, and `wait for all` starts a Join. Neither block has a one-line form, and `wait from … for …` is one-line only.
 - **`try`:** `catch` clauses are Destructuring heads with optional Guards, tried top to bottom ([chapter 6](06-errors-and-limits.md)).
 - **`tell` block:** `tell g` at the end of a line opens a block of Operation lines, closed by `end` or `end tell` ([ADR 0063](../docs/adr/0063-a-tell-block-calls-several-operations-of-one-grant.md)). A line's first word is always an Operation name, even a Reserved Word, except that `end` always closes the block. So `put url, {json: order} and wait` in a `tell http` block calls `http`'s `put`. Nothing but Operation lines, blank lines and comments goes in the block, so a line starting `if` or `tell` is an Operation named `if` or `tell`, and an empty block is allowed. It is a full statement, not an `Inline`, so a one-line `if` or `when` can't hold one. What each line calls is in [chapter 4](04-expressions-and-statements.md#capabilities).
 - **Timeout Block:** `with timeout of` and an expression at the end of a line opens a block, closed by `end` or `end timeout` ([ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md)). At the start of a statement, `with` followed by `timeout` always opens one, and otherwise `with` starts a Command Call. `timeout` is a keyword only there and after the block's `end`, and stays a Name elsewhere. There is no one-line form, and it is a full statement, not an `Inline`. What it bounds is in [chapter 5](05-handlers-messages-and-scheduling.md#timeout-blocks).
@@ -466,7 +467,7 @@ Conversion     ::= PathAccess ( 'as' ( Unit | Kind ) )*
                    /* inside a BuildField, `as` before an integer type, a number, `(` or `^` ends the value */
 Kind           ::= 'civil' 'date' | 'function' | Name
 PathAccess     ::= ChunkLevel ( 'at' ChunkLevel )*
-                   /* directly in a Command Call's or Operation call's arguments, `at` must be followed by a PathLiteral */
+                   /* never directly in a Command Call's or Operation call's arguments, where `at` is an Argument Label */
 ```
 
 <!-- end -->
@@ -734,7 +735,6 @@ These are the only places where the parser reads a second token before it choose
 | `and-wait` | `and` followed by `wait` ends the expression before it, and is never a boolean `and` |
 | `any-message` | after `on`, `pass` or a Handler's `end`, `any` followed by `message` names the Fallback Handler; otherwise `any` is a Name |
 | `as-in-build` | inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` ends the value and gives the field type |
-| `at-path` | directly in a Command Call's or Operation call's arguments, `at` followed by a Path Literal is Path Access, and otherwise the word ends the argument, so it may be an Argument Label; everywhere else `at` in operator position is Path Access |
 | `begins-with` | `begins` or `ends` followed by `with` is the operator; otherwise the word ends the expression |
 | `binary-field` | in a Binary Pattern, a word followed by `:` names a field |
 | `can-be` | `can` followed by `be` is the kind test; otherwise the word ends the expression |
@@ -763,7 +763,6 @@ These are the only places where the parser reads a second token before it choose
 | `shape-of` | at the start of a Shape Term, `list` or `object` followed by `of` is a wrapper, and `a` or `an` followed by `quantity` starts a Unit Kind Shape; otherwise the word is a kind, a Unit or a Shape name |
 | `script-variable` | at top level, `script` followed by `variable` starts a Script Variable |
 | `target` | after `the`, `target` not followed by `of` is `the target` |
-| `wait-from` | in an event, `from` followed by a token that can start an operand is the sender; otherwise it is a name in the event's patterns |
 | `when-contains` | after `when` in a `match`, `contains` followed by `<` is a search; otherwise `contains` is a name |
 | `with-timeout` | at the start of a statement, `with` followed by `timeout` opens a Timeout Block; otherwise `with` starts a Command Call |
 
@@ -859,7 +858,7 @@ A local Handler may share a Script Variable's or Constant's name without a `name
 | `unknown import` | A `use` line names a Library the Group doesn't hold, or a name the Library doesn't export | the Library's name, or the name | [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `import cycle` | Libraries import each other in a cycle | the `use` line that closes the cycle | [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `missing grant` | A Library the Script imports, directly or through another Library, needs an Operation that the Script's Grants don't give | the `use` line | [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
-| `not in a library` | Library code uses `me`, `the target`, `pass`, `veto`, `send` or a well-known object name, names a Script in a `wait for`'s `from`, or has a top-level `script variable` or a Fallback Handler | its first token, or the Script's name | [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0064](../docs/adr/0064-a-fallback-handler-receives-messages-no-clause-matches.md), [ADR 0113](../docs/adr/0113-library-code-may-wait-for-messages-to-the-calling-runs-script.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
+| `not in a library` | Library code uses `me`, `the target`, `pass`, `veto`, `send` or a well-known object name, names a Script in a `wait from`'s or `when from`'s sender, or has a top-level `script variable` or a Fallback Handler | its first token, or the Script's name | [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0064](../docs/adr/0064-a-fallback-handler-receives-messages-no-clause-matches.md), [ADR 0113](../docs/adr/0113-library-code-may-wait-for-messages-to-the-calling-runs-script.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `not in a script` | A Script's declaration starts with `private` | `private` | [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `not in a lambda` | `pass` or `the target` is inside a Lambda | `pass` or `the` | [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `not in a guard` | A Guard calls anything but a Built-in, a call through a name that shadows a Built-in included, holds a Lambda, reads a non-id key of a Host Object known at load, or holds an Object Element Reference or Element Count; a computed key on such an object must be the text literal id | the call's name, the Lambda's `given`, the key's `the` or `'s`, or the reference's first token | [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0100](../docs/adr/0100-object-element-references-use-a-fixed-spelling-and-a-host-collection.md), [#115](https://github.com/odogono/odgn-talk/issues/115), [#1143](https://github.com/odogono/odgn-talk/issues/1143) |

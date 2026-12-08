@@ -1256,6 +1256,25 @@ export class Parser {
   // `wait for` and the Join.
   wait(blockAllowed: boolean): Node {
     const w = this.next();
+    if (this.atWord('from')) {
+      this.next();
+      const from = this.expr();
+      this.expectWord('for', 'operator');
+      const ev = this.event(from);
+      let timeout: Node | null = null;
+      if (this.atOperatorWord('or')) {
+        this.next('operator');
+        timeout = this.expr();
+      }
+      // A Guard comes after any timeout, so the timeout ends at `where` and an
+      // `or` in the Guard is boolean (ADR 0109).
+      let guard: Node | null = null;
+      if (this.atOperatorWord('where')) {
+        this.next('operator');
+        guard = this.expr();
+      }
+      return { ...ev, k: 'WaitFor', timeout, guard };
+    }
     if (!this.atWord('for')) {
       return { k: 'Wait', duration: this.expr() };
     }
@@ -1288,7 +1307,13 @@ export class Parser {
         const t = this.peek(0);
         if (this.isWord(t, 'when')) {
           this.next();
-          const ev = this.event();
+          let from: Node | null = null;
+          if (this.atWord('from')) {
+            this.next();
+            from = this.expr();
+            this.expectOp(':', 'operator');
+          }
+          const ev = this.event(from);
           let guard: Node | null = null;
           if (this.atOperatorWord('where')) {
             this.next('operator');
@@ -1335,20 +1360,16 @@ export class Parser {
     return { ...ev, k: 'WaitFor', timeout, guard };
   }
 
-  // `paid {order: o}`, `click from okButton`
-  event(): Node {
+  // `paid {order: o}`, `move p from a to b`
+  event(from: Node | null = null): Node {
     const name = this.messageName('an event name');
     const pats: Node[] = [];
     const labels: string[] = [];
-    let from: Node | null = null;
-    const atFrom = () =>
-      this.atOperatorWord('from') && this.startsExpr(this.la2('wait-from'));
     const t = this.peek(0);
     if (!(
       t.t === 'nl' ||
       t.t === 'eof' ||
-      this.isWord(t, 'where', 'then', 'or') ||
-      atFrom()
+      this.isWord(t, 'where', 'then', 'or')
     )) {
       pats.push(this.pattern());
       while (this.isLabel(this.peek(0, 'operator'))) {
@@ -1359,11 +1380,6 @@ export class Parser {
         this.next('operator');
         pats.push(this.pattern());
       }
-    }
-    if (atFrom()) {
-      this.next('operator');
-      // A postfix-level operand, so `… from okButton or 30 s` leaves `or` to the timeout.
-      from = this.chunkLevel();
     }
     return { k: 'Event', name: this.selector(name, labels), pats, from };
   }
@@ -1971,13 +1987,10 @@ export class Parser {
     return e;
   }
 
-  // `at` is Path Access, except directly in a labelled call's arguments,
-  // where it is only before a Path Literal, so an `at` label reads as one.
+  // `at` is Path Access, except directly in a Command Call's or Operation
+  // call's arguments, where it always yields to Argument Labels (ADR 0190).
   atPath(): boolean {
-    return (
-      this.atOperatorWord('at') &&
-      (!this.callArgs || this.la2('at-path', 'operand').t === 'path')
-    );
+    return !this.callArgs && this.atOperatorWord('at');
   }
 
   // A Path Literal's segments; each hole is an ordinary nested expression.

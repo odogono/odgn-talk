@@ -26,7 +26,7 @@ on restock id, n
 end restock
 
 on events id, limit
-  wait for paid {order: ^id, amount: a} from pricing or 30 s
+  wait from pricing for paid {order: ^id, amount: a} or 30 s
   wait for ready
   wait for
     when shipped {order: o} where o = id and a < limit then

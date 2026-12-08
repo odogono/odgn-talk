@@ -61,6 +61,9 @@ on play
     when move p then log "plain"
     after 5 s then log "slow"
   end wait
-  -- `from` is never a label, so it is always the event's source.
-  wait for move p to sq from board
+  -- `from` is an Argument Label everywhere; `wait from` / `when from` name the sender (ADR 0190).
+  wait from board for move p from a to sq or 30 s
+  wait for
+    when from board: move p from a to sq then log "moved"
+  end wait
 end play

@@ -657,15 +657,15 @@ static int labels_test(void) {
     const talk_shape *args[] = {talk_text_shape(), talk_text_shape()};
     const char *two[] = {"to", "by"};
     const size_t two_lens[] = {2, 2};
-    const char *from[] = {"from"};
-    const size_t from_lens[] = {4};
+    const char *excluded_word[] = {"otherwise"};
+    const size_t excluded_lens[] = {9};
     const char *to[] = {"to"};
     const size_t to_lens[] = {2};
     talk_capability_def *def = NULL;
     int bad = 0;
     talk_operation too_many[] = {{"join", 4, args, 2, talk_text_shape(), {1, 0}, TALK_IMMEDIATE, 0, NULL, 0, joined, NULL, NULL, false, NULL, 0, NULL, 0, NULL, NULL, 0, false, two, two_lens, 2, NULL, 0}};
     bad |= talk_define_capability(core, "bad", 3, too_many, 1, NULL, 0, &def) != TALK_INVALID_VALUE;
-    talk_operation excluded[] = {{"join", 4, args, 2, talk_text_shape(), {1, 0}, TALK_IMMEDIATE, 0, NULL, 0, joined, NULL, NULL, false, NULL, 0, NULL, 0, NULL, NULL, 0, false, from, from_lens, 1, NULL, 0}};
+    talk_operation excluded[] = {{"join", 4, args, 2, talk_text_shape(), {1, 0}, TALK_IMMEDIATE, 0, NULL, 0, joined, NULL, NULL, false, NULL, 0, NULL, 0, NULL, NULL, 0, false, excluded_word, excluded_lens, 1, NULL, 0}};
     bad |= talk_define_capability(core, "bad", 3, excluded, 1, NULL, 0, &def) != TALK_INVALID_VALUE;
     talk_operation ops[] = {{"join", 4, args, 2, talk_text_shape(), {1, 0}, TALK_IMMEDIATE, 0, NULL, 0, joined, NULL, NULL, false, NULL, 0, NULL, 0, NULL, NULL, 0, false, to, to_lens, 1, NULL, 0}};
     bad |= talk_define_capability(core, "words", 5, ops, 1, NULL, 0, &def) != TALK_OK;
@@ -2202,7 +2202,7 @@ static int function_call_test(void) {
 static int library_check_test(void) {
     talk_core *core = talk_new();
     if (core == NULL) return 1;
-    const char *from_source = "on watch\n  wait for go from board\nend watch\n";
+    const char *from_source = "on watch\n  wait from board for go\nend watch\n";
     const char *ask_source = "function read\n  ask db to read\n  return it\nend read\n";
     const char *missing_source = "use bump from maths\nfunction f\n  return bump(1)\nend f\n";
     const char *sources[] = {from_source, ask_source, missing_source};

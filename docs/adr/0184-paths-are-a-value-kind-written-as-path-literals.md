@@ -38,3 +38,4 @@ Reaching into decoded JSON took either a chain of `the k of item n of …`, whic
 - **An error's `path`** is a Path even when the steps taken hold one a Path can't, a `0` or a position past the position limit, as a Value Path may: it is the longest leading prefix of the steps taken that is a Path, an integral position such as `1.0` written `1`. The error keeps its code, so `withPath` still raises `wrong kind` there, not `can't convert` or `out of range`.
 - Every Core, every Host's Value Encoding and codecs, the Save format, the Trace and the tooling change.
 - Clause Shapes don't take Path Patterns yet.
+- Amended by [ADR 0190](0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md): directly in Command Call and Operation call arguments, `at` always yields to Argument Labels rather than acting as Path Access before a Path Literal.

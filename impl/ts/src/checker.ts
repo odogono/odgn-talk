@@ -171,7 +171,7 @@ const siteRules = new Set<SyntaxNode['rule']>([
   'FieldType',
   'SimpleStatement',
   'Send',
-  'Event',
+  'Wait',
   'AskTell',
   'TellBlock',
 ]);
@@ -788,14 +788,10 @@ const checkParsed = (
         }
         break;
       }
-      case 'Send':
-      case 'Event': {
-        // A bare receiver, or a `wait for`'s `from`, may name a Script of
-        // the Group, even a later one.
+      case 'Send': {
+        // A bare receiver may name a Script of the Group, even a later one.
         const to = element.children.findIndex(
-          child =>
-            child.kind === 'token' &&
-            child.v === (element.rule === 'Send' ? 'to' : 'from'),
+          child => child.kind === 'token' && child.v === 'to',
         );
         if (to < 0) {
           break;
@@ -818,7 +814,35 @@ const checkParsed = (
           !nodes(base).length
         ) {
           mark(name, 'receiver');
-          if (element.rule === 'Event') {
+        }
+        break;
+      }
+      case 'Wait': {
+        // A bare `from` sender on `wait from` or `when from` may name a Script
+        // of the Group, even a later one (ADR 0113, ADR 0190).
+        for (let i = 0; i < element.children.length; i++) {
+          const child = element.children[i]!;
+          if (child.kind !== 'token' || child.v !== 'from') {
+            continue;
+          }
+          let base = element.children[i + 1];
+          while (
+            base?.kind === 'node' &&
+            nodes(base).length === 1 &&
+            tokens(base).length === 0
+          ) {
+            base = nodes(base)[0]!;
+          }
+          const name =
+            base?.kind === 'node' ? context.get(base)?.first : undefined;
+          if (
+            base?.kind === 'node' &&
+            base.rule === 'Primary' &&
+            name &&
+            isName(name) &&
+            !nodes(base).length
+          ) {
+            mark(name, 'receiver');
             eventScripts.add(name);
           }
         }

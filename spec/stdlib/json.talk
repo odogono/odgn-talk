@@ -427,9 +427,9 @@ private function patchOperation doc, operation, n
   end if
   put op into edit
   if op is in ["move", "copy"] then
-    put the from of operation into from
-    if from is not a text then cantPatch(n, op, path, "invalid operation")
-    put pointerTokens(from) into source
+    put the from of operation into fromPath
+    if fromPath is not a text then cantPatch(n, op, path, "invalid operation")
+    put pointerTokens(fromPath) into source
     if source is nothing then cantPatch(n, op, path, "invalid pointer")
     let [found, v] be valueAt(doc, source)
     if not found then cantPatch(n, op, path, "missing target")

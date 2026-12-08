@@ -1826,12 +1826,31 @@ class Parser {
     }
   }
 
-  // `wait d`, `wait for ev [or d] [where g]`, and, where a block may go, the block
-  // `wait for` and the Join.
+  // `wait d`, `wait [from s] for ev [or d] [where g]`, and, where a block may go,
+  // the block `wait for` and the Join.
   *wait(blockAllowed: boolean): ParseTask<Node> {
     const frame = this.enter('Wait');
     try {
       const w = this.next();
+      if (this.atWord('from')) {
+        this.next();
+        const from = (yield this.expr()) as Node;
+        this.expectWord('for', 'operator');
+        const ev = (yield this.event(from)) as Node;
+        let timeout: Node | null = null;
+        if (this.atOperatorWord('or')) {
+          this.next('operator');
+          timeout = (yield this.expr()) as Node;
+        }
+        // A Guard comes after any timeout, so the timeout ends at `where` and
+        // an `or` in the Guard is boolean (ADR 0109).
+        let guard: Node | null = null;
+        if (this.atOperatorWord('where')) {
+          this.next('operator');
+          guard = (yield this.expr()) as Node;
+        }
+        return { ...ev, k: 'WaitFor', timeout, guard };
+      }
       if (!this.atWord('for')) {
         return { k: 'Wait', duration: (yield this.expr()) as Node };
       }
@@ -1863,7 +1882,13 @@ class Parser {
           const t = this.peek(0);
           if (this.isWord(t, 'when')) {
             this.next();
-            const ev = (yield this.event()) as Node;
+            let from: Node | null = null;
+            if (this.atWord('from')) {
+              this.next();
+              from = (yield this.expr()) as Node;
+              this.expectOp(':', 'operator');
+            }
+            const ev = (yield this.event(from)) as Node;
             let guard: Node | null = null;
             if (this.atOperatorWord('where')) {
               this.next('operator');
@@ -1913,27 +1938,19 @@ class Parser {
     }
   }
 
-  // `paid {order: o}`, `click from okButton`
-  private atEventFrom(): boolean {
-    return (
-      this.atOperatorWord('from') && this.startsExpr(this.la2('wait-from'))
-    );
-  }
-
-  *event(): ParseTask<Node> {
+  // `paid {order: o}`, `move p from a to b`
+  *event(from: Node | null = null): ParseTask<Node> {
     const frame = this.enter('Event');
     try {
       const name = (yield this.messageName('an event name')) as string;
       const pats: Node[] = [];
       const labels: string[] = [];
-      let from: Node | null = null;
 
       const t = this.peek(0);
       if (!(
         t.t === 'nl' ||
         t.t === 'eof' ||
-        this.isWord(t, 'where', 'then', 'or') ||
-        this.atEventFrom()
+        this.isWord(t, 'where', 'then', 'or')
       )) {
         pats.push((yield this.pattern()) as Node);
         yield this.labelled(() => this.pattern(), labels, pats);
@@ -1941,11 +1958,6 @@ class Parser {
           this.next('operator');
           pats.push((yield this.pattern()) as Node);
         }
-      }
-      if (this.atEventFrom()) {
-        this.next('operator');
-        // A postfix-level operand, so `… from okButton or 30 s` leaves `or` to the timeout.
-        from = (yield this.chunkLevel()) as Node;
       }
       return { k: 'Event', name: this.selector(name, labels), pats, from };
     } finally {
@@ -2977,13 +2989,10 @@ class Parser {
     }
   }
 
-  // `at` is Path Access, except directly in a labelled call's arguments,
-  // where it is only before a Path Literal (chapter 2, `at-path`).
+  // `at` is Path Access, except directly in a Command Call's or Operation
+  // call's arguments, where it always yields to Argument Labels (ADR 0190).
   atPath(): boolean {
-    return (
-      this.atOperatorWord('at') &&
-      (!this.inCallArgs || this.la2('at-path', 'operand').t === 'path')
-    );
+    return !this.inCallArgs && this.atOperatorWord('at');
   }
 
   // A Path Literal's segments, each `/` with its key or position, and each
