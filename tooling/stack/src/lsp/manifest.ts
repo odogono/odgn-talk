@@ -328,7 +328,11 @@ export const grantDeclarations = (manifest: HostManifest): GrantDecls =>
  * labels, its name and labels for each argument count it accepts past the
  * first, so `move` with `labels = ["to"]` answers `move` and `move:to:`
  * (ADR 0115). Only a trailing Optional suffix may be left off. */
-export const commandSelectors = (op: ManifestOperation): string[] => {
+export const commandSelectors = (op: {
+  args: readonly Shape[];
+  labels?: readonly string[];
+  name: string;
+}): string[] => {
   // One Selector for each set of labels a call may write, leaving out only
   // Optional arguments (ADR 0115, ADR 0160), as the Core resolves them.
   const labels = op.labels ?? [];

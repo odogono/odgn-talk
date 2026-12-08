@@ -1,5 +1,6 @@
 // Advice over the Core's recovered bindings. Never execute Script or Host code.
 import type {
+  GrantDecls,
   SemanticElement,
   SemanticName,
   SemanticNode,
@@ -1344,12 +1345,18 @@ const lintProperties = (
   }
 };
 
+const firstWord = (selector: string) => {
+  const colon = selector.indexOf(':');
+  return colon < 0 ? selector : selector.slice(0, colon);
+};
+
 export const lintBindings = (
   tree: SemanticTree,
   manifest: HostManifest | null | undefined,
   emit: Emit,
   unit: 'script' | 'library' = 'script',
   suppliedLibraries: readonly string[] = [],
+  extraGrants?: GrantDecls,
 ) => {
   const all = elements(tree.root, true);
   const parents = new Map<SemanticElement, SemanticNode>();
@@ -1400,12 +1407,41 @@ export const lintBindings = (
   // Grants offering it: a labelled one answers its labelled spelling too,
   // and a Handler may shadow either on its own (ADR 0115).
   const commands = new Map<string, string[]>();
+  const hostCommandSelectors = new Set<string>();
   for (const [grant, operations] of manifest?.grants ?? []) {
     for (const op of operations.values()) {
       for (const selector of op.command ? commandSelectors(op) : []) {
         commands.set(selector, [...(commands.get(selector) ?? []), grant]);
+        hostCommandSelectors.add(selector);
       }
     }
+  }
+  for (const operations of Object.values(extraGrants ?? {})) {
+    for (const [opName, decl] of Object.entries(operations)) {
+      if (decl.command) {
+        for (const selector of commandSelectors({
+          name: opName,
+          args: decl.args ?? [],
+          ...(decl.labels ? { labels: decl.labels } : {}),
+        })) {
+          hostCommandSelectors.add(selector);
+        }
+      }
+    }
+  }
+  // First words shared by `say`, any local or imported Handler, or any Host
+  // Command, used to flag unmatched labelled calls (ADR 0190).
+  const knownCommandBases = new Set<string>(['say']);
+  for (const name of handlers.keys()) {
+    knownCommandBases.add(firstWord(name));
+  }
+  for (const binding of tree.scopes[0]?.bindings ?? []) {
+    if (binding.kind === 'handler') {
+      knownCommandBases.add(firstWord(binding.name));
+    }
+  }
+  for (const selector of hostCommandSelectors) {
+    knownCommandBases.add(firstWord(selector));
   }
   for (const [name, clauses] of handlers) {
     const earlier: Pattern[][] = [];
@@ -1445,17 +1481,43 @@ export const lintBindings = (
     }
   }
   // A command no Handler in reach answers goes up the Message Path, where
-  // the Host may answer it: check its arguments against the declaration.
+  // the Host may answer it: check its arguments against the declaration, and
+  // flag unmatched labelled calls whose base word is known (ADR 0190).
   for (const e of all) {
     if (e.kind !== 'name' || e.role !== 'command' || e.binding) {
       continue;
     }
+    const statement = parents.get(e);
+    if (statement?.rule !== 'SimpleStatement') {
+      continue;
+    }
     // A Host Command is checked at load as an Operation call instead.
-    const declared = commands.has(e.text)
+    const declared = hostCommandSelectors.has(e.text)
       ? undefined
       : manifest?.messageDecls.get(e.text);
-    const statement = parents.get(e);
-    if (!declared || statement?.rule !== 'SimpleStatement') {
+    if (
+      e.text.includes(':') &&
+      !hostCommandSelectors.has(e.text) &&
+      !declared &&
+      !manifest?.messages.includes(e.text) &&
+      !elements(statement, true).some(
+        n => n.kind === 'node' && n.rule === 'Error',
+      )
+    ) {
+      const parts = e.text.split(':');
+      const base = parts[0]!;
+      const firstLabel = parts[1]!;
+      if (knownCommandBases.has(base)) {
+        emit('unmatched-labelled-command', e.span, {
+          selector: e.text.replaceAll(':', ' ').trim(),
+          hint:
+            firstLabel === 'at'
+              ? 'If at was meant as Path Access, wrap that argument in parentheses.'
+              : `Check the label, or look for a missing operator or comma before ${firstLabel}.`,
+        });
+      }
+    }
+    if (!declared) {
       continue;
     }
     const list = child(statement, 'ExpressionList');

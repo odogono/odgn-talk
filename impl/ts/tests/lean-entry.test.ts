@@ -22,8 +22,9 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 // 202,795 (#2366). Checked Group/Run host adapters for extracted restore,
 // debug, and snapshot-validation modules took it to 203,891 (#2435).
 // Conditional expressions took it to 204,267 (#2446). Map literal shorthand
-// and spread took it to 204,779 (#2444).
-const leanBudget = 205_100;
+// and spread took it to 204,779 (#2444). Argument Label parser hints took it
+// to 205,204 (#2448).
+const leanBudget = 205_500;
 
 // A line only that Library's source holds, which a minifier copies unchanged.
 const markers = Object.fromEntries(

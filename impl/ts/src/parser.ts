@@ -634,9 +634,20 @@ class Parser {
     item: () => ParseTask<Node>,
     labels: string[],
     items: Node[],
+    kind: 'argument' | 'pattern' = 'argument',
   ): ParseTask<void> {
     while (this.isLabel(this.peek(0, 'operator'))) {
-      labels.push(this.label());
+      const label = this.label();
+      labels.push(label);
+      const next = this.peek(0);
+      if (next.t === 'nl' || next.t === 'eof') {
+        this.fail(
+          next,
+          kind === 'argument'
+            ? `an argument after label \`${label}\` (check for a missing operator or comma; labels stay on one line)`
+            : `a pattern after label \`${label}\` (labels stay on one line)`,
+        );
+      }
       items.push((yield item()) as Node);
     }
   }
@@ -714,6 +725,16 @@ class Parser {
       return;
     }
     if (t.t !== 'nl') {
+      if (
+        this.prev?.t === 'unit' &&
+        this.prev.line === t.line &&
+        this.startsExpr(t)
+      ) {
+        this.fail(
+          t,
+          `end of line (\`${this.prev.v}\` parsed as a Unit; if \`${this.prev.v}\` is a label, wrap the number in parentheses)`,
+        );
+      }
       this.fail(t, 'end of line');
     }
     this.next('operator');
@@ -1070,7 +1091,7 @@ class Parser {
         this.isOp(t, ',')
       )) {
         params.push((yield this.headParam()) as Node);
-        yield this.labelled(() => this.headParam(), labels, params);
+        yield this.labelled(() => this.headParam(), labels, params, 'pattern');
       }
       // Parameters, then a Guard, then suffixes. After a comma, a suffix word
       // is always a suffix, so it can't be a parameter name there.
@@ -1938,8 +1959,15 @@ class Parser {
         t.t === 'eof' ||
         this.isWord(t, 'where', 'then', 'or')
       )) {
+        if (from === null && this.isWord(t, 'from')) {
+          throw new ParseError(
+            t,
+            'reserved word',
+            '`from` is a Reserved Word (for a sender, write `wait from <sender> for` or `when from <sender>:`)',
+          );
+        }
         pats.push((yield this.pattern()) as Node);
-        yield this.labelled(() => this.pattern(), labels, pats);
+        yield this.labelled(() => this.pattern(), labels, pats, 'pattern');
         while (!labels.length && this.isOp(this.peek(0, 'operator'), ',')) {
           this.next('operator');
           pats.push((yield this.pattern()) as Node);
@@ -3385,7 +3413,7 @@ class Parser {
     } else if (w === 'element' || w === 'elements') {
       if (this.startsIndex(this.la2('chunk-word', 'operator'))) {
         this.next();
-        return (yield this.objectElement()) as Node;
+        return (yield this.objectElement(w)) as Node;
       }
     }
     this.next();
@@ -3404,12 +3432,25 @@ class Parser {
     return { k: 'Name', name: w };
   }
 
+  private expectOf(kind: string, index: Node) {
+    const t = this.peek(0, 'operator');
+    if (!this.isWord(t, 'of')) {
+      this.fail(
+        t,
+        index.k === 'Name' && !kind.includes(' ')
+          ? `\`of\` after \`${kind}\` (for a variable named \`${kind}\`, write \`(${kind})\`)`
+          : `\`of\` after \`${kind}\``,
+      );
+    }
+    this.next('operator');
+  }
+
   // `item 2 of x`, `characters 2..4 of w`
   *chunk(kind: string): ParseTask<Node> {
     const frame = this.enter('Chunk', kind.startsWith('code ') ? 2 : 1);
     try {
       const index = (yield this.range()) as Node;
-      this.expectWord('of', 'operator');
+      this.expectOf(kind, index);
       return { k: 'Chunk', kind, index, of: (yield this.postfix()) as Node };
     } finally {
       this.leave(frame);
@@ -3418,11 +3459,11 @@ class Parser {
 
   // `element 3 of p`, `element ("cell_" & n) of p`: an Object Element
   // Reference (#1143), in the Chunk Expression family's syntax node.
-  *objectElement(): ParseTask<Node> {
+  *objectElement(kind: string): ParseTask<Node> {
     const frame = this.enter('Chunk', 1);
     try {
       const index = (yield this.range()) as Node;
-      this.expectWord('of', 'operator');
+      this.expectOf(kind, index);
       return { k: 'ObjectElement', index, of: (yield this.postfix()) as Node };
     } finally {
       this.leave(frame);
