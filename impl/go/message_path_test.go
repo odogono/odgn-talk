@@ -574,7 +574,7 @@ func TestMessagePathInternalErrorObservationUsesOwnerTarget(t *testing.T) {
 	c := New()
 	g := c.NewGroup(GroupOptions{})
 	o, _ := g.Object(objectKindForTest(t, c, "room"), "owner", nil)
-	s, err := g.Load(LoadOptions{Name: "s", Owner: o, Source: "on watch\n wait for error e from me\n return the code of e\nend watch\non ping\n throw {code: \"boom\"}\nend ping"})
+	s, err := g.Load(LoadOptions{Name: "s", Owner: o, Source: "on watch\n wait from me for error e\n return the code of e\nend watch\non ping\n throw {code: \"boom\"}\nend ping"})
 	if err != nil {
 		t.Fatal(err)
 	}

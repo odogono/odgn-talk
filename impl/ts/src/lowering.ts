@@ -1485,13 +1485,18 @@ class BodyLowering {
   // An event test body: the event's patterns and Guard over the message's
   // arguments, as one guard region, giving the list of the values it binds.
   // Its captures are the waiting body's locals it reads.
-  *eventBody(event: Event, guard: Guard | null, at: Pos): Task<EventBranch> {
+  *eventBody(
+    event: Event,
+    hasFrom: boolean,
+    guard: Guard | null,
+    at: Pos,
+  ): Task<EventBranch> {
     const names = event.pats.flatMap(patternNames);
     if (!event.pats.length && !guard) {
       return {
         kind: 'when',
         message: event.message,
-        from: event.from !== null,
+        from: hasFrom,
         body: null,
         captures: 0,
         binds: [],
@@ -1533,7 +1538,7 @@ class BodyLowering {
     return {
       kind: 'when',
       message: event.message,
-      from: event.from !== null,
+      from: hasFrom,
       body: body.index,
       captures: captures.length,
       binds: names.map(name => this.slotOf(name.binding!)!),
@@ -1544,11 +1549,16 @@ class BodyLowering {
     const entry: EventEntry = { branches: [], timeout: s.timeout !== null };
     this.u.events.push(entry);
     const index = this.u.events.length - 1;
-    if (s.event.from) {
-      yield this.expr(s.event.from);
+    if (s.from) {
+      yield this.expr(s.from);
     }
     entry.branches.push(
-      (yield this.eventBody(s.event, s.guard, s.pos)) as EventBranch,
+      (yield this.eventBody(
+        s.event,
+        s.from !== null,
+        s.guard,
+        s.pos,
+      )) as EventBranch,
     );
     if (s.timeout) {
       yield this.expr(s.timeout);
@@ -1563,12 +1573,13 @@ class BodyLowering {
     const index = this.u.events.length - 1;
     for (const branch of s.branches) {
       if (branch.k === 'when') {
-        if (branch.event.from) {
-          yield this.expr(branch.event.from);
+        if (branch.from) {
+          yield this.expr(branch.from);
         }
         entry.branches.push(
           (yield this.eventBody(
             branch.event,
+            branch.from !== null,
             branch.guard,
             branch.pos,
           )) as EventBranch,

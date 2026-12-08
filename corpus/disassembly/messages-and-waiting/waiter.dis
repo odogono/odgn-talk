@@ -76,7 +76,7 @@ code
   0047 26:1 const 0 ; nothing
   0048 26:1 return
   0049 26:1 clause-fail
-  0050 29:46 load-object pricing
+  0050 29:13 load-object pricing
   0051 29:3 load 1 ; id
   0052 29:57 const 3 ; 30 s
   0053 29:3 wait-for 0
@@ -151,17 +151,17 @@ code
   0122 60:1 const 0 ; nothing
   0123 60:1 return
   0124 60:1 clause-fail
-  0125 29:17 load 1 ; (1)
-  0126 29:17 test-map 0139
-  0127 29:17 load 1 ; (1)
-  0128 29:17 map-get "order" 0139
-  0129 29:25 store 4 ; (4)
-  0130 29:25 load 4 ; (4)
-  0131 29:25 load 3 ; id
-  0132 29:25 test-equal 0139
-  0133 29:17 load 1 ; (1)
-  0134 29:17 map-get "amount" 0139
-  0135 29:38 store 2 ; a
+  0125 29:30 load 1 ; (1)
+  0126 29:30 test-map 0139
+  0127 29:30 load 1 ; (1)
+  0128 29:30 map-get "order" 0139
+  0129 29:38 store 4 ; (4)
+  0130 29:38 load 4 ; (4)
+  0131 29:38 load 3 ; id
+  0132 29:38 test-equal 0139
+  0133 29:30 load 1 ; (1)
+  0134 29:30 map-get "amount" 0139
+  0135 29:51 store 2 ; a
   0136 29:3 load 2 ; a
   0137 29:3 list 1
   0138 29:3 return

@@ -26,13 +26,13 @@ Use a Path: `x at /a/2/b` reads through maps and lists in one step, counting lis
 
 ```talk
 put {reviews: [{by: "Ann"}, {by: "Bo"}]} into product
-say product at /reviews/2/by
+say (product at /reviews/2/by)
 --> Bo
 put 3 into i
-say product at /reviews/${i}/by otherwise "anon"
+say (product at /reviews/${i}/by otherwise "anon")
 --> anon
 put "Cy" into product at /reviews/1/by
-say product at /reviews/1/by
+say (product at /reviews/1/by)
 --> Cy
 ```
 

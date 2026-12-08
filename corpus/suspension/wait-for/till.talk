@@ -3,7 +3,7 @@
 script variable seen = []
 
 on await id
-  wait for paid {order: ^id, amount: a} from bank or 30 s
+  wait from bank for paid {order: ^id, amount: a} or 30 s
   put [it, a] after seen
 end await
 

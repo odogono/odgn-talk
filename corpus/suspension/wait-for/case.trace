@@ -6,7 +6,7 @@
 # fires at 5 s. Its Fuel, allocation and state figures are Cost Model 0's,
 # as the TS Core blessed them.
 
-> load till identity=6b000f481fb83549598de2752ef4e53af2234f5cf50b8f47b47aefd4c7197405
+> load till identity=339fabe325d3296945fe4617f96baeae83583385f9447e470f638a552987a93f
 > load bank identity=9f6070ed35c6c62ceae8678bc0d7d9bbe476fc50c4192fc8ebdf42be423f4171
 > deliver d1 to=till message=await args=[7]
 > deliver d2 to=till message=either

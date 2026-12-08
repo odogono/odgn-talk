@@ -1,0 +1,38 @@
+# from-argument-label: `from` is a reserved Argument Label on Handler
+# Clauses, `pass`, Command Calls, `send`, `wait` events, and Capability
+# Operations; prefix `wait from` / `when from` filter by sender without
+# colliding with a `from` Argument Label; and `at` yields to Argument Labels
+# directly inside call arguments so Path Access there takes parentheses
+# (ADR 0190, #2448).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[operations]]
+capability = "world"
+name = "transfer"
+mode = "immediate"
+args = ["text", "text", "text"]
+labels = ["from", "to"]
+result = "text"
+cost = { fuel = 10 }
+
+[[operations]]
+capability = "world"
+name = "mark"
+mode = "fire-and-forget"
+args = ["any", { optional = "any" }]
+labels = ["at"]
+cost = { fuel = 5 }
+
+[[scripts]]
+name = "a"
+source = "a.talk"
+grants = { world = { ops = "all" } }
+
+[[scripts]]
+name = "b"
+source = "b.talk"

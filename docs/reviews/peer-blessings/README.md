@@ -11,7 +11,7 @@ Evidence for #1971 on 2026-11-02. The normative rules are chapter 5's [Remote Se
 | Case | Pins |
 | --- | --- |
 | [`sender`](../../../corpus/peer/sender/) | `reach`, a plain `send` as `post`, `send … and wait` as `call`, and a Peer handed back in a reply |
-| [`send-checks`](../../../corpus/peer/send-checks/) | `bad message name`, `object gone`, `not encodable` for a Host Object and a Function Value (paths from the Operation's arguments), `wrong kind`, `out of domain` for `wait for … from` and for a Script with no `peer` Grant, and a nested Peer that crosses |
+| [`send-checks`](../../../corpus/peer/send-checks/) | `bad message name`, `object gone`, `not encodable` for a Host Object and a Function Value (paths from the Operation's arguments), `wrong kind`, `out of domain` for `wait from` / `when from` and for a Script with no `peer` Grant, and a nested Peer that crosses |
 | [`send-failed`](../../../corpus/peer/send-failed/) | `send failed` reasons `unreachable`, `mailbox full`, `not exposed` and `errored` with `error`, each carrying `capability` and `operation`; a late cost; Remote Sends as Join Members |
 | [`waiting`](../../../corpus/peer/waiting/) | MaxWait, a Timeout Block, a late answer, `cancel-run` and Stop abandoning a pending `call` |
 | [`save-restore`](../../../corpus/peer/save-restore/) | a pending `call` settled as Fail `unreachable`, and `caller` across a restore |

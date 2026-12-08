@@ -180,3 +180,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0187: Text Patterns splice with `${…}` and group with `(…)`](0187-text-patterns-splice-with-dollar-brace-and-group-with-parentheses.md)
 - [0188: Spacing decides whether `-` after a chunk word starts an index](0188-spacing-decides-whether-minus-after-a-chunk-word-starts-an-index.md)
 - [0189: Map literals take shorthand and spread entries, and their keys stay static](0189-map-literals-take-shorthand-and-spread-entries-and-their-keys-stay-static.md)
+- [0190: `from` is a reserved Argument Label and `at` always yields to labels in call arguments](0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md)

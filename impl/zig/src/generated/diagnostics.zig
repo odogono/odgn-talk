@@ -258,7 +258,7 @@ pub const diagnostics: DiagnosticsTable = .{
         },
         .{
             .code = "not in a library",
-            .raised_when = "Library code uses `me`, `the target`, `pass`, `veto`, `send` or a well-known object name, names a Script in a `wait for`'s `from`, or has a top-level `script variable` or a Fallback Handler",
+            .raised_when = "Library code uses `me`, `the target`, `pass`, `veto`, `send` or a well-known object name, names a Script in a `wait from`'s or `when from`'s sender, or has a top-level `script variable` or a Fallback Handler",
             .at = "its first token, or the Script's name",
             .sources = &.{
                 "ADR 0016",

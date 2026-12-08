@@ -1,0 +1,7 @@
+on move piece from origin to dest
+  return "b:" & piece & ":" & origin & "->" & dest
+end move
+
+on notify piece from origin to dest
+  send to a: move piece from origin to dest
+end notify

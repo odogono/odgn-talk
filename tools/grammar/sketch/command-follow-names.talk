@@ -8,7 +8,7 @@ on commandFollowNames times, before, whose, item
   send to me: forward before
   send to me: forward whose to times
   -- An event source is an operand too, including a FOLLOW-set Name.
-  wait for ready from before
+  wait from before for ready
   -- FOLLOW words after a chunk-kind Name still introduce their normal syntax.
   say item mod 2
   repeat item times

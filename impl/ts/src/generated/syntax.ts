@@ -40,6 +40,7 @@ export const grammar = {
     "wait",
     "and",
     "be",
+    "from",
     "in",
     "into",
     "is",
@@ -56,11 +57,11 @@ export const grammar = {
   ],
   "labels": {
     "reserved": [
+      "from",
       "on",
       "to"
     ],
     "excluded": [
-      "from",
       "otherwise"
     ]
   },
@@ -128,7 +129,6 @@ export const grammar = {
     "div",
     "does",
     "ends",
-    "from",
     "ignoring",
     "matches",
     "mod",
@@ -141,7 +141,6 @@ export const grammar = {
     "and-wait",
     "any-message",
     "as-in-build",
-    "at-path",
     "begins-with",
     "binary-field",
     "can-be",
@@ -170,7 +169,6 @@ export const grammar = {
     "shape-of",
     "script-variable",
     "target",
-    "wait-from",
     "when-contains",
     "with-timeout"
   ],

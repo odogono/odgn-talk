@@ -9,7 +9,6 @@ import { StreamLanguage, type StreamParser } from '@codemirror/language';
 const KEYWORDS = new Set([
   ...(grammar as { reserved: string[] }).reserved,
   'use',
-  'from',
   'as',
   'constant',
   'script',

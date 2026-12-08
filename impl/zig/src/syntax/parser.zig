@@ -203,7 +203,7 @@ const Parser = struct {
     whose_key_at: ?usize = null,
     /// The open brackets when a Command Call's or Operation call's
     /// arguments started, while one is parsed directly in them; there `at`
-    /// is Path Access only before a Path Literal (ADR 0184).
+    /// always yields to Argument Labels (ADR 0190).
     arg_brackets: ?usize = null,
     depth: usize = 0,
     failure: ?Diagnostic = null,
@@ -1148,45 +1148,59 @@ const Parser = struct {
 
     fn wait(p: *Parser, block_allowed: bool) Error!*Stmt {
         const first = try p.next(.operand);
-        if (!try p.atWord("for", .operand)) return p.stmt(first, .{ .wait = try p.expr() });
-        _ = try p.next(.operand);
-        if (!block_allowed and (try p.atWord("all", .operand) or try p.atEnd(.operand))) return p.fail(.operand);
-        if (try p.atWord("all", .operand)) {
+        var sender: ?*Expr = null;
+        if (try p.atWord("from", .operand)) {
             _ = try p.next(.operand);
-            const t = try p.peek(.operator);
-            if (t.kind != .newline) return p.failAt(t);
-            try p.endOfStatement();
-            const b = try p.block(&.{"end"});
-            const end = try p.expectWord("end", .operand);
-            try p.endSuffix("wait");
-            return p.stmt(first, .{ .join = .{ .body = b, .end = end } });
-        }
-        if (try p.atEnd(.operand)) {
-            try p.endOfStatement();
-            var branches: std.ArrayList(ast.WaitBranch) = .empty;
-            while (true) {
-                try p.skipNewlines();
-                const t = try p.peek(.operand);
-                if (p.isWord(t, "when")) {
-                    const keyword = try p.next(.operand);
-                    const ev = try p.event();
-                    var guard: ?ast.Guard = null;
-                    if (try p.atWord("where", .operator)) guard = try p.guardClause();
-                    _ = try p.expectWord("then", .operator);
-                    try branches.append(p.a, .{ .keyword = keyword, .data = .{ .when = .{ .event = ev, .guard = guard } }, .body = try p.branchBody(&.{ "when", "after", "end" }) });
-                } else if (p.isWord(t, "after")) {
-                    const keyword = try p.next(.operand);
-                    const d = try p.expr();
-                    _ = try p.expectWord("then", .operator);
-                    try branches.append(p.a, .{ .keyword = keyword, .data = .{ .after = d }, .body = try p.branchBody(&.{ "when", "after", "end" }) });
-                } else if (p.isWord(t, "end")) {
-                    const end = try p.next(.operand);
-                    try p.endSuffix("wait");
-                    return p.stmt(first, .{ .wait_block = .{ .branches = try p.list(ast.WaitBranch, &branches), .end = end } });
-                } else return p.failAt(t);
+            sender = try p.expr();
+            _ = try p.expectWord("for", .operator);
+        } else if (!try p.atWord("for", .operand)) {
+            return p.stmt(first, .{ .wait = try p.expr() });
+        } else {
+            _ = try p.next(.operand);
+            if (!block_allowed and (try p.atWord("all", .operand) or try p.atEnd(.operand))) return p.fail(.operand);
+            if (try p.atWord("all", .operand)) {
+                _ = try p.next(.operand);
+                const t = try p.peek(.operator);
+                if (t.kind != .newline) return p.failAt(t);
+                try p.endOfStatement();
+                const b = try p.block(&.{"end"});
+                const end = try p.expectWord("end", .operand);
+                try p.endSuffix("wait");
+                return p.stmt(first, .{ .join = .{ .body = b, .end = end } });
+            }
+            if (try p.atEnd(.operand)) {
+                try p.endOfStatement();
+                var branches: std.ArrayList(ast.WaitBranch) = .empty;
+                while (true) {
+                    try p.skipNewlines();
+                    const t = try p.peek(.operand);
+                    if (p.isWord(t, "when")) {
+                        const keyword = try p.next(.operand);
+                        var branch_sender: ?*Expr = null;
+                        if (try p.atWord("from", .operand)) {
+                            _ = try p.next(.operand);
+                            branch_sender = try p.expr();
+                            _ = try p.expect(.colon, .operator);
+                        }
+                        const ev = try p.event(branch_sender);
+                        var guard: ?ast.Guard = null;
+                        if (try p.atWord("where", .operator)) guard = try p.guardClause();
+                        _ = try p.expectWord("then", .operator);
+                        try branches.append(p.a, .{ .keyword = keyword, .data = .{ .when = .{ .event = ev, .guard = guard } }, .body = try p.branchBody(&.{ "when", "after", "end" }) });
+                    } else if (p.isWord(t, "after")) {
+                        const keyword = try p.next(.operand);
+                        const d = try p.expr();
+                        _ = try p.expectWord("then", .operator);
+                        try branches.append(p.a, .{ .keyword = keyword, .data = .{ .after = d }, .body = try p.branchBody(&.{ "when", "after", "end" }) });
+                    } else if (p.isWord(t, "end")) {
+                        const end = try p.next(.operand);
+                        try p.endSuffix("wait");
+                        return p.stmt(first, .{ .wait_block = .{ .branches = try p.list(ast.WaitBranch, &branches), .end = end } });
+                    } else return p.failAt(t);
+                }
             }
         }
-        const ev = try p.event();
+        const ev = try p.event(sender);
         var timeout: ?*Expr = null;
         if (try p.atWord("or", .operator)) {
             _ = try p.next(.operator);
@@ -1199,17 +1213,12 @@ const Parser = struct {
         return p.stmt(first, .{ .wait_for = .{ .event = ev, .timeout = timeout, .guard = guard } });
     }
 
-    fn atFrom(p: *Parser) Allocator.Error!bool {
-        return try p.atWord("from", .operator) and p.startsExpr(try p.peek2("wait-from", .operand));
-    }
-
-    fn event(p: *Parser) Error!ast.Event {
+    fn event(p: *Parser, from: ?*Expr) Error!ast.Event {
         const n = try p.messageName();
         var patterns: std.ArrayList(*Pattern) = .empty;
         var labels: std.ArrayList(Tok) = .empty;
-        var from: ?*Expr = null;
         const t = try p.peek(.operand);
-        if (!(t.kind == .newline or t.kind == .eof or p.isWord(t, "where") or p.isWord(t, "then") or p.isWord(t, "or") or try p.atFrom())) {
+        if (!(t.kind == .newline or t.kind == .eof or p.isWord(t, "where") or p.isWord(t, "then") or p.isWord(t, "or"))) {
             try patterns.append(p.a, try p.pattern());
             while (p.isLabel(try p.peek(.operator))) {
                 try labels.append(p.a, try p.next(.operand));
@@ -1219,12 +1228,6 @@ const Parser = struct {
                 _ = try p.next(.operator);
                 try patterns.append(p.a, try p.pattern());
             }
-        }
-        if (try p.atFrom()) {
-            _ = try p.next(.operator);
-            // A postfix-level operand, so `… from b or 30 s` leaves `or` to
-            // the timeout.
-            from = try p.chunkLevel();
         }
         return .{ .name = n, .labels = try p.list(Tok, &labels), .patterns = try p.list(*Pattern, &patterns), .from = from };
     }
@@ -1763,9 +1766,7 @@ const Parser = struct {
 
     fn atPathAccess(p: *Parser) Allocator.Error!bool {
         if (!try p.atWord("at", .operator)) return false;
-        if (p.arg_brackets) |depth| if (depth == p.brackets.items.len) {
-            return (try p.peek2("at-path", .operand)).kind == .path;
-        };
+        if (p.arg_brackets) |depth| if (depth == p.brackets.items.len) return false;
         return true;
     }
 
@@ -2812,7 +2813,7 @@ test "a one-line `wait for` takes a Guard after its timeout (ADR 0109)" {
     try expectOutcome(
         \\on t
         \\  wait for pressed key where key = "Y"
-        \\  wait for move p to sq from me or 1 s where sq is not "e1" or p = 1
+        \\  wait from me for move p from a to sq or 1 s where sq is not "e1" or p = 1
         \\  if ready then wait for pressed key where key = "Y"
         \\end t
     , "parses");
@@ -2879,7 +2880,7 @@ test "blocks" {
         \\    wait for reply
         \\  end timeout
         \\  wait for
-        \\    when click from okButton then say "ok"
+        \\    when from okButton: click then say "ok"
         \\    after 30 s then say "late"
         \\  end wait
         \\  put given x
@@ -2993,10 +2994,11 @@ test "Operation calls take Argument Labels between their arguments (ADR 0115)" {
     try testing.expectEqual(@as(usize, 0), lines[1].labels.len);
     try testing.expectEqual(@as(usize, 2), lines[1].args.len);
     try testing.expectEqual(@as(usize, 0), body[3].data.ask.labels.len);
-    // No labels after a comma-separated list, and never `from` or
-    // `otherwise`.
+    // No labels after a comma-separated list, and never `otherwise` or a
+    // Reserved Word outside `[labels].reserved`.
     try expectOutcome("on t a, b\n  ask g to op a, b to c\nend t\n", "unexpected token at 2:20");
-    try expectOutcome("on t a, b\n  ask g to op a from b\nend t\n", "unexpected token at 2:17");
+    try expectOutcome("on t a, b\n  ask g to op a from b\nend t\n", "parses");
+    try expectOutcome("on t a, b\n  ask g to op a in b\nend t\n", "unexpected token at 2:17");
 }
 
 test "a Container never passes through a Built-in property" {
@@ -3351,7 +3353,7 @@ test "walking an Object Collection (#1627)" {
     try expectOutcome("on t\n  put every element of p delimited by \";\" whose it is 1 into x\nend t\n", "unexpected token at 2:26");
 }
 
-test "Path Literals, `at` and Path Patterns parse; in call arguments `at` reads a Path only before a literal (ADR 0184)" {
+test "Path Literals, `at` and Path Patterns parse; in call arguments `at` always yields to labels (ADR 0184, ADR 0190)" {
     try expectOutcome(
         \\on t m, i
         \\  put m at /reviews/${i}/"first name" otherwise "anon" into name
@@ -3365,13 +3367,16 @@ test "Path Literals, `at` and Path Patterns parse; in call arguments `at` reads 
         \\  end match
         \\end t
     , "parses");
-    var parsed = try parseForTest("on t\n dock ship at bay\n dock ship at /bay\n dock (ship at p) at bay\nend t\n");
+    var parsed = try parseForTest("on t\n dock ship at bay\n dock ship at /bay\n dock (ship at p) at bay\n dock (ship at /bay)\nend t\n");
     defer parsed.deinit();
     const body = parsed.result.tree.declarations[0].data.handler.body;
     try testing.expectEqual(@as(usize, 1), body[0].data.command.labels.len);
-    try testing.expectEqual(@as(usize, 0), body[1].data.command.labels.len);
-    try testing.expect(body[1].data.command.args[0].data == .at);
+    try testing.expectEqual(@as(usize, 1), body[1].data.command.labels.len);
+    try testing.expect(body[1].data.command.args[1].data == .path);
     try testing.expectEqual(@as(usize, 1), body[2].data.command.labels.len);
+    try testing.expectEqual(@as(usize, 0), body[3].data.command.labels.len);
+    try testing.expect(body[3].data.command.args[0].data == .group);
+    try testing.expect(body[3].data.command.args[0].data.group.data == .at);
     try expectOutcome("on t\n put /a/ into p\nend t\n", "bad path at 2:8");
     try expectOutcome("on t\n put /user${id} into p\nend t\n", "bad path at 2:11");
     try expectOutcome("on t\n put /2a into p\nend t\n", "bad path at 2:8");

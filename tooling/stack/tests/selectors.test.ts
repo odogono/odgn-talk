@@ -75,7 +75,8 @@ test('manifest messages validate Selector parts and argument counts without new 
   expect(readManifest(manifestData).messages).toEqual(['move', 'move:to:']);
   for (const [name, args] of [
     ['move:to', ['any', 'any']],
-    ['move:from:', ['any', 'any']],
+    ['move:otherwise:', ['any', 'any']],
+    ['move:in:', ['any', 'any']],
     ['move:to:', ['any']],
   ] as const) {
     expect(() =>
@@ -115,11 +116,15 @@ test('likely accidental labels get a hint at the word alongside the syntax error
 
 test('formatting labelled heads, commands, sends, pass and event patterns preserves parsing and is idempotent', () => {
   const text =
-    'on move piece to square where square > 0, queued\nmove  piece to (square+1)\nsend to me : move piece to square and wait\nwait for move p to s\npass move to\nend move\n';
+    'on move piece from origin to square where square > 0, queued\nmove  piece from origin to (square+1)\nsend to me : move piece from origin to square and wait\nwait from me for move p from a to s\nwait for\nwhen from me : move p from a to s then say p\nend wait\npass move from to\nend move\n';
   const formatted = formatSource(text);
   expect(formatted.error).toBeNull();
   expect(formatted.source).toContain(
-    'send to me: move piece to square and wait',
+    'send to me: move piece from origin to square and wait',
+  );
+  expect(formatted.source).toContain('wait from me for move p from a to s');
+  expect(formatted.source).toContain(
+    'when from me: move p from a to s then say p',
   );
   expect(formatSource(formatted.source)).toEqual(formatted);
   expect(tokens(formatted.source)).toEqual(tokens(text));

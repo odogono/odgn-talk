@@ -205,7 +205,7 @@ describe('moving Host Object messages', () => {
 
 const waitSource = (from: string) => `script variable seen = []
 on watch
-  wait for ping n from ${from}
+  wait from ${from} for ping n
   put it after seen
 end watch
 on ping n
@@ -232,7 +232,7 @@ describe('wait for Host Object targets', () => {
     expect(seen(group, 'watcher')).toBe('[{name: "ping", args: [1]}]');
   });
 
-  test('wait for from me matches Script-addressed messages by their owner Target', () => {
+  test('wait from me matches Script-addressed messages by their owner Target', () => {
     const group = newGroup({ name: 'wait' });
     const owner = group.object(room, 'owner', null);
     const watcher = group.load({
@@ -417,7 +417,7 @@ describe('object event filters', () => {
       owner,
       objects: { other },
       source:
-        'script variable seen = 0\non watch\n wait for\n  when ping from other then\n   put 1 into seen\n  when ping from me then\n   put 2 into seen\n  when ping from me then\n   put 3 into seen\n end wait\nend watch\non ping\nend ping',
+        'script variable seen = 0\non watch\n wait for\n  when from other: ping then\n   put 1 into seen\n  when from me: ping then\n   put 2 into seen\n  when from me: ping then\n   put 3 into seen\n end wait\nend watch\non ping\nend ping',
     });
     watcher.deliver({ name: 'watch' });
     group.pump(clock);
@@ -456,7 +456,7 @@ describe('object event filters', () => {
       name: 'watcher',
       owner,
       source:
-        'script variable watched\nscript variable seen = 0\non watch obj\n put obj into watched\n wait for ping from watched\n put 1 into seen\nend watch\non change obj\n put obj into watched\nend change\non ping\nend ping',
+        'script variable watched\nscript variable seen = 0\non watch obj\n put obj into watched\n wait from watched for ping\n put 1 into seen\nend watch\non change obj\n put obj into watched\nend change\non ping\nend ping',
     });
     watcher.deliver({ name: 'watch', args: [owner.value] });
     group.pump(clock);
@@ -468,7 +468,7 @@ describe('object event filters', () => {
 });
 
 test('an event filter retains one object value in Persistent State', () => {
-  const states = ['', ' from me'].map(from => {
+  const states = ['wait for ping', 'wait from me for ping'].map(stmt => {
     const lines: string[] = [];
     const group = newGroup({ name: 'size', trace: line => lines.push(line) });
     const owner = group.object(room, 'owner', null);
@@ -476,7 +476,7 @@ test('an event filter retains one object value in Persistent State', () => {
       .load({
         name: 'watcher',
         owner,
-        source: `on watch\n wait for ping${from}\nend watch`,
+        source: `on watch\n ${stmt}\nend watch`,
       })
       .deliver({ name: 'watch' });
     group.pump(clock);
@@ -496,7 +496,7 @@ test('an object-filtered event test executes its extension code unit', () => {
     source: 'on ping n\n return 0\nend ping',
   });
   watcher.extend(
-    'script variable seen = []\non watch\n wait for ping n from me\n put n after seen\nend watch',
+    'script variable seen = []\non watch\n wait from me for ping n\n put n after seen\nend watch',
   );
   watcher.deliver({ name: 'watch' });
   group.pump(clock);
@@ -508,7 +508,7 @@ test('an object-filtered event test executes its extension code unit', () => {
 test('only the destination observes a moved Decision through its pending wait', async () => {
   const { group, old, next, leaf, newObject } = setup();
   const source =
-    'on watch watched\n wait for ping n from watched\n put it after seen\nend watch';
+    'on watch watched\n wait from watched for ping n\n put it after seen\nend watch';
   old.extend(source);
   next.extend(source);
   old.deliver({ name: 'watch', args: [leaf.value] });

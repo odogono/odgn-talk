@@ -119,6 +119,7 @@ var Grammar = GrammarTable{
 		"wait",
 		"and",
 		"be",
+		"from",
 		"in",
 		"into",
 		"is",
@@ -146,7 +147,6 @@ var Grammar = GrammarTable{
 		"div",
 		"does",
 		"ends",
-		"from",
 		"ignoring",
 		"matches",
 		"mod",
@@ -182,11 +182,11 @@ var Grammar = GrammarTable{
 	},
 	Labels: GrammarTableLabels{
 		Reserved: []string{
+			"from",
 			"on",
 			"to",
 		},
 		Excluded: []string{
-			"from",
 			"otherwise",
 		},
 	},
@@ -240,7 +240,7 @@ var Grammar = GrammarTable{
 			Word: "at",
 			Positions: []string{
 				"after `is` or `is not`, before `least` or `most`",
-				"operator position, Path Access `x at p`; directly in a Command Call's or Operation call's arguments, only before a Path Literal",
+				"operator position, Path Access `x at p`, outside a Command Call's or Operation call's direct arguments",
 			},
 		},
 		GrammarTableContextualEntry{
@@ -410,14 +410,6 @@ var Grammar = GrammarTable{
 			Word: "forever",
 			Positions: []string{
 				"straight after `repeat`",
-			},
-		},
-		GrammarTableContextualEntry{
-			Word: "from",
-			Positions: []string{
-				"after the value in `subtract`",
-				"after the event in `wait for`",
-				"after the imported names in `use`",
 			},
 		},
 		GrammarTableContextualEntry{
@@ -866,10 +858,6 @@ var Grammar = GrammarTable{
 			Rule: "inside `<< >>`, `as` followed by an integer type, a number, `(` or `^` ends the value and gives the field type",
 		},
 		GrammarTableDecisionEntry{
-			Name: "at-path",
-			Rule: "directly in a Command Call's or Operation call's arguments, `at` followed by a Path Literal is Path Access, and otherwise the word ends the argument, so it may be an Argument Label; everywhere else `at` in operator position is Path Access",
-		},
-		GrammarTableDecisionEntry{
 			Name: "begins-with",
 			Rule: "`begins` or `ends` followed by `with` is the operator; otherwise the word ends the expression",
 		},
@@ -980,10 +968,6 @@ var Grammar = GrammarTable{
 		GrammarTableDecisionEntry{
 			Name: "target",
 			Rule: "after `the`, `target` not followed by `of` is `the target`",
-		},
-		GrammarTableDecisionEntry{
-			Name: "wait-from",
-			Rule: "in an event, `from` followed by a token that can start an operand is the sender; otherwise it is a name in the event's patterns",
 		},
 		GrammarTableDecisionEntry{
 			Name: "when-contains",

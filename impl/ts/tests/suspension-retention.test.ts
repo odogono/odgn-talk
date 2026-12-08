@@ -43,10 +43,11 @@ for (const filter of ['capture', 'object', 'both'] as const) {
         'd',
         undefined,
       );
-      const pattern = `${captures ? ' ^n' : ''}${objects ? ' from (door)' : ''}`;
+      const sender = objects ? 'from (door): ' : '';
+      const pat = captures ? ' ^n' : '';
       const s = g.load({
         name: 's',
-        source: `on go\n${captures ? ' put 7 into n\n' : ''} wait for\n when ping${pattern} then return\n when pong${pattern} then return\n end wait\nend go`,
+        source: `on go\n${captures ? ' put 7 into n\n' : ''} wait for\n when ${sender}ping${pat} then return\n when ${sender}pong${pat} then return\n end wait\nend go`,
         objects: { door },
         limits: { persistentState: limit },
       });
@@ -158,10 +159,20 @@ for (const block of [false, true]) {
           undefined,
         );
         g.load({ name: 'other', source: '' });
-        const branch = `ping${filter === 'capture' ? ' ^n' : filter === 'object' ? ' from door' : ' from other'}`;
+        const waitStmt =
+          filter === 'capture'
+            ? block
+              ? ' wait for\n when ping ^n then return\n end wait'
+              : ' wait for ping ^n'
+            : (() => {
+                const who = filter === 'object' ? 'door' : 'other';
+                return block
+                  ? ` wait for\n when from ${who}: ping then return\n end wait`
+                  : ` wait from ${who} for ping`;
+              })();
         const s = g.load({
           name: 's',
-          source: `on go\n${filter === 'capture' ? ' put 7 into n\n' : ''}${block ? ` wait for\n when ${branch} then return\n end wait` : ` wait for ${branch}`}\nend go`,
+          source: `on go\n${filter === 'capture' ? ' put 7 into n\n' : ''}${waitStmt}\nend go`,
           objects: { door },
           limits: { persistentState: limit },
         });

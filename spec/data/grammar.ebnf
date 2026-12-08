@@ -96,7 +96,7 @@ HandlerHead    ::= ( HeadParam ( ( ',' HeadParam )* | ( Label HeadParam )+ ) )? 
 FallbackHead   ::= HeadParam Guard? ( ',' Suffix )*
 HeadParam      ::= Pattern ( 'is' 'not'? Article Kind )?
                    /* a Clause Shape; `is not` parses, and is the load error `negated shape` */
-Label          ::= Name | 'to'
+Label          ::= Name | 'from' | 'on' | 'to'
                    /* an Argument Label: any Name but those grammar.toml's [labels]
                       excludes, or one of its Reserved Words; never the start of an
                       operator that can continue the expression before it */
@@ -108,7 +108,7 @@ MessageName    ::= Name  /* not `all` */
 
 Block          ::= ( Statement? NL )*
 Statement      ::= If | Repeat | Match | Try | Wait | TellBlock | TimeoutBlock | Simple
-Inline         ::= Simple | 'wait' ( 'for' Event Timeout? Guard? | Expression )
+Inline         ::= Simple | 'wait' ( 'for' Event Timeout? Guard? | 'from' Expression 'for' Event Timeout? Guard? | Expression )
 Simple         ::= Put | Let | Set | Add | Subtract | Multiply | Divide | Delete
                  | Send | Ask | Tell | Return | Veto | Pass | Exit | Next | Throw
                  | Replace | ChooseOffer | CallStatement | CommandCall
@@ -162,11 +162,13 @@ CatchClause    ::= 'catch' Pattern RecoveryMarker? Guard? NL Block
 RecoveryMarker ::= 'before' 'unwind'
 FinallyClause  ::= 'finally' NL Block
 ChooseOffer    ::= 'choose' 'offer' Name ( CallOpen ExpressionList? ')' )?
-Wait           ::= 'wait' ( 'for' ( Join | WaitBlock | Event Timeout? Guard? ) | Expression )
+Wait           ::= 'wait' ( 'for' ( Join | WaitBlock | Event Timeout? Guard? )
+                          | 'from' Expression 'for' Event Timeout? Guard?
+                          | Expression )
 Join           ::= 'all' NL Block 'end' 'wait'?
 WaitBlock      ::= NL ( NL | WaitBranch )* 'end' 'wait'?
-WaitBranch     ::= 'when' Event Guard? 'then' Body | 'after' Expression 'then' Body
-Event          ::= MessageName ( Pattern ( ( ',' Pattern )* | ( Label Pattern )+ ) )? ( 'from' ChunkLevel )?
+WaitBranch     ::= 'when' ( 'from' Expression ':' )? Event Guard? 'then' Body | 'after' Expression 'then' Body
+Event          ::= MessageName ( Pattern ( ( ',' Pattern )* | ( Label Pattern )+ ) )?
 Timeout        ::= 'or' Expression
 TellBlock      ::= 'tell' Expression NL ( OperationLine? NL )* 'end' 'tell'?
 OperationLine  ::= Word OperationArgs? ResultTarget? AndWait?
@@ -203,7 +205,7 @@ Conversion     ::= PathAccess ( 'as' ( Unit | Kind ) )*
                    /* inside a BuildField, `as` before an integer type, a number, `(` or `^` ends the value */
 Kind           ::= 'civil' 'date' | 'function' | Name
 PathAccess     ::= ChunkLevel ( 'at' ChunkLevel )*
-                   /* directly in a Command Call's or Operation call's arguments, `at` must be followed by a PathLiteral */
+                   /* never directly in a Command Call's or Operation call's arguments, where `at` is an Argument Label */
 
 /* ## operands */
 

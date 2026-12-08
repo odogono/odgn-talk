@@ -129,9 +129,8 @@ const fingerprint = (labels?: string[]) => {
 
 describe('declaring', () => {
   test.each([
-    ['an excluded word', ['from']],
     ['`otherwise`', ['otherwise']],
-    ['a Reserved Word other than `to`', ['into']],
+    ['a Reserved Word other than `from`, `on` or `to`', ['into']],
     ['a non-word', ['to:']],
     ['too many', ['to', 'by']],
     ['a non-text entry', [1 as unknown as string]],
@@ -140,8 +139,8 @@ describe('declaring', () => {
       HostError,
     );
   });
-  test('takes `to`, `on`, `with`, any Name, and an empty list', () => {
-    for (const labels of [['to'], ['on'], ['with'], ['toward'], []]) {
+  test('takes `from`, `to`, `on`, `with`, any Name, and an empty list', () => {
+    for (const labels of [['from'], ['to'], ['on'], ['with'], ['toward'], []]) {
       expect(() =>
         defineCapability('x', { op: { ...fire, labels } }),
       ).not.toThrow();
@@ -206,7 +205,7 @@ describe('parsing', () => {
   test.each([
     ['  ask g to op a to b, c', 2, 21],
     ['  ask g to op a, b to c', 2, 20],
-    ['  tell g to op a from b', 2, 18],
+    ['  tell g to op a in b', 2, 18],
   ])('rejects mixing or a non-label: %s', (line, l, c) => {
     const { error } = parseSource(`on t a, b, c\n${line}\nend t\n`);
     expect(error).not.toBeNull();

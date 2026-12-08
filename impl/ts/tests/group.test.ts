@@ -691,11 +691,11 @@ test('Host message selectors reject malformed parts and mismatched arity at the 
     'move:to',
     'move::to:',
     ':to:',
-    'move:from:',
     'move:otherwise:',
     'move:in:',
     'all:to:',
     'on:to:',
+    'from:to:',
     'move:_:',
     'move:to:\n',
   ]) {
@@ -716,5 +716,8 @@ test('Host message selectors reject malformed parts and mismatched arity at the 
   ).toThrow(HostError);
   expect(() =>
     s.deliver({ name: 'move:to:', args: [num(1), num(2)] }),
+  ).not.toThrow();
+  expect(() =>
+    s.deliver({ name: 'move:from:', args: [num(1), num(2)] }),
   ).not.toThrow();
 });

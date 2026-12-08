@@ -246,8 +246,8 @@ end move
 on play
   move "knight" to "e4"
   send to me: move "rook" to "a1" and wait
-  wait for move p to sq from me or 1 s
-  wait for move p to sq from me or 1 s where sq is not "e1" or p = 1
+  wait from me for move p from a to sq or 1 s
+  wait from me for move p from a to sq or 1 s where sq is not "e1" or p = 1
 end play`;
   const parsed = parseSource(source);
   expect(parsed.error).toBeNull();
@@ -294,8 +294,8 @@ describe('Result Targets (ADR 0112)', () => {
   });
 });
 
-// ADR 0184: directly in a Command Call's arguments, `at` is Path Access only
-// before a Path Literal, so an `at` label still reads as one.
+// ADR 0190: directly in a Command Call's or Operation call's arguments, `at`
+// always yields to Argument Labels; Path Access there goes in parentheses.
 const statement = (source: string) => {
   const result = parseSource(`on t ship, bay\n  ${source}\nend t\n`);
   expect(result.error).toBeNull();
@@ -310,16 +310,20 @@ describe('`at` in a labelled call', () => {
     expect(labels('dock ship at bay')).toBe(1);
   });
 
-  test('`dock ship at /bay` reads Path Access, with no label', () => {
+  test('`dock ship at /bay` passes `/bay` after the label `at` (ADR 0190)', () => {
     const parsed = statement('dock ship at /bay');
-    expect(parsed).toContain('PathAccess');
+    expect(parsed).not.toContain('PathAccess');
     expect(parsed).toContain('PathLiteral');
-    expect(labels('dock ship at /bay')).toBe(0);
+    expect(labels('dock ship at /bay')).toBe(1);
   });
 
   test('in brackets, `at` takes any operand', () => {
     expect(statement('dock (ship at bay)')).toContain('PathAccess');
+    expect(statement('dock (ship at /bay)')).toContain('PathAccess');
     expect(labels('ask world to dock ship at bay')).toBe(1);
-    expect(statement('ask world to dock ship at /bay')).toContain('PathAccess');
+    expect(labels('ask world to dock ship at /bay')).toBe(1);
+    expect(statement('ask world to dock (ship at /bay)')).toContain(
+      'PathAccess',
+    );
   });
 });

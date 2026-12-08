@@ -171,7 +171,7 @@ const siteRules = new Set<SyntaxNode['rule']>([
   'FieldType',
   'SimpleStatement',
   'Send',
-  'Event',
+  'Wait',
   'AskTell',
   'TellBlock',
 ]);
@@ -428,8 +428,28 @@ const checkParsed = (
     done.push(info);
   }
   const sites = new Map<Token, Site>();
-  // A `wait for`'s bare `from` Names, which a Library may not use (ADR 0113).
+  // A `wait from`'s or `when from`'s bare sender Names, which a Library may not use (ADR 0113, ADR 0190).
   const eventScripts = new Set<Token>();
+  const bareScriptName = (
+    node: SyntaxElement | undefined,
+  ): Token | undefined => {
+    let base = node;
+    while (
+      base?.kind === 'node' &&
+      nodes(base).length === 1 &&
+      tokens(base).length === 0
+    ) {
+      base = nodes(base)[0]!;
+    }
+    const name = base?.kind === 'node' ? context.get(base)?.first : undefined;
+    return base?.kind === 'node' &&
+      base.rule === 'Primary' &&
+      name &&
+      isName(name) &&
+      !nodes(base).length
+      ? name
+      : undefined;
+  };
   const mark = (
     token: Token,
     role: NameRole,
@@ -788,37 +808,29 @@ const checkParsed = (
         }
         break;
       }
-      case 'Send':
-      case 'Event': {
-        // A bare receiver, or a `wait for`'s `from`, may name a Script of
-        // the Group, even a later one.
+      case 'Send': {
+        // A bare receiver may name a Script of the Group, even a later one.
         const to = element.children.findIndex(
-          child =>
-            child.kind === 'token' &&
-            child.v === (element.rule === 'Send' ? 'to' : 'from'),
+          child => child.kind === 'token' && child.v === 'to',
         );
-        if (to < 0) {
-          break;
-        }
-        let base = element.children[to + 1];
-        while (
-          base?.kind === 'node' &&
-          nodes(base).length === 1 &&
-          tokens(base).length === 0
-        ) {
-          base = nodes(base)[0]!;
-        }
         const name =
-          base?.kind === 'node' ? context.get(base)?.first : undefined;
-        if (
-          base?.kind === 'node' &&
-          base.rule === 'Primary' &&
-          name &&
-          isName(name) &&
-          !nodes(base).length
-        ) {
+          to >= 0 ? bareScriptName(element.children[to + 1]) : undefined;
+        if (name) {
           mark(name, 'receiver');
-          if (element.rule === 'Event') {
+        }
+        break;
+      }
+      case 'Wait': {
+        // A bare `from` sender on `wait from` or `when from` may name a Script
+        // of the Group, even a later one (ADR 0113, ADR 0190).
+        for (let i = 0; i < element.children.length; i++) {
+          const child = element.children[i]!;
+          if (child.kind !== 'token' || child.v !== 'from') {
+            continue;
+          }
+          const name = bareScriptName(element.children[i + 1]);
+          if (name) {
+            mark(name, 'receiver');
             eventScripts.add(name);
           }
         }

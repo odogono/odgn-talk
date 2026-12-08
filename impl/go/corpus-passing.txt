@@ -445,6 +445,7 @@ suspension/computed-durations
 suspension/event-rebind-ready
 suspension/event-test-group-cap
 suspension/event-test-slice-debt
+suspension/from-argument-label
 suspension/join-block-deadline-tie
 suspension/join-closing-position
 suspension/join-early-failures

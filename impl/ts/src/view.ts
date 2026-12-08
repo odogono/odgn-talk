@@ -170,13 +170,19 @@ export type BuildField = { pos: Pos; type: FieldType | null; value: Expr };
 /** A Guard, and its first token, which its test is placed at. */
 export type Guard = { e: Expr; pos: Pos };
 export type Event = {
-  from: Expr | null;
   message: string;
   pats: Pattern[];
   pos: Pos;
 };
 export type WaitBranch =
-  | { body: Stmt[]; event: Event; guard: Guard | null; k: 'when'; pos: Pos }
+  | {
+      body: Stmt[];
+      event: Event;
+      from: Expr | null;
+      guard: Guard | null;
+      k: 'when';
+      pos: Pos;
+    }
   | { body: Stmt[]; duration: Expr; k: 'after'; pos: Pos };
 export type Collecting = { pos: Pos; target: SemanticName; value: Expr };
 export type RepeatHead =
@@ -255,6 +261,7 @@ export type Stmt =
   | { duration: Expr; k: 'wait'; pos: Pos }
   | {
       event: Event;
+      from: Expr | null;
       guard: Guard | null;
       k: 'wait-for';
       pos: Pos;
@@ -698,19 +705,16 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
     case 'Wait':
       return wait(node, of);
     case 'Event': {
-      const fromAt = children.findIndex(child => isToken(child, 'from'));
-      const end = fromAt < 0 ? children.length : fromAt;
       return {
         message: of<SemanticName>(first).text,
         pos: at,
         pats: children
-          .slice(1, end)
+          .slice(1)
           .flatMap(child =>
             child.kind === 'node' && child.rule === 'Pattern'
               ? [of<Pattern>(child)]
               : [],
           ),
-        from: fromAt < 0 ? null : of<Expr>(children[fromAt + 1]),
       } satisfies Event;
     }
     case 'If':
@@ -1534,6 +1538,32 @@ const simpleStatement = (node: SemanticNode, of: Of): Stmt => {
 const wait = (node: SemanticNode, of: Of): Stmt => {
   const { children } = node;
   const at = pos(node);
+  const oneLine = (event: Event, from: Expr | null, after: number): Stmt => {
+    const or = children.findIndex(
+      (child, i) => i >= after && isToken(child, 'or'),
+    );
+    const where = children.findIndex(
+      (child, i) => i >= after && isToken(child, 'where'),
+    );
+    return {
+      k: 'wait-for',
+      pos: at,
+      event,
+      from,
+      timeout: or < 0 ? null : of<Expr>(children[or + 1]),
+      guard: where < 0 ? null : guardAt(children[where + 1], of),
+    };
+  };
+  if (isToken(children[1], 'from')) {
+    const forAt = children.findIndex(
+      (child, i) => i > 1 && isToken(child, 'for'),
+    );
+    return oneLine(
+      of<Event>(children[forAt + 1]),
+      of<Expr>(children[2]),
+      forAt + 2,
+    );
+  }
   if (!isToken(children[1], 'for')) {
     return { k: 'wait', pos: at, duration: of<Expr>(children[1]) };
   }
@@ -1547,23 +1577,20 @@ const wait = (node: SemanticNode, of: Of): Stmt => {
   }
   const third = children[2];
   if (third?.kind === 'node') {
-    const event = of<Event>(third);
-    const or = children.findIndex(child => isToken(child, 'or'));
-    const where = children.findIndex(child => isToken(child, 'where'));
-    return {
-      k: 'wait-for',
-      pos: at,
-      event,
-      timeout: or < 0 ? null : of<Expr>(children[or + 1]),
-      guard: where < 0 ? null : guardAt(children[where + 1], of),
-    };
+    return oneLine(of<Event>(third), null, 3);
   }
   const branches: WaitBranch[] = [];
   for (let i = 2; i < children.length; i++) {
     const child = children[i]!;
     if (isToken(child, 'when')) {
-      const event = of<Event>(children[i + 1]);
-      let j = i + 2;
+      let from: Expr | null = null;
+      let evAt = i + 1;
+      if (isToken(children[i + 1], 'from')) {
+        from = of<Expr>(children[i + 2]);
+        evAt = i + 4;
+      }
+      const event = of<Event>(children[evAt]);
+      let j = evAt + 1;
       let guard: Guard | null = null;
       if (isToken(children[j], 'where')) {
         guard = guardAt(children[j + 1], of);
@@ -1571,7 +1598,7 @@ const wait = (node: SemanticNode, of: Of): Stmt => {
       }
       // children[j] is `then`.
       const body = blockAt(node, j + 1, of);
-      branches.push({ k: 'when', pos: pos(child), event, guard, body });
+      branches.push({ k: 'when', pos: pos(child), event, from, guard, body });
       i = children[j + 1]?.kind === 'node' ? j + 1 : j;
     } else if (isToken(child, 'after')) {
       const duration = of<Expr>(children[i + 1]);

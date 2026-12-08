@@ -39,8 +39,8 @@ func TestDefineCapabilityChecksLabels(t *testing.T) {
 		{two, []string{"to", "by"}, false},
 		{[]Shape{TextShape, TextShape, NumberShape}, []string{"to"}, false},
 		{[]Shape{TextShape}, []string{"to"}, false},
-		{two, []string{"from"}, false},
-		// `on` and `with` may be labels (ADR 0160).
+		// `from`, `on` and `with` may be labels (ADR 0160, ADR 0190).
+		{two, []string{"from"}, true},
 		{two, []string{"with"}, true},
 		{two, []string{"on"}, true},
 		{two, []string{"otherwise"}, false},

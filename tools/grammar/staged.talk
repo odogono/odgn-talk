@@ -49,7 +49,7 @@ end t
 on t
   set x at /a to 1
 end t
--- case: `at` before anything but a Path Literal is still an Argument Label
+-- case: `at` is always an Argument Label directly in call arguments (ADR 0190)
 -- expect: parses
 on t
   dock "pass" at "red hangar"
