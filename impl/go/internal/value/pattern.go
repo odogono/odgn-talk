@@ -77,7 +77,13 @@ func (p *patternReader) word(w string) bool {
 	return false
 }
 func (p *patternReader) pattern() (patternNode, error) {
-	if !p.r.Take("<") {
+	return p.delimited("<", ">", true)
+}
+func (p *patternReader) group() (patternNode, error) {
+	return p.delimited("(", ")", false)
+}
+func (p *patternReader) delimited(open, close string, allowEmpty bool) (patternNode, error) {
+	if !p.r.Take(open) {
 		return patternNode{}, p.r.Error()
 	}
 	p.space()
@@ -85,7 +91,7 @@ func (p *patternReader) pattern() (patternNode, error) {
 	digits := true
 	capture := false
 	tree := patternTree("text-pattern", "")
-	if !p.r.Take(">") {
+	if !(allowEmpty && p.r.Take(close)) {
 		for {
 			node, e := p.alternation()
 			if e != nil {
@@ -96,7 +102,7 @@ func (p *patternReader) pattern() (patternNode, error) {
 			capture = capture || node.capture
 			tree.Children = append(tree.Children, node.tree)
 			p.space()
-			if p.r.Take(">") {
+			if p.r.Take(close) {
 				break
 			}
 			if !p.r.Take(",") {
@@ -105,37 +111,7 @@ func (p *patternReader) pattern() (patternNode, error) {
 			p.space()
 		}
 	}
-	text := strings.Join(parts, ", ")
-	return patternNode{"<" + text + ">", digits, capture, tree}, nil
-}
-func (p *patternReader) group() (patternNode, error) {
-	if !p.r.Take("(") {
-		return patternNode{}, p.r.Error()
-	}
-	p.space()
-	var parts []string
-	digits := true
-	capture := false
-	tree := patternTree("text-pattern", "")
-	for {
-		node, e := p.alternation()
-		if e != nil {
-			return patternNode{}, e
-		}
-		parts = append(parts, node.text)
-		digits = digits && node.digits
-		capture = capture || node.capture
-		tree.Children = append(tree.Children, node.tree)
-		p.space()
-		if p.r.Take(")") {
-			break
-		}
-		if !p.r.Take(",") {
-			return patternNode{}, p.r.Error()
-		}
-		p.space()
-	}
-	return patternNode{"(" + strings.Join(parts, ", ") + ")", digits, capture, tree}, nil
+	return patternNode{open + strings.Join(parts, ", ") + close, digits, capture, tree}, nil
 }
 func (p *patternReader) alternation() (patternNode, error) {
 	node, e := p.element()

@@ -61,6 +61,14 @@ export type PathSegment =
   | { k: 'index'; v: string }
   | { at: number; end: number; k: 'hole' | 'splice'; start: number };
 
+type HoleEnd =
+  | { end: number; kind: 'closed' }
+  | { kind: 'unterminated' }
+  | {
+      kind: 'error';
+      tok: { code?: string; end: number; pos: number; v: string };
+    };
+
 type Unit = { kind: string; name: string; plural?: string };
 const kinds = new Map<string, any>(units.kind.map((k: any) => [k.name, k]));
 const UNITS = new Map<string, Unit>();
@@ -272,11 +280,12 @@ export class Lexer {
     }
 
     if (mode === 'pattern' && c === '$' && s[pos + 1] === '{') {
-      const end = this.holeEnd(pos + 2);
-      if (typeof end !== 'number') {
-        return this.tok('error', end.v, end.pos, end.end, sp, mode, end.code);
+      const found = this.holeEnd(pos + 2);
+      if (found.kind === 'error') {
+        const { code, end, pos: errPos, v } = found.tok;
+        return this.tok('error', v, errPos, end, sp, mode, code);
       }
-      if (end < 0) {
+      if (found.kind === 'unterminated') {
         return T(
           'error',
           'a hole has no closing `}`',
@@ -285,8 +294,15 @@ export class Lexer {
         );
       }
       return {
-        ...this.tok('splice', s.slice(pos, end + 1), pos, end + 1, sp, mode),
-        hole: { at: pos, start: pos + 2, end },
+        ...this.tok(
+          'splice',
+          s.slice(pos, found.end + 1),
+          pos,
+          found.end + 1,
+          sp,
+          mode,
+        ),
+        hole: { at: pos, start: pos + 2, end: found.end },
       };
     }
 
@@ -380,11 +396,12 @@ export class Lexer {
         const at = i;
         const splice = s.startsWith('...', i + 2);
         const start = i + 2 + (splice ? 3 : 0);
-        const end = this.holeEnd(start);
-        if (typeof end !== 'number') {
-          return this.tok('error', end.v, end.pos, end.end, sp, mode, end.code);
+        const found = this.holeEnd(start);
+        if (found.kind === 'error') {
+          const { code, end, pos: errPos, v } = found.tok;
+          return this.tok('error', v, errPos, end, sp, mode, code);
         }
-        if (end < 0) {
+        if (found.kind === 'unterminated') {
           return this.tok(
             'error',
             'a hole has no closing `}`',
@@ -395,8 +412,13 @@ export class Lexer {
             'unterminated interpolation',
           );
         }
-        segments.push({ k: splice ? 'splice' : 'hole', at, start, end });
-        i = end + 1;
+        segments.push({
+          k: splice ? 'splice' : 'hole',
+          at,
+          start,
+          end: found.end,
+        });
+        i = found.end + 1;
       } else {
         return bad(
           i,
@@ -422,12 +444,10 @@ export class Lexer {
     }
   }
 
-  // Where a hole's `}` is, -1 if none. It reads tokens as an Interpolation
-  // Hole does, with the Core lexer's trivia, so a comment or text inside the
+  // Where a hole's `}` is. It reads tokens as an Interpolation Hole does,
+  // with the Core lexer's trivia, so a comment, text or pattern inside the
   // hole can't close it.
-  private holeEnd(
-    cursor: number,
-  ): number | { code?: string; end: number; pos: number; v: string } {
+  private holeEnd(cursor: number): HoleEnd {
     let depth = 0;
     let mode: Mode = 'operand';
     let inPattern = false;
@@ -435,22 +455,14 @@ export class Lexer {
       // After an operand a `/` divides, as in an Interpolation Hole.
       const t = this.fenced.lex(cursor, inPattern ? 'pattern' : mode);
       if (t.t === 'eof') {
-        return -1;
+        return { kind: 'unterminated' };
       }
       if (t.t === 'error') {
-        if (!inPattern && !this.src.startsWith('${', t.pos)) {
-          return t;
-        }
-        if (this.src.startsWith('${', t.pos)) {
-          depth++;
-          cursor = t.pos + 2;
-          continue;
-        }
-        return t;
+        return { kind: 'error', tok: t };
       }
       if (t.t === 'op' && t.v === '}') {
         if (depth === 0) {
-          return t.pos;
+          return { kind: 'closed', end: t.pos };
         }
         depth--;
         mode = 'operator';

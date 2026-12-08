@@ -3036,25 +3036,17 @@ class Parser {
             'operand',
           ),
         );
-        const inner = new Parser(this.lx);
-        inner.offset = g.start;
-        inner.brackets = ['{'];
-        if (inner.peek(0).pos === g.end) {
-          throw new ParseError(
-            this.lx.tok('error', '', g.at, g.at + 2, false, 'operand'),
-            'empty interpolation',
-            'empty interpolation',
-          );
-        }
-        const e = (yield inner.expr()) as Node;
-        if (inner.peek(0, 'operator').pos !== g.end) {
-          inner.fail(inner.peek(0, 'operator'), 'the end of the hole');
-        }
+        const hole = (yield this.parseHole(g, 'the end of the hole')) as {
+          close: Token;
+          expr: Node;
+          offset: number;
+          tree: SyntaxNode;
+        };
         children.push(
-          inner.tree,
-          this.lx.tok('op', '}', inner.offset, g.end + 1, false, 'operand'),
+          hole.tree,
+          this.lx.tok('op', '}', hole.offset, g.end + 1, false, 'operand'),
         );
-        segments.push({ k: g.k, e });
+        segments.push({ k: g.k, e: hole.expr });
         cursor = g.end + 1;
       }
       this.frames.at(-1)!.children.push({
@@ -3273,6 +3265,35 @@ class Parser {
     this.fail(t, 'an expression');
   }
 
+  // Parses the expression inside a `${…}` (or `${...…}`) hole in an
+  // Interpolated Text, Path Literal or Text Pattern splice.
+  *parseHole(
+    hole: { at: number; end: number; start: number },
+    expectedEnd: string,
+  ): ParseTask<{
+    close: Token;
+    expr: Node;
+    offset: number;
+    tree: SyntaxNode;
+  }> {
+    const inner = new Parser(this.lx);
+    inner.offset = hole.start;
+    inner.brackets = ['{'];
+    if (inner.peek(0).pos === hole.end) {
+      throw new ParseError(
+        this.lx.tok('error', '', hole.at, hole.at + 2, false, 'operand'),
+        'empty interpolation',
+        'empty interpolation',
+      );
+    }
+    const expr = (yield inner.expr()) as Node;
+    const close = inner.peek(0, 'operator');
+    if (close.pos !== hole.end) {
+      inner.fail(close, expectedEnd);
+    }
+    return { close, expr, offset: inner.offset, tree: inner.tree };
+  }
+
   *interpolated(t: Token): ParseTask<Node> {
     this.next();
     this.frames.at(-1)!.children.pop();
@@ -3294,27 +3315,19 @@ class Parser {
         }
         children.push(literal);
         if (part.hole) {
-          const { at, start, end: holeEnd } = part.hole;
+          const { at, start } = part.hole;
           children.push(this.lx.tok('op', '${', at, start, false, 'operand'));
-          const inner = new Parser(this.lx);
-          inner.offset = start;
-          inner.brackets = ['{'];
-          if (inner.peek(0).pos === holeEnd) {
-            throw new ParseError(
-              this.lx.tok('error', '', at, start, false, 'operand'),
-              'empty interpolation',
-              'empty interpolation',
-            );
-          }
-          yield inner.expr();
-          if (inner.peek(0, 'operator').pos !== holeEnd) {
-            inner.fail(
-              inner.peek(0, 'operator'),
-              'the end of the interpolation',
-            );
-          }
-          children.push(inner.tree);
-          cursor = inner.offset;
+          const hole = (yield this.parseHole(
+            part.hole,
+            'the end of the interpolation',
+          )) as {
+            close: Token;
+            expr: Node;
+            offset: number;
+            tree: SyntaxNode;
+          };
+          children.push(hole.tree);
+          cursor = hole.offset;
         }
       }
       this.frames.at(-1)!.children.push({
@@ -3829,23 +3842,17 @@ class Parser {
             'pattern',
           );
           open.leadingTrivia = t.leadingTrivia;
-          const inner = new Parser(this.lx);
-          inner.offset = hole.start;
-          inner.brackets = ['{'];
-          if (inner.peek(0).pos === hole.end) {
-            throw new ParseError(
-              this.lx.tok('error', '', hole.at, hole.start, false, 'operand'),
-              'empty interpolation',
-              'empty interpolation',
-            );
-          }
-          const e = (yield inner.expr()) as Node;
-          const close = inner.peek(0, 'operator');
-          if (close.pos !== hole.end) {
-            inner.fail(close, 'the end of the splice');
-          }
-          this.frames.at(-1)!.children.push(open, inner.tree, close);
-          return { k: 'Splice', e };
+          const parsed = (yield this.parseHole(
+            hole,
+            'the end of the splice',
+          )) as {
+            close: Token;
+            expr: Node;
+            offset: number;
+            tree: SyntaxNode;
+          };
+          this.frames.at(-1)!.children.push(open, parsed.tree, parsed.close);
+          return { k: 'Splice', e: parsed.expr };
         } catch (error) {
           this.frames.at(-1)!.children.push(t);
           throw error;
