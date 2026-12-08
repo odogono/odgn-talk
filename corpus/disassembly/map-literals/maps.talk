@@ -1,0 +1,6 @@
+on t id, base, extra
+  put {id, x: 1} into a
+  put {...base} into b
+  put {x: 1, ...base, y: 2, ...extra} into c
+  put {offer: 1} into d
+end t

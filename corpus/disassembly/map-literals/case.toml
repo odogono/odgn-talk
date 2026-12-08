@@ -1,0 +1,14 @@
+# Unblessed: map literal shorthand and spread disassembly (#2444); first blessing awaits human review.
+kind = "disassembly"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "maps"
+source = "maps.talk"
+
+[[disassembly]]
+unit = "maps"
+expected = "maps.dis"

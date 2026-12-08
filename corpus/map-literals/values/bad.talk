@@ -1,0 +1,11 @@
+on dupWritten
+  put {a: 1, a: 2} into m
+end dupWritten
+
+on dupShorthand a
+  put {a, b: 1, a: 2} into m
+end dupShorthand
+
+on spreadOverlap a
+  put {...a, x: 1, ...a, x: 2} into m
+end spreadOverlap

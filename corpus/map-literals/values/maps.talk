@@ -1,0 +1,20 @@
+script variable results = []
+
+on runBasic
+  put "a" into id
+  put {id, x: 1} into p
+  put {...p, x: 2, label: "p"} into q
+  put {z: 0, ...q} into r
+  put {...q, ...{x: 9}, id: "b"} into s
+  put {offer: 3, to: 4, end: 5} into deal
+  let {offer: o, to: t} be deal
+  put [p, q, the keys of q, r, the keys of r, s, the keys of s, deal, o + t, {...{}}] into results
+end runBasic
+
+on runNothing
+  put {a: 1, ...nothing} into m
+end runNothing
+
+on runList
+  put {...[1, 2]} into m
+end runList

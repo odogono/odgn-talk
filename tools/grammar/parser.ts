@@ -2439,7 +2439,7 @@ export class Parser {
   mapKey(): string {
     const t = this.peek(0);
     if (
-      (t.t === 'str' || (t.t === 'word' && t.v !== 'offer')) &&
+      (t.t === 'str' || t.t === 'word') &&
       this.isOp(this.la2('map-key', 'operator'), ':')
     ) {
       this.next();
@@ -2456,6 +2456,27 @@ export class Parser {
       do {
         if (entries.length) {
           this.next('operator');
+        }
+        // A spread, a shorthand `{name}` or a keyed entry (ADR 0189).
+        const t = this.peek(0);
+        if (this.isOp(t, '...')) {
+          this.next();
+          entries.push(
+            this.at(t, { k: 'Spread', e: this.nested(() => this.expr()) }),
+          );
+          continue;
+        }
+        if (t.t === 'word') {
+          const after = this.la2('map-key', 'operator');
+          if (this.isOp(after, ',') || this.isOp(after, '}')) {
+            const name = this.name('a key');
+            entries.push({
+              k: 'Entry',
+              key: name,
+              value: this.at(t, { k: 'Name', name }),
+            });
+            continue;
+          }
         }
         const key = this.mapKey();
         entries.push({

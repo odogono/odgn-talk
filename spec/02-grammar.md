@@ -342,7 +342,7 @@ Offers precede every catch in a try, and finally remains last. A try may offer a
 
 `choose offer skip` and `choose offer skip()` pass no arguments; `choose offer useValue(0)` passes one, and `choose offer useValue([1, 2])` passes one list. Parentheses use the ordinary adjacent Call opener, arguments evaluate left to right, and the formatter prints the bare form for zero arguments. A Recovery Catch places `before unwind` after its pattern and before an optional `where` Guard. Guard restrictions are unchanged.
 
-`offer` is reserved, including as an identifier or bare map key: rename existing identifiers and quote map keys as `"offer"`. `choose` is contextual at a statement's start before `offer`, so Handlers and Command Calls named `choose` still work. `unwind` is contextual after `before` in a catch head; elsewhere it remains a Name.
+`offer` is reserved as an identifier: rename existing identifiers. Like every other Reserved Word, it is still a bare key in `{…}`, as in `{offer: 1}` ([ADR 0189](../docs/adr/0189-map-literals-take-shorthand-and-spread-entries-and-their-keys-stay-static.md)). `choose` is contextual at a statement's start before `offer`, so Handlers and Command Calls named `choose` still work. `unwind` is contextual after `before` in a catch head; elsewhere it remains a Name.
 
 Choice permission is lexical within a Recovery Catch and its nested blocks. Entering a function or Lambda resets it; its own Recovery Catch can grant permission again. Choices outside permission report `not in recovery` at `choose`. Dynamic availability is not a load requirement: no visible offer is needed.
 
@@ -557,8 +557,10 @@ Whose          ::= 'whose' Expression
 ReplaceExpression ::= 'replace' 'first'? ChunkLevel 'in' Or 'with' Concat
 List           ::= '[' ( ListItem ( ',' ListItem )* )? ']'
 ListItem       ::= '...'? Expression
-Map            ::= '{' ( MapKey Expression ( ',' MapKey Expression )* )? '}'
-MapKey         ::= ( Word | Text ) ':'  /* a Word key may not be `offer` */
+Map            ::= '{' ( MapEntry ( ',' MapEntry )* )? '}'
+MapEntry       ::= MapKey Expression | '...' Expression | Name
+                   /* a Name is the shorthand `{name}` only when `,` or `}` follows it */
+MapKey         ::= ( Word | Text ) ':'
 ```
 
 <!-- end -->
@@ -569,7 +571,7 @@ MapKey         ::= ( Word | Text ) ':'  /* a Word key may not be `offer` */
 - **Ordinals** name a chunk only after `the`, and only when a chunk kind's singular follows (`the last word of s`). Otherwise the ordinal is a key.
 - **`the target`** is the object a message was sent to. `the target of x` is a key named `target`.
 - **Calls need a name:** `name(` with no space is the only call. A call's result can't be called again, so `times(3)(14)` is a syntax error at the second `(`.
-- **Lists and maps:** `...` spreads a list into a list literal. In a map literal, a Word other than `offer` or a Text followed by `:` is a key, other Reserved Words included. A map literal has no computed keys.
+- **Lists and maps:** `...` spreads a list into a list literal, and a map into a map literal. In a map literal, a Word or a Text followed by `:` is a key, Reserved Words included, and a Name followed by `,` or `}` is the shorthand `{name}` for `{name: name}`, as in a Map Pattern. A shorthand is a Name only, so `{me}` is a syntax error. A map literal has no computed keys ([ADR 0189](../docs/adr/0189-map-literals-take-shorthand-and-spread-entries-and-their-keys-stay-static.md)).
 - **The Match Search** is `every match of <p> in s`.
 - **Whose Clauses:** at the start of an expression, `every` followed by a chunk kind's singular, or by `code`, starts an Every Head, `every item of xs`, which must be followed by `whose` ([ADR 0074](../docs/adr/0074-a-whose-clause-picks-the-chunks-whose-condition-holds.md)). An ordinal Chunk Expression that is a whole operand may be followed by `whose` too, after its `delimited by` if it has one: `the first item of s delimited by ";" whose it is empty`. `whose` after any other operand is a syntax error, and so is `whose` in a Container. A Name operand that is the condition's first token is a Whose Key, a key or property of `it` ([chapter 4](04-expressions-and-statements.md#whose-clauses)), so `whose amount > 1` parses as `whose the amount of it > 1`, and `whose (amount) > 1` reads the name `amount`. Any other `every` is a Name.
 
@@ -750,7 +752,7 @@ These are the only places where the parser reads a second token before it choose
 | `ignoring-case` | `ignoring` followed by `case` is the modifier |
 | `is-a` | after `is` or `is not`, `a` or `an` followed by a word that isn't reserved, or by `function`, starts a kind test; otherwise it is a name |
 | `kind` | `civil` followed by `date` is the kind `civil date` |
-| `map-key` | in `{…}`, a word or text followed by `:` is a key, Reserved Words except `offer` included; in a map pattern, a word without `:` is the shorthand `{name}` |
+| `map-key` | in `{…}`, a word or text followed by `:` is a key, Reserved Words included; a Name followed by `,` or `}` is the shorthand `{name}`, in a map literal as in a map pattern |
 | `next-repeat` | at the start of a statement, `next` followed by `repeat` is the loop statement; otherwise `next` starts a Command Call |
 | `optional-key` | after `the`, `optional` followed by `of` is an ordinary key; otherwise it introduces an optional map-key read |
 | `ordinal` | after `the`, an ordinal followed by a singular chunk word (or `code`) is an ordinal chunk, and followed by `element` an ordinal Object Element Reference; otherwise it is a key |

@@ -1911,3 +1911,20 @@ on bad flag
   return if flag then 1
   else 2
 end bad
+-- case: map literal shorthand, spread and a bare `offer` key (ADR 0189)
+-- expect: parses
+on t a, b
+  put {a, ...b, offer: 1, to: 2} into m
+  put {...b} into n
+  let {offer: o, a: c} be m
+end t
+-- case: a Reserved Word is never a map literal shorthand
+-- expect: reserved word at 2:8
+on t
+  put {me} into m
+end t
+-- case: `...` needs an expression in a map literal
+-- expect: unexpected token at 2:11
+on t
+  put {...} into m
+end t
