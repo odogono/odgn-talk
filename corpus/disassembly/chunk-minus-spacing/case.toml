@@ -1,4 +1,3 @@
-# Unblessed: spacing decides whether `-` after a chunk word starts an index (#2443); first blessing awaits human review.
 kind = "disassembly"
 
 [versions]
