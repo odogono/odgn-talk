@@ -15,10 +15,10 @@ A `function` may give its trailing parameters defaults: `function sortBy xs, key
 
 ## Consequences
 
-- **Syntax:** narrows ADR 0019.
-  - `Function ::= 'function' Name ( Parameter ( ',' Parameter )* )? NL Block 'end' Name NL`, with `Parameter ::= Name ( '=' Expression )?`.
+- **Syntax:** narrows ADR 0019 (extended by [ADR 0192](0192-functions-may-require-a-shape-of-a-parameter.md) to allow an optional Parameter Shape `is a Kind` before `=`).
+  - `Function ::= 'function' Name ( Parameter ( ',' Parameter )* )? NL Block 'end' Name NL`, with `Parameter ::= Name ( '=' Expression )?` (extended to `Parameter ::= Name ( 'is' 'not'? Article Kind )? ( '=' Expression )?` in ADR 0192).
   - `=` here means "defaults to", as it means "starts as" in a Script Variable or Constant. The default runs to the next top-level comma or the end of the line.
-  - It needs no new word and no new two-token decision: after a parameter name, the next token is `=`, `,` or the end of the line.
+  - It needs no new word and no new two-token decision: after a parameter name, the next token is `is` (per ADR 0192), `=`, `,` or the end of the line.
 - **Load rules:** narrows ADR 0020.
   - A default may use only literals, Constants and Built-ins, as a Constant's initialiser may. Anything else, a parameter name included, is a load error.
   - A parameter without a default after one with a default is a load error.

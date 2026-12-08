@@ -792,6 +792,7 @@ export const diagnosticCodes = [
   "not a property",
   "not constant",
   "default order",
+  "bad default",
   "initialiser failed",
   "nothing to fold",
   "no item chunk",

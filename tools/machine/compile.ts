@@ -433,6 +433,26 @@ export class UnitCompiler {
           return map([['quantity', text(n.name)]]);
         case 'ShapeUnit':
           return map([['quantity', text(n.unit)]]);
+        case 'ShapeLiteral':
+          switch (n.lit) {
+            case 'nothing':
+              return text('nothing');
+            case 'bool':
+              return map([['literal', { k: 'Const', v: n.v, ...at }]]);
+            case 'text':
+              return map([['literal', text(n.v.v)]]);
+            case 'quantity':
+            case 'number': {
+              const base: Node =
+                n.lit === 'quantity'
+                  ? { k: 'Quantity', n: n.v, unit: n.unit, ...at }
+                  : { k: 'Num', v: n.v, ...at };
+              return map([
+                ['literal', n.neg ? { k: 'neg', e: base, ...at } : base],
+              ]);
+            }
+          }
+          break;
         case 'ShapeUnitKind':
           return map([['unitKind', text(n.kind)]]);
         case 'ShapeObject':
@@ -1233,14 +1253,37 @@ export class BodyCompiler {
   }
 
   func(d: Node) {
-    for (const p of d.params) {
-      this.declare(p.name);
-    }
+    const slots = d.params.map((p: Node) => this.declare(p.name));
     this.prescan(d.body);
+    d.params.forEach((p: Node, i: number) => {
+      if (p.shape) {
+        this.parameterShape(p.shape, slots[i]!);
+      }
+    });
     this.block(d.body);
     this.at(d.end);
     this.returnNothing();
     this.finish();
+  }
+
+  // `p is a S` in a `function` head (ADR 0192): a Named Shape lowers to
+  // `check`; a Kind/`integer` lowers to `check-kind` once it joins
+  // machine.toml with the Core PRs.
+  parameterShape(s: Node, slot: number) {
+    if (s.neg) {
+      throw new Error('negated shape: write `is not a` in the body');
+    }
+    this.at(s);
+    this.emit('load', [slot]);
+    if (this.u.shapes.has(s.kind)) {
+      this.load(s.kind, s);
+      this.emit('call-builtin', ['check', 2]);
+      this.emit('pop');
+    } else {
+      throw new Error(
+        `check-kind ${s.kind}: lands in machine.toml with Core lowering`,
+      );
+    }
   }
 
   handler(d: Node) {

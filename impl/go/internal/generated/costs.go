@@ -576,7 +576,7 @@ var Costs = CostsTable{
 		CostsTableRateEntry{
 			Key:   "builtin.conforms",
 			Fuel:  "4 + scanned",
-			Input: "`scanned` is the Shape definition work and matching work of chapter 7's Shape checks: each Shape node and map entry examined in validation, the scalar values of each kind, Unit and Unit Kind text read, and each value/Shape pair attempted, through the first mismatch or the end",
+			Input: "`scanned` is the Shape definition work and matching work of chapter 7's Shape checks: each Shape node and map entry examined in validation, the scalar values of each kind, Unit and Unit Kind text read, each value/Shape pair attempted, and for a text literal Shape compared against text, the Characters compared through the first that differs or the end of the shorter text, through the first mismatch or the end",
 		},
 		CostsTableRateEntry{
 			Key:   "builtin.check",

@@ -42,7 +42,7 @@ end file
 - `optional` straight after a map field's `:` marks the field optional, rather than wrapping its Shape; `(optional S)` wraps it.
 - A Shape may name another, declared above or below it, or imported. The loader inlines the data. Data can't be recursive, so a cycle is an error.
 - `list` and `object` without `of` are kind names, and `a` before anything but `quantity of` is a Name.
-- Literal-value Shapes ([#861](https://github.com/odogono/odgn-talk/issues/861)) are left to a follow-up. A text literal in a Shape Expression is a syntax error for now, which keeps the spelling free for them.
+- Literal-value Shapes ([#861](https://github.com/odogono/odgn-talk/issues/861)) were deferred here and are now specified in [ADR 0191](0191-shapes-accept-scalar-literal-values.md).
 
 **`is a` and names**
 

@@ -557,6 +557,10 @@ _Avoid_: include, require
 A `given` expression that makes a Function Value, e.g. `given r: the wind of r > 10`, or a `given r … end` block whose ending may also be written `end given`.
 _Avoid_: anonymous function, block, arrow function, closure
 
+**Parameter Shape**:
+The `is a S` after a `function` parameter, as in `function sum xs is a list`. Unlike a Clause Shape, a mismatch raises an error on entry rather than trying another clause.
+_Avoid_: type annotation, parameter type, Clause Shape (that is a Handler Clause's Guard-like test)
+
 **Match**:
 The plain map one Text Pattern match gives: `{text, range, captures, ranges}`, where `captures` and `ranges` are keyed by Capture name. The Match Search gives a list of them.
 _Avoid_: match object, match data, result (unqualified)
@@ -836,7 +840,7 @@ The category every value belongs to, one of fourteen (`nothing`, `number`, `map`
 _Avoid_: type
 
 **Shape**:
-A description of the values accepted at a boundary or by an explicit check, constraining their Kind, contents, Unit, Unit Kind or Object Kind. A Shape describes acceptance, without transforming the value.
+A description of the values accepted at a boundary or by an explicit check, constraining their Kind, contents, Unit, Unit Kind, Object Kind or exact scalar value. A Shape describes acceptance, without transforming the value.
 _Avoid_: schema (for a Shape), type (for a Shape)
 
 **Named Shape**:
