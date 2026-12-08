@@ -1,0 +1,14 @@
+# Unblessed: spacing decides whether `-` after a chunk word starts an index (#2443); first blessing awaits human review.
+kind = "disassembly"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "spacing"
+source = "spacing.talk"
+
+[[disassembly]]
+unit = "spacing"
+expected = "spacing.dis"

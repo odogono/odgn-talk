@@ -1,0 +1,16 @@
+-- A `-` after a chunk word, `element` or `elements` starts an index only
+-- with a space before it and none after (ADR 0188).
+on subtracts line, element
+  put line - 1 into a           -- subtraction
+  put line-1 into b             -- subtraction
+  put element - 1 into c        -- subtraction
+  return [a, b, c]
+end subtracts
+
+on indexes report, p, n
+  put line -1 of report into d  -- the last line
+  put line -n of report into e
+  put line -(n) of report into f
+  put element -1 of p into g    -- the last element
+  return [d, e, f, g]
+end indexes

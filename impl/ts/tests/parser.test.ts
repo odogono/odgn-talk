@@ -156,6 +156,41 @@ describe('lossless Core parser', () => {
     }
   });
 
+  test('spacing decides whether `-` after a chunk word starts an index (ADR 0188)', () => {
+    const kindOf = (source: string, compact: boolean): string => {
+      const full = `on t line, element, r, p, n\n  return ${source}\nend t\n`;
+      const result = compact ? checkSourceForLoad(full) : checkSource(full);
+      expect(result.error).toBeNull();
+      const decl = viewSource(result.tree!.root)[0];
+      if (decl?.k !== 'handler') {
+        throw new Error('expected handler');
+      }
+      const stmt = decl.body[0];
+      if (stmt?.k !== 'return' || !stmt.value) {
+        throw new Error('expected return expression');
+      }
+      const e = stmt.value;
+      return e.k === 'binary' ? e.op : e.k;
+    };
+    const cases: [string, string][] = [
+      ['line - 1', 'subtract'],
+      ['line-1', 'subtract'],
+      ['line- 1', 'subtract'],
+      ['element - 1', 'subtract'],
+      ['line -1 of r', 'chunk'],
+      ['line -n of r', 'chunk'],
+      ['line -(n) of r', 'chunk'],
+    ];
+    for (const [source, expected] of cases) {
+      expect(kindOf(source, false)).toBe(expected);
+      expect(kindOf(source, true)).toBe(expected);
+    }
+    expect(kindOf('element -1 of p', false)).not.toBe('subtract');
+    const trap = parseSource('on t r\n  put line - 1 of r into x\nend t\n');
+    expect(trap.error?.code).toBe('unexpected token');
+    expect(trap.error?.tok).toMatchObject({ line: 2, col: 16, raw: 'of' });
+  });
+
   test('first syntax error has its exact code, scalar position and token span', () => {
     const result = parseSource('on t\n put "😀" & return into x\n @\nend t');
     expect(result.tree).toBeNull();
