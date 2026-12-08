@@ -70,7 +70,7 @@ pub const Handler = struct {
     labels: []const Tok,
     params: []const *Pattern,
     /// Each parameter's Clause Shape, `p is a S`, or null (ADR 0171).
-    shapes: []const ?ClauseShape,
+    shapes: []const ?ShapeQualifier,
     guard: ?Guard,
     /// `queued`, `dropping`, `replacing`, `deciding` and `during`, in order.
     suffixes: []const Tok,
@@ -81,9 +81,10 @@ pub const Handler = struct {
     end: Tok,
 };
 
-/// A Clause Shape: `is a` and a kind or Shape name after a Handler
-/// parameter. `not` parses so the loader can refuse it (ADR 0171).
-pub const ClauseShape = struct { is: Tok, not: ?Tok, kind: Kind };
+/// A Shape qualifier: `is a` and a kind or Shape name after a Handler
+/// parameter (Clause Shape, ADR 0171) or a function parameter (Parameter
+/// Shape, ADR 0192). `not` parses so the loader can refuse it.
+pub const ShapeQualifier = struct { is: Tok, not: ?Tok, kind: Kind };
 
 pub const Finally = struct { keyword: Tok, body: Block };
 
@@ -97,7 +98,10 @@ pub const Function = struct {
     end: Tok,
 };
 
-pub const Parameter = struct { name: Tok, default: ?*Expr };
+pub const Parameter = struct { name: Tok, shape: ?ShapeQualifier = null, default: ?*Expr, default_start: usize = 0 };
+
+/// A text, `-`? number with an optional Unit, `true`, `false` or `nothing`.
+pub const Literal = struct { minus: ?Tok, value: Tok, unit: ?Tok };
 
 pub const Constant = struct { keyword: Tok, name: Tok, value: *Expr };
 
@@ -121,6 +125,8 @@ pub const ShapeExpr = struct {
         optional: *ShapeExpr,
         one_of: []const *ShapeExpr,
         map: ShapeMap,
+        /// A scalar literal Shape term (ADR 0191).
+        literal: Literal,
     },
 };
 
@@ -512,7 +518,7 @@ pub const Pattern = struct {
         pin: Tok,
         /// A text, `-`? number with an optional Unit, `true`, `false` or
         /// `nothing`.
-        literal: struct { minus: ?Tok, value: Tok, unit: ?Tok },
+        literal: Literal,
         list: []const ListPatternItem,
         map: []const MapPatternEntry,
         text: *TextPattern,

@@ -8,6 +8,7 @@ import (
 
 	"northtalk.org/go/internal/decimal"
 	"northtalk.org/go/internal/generated"
+	"northtalk.org/go/internal/unicode"
 	"northtalk.org/go/internal/value"
 )
 
@@ -30,7 +31,7 @@ var scalarKinds = map[string]bool{
 	"instant": true, "civil date": true, "pattern": true, "function": true,
 	"object": true, "path": true,
 }
-var wrapperKeys = []string{"quantity", "unitKind", "object", "list", "oneOf", "optional", "map"}
+var wrapperKeys = []string{"quantity", "unitKind", "object", "literal", "list", "oneOf", "optional", "map"}
 
 func scalars(s string) int64 { return int64(utf8.RuneCountInString(s)) }
 
@@ -184,6 +185,13 @@ func Decode(data value.Value) (Shape, *DefinitionError, int64) {
 					return fail("invalid object kind", child(path, pathKey(key)), payload)
 				}
 				results = append(results, Shape{Kind: "object", Name: payload.Text()})
+			case "literal":
+				switch payload.Kind {
+				case value.Text, value.Number, value.Quantity, value.Boolean:
+					results = append(results, Shape{Kind: "literal", Literal: payload})
+				default:
+					return fail("invalid literal", child(path, pathKey(key)), payload)
+				}
 			case "list", "optional":
 				stack = append(stack, decodeFrame{kind: "wrap", wrap: key})
 				stack = append(stack, decodeFrame{kind: "enter", data: payload, path: child(path, pathKey(key))})
@@ -397,6 +405,30 @@ func Diagnostics(v value.Value, s Shape, first bool, scanned int64) ([]Diagnosti
 				}
 			case "unitKind":
 				ok := val.Kind == value.Quantity && len(val.Unit().Slots) == 1 && val.Unit().Slots[0].Power.String() == "1" && generated.Units.Unit[val.Unit().Slots[0].Unit].Kind == shape.Name
+				if !ok {
+					wrong(frame.out, frame.trial, val, shape, path)
+				}
+			case "literal":
+				ok := false
+				if shape.Literal.Kind == value.Text {
+					if val.Kind == value.Text {
+						wt, gt := shape.Literal.Text(), val.Text()
+						wb, _ := unicode.Boundaries(wt)
+						gb, _ := unicode.Boundaries(gt)
+						wn, gn := len(wb)-1, len(gb)-1
+						eq := true
+						for i := 0; i < wn && i < gn; i++ {
+							scanned++
+							if wt[wb[i]:wb[i+1]] != gt[gb[i]:gb[i+1]] {
+								eq = false
+								break
+							}
+						}
+						ok = eq && wn == gn
+					}
+				} else {
+					ok = literalMatches(shape.Literal, val)
+				}
 				if !ok {
 					wrong(frame.out, frame.trial, val, shape, path)
 				}

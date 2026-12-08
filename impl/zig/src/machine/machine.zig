@@ -8014,15 +8014,16 @@ pub const Group = struct {
             .is_kind => {
                 const x = pop(frame);
                 defer x.release();
-                const want = ops[0].text;
-                const is = if (std.mem.eql(u8, want, "integer"))
-                    x.data == .number and (if (x.data.number.integer(i64)) |_| true else |_| false)
-                else
-                    std.mem.eql(u8, kindName(x), want);
                 // An `operator`: its boolean is a new value.
-                const r = try boolean(gpa, is);
+                const r = try boolean(gpa, isKind(x, ops[0].text));
                 m.result = r.retain();
                 try g.push(frame, r);
+            },
+            .check_kind => {
+                const x = pop(frame);
+                defer x.release();
+                const want = ops[0].text;
+                if (!isKind(x, want)) return g.wrongKind(want, x);
             },
             .convert, .can_convert => {
                 const v = pop(frame);
@@ -10441,6 +10442,11 @@ pub fn literalKey(shown: []const u8) ?[]const u8 {
     const key = shown[1 .. shown.len - 1];
     for (key) |c| if (c < 0x20 or c > 0x7e or c == '"') return null;
     return key;
+}
+
+pub fn isKind(v: *const Value, want: []const u8) bool {
+    if (std.mem.eql(u8, want, "integer")) return v.data == .number and v.data.number.isInteger();
+    return std.mem.eql(u8, kindName(v), want);
 }
 
 pub fn kindName(v: *const Value) []const u8 {

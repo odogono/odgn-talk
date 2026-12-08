@@ -2,6 +2,7 @@
 // rules of `shape Name is …`, and the Shape data each declaration lowers to.
 import { unitKinds } from './generated/syntax';
 import { kindNames, unitNames, type ConstructReport } from './constructs';
+import { parseUnit, unitText } from './units';
 import type {
   Binding,
   SemanticElement,
@@ -16,8 +17,15 @@ type Leaf = SemanticName | SemanticToken;
  * Shape data before it becomes a value: `ref` is a named Shape from another
  * unit, read from its Constant at load; a local one is inlined.
  */
+export type ShapeLiteral =
+  | { k: 'text'; value: string }
+  | { k: 'bool'; value: 'true' | 'false' }
+  | { k: 'number'; neg: boolean; text: string }
+  | { k: 'quantity'; neg: boolean; text: string; unit: string };
+
 export type ShapeData =
   | string
+  | { literal: ShapeLiteral }
   | { quantity: string }
   | { unitKind: string }
   | { object: string }
@@ -60,6 +68,7 @@ export const shapeDeclaration = (node: SemanticNode): SemanticNode | null => {
 // The parsed form, with each Name still to resolve.
 type Term =
   | { at: Leaf; k: 'name'; name: string }
+  | { k: 'literal'; literal: ShapeLiteral }
   | { k: 'unit'; unit: string }
   | { at: Leaf; k: 'unitKind'; kind: string }
   | { k: 'object'; kind: string }
@@ -95,6 +104,47 @@ const term = (node: SemanticNode): Term => {
   }
   if (first?.kind === 'token' && first.type === 'unit') {
     return { k: 'unit', unit: first.text };
+  }
+  if (first?.kind === 'token' && first.type === 'str') {
+    return { k: 'literal', literal: { k: 'text', value: first.text } };
+  }
+  if (
+    first?.kind === 'token' &&
+    first.type === 'word' &&
+    (first.text === 'true' || first.text === 'false')
+  ) {
+    return { k: 'literal', literal: { k: 'bool', value: first.text } };
+  }
+  if (
+    first?.kind === 'token' &&
+    first.type === 'word' &&
+    first.text === 'nothing'
+  ) {
+    return { k: 'name', at: first, name: 'nothing' };
+  }
+  if (
+    first?.kind === 'token' &&
+    (first.type === 'num' || (first.type === 'op' && first.text === '-'))
+  ) {
+    const neg = first.type === 'op';
+    const numTok = (neg ? second : first) as SemanticToken;
+    const unitTok = (neg ? node.children[2] : second) as
+      SemanticToken | undefined;
+    if (unitTok?.kind === 'token' && unitTok.type === 'unit') {
+      return {
+        k: 'literal',
+        literal: {
+          k: 'quantity',
+          neg,
+          text: numTok.text,
+          unit: unitText(parseUnit(unitTok.text)),
+        },
+      };
+    }
+    return {
+      k: 'literal',
+      literal: { k: 'number', neg, text: numTok.text },
+    };
   }
   if (isToken(first, '(')) {
     return expression(second as SemanticNode);
@@ -270,6 +320,8 @@ export const checkShapes = (
           ? lower(local.term)
           : { ref: binding };
       }
+      case 'literal':
+        return { literal: t.literal };
       case 'unit':
         return { quantity: t.unit };
       case 'unitKind':

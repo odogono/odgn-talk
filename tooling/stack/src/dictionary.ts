@@ -44,6 +44,8 @@ export const shapeText = (shape: Shape): string => {
       return `quantity in ${shape.unit}`;
     case 'unitKind':
       return `${shape.kind} quantity`;
+    case 'literal':
+      return shape.value.toString();
     case 'list':
       return `list of ${grouped(shape.of)}`;
     case 'optional':

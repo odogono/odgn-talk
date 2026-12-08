@@ -1,0 +1,5 @@
+-- bad-default.talk: Kind default mismatch reports `bad default` at default's first token.
+
+function f n is an integer = 1.5
+  return n
+end f

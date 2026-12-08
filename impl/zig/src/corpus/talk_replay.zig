@@ -1015,6 +1015,11 @@ fn shapeOf(v: case_setup.Value) !?*c.talk_shape {
                 out = @ptrCast(try northtalk.talk.objectShapeNamed(k.string));
             } else if (v.get("unitKind")) |k| {
                 try check(c.talk_quantity_kind(k.string.ptr, k.string.len, &out));
+            } else if (v.get("literal")) |lit| {
+                var val: ?*c.talk_value = null;
+                try check(c.talk_parse_display(lit.string.ptr, lit.string.len, &val));
+                defer c.talk_value_release(val);
+                try check(c.talk_literal(val, &out));
             } else if (v.get("list")) |inner| {
                 const s = try shapeOf(inner);
                 defer c.talk_shape_release(s);

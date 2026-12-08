@@ -24,6 +24,17 @@ export type Body = {
   captureStart: number;
   clause: number | null;
   deciding?: boolean;
+  /**
+   * For a function, each parameter with both a default and a Parameter Shape
+   * (ADR 0192), checked against its evaluated default at load.
+   */
+  defaultChecks?: {
+    col: number;
+    defaultDef: number;
+    definition?: number;
+    kind?: string;
+    line: number;
+  }[];
   /** For a function, each parameter's default definition, or null. */
   defaults: (number | null)[];
   /** A top-level function's or Handler Clause's Declaration Documentation. */

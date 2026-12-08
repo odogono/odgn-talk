@@ -43,7 +43,7 @@ import {
   viewSource,
   type BinaryField,
   type BuildField,
-  type ClauseShape,
+  type ShapeQualifier,
   type Decl,
   type Event,
   type Expr,
@@ -705,10 +705,41 @@ class BodyLowering {
   }
 
   *function(decl: Function): Task {
-    for (const param of decl.params) {
-      this.slot(param.name.text, param.name.binding!);
-    }
+    const slots = decl.params.map(param =>
+      this.slot(param.name.text, param.name.binding!),
+    );
     this.layout([], [], this.scopeLocals());
+    const defaultChecks: NonNullable<Body['defaultChecks']> = [];
+    decl.params.forEach((param, i) => {
+      const s = param.shape;
+      if (!s) {
+        return;
+      }
+      const shape = this.namedShape(s.kind);
+      this.emit(s.pos, 'load', slots[i]!);
+      if (shape) {
+        this.load(shape, s.pos);
+        this.emit(s.pos, 'call-builtin', 'check', 2);
+        this.emit(s.pos, 'pop');
+      } else {
+        this.emit(s.pos, 'check-kind', s.kind);
+      }
+      if (param.default) {
+        const defaultDef = this.u.definitionOf.get(
+          `${decl.name}.${param.name.text}`,
+        )!;
+        const definition = shape && this.u.definitionOf.get(shape.binding!);
+        defaultChecks.push({
+          defaultDef,
+          line: param.default.pos.line,
+          col: param.default.pos.col,
+          ...(definition !== undefined ? { definition } : { kind: s.kind }),
+        });
+      }
+    });
+    if (defaultChecks.length) {
+      this.body.defaultChecks = defaultChecks;
+    }
     yield this.block(decl.body);
     this.returnNothing(decl.end);
     this.finish();
@@ -755,7 +786,7 @@ class BodyLowering {
     args: number[],
     guard: Guard | null,
     failed: Label,
-    shapes: (ClauseShape | null)[] = [],
+    shapes: (ShapeQualifier | null)[] = [],
   ): Task {
     for (const [i, p] of params.entries()) {
       if (p.k !== 'bind') {

@@ -324,8 +324,9 @@ export type Parameter = {
   default: Expr | null;
   name: SemanticName;
   pos: Pos;
+  shape: ShapeQualifier | null;
 };
-export type ClauseShape = { kind: string; pos: Pos };
+export type ShapeQualifier = { kind: string; pos: Pos };
 export type Handler = {
   body: Stmt[];
   deciding: boolean;
@@ -344,7 +345,7 @@ export type Handler = {
   private?: boolean;
   scope: number;
   /** Each parameter's Clause Shape, `p is a S`, or null (ADR 0171). */
-  shapes: (ClauseShape | null)[];
+  shapes: (ShapeQualifier | null)[];
 };
 export type Function = {
   /** The function's own binding, which calls and bare names resolve to. */
@@ -570,12 +571,24 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
       return handler(node, of);
     case 'Function':
       return fn(node, of);
-    case 'Parameter':
+    case 'Parameter': {
+      const expr = children.find(
+        child => child.kind === 'node' && child.rule === 'Expression',
+      );
+      const isIndex = children.findIndex(child => isToken(child, 'is'));
+      const kindNode = children.find(
+        child => child.kind === 'node' && child.rule === 'Kind',
+      );
       return {
         name: of<SemanticName>(first),
-        default: children[2] ? of<Expr>(children[2]) : null,
+        shape:
+          isIndex >= 0 && kindNode
+            ? { kind: of<string>(kindNode), pos: pos(children[isIndex]!) }
+            : null,
+        default: expr ? of<Expr>(expr) : null,
         pos: at,
       } satisfies Parameter;
+    }
     case 'Label':
       return (first as Leaf).text;
     // `into x`: the Name after `into` (ADR 0112).
@@ -1257,6 +1270,40 @@ const shapeExpr = (data: ShapeData, at: Pos): Expr => {
       },
     };
   }
+  if ('literal' in data) {
+    const lit = data.literal;
+    const inner: Expr =
+      lit.k === 'text'
+        ? text(lit.value)
+        : lit.k === 'bool'
+          ? { k: 'literal', pos: at, value: lit.value }
+          : lit.k === 'quantity'
+            ? lit.neg
+              ? {
+                  k: 'negate',
+                  pos: at,
+                  e: {
+                    k: 'quantity',
+                    pos: at,
+                    number: lit.text,
+                    unit: lit.unit,
+                  },
+                }
+              : {
+                  k: 'quantity',
+                  pos: at,
+                  number: lit.text,
+                  unit: lit.unit,
+                }
+            : lit.neg
+              ? {
+                  k: 'negate',
+                  pos: at,
+                  e: { k: 'number', pos: at, text: lit.text },
+                }
+              : { k: 'number', pos: at, text: lit.text };
+    return map([['literal', inner]]);
+  }
   if ('quantity' in data) {
     return map([['quantity', text(data.quantity)]]);
   }
@@ -1306,7 +1353,7 @@ const handler = (node: SemanticNode, of: Of): Handler => {
   // `on any message m`: the Fallback Handler (ADR 0064).
   const fallback = isToken(children[1], 'any');
   const params: Pattern[] = [];
-  const shapes: (ClauseShape | null)[] = [];
+  const shapes: (ShapeQualifier | null)[] = [];
   let guard: Guard | null = null;
   let during: SemanticName | null = null;
   let body: Stmt[] = [];

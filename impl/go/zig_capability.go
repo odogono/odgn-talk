@@ -1,10 +1,12 @@
 package northtalk
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 
 	"northtalk.org/go/internal/shape"
+	corevalue "northtalk.org/go/internal/value"
 )
 
 // Declarations are mirrored into each guest, independently of their public
@@ -173,6 +175,12 @@ func zigShape(s shape.Shape, depth int) (any, error) {
 		return map[string]any{"object": s.Name}, nil
 	case "quantity", "unitKind":
 		return map[string]any{s.Kind: s.Name}, nil
+	case "literal":
+		encoded, err := corevalue.Encode(s.Literal, false)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"literal": json.RawMessage(encoded)}, nil
 	case "list", "optional":
 		inner, err := zigShape(s.Of[0], depth+1)
 		return map[string]any{s.Kind: inner}, err

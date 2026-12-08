@@ -2,7 +2,7 @@
 
 Named Shapes ([ADR 0168](0168-scripts-declare-named-shapes-in-an-english-spelling.md)) and Clause Shapes ([ADR 0171](0171-a-handler-clause-may-require-a-shape-of-a-parameter.md)) let Scripts declare and test structured data, yet NorthTalk's tagged maps (`{type: "invoice", amount: GBP}`, `{code: "timeout", …}`) and enumerated options (`"ascending" or "descending"`) can only constrain a field to `"text"`, leaving discriminated unions unable to distinguish their variants ([#2445](https://github.com/odogono/odgn-talk/issues/2445), [#2054](https://github.com/odogono/odgn-talk/issues/2054), [#861](https://github.com/odogono/odgn-talk/issues/861)). Shapes now accept exact scalar literal values as a first-class `{literal: v}` Shape across `ShapeExpr`, the Shape check Built-ins, Host Shape constructors, the Host Manifest and the Group Fingerprint.
 
-```text
+```talk
 shape Event is {type: "invoice", amount: GBP} or {type: "refund", reason: text}
 shape Direction is "ascending" or "descending"
 ```
@@ -21,7 +21,7 @@ shape Direction is "ascending" or "descending"
   - Under `conforms`, `check` and `explain`, validation counts the wrapper node and its map entries (as `object` does, with no Unit-string re-parse since `v` is already a Value). Matching counts 1 pair plus, when both values are `text`, the Characters compared through the first that differs or the end of the shorter text (matching `compare` in `costs.toml`), so long text comparisons remain metered under Fuel.
 - **Host APIs and Capability load checks:**
   - Each embedding adds a constructor: `shape.literal(v)` in TS (taking `string | boolean | Value`, with [ADR 0120](0120-ts-host-functions-take-the-js-forms-of-their-shapes.md) JS forms matching each kind's Shape: `Shape<string>`, `Shape<boolean>`, `Shape<Decimal>` for numbers and `Shape<Value>` for Quantities), `Literal(v Value)` in Go, and `talk_literal(const talk_value *v, talk_shape **out)` in C. Each refuses values outside `text`, `number`, `quantity` and `boolean` as `invalid value`.
-  - Capability load-time literal checks (`wrong argument`) check literal arguments against `{literal: v}` (including inside `oneOf` and `optional`), rejecting e.g. `"sideways"` against `oneOf(literal("ascending"), literal("descending"))` or `100 cm` against `literal(1 m)` at load time.
+  - Capability load-time literal checks (`wrong argument`) check literal arguments against `{literal: v}` (including inside `oneOf` and `optional`), rejecting e.g. `"sideways"` against `oneOf(literal("ascending"), literal("descending"))` or `100 cm` against `literal(1 m)` at load time. To check negative numeric and Quantity literals, load-time literal recognition looks through unary `-` on numeric and Quantity literals (so signed literals such as `-5` against `text` are also caught at load time).
 
 ## Considered Options
 

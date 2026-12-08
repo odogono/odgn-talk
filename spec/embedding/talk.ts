@@ -222,6 +222,10 @@ export declare const shape: {
   value: Shape<Value>; // every value, including nested Function Values; not a storage encoding
   bytes: Shape<Uint8Array>; instant: Shape<bigint>; civilDate: Shape<Value>; range: Shape<Value>; path: Shape<Value>; pattern: Shape<Value>;
   function: Shape<Value>; // a Function Value; any data Shape refuses one with `not encodable`
+  literal(v: string): Shape<string>;
+  literal(v: boolean): Shape<boolean>;
+  literal(v: Decimal): Shape<Decimal>;
+  literal(v: Value): Shape<Value>;
   quantityOf(unit: string): Shape<Value>;
   quantityKind(kind: string): Shape<Value>;
   listOf(s: Shape): Shape<Value>;

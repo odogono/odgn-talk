@@ -1,0 +1,7 @@
+-- s.talk: literal-value Shapes (ADR 0191) and function Parameter Shapes (ADR 0192).
+
+shape Tag is {type: "invoice", code: 200, zero: -0, window: 10 days, active: true, note: nothing}
+
+function checked xs is a list, tag is a Tag, n is an integer = 1
+  return [xs, n, tag]
+end checked

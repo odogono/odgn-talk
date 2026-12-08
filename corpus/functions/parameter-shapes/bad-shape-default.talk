@@ -1,0 +1,6 @@
+-- bad-shape-default.talk: Named Shape default mismatch reports `bad default`.
+use Direction from helpers
+
+function f d is a Direction = "sideways"
+  return d
+end f

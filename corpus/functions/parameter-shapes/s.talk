@@ -1,0 +1,49 @@
+-- s.talk: direct, Library, Function Value and restricted-callback Parameter Shapes.
+use Direction, order, bump from helpers
+use transform from map
+
+shape Entry is {label: text, payload: any}
+
+script variable log = []
+
+function catchError fn
+  try
+    return {ok: fn()}
+  catch e
+    return {err: e}
+  end try
+end catchError
+
+function pair n is an integer, label is a text = "ok"
+  return [n, label]
+end pair
+
+function accept entry is an Entry
+  return the label of entry
+end accept
+
+on go
+  -- Direct calls: passing, defaulted, integer mismatch, large integer (> i64), left-to-right order.
+  put pair(4) after log
+  put pair(4, "custom") after log
+  put [100000000000000000000 is an integer, pair(100000000000000000000)] after log
+  put catchError(given: pair(1.5, 99)) after log
+  put catchError(given: pair(4, 99)) after log
+
+  -- Named Shape: nested `path` and `not encodable` for Function Value in `any`.
+  put accept({label: "hi", payload: 1}) after log
+  put catchError(given: accept({label: 7, payload: 1})) after log
+  put catchError(given: accept({label: "hi", payload: given x: x})) after log
+
+  -- Library call and Function Value call.
+  put order([1, 2]) after log
+  put catchError(given: order([1, 2], "sideways")) after log
+  put bump into fn
+  put fn(9) after log
+  put catchError(given: fn("nine")) after log
+
+  -- Restricted callback (`map.transform`): Kind Parameter Shape is permitted.
+  put {rules: [{from: ["a"], to: ["a"], transform: bump}]} into mapping
+  put transform({a: 1}, mapping) after log
+  put catchError(given: transform({a: "bad"}, mapping)) after log
+end go

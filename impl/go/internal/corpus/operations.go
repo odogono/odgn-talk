@@ -6,6 +6,7 @@ import (
 	"time"
 
 	talk "northtalk.org/go"
+	corevalue "northtalk.org/go/internal/value"
 )
 
 type operationReplay struct {
@@ -406,6 +407,17 @@ func setupShape(raw any) (talk.Shape, error) {
 	}
 	if x, ok := m["unitKind"].(string); ok {
 		return talk.QuantityKind(x), nil
+	}
+	if x, ok := m["literal"].(string); ok {
+		v, err := corevalue.ParseDisplay(x, nil)
+		if err != nil {
+			return talk.Shape{}, err
+		}
+		tv, err := construct(v)
+		if err != nil {
+			return talk.Shape{}, err
+		}
+		return talk.Literal(tv), nil
 	}
 	for _, key := range []string{"optional", "list"} {
 		if x, ok := m[key]; ok {

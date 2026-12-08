@@ -287,6 +287,7 @@ var (
 	FunctionShape  Shape // a Function Value; any data Shape refuses one with `not encodable`
 )
 
+func Literal(v Value) Shape          // exact scalar literal (text, number, quantity or boolean; ADR 0191)
 func QuantityOf(unit string) Shape   // exactly this Unit
 func QuantityKind(kind string) Shape // any Unit of this Unit Kind ("mass", "GBP")
 func ListOf(s Shape) Shape

@@ -72,6 +72,12 @@ func decodeEnvelopeShape(raw []byte) talk.Shape {
 				return talk.QuantityKind(envelopeText(x))
 			case "object":
 				return objectShape(envelopeText(x))
+			case "literal":
+				v, err := talk.DecodeValue(x, nil)
+				if err != nil {
+					envelopeError("invalid literal Shape")
+				}
+				return talk.Literal(v)
 			case "list":
 				return talk.ListOf(decodeEnvelopeShape(x))
 			case "optional":

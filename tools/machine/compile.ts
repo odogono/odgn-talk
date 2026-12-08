@@ -1267,8 +1267,7 @@ export class BodyCompiler {
   }
 
   // `p is a S` in a `function` head (ADR 0192): a Named Shape lowers to
-  // `check`; a Kind/`integer` lowers to `check-kind` once it joins
-  // machine.toml with the Core PRs.
+  // `check`, and a Kind or `integer` lowers to `check-kind`.
   parameterShape(s: Node, slot: number) {
     if (s.neg) {
       throw new Error('negated shape: write `is not a` in the body');
@@ -1280,9 +1279,7 @@ export class BodyCompiler {
       this.emit('call-builtin', ['check', 2]);
       this.emit('pop');
     } else {
-      throw new Error(
-        `check-kind ${s.kind}: lands in machine.toml with Core lowering`,
-      );
+      this.emit('check-kind', [s.kind]);
     }
   }
 

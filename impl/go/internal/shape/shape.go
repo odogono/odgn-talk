@@ -15,6 +15,7 @@ type Shape struct {
 	Of         []Shape
 	Fields     []Field
 	Open       bool
+	Literal    value.Value
 }
 type Field struct {
 	Key      string
@@ -32,6 +33,8 @@ func (s Shape) Expected() string {
 	switch s.Kind {
 	case "kind", "object", "quantity", "unitKind":
 		return s.Name
+	case "literal":
+		return s.Literal.Display()
 	case "optional":
 		return s.Of[0].Expected() + " or nothing"
 	case "oneOf":
@@ -44,6 +47,21 @@ func (s Shape) Expected() string {
 		return s.Kind
 	}
 }
+func literalMatches(want, got value.Value) bool {
+	switch want.Kind {
+	case value.Text:
+		return got.Kind == value.Text && got.Text() == want.Text()
+	case value.Boolean:
+		return got.Kind == value.Boolean && got.Bool == want.Bool
+	case value.Number:
+		return got.Kind == value.Number && got.Number().Compare(want.Number()) == 0
+	case value.Quantity:
+		return got.Kind == value.Quantity && got.Unit().String() == want.Unit().String() && got.Number().Compare(want.Number()) == 0
+	default:
+		return false
+	}
+}
+
 func pathKey(s string) value.Value { v, _ := value.NewText(s); return v }
 func child(path []value.Value, v value.Value) []value.Value {
 	out := append([]value.Value{}, path...)
@@ -120,6 +138,10 @@ func Check(v value.Value, s Shape, path []value.Value) *Mismatch {
 			if generated.Units.Unit[v.Unit().Slots[0].Unit].Kind == s.Name {
 				return nil
 			}
+		}
+	case "literal":
+		if literalMatches(s.Literal, v) {
+			return nil
 		}
 	case "optional":
 		if v.Kind == value.Nothing {

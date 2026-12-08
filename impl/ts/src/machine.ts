@@ -91,6 +91,7 @@ import {
   smallCoefficientOf,
 } from './operations';
 import { readDisplay } from './readers';
+import { decodeShapeCached, shapeDiagnostics } from './capabilities';
 import { validComputedMessageName } from './selectors';
 import { PEER_CALL, PEER_KIND, PEER_POST } from './peer-capability';
 import { MUSICAL_CLOCK } from './standard-capabilities';
@@ -206,7 +207,7 @@ const mapLiteralOf = (keys: Value) => {
 
 export class UnitLoadError extends Error {
   constructor(
-    readonly code: 'pattern too large' | 'initialiser failed',
+    readonly code: 'pattern too large' | 'initialiser failed' | 'bad default',
     readonly line: number,
     readonly col: number,
     readonly error: Value | null = null,
@@ -471,6 +472,28 @@ export const loadScript = (
       Number(at.get('column').asDecimal()?.toString() ?? 1),
       outcome.error,
     );
+  }
+  for (const body of unit.bodies) {
+    if (!body.defaultChecks?.length) {
+      continue;
+    }
+    for (const check of body.defaultChecks) {
+      const value = script.definitions[check.defaultDef]!;
+      let ok = false;
+      if (check.kind !== undefined) {
+        ok = isKind(value, check.kind).asBool() === true;
+      } else {
+        const decoded = decodeShapeCached(
+          script.definitions[check.definition!]!,
+        );
+        ok =
+          !decoded.error &&
+          shapeDiagnostics(value, decoded.shape!, true, 0).diags.length === 0;
+      }
+      if (!ok) {
+        throw new UnitLoadError('bad default', check.line, check.col);
+      }
+    }
   }
   return script;
 };
@@ -5378,6 +5401,15 @@ export class Run {
       case Op.IsKind:
         m.result = isKind(this.peek(), a as string);
         return this.replace(1, rate);
+      case Op.CheckKind: {
+        const value = this.peek();
+        if (!isKind(value, a as string).asBool()) {
+          throw wrongKind(a as string, value);
+        }
+        this.pay(rate);
+        frame.stack.pop();
+        return next(frame);
+      }
       case Op.IsEmpty:
         m.result = isEmpty(this.peek());
         return this.replace(1, rate);

@@ -11,6 +11,7 @@ const parser = @import("../syntax/parser.zig");
 const lexer = @import("../syntax/lexer.zig");
 const ast = @import("../syntax/ast.zig");
 const capabilities = @import("capabilities.zig");
+const shape_check = @import("shape_check.zig");
 const objects = @import("objects.zig");
 const verify = @import("verify.zig");
 const matcher = @import("matcher.zig");
@@ -246,6 +247,13 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
             }
             // Values retain these identities after the temporary Group goes away.
             // Their code stays immutable and gains a real Home only in a caller.
+            if (try checkDefaultShapes(a, gpa, &unit, l.definitions)) |bad_at| {
+                const at = try rangeAtPosition(a, src, bad_at, .operand);
+                const diags = try gpa.alloc(Diagnostic, 1);
+                diags[0] = .{ .code = "bad default", .line = at.start.line, .column = at.start.column, .end_line = at.end.line, .end_column = at.end.column };
+                l.destroy();
+                return .{ .refused = diags };
+            }
             l.constant_functions = group.functions;
             group.functions = .empty;
             for (l.constant_functions.items) |f| if (f.library == null) {
@@ -675,7 +683,39 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                 },
                 else => {},
             }
+            const unit = if (library) |l| &l.unit else &s.unit;
+            var scratch: std.heap.ArenaAllocator = .init(g.gpa);
+            defer scratch.deinit();
+            if (try checkDefaultShapes(scratch.allocator(), g.gpa, unit, definitions)) |bad_at| {
+                const at = try rangeAtPosition(g.gpa, source, bad_at, .operand);
+                g.write("diag {s} code=\"bad default\" pos={d}:{d} end={d}:{d}\n", .{ label, at.start.line, at.start.column, at.end.line, at.end.column });
+                return false;
+            }
             return true;
+        }
+
+        fn definitionByName(unit: *const lower.Unit, definitions: []*Value, name: []const u8) *Value {
+            for (unit.definitions, 0..) |n, i| if (std.mem.eql(u8, n, name)) return definitions[i];
+            unreachable;
+        }
+
+        /// Checks each function parameter default that also has a Parameter
+        /// Shape (ADR 0192), returning the first failing default's position.
+        fn checkDefaultShapes(a: Allocator, gpa: Allocator, unit: *const lower.Unit, definitions: []*Value) !?lower.Position {
+            for (unit.bodies) |body| {
+                for (body.default_checks) |dc| {
+                    const val = definitionByName(unit, definitions, dc.definition);
+                    if (dc.kind) |want| {
+                        if (!machine.isKind(val, want)) return dc.at;
+                    } else if (dc.shape_definition) |sdef| {
+                        const shape_val = definitionByName(unit, definitions, sdef);
+                        const outcome = try shape_check.run(a, gpa, val, shape_val, true, null);
+                        defer outcome.release();
+                        if (outcome.definition_error != null or outcome.diagnostics.len > 0) return dc.at;
+                    }
+                }
+            }
+            return null;
         }
 
         /// The Grants an extension or a Reload is checked against: the

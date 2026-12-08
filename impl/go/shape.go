@@ -37,8 +37,16 @@ func QuantityOf(unit string) Shape {
 	return Shape{shape.Shape{Kind: "quantity", Name: u.String()}}
 }
 func QuantityKind(kind string) Shape { return Shape{shape.Shape{Kind: "unitKind", Name: kind}} }
-func ListOf(s Shape) Shape           { return Shape{shape.Shape{Kind: "list", Of: []shape.Shape{s.inner}}} }
-func Optional(s Shape) Shape         { return Shape{shape.Shape{Kind: "optional", Of: []shape.Shape{s.inner}}} }
+func Literal(v Value) Shape {
+	switch v.inner.Kind {
+	case corevalue.Text, corevalue.Number, corevalue.Quantity, corevalue.Boolean:
+		return Shape{shape.Shape{Kind: "literal", Literal: v.inner}}
+	default:
+		panic(&HostError{InvalidValue, "A literal Shape requires text, a number, a Quantity or a boolean"})
+	}
+}
+func ListOf(s Shape) Shape   { return Shape{shape.Shape{Kind: "list", Of: []shape.Shape{s.inner}}} }
+func Optional(s Shape) Shape { return Shape{shape.Shape{Kind: "optional", Of: []shape.Shape{s.inner}}} }
 func OneOf(ss ...Shape) Shape {
 	out := shape.Shape{Kind: "oneOf"}
 	for _, s := range ss {

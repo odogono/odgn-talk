@@ -44,12 +44,42 @@ const Reader = struct {
         r.space();
         if (r.i >= r.s.len) return error.MalformedCase;
         switch (r.s[r.i]) {
-            '"', '\'' => {
-                const q = r.s[r.i];
+            '\'' => {
                 const start = r.i + 1;
-                const end = std.mem.indexOfScalarPos(u8, r.s, start, q) orelse return error.MalformedCase;
+                const end = std.mem.indexOfScalarPos(u8, r.s, start, '\'') orelse return error.MalformedCase;
                 r.i = end + 1;
                 return .{ .string = r.s[start..end] };
+            },
+            '"' => {
+                r.i += 1;
+                const start = r.i;
+                var escaped = false;
+                while (r.i < r.s.len and r.s[r.i] != '"') : (r.i += 1) {
+                    if (r.s[r.i] == '\\') {
+                        escaped = true;
+                        r.i += 1;
+                        if (r.i >= r.s.len) return error.MalformedCase;
+                    }
+                }
+                if (r.i >= r.s.len) return error.MalformedCase;
+                const raw = r.s[start..r.i];
+                r.i += 1;
+                if (!escaped) return .{ .string = raw };
+                var out: std.ArrayList(u8) = .empty;
+                var j: usize = 0;
+                while (j < raw.len) : (j += 1) {
+                    if (raw[j] == '\\' and j + 1 < raw.len) {
+                        j += 1;
+                        switch (raw[j]) {
+                            '"', '\\' => try out.append(a, raw[j]),
+                            'n' => try out.append(a, '\n'),
+                            'r' => try out.append(a, '\r'),
+                            't' => try out.append(a, '\t'),
+                            else => return error.MalformedCase,
+                        }
+                    } else try out.append(a, raw[j]);
+                }
+                return .{ .string = out.items };
             },
             '[' => {
                 r.i += 1;

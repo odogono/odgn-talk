@@ -33,6 +33,9 @@ func TestDecodeDefinitionErrors(t *testing.T) {
 		{num(42), "not a shape", "[]"},
 		{txt("bogus"), "unknown kind", "[]"},
 		{mapOf(pair("list", txt("number")), pair("optional", txt("text"))), "ambiguous shape", "[]"},
+		{mapOf(pair("literal", txt("a")), pair("list", txt("text"))), "ambiguous shape", "[]"},
+		{mapOf(pair("literal", value.Value{Kind: value.Nothing})), "invalid literal", `["literal"]`},
+		{mapOf(pair("literal", listOf(num(1)))), "invalid literal", `["literal"]`},
 		{mapOf(pair("quantity", txt("furlongs"))), "invalid unit", `["quantity"]`},
 		{mapOf(pair("unitKind", txt("weightiness"))), "unknown unit kind", `["unitKind"]`},
 		{mapOf(pair("object", num(1))), "invalid object kind", `["object"]`},
@@ -127,5 +130,20 @@ func TestDeepNestingIsStackSafe(t *testing.T) {
 	all, _ := Diagnostics(v, s, false, scanned)
 	if len(all) != 0 {
 		t.Fatalf("%+v", all[0])
+	}
+}
+
+func TestLiteralTextMetersComparedCharacters(t *testing.T) {
+	s, base := decode(t, mapOf(pair("literal", txt("aaaaaaaaaa"))))
+	diagsEq, scannedEq := Diagnostics(txt("aaaaaaaaaa"), s, true, base)
+	if len(diagsEq) != 0 {
+		t.Fatalf("equal text mismatched: %+v", diagsEq)
+	}
+	diagsDiff, scannedDiff := Diagnostics(txt("baaaaaaaaa"), s, true, base)
+	if len(diagsDiff) != 1 || diagsDiff[0].Expected != `"aaaaaaaaaa"` || diagsDiff[0].Got != "text" {
+		t.Fatalf("diff text diag: %+v", diagsDiff)
+	}
+	if scannedEq != base+1+10 || scannedDiff != base+1+1 {
+		t.Fatalf("scanned equal=%d diff=%d (base=%d)", scannedEq, scannedDiff, base)
 	}
 }

@@ -129,6 +129,16 @@ pub const Decimal = struct {
         return out;
     }
 
+    pub fn isInteger(self: Decimal) bool {
+        var n = self.coefficient;
+        var exp = self.exponent;
+        while (exp < 0) : (exp += 1) {
+            if (n % 10 != 0) return false;
+            n /= 10;
+        }
+        return true;
+    }
+
     pub fn integer(self: Decimal, comptime T: type) Error!T {
         var n = self.coefficient;
         var exp = self.exponent;

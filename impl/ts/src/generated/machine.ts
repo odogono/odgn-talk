@@ -341,6 +341,16 @@ export const instructions = [
     "suspends": false
   },
   {
+    "name": "check-kind",
+    "cost": "test",
+    "operands": [
+      "kind"
+    ],
+    "pops": 1,
+    "pushes": 0,
+    "suspends": false
+  },
+  {
     "name": "is-empty",
     "cost": "operator",
     "operands": [],

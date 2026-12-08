@@ -1,5 +1,6 @@
 import {
   coreVersions,
+  decodeValue,
   validMessageSelector,
   type GrantDecls,
   type Kind,
@@ -131,6 +132,18 @@ const shape = (value: unknown, depth = 0): Shape => {
       const name = string(data[k]);
       return k === 'quantity' ? { k, unit: name } : { k, kind: name };
     }
+  }
+  if ('literal' in data) {
+    const v = decodeValue(JSON.stringify(data.literal));
+    if (
+      v.kind !== 'text' &&
+      v.kind !== 'number' &&
+      v.kind !== 'quantity' &&
+      v.kind !== 'boolean'
+    ) {
+      throw new Error('Invalid manifest literal Shape');
+    }
+    return { k: 'literal', value: v };
   }
   if ('list' in data || 'optional' in data) {
     const k = 'list' in data ? 'list' : 'optional';

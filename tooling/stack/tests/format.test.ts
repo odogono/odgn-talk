@@ -440,3 +440,23 @@ test('prints map shorthand and spread entries as written (ADR 0189)', () => {
   expect(formatSource(formatted).source).toBe(formatted);
   expect(code(formatted)).toBe(code(source));
 });
+
+test('formats literal-value Shapes and function Parameter Shapes (ADRs 0191, 0192)', () => {
+  const source = [
+    'shape Event is { type: "invoice",  code: -5,  span: -10  days,  note: nothing } or true',
+    'function sort xs   is a list,  direction is a text="ascending"',
+    '  return xs',
+    'end sort',
+    '',
+  ].join('\n');
+  const formatted = [
+    'shape Event is {type: "invoice", code: -5, span: -10 days, note: nothing} or true',
+    'function sort xs is a list, direction is a text = "ascending"',
+    '  return xs',
+    'end sort',
+    '',
+  ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+  expect(code(formatted)).toBe(code(source));
+});

@@ -39,6 +39,7 @@ pub const Opcode = enum(u8) {
     greater_or_equal,
     member,
     is_kind,
+    check_kind,
     is_empty,
     can_convert,
     convert,

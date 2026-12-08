@@ -1,0 +1,5 @@
+-- bad-init.talk: `initialiser failed` must not cascade `bad default`.
+
+function f x is a number = 1 / 0
+  return x
+end f

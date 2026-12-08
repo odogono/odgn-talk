@@ -102,6 +102,18 @@ pub const Body = struct {
     /// Clause Shape's test, then the Guard. Tooling-only, never saved.
     shape_tests: []const ShapeTest = &.{},
     guard_at: u32 = 0,
+    /// For a Function, each parameter that has both a Parameter Shape and a
+    /// default, checked at load time after `init` runs (ADR 0192).
+    default_checks: []const DefaultCheck = &.{},
+};
+
+/// A Function parameter default checked against its Parameter Shape at load
+/// time (ADR 0192).
+pub const DefaultCheck = struct {
+    definition: []const u8,
+    shape_definition: ?[]const u8 = null,
+    kind: ?[]const u8 = null,
+    at: Position,
 };
 
 /// A Clause Shape's test: its argument (0-based), where it starts, and the
@@ -523,14 +535,52 @@ const Lowerer = struct {
         var f = try Frame.init(l, .function, l.text(fun.name), cb);
         defer f.deinit();
         var params: std.ArrayList([]const u8) = .empty;
+        var param_slots: std.ArrayList(u32) = .empty;
         for (fun.params) |p| {
-            _ = try f.addSlot(l.text(p.name));
+            const slot = try f.addSlot(l.text(p.name));
+            try param_slots.append(l.a, slot);
             if (p.default != null) {
                 const def = l.definition_index.get(try l.print("{s}.{s}", .{ l.text(fun.name), l.text(p.name) })).?;
                 try params.append(l.a, try l.print("{s} = {d}", .{ l.text(p.name), def }));
             } else try params.append(l.a, l.text(p.name));
         }
         try f.finishSlots();
+        // Parameter Shapes check each parameter left to right on entry
+        // (ADR 0192); defaults with a Parameter Shape are also checked at load.
+        var default_checks: std.ArrayList(DefaultCheck) = .empty;
+        for (fun.params, 0..) |p, i| if (p.shape) |k| {
+            const slot = param_slots.items[i];
+            var shape_def: ?[]const u8 = null;
+            var kind_name: ?[]const u8 = null;
+            if (!k.kind.civil_date and l.isShape(l.text(k.kind.name))) {
+                const shape_name = l.text(k.kind.name);
+                try f.load(slot, k.is);
+                try f.loadShape(shape_name, k.is);
+                try f.emit(.call_builtin, &.{ .{ .text = "check" }, .{ .int = 2 } }, k.is, "");
+                try f.emit(.pop, &.{}, k.is, "");
+                if (p.default != null) {
+                    shape_def = if (l.localShape(shape_name) != null) shape_name else blk: {
+                        const im = l.imports.get(shape_name).?;
+                        break :blk try l.print("{s}:{s}", .{ im.library, im.name });
+                    };
+                }
+            } else {
+                const kind = try f.kindText(k.kind);
+                try f.load(slot, k.is);
+                try f.emit(.check_kind, &.{.{ .text = kind }}, k.is, "");
+                kind_name = kind;
+            }
+            if (p.default != null) {
+                const pos = l.lines.position(p.default_start);
+                try default_checks.append(l.a, .{
+                    .definition = try l.print("{s}.{s}", .{ l.text(fun.name), l.text(p.name) }),
+                    .shape_definition = shape_def,
+                    .kind = kind_name,
+                    .at = .{ .line = @intCast(pos.line), .column = @intCast(pos.column) },
+                });
+            }
+        };
+        f.body.info.default_checks = try default_checks.toOwnedSlice(l.a);
         try f.block(fun.body);
         try f.endAt(l.position(fun.end));
         return f.done(params.items);
@@ -2427,6 +2477,18 @@ const Frame = struct {
             .unit => |t| try f.shapeWrapper("quantity", l.text(t), at),
             .unit_kind => |t| try f.shapeWrapper("unitKind", l.text(t), at),
             .object => |t| try f.shapeWrapper("object", l.text(t), at),
+            .literal => |lit| {
+                if (l.tree.tokens[lit.value].kind == .word and std.mem.eql(u8, l.text(lit.value), "nothing")) {
+                    return f.constAt(try f.textConstant("nothing"), at);
+                }
+                if (lit.minus != null) {
+                    try f.constAt(try f.literalConstant(.{ .minus = null, .value = lit.value, .unit = lit.unit }), at);
+                    try f.emit(.negate, &.{}, at, "");
+                } else {
+                    try f.constAt(try f.literalConstant(lit), at);
+                }
+                try f.shapeMapOf(&.{"literal"}, at);
+            },
             .list => |x| {
                 try f.shapeValue(x, at);
                 try f.shapeMapOf(&.{"list"}, at);

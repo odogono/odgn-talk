@@ -6,6 +6,8 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const model = @import("../value.zig");
+const display = @import("../display.zig");
+const encoding = @import("../encoding.zig");
 const units = @import("../units.zig");
 const check = @import("../check/check.zig");
 const grammar = @import("../generated/grammar.zig").grammar;
@@ -67,6 +69,8 @@ pub const Shape = struct {
         object: []const u8,
         one_of: []*Shape,
         optional: *Shape,
+        /// A scalar literal value (text, number, Quantity or boolean; ADR 0191).
+        literal: *Value,
     },
 
     pub fn retain(s: *Shape) *Shape {
@@ -94,6 +98,7 @@ pub const Shape = struct {
                 for (xs) |x| x.release();
                 a.free(xs);
             },
+            .literal => |v| v.release(),
         }
         a.destroy(s);
     }
@@ -153,6 +158,18 @@ pub const Shape = struct {
         return make(a, .{ .one_of = shapes });
     }
 
+    /// A scalar literal Shape (ADR 0191). Accepts text, number, Quantity or
+    /// boolean; retains `v`.
+    pub fn literal(a: Allocator, v: *const Value) (Allocator.Error || error{InvalidValue})!*Shape {
+        switch (v.data) {
+            .text, .number, .quantity, .bool => {},
+            else => return error.InvalidValue,
+        }
+        const held = @constCast(v).retain();
+        errdefer held.release();
+        return make(a, .{ .literal = held });
+    }
+
     /// A Shape from its data-model JSON (the Host Manifest's, chapter 9).
     /// Allocated with `a`, which its parts keep.
     pub fn fromJson(a: Allocator, j: std.json.Value) (Allocator.Error || error{InvalidValue})!*Shape {
@@ -178,6 +195,11 @@ pub const Shape = struct {
                 if (obj.get("object")) |u| {
                     const t = jsonText(u) orelse return error.InvalidValue;
                     return Shape.objectOf(a, t);
+                }
+                if (obj.get("literal")) |u| {
+                    const v = encoding.decodeParsed(a, u, .{}) catch |e| return if (e == error.OutOfMemory) error.OutOfMemory else error.InvalidValue;
+                    defer v.release();
+                    return Shape.literal(a, v);
                 }
                 if (obj.get("list")) |u| {
                     const inner = try fromJsonDepth(a, u, depth + 1);
@@ -253,6 +275,7 @@ pub const Shape = struct {
                 break :blk out.items;
             },
             .optional => |inner| try std.fmt.allocPrint(a, "{s} or nothing", .{try inner.expected(a)}),
+            .literal => |v| try display.string(a, v),
         };
     }
 
@@ -387,6 +410,10 @@ const Checker = struct {
             },
             .object => {
                 if (v.data == .object and std.mem.eql(u8, v.data.object.kind, s.data.object)) return null;
+                return try c.wrong(s, v);
+            },
+            .literal => |want| {
+                if (literalMatches(want, v)) return null;
                 return try c.wrong(s, v);
             },
             .list => |inner| {
@@ -1129,6 +1156,27 @@ fn acceptsLiteral(context: *const anyopaque, index: usize, literal: check.Litera
     return shapeTakes(op.args[index], literal);
 }
 
+/// Whether `got` matches a scalar literal Shape's value (ADR 0191).
+/// Quantities require an exact normalized Unit as well as equal numeric value.
+pub fn literalMatches(want: *const Value, got: *const Value) bool {
+    return switch (want.data) {
+        .text => |wt| got.data == .text and std.mem.eql(u8, got.data.text, wt),
+        .bool => |wb| got.data == .bool and got.data.bool == wb,
+        .number => |wn| got.data == .number and got.data.number.order(wn) == .eq,
+        .quantity => |wq| got.data == .quantity and std.meta.eql(got.data.quantity.unit, wq.unit) and got.data.quantity.number.order(wq.number) == .eq,
+        else => false,
+    };
+}
+
+fn parseLiteralNumber(raw: []const u8, neg: bool) ?model.Decimal {
+    var d = if (std.mem.startsWith(u8, raw, "0x")) blk: {
+        const v = std.fmt.parseInt(u128, raw[2..], 16) catch return null;
+        break :blk model.Decimal{ .negative = false, .coefficient = v, .exponent = 0 };
+    } else model.Decimal.parse(raw) catch return null;
+    if (neg) d = d.negate();
+    return d;
+}
+
 /// Whether a Shape takes a literal of this kind (chapter 9, Shapes: at load).
 fn shapeTakes(s: *const Shape, literal: check.Literal) bool {
     return switch (s.data) {
@@ -1142,12 +1190,27 @@ fn shapeTakes(s: *const Shape, literal: check.Literal) bool {
             else => false,
         },
         .quantity_of => |q| literal == .quantity and blk: {
-            const u = units.Unit.parse(literal.quantity) catch break :blk false;
+            const u = units.Unit.parse(literal.quantity.unit) catch break :blk false;
             break :blk std.meta.eql(u, q.unit);
         },
         .quantity_kind => |name| literal == .quantity and blk: {
-            const u = units.Unit.parse(literal.quantity) catch break :blk false;
+            const u = units.Unit.parse(literal.quantity.unit) catch break :blk false;
             break :blk ofKind(u, name);
+        },
+        .literal => |want| switch (want.data) {
+            .text => |wt| literal == .text and std.mem.eql(u8, literal.text, wt),
+            .bool => |wb| literal == .boolean and literal.boolean == wb,
+            .number => |wn| literal == .number and blk: {
+                const n = parseLiteralNumber(literal.number.raw, literal.number.neg) orelse break :blk false;
+                break :blk n.order(wn) == .eq;
+            },
+            .quantity => |wq| literal == .quantity and blk: {
+                const u = units.Unit.parse(literal.quantity.unit) catch break :blk false;
+                if (!std.meta.eql(u, wq.unit)) break :blk false;
+                const n = parseLiteralNumber(literal.quantity.raw, literal.quantity.neg) orelse break :blk false;
+                break :blk n.order(wq.number) == .eq;
+            },
+            else => false,
         },
         .list => literal == .list,
         .map => |m| literal == .open_map or literal == .map and blk: {
