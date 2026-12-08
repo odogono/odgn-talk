@@ -50,21 +50,14 @@ test('else if chain positions each arm at its own if token', () => {
 });
 
 test('lambda inside if expression captures names from all branches in source order', () => {
-  const unit = compileSource(
-    's',
-    'script',
+  const { code } = bodyCode(
     'on t flag, x, y\n  put given z: if flag then z + x else z + y into f\nend t\n',
-    {},
   );
-  const body = unit.bodies.find(b => b.name === 't')!;
-  const loads = unit.code
-    .slice(body.start, body.end)
-    .filter(i => i.op === 'load')
-    .map(i => i.notes?.[0]);
+  const loads = code.filter(i => i.op === 'load').map(i => i.notes?.[0]);
   expect(loads).toEqual(['flag', 'x', 'y']);
 });
 
-test('if expression compiles in constants, script variables, defaults, guards and whose', () => {
+test('if expression lowers in constants, script variables, defaults, guards and whose', () => {
   const unit = compileSource(
     's',
     'script',
@@ -80,5 +73,65 @@ test('if expression compiles in constants, script variables, defaults, guards an
     ].join('\n') + '\n',
     {},
   );
-  expect(unit.bodies.length).toBeGreaterThan(0);
+  const initBody = unit.bodies.find(b => b.kind === 'init')!;
+  const initCode = unit.code.slice(initBody.start, initBody.end);
+  expect(
+    initCode.filter(i => i.op === 'branch-false').map(i => [i.line, i.col]),
+  ).toEqual([
+    [1, 14],
+    [2, 21],
+    [3, 16],
+  ]);
+  expect(
+    initCode.filter(i => i.op === 'jump').map(i => [i.line, i.col]),
+  ).toEqual([
+    [1, 14],
+    [2, 21],
+    [3, 16],
+  ]);
+
+  const gBody = unit.bodies.find(b => b.name === 'g')!;
+  const gCode = unit.code.slice(gBody.start, gBody.end);
+  // Guard's own `branch-false` shares the Guard's first token (6:18) with the `IfExpr`.
+  expect(
+    gCode.filter(i => i.op === 'branch-false' && i.line === 6 && i.col === 18)
+      .length,
+  ).toBe(2);
+  expect(
+    gCode.filter(i => i.op === 'jump' && i.line === 6 && i.col === 18).length,
+  ).toBe(1);
+  expect(
+    gCode.filter(i => i.op === 'branch-false' && i.line === 7 && i.col === 30)
+      .length,
+  ).toBe(1);
+  expect(
+    gCode.filter(i => i.op === 'jump' && i.line === 7 && i.col === 30).length,
+  ).toBe(1);
+});
+
+test('unselected branch cannot hide an unresolved name', () => {
+  expect(() =>
+    compileSource(
+      's',
+      'script',
+      'constant c = if true then 1 else nosuch\n',
+      {},
+    ),
+  ).toThrow();
+});
+
+test('else branch keeps call-argument `at` labels while cond and then use Path Access', () => {
+  const { code: labelled } = bodyCode(
+    'on t ready, p, q, ship1, ship2, bay\n  dock if ready at p then ship1 at q else ship2 at bay\nend t\n',
+  );
+  expect(labelled.filter(i => i.op === 'path-get').length).toBe(2);
+  const sendLabelled = labelled.find(i => i.op === 'send-up')!;
+  expect(sendLabelled.args).toEqual(['dock:at:', 2]);
+
+  const { code: literalPath } = bodyCode(
+    'on t ready, p, q, ship1, ship2\n  dock if ready at p then ship1 at q else ship2 at /bay\nend t\n',
+  );
+  expect(literalPath.filter(i => i.op === 'path-get').length).toBe(3);
+  const sendPlain = literalPath.find(i => i.op === 'send-up')!;
+  expect(sendPlain.args).toEqual(['dock', 1]);
 });

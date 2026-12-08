@@ -30,9 +30,9 @@ The Recovery Offer, choice and Recovery Catch forms below use [chapter 4's struc
 
 A Reserved Word is never a Name, anywhere. Each one is reserved for a reason:
 
-- **Block structure:** `end`, `else`, `when`, `catch`, `finally` and `after` end or continue a block at the start of a statement, and `then` ends a condition. None of them can be a Handler name.
+- **Block structure:** `end`, `else`, `when`, `catch`, `finally` and `after` end or continue a block at the start of a statement, and `then` ends a condition (`then` and `else` also delimit conditional expressions). None of them can be a Handler name.
 - **The words that start statements:** if `add` were contextual, `add 1 to x` and a Command Call `add 1` would differ only at `to`, arbitrarily far in. The same holds for every word that starts a statement, except `next`: `next repeat` is decided on its two tokens, so `next` stays contextual.
-- **`given`** starts a Lambda, decided on its first token.
+- **`given`** starts a Lambda and **`if`** starts a conditional expression in operand position, each decided on its first token.
 - **`in`** makes `x is in r` (membership) a decision on one token, not three. **`wait`** makes `… and wait` a decision on two. **`the`, `of`, `is`, `not`, `and` and `or`** are the expression words.
 - **`to`, `into`, `be`, `then` and `where`** aren't needed to parse valid source. They are reserved because they put first errors on the right token: `put 1 + into x` fails at `into`, not at `x`.
 - **Constants:** `true`, `false`, `nothing`, `it` and `me`.
@@ -194,7 +194,7 @@ Entry          ::= NL* ( Declaration | Statement NL | Expression NL )
 An Entry is what a Session reads at its prompt ([ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [chapter 12](12-sessions-and-tooling.md)). It is decided on its first token, with no second parse:
 
 - A word that starts a declaration (`on`, `function`, `private`, `use` or `constant`, and `script` before `variable`) starts one.
-- A Reserved Word that starts a statement (`put`, `if`, `replace`, `wait`, …) starts one, and so do `next` before `repeat` and `with` before `timeout`. To evaluate a conditional expression or expression-form `replace` at a prompt, wrap it in parentheses, as in `(if ok then 1 else 0)`.
+- A Reserved Word that starts a statement (`put`, `if`, `wait`, …) starts one, and so do `next` before `repeat` and `with` before `timeout`. To evaluate a conditional expression at a prompt, wrap it in parentheses, as in `(if ok then 1 else 0)`.
 - Any other Name starts a Command Call only if the Session Script has a Handler whose Selector starts with that Name, or the Name is `say` ([chapter 12](12-sessions-and-tooling.md#the-console)). Anything else, including an Entry that starts with `the`, `not`, `given` or a constant, is an expression, and its value is echoed. So `n - 1` echoes a value rather than calling a Handler `n` with `-1`.
 
 ## Handlers

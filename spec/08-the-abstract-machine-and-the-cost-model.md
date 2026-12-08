@@ -487,7 +487,7 @@ In the rules, ⟦e⟧ is the lowering of `e`. For an expression, it pushes one v
 | `not a`, `-a` | ⟦a⟧ `not`, or `negate` |
 | `a and b` | ⟦a⟧ `branch-false L1` ⟦b⟧ `check-boolean` `jump L2`, L1: `const false`, L2: |
 | `a or b` | ⟦a⟧ `branch-true L1` ⟦b⟧ `check-boolean` `jump L2`, L1: `const true`, L2: |
-| `if c then a else b` | ⟦c⟧ `branch-false L1` ⟦a⟧ `jump L2`, L1: ⟦b⟧, L2: |
+| `if c then a else b` (expression) | ⟦c⟧ `branch-false L1` ⟦a⟧ `jump L2`, L1: ⟦b⟧, L2: |
 | `the k of x`, `x's k` | ⟦x⟧ `get-key k` |
 | `the (k) of x` | ⟦k⟧ ⟦x⟧ `get-key-computed` |
 | `the p of x`, for a Built-in property | ⟦x⟧ `property p`, or ⟦x⟧ ⟦d⟧ `property-delimited p` with `delimited by d` |
