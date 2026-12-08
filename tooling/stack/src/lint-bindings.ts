@@ -1513,7 +1513,7 @@ export const lintBindings = (
           hint:
             firstLabel === 'at'
               ? 'If at was meant as Path Access, wrap that argument in parentheses.'
-              : `Check the label, or for a missing operator or comma after ${base}.`,
+              : `Check the label, or look for a missing operator or comma before ${firstLabel}.`,
         });
       }
     }

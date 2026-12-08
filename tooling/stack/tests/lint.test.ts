@@ -1687,7 +1687,7 @@ test('unmatched-labelled-command warns on unmatched labelled calls sharing a kno
     item => item.id === 'unmatched-labelled-command',
   );
   expect(wordItems).toHaveLength(1);
-  expect(wordItems[0]!.message).toContain('missing operator or comma');
+  expect(wordItems[0]!.message).toContain('missing operator or comma before b');
 
   // Local Handler sharing its first word (`dock` vs `dock:at:`, `move:to:` vs `move:from:`).
   const localAt =

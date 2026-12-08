@@ -354,7 +354,7 @@ describe('non-normative Argument Label parser hints (ADR 0190)', () => {
     expect(headBreak.error?.message).toContain('label `to`');
   });
 
-  test('failed Chunk Expression and Element Reference expecting `of` suggest parentheses', () => {
+  test('failed Chunk Expression and Element Reference expecting `of` suggest parentheses only for a one-word kind with a bare Name index', () => {
     const chunk = parseSource('on t\n  move word toward x\nend t\n');
     expect(chunk.error?.code).toBe('unexpected token');
     expect([chunk.error?.tok.line, chunk.error?.tok.col]).toEqual([2, 20]);
@@ -366,6 +366,16 @@ describe('non-normative Argument Label parser hints (ADR 0190)', () => {
     expect([elem.error?.tok.line, elem.error?.tok.col]).toEqual([2, 23]);
     expect(elem.error?.message).toContain('`of` after `element`');
     expect(elem.error?.message).toContain('`(element)`');
+
+    const numeric = parseSource('on t\n  put item 2 into x\nend t\n');
+    expect(numeric.error?.code).toBe('unexpected token');
+    expect(numeric.error?.message).toContain('`of` after `item`');
+    expect(numeric.error?.message).not.toContain('(item)');
+
+    const twoWord = parseSource('on t\n  move code point a b\nend t\n');
+    expect(twoWord.error?.code).toBe('unexpected token');
+    expect(twoWord.error?.message).toContain('`of` after `code point`');
+    expect(twoWord.error?.message).not.toContain('(code point)');
   });
 
   test('stray operand after a Quantity hints at wrapping the number in parentheses', () => {
@@ -373,7 +383,9 @@ describe('non-normative Argument Label parser hints (ADR 0190)', () => {
     expect(qty.error?.code).toBe('unexpected token');
     expect([qty.error?.tok.line, qty.error?.tok.col]).toEqual([2, 13]);
     expect(qty.error?.message).toContain('`m` parsed as a Unit');
-    expect(qty.error?.message).toContain('wrap the number in parentheses');
+    expect(qty.error?.message).toContain(
+      'if `m` is a label, wrap the number in parentheses',
+    );
 
     const clamp = parseSource('on t\n  clamp 5 min 0 max 10\nend t\n');
     expect(clamp.error?.code).toBe('unexpected token');

@@ -732,7 +732,7 @@ class Parser {
       ) {
         this.fail(
           t,
-          `end of line (\`${this.prev.v}\` parsed as a Unit; wrap the number in parentheses if it is a label)`,
+          `end of line (\`${this.prev.v}\` parsed as a Unit; if \`${this.prev.v}\` is a label, wrap the number in parentheses)`,
         );
       }
       this.fail(t, 'end of line');
@@ -3432,12 +3432,14 @@ class Parser {
     return { k: 'Name', name: w };
   }
 
-  private expectOf(kind: string) {
+  private expectOf(kind: string, index: Node) {
     const t = this.peek(0, 'operator');
     if (!this.isWord(t, 'of')) {
       this.fail(
         t,
-        `\`of\` after \`${kind}\` (for a variable named \`${kind}\`, write \`(${kind})\`)`,
+        index.k === 'Name' && !kind.includes(' ')
+          ? `\`of\` after \`${kind}\` (for a variable named \`${kind}\`, write \`(${kind})\`)`
+          : `\`of\` after \`${kind}\``,
       );
     }
     this.next('operator');
@@ -3448,7 +3450,7 @@ class Parser {
     const frame = this.enter('Chunk', kind.startsWith('code ') ? 2 : 1);
     try {
       const index = (yield this.range()) as Node;
-      this.expectOf(kind);
+      this.expectOf(kind, index);
       return { k: 'Chunk', kind, index, of: (yield this.postfix()) as Node };
     } finally {
       this.leave(frame);
@@ -3461,7 +3463,7 @@ class Parser {
     const frame = this.enter('Chunk', 1);
     try {
       const index = (yield this.range()) as Node;
-      this.expectOf(kind);
+      this.expectOf(kind, index);
       return { k: 'ObjectElement', index, of: (yield this.postfix()) as Node };
     } finally {
       this.leave(frame);
