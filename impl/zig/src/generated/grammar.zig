@@ -938,7 +938,7 @@ pub const grammar: GrammarTable = .{
         },
         .{
             .name = "map-key",
-            .rule = "in `{…}`, a word or text followed by `:` is a key, Reserved Words except `offer` included; in a map pattern, a word without `:` is the shorthand `{name}`",
+            .rule = "in `{…}`, a word or text followed by `:` is a key, Reserved Words included; a Name followed by `,` or `}` is the shorthand `{name}`, in a map literal as in a map pattern",
         },
         .{
             .name = "next-repeat",

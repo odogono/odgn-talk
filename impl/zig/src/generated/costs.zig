@@ -135,6 +135,10 @@ pub const costs: CostsTable = .{
             .issue = "#2384",
             .change = "Language 1.0-rc.5 activates the Ask Word (ADR 0185) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration.",
         },
+        .{
+            .issue = "#2444",
+            .change = "map-extend joins a map literal's spread and later entries (ADR 0189) at 4 + entries(result) / 16 Fuel and size(result) allocation; Cost Model 0 remains provisional.",
+        },
     },
     .measure = .{
         .size = "the logical size of the value, as the [[size]] table gives it",
@@ -408,6 +412,11 @@ pub const costs: CostsTable = .{
         .{
             .key = "map",
             .fuel = "2 + 2 * count",
+            .alloc = "size(result)",
+        },
+        .{
+            .key = "map-extend",
+            .fuel = "4 + entries(result) / 16",
             .alloc = "size(result)",
         },
         .{

@@ -715,6 +715,14 @@ export const instructions = [
     "suspends": false
   },
   {
+    "name": "map-extend",
+    "cost": "map-extend",
+    "operands": [],
+    "pops": 2,
+    "pushes": 1,
+    "suspends": false
+  },
+  {
     "name": "make-pattern",
     "cost": "make-pattern",
     "operands": [
@@ -1926,6 +1934,16 @@ export const costModel = {
       "fuel": [
         [0, 0, 2, 1],
         [15, 0, 2, 1]
+      ],
+      "alloc": [
+        [1, 2, 1, 1]
+      ]
+    },
+    {
+      "key": "map-extend",
+      "fuel": [
+        [0, 0, 4, 1],
+        [8, 2, 1, 16]
       ],
       "alloc": [
         [1, 2, 1, 1]
