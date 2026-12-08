@@ -1038,13 +1038,20 @@ const everyOfEdit = (
   if (!put || !loop || !name || !walked || !condition || hasComment(loop)) {
     return undefined;
   }
-  // Each read of the loop variable, but not a key spelled the same.
+  // Each read of the loop variable, but not a key spelled the same. A
+  // shorthand `{x}` is both, so it becomes `{x: it}` (ADR 0189).
   const keys = new Set<Token>();
+  const shorthands = new Set<Token>();
   const work = [condition];
   while (work.length) {
     const node = work.pop()!;
     if (node.rule === 'Key' || node.rule === 'MapKey') {
       tokensIn(node).forEach(token => keys.add(token));
+    }
+    if (node.rule === 'Map') {
+      nodes(node)
+        .filter(child => child.rule === 'Name')
+        .forEach(child => tokensIn(child).forEach(t => shorthands.add(t)));
     }
     work.push(...nodes(node));
   }
@@ -1056,7 +1063,7 @@ const everyOfEdit = (
   for (const token of [...reads].reverse()) {
     text =
       text.slice(0, token.pos - span.start) +
-      'it' +
+      (shorthands.has(token) ? `${token.raw}: it` : 'it') +
       text.slice(token.end - span.start);
   }
   const lead = tokensIn(condition)[0]!;

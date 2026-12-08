@@ -66,9 +66,9 @@ test('display text splits hidden scalar values and keeps literal backslashes', (
   }
 });
 
-test('display quotes an offer map key, which source reserves', () => {
+test('display writes an offer map key bare, as chapter 11 writes it', () => {
   const value = record({ offer: num(1), if: bool(true) });
-  expect(value.toString()).toBe('{"offer": 1, if: true}');
+  expect(value.toString()).toBe('{offer: 1, if: true}');
   const decoded = readDisplay(value.toString());
   expect(decoded.equals(value)).toBe(true);
   expect(decoded.toString()).toBe(value.toString());

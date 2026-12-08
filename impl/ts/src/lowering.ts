@@ -1600,6 +1600,41 @@ class BodyLowering {
 
   // ------------------------------------------------------------- Containers
 
+  // A map literal (ADR 0189): without a spread, one `map`. Otherwise the
+  // first run of written entries, possibly empty, is a `map`; each `...e` is
+  // ⟦e⟧ `map-extend` at its `...`, and each later run is `map` `map-extend`.
+  *mapLiteral(e: Expr & { k: 'map' }): Task {
+    let run: { key: string; value: Expr }[] = [];
+    let first = true;
+    for (const entry of e.entries) {
+      if (entry.key !== null) {
+        run.push({ key: entry.key, value: entry.value });
+        continue;
+      }
+      if (first || run.length) {
+        yield* this.mapRun(run, e.pos, !first);
+      }
+      first = false;
+      run = [];
+      yield this.expr(entry.value);
+      this.emit(entry.pos, 'map-extend');
+    }
+    if (first || run.length) {
+      yield* this.mapRun(run, e.pos, !first);
+    }
+  }
+
+  *mapRun(run: { key: string; value: Expr }[], at: Pos, extend: boolean): Task {
+    for (const entry of run) {
+      yield this.expr(entry.value);
+    }
+    const keys = `[${run.map(entry => textDisplay(entry.key)).join(', ')}]`;
+    this.emit(at, 'map', this.u.constant(keys), run.length);
+    if (extend) {
+      this.emit(at, 'map-extend');
+    }
+  }
+
   // A Path Literal (chapter 8): a constant with no holes, else runs of keys
   // and positions as constants, each hole made into a Path and joined, so it
   // is checked before the next is evaluated.
@@ -2528,18 +2563,8 @@ class BodyLowering {
           this.emit(at, item.spread ? 'list-extend' : 'list-append');
         }
         return;
-      case 'map': {
-        for (const entry of e.entries) {
-          yield this.expr(entry.value);
-        }
-        const keys = `[${e.entries.map(entry => textDisplay(entry.key)).join(', ')}]`;
-        return void this.emit(
-          at,
-          'map',
-          this.u.constant(keys),
-          e.entries.length,
-        );
-      }
+      case 'map':
+        return yield* this.mapLiteral(e);
       case 'path':
         return yield* this.pathLiteral(e);
       case 'path-get':

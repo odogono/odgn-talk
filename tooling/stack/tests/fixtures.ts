@@ -323,6 +323,12 @@ export const fixtures: readonly {
     negative: 'on demo {length: n}\nend demo',
   },
   {
+    // A shorthand `{name}` writes the key too (ADR 0189).
+    id: 'key-shadows-property',
+    positive: 'on demo length\nput {length} into x\nend demo',
+    negative: 'on demo {length}\nput {...length} into x\nend demo',
+  },
+  {
     id: 'unconvertible-literal',
     positive: script('put "2025-02-29" as civil date into x'),
     negative: script('put "2024-02-29" as civil date into x'),

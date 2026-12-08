@@ -1285,6 +1285,28 @@ test('rename updates explicit endings and keeps unrelated local scopes intact', 
   });
   expect(sent.at(-1)!.error?.code).toBe(-32_602);
 });
+test('a shorthand map entry is a read: definition, and rename keeps its key', () => {
+  const { request } = setup(
+    'on t id\n put {id, x: 1} into m\n let {m2} be m\n return {...m, m2}\nend t',
+  );
+  expect(request('textDocument/definition', at(1, 7))).toEqual({
+    uri,
+    range: {
+      start: { line: 0, character: 5 },
+      end: { line: 0, character: 7 },
+    },
+  });
+  expect(
+    request('textDocument/rename', { ...at(0, 5), newName: 'ident' }).changes[
+      uri
+    ]!.map(e => e.newText),
+  ).toEqual(['ident', 'id: ident']);
+  expect(
+    request('textDocument/rename', { ...at(2, 7), newName: 'mm' }).changes[
+      uri
+    ]!.map(e => e.newText),
+  ).toEqual(['m2: mm', 'm2: mm']);
+});
 test('close restores workspace Library source and refreshes importing documents', () => {
   const { server, request } = setup(
     'use answer from maths\non demo\n put answer into x\nend demo',

@@ -1,0 +1,40 @@
+unit maps script
+constants
+  0 nothing
+  1 1
+  2 ["id", "x"]
+  3 []
+  4 ["x"]
+  5 2
+  6 ["y"]
+  7 ["offer"]
+bodies
+  0 init initialiser () locals 1 0000..0001
+  1 handler t clause 1 (id, base, extra) locals 8 0002..0025
+code
+  0000 1:1 const 0 ; nothing
+  0001 1:1 return
+  0002 2:8 load 1 ; id
+  0003 2:15 const 1 ; 1
+  0004 2:7 map 2 2 ; ["id", "x"]
+  0005 2:3 store 4 ; a
+  0006 3:7 map 3 0 ; []
+  0007 3:11 load 2 ; base
+  0008 3:8 map-extend
+  0009 3:3 store 5 ; b
+  0010 4:11 const 1 ; 1
+  0011 4:7 map 4 1 ; ["x"]
+  0012 4:17 load 2 ; base
+  0013 4:14 map-extend
+  0014 4:26 const 5 ; 2
+  0015 4:7 map 6 1 ; ["y"]
+  0016 4:7 map-extend
+  0017 4:32 load 3 ; extra
+  0018 4:29 map-extend
+  0019 4:3 store 6 ; c
+  0020 5:15 const 1 ; 1
+  0021 5:7 map 7 1 ; ["offer"]
+  0022 5:3 store 7 ; d
+  0023 6:1 const 0 ; nothing
+  0024 6:1 return
+  0025 6:1 clause-fail

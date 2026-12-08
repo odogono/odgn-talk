@@ -48,6 +48,9 @@
           "include": "#use"
         },
         {
+          "include": "#map-key"
+        },
+        {
           "include": "#keywords"
         },
         {
@@ -204,6 +207,14 @@
           "include": "#code"
         }
       ]
+    },
+    "map-key": {
+      "match": "(?:(?<=\\{)|(?<=,))[ \\t]*([A-Za-z_][A-Za-z0-9_]*)(?=[ \\t]*:(?!:))",
+      "captures": {
+        "1": {
+          "name": "variable.other.northtalk"
+        }
+      }
     },
     "quoted-text": {
       "name": "string.quoted.double.northtalk",

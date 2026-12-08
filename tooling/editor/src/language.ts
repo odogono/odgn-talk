@@ -231,7 +231,10 @@ export const northtalkParser: StreamParser<State> = {
           /^\s*catch\b/.test(before) &&
           /^\s+unwind\b/.test(after)) ||
         (name === 'unwind' && /^\s*catch\b.*\bbefore\s+$/.test(before));
-      return recoveryWord || KEYWORDS.has(name.toLowerCase())
+      // A word before `:` after `{` or `,` is a key, Reserved Words such as
+      // `offer` included (ADR 0189).
+      const key = /[,{]\s*$/.test(before) && /^\s*:(?!:)/.test(after);
+      return !key && (recoveryWord || KEYWORDS.has(name.toLowerCase()))
         ? 'keyword'
         : 'variableName';
     }

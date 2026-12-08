@@ -1,0 +1,26 @@
+# Unblessed: map literal shorthand and spread (#2444); first blessing awaits human review.
+> load maps identity=f32097c4fd8f39c5d675c8f846ed2a55740268b1df32870755370352823428d3
+> load bad identity=58a0bdcafa5179a14e68d77f53abe825ad7f9b72f483030978937a6886c0941a
+diag bad code="duplicate key" pos=2:14 end=2:15
+diag bad code="duplicate key" pos=6:17 end=6:18
+diag bad code="duplicate key" pos=10:26 end=10:27
+> deliver d1 to=maps message=runBasic
+> deliver d2 to=maps message=runNothing
+> deliver d3 to=maps message=runList
+> deliver d4 to=maps message=runError
+> pump clock=2026-10-13T09:00:00Z
+seg maps/r1 start delivery=d1 handler=runBasic clause=1 fuel=162 alloc=2968 state=1278 end=return
+run maps/r1 outcome=completed delivery=d1 handler=runBasic fuel=162 alloc=2968
+raise maps/r2 code="wrong kind" at=maps:79 pos=15:14
+seg maps/r2 start delivery=d2 handler=runNothing clause=1 fuel=18 alloc=57 state=1246 end=error
+run maps/r2 outcome=errored delivery=d2 handler=runNothing error={code: "wrong kind", expected: "map", got: "nothing", value: nothing, at: {unit: "maps", handler: "runNothing", line: 15, column: 14}} fuel=18 alloc=57
+raise maps/r3 code="wrong kind" at=maps:88 pos=19:8
+seg maps/r3 start delivery=d3 handler=runList clause=1 fuel=21 alloc=80 state=1780 end=error
+run maps/r3 outcome=errored delivery=d3 handler=runList error={code: "wrong kind", expected: "map", got: "list", value: [1, 2], at: {unit: "maps", handler: "runList", line: 19, column: 8}} fuel=21 alloc=80
+raise maps/r4 code="division by zero" at=maps:95 pos=26:11
+seg maps/r4 start delivery=d4 handler=runError clause=1 fuel=73 alloc=3406 state=3583 end=return
+run maps/r4 outcome=completed delivery=d4 handler=runError fuel=73 alloc=3406
+pumped state=idle fuel=274
+
+> vars
+vars maps results=[{id: "a", x: 1}, {id: "a", x: 2, label: "p"}, ["id", "x", "label"], {z: 0, id: "a", x: 2, label: "p"}, ["z", "id", "x", "label"], {id: "b", x: 9, label: "p"}, ["id", "x", "label"], {offer: 3, to: 4, end: 5}, 7, {}] errs=[{code: "division by zero", at: {unit: "maps", handler: "runError", line: 26, column: 11}, extra: 1}, {code: "division by zero", message: "mine", at: {unit: "maps", handler: "runError", line: 26, column: 11}}, {note: 1, code: "division by zero", at: {unit: "maps", handler: "runError", line: 26, column: 11}}]

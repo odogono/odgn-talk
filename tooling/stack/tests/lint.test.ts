@@ -1532,6 +1532,11 @@ test('every-of advice needs a loop over a known list that only filters', async (
   expect(await answersMatch(led, 'suggest-every-of', args)).toContain(
     'put every item of [c, 8, 1, 12] whose (c < it) into big',
   );
+  // A shorthand `{x}` keeps its key (ADR 0189).
+  const shorthand = source.replace('x > 5', '{x} <> {x: 1}');
+  expect(await answersMatch(shorthand, 'suggest-every-of', args)).toContain(
+    'put every item of xs whose {x: it} <> {x: 1} into big',
+  );
   for (const negative of [
     source.replace('put [c, 8, 1, 12] into xs', 'put "a,b" into xs'),
     source

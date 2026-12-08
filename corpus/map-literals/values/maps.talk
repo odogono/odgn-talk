@@ -18,3 +18,13 @@ end runNothing
 on runList
   put {...[1, 2]} into m
 end runList
+
+script variable errs = []
+
+on runError
+  try
+    put 1 / 0 into z
+  catch e
+    put [{...e, extra: 1}, {...e, message: "mine"}, {note: 1, ...e}] into errs
+  end try
+end runError

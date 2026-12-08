@@ -70,7 +70,7 @@ type Literal =
   | { k: 'kind'; kind: string }
   | { k: 'quantity'; unit: string | null }
   | { k: 'list' }
-  | { k: 'map'; keys: string[] };
+  | { k: 'map'; keys: string[]; open: boolean };
 const literalOf = (e: SemanticNode): Literal | undefined => {
   const p = primaryOf(e);
   if (!p) {
@@ -111,9 +111,18 @@ const literalOf = (e: SemanticNode): Literal | undefined => {
     return { k: 'list' };
   }
   if (p.children.length === 1 && a?.kind === 'node' && a.rule === 'Map') {
+    // Written keys and shorthands; a spread may bring any keys (ADR 0189).
     return {
       k: 'map',
-      keys: nodesOf(a, 'MapKey').map(key => firstLeaf(key)?.text ?? ''),
+      keys: a.children.flatMap(child =>
+        child.kind === 'node' &&
+        (child.rule === 'MapKey' || child.rule === 'Name')
+          ? [firstLeaf(child)?.text ?? '']
+          : [],
+      ),
+      open: a.children.some(
+        child => child.kind !== 'node' && child.text === '...',
+      ),
     };
   }
   return undefined;
@@ -158,6 +167,9 @@ const fits = (l: Literal, s: Shape): boolean => {
     case 'map': {
       if (l.k !== 'map') {
         return false;
+      }
+      if (l.open) {
+        return true;
       }
       const declared = new Set(s.fields.map(f => f.key));
       return (

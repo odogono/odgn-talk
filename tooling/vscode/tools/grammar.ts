@@ -138,6 +138,7 @@ const tmLanguage = {
         { include: '#declaration' },
         { include: '#block-end' },
         { include: '#use' },
+        { include: '#map-key' },
         { include: '#keywords' },
         { include: '#builtins' },
         { include: '#call' },
@@ -245,6 +246,12 @@ const tmLanguage = {
       beginCaptures: { 0: { name: 'punctuation.section.braces.northtalk' } },
       endCaptures: { 0: { name: 'punctuation.section.braces.northtalk' } },
       patterns: [{ include: '#braces' }, { include: '#code' }],
+    },
+    // A word before `:` after `{` or `,` is a key, Reserved Words such as
+    // `offer` included (ADR 0189).
+    'map-key': {
+      match: String.raw`(?:(?<=\{)|(?<=,))[ \t]*([A-Za-z_][A-Za-z0-9_]*)(?=[ \t]*:(?!:))`,
+      captures: { 1: { name: 'variable.other.northtalk' } },
     },
     'quoted-text': {
       name: 'string.quoted.double.northtalk',

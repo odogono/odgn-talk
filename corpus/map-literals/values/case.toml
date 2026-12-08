@@ -3,7 +3,8 @@
 # positions kept, a spread first, a later run after a spread, nested and
 # empty spreads, Reserved Words as bare keys, `wrong kind` for a Nothing or
 # list spread at `...`, and `duplicate key` for written and shorthand keys
-# but not for a written key repeated across spreads.
+# but not for a key a spread brings, and a spread of a Core-raised error
+# keeping its `message` hidden unless a later entry gives its own.
 
 kind = "trace"
 

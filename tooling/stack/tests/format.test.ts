@@ -411,3 +411,23 @@ test('formats conditional expressions and preserves lowering (ADR 0186)', () => 
   expect(formatSource(formatted).source).toBe(formatted);
   expect(code(formatted)).toBe(code(source));
 });
+
+test('prints map shorthand and spread entries as written (ADR 0189)', () => {
+  const source = [
+    'on t id, base, x',
+    '  put {id,x: x,  ... base,offer:1} into m',
+    '  put { ...{x: id} , id: id} into n',
+    'end t',
+    '',
+  ].join('\n');
+  const formatted = [
+    'on t id, base, x',
+    '  put {id, x: x, ...base, offer: 1} into m',
+    '  put {...{x: id}, id: id} into n',
+    'end t',
+    '',
+  ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+  expect(code(formatted)).toBe(code(source));
+});

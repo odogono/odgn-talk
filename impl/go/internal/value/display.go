@@ -144,8 +144,8 @@ func (v Value) Display() string {
 				out.WriteString(", ")
 			}
 			key := pairs[i].Key
-			// A Word key is bare, except offer, which source reserves as a key (chapter 2).
-			if !Word(key) || key == "offer" {
+			// A Word key is bare, Reserved Words included (chapter 11).
+			if !Word(key) {
 				key = DisplayText(key)
 				if !strings.HasPrefix(key, `"`) {
 					key = `"" & ` + key
