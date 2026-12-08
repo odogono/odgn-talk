@@ -639,7 +639,7 @@ pub fn logicalSize(v: *const Value) u64 {
         .map => |m| 16 +| (8 *| m.len) +| v.measure,
         .range => 16 +| v.measure,
         .instant, .civil_date, .object => 16,
-        .pattern => 16 +| (8 *| programSize(v)),
+        .pattern => 16 +| (8 *| patternProgramSize(v)),
         .function => 32 +| v.measure,
     };
 }
@@ -652,9 +652,11 @@ pub fn contentsSize(v: *const Value) u64 {
         else => 0,
     };
 }
-fn programSize(v: *const Value) u64 {
+/// The `program` measure of an already-accepted pattern value, cached in
+/// `v.measure`. Uses the value's allocator for temporary compiler state.
+pub fn patternProgramSize(v: *const Value) u64 {
     if (v.measure != 0) return v.measure;
-    const n = @import("machine/matcher.zig").programSize(v);
+    const n = @import("machine/matcher.zig").programSizeBounded(v.allocator, v, null) catch return 0;
     // A failed measure is 0 and is not kept, so it is tried again.
     @constCast(v).measure = n;
     return n;

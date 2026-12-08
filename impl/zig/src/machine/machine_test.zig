@@ -3,6 +3,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const model = @import("../value.zig");
 const display = @import("../display.zig");
+const lower = @import("../lower/lower.zig");
 const machine = @import("machine.zig");
 const capabilities = machine.capabilities;
 const Value = model.Value;
@@ -282,4 +283,98 @@ test "bound Library definitions reuse containers without allocating on later rea
         try testing.expectEqual(values[plain], again[plain]);
     }
     try testing.expect(!failing.has_induced_failure);
+}
+
+test "oversizedPatterns reports oversized literals and propagates OutOfMemory" {
+    const testing = std.testing;
+    const ops = [_]lower.Operand{.{ .int = 0 }};
+    const code = [_]lower.Instruction{.{
+        .op = .@"const",
+        .operands = &ops,
+        .position = .{ .line = 2, .column = 10 },
+        .note = "",
+    }};
+    const values = [_]lower.Constant{.{ .pattern = "<1000 (1000 digits)>" }};
+    const unit: lower.Unit = .{
+        .name = "huge",
+        .library = false,
+        .constants = &.{"<1000 (1000 digits)>"},
+        .values = &values,
+        .definitions = &.{},
+        .variables = &.{},
+        .objects = &.{},
+        .bodies = &.{},
+        .code = &code,
+        .unwind = &.{},
+        .offers = &.{},
+        .events = &.{},
+    };
+
+    const oversized = try machine.oversizedPatterns(testing.allocator, &unit, 50);
+    defer testing.allocator.free(oversized);
+    try testing.expectEqual(@as(usize, 1), oversized.len);
+    try testing.expectEqual(@as(u32, 2), oversized[0].line);
+    try testing.expectEqual(@as(u32, 10), oversized[0].column);
+
+    var fail_at: usize = 0;
+    while (true) : (fail_at += 1) {
+        try testing.expect(fail_at < 100);
+        var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = fail_at });
+        if (machine.oversizedPatterns(failing.allocator(), &unit, 50)) |positions| {
+            defer failing.allocator().free(positions);
+            try testing.expect(!failing.has_induced_failure);
+            try testing.expectEqual(@as(usize, 1), positions.len);
+            break;
+        } else |err| {
+            try testing.expect(failing.has_induced_failure);
+            try testing.expectEqual(error.OutOfMemory, err);
+        }
+    }
+}
+
+test "load and runtime make_pattern enforce pattern_size incrementally" {
+    const testing = std.testing;
+    var trace: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer trace.deinit();
+    var g: Group = .init(testing.allocator, &trace.writer);
+    defer g.deinit();
+
+    // Load-time rejection of a large nested counted repetition at its `<`.
+    const refused = try g.load("huge", "on go\n  return <1000 (1000 digits)>\nend go\n", .{ .limits = .{ .pattern_size = 50 } });
+    try testing.expect(refused == .refused);
+    try testing.expect(std.mem.indexOf(u8, trace.written(), "diag huge code=\"pattern too large\" pos=2:10") != null);
+
+    // Runtime make_pattern: exact boundary completes, +1 and huge repetition fault with `pattern`.
+    const source =
+        \\script variable unit = <49 digits>
+        \\on exact
+        \\  return <${unit}>
+        \\end exact
+        \\on over
+        \\  return <"x", ${unit}>
+        \\end over
+        \\on huge
+        \\  return <1000000 ${unit}>
+        \\end huge
+        \\
+    ;
+    const loaded = try g.load("splice", source, .{ .limits = .{ .pattern_size = 50 } });
+    try testing.expect(loaded == .loaded);
+
+    trace.clearRetainingCapacity();
+    _ = try g.deliver("splice", "exact", &.{}, false);
+    try g.pumpWith(.{ .seconds = 0, .micros = 0 }, 0, 0);
+    try testing.expect(std.mem.indexOf(u8, trace.written(), "run splice/r1 outcome=completed") != null);
+
+    trace.clearRetainingCapacity();
+    _ = try g.deliver("splice", "over", &.{}, false);
+    try g.pumpWith(.{ .seconds = 0, .micros = 0 }, 0, 0);
+    try testing.expect(std.mem.indexOf(u8, trace.written(), "fault splice/r2 limit=pattern") != null);
+    try testing.expect(std.mem.indexOf(u8, trace.written(), "run splice/r2 outcome=limit-fault") != null);
+
+    trace.clearRetainingCapacity();
+    _ = try g.deliver("splice", "huge", &.{}, false);
+    try g.pumpWith(.{ .seconds = 0, .micros = 0 }, 0, 0);
+    try testing.expect(std.mem.indexOf(u8, trace.written(), "fault splice/r3 limit=pattern") != null);
+    try testing.expect(std.mem.indexOf(u8, trace.written(), "run splice/r3 outcome=limit-fault") != null);
 }
