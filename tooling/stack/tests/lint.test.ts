@@ -11,6 +11,7 @@ import {
   type Value,
 } from '@northtalk/ts';
 import { formatSource } from '../src/format';
+import { createWorkspace } from '../src/lsp/workspace';
 import {
   lint,
   lintSyntax,
@@ -18,6 +19,7 @@ import {
   readManifest,
   idiomEdit,
   type HostManifest,
+  type LintOptions,
 } from '../src/lint';
 import {
   commandManifest,
@@ -47,10 +49,10 @@ for (const { id, positive, negative, options } of fixtures) {
   });
 }
 
-test('ships forty-two implemented catalogue entries', () => {
-  expect(lintCatalogue).toHaveLength(42);
+test('ships forty-four implemented catalogue entries', () => {
+  expect(lintCatalogue).toHaveLength(44);
   expect(lintCatalogue.every(item => item.status === 'implemented')).toBe(true);
-  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(42);
+  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(44);
 });
 
 test('the Host or user selects the profile; default is standard', () => {
@@ -1842,4 +1844,199 @@ test('label-matches-unit flags Handler Argument Labels matching units.toml (ADR 
       '-- lint: ignore label-matches-unit\non scale x m y\nend scale',
     ).lints.filter(item => item.id === 'label-matches-unit'),
   ).toEqual([]);
+});
+
+// A `try` around `protectedLines`, whose Recovery Catch makes `choices`.
+const recovery = (protectedLines: string, choices: string, head = '') =>
+  `${head}on go lines, g\ntry\n${protectedLines}\ncatch {code: c} before unwind\n${choices}\nend try\nend go\n`;
+const parseRows = `function parseRows lines
+  put [] into rows
+  repeat for each line in lines
+    try
+      put line as number after rows
+    offer skip
+      next repeat
+    offer useValue value
+      put value after rows
+    end try
+  end repeat
+  return rows
+end parseRows
+`;
+const offerAdvice = (source: string, options: LintOptions = {}) => {
+  const result = lint(source, options);
+  expect(result.diagnostics).toEqual([]);
+  return result.lints
+    .filter(l => l.id === 'offer-arity' || l.id === 'unknown-offer')
+    .map(l => `${l.id}@${l.span.line}: ${l.message}`);
+};
+
+describe('Recovery Offer Lints (#2473)', () => {
+  test('an arity no reachable offer of that Name takes, locally or imported', () => {
+    expect(
+      offerAdvice(
+        recovery(
+          'put parseRows(lines) into rows',
+          'choose offer useValue(1, 2)',
+          parseRows,
+        ),
+      ),
+    ).toEqual([
+      'offer-arity@18: No reachable useValue offer takes 2 arguments. It is offered with 1 argument.',
+    ]);
+    const manifest = {
+      ...fixtureManifest,
+      libraries: [{ name: 'rows', source: parseRows }],
+    };
+    expect(
+      offerAdvice(
+        recovery(
+          'put parseRows(lines) into rows',
+          'if offerAvailable("useValue", 0) then\nchoose offer skip\nend if',
+          'use parseRows from rows\n',
+        ),
+        { manifest },
+      ),
+    ).toEqual([
+      'offer-arity@6: No reachable useValue offer takes no arguments. It is offered with 1 argument.',
+    ]);
+  });
+
+  test('any reachable offer of that Name and arity is enough', () => {
+    expect(
+      offerAdvice(
+        recovery(
+          'put parseRows(lines) into rows',
+          'choose offer useValue(1, 2)',
+          parseRows,
+        ).replace(
+          'catch {code: c}',
+          'offer useValue a, b\nput a into rows\ncatch {code: c}',
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      offerAdvice(
+        recovery(
+          'put parseRows(lines) into rows',
+          'if offerAvailable("useValue", 1) then\nchoose offer useValue(1)\nend if',
+          parseRows,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  test('an offer nothing reachable makes, with the nearest Name', () => {
+    expect(
+      offerAdvice(
+        recovery(
+          'put parseRows(lines) into rows',
+          'choose offer usevalue(1)\nif offerAvailable("retry") then\nchoose offer skip\nend if',
+          parseRows,
+        ),
+      ),
+    ).toEqual([
+      'unknown-offer@18: No offer usevalue is reachable from this Recovery Catch. Did you mean useValue?',
+      'unknown-offer@19: No offer retry is reachable from this Recovery Catch.',
+    ]);
+  });
+
+  test('a message adds no offers, so a choice past one is still checked', () => {
+    expect(
+      offerAdvice(
+        recovery(
+          'send hello to me\nput parseRows(lines) into rows',
+          'choose offer again',
+          parseRows,
+        ),
+      ),
+    ).toEqual([
+      'unknown-offer@19: No offer again is reachable from this Recovery Catch.',
+    ]);
+  });
+
+  test('code that calls a Function Value may reach any offer', () => {
+    for (const [head, lines] of [
+      ['', 'put g(lines) into rows'],
+      ['use map from list\n', 'put map(lines, given l: l) into rows'],
+    ]) {
+      expect(
+        offerAdvice(
+          recovery(lines!, 'choose offer again\nchoose offer skip(1)', head),
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  test('only a literal Name in a Recovery Catch of the same body is checked', () => {
+    // A helper's failure chain, a Lambda's, and a Name in a variable are unknown.
+    expect(
+      offerAdvice(
+        `${parseRows}function helper\n  return offerAvailable("nope")\nend helper\n` +
+          recovery(
+            'put parseRows(lines) into rows',
+            'put "nope" into n\nif offerAvailable(n) then\nchoose offer skip\nend if\nput given: offerAvailable("nope") into f',
+          ),
+      ),
+    ).toEqual([]);
+  });
+
+  test('the LSP rechecks a choice when a Library it calls changes its offers', () => {
+    const workspace = createWorkspace();
+    const main = 'file:///workspace/main.talk';
+    const text = recovery(
+      'put parseRows(lines) into rows',
+      'choose offer useValue(1)',
+      'use parseRows from rows\n',
+    );
+    const offerLints = (library: string) =>
+      workspace
+        .analyze(
+          [
+            { uri: main, text },
+            {
+              uri: 'file:///workspace/rows.talk',
+              library: 'rows',
+              text: library,
+            },
+          ],
+          null,
+          'standard',
+        )
+        .get(main)!
+        .diagnostics.filter(d => d.source === 'northtalk lint')
+        .map(d => d.message);
+    expect(offerLints(parseRows)).toEqual([]);
+    // The same exports, so the Script's check is reused.
+    expect(
+      offerLints(
+        parseRows.replace('offer useValue value', 'offer useValue a, b'),
+      ),
+    ).toEqual([
+      'No reachable useValue offer takes 1 argument. It is offered with 2 arguments.',
+    ]);
+  });
+
+  test('an offer is checked in a Guard, and suppressed like any Lint', () => {
+    const guarded = recovery(
+      'put parseRows(lines) into rows',
+      'choose offer skip',
+      parseRows,
+    ).replace(
+      'before unwind',
+      'before unwind where offerAvailable("useValue", 2)',
+    );
+    expect(offerAdvice(guarded)).toEqual([
+      'offer-arity@17: No reachable useValue offer takes 2 arguments. It is offered with 1 argument.',
+    ]);
+    expect(
+      offerAdvice(
+        recovery(
+          'put parseRows(lines) into rows',
+          '-- lint: ignore unknown-offer\nchoose offer callerOffer',
+          parseRows,
+        ),
+      ),
+    ).toEqual([]);
+  });
 });

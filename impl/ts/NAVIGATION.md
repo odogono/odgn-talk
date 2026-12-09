@@ -229,6 +229,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 - Implementation: [Lint engine](../../tooling/stack/), [CLI](../../tooling/cli/)
 - Rules: [Layers and Lints](../../spec/12-sessions-and-tooling.md#layers-and-lints)
 - Tests and cases: [Lint fixtures](../../tooling/stack/tests/lint.test.ts), [CLI tests](../../tooling/cli/tests/cli.test.ts)
+- Recovery Offer Lints ([#2473](https://github.com/odogono/odgn-talk/issues/2473)): `offer-arity` and `unknown-offer` in [lint-offers.ts](../../tooling/stack/src/lint-offers.ts), reading `OfferIndex.forCatch` and `recoveryCatchIn` from [offers.ts](../../tooling/stack/src/offers.ts); the LSP adds them with `addOfferLints` in [lsp/offers.ts](../../tooling/stack/src/lsp/offers.ts)
 - First check: `bun test tooling/stack/tests/lint.test.ts`
 
 ## Editor language server

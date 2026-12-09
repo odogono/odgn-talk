@@ -144,8 +144,9 @@ export const clauseOffer = (clause: SemanticNode): OfferSignature => {
 };
 
 const targetOf = (binding: Binding | null): Target | 'dynamic' | undefined => {
+  // A Name that doesn't bind can't be followed.
   if (!binding) {
-    return undefined;
+    return 'dynamic';
   }
   if (binding.kind === 'function' || binding.kind === 'handler') {
     return binding.importedFrom
@@ -169,31 +170,40 @@ const targetOf = (binding: Binding | null): Target | 'dynamic' | undefined => {
  */
 const itemsOf = (region: SemanticNode): Item[] => {
   const items: Item[] = [];
-  const walk = (node: SemanticNode): void => {
-    switch (node.rule) {
+  // Nodes to walk, and items to add once those before them are walked; a
+  // stack, not recursion, since an expression may nest deeply.
+  const work: (SemanticNode | Item[])[] = [region];
+  while (work.length) {
+    const next = work.pop()!;
+    if (Array.isArray(next)) {
+      items.push(...next);
+      continue;
+    }
+    // What to walk after `next`, in source order.
+    let after: (SemanticNode | Item[])[] = nodes(next);
+    switch (next.rule) {
       case 'Lambda':
-        return;
+        after = [];
+        break;
       case 'Try': {
-        const parts = tryParts(node);
-        if (!parts.catches.some(c => c.catchAll)) {
-          if (parts.protectedBlock) {
-            walk(parts.protectedBlock);
-          }
-          items.push(...parts.offers.map(offerOf));
-        }
+        const parts = tryParts(next);
+        after = parts.catches.some(c => c.catchAll)
+          ? []
+          : [
+              ...(parts.protectedBlock ? [parts.protectedBlock] : []),
+              parts.offers.map(offerOf),
+            ];
         // Actions, catches and finally run outside this try's protection.
-        for (const c of nodes(node)) {
-          if (c !== parts.protectedBlock && c.rule !== 'OfferClause') {
-            walk(c);
-          }
-        }
-        for (const clause of parts.offers) {
-          nodes(clause).forEach(walk);
-        }
-        return;
+        after.push(
+          ...nodes(next).filter(
+            c => c !== parts.protectedBlock && c.rule !== 'OfferClause',
+          ),
+          ...parts.offers.flatMap(nodes),
+        );
+        break;
       }
       case 'Call': {
-        const head = node.children[0];
+        const head = next.children[0];
         const target =
           head?.kind === 'name' ? targetOf(head.binding) : 'dynamic';
         if (target === 'dynamic') {
@@ -204,7 +214,7 @@ const itemsOf = (region: SemanticNode): Item[] => {
         break;
       }
       case 'SimpleStatement': {
-        const [head] = node.children;
+        const [head] = next.children;
         // A Command Call to a Handler; any other goes up the Message Path.
         if (head?.kind === 'name' && head.binding?.kind === 'handler') {
           const target = targetOf(head.binding) as Target;
@@ -213,9 +223,8 @@ const itemsOf = (region: SemanticNode): Item[] => {
         break;
       }
     }
-    nodes(node).forEach(walk);
-  };
-  walk(region);
+    work.push(...after.reverse());
+  }
   return items;
 };
 
@@ -265,6 +274,52 @@ export const declaredTarget = (
   return name
     ? { kind: node.rule === 'Function' ? 'function' : 'handler', name }
     : undefined;
+};
+
+const spanned = (n: SemanticNode, at: number) =>
+  n.span.start <= at && at < n.span.end;
+
+/** A Recovery Catch's `try`, with the `try`s around it in the same body. */
+export type RecoveryCatch = { around: SemanticNode[]; tryNode: SemanticNode };
+
+/**
+ * The `try` whose Recovery Catch body or Guard holds `offset`, directly, not
+ * in a function or Lambda inside it, with the `try`s around it in the same
+ * body, innermost first. `holding` is every node holding `offset`, outermost
+ * first.
+ */
+export const recoveryCatchIn = (
+  holding: readonly SemanticNode[],
+  offset: number,
+): RecoveryCatch | undefined => {
+  // Choice permission is lexical, reset by a function or a Lambda.
+  const body = holding
+    .filter(
+      n => n.rule === 'Lambda' || n.rule === 'Function' || n.rule === 'Handler',
+    )
+    .at(-1);
+  const tries = holding.filter(
+    n => n.rule === 'Try' && (!body || n.span.start > body.span.start),
+  );
+  const tryNode = tries.at(-1);
+  if (!tryNode) {
+    return undefined;
+  }
+  for (const c of tryParts(tryNode).catches) {
+    const start = tryNode.children[c.index]!.span.start;
+    if (c.recovery && start <= offset && offset < c.end) {
+      // An outer try's offers are active only while it protects this one.
+      const around = tries
+        .slice(0, -1)
+        .filter(n => {
+          const block = tryParts(n).protectedBlock;
+          return block !== undefined && spanned(block, tryNode.span.start);
+        })
+        .reverse();
+      return { tryNode, around };
+    }
+  }
+  return undefined;
 };
 
 /** Gives a Library's unit root by name: a workspace or Standard Library. */

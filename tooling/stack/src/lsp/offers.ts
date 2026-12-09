@@ -1,17 +1,18 @@
 // Recovery Offers in the editor (#2472): the offers a function or Handler can
 // make, in its hover; what a catch-all hides; and offer Names to complete
 // after `choose offer` and in `offerAvailable("…")`.
-import type { SemanticNode } from '@northtalk/ts';
 import {
   clauseOffer,
   OfferIndex,
   offerSignature,
+  recoveryCatchIn,
   tryParts,
   type Reach,
   type ReachedOffer,
 } from '../offers';
+import { lintOfferSyntax, type LintProfile } from '../lint';
 import { rangeAt } from './protocol';
-import type { Analysis, WorkspaceSnapshot } from './workspace';
+import { libraryUri, type Analysis, type WorkspaceSnapshot } from './workspace';
 
 const indexes = new WeakMap<WorkspaceSnapshot, OfferIndex>();
 /** The snapshot's offers, worked out on first use. */
@@ -22,6 +23,40 @@ export const offerIndex = (all: WorkspaceSnapshot): OfferIndex => {
     indexes.set(all, index);
   }
   return index;
+};
+
+/**
+ * Add `offer-arity` and `unknown-offer` to the workspace's own documents.
+ * They read the bodies of the Libraries a document calls, which may change
+ * while its check, keyed by their exports, is reused, so they run each time.
+ */
+export const addOfferLints = (all: WorkspaceSnapshot, profile: LintProfile) => {
+  for (const analysis of all.values()) {
+    const { document } = analysis;
+    // A Standard Library or manifest copy, which nobody edits.
+    if (document.library && document.uri === libraryUri(document.library)) {
+      continue;
+    }
+    const lints = lintOfferSyntax(
+      analysis.syntax,
+      analysis.checked.tree,
+      profile,
+      offerIndex(all),
+    );
+    if (!lints.length) {
+      continue;
+    }
+    analysis.lints = [...analysis.lints, ...lints];
+    analysis.diagnostics.push(
+      ...lints.map(l => ({
+        range: rangeAt(document.text, l.span.start, l.span.end),
+        severity: l.level === 'warning' ? 2 : 4,
+        code: l.id,
+        source: 'northtalk lint',
+        message: l.message,
+      })),
+    );
+  }
 };
 
 const line = (o: ReachedOffer) =>
@@ -92,45 +127,12 @@ export const catchAllHover = (
   return null;
 };
 
-/**
- * The `try` whose Recovery Catch body or Guard holds `offset`, directly, not
- * in a function or Lambda inside it, with the `try`s around it in the same
- * body, innermost first.
- */
-export const recoveryCatchAt = (
-  analysis: Analysis,
-  offset: number,
-): { around: SemanticNode[]; tryNode: SemanticNode } | undefined => {
-  const holding = analysis.nodes.filter(n => spanned(n, offset));
-  // Choice permission is lexical, reset by a function or a Lambda.
-  const body = holding
-    .filter(
-      n => n.rule === 'Lambda' || n.rule === 'Function' || n.rule === 'Handler',
-    )
-    .at(-1);
-  const tries = holding.filter(
-    n => n.rule === 'Try' && (!body || n.span.start > body.span.start),
+/** The Recovery Catch at `offset` in `analysis`; see `recoveryCatchIn`. */
+export const recoveryCatchAt = (analysis: Analysis, offset: number) =>
+  recoveryCatchIn(
+    analysis.nodes.filter(n => spanned(n, offset)),
+    offset,
   );
-  const tryNode = tries.at(-1);
-  if (!tryNode) {
-    return undefined;
-  }
-  for (const c of tryParts(tryNode).catches) {
-    const start = tryNode.children[c.index]!.span.start;
-    if (c.recovery && start <= offset && offset < c.end) {
-      // An outer try's offers are active only while it protects this one.
-      const around = tries
-        .slice(0, -1)
-        .filter(n => {
-          const block = tryParts(n).protectedBlock;
-          return block !== undefined && spanned(block, tryNode.span.start);
-        })
-        .reverse();
-      return { tryNode, around };
-    }
-  }
-  return undefined;
-};
 
 /** The canonical offers chapter 7 names, for when the reach is unknown. */
 export const canonicalOffers: ReachedOffer[] = [

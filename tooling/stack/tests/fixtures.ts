@@ -72,6 +72,9 @@ export const labelledCommandManifest = {
   ]),
 };
 const script = (body: string) => `on demo\n${body}\nend demo`;
+// A Recovery Catch around a `try` that offers `skip` and `useValue value`.
+const recovering = (choice: string) =>
+  `on demo\ntry\nput 1 into x\noffer skip\nput 0 into x\noffer useValue value\nput value into x\ncatch e before unwind\n${choice}\nend try\nend demo`;
 const join = (lines: number) =>
   script(`wait for all\n${'say 1\n'.repeat(lines)}end wait`);
 export const fixtures: readonly {
@@ -363,5 +366,15 @@ export const fixtures: readonly {
     id: 'unconvertible-literal',
     positive: script('put "0000-01-01T00:00:00Z" as instant into x'),
     negative: script('put " 2024-02-29T00:00:00Z " as instant into x'),
+  },
+  {
+    id: 'offer-arity',
+    positive: recovering('choose offer useValue(1, 2)'),
+    negative: recovering('choose offer useValue(1)'),
+  },
+  {
+    id: 'unknown-offer',
+    positive: recovering('choose offer usevalue(1)'),
+    negative: recovering('choose offer skip'),
   },
 ];
