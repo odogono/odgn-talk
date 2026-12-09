@@ -3,6 +3,7 @@ import {
   canConvert,
   checkSyntax,
   parseSourceRecovering,
+  stdlibSources,
   text,
   type CheckOptions,
   type BindingKind,
@@ -22,6 +23,8 @@ import {
 } from './generated/lints';
 import { settleLibraryExports } from './library-exports';
 import { lintBindings } from './lint-bindings';
+import { lintOffers } from './lint-offers';
+import type { OfferIndex } from './offers';
 import {
   idiomAdvice,
   nodes,
@@ -48,7 +51,45 @@ export type LintOptions = {
   bindings?: SemanticTree;
   checkOptions?: CheckOptions;
   manifest?: HostManifest | null;
+  /**
+   * The Recovery Offers to check choices against: the workspace's index, or
+   * `false` to skip those Lints. By default, the Standard Library's and the
+   * manifest's Libraries' (#2473).
+   */
+  offers?: OfferIndex | false;
   profile?: LintProfile;
+};
+
+const standardRoots = new Map<string, SemanticNode>();
+/**
+ * The unit roots of the Standard Library and the manifest's Libraries, by
+ * name, checked on first use. The Standard Library's are checked once.
+ */
+const libraryRoots = (manifest: HostManifest | null | undefined) => {
+  let roots: Map<string, SemanticNode> | undefined;
+  return (name: string) => {
+    if (!roots) {
+      const own = manifest?.libraries ?? [];
+      roots = own.length ? new Map() : standardRoots;
+      if (!roots.size) {
+        const sources = new Map(
+          Object.entries({
+            ...stdlibSources,
+            ...Object.fromEntries(own.map(l => [l.name, l.source])),
+          }).map(([n, source]) => [n, parseSourceRecovering(source).tree]),
+        );
+        settleLibraryExports([...sources.keys()], (n, libraries) => {
+          const checked = checkSyntax(sources.get(n)!, {
+            unit: 'library',
+            libraries,
+          }).tree;
+          roots!.set(n, checked.root);
+          return checked;
+        });
+      }
+    }
+    return roots.get(name);
+  };
 };
 
 // Manifests carry Library source, not executable Host callbacks.
@@ -176,13 +217,8 @@ type Context = {
   map: boolean;
 };
 
-/** Lint an existing lossless tree. Error regions remain opaque; positions are original source spans. */
-export const lintSyntax = (
-  tree: SyntaxNode,
-  options: LintOptions = {},
-): Lint[] => {
-  const { profile = 'standard' } = options;
-  const summaries = index(tree);
+// Collects `tree`'s Lints at `profile`'s levels, minus suppressed ones.
+const emitter = (tree: SyntaxNode, profile: LintProfile) => {
   const lints: Lint[] = [];
   const emitted = new Set<string>();
   const tokensInLine = new Set<number>();
@@ -229,6 +265,17 @@ export const lintSyntax = (
       span,
     });
   };
+  return { lints, emitAt };
+};
+
+/** Lint an existing lossless tree. Error regions remain opaque; positions are original source spans. */
+export const lintSyntax = (
+  tree: SyntaxNode,
+  options: LintOptions = {},
+): Lint[] => {
+  const { profile = 'standard' } = options;
+  const summaries = index(tree);
+  const { lints, emitAt } = emitter(tree, profile);
   const emit = (
     id: LintId,
     at: Token,
@@ -617,9 +664,33 @@ export const lintSyntax = (
     Object.keys(options.checkOptions?.libraries ?? {}),
     options.checkOptions?.grants,
   );
-  return lints.sort(
-    (a, b) => a.span.start - b.span.start || a.id.localeCompare(b.id),
-  );
+  if (options.offers !== false) {
+    lintOffers(
+      bindings.root,
+      options.offers ?? libraryRoots(options.manifest),
+      emitAt,
+    );
+  }
+  return sorted(lints);
+};
+
+const sorted = (lints: Lint[]) =>
+  lints.sort((a, b) => a.span.start - b.span.start || a.id.localeCompare(b.id));
+
+/**
+ * Only the Recovery Offer Lints of a checked tree, for the LSP, which runs
+ * them on every edit since they read the Libraries' bodies, not only their
+ * exports (#2473).
+ */
+export const lintOfferSyntax = (
+  tree: SyntaxNode,
+  bindings: SemanticTree,
+  profile: LintProfile,
+  offers: OfferIndex,
+): Lint[] => {
+  const { lints, emitAt } = emitter(tree, profile);
+  lintOffers(bindings.root, offers, emitAt);
+  return sorted(lints);
 };
 
 /** Parse an edited Script and return syntax diagnostics separately from advice. */

@@ -19,6 +19,7 @@ import {
 import { settleLibraryExports, type LibraryExports } from '../library-exports';
 import { lintSyntax, type Lint, type LintProfile } from '../lint';
 import { addSendLints } from './interface';
+import { addOfferLints } from './offers';
 import { grantDeclarations, type HostManifest } from './manifest';
 import { rangeAt, type LspDiagnostic } from './protocol';
 
@@ -593,6 +594,8 @@ const analyze = (
       manifest,
       bindings: result.tree,
       checkOptions: { unit: document.library ? 'library' : 'script' },
+      // Added to the snapshot, since they read other units' bodies.
+      offers: false,
     });
     diagnostics.push(
       ...lints.map(l => ({
@@ -808,6 +811,7 @@ const analyze = (
   }
   const snapshot = new WorkspaceSnapshot(out, manifest, exports);
   addSendLints(snapshot, manifest, profile);
+  addOfferLints(snapshot, profile);
   return snapshot;
 };
 export const bindingKey = (analysis: Analysis, binding: Binding): string => {

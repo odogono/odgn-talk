@@ -335,6 +335,22 @@ export const lintCatalogue = [
     "standard": "hint",
     "message": "The Argument Label {label} is also a Unit. A number literal before it lexes as a Quantity unless wrapped in parentheses.",
     "status": "implemented"
+  },
+  {
+    "id": "offer-arity",
+    "flags": "a `choose offer` or literal `offerAvailable` in a Recovery Catch whose offer Name is reachable there, but with no offer of that many arguments",
+    "beginner": "warning",
+    "standard": "warning",
+    "message": "No reachable {name} offer takes {arity}. It is offered with {expected}.",
+    "status": "implemented"
+  },
+  {
+    "id": "unknown-offer",
+    "flags": "a `choose offer` or literal `offerAvailable` in a Recovery Catch naming an offer that nothing its `try` protects makes, when every call there can be followed",
+    "beginner": "warning",
+    "standard": "warning",
+    "message": "No offer {name} is reachable from this Recovery Catch.{hint}",
+    "status": "implemented"
   }
 ] as const;
 export const longJoinBodyLines = 20;
