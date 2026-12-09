@@ -140,6 +140,10 @@ var Costs = CostsTable{
 			Issue:  "#2444",
 			Change: "map-extend joins a map literal's spread and later entries (ADR 0189) at 4 + entries(result) / 16 Fuel and size(result) allocation; Cost Model 0 remains provisional.",
 		},
+		CostsTableChangeEntry{
+			Issue:  "#2466",
+			Change: "Add builtin.availableOffers (ADR 0195) at 3 + scanned Fuel and size(result) allocation plus offer-lookup (4 * frames Fuel) inside recovery; builtin.offerAvailable stays unchanged for 1- and 2-argument calls; Cost Model 0 remains provisional.",
+		},
 	},
 	Measure: CostsTableMeasure{
 		Size:       "the logical size of the value, as the [[size]] table gives it",
@@ -844,6 +848,12 @@ var Costs = CostsTable{
 		CostsTableRateEntry{
 			Key:  "builtin.offerAvailable",
 			Fuel: "3 + utf8(x1) / 16",
+		},
+		CostsTableRateEntry{
+			Key:   "builtin.availableOffers",
+			Fuel:  "3 + scanned",
+			Alloc: "size(result)",
+			Input: "`scanned` is the number of eligible offer declarations examined in the current recovery's bounded failure chain, including shadowed duplicates skipped during deduplication, and 0 outside recovery",
 		},
 		CostsTableRateEntry{
 			Key:  "offer-lookup",

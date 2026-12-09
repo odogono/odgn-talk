@@ -661,19 +661,126 @@ pub fn bind(comptime machine: type) type {
             g.write("offer-entered {s} attempt={d} target={s}:{d}\n", .{ run.id, t.attempt, unitName(run, f), offer.entry });
         }
 
+        fn chainFrame(run: *const Run, chain: Chain, level: usize) *const Frame {
+            return switch (chain) {
+                .dispatch => |d| if (level > d.owner) &d.held[level - d.owner - 1] else &run.frames.items[level],
+                .frames => &run.frames.items[level],
+            };
+        }
+
+        fn raiseOutOfDomain(g: *Group, fn_name: []const u8, value: *Value) error{ Raised, OutOfMemory } {
+            const f = model.text(g.gpa, fn_name) catch return error.OutOfMemory;
+            defer f.release();
+            return g.raise("out of domain", &.{ .{ .key = "function", .value = f }, .{ .key = "value", .value = value } });
+        }
+
         /// `offerAvailable`: whether the current recovery's failure chain
-        /// offers a valid Name, with the frames it scanned.
+        /// offers a valid Name (and exact arity, when given), with the frames
+        /// it scanned (ADR 0195).
         pub fn offerAvailable(g: *Group, run: *Run, args: []const *Value, m: *costs.Measures) !*Value {
             m.builtin = "offerAvailable";
             m.args = args;
             if (args[0].data != .text) return g.wrongKind("text", args[0]);
+            const arity: ?u128 = if (args.len < 2 or args[1].data == .nothing)
+                null
+            else blk: {
+                if (args[1].data != .number) return g.wrongKind("number", args[1]);
+                const n = args[1].data.number.integer(i128) catch return raiseOutOfDomain(g, "offerAvailable", args[1]);
+                if (n < 0) return raiseOutOfDomain(g, "offerAvailable", args[1]);
+                break :blk @intCast(n);
+            };
             const name = args[0].data.text;
             const chain = chainOf(run) orelse return boolean(g.gpa, false);
             if (!validName(name)) return boolean(g.gpa, false);
             var examined: u64 = 0;
             const found = lookupOffer(run, chain, name, &examined);
             m.fuel_extra = 4 * examined;
-            return boolean(g.gpa, found != null);
+            const f = found orelse return boolean(g.gpa, false);
+            if (arity) |expected| {
+                const frame = chainFrame(run, chain, f.frame);
+                const offer = unitOf(run, frame).offers[f.record].offers[f.offer];
+                return boolean(g.gpa, @as(u128, offer.binds.len) == expected);
+            }
+            return boolean(g.gpa, true);
+        }
+
+        /// `availableOffers`: active Recovery Offers in the current recovery's
+        /// bounded failure chain as `[{name, arity}]`, innermost first and
+        /// deduplicated by nearest winning Name (ADR 0195).
+        pub fn availableOffers(g: *Group, run: *Run, m: *costs.Measures) !*Value {
+            m.builtin = "availableOffers";
+            const chain = chainOf(run) orelse return model.list(g.gpa, &.{});
+            var seen: std.StringHashMapUnmanaged(void) = .empty;
+            defer seen.deinit(g.gpa);
+            var items: std.ArrayList(*Value) = .empty;
+            defer {
+                for (items.items) |it| it.release();
+                items.deinit(g.gpa);
+            }
+            var examined: u64 = 0;
+            var scanned: u64 = 0;
+            switch (chain) {
+                .dispatch => |d| {
+                    const lowest = if (d.search.limit) |l| l.frame else 0;
+                    var level: usize = d.owner + d.held.len + 1;
+                    while (level > lowest) {
+                        level -= 1;
+                        examined += 1;
+                        const frame: *const Frame = if (level > d.owner) &d.held[level - d.owner - 1] else &run.frames.items[level];
+                        const place: u32 = if (level == d.owner + d.held.len) d.search.raised else if (level >= d.owner) (if (level == d.owner) d.place else frame.pc - 1) else frame.pc - 1;
+                        const unit = unitOf(run, frame);
+                        const body = unit.bodies[frame.body];
+                        for (unit.unwind, 0..) |e, ei| {
+                            if (e.kind != .offer or !covers(e, place)) continue;
+                            if (e.first < body.first or e.last > body.last) continue;
+                            if (d.search.limit) |l| if (level == l.frame and ei >= l.entry) continue;
+                            for (unit.offers[e.target].offers) |o| {
+                                scanned += 1;
+                                if (seen.contains(o.name)) continue;
+                                try seen.put(g.gpa, o.name, {});
+                                try appendOfferRecord(g.gpa, &items, o.name, o.binds.len);
+                            }
+                        }
+                    }
+                },
+                .frames => |limit| {
+                    const lowest = if (limit) |l| l.frame else 0;
+                    var level = run.frames.items.len;
+                    while (level > lowest) {
+                        level -= 1;
+                        examined += 1;
+                        const frame = &run.frames.items[level];
+                        const place = frame.pc - 1;
+                        const unit = unitOf(run, frame);
+                        for (unit.unwind, 0..) |e, ei| {
+                            if (e.kind != .offer or !covers(e, place)) continue;
+                            if (!usable(run, level, e, ei, limit, null)) continue;
+                            for (unit.offers[e.target].offers) |o| {
+                                scanned += 1;
+                                if (seen.contains(o.name)) continue;
+                                try seen.put(g.gpa, o.name, {});
+                                try appendOfferRecord(g.gpa, &items, o.name, o.binds.len);
+                            }
+                        }
+                    }
+                },
+            }
+            m.scanned = scanned;
+            m.fuel_extra = 4 * examined;
+            return model.list(g.gpa, items.items);
+        }
+
+        fn appendOfferRecord(gpa: Allocator, items: *std.ArrayList(*Value), name: []const u8, arity: usize) !void {
+            const name_val = try model.text(gpa, name);
+            defer name_val.release();
+            const arity_val = try model.scalar(gpa, .{ .number = model.Decimal.fromInt(arity) });
+            defer arity_val.release();
+            const entry = try model.map(gpa, &.{
+                .{ .key = "name", .value = name_val },
+                .{ .key = "arity", .value = arity_val },
+            });
+            errdefer entry.release();
+            try items.append(gpa, entry);
         }
 
         /// A Limit Fault at an instruction: its `fault` record, naming the

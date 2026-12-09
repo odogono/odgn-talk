@@ -139,6 +139,10 @@ pub const costs: CostsTable = .{
             .issue = "#2444",
             .change = "map-extend joins a map literal's spread and later entries (ADR 0189) at 4 + entries(result) / 16 Fuel and size(result) allocation; Cost Model 0 remains provisional.",
         },
+        .{
+            .issue = "#2466",
+            .change = "Add builtin.availableOffers (ADR 0195) at 3 + scanned Fuel and size(result) allocation plus offer-lookup (4 * frames Fuel) inside recovery; builtin.offerAvailable stays unchanged for 1- and 2-argument calls; Cost Model 0 remains provisional.",
+        },
     },
     .measure = .{
         .size = "the logical size of the value, as the [[size]] table gives it",
@@ -843,6 +847,12 @@ pub const costs: CostsTable = .{
         .{
             .key = "builtin.offerAvailable",
             .fuel = "3 + utf8(x1) / 16",
+        },
+        .{
+            .key = "builtin.availableOffers",
+            .fuel = "3 + scanned",
+            .alloc = "size(result)",
+            .input = "`scanned` is the number of eligible offer declarations examined in the current recovery's bounded failure chain, including shadowed duplicates skipped during deduplication, and 0 outside recovery",
         },
         .{
             .key = "offer-lookup",

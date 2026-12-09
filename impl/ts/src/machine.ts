@@ -86,6 +86,7 @@ import {
   wrongKind,
   pathJoin,
   pathSegment,
+  offerArity,
   randomBound,
   smallArithmetic,
   smallCoefficientOf,
@@ -2475,6 +2476,29 @@ export class Run {
     );
   }
 
+  /**
+   * Charge a Built-in and its `offer-lookup` scan atomically so combined Fuel
+   * is checked before allocation (chapter 8, Charging; ADR 0195).
+   */
+  private payWithLookup(rate: number, frames: number) {
+    if (!this.charging) {
+      return;
+    }
+    const frame = this.frame;
+    const own =
+      fixedCharges[rate] ?? charge(rate, this.m, this.instructionCharge);
+    const lookupFuel =
+      frames > 0
+        ? charge(OFFER_LOOKUP, { frames }, { fuel: 0, alloc: 0 }).fuel
+        : 0;
+    this.payAmount(
+      own.fuel +
+        lookupFuel +
+        (frame.clauseCharge ? fixedCharges[CLAUSE]!.fuel : 0),
+      own.alloc,
+    );
+  }
+
   /** The Fuel the Run has left: of its Cleanup Budget while cancelling. */
   private fuelLeft(): number {
     return this.cancelling
@@ -4595,6 +4619,74 @@ export class Run {
   }
 
   /**
+   * Enumerates active Recovery Offers in the current recovery's bounded failure
+   * chain, innermost `try` first and declaration order within a `try`,
+   * deduplicated by nearest winning Name (ADR 0195).
+   */
+  private listOffers(chain = this.chain()): {
+    frames: number;
+    result: Value;
+    scanned: number;
+  } {
+    if (!chain) {
+      return { frames: 0, scanned: 0, result: listValues([]) };
+    }
+    const d = 'd' in chain ? chain.d : undefined;
+    const limit = d
+      ? d.search.limit
+      : (chain as { frames: Limit | null }).frames;
+    const lowest = limit ? limit.frame : 0;
+    let frames = 0;
+    let scanned = 0;
+    const seen = new Set<string>();
+    const items: Value[] = [];
+    const top = d ? d.owner + d.held.length : this.frames.length - 1;
+    for (let level = top; level >= lowest; level--) {
+      frames++;
+      const frame =
+        d && level > d.owner
+          ? d.held[level - d.owner - 1]!
+          : this.frames[level]!;
+      const place = !d
+        ? frame.pc
+        : level === top
+          ? d.search.raised
+          : level === d.owner
+            ? d.place
+            : frame.pc;
+      const unwind = frame.code.unit.unwind;
+      for (let ei = 0; ei < unwind.length; ei++) {
+        const e = unwind[ei]!;
+        if (
+          e.kind !== 'offer' ||
+          place < e.start ||
+          place >= e.end ||
+          e.start < frame.body.start ||
+          e.end > frame.body.end ||
+          (limit && level === limit.frame && ei >= limit.entry)
+        ) {
+          continue;
+        }
+        const offers = frame.code.unit.offers![e.target]!.offers;
+        for (const o of offers) {
+          scanned++;
+          if (seen.has(o.name)) {
+            continue;
+          }
+          seen.add(o.name);
+          items.push(
+            map([
+              ['name', text(o.name)],
+              ['arity', integerValue(BigInt(o.binds.length))],
+            ]),
+          );
+        }
+      }
+    }
+    return { frames, scanned, result: listValues(items) };
+  }
+
+  /**
    * `choose-offer`: the nearest offer named `name` in the failure chain, with
    * exactly `count` arguments. Its policy's own `finally` blocks run, then
    * the failure's down to the offering `try`, then the action is entered.
@@ -5243,6 +5335,7 @@ export class Run {
         return (
           ins.operands[0] === 'isDisposed' ||
           ins.operands[0] === 'offerAvailable' ||
+          ins.operands[0] === 'availableOffers' ||
           ins.operands[0] === 'random'
         );
       case Op.GetElement:
@@ -6299,7 +6392,7 @@ export class Run {
           if (name.kind !== 'text') {
             throw wrongKind('text', name);
           }
-          this.pay(rate);
+          const arity = offerArity(args[1]);
           const found =
             /^[A-Z_a-z]\w*$/.test(name.asText()!) &&
             name.asText() !== '_' &&
@@ -6308,9 +6401,23 @@ export class Run {
             )
               ? this.lookupOffer(name.asText()!)
               : { frames: 0 };
-          this.pay(OFFER_LOOKUP, { frames: found.frames });
+          this.payWithLookup(rate, found.frames);
+          const matched =
+            'offer' in found &&
+            found.offer !== undefined &&
+            (arity === null || BigInt(found.offer.binds.length) === arity);
           drop(frame.stack, n);
-          frame.stack.push(bool(!!('offer' in found && found.offer)));
+          frame.stack.push(bool(matched));
+          frame.pc++;
+          return;
+        }
+        if (a === 'availableOffers') {
+          const found = this.listOffers();
+          m.scanned = found.scanned;
+          m.result = found.result;
+          this.payWithLookup(rate, found.frames);
+          drop(frame.stack, n);
+          frame.stack.push(found.result);
           frame.pc++;
           return;
         }

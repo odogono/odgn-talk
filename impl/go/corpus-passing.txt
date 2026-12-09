@@ -355,6 +355,7 @@ recovery-offers/cancellation
 recovery-offers/cleanup-restore
 recovery-offers/costs
 recovery-offers/escape-order
+recovery-offers/introspection
 recovery-offers/nested
 reload/decomposed-source
 reload/extend-script-name

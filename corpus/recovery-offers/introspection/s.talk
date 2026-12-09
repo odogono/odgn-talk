@@ -1,0 +1,80 @@
+use transform from map
+
+script variable results = {}
+
+function capture f
+  try
+    return ["ok", f()]
+  catch e
+    return [the code of e, the expected of e, the got of e, the function of e, the value of e, the instruction of e]
+  end try
+end capture
+
+function helperCheck
+  return [availableOffers(), offerAvailable("shared", 1), offerAvailable("shared", 2)]
+end helperCheck
+
+function innerFail cleanupLog
+  try
+    try
+      try
+        throw "boom"
+      finally
+        put [availableOffers(), offerAvailable("keep", 0)] into the cleanup of results
+      end try
+    offer skip
+      return "skip"
+    offer shared x
+      return x
+    end try
+  offer middle v
+    return v
+  end try
+end innerFail
+
+function innerNested
+  try
+    throw "inner"
+  offer innerOnly x
+    return x
+  end try
+end innerNested
+
+on go
+  -- Outside recovery: availableOffers() is empty and validation precedes short-circuit.
+  put [availableOffers(), offerAvailable("skip"), offerAvailable("skip", 0), offerAvailable("skip", nothing), offerAvailable("skip", 0.0), offerAvailable("skip", 99999999999999999999999999)] into the outside of results
+  put [capture(given: offerAvailable("bad name", -1)), capture(given: offerAvailable("skip", 1.5)), capture(given: offerAvailable("skip", "1")), capture(given: offerAvailable("skip", 1 m)), capture(given: offerAvailable(1, 0))] into the errors of results
+
+  -- Restricted callback outside recovery refuses before operand validation.
+  put [capture(given: transform({a: 1}, {rules: [{from: ["a"], to: ["x"], transform: given n: availableOffers()}]})), capture(given: transform({a: 1}, {rules: [{from: ["a"], to: ["x"], transform: given n: offerAvailable("skip", -1)}]}))] into the restrictedOutside of results
+
+  try
+    put innerFail(true) into outcome
+  offer outer a, b
+    return [a, b]
+  offer shared a, b
+    return [a, b]
+  offer keep
+    put [availableOffers(), offerAvailable("keep", 0)] into the inAction of results
+    put "kept" into outcome
+  catch "boom" before unwind where offerAvailable("shared", 1) and not offerAvailable("shared", 2)
+    put availableOffers() into the active of results
+    put [offerAvailable("shared"), offerAvailable("shared", nothing), offerAvailable("shared", 1), offerAvailable("shared", 1.0), offerAvailable("shared", 2), offerAvailable("skip", -0), offerAvailable("outer", 2), offerAvailable("outer", 1), offerAvailable("missing", 0), offerAvailable("if", 0)] into the probes of results
+    put helperCheck() into the helper of results
+
+    -- Nested recovery sees only its own bounded failure chain.
+    try
+      put innerNested() into nestedOut
+    catch "inner" before unwind
+      put [availableOffers(), offerAvailable("innerOnly", 1), offerAvailable("shared", 1)] into the nested of results
+      choose offer innerOnly(42)
+    end try
+    put nestedOut into the nestedOut of results
+
+    -- Restricted callback inside recovery still refuses both Built-ins.
+    put [capture(given: transform({a: 1}, {rules: [{from: ["a"], to: ["x"], transform: given n: availableOffers()}]})), capture(given: transform({a: 1}, {rules: [{from: ["a"], to: ["x"], transform: given n: offerAvailable("shared", 1)}]}))] into the restrictedInside of results
+
+    choose offer keep
+  end try
+  return outcome
+end go
