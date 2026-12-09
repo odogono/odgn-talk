@@ -184,3 +184,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0191: Shapes accept scalar literal values](0191-shapes-accept-scalar-literal-values.md)
 - [0192: Functions may require a Shape of a parameter](0192-functions-may-require-a-shape-of-a-parameter.md)
 - [0193: An immediate Operation may be asked in parentheses inside an expression](0193-an-immediate-operation-may-be-asked-in-parentheses-inside-an-expression.md)
+- [0194: Standard Library loops adopt canonical Recovery Offers](0194-standard-library-loops-adopt-canonical-recovery-offers.md)

@@ -66,7 +66,15 @@ function mapValues m, f
   needFunction(f)
   put {} into mapped
   repeat for each k in the keys of m
-    put f(the (k) of m) into the (k) of mapped
+    try
+      put f(the (k) of m) into the (k) of mapped
+    offer skip
+      next repeat
+    offer useValue value
+      put value into the (k) of mapped
+    offer stop
+      return mapped
+    end try
   end repeat
   return mapped
 end mapValues

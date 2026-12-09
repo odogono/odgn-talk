@@ -12,6 +12,15 @@
       "items": { "type": "string", "pattern": "^[a-z']+(-[a-z']+)*( [a-z']+(-[a-z']+)*)*$" },
       "minItems": 1,
       "uniqueItems": true
+    },
+    "offers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-zA-Z0-9]*(\\([a-z][a-zA-Z0-9]*(, [a-z][a-zA-Z0-9]*)*\\))?$"
+      },
+      "minItems": 1,
+      "uniqueItems": true
     }
   },
   "properties": {
@@ -57,7 +66,8 @@
           "name": { "$ref": "#/$defs/name" },
           "call": { "$ref": "#/$defs/sentence" },
           "gives": { "$ref": "#/$defs/sentence" },
-          "errors": { "$ref": "#/$defs/errors" }
+          "errors": { "$ref": "#/$defs/errors" },
+          "offers": { "$ref": "#/$defs/offers" }
         },
         "required": ["library", "name", "call", "gives"],
         "additionalProperties": false

@@ -298,7 +298,7 @@ describe('the stdlib Libraries', () => {
     ],
     [
       'encodeJson({total: 5 kg})',
-      'error {code: "not encodable", kind: "quantity", path: /total}',
+      'error {code: "not encodable", kind: "quantity", path: /total, value: 5 kg}',
     ],
     // date
     [

@@ -76,11 +76,15 @@ Also raises: [`out of domain`](../../../spec/06-errors-and-limits.md#the-error-c
 
 The items of `xs` for which `keep` gives true, in order.
 
+Offers: `skip`, `useValue(value)`, `stop` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
+
 ### map
 
 `map(xs, f)`
 
 The list of what `f` gives for each item of `xs`, in order.
+
+Offers: `skip`, `useValue(value)`, `stop` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
 
 ### reduce
 
@@ -88,17 +92,23 @@ The list of what `f` gives for each item of `xs`, in order.
 
 `f(f(f(initial, x1), x2), …)` over the items of `xs`, or `initial` for an empty list.
 
+Offers: `skip`, `useValue(value)`, `stop` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
+
 ### group
 
 `group(xs, key)`
 
 A map from each text `key` gives to the list of items that gave it, keyed in first-seen order.
 
+Offers: `skip`, `useValue(value)`, `stop` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
+
 ### partition
 
 `partition(xs, keep)`
 
 `[matching, rest]`: the items for which `keep` gives true and the others, each in order.
+
+Offers: `skip`, `useValue(value)`, `stop` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
 
 ### any
 

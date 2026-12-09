@@ -24,6 +24,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 import { checkCommands } from './commands';
 import { variadicTail } from '../grammar/function-contract';
+import { parse, type Node } from '../grammar/parser';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const SPEC = join(ROOT, 'spec');
@@ -602,6 +603,48 @@ const BUILTIN_GROUPS = [
 ] as const;
 const isFunction = (e: any) => e.call.startsWith(`${e.name}(`);
 
+const parseOfferSig = (
+  sig: string,
+): { name: string; params: string[] } | null => {
+  const m = /^([a-z][\dA-Za-z]*)(?:\(([^)]*)\))?$/.exec(sig);
+  if (!m) {
+    return null;
+  }
+  const params = m[2] === undefined ? [] : m[2].split(', ');
+  return { name: m[1]!, params };
+};
+
+const walkStdlibAst = (
+  node: unknown,
+  onOffer: (name: string, arity: number) => void,
+  onCall: (fn: string) => void,
+): void => {
+  if (!node || typeof node !== 'object') {
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      walkStdlibAst(item, onOffer, onCall);
+    }
+    return;
+  }
+  const n = node as Node;
+  if (n.k === 'Lambda') {
+    return;
+  }
+  if (n.k === 'Offer') {
+    onOffer(String(n.name), Array.isArray(n.params) ? n.params.length : 0);
+  } else if (n.k === 'Call' && typeof n.fn === 'string') {
+    onCall(n.fn);
+  }
+  for (const [key, value] of Object.entries(n)) {
+    if (key === 'k' || key === 'line' || key === 'col' || key === 'end') {
+      continue;
+    }
+    walkStdlibAst(value, onOffer, onCall);
+  }
+};
+
 const stdlibCheck = (d: Data) => {
   const fail = (msg: string) => problems.push(`spec/data/stdlib.toml: ${msg}`);
   const s = d.stdlib;
@@ -657,6 +700,36 @@ const stdlibCheck = (d: Data) => {
   for (const e of s.export ?? []) {
     if (!s.libraries.includes(e.library)) {
       fail(`"${e.name}" is in "${e.library}", which isn't a stdlib Library`);
+    }
+    if (e.offers?.length) {
+      if (!isFunction(e)) {
+        fail(`Constant "${e.name}" cannot declare offers`);
+      }
+      const seenOffers = new Set<string>();
+      for (const sig of e.offers as string[]) {
+        const parsed = parseOfferSig(sig);
+        if (!parsed) {
+          fail(`"${e.name}" has a malformed offer "${sig}"`);
+          continue;
+        }
+        if (reserved.has(parsed.name)) {
+          fail(`"${e.name}" offers "${parsed.name}", which is a Reserved Word`);
+        }
+        if (seenOffers.has(parsed.name)) {
+          fail(`"${e.name}" lists the offer "${parsed.name}" twice`);
+        }
+        seenOffers.add(parsed.name);
+        for (const p of duplicates(parsed.params)) {
+          fail(`"${e.name}"'s offer "${sig}" repeats parameter "${p}"`);
+        }
+        for (const p of parsed.params) {
+          if (reserved.has(p)) {
+            fail(
+              `"${e.name}"'s offer "${sig}" uses Reserved Word "${p}" as a parameter`,
+            );
+          }
+        }
+      }
     }
   }
   for (const lib of s.libraries) {
@@ -737,6 +810,65 @@ const stdlibSourceCheck = async (d: Data) => {
         kind === 'function' ? `${name}(${rest})` : rest.replace(/^=\s*/, ''),
       );
     }
+    const parsed = parse(source);
+    const fnBodies = new Map<string, Node>();
+    if (parsed.error || !parsed.ast) {
+      problems.push(
+        `${rel}: parse error: ${parsed.error?.message ?? 'unknown error'}`,
+      );
+    } else {
+      for (const decl of parsed.ast) {
+        if (decl.k === 'Function' && typeof decl.name === 'string') {
+          fnBodies.set(decl.name, decl);
+        }
+      }
+    }
+    const directOffers = new Map<string, Map<string, Set<number>>>();
+    const directCalls = new Map<string, Set<string>>();
+    for (const [fnName, decl] of fnBodies) {
+      const offersMap = new Map<string, Set<number>>();
+      const callsSet = new Set<string>();
+      walkStdlibAst(
+        decl.body,
+        (offerName, arity) => {
+          const arities = offersMap.get(offerName) ?? new Set<number>();
+          arities.add(arity);
+          offersMap.set(offerName, arities);
+        },
+        called => {
+          if (fnBodies.has(called)) {
+            callsSet.add(called);
+          }
+        },
+      );
+      directOffers.set(fnName, offersMap);
+      directCalls.set(fnName, callsSet);
+    }
+    const reachableOffers = (root: string): Map<string, Set<number>> => {
+      const found = new Map<string, Set<number>>();
+      const visited = new Set<string>();
+      const queue = [root];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        if (visited.has(cur)) {
+          continue;
+        }
+        visited.add(cur);
+        for (const [offerName, arities] of directOffers.get(cur) ?? []) {
+          const dst = found.get(offerName) ?? new Set<number>();
+          for (const arity of arities) {
+            dst.add(arity);
+          }
+          found.set(offerName, dst);
+        }
+        for (const next of directCalls.get(cur) ?? []) {
+          if (!visited.has(next)) {
+            queue.push(next);
+          }
+        }
+      }
+      return found;
+    };
     const listed = (s.export ?? []).filter((e: any) => e.library === lib);
     for (const e of listed) {
       const got = exported.get(e.name);
@@ -756,6 +888,35 @@ const stdlibSourceCheck = async (d: Data) => {
         problems.push(
           `${rel}: "${e.name}"'s \`--|\` documentation isn't its stdlib.toml \`gives\``,
         );
+      }
+      if (isFunction(e) && fnBodies.has(e.name)) {
+        const actual = reachableOffers(e.name);
+        const declared = new Map<string, number>();
+        for (const sig of (e.offers ?? []) as string[]) {
+          const p = parseOfferSig(sig);
+          if (p) {
+            declared.set(p.name, p.params.length);
+          }
+        }
+        for (const name of declared.keys()) {
+          if (!actual.has(name)) {
+            problems.push(
+              `${rel}: "${e.name}" doesn't declare offer "${name}", which stdlib.toml lists`,
+            );
+          }
+        }
+        for (const [name, arities] of actual) {
+          const declArity = declared.get(name);
+          if (declArity === undefined) {
+            problems.push(
+              `${rel}: "${e.name}" declares offer "${name}", which stdlib.toml doesn't list`,
+            );
+          } else if (arities.size > 1 || !arities.has(declArity)) {
+            problems.push(
+              `${rel}: "${e.name}" declares offer "${name}" with arity ${[...arities].join('/')}, but stdlib.toml lists arity ${declArity}`,
+            );
+          }
+        }
       }
     }
     for (const name of exported.keys()) {
@@ -1483,6 +1644,7 @@ const machineViews = (d: Data) => {
 const stdlibViews = (d: Data) => {
   const s = d.stdlib;
   const raises = (e: any) => (e.errors ?? []).map(code).join(', ');
+  const offers = (e: any) => (e.offers ?? []).map(code).join(', ');
   for (const g of BUILTIN_GROUPS) {
     const rows = (s.builtin ?? []).filter((b: any) => b.group === g);
     VIEWS[`stdlib.builtins.${g}`] = () =>
@@ -1497,17 +1659,21 @@ const stdlibViews = (d: Data) => {
           );
   }
   for (const lib of s.libraries ?? []) {
-    VIEWS[`stdlib.${lib}`] = () =>
-      table(
-        ['Export', 'Gives', 'Also raises'],
-        (s.export ?? [])
-          .filter((e: any) => e.library === lib)
-          .map((e: any) => [
-            isFunction(e) ? code(e.call) : `${code(e.name)} = ${code(e.call)}`,
-            e.gives,
-            raises(e),
-          ]),
+    VIEWS[`stdlib.${lib}`] = () => {
+      const exports = (s.export ?? []).filter((e: any) => e.library === lib);
+      const hasOffers = exports.some((e: any) => e.offers?.length);
+      return table(
+        hasOffers
+          ? ['Export', 'Gives', 'Also raises', 'Offers']
+          : ['Export', 'Gives', 'Also raises'],
+        exports.map((e: any) => [
+          isFunction(e) ? code(e.call) : `${code(e.name)} = ${code(e.call)}`,
+          e.gives,
+          raises(e),
+          ...(hasOffers ? [offers(e)] : []),
+        ]),
       );
+    };
   }
   VIEWS['stdlib.encodings'] = () =>
     table(
@@ -1590,6 +1756,13 @@ const stdlibPages = (d: Data): Map<string, string> => {
           `${label}: ${errors.map(e => `[${code(e)}](@/${CATALOGUE})`).join(', ')}.`,
         ]
       : [];
+  const offersList = (offers: string[] = []) =>
+    offers.length
+      ? [
+          '',
+          `Offers: ${offers.map(code).join(', ')} ([Recovery Offers](@/${CHAPTER_7}#canonical-recovery-offers)).`,
+        ]
+      : [];
   const kinds = `An argument of the wrong kind raises \`wrong kind\` before any work is done, so the entries below list only the other errors each raises ([every stdlib function](@/${CHAPTER_7}#rules-for-every-stdlib-function)).`;
   const entry = (e: any, extra: string[] = []): string[] => {
     const constant = !isFunction(e);
@@ -1601,6 +1774,7 @@ const stdlibPages = (d: Data): Map<string, string> => {
       `${e.gives}.`,
       ...extra,
       ...raises(e.errors),
+      ...offersList(e.offers),
       '',
     ];
   };

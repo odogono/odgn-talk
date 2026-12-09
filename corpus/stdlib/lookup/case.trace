@@ -1,18 +1,18 @@
 # lookup: the first Delivery reads the order and probes the live bulb, the
 # second probes it once disposed. Neither probe makes a `prop` record.
 
-> load orders identity=69152dbaa243ddf63f5f76fded47238fda05a78ad75a24c6914253b1c3f74023
+> load orders identity=d722f4d40e6323b95cc5104c73a0b23cd7de3df4b61bd5a9823edf217cbfc96c
 > deliver d1 to=orders message=go
 > pump clock=2026-09-30T09:00:00Z
-raise orders/r1 code="wrong kind" at=map:311 pos=105:3
-raise orders/r1 code="wrong kind" at=map:311 pos=105:3
+raise orders/r1 code="wrong kind" at=map:329 pos=113:3
+raise orders/r1 code="wrong kind" at=map:329 pos=113:3
 seg orders/r1 start delivery=d1 handler=go clause=1 fuel=15789 alloc=41695 state=1472 end=return
 run orders/r1 outcome=completed delivery=d1 handler=go fuel=15789 alloc=41695
 pumped state=idle fuel=15789
 > dispose object=<object light "bulb-1">
 > deliver d2 to=orders message=later
 > pump clock=2026-09-30T09:00:01Z
-raise orders/r2 code="wrong kind" at=map:311 pos=105:3
+raise orders/r2 code="wrong kind" at=map:329 pos=113:3
 seg orders/r2 start delivery=d2 handler=later clause=1 fuel=316 alloc=1487 state=2105 end=return
 run orders/r2 outcome=completed delivery=d2 handler=later fuel=316 alloc=1487
 pumped state=idle fuel=316

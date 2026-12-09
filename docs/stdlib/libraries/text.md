@@ -76,6 +76,8 @@ The Character position where the last match of `needle`, a text or a Text Patter
 
 Also raises: [`out of domain`](../../../spec/06-errors-and-limits.md#the-error-code-catalogue).
 
+Offers: `useValue(value)`, `keepPlaceholder` ([Recovery Offers](../../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
+
 ### formatNumber
 
 `formatNumber(n, symbols, places = nothing)`

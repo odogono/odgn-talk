@@ -27,6 +27,7 @@ pub const StdlibTableExportEntry = struct {
     call: []const u8,
     gives: []const u8,
     errors: ?[]const []const u8 = null,
+    offers: ?[]const []const u8 = null,
 };
 
 pub const StdlibTableEncodingEntry = struct {
@@ -892,6 +893,10 @@ pub const stdlib: StdlibTable = .{
             .errors = &.{
                 "out of domain",
             },
+            .offers = &.{
+                "useValue(value)",
+                "keepPlaceholder",
+            },
         },
         .{
             .library = "text",
@@ -989,30 +994,55 @@ pub const stdlib: StdlibTable = .{
             .name = "filter",
             .call = "filter(xs, keep)",
             .gives = "The items of `xs` for which `keep` gives true, in order",
+            .offers = &.{
+                "skip",
+                "useValue(value)",
+                "stop",
+            },
         },
         .{
             .library = "list",
             .name = "map",
             .call = "map(xs, f)",
             .gives = "The list of what `f` gives for each item of `xs`, in order",
+            .offers = &.{
+                "skip",
+                "useValue(value)",
+                "stop",
+            },
         },
         .{
             .library = "list",
             .name = "reduce",
             .call = "reduce(xs, f, initial)",
             .gives = "`f(f(f(initial, x1), x2), …)` over the items of `xs`, or `initial` for an empty list",
+            .offers = &.{
+                "skip",
+                "useValue(value)",
+                "stop",
+            },
         },
         .{
             .library = "list",
             .name = "group",
             .call = "group(xs, key)",
             .gives = "A map from each text `key` gives to the list of items that gave it, keyed in first-seen order",
+            .offers = &.{
+                "skip",
+                "useValue(value)",
+                "stop",
+            },
         },
         .{
             .library = "list",
             .name = "partition",
             .call = "partition(xs, keep)",
             .gives = "`[matching, rest]`: the items for which `keep` gives true and the others, each in order",
+            .offers = &.{
+                "skip",
+                "useValue(value)",
+                "stop",
+            },
         },
         .{
             .library = "list",
@@ -1073,6 +1103,11 @@ pub const stdlib: StdlibTable = .{
             .name = "mapValues",
             .call = "mapValues(m, f)",
             .gives = "`m` with each value replaced by what `f` gives for it, keys and order kept",
+            .offers = &.{
+                "skip",
+                "useValue(value)",
+                "stop",
+            },
         },
         .{
             .library = "map",
@@ -1189,6 +1224,10 @@ pub const stdlib: StdlibTable = .{
             .errors = &.{
                 "not encodable",
             },
+            .offers = &.{
+                "skip",
+                "useValue(value)",
+            },
         },
         .{
             .library = "json",
@@ -1203,6 +1242,10 @@ pub const stdlib: StdlibTable = .{
             .gives = "`doc` with the RFC 6902 JSON Patch `patch`, a list of operations, applied in order",
             .errors = &.{
                 "can't patch",
+            },
+            .offers = &.{
+                "skip",
+                "stop",
             },
         },
         .{

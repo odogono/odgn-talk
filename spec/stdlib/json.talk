@@ -253,7 +253,11 @@ private function encodeValue v, path
     put [] into parts
     put 1 into k
     repeat for each x in v
-      put encodeValue(x, [...path, k]) after parts
+      try
+        put encodeValue(x, [...path, k]) after parts
+      offer skip
+        -- omit this item; keep advancing k
+      end try
       add 1 to k
     end repeat
     return "[" & join(parts, ",") & "]"
@@ -261,13 +265,48 @@ private function encodeValue v, path
   if v is a map then
     put [] into parts
     repeat for each k in the keys of v
-      put encodeString(k) & ":" & encodeValue(the (k) of v, [...path, k]) after parts
+      try
+        put encodeString(k) & ":" & encodeValue(the (k) of v, [...path, k]) after parts
+      offer skip
+        -- omit this entry
+      end try
     end repeat
     return "{" & join(parts, ",") & "}"
   end if
   put kindOf(v) into kind
-  throw {code: "not encodable", kind: kind, path: path as path}
+  try
+    throw {code: "not encodable", kind: kind, path: path as path, value: v}
+  offer useValue value
+    return encodeStrict(value, path)
+  end try
 end encodeValue
+
+-- Separate from `encodeValue` to avoid a strict-flag branch on every container
+-- element on the normal path and keep `useValue` replacements non-offering (ADR 0194).
+private function encodeStrict v, path
+  if v is nothing then return "null"
+  if v is a boolean or v is a number then return v as text
+  if v is a text then return encodeString(v)
+  if v is a path then return encodeString(v as text)
+  if v is a list then
+    put [] into parts
+    put 1 into k
+    repeat for each x in v
+      put encodeStrict(x, [...path, k]) after parts
+      add 1 to k
+    end repeat
+    return "[" & join(parts, ",") & "]"
+  end if
+  if v is a map then
+    put [] into parts
+    repeat for each k in the keys of v
+      put encodeString(k) & ":" & encodeStrict(the (k) of v, [...path, k]) after parts
+    end repeat
+    return "{" & join(parts, ",") & "}"
+  end if
+  put kindOf(v) into kind
+  throw {code: "not encodable", kind: kind, path: path as path, value: v}
+end encodeStrict
 
 private function encodeString s
   put [] into parts
@@ -405,7 +444,13 @@ function applyPatch doc, patch
   needList(patch)
   put 1 into n
   repeat for each operation in patch
-    put patchOperation(doc, operation, n) into doc
+    try
+      put patchOperation(doc, operation, n) into doc
+    offer skip
+      -- leave doc unchanged; keep advancing n
+    offer stop
+      return doc
+    end try
     add 1 to n
   end repeat
   return doc

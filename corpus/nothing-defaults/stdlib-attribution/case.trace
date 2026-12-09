@@ -1,25 +1,25 @@
-> load lib identity=132c1bd9484306d5b2f8c2b06eeb970921dbe04fa9525756a63587e388cb7d87
+> load lib identity=66224a503c7fffd0d76d8f6f0913e7d96f3b544460cf079937f640b18c236543
 > deliver d1 to=lib message=leftOperand
 > deliver d2 to=lib message=keyOperand
 > deliver d3 to=lib message=receiverOperand
 > deliver d4 to=lib message=lambdaRead
 > deliver d5 to=lib message=lambdaDefault
 > pump clock=2026-10-13T09:00:00Z
-raise lib/r1 code="out of domain" at=text:1313 pos=347:3
+raise lib/r1 code="out of domain" at=text:1335 pos=356:3
 seg lib/r1 start delivery=d1 handler=leftOperand clause=1 fuel=127 alloc=297 state=144 end=error
 run lib/r1 outcome=errored delivery=d1 handler=leftOperand error={code: "out of domain", function: "pad", value: -1, at: {unit: "lib", handler: "leftOperand", line: 9, column: 7}} fuel=127 alloc=297
-raise lib/r2 code="out of domain" at=text:1313 pos=347:3
+raise lib/r2 code="out of domain" at=text:1335 pos=356:3
 seg lib/r2 start delivery=d2 handler=keyOperand clause=1 fuel=127 alloc=297 state=630 end=error
 run lib/r2 outcome=errored delivery=d2 handler=keyOperand error={code: "out of domain", function: "pad", value: -1, at: {unit: "lib", handler: "keyOperand", line: 13, column: 21}} fuel=127 alloc=297
-raise lib/r3 code="out of domain" at=text:1313 pos=347:3
+raise lib/r3 code="out of domain" at=text:1335 pos=356:3
 seg lib/r3 start delivery=d3 handler=receiverOperand clause=1 fuel=127 alloc=297 state=1115 end=error
 run lib/r3 outcome=errored delivery=d3 handler=receiverOperand error={code: "out of domain", function: "pad", value: -1, at: {unit: "lib", handler: "receiverOperand", line: 17, column: 25}} fuel=127 alloc=297
 raise lib/r4 code="wrong kind" at=lib:86 pos=21:33
-seg lib/r4 start delivery=d4 handler=lambdaRead clause=1 fuel=127 alloc=290 state=1605 end=error
-run lib/r4 outcome=errored delivery=d4 handler=lambdaRead error={code: "wrong kind", expected: "map", got: "number", value: 2, at: {unit: "lib", handler: "lambdaRead", line: 21, column: 33}} fuel=127 alloc=290
-seg lib/r5 start delivery=d5 handler=lambdaDefault clause=1 fuel=308 alloc=746 state=2306 end=return
-run lib/r5 outcome=completed delivery=d5 handler=lambdaDefault fuel=308 alloc=746
-pumped state=idle fuel=816
+seg lib/r4 start delivery=d4 handler=lambdaRead clause=1 fuel=128 alloc=290 state=1605 end=error
+run lib/r4 outcome=errored delivery=d4 handler=lambdaRead error={code: "wrong kind", expected: "map", got: "number", value: 2, at: {unit: "lib", handler: "lambdaRead", line: 21, column: 33}} fuel=128 alloc=290
+seg lib/r5 start delivery=d5 handler=lambdaDefault clause=1 fuel=313 alloc=746 state=2306 end=return
+run lib/r5 outcome=completed delivery=d5 handler=lambdaDefault fuel=313 alloc=746
+pumped state=idle fuel=822
 
 > vars
 vars lib results=[[0, 2], [1, 0, 0]]

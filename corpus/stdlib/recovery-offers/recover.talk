@@ -1,0 +1,253 @@
+-- recover.talk: exercises every Standard Library Recovery Offer (ADR 0194).
+
+use map, filter, reduce, group, partition from list
+use mapValues from map
+use encodeJson, applyPatch from json
+use format from text
+use makeDate from date
+
+script variable listResults = {}
+script variable mapResults = {}
+script variable patchResults = {}
+script variable encodeResults = {}
+script variable formatResults = {}
+script variable nestedResult = []
+
+function parseNum s
+  return s as number
+end parseNum
+
+on runList
+  -- map: skip, useValue, stop
+  try
+    put map(["1", "bad", "3"], parseNum) into the mapSkip of listResults
+  catch "can't convert" before unwind
+    choose offer skip
+  end try
+  try
+    put map(["1", "bad", "3"], parseNum) into the mapUse of listResults
+  catch "can't convert" before unwind
+    choose offer useValue(0)
+  end try
+  try
+    put map(["1", "bad", "3"], parseNum) into the mapStop of listResults
+  catch "can't convert" before unwind
+    choose offer stop
+  end try
+
+  -- filter: skip, useValue(true/false), non-boolean callback recovery, invalid useValue, stop
+  try
+    put filter(["1", "bad", "3"], given s: (s as number) > 1) into the filterSkip of listResults
+  catch "can't convert" before unwind
+    choose offer skip
+  end try
+  try
+    put filter(["1", "bad", "3"], given s: (s as number) > 1) into the filterKeep of listResults
+  catch "can't convert" before unwind
+    choose offer useValue(true)
+  end try
+  try
+    put filter([1, 2], given x: if x = 1 then "nope" else true) into the filterBadBool of listResults
+  catch "wrong kind" before unwind
+    choose offer useValue(true)
+  end try
+  try
+    try
+      put filter(["bad"], given s: (s as number) > 0) into unused
+    catch "can't convert" before unwind
+      choose offer useValue("not a bool")
+    end try
+  catch {code: c, expected: exp}
+    put [c, exp] into the filterBadUse of listResults
+  end try
+  try
+    put filter(["2", "bad", "4"], given s: (s as number) > 1) into the filterStop of listResults
+  catch "can't convert" before unwind
+    choose offer stop
+  end try
+
+  -- reduce: skip (keeps acc), useValue (replaces acc), stop
+  try
+    put reduce(["2", "bad", "3"], given acc, s: acc + (s as number), 10) into the reduceSkip of listResults
+  catch "can't convert" before unwind
+    choose offer skip
+  end try
+  try
+    put reduce(["2", "bad", "3"], given acc, s: acc + (s as number), 10) into the reduceUse of listResults
+  catch "can't convert" before unwind
+    choose offer useValue(100)
+  end try
+  try
+    put reduce(["2", "bad", "3"], given acc, s: acc + (s as number), 10) into the reduceStop of listResults
+  catch "can't convert" before unwind
+    choose offer stop
+  end try
+
+  -- group: skip, useValue on throw & non-text key, invalid useValue, stop
+  try
+    put group(["1", "bad", "2"], given s: if (s as number) > 1 then "hi" else "lo") into the groupUseThrow of listResults
+  catch "can't convert" before unwind
+    choose offer useValue("bad")
+  end try
+  try
+    put group([{k: "a"}, {k: 2}, {k: "a"}], given r: the k of r) into the groupSkip of listResults
+  catch "wrong kind" before unwind
+    choose offer skip
+  end try
+  try
+    put group([{k: "a"}, {k: 2}, {k: "b"}], given r: the k of r) into the groupUse of listResults
+  catch "wrong kind" before unwind
+    choose offer useValue("other")
+  end try
+  try
+    try
+      put group([1], given x: x) into unused
+    catch "wrong kind" before unwind where offerAvailable("useValue")
+      choose offer useValue(99)
+    end try
+  catch {code: c, expected: exp}
+    put [c, exp] into the groupBadUse of listResults
+  end try
+  try
+    put group([{k: "a"}, {k: 2}, {k: "b"}], given r: the k of r) into the groupStop of listResults
+  catch "wrong kind" before unwind
+    choose offer stop
+  end try
+
+  -- partition: skip omits from both lists, useValue(true/false), stop
+  try
+    put partition(["1", "bad", "3"], given s: (s as number) > 1) into the partSkip of listResults
+  catch "can't convert" before unwind
+    choose offer skip
+  end try
+  try
+    put partition(["1", "bad", "3"], given s: (s as number) > 1) into the partTrue of listResults
+  catch "can't convert" before unwind
+    choose offer useValue(true)
+  end try
+  try
+    put partition(["1", "bad", "3"], given s: (s as number) > 1) into the partFalse of listResults
+  catch "can't convert" before unwind
+    choose offer useValue(false)
+  end try
+  try
+    put partition(["3", "bad", "1"], given s: (s as number) > 1) into the partStop of listResults
+  catch "can't convert" before unwind
+    choose offer stop
+  end try
+end runList
+
+on runMap
+  try
+    put mapValues({a: "1", b: "bad", c: "3"}, parseNum) into the skip of mapResults
+  catch "can't convert" before unwind
+    choose offer skip
+  end try
+  try
+    put mapValues({a: "1", b: "bad", c: "3"}, parseNum) into the use of mapResults
+  catch "can't convert" before unwind
+    choose offer useValue(0)
+  end try
+  try
+    put mapValues({a: "1", b: "bad", c: "3"}, parseNum) into the stop of mapResults
+  catch "can't convert" before unwind
+    choose offer stop
+  end try
+end runMap
+
+on runPatch
+  put [] into seen
+  try
+    put applyPatch({a: 1}, [{op: "add", path: "/b", value: 2}, {op: "replace", path: "/missing", value: 9}, {op: "test", path: "/a", value: 99}, {op: "add", path: "/c", value: 3}]) into the doc of patchResults
+  catch {code: "can't patch", index: idx, reason: reason} before unwind
+    put [idx, reason] after seen
+    if reason = "missing target" then
+      choose offer skip
+    else if reason = "test failed" then
+      choose offer stop
+    end if
+  end try
+  put seen into the seen of patchResults
+end runPatch
+
+on runEncode
+  -- useValue inspects `value` on `not encodable` to serialize Quantities and Civil Dates
+  try
+    put encodeJson({weight: 5 kg, day: makeDate(2026, 9, 27)}) into the converted of encodeResults
+  catch {code: "not encodable", value: v} before unwind
+    choose offer useValue(v as text)
+  end try
+
+  -- skip inside list preserves original input positions in subsequent `path`s
+  put [] into paths
+  try
+    put encodeJson([1, 5 kg, 10 m, 2]) into the listSkip of encodeResults
+  catch {code: "not encodable", path: p} before unwind
+    put p after paths
+    choose offer skip
+  end try
+  put paths into the listPaths of encodeResults
+
+  -- skip inside map and nested container (innermost-first)
+  try
+    put encodeJson({a: 1, b: 5 kg, outer: [10 m], c: 2}) into the nestedSkip of encodeResults
+  catch "not encodable" before unwind
+    choose offer skip
+  end try
+
+  -- root has no `skip`, only `useValue`
+  try
+    put encodeJson(5 kg) into the rootConverted of encodeResults
+  catch {code: "not encodable", value: v} before unwind
+    put [offerAvailable("skip"), offerAvailable("useValue")] into the rootAvail of encodeResults
+    choose offer useValue(v as text)
+  end try
+
+  -- strict replacement: unencodable replacement does NOT re-offer `useValue`, falls back to enclosing `skip`
+  put [] into strictAvail
+  try
+    put encodeJson({a: 5 kg, b: 1}) into the strictFallback of encodeResults
+  catch {code: "not encodable"} before unwind
+    put [offerAvailable("useValue"), offerAvailable("skip")] after strictAvail
+    if offerAvailable("useValue") then
+      choose offer useValue(10 m)
+    else
+      choose offer skip
+    end if
+  end try
+  put strictAvail into the strictAvail of encodeResults
+end runEncode
+
+on runFormat
+  try
+    put format("count=${n}, tag=${tag}", {tag: "ok"}) into the use of formatResults
+  catch {code: "out of domain", function: "format"} before unwind
+    choose offer useValue(0)
+  end try
+
+  try
+    put format("hi ${who}!", {}) into the keep of formatResults
+  catch {code: "out of domain", function: "format"} before unwind
+    choose offer keepPlaceholder
+  end try
+
+  -- unterminated placeholder offers no recovery
+  try
+    try
+      put format("bad ${oops", {}) into unused
+    catch {code: "out of domain", function: "format"} before unwind
+      put [offerAvailable("useValue"), offerAvailable("keepPlaceholder")] into the badAvail of formatResults
+    end try
+  catch {code: c, value: v}
+    put [c, v] into the badErr of formatResults
+  end try
+end runFormat
+
+on runNested
+  -- list.map does not catch callback errors, so deeper offers (text.format's keepPlaceholder) remain visible
+  try
+    put map(["a=${x}", "b=${y}"], given t: format(t, {x: 1})) into nestedResult
+  catch {code: "out of domain", function: "format"} before unwind where offerAvailable("keepPlaceholder")
+    choose offer keepPlaceholder
+  end try
+end runNested
