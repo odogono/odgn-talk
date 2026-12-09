@@ -3004,7 +3004,7 @@ describe('Recovery Offers (#2472)', () => {
   test("a function's hover lists the offers it makes, own and through callees", () => {
     const source = `${parseRows}function load lines\n  return parseRows(lines)\nend load\non go\n  put load(["1"]) into rows\nend go\n`;
     expect(hoverAt(source, 0, 9)).toContain(
-      'Offers:\n  skip\n  useValue(value)\n\n',
+      'Offers:\n  skip (own)\n  useValue(value) (own)\n\n',
     );
     expect(hoverAt(source, 17, 7)).toContain(
       'Offers:\n  skip (via parseRows)\n  useValue(value) (via parseRows)',
@@ -3018,7 +3018,7 @@ describe('Recovery Offers (#2472)', () => {
       7,
     );
     expect(value).toContain(
-      'Offers:\n  skip\n  useValue(value)\n  stop\nIt calls a Function Value, which may make other offers.',
+      'Offers:\n  skip (own)\n  useValue(value) (own)\n  stop (own)\nIt calls a Function Value, which may make other offers.',
     );
   });
 
@@ -3107,5 +3107,27 @@ describe('Recovery Offers (#2472)', () => {
   test("an outer try's offers follow only while it protects the Recovery Catch's try", () => {
     expect(nested('INNER\n  offer outer\n    put 2 into x')).toEqual(['outer']);
     expect(nested('put 0 into x\n  offer outer\n    INNER')).toEqual([]);
+  });
+
+  test('offer completion stays out of comments and other text', () => {
+    for (const line of ['-- choose offer ', 'put "choose offer ']) {
+      expect(
+        completeAt(recovering(line), false).map(i => i.label),
+      ).not.toContain('skip');
+    }
+  });
+
+  test('`choose offer` outside a Recovery Catch completes nothing', () => {
+    expect(
+      completeAt(`${parseRows}function f\n  choose offer |\nend f\n`, false),
+    ).toEqual([]);
+  });
+
+  test("a Recovery Catch inside a Lambda chooses its own try's offers", () => {
+    const labels = completeAt(
+      `function f\n  return given x:\n    try\n      put x into y\n    offer again\n      put 0 into y\n    catch {code: c} before unwind\n      choose offer |\n    end try\nend f\n`,
+      false,
+    ).map(i => i.label);
+    expect(labels).toEqual(['again']);
   });
 });

@@ -633,22 +633,23 @@ export const completion = (
   if (keys) {
     return keys;
   }
+  const inComment = tokens.some(t =>
+    t.leadingTrivia.some(
+      tr => tr.kind === 'comment' && tr.pos < offset && offset <= tr.end,
+    ),
+  );
+  const inText =
+    unfinishedLiteral(before) ||
+    tokens.some(t => t.t === 'str' && t.pos < offset && offset < t.end);
   // Offer Names after `choose offer`, and in `offerAvailable("…")`, whose
-  // Name lexes as text, so this too comes before the text guard (#2472).
-  const offers = offerCompletion(all, analysis, offset, line, client.snippets);
+  // Name lexes as text, so this comes before the text guard (#2472).
+  const offers =
+    !inComment &&
+    offerCompletion(all, analysis, offset, line, client.snippets, inText);
   if (offers) {
     return offers;
   }
-  if (
-    unfinishedLiteral(before) ||
-    tokens.some(
-      t =>
-        (t.t === 'str' && t.pos < offset && offset < t.end) ||
-        t.leadingTrivia.some(
-          tr => tr.kind === 'comment' && tr.pos < offset && offset <= tr.end,
-        ),
-    )
-  ) {
+  if (inText || inComment) {
     return [];
   }
 

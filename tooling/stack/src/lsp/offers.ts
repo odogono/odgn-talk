@@ -25,7 +25,7 @@ export const offerIndex = (all: WorkspaceSnapshot): OfferIndex => {
 };
 
 const line = (o: ReachedOffer) =>
-  `  ${offerSignature(o)}${o.via ? ` (via ${o.via})` : ''}`;
+  `  ${offerSignature(o)} (${o.via ? `via ${o.via}` : 'own'})`;
 const unknownMore = 'It calls a Function Value, which may make other offers.';
 
 /** Hover text for what a function or Handler can make, if anything. */
@@ -112,24 +112,12 @@ export const recoveryCatchAt = (
     n => n.rule === 'Try' && (!body || n.span.start > body.span.start),
   );
   const tryNode = tries.at(-1);
-  if (!tryNode || body?.rule === 'Lambda') {
+  if (!tryNode) {
     return undefined;
   }
-  const { catches } = tryParts(tryNode);
-  const words = tryNode.children;
-  for (const [i, c] of catches.entries()) {
-    const start = words[c.index]!.span.start;
-    // A catch runs to the next catch, the `finally` or the `end try`.
-    const next = catches[i + 1];
-    const finallyWord = words.find(
-      w => w.kind === 'token' && w.text === 'finally',
-    );
-    const end = next
-      ? words[next.index]!.span.start
-      : finallyWord && finallyWord.span.start > start
-        ? finallyWord.span.start
-        : tryNode.span.end;
-    if (c.recovery && start <= offset && offset < end) {
+  for (const c of tryParts(tryNode).catches) {
+    const start = tryNode.children[c.index]!.span.start;
+    if (c.recovery && start <= offset && offset < c.end) {
       // An outer try's offers are active only while it protects this one.
       const around = tries
         .slice(0, -1)
@@ -181,8 +169,8 @@ export const offerCompletions = (
   all: WorkspaceSnapshot,
   analysis: Analysis,
   offset: number,
+  at = recoveryCatchAt(analysis, offset),
 ): OfferCompletion[] => {
-  const at = recoveryCatchAt(analysis, offset);
   const known = at
     ? offerIndex(all).forCatch(
         analysis.checked.tree.root,
@@ -213,6 +201,7 @@ export const offerCompletions = (
 /**
  * Completion after `choose offer `, as Call snippets, or of a Name in
  * `offerAvailable("…")`, which lexes as text. Undefined anywhere else.
+ * `inText` says the cursor is in a text literal, where only the second may be.
  */
 export const offerCompletion = (
   all: WorkspaceSnapshot,
@@ -220,15 +209,25 @@ export const offerCompletion = (
   offset: number,
   line: string,
   snippets: boolean,
+  inText: boolean,
 ) => {
-  const choose = /\bchoose\s+offer\s+([\p{L}\p{N}_]*)$/u.exec(line);
+  // A text left open on the line may not lex as one yet.
+  const openText = inText || line.split('"').length % 2 === 0;
+  const choose = openText
+    ? null
+    : /\bchoose\s+offer\s+([\p{L}\p{N}_]*)$/u.exec(line);
   const asked = /\bofferAvailable\(\s*"([\p{L}\p{N}_]*)$/u.exec(line);
   const prefix = choose?.[1] ?? asked?.[1];
   if (prefix === undefined) {
     return undefined;
   }
+  const at = recoveryCatchAt(analysis, offset);
+  // Only a Recovery Catch may choose; anywhere else is `not in recovery`.
+  if (choose && !at) {
+    return [];
+  }
   const named = new Set<string>();
-  return offerCompletions(all, analysis, offset)
+  return offerCompletions(all, analysis, offset, at)
     .filter(({ offer }) => offer.name.startsWith(prefix))
     .filter(({ offer }) => {
       // `offerAvailable` asks by Name, so each Name once.

@@ -32,9 +32,9 @@ export const offerSignature = (offer: OfferSignature) =>
 /** A function or Handler, as a callee: its unit, by Library name, and Name. */
 type Target = { kind: 'function' | 'handler'; library?: string; name: string };
 type Item =
-  | { hidden: boolean; kind: 'offer'; name: string; params: string[] }
-  | { hidden: boolean; kind: 'call'; label: string; target: Target }
-  | { hidden: boolean; kind: 'dynamic' };
+  | { kind: 'offer'; name: string; params: string[] }
+  | { kind: 'call'; label: string; target: Target }
+  | { kind: 'dynamic' };
 
 const word = (e: SemanticElement | undefined, text: string) =>
   e?.kind === 'token' && e.text === text;
@@ -58,6 +58,8 @@ export type CatchParts = {
   body?: SemanticNode;
   /** An ordinary catch of a bare name or `_` with no Guard. */
   catchAll: boolean;
+  /** Where the catch ends: at the next catch, the `finally` or the `end try`. */
+  end: number;
   /** Its `catch` token's index among the `try`'s children. */
   index: number;
   pattern?: SemanticNode;
@@ -70,8 +72,9 @@ export const tryParts = (node: SemanticNode): TryParts => {
   const { children } = node;
   let current: CatchParts | undefined;
   let guarded = false;
-  const close = () => {
+  const close = (end: number) => {
     if (current) {
+      current.end = end;
       current.catchAll =
         !current.recovery && !guarded && isBarePattern(current.pattern);
       parts.catches.push(current);
@@ -82,10 +85,15 @@ export const tryParts = (node: SemanticNode): TryParts => {
   for (let i = 0; i < children.length; i++) {
     const c = children[i]!;
     if (word(c, 'catch')) {
-      close();
-      current = { catchAll: false, index: i, recovery: false };
+      close(c.span.start);
+      current = {
+        catchAll: false,
+        end: node.span.end,
+        index: i,
+        recovery: false,
+      };
     } else if (word(c, 'finally')) {
-      close();
+      close(c.span.start);
       // The finally Block is not part of a catch.
       i++;
     } else if (c.kind === 'token' && c.text === 'where' && current) {
@@ -104,7 +112,7 @@ export const tryParts = (node: SemanticNode): TryParts => {
       }
     }
   }
-  close();
+  close(node.span.end);
   return parts;
 };
 
@@ -121,9 +129,8 @@ const isBarePattern = (pattern: SemanticNode | undefined) => {
   return leaf?.kind === 'name' || (leaf?.kind === 'token' && leaf.text === '_');
 };
 
-const offerOf = (clause: SemanticNode, hidden: boolean): Item => ({
+const offerOf = (clause: SemanticNode): Extract<Item, { kind: 'offer' }> => ({
   kind: 'offer',
-  hidden,
   name: firstName(clause.children[1]!)?.text ?? '',
   params: nodes(clause)
     .filter(c => c.rule === 'OfferParameter')
@@ -132,7 +139,7 @@ const offerOf = (clause: SemanticNode, hidden: boolean): Item => ({
 
 /** The signature an `offer` clause declares. */
 export const clauseOffer = (clause: SemanticNode): OfferSignature => {
-  const item = offerOf(clause, false) as Extract<Item, { kind: 'offer' }>;
+  const item = offerOf(clause);
   return { name: item.name, arity: item.params.length, params: item.params };
 };
 
@@ -158,33 +165,30 @@ const targetOf = (binding: Binding | null): Target | 'dynamic' | undefined => {
 
 /**
  * What `region` declares and calls, in source order, without what its
- * Lambdas hold. An item is hidden when a catch-all inside `region` protects it.
+ * Lambdas hold or what a catch-all inside `region` hides.
  */
-const itemsOf = (region: SemanticNode, hidden = false): Item[] => {
+const itemsOf = (region: SemanticNode): Item[] => {
   const items: Item[] = [];
-  const walk = (node: SemanticNode, hidden: boolean): void => {
+  const walk = (node: SemanticNode): void => {
     switch (node.rule) {
       case 'Lambda':
         return;
       case 'Try': {
         const parts = tryParts(node);
-        const barrier = hidden || parts.catches.some(c => c.catchAll);
-        if (parts.protectedBlock) {
-          walk(parts.protectedBlock, barrier);
-        }
-        for (const clause of parts.offers) {
-          items.push(offerOf(clause, barrier));
+        if (!parts.catches.some(c => c.catchAll)) {
+          if (parts.protectedBlock) {
+            walk(parts.protectedBlock);
+          }
+          items.push(...parts.offers.map(offerOf));
         }
         // Actions, catches and finally run outside this try's protection.
         for (const c of nodes(node)) {
           if (c !== parts.protectedBlock && c.rule !== 'OfferClause') {
-            walk(c, hidden);
+            walk(c);
           }
         }
         for (const clause of parts.offers) {
-          for (const c of nodes(clause)) {
-            walk(c, hidden);
-          }
+          nodes(clause).forEach(walk);
         }
         return;
       }
@@ -193,9 +197,9 @@ const itemsOf = (region: SemanticNode, hidden = false): Item[] => {
         const target =
           head?.kind === 'name' ? targetOf(head.binding) : 'dynamic';
         if (target === 'dynamic') {
-          items.push({ kind: 'dynamic', hidden });
+          items.push({ kind: 'dynamic' });
         } else if (target) {
-          items.push({ kind: 'call', hidden, target, label: labelOf(target) });
+          items.push({ kind: 'call', target, label: labelOf(target) });
         }
         break;
       }
@@ -204,16 +208,14 @@ const itemsOf = (region: SemanticNode, hidden = false): Item[] => {
         // A Command Call to a Handler; any other goes up the Message Path.
         if (head?.kind === 'name' && head.binding?.kind === 'handler') {
           const target = targetOf(head.binding) as Target;
-          items.push({ kind: 'call', hidden, target, label: labelOf(target) });
+          items.push({ kind: 'call', target, label: labelOf(target) });
         }
         break;
       }
     }
-    for (const c of nodes(node)) {
-      walk(c, hidden);
-    }
+    nodes(node).forEach(walk);
   };
-  walk(region, hidden);
+  walk(region);
   return items;
 };
 
@@ -303,7 +305,7 @@ export class OfferIndex {
       ...around.map(node =>
         this.#combine(
           root,
-          tryParts(node).offers.map(c => offerOf(c, false)),
+          tryParts(node).offers.map(c => offerOf(c)),
         ),
       ),
     ]);
@@ -314,7 +316,7 @@ export class OfferIndex {
     const parts = tryParts(tryNode);
     return this.#combine(root, [
       ...(parts.protectedBlock ? itemsOf(parts.protectedBlock) : []),
-      ...parts.offers.map(c => offerOf(c, false)),
+      ...parts.offers.map(c => offerOf(c)),
     ]);
   }
 
@@ -360,13 +362,10 @@ export class OfferIndex {
     // A callee that calls back here reaches these offers too; they are ours.
     const own = new Set(
       items.flatMap(i =>
-        i.kind === 'offer' && !i.hidden ? [`${i.name}/${i.params.length}`] : [],
+        i.kind === 'offer' ? [`${i.name}/${i.params.length}`] : [],
       ),
     );
     for (const item of items) {
-      if (item.hidden) {
-        continue;
-      }
       if (item.kind === 'offer') {
         reaches.push({
           complete: true,
