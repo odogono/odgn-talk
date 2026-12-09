@@ -410,16 +410,13 @@ test "availableOffers checks combined Fuel before allocation atomically (ADR 019
     try probe.pumpWith(.{ .seconds = 0, .micros = 0 }, 0, 0);
     try testing.expect(std.mem.indexOf(u8, probe_trace.written(), "value=[{name: \"skip\", arity: 0}]") != null);
 
-    // Measure Fuel and alloc right before `availableOffers` (first run with tight alloc, then tighten fuel too).
+    // Fault on alloc at availableOffers() to capture the exact Fuel spent before it.
     var alloc_trace: std.Io.Writer.Allocating = .init(testing.allocator);
     defer alloc_trace.deinit();
     var alloc_group: Group = .init(testing.allocator, &alloc_trace.writer);
     defer alloc_group.deinit();
-    // `raise` allocates the error map; `availableOffers()` allocates [{name: "skip", arity: 0}] = 16 + 8 + (16 + 16 + 20 + 20 + 20 + 16) = 132 bytes.
-    // Find exact pre-availableOffers alloc and fuel by slicing right up to the fault.
     const base_alloc = probe.script("s").?.alloc_total;
     const base_fuel = probe.script("s").?.fuel_total;
-    // With alloc_per_run = base_alloc - 1 and plenty of fuel, faults on alloc at availableOffers().
     try testing.expect((try alloc_group.load("s", source, .{ .limits = .{ .fuel_per_run = base_fuel + 100, .alloc_per_run = base_alloc - 1 } })) == .loaded);
     _ = try alloc_group.deliver("s", "go", &.{}, false);
     try alloc_group.pumpWith(.{ .seconds = 0, .micros = 0 }, 0, 0);

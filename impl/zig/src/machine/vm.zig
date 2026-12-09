@@ -533,53 +533,66 @@ pub fn bind(comptime machine: type) type {
         /// place, its `offer` entry and record, and its place in the record.
         const Found = struct { frame: usize, entry: usize, record: u32, offer: u32 };
 
-        /// Looks `name` up in a dispatch's failure chain: the held frames, the
-        /// owner at its place, then the frames below it within its limit,
-        /// innermost first, each try's offers in source order. `examined`
-        /// counts the frames scanned.
-        pub fn lookupOffer(run: *Run, chain: Chain, name: []const u8, examined: *u64) ?Found {
-            const d = switch (chain) {
-                .dispatch => |d| d,
-                .frames => |limit| return lookupFrames(run, limit, name, examined),
+        /// Walks every eligible offer record in `chain` innermost first,
+        /// counting frames scanned in `examined`. Stops early when `visit`
+        /// returns `true`.
+        fn walkOfferScopes(
+            run: *const Run,
+            chain: Chain,
+            examined: *u64,
+            ctx: anytype,
+            comptime visit: anytype,
+        ) !void {
+            const limit: ?Limit = switch (chain) {
+                .dispatch => |d| d.search.limit,
+                .frames => |l| l,
             };
-            const lowest = if (d.search.limit) |l| l.frame else 0;
-            var level: usize = d.owner + d.held.len + 1;
+            const lowest = if (limit) |l| l.frame else 0;
+            var level: usize = switch (chain) {
+                .dispatch => |d| d.owner + d.held.len + 1,
+                .frames => run.frames.items.len,
+            };
             while (level > lowest) {
                 level -= 1;
                 examined.* += 1;
-                // The frame at this level, and its place in the failure.
-                const frame: *const Frame = if (level > d.owner) &d.held[level - d.owner - 1] else &run.frames.items[level];
-                const place: u32 = if (level == d.owner + d.held.len) d.search.raised else if (level >= d.owner) (if (level == d.owner) d.place else frame.pc - 1) else frame.pc - 1;
+                const frame = chainFrame(run, chain, level);
+                const place: u32 = switch (chain) {
+                    .dispatch => |d| if (level == d.owner + d.held.len)
+                        d.search.raised
+                    else if (level == d.owner)
+                        d.place
+                    else
+                        frame.pc - 1,
+                    .frames => frame.pc - 1,
+                };
                 const unit = unitOf(run, frame);
                 const body = unit.bodies[frame.body];
                 for (unit.unwind, 0..) |e, ei| {
                     if (e.kind != .offer or !covers(e, place)) continue;
                     if (e.first < body.first or e.last > body.last) continue;
-                    if (d.search.limit) |l| if (level == l.frame and ei >= l.entry) continue;
-                    for (unit.offers[e.target].offers, 0..) |o, j| if (std.mem.eql(u8, o.name, name)) return .{ .frame = level, .entry = ei, .record = e.target, .offer = @intCast(j) };
+                    if (limit) |l| if (level == l.frame and ei >= l.entry) continue;
+                    if (try visit(ctx, level, ei, e.target, unit.offers[e.target].offers)) return;
                 }
             }
-            return null;
         }
 
-        /// Looks `name` up in the Run's frames, innermost first, each at the
-        /// instruction it is running or waiting on.
-        pub fn lookupFrames(run: *Run, limit: ?Limit, name: []const u8, examined: *u64) ?Found {
-            const lowest = if (limit) |l| l.frame else 0;
-            var level = run.frames.items.len;
-            while (level > lowest) {
-                level -= 1;
-                examined.* += 1;
-                const frame = &run.frames.items[level];
-                const place = frame.pc - 1;
-                const unit = unitOf(run, frame);
-                for (unit.unwind, 0..) |e, ei| {
-                    if (e.kind != .offer or !covers(e, place)) continue;
-                    if (!usable(run, level, e, ei, limit, null)) continue;
-                    for (unit.offers[e.target].offers, 0..) |o, j| if (std.mem.eql(u8, o.name, name)) return .{ .frame = level, .entry = ei, .record = e.target, .offer = @intCast(j) };
+        /// Looks `name` up in a failure chain, innermost first, each try's
+        /// offers in source order. `examined` counts the frames scanned.
+        pub fn lookupOffer(run: *Run, chain: Chain, name: []const u8, examined: *u64) ?Found {
+            var state = struct { name: []const u8, found: ?Found = null }{ .name = name };
+            const visit = struct {
+                fn call(s: *@TypeOf(state), level: usize, entry: usize, record: u32, offers: []const lower.Offer) error{}!bool {
+                    for (offers, 0..) |o, j| {
+                        if (std.mem.eql(u8, o.name, s.name)) {
+                            s.found = .{ .frame = level, .entry = entry, .record = record, .offer = @intCast(j) };
+                            return true;
+                        }
+                    }
+                    return false;
                 }
-            }
-            return null;
+            }.call;
+            walkOfferScopes(run, chain, examined, &state, visit) catch unreachable;
+            return state.found;
         }
 
         /// `choose-offer`: the nearest offer named `name` in the failure chain,
@@ -710,64 +723,33 @@ pub fn bind(comptime machine: type) type {
         pub fn availableOffers(g: *Group, run: *Run, m: *costs.Measures) !*Value {
             m.builtin = "availableOffers";
             const chain = chainOf(run) orelse return model.list(g.gpa, &.{});
-            var seen: std.StringHashMapUnmanaged(void) = .empty;
-            defer seen.deinit(g.gpa);
-            var items: std.ArrayList(*Value) = .empty;
+            var state = struct {
+                gpa: Allocator,
+                seen: std.StringHashMapUnmanaged(void) = .empty,
+                items: std.ArrayList(*Value) = .empty,
+                scanned: u64 = 0,
+            }{ .gpa = g.gpa };
             defer {
-                for (items.items) |it| it.release();
-                items.deinit(g.gpa);
+                state.seen.deinit(g.gpa);
+                for (state.items.items) |it| it.release();
+                state.items.deinit(g.gpa);
             }
+            const visit = struct {
+                fn call(s: *@TypeOf(state), _: usize, _: usize, _: u32, offers: []const lower.Offer) !bool {
+                    for (offers) |o| {
+                        s.scanned += 1;
+                        if (s.seen.contains(o.name)) continue;
+                        try s.seen.put(s.gpa, o.name, {});
+                        try appendOfferRecord(s.gpa, &s.items, o.name, o.binds.len);
+                    }
+                    return false;
+                }
+            }.call;
             var examined: u64 = 0;
-            var scanned: u64 = 0;
-            switch (chain) {
-                .dispatch => |d| {
-                    const lowest = if (d.search.limit) |l| l.frame else 0;
-                    var level: usize = d.owner + d.held.len + 1;
-                    while (level > lowest) {
-                        level -= 1;
-                        examined += 1;
-                        const frame: *const Frame = if (level > d.owner) &d.held[level - d.owner - 1] else &run.frames.items[level];
-                        const place: u32 = if (level == d.owner + d.held.len) d.search.raised else if (level >= d.owner) (if (level == d.owner) d.place else frame.pc - 1) else frame.pc - 1;
-                        const unit = unitOf(run, frame);
-                        const body = unit.bodies[frame.body];
-                        for (unit.unwind, 0..) |e, ei| {
-                            if (e.kind != .offer or !covers(e, place)) continue;
-                            if (e.first < body.first or e.last > body.last) continue;
-                            if (d.search.limit) |l| if (level == l.frame and ei >= l.entry) continue;
-                            for (unit.offers[e.target].offers) |o| {
-                                scanned += 1;
-                                if (seen.contains(o.name)) continue;
-                                try seen.put(g.gpa, o.name, {});
-                                try appendOfferRecord(g.gpa, &items, o.name, o.binds.len);
-                            }
-                        }
-                    }
-                },
-                .frames => |limit| {
-                    const lowest = if (limit) |l| l.frame else 0;
-                    var level = run.frames.items.len;
-                    while (level > lowest) {
-                        level -= 1;
-                        examined += 1;
-                        const frame = &run.frames.items[level];
-                        const place = frame.pc - 1;
-                        const unit = unitOf(run, frame);
-                        for (unit.unwind, 0..) |e, ei| {
-                            if (e.kind != .offer or !covers(e, place)) continue;
-                            if (!usable(run, level, e, ei, limit, null)) continue;
-                            for (unit.offers[e.target].offers) |o| {
-                                scanned += 1;
-                                if (seen.contains(o.name)) continue;
-                                try seen.put(g.gpa, o.name, {});
-                                try appendOfferRecord(g.gpa, &items, o.name, o.binds.len);
-                            }
-                        }
-                    }
-                },
-            }
-            m.scanned = scanned;
+            try walkOfferScopes(run, chain, &examined, &state, visit);
+            m.scanned = state.scanned;
             m.fuel_extra = 4 * examined;
-            return model.list(g.gpa, items.items);
+            return model.list(g.gpa, state.items.items);
         }
 
         fn appendOfferRecord(gpa: Allocator, items: *std.ArrayList(*Value), name: []const u8, arity: usize) !void {

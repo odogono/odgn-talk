@@ -4547,10 +4547,76 @@ export class Run {
   }
 
   /**
-   * Looks `name` up in a failure chain: a dispatch's held frames, its owner at
-   * its place, then the frames below it within its limit; or the Run's
-   * frames. Innermost first, each try's offers in source order; `frames`
-   * counts the frames scanned.
+   * Walks eligible offer records in a failure chain: a dispatch's held frames,
+   * its owner at its place, then the frames below it within its limit; or the
+   * Run's frames. Innermost first, each try's offers in source order; stops
+   * early when `visit` returns true and returns the number of frames examined.
+   */
+  private walkOfferScopes(
+    chain: ReturnType<Run['chain']>,
+    visit: (
+      frame: Frame,
+      level: number,
+      entry: number,
+      record: number,
+      offers: readonly { binds: number[]; name: string; target: number }[],
+    ) => boolean,
+  ): number {
+    if (!chain) {
+      return 0;
+    }
+    const d = 'd' in chain ? chain.d : undefined;
+    const limit = d
+      ? d.search.limit
+      : (chain as { frames: Limit | null }).frames;
+    const lowest = limit ? limit.frame : 0;
+    let frames = 0;
+    const top = d ? d.owner + d.held.length : this.frames.length - 1;
+    for (let level = top; level >= lowest; level--) {
+      frames++;
+      const frame =
+        d && level > d.owner
+          ? d.held[level - d.owner - 1]!
+          : this.frames[level]!;
+      const place = !d
+        ? frame.pc
+        : level === top
+          ? d.search.raised
+          : level === d.owner
+            ? d.place
+            : frame.pc;
+      const unwind = frame.code.unit.unwind;
+      for (let ei = 0; ei < unwind.length; ei++) {
+        const e = unwind[ei]!;
+        if (
+          e.kind !== 'offer' ||
+          place < e.start ||
+          place >= e.end ||
+          e.start < frame.body.start ||
+          e.end > frame.body.end ||
+          (limit && level === limit.frame && ei >= limit.entry)
+        ) {
+          continue;
+        }
+        if (
+          visit(
+            frame,
+            level,
+            ei,
+            e.target,
+            frame.code.unit.offers![e.target]!.offers,
+          )
+        ) {
+          return frames;
+        }
+      }
+    }
+    return frames;
+  }
+
+  /**
+   * Looks `name` up in a failure chain, innermost first. `frames` counts the
+   * frames scanned.
    */
   private lookupOffer(
     name: string,
@@ -4564,58 +4630,32 @@ export class Run {
     position?: number;
     record?: number;
   } {
-    if (!chain) {
-      return { frames: 0 };
-    }
-    const d = 'd' in chain ? chain.d : undefined;
-    const limit = d
-      ? d.search.limit
-      : (chain as { frames: Limit | null }).frames;
-    const lowest = limit ? limit.frame : 0;
-    let frames = 0;
-    const top = d ? d.owner + d.held.length : this.frames.length - 1;
-    for (let level = top; level >= lowest; level--) {
-      frames++;
-      const frame =
-        d && level > d.owner
-          ? d.held[level - d.owner - 1]!
-          : this.frames[level]!;
-      const place = !d
-        ? frame.pc
-        : level === top
-          ? d.search.raised
-          : level === d.owner
-            ? d.place
-            : frame.pc;
-      const unwind = frame.code.unit.unwind;
-      for (let ei = 0; ei < unwind.length; ei++) {
-        const e = unwind[ei]!;
-        if (
-          e.kind !== 'offer' ||
-          place < e.start ||
-          place >= e.end ||
-          e.start < frame.body.start ||
-          e.end > frame.body.end ||
-          (limit && level === limit.frame && ei >= limit.entry)
-        ) {
-          continue;
-        }
-        const offers = frame.code.unit.offers![e.target]!.offers;
+    const result: {
+      entry?: number;
+      frame?: Frame;
+      frames: number;
+      index?: number;
+      offer?: { binds: number[]; name: string; target: number };
+      position?: number;
+      record?: number;
+    } = { frames: 0 };
+    result.frames = this.walkOfferScopes(
+      chain,
+      (frame, level, entry, record, offers) => {
         const position = offers.findIndex(o => o.name === name);
-        if (position >= 0) {
-          return {
-            frames,
-            frame,
-            index: level,
-            entry: ei,
-            record: e.target,
-            position,
-            offer: offers[position]!,
-          };
+        if (position < 0) {
+          return false;
         }
-      }
-    }
-    return { frames };
+        result.frame = frame;
+        result.index = level;
+        result.entry = entry;
+        result.record = record;
+        result.position = position;
+        result.offer = offers[position]!;
+        return true;
+      },
+    );
+    return result;
   }
 
   /**
@@ -4623,66 +4663,30 @@ export class Run {
    * chain, innermost `try` first and declaration order within a `try`,
    * deduplicated by nearest winning Name (ADR 0195).
    */
-  private listOffers(chain = this.chain()): {
+  private availableOffers(chain = this.chain()): {
     frames: number;
     result: Value;
     scanned: number;
   } {
-    if (!chain) {
-      return { frames: 0, scanned: 0, result: listValues([]) };
-    }
-    const d = 'd' in chain ? chain.d : undefined;
-    const limit = d
-      ? d.search.limit
-      : (chain as { frames: Limit | null }).frames;
-    const lowest = limit ? limit.frame : 0;
-    let frames = 0;
     let scanned = 0;
     const seen = new Set<string>();
     const items: Value[] = [];
-    const top = d ? d.owner + d.held.length : this.frames.length - 1;
-    for (let level = top; level >= lowest; level--) {
-      frames++;
-      const frame =
-        d && level > d.owner
-          ? d.held[level - d.owner - 1]!
-          : this.frames[level]!;
-      const place = !d
-        ? frame.pc
-        : level === top
-          ? d.search.raised
-          : level === d.owner
-            ? d.place
-            : frame.pc;
-      const unwind = frame.code.unit.unwind;
-      for (let ei = 0; ei < unwind.length; ei++) {
-        const e = unwind[ei]!;
-        if (
-          e.kind !== 'offer' ||
-          place < e.start ||
-          place >= e.end ||
-          e.start < frame.body.start ||
-          e.end > frame.body.end ||
-          (limit && level === limit.frame && ei >= limit.entry)
-        ) {
+    const frames = this.walkOfferScopes(chain, (_f, _l, _e, _r, offers) => {
+      for (const o of offers) {
+        scanned++;
+        if (seen.has(o.name)) {
           continue;
         }
-        const offers = frame.code.unit.offers![e.target]!.offers;
-        for (const o of offers) {
-          scanned++;
-          if (seen.has(o.name)) {
-            continue;
-          }
-          seen.add(o.name);
-          items.push(
-            map([
-              ['name', text(o.name)],
-              ['arity', integerValue(BigInt(o.binds.length))],
-            ]),
-          );
-        }
+        seen.add(o.name);
+        items.push(
+          map([
+            ['name', text(o.name)],
+            ['arity', integerValue(BigInt(o.binds.length))],
+          ]),
+        );
       }
-    }
+      return false;
+    });
     return { frames, scanned, result: listValues(items) };
   }
 
@@ -6412,7 +6416,7 @@ export class Run {
           return;
         }
         if (a === 'availableOffers') {
-          const found = this.listOffers();
+          const found = this.availableOffers();
           m.scanned = found.scanned;
           m.result = found.result;
           this.payWithLookup(rate, found.frames);

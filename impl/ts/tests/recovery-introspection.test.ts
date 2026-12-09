@@ -117,7 +117,7 @@ end go`;
   expect(stepFuel).toBe(12);
   expect(stepAlloc).toBeGreaterThan(16);
 
-  // Exceed BOTH Fuel (enough for base 4, not enough for 4 + 8 lookup) and alloc:
+  // Exceed BOTH Fuel (enough for 3 base + 1 scanned, short of + 8 lookup = 12) and alloc:
   // must fault on fuelPerRun with no partial charge.
   const bothRun = deliver(loadScript(unit), 'go', [], {
     fuelPerRun: fuelBefore + stepFuel - 1,
@@ -176,13 +176,11 @@ end go`,
   run.step();
   expect(run.fuel - fuel1).toBe(8);
 
-  // Second call: offerAvailable("shared", -1) raises out of domain, paying base 4 Fuel + 0 lookup.
+  // Second call: offerAvailable("shared", -1) raises out of domain inside the
+  // same frame, paying only the base rate (4 Fuel) with 0 lookup frames.
   stepUntilBuiltin(run, 'offerAvailable');
   const fuel2 = run.fuel;
   run.step();
-  // Step raises ScriptError, which charges base rate (4) + error-map alloc/unwind (1 frame = 4? No, local catch in same frame = 0 frames left).
-  // Verify exact base charge by checking unwind only added error handling, not 4*2 lookup:
-  // Actually raiseCore pays rate (4) + unwind (0 frames in same frame) + catch-accept (1) = wait, catch-accept is next instruction.
   expect(run.fuel - fuel2).toBe(4);
 
   const out = run.finish();
