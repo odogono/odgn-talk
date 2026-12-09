@@ -56,6 +56,7 @@ import { collectionHover, objectProperties, propertyHover } from './objects';
 import { interfaceText, sendHover, workspaceMessages } from './interface';
 import { shapeCompletion, shapeHover } from './shapes';
 import { pathKeyCompletion } from './paths';
+import { catchAllHover, declarationOffers, offerCompletion } from './offers';
 import {
   argumentPhrase,
   callSignature,
@@ -632,6 +633,12 @@ export const completion = (
   if (keys) {
     return keys;
   }
+  // Offer Names after `choose offer`, and in `offerAvailable("…")`, whose
+  // Name lexes as text, so this too comes before the text guard (#2472).
+  const offers = offerCompletion(all, analysis, offset, line, client.snippets);
+  if (offers) {
+    return offers;
+  }
   if (
     unfinishedLiteral(before) ||
     tokens.some(
@@ -1054,6 +1061,11 @@ export const hover = (
   if (send) {
     return send;
   }
+  // A catch-all's `catch`: the offers it hides from callers (#2472).
+  const catchAll = catchAllHover(all, analysis, offset);
+  if (catchAll) {
+    return catchAll;
+  }
   const within = (n: SemanticNode) =>
     n.span.start <= offset && offset < n.span.end;
   type Leaf = Exclude<ReturnType<typeof leaf>, undefined>;
@@ -1241,6 +1253,16 @@ export const hover = (
         ? docs.map((doc, i) => `Clause ${i + 1}:\n${doc}`).join('\n\n')
         : docs.join('\n\n');
     display = `${display ?? ''}\n\n${documentation}`;
+  }
+  // The Recovery Offers a caller's Recovery Catch may choose (#2472).
+  if (
+    (binding?.kind === 'function' || binding?.kind === 'handler') &&
+    definitionName
+  ) {
+    const offers = declarationOffers(all, home, binding.kind, definitionName);
+    if (offers) {
+      display = `${display ?? ''}\n\n${offers}`;
+    }
   }
   const fuel = fuelAt(analysis, name, manifest, fuelSettings);
   if (fuel) {

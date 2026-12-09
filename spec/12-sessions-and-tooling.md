@@ -395,8 +395,8 @@ The Beginner Surface and the Advanced Constructs are a tooling view over one lan
 ### The LSP
 
 - **Diagnostics:** the normative errors and the Lints.
-- **Completion:** Operations from the Grants, `catch` patterns from declared error codes, names from imports, message names from the Host Manifest, and Units and chunk words where the grammar allows them.
-- **Hover:** the declaration's [Declaration Documentation](session-observation.md#declaration-documentation), plus a Constant's value in the display form, an Operation's Declaration with its `description` and `examples`, and a Function Value's Home Script.
+- **Completion:** Operations from the Grants, `catch` patterns from declared error codes, names from imports, message names from the Host Manifest, Units and chunk words where the grammar allows them, and Recovery Offer Names after `choose offer` and in `offerAvailable("…")`.
+- **Hover:** the declaration's [Declaration Documentation](session-observation.md#declaration-documentation), plus a Constant's value in the display form, an Operation's Declaration with its `description` and `examples`, a Function Value's Home Script, the Recovery Offers a function or Handler makes, its own and those of the functions and Handlers it calls by name, and the offers a catch-all hides from callers.
 - **Navigation:** go to definition and find references across imports, and rename.
 - **Recovery diagnostics:** use the grammar/checker rules and Advanced tags for offers, Recovery Catches and choices. A choice need not have a statically visible offer; dynamic availability alone is not a load error or LSP diagnostic. Beginner wording suggests a local catch with an explicitly supplied policy callback.
 - **Suspension marks:** a mark on every Suspension Point and every Handler or Lambda that may suspend. They add to the `wait` the source must already have, including a Join's `wait for all` head, and never replace it.
