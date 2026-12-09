@@ -56,6 +56,7 @@ import { collectionHover, objectProperties, propertyHover } from './objects';
 import { interfaceText, sendHover, workspaceMessages } from './interface';
 import { shapeCompletion, shapeHover } from './shapes';
 import { pathKeyCompletion } from './paths';
+import { catchAllHover, declarationOffers, offerCompletion } from './offers';
 import {
   argumentPhrase,
   callSignature,
@@ -632,16 +633,23 @@ export const completion = (
   if (keys) {
     return keys;
   }
-  if (
+  const inComment = tokens.some(t =>
+    t.leadingTrivia.some(
+      tr => tr.kind === 'comment' && tr.pos < offset && offset <= tr.end,
+    ),
+  );
+  const inText =
     unfinishedLiteral(before) ||
-    tokens.some(
-      t =>
-        (t.t === 'str' && t.pos < offset && offset < t.end) ||
-        t.leadingTrivia.some(
-          tr => tr.kind === 'comment' && tr.pos < offset && offset <= tr.end,
-        ),
-    )
-  ) {
+    tokens.some(t => t.t === 'str' && t.pos < offset && offset < t.end);
+  // Offer Names after `choose offer`, and in `offerAvailable("…")`, whose
+  // Name lexes as text, so this comes before the text guard (#2472).
+  const offers =
+    !inComment &&
+    offerCompletion(all, analysis, offset, line, client.snippets, inText);
+  if (offers) {
+    return offers;
+  }
+  if (inText || inComment) {
     return [];
   }
 
@@ -1054,6 +1062,11 @@ export const hover = (
   if (send) {
     return send;
   }
+  // A catch-all's `catch`: the offers it hides from callers (#2472).
+  const catchAll = catchAllHover(all, analysis, offset);
+  if (catchAll) {
+    return catchAll;
+  }
   const within = (n: SemanticNode) =>
     n.span.start <= offset && offset < n.span.end;
   type Leaf = Exclude<ReturnType<typeof leaf>, undefined>;
@@ -1241,6 +1254,16 @@ export const hover = (
         ? docs.map((doc, i) => `Clause ${i + 1}:\n${doc}`).join('\n\n')
         : docs.join('\n\n');
     display = `${display ?? ''}\n\n${documentation}`;
+  }
+  // The Recovery Offers a caller's Recovery Catch may choose (#2472).
+  if (
+    (binding?.kind === 'function' || binding?.kind === 'handler') &&
+    definitionName
+  ) {
+    const offers = declarationOffers(all, home, binding.kind, definitionName);
+    if (offers) {
+      display = `${display ?? ''}\n\n${offers}`;
+    }
   }
   const fuel = fuelAt(analysis, name, manifest, fuelSettings);
   if (fuel) {

@@ -22,6 +22,7 @@ type Results = {
     insertTextFormat?: number;
     kind?: number;
     label: string;
+    sortText?: string;
   }[];
   'textDocument/definition': Location;
   'textDocument/formatting': TextEdit[];
@@ -2960,5 +2961,173 @@ describe('Path key completion (#2376)', () => {
     expect(hovered?.contents.value).toContain(
       'function sort xs is a list, direction is a Direction = "ascending"',
     );
+  });
+});
+
+const hoverAt = (source: string, line: number, character: number) =>
+  setup(source, false).request('textDocument/hover', at(line, character))
+    ?.contents.value;
+
+const offered = (text: string) =>
+  completeAt(text, false).map(i => [i.label, i.insertText, i.detail]);
+// The offers known to be choosable in a Recovery Catch of an inner `try`
+// written at INNER in `outerPart`, the body of an outer `try`.
+const nested = (outerPart: string) =>
+  completeAt(
+    `function f\n  try\n    ${outerPart}\n  end try\nend f\n`.replace(
+      'INNER',
+      'try\n      put 1 into x\n    catch {code: c} before unwind\n      choose offer |\n    end try',
+    ),
+    false,
+  )
+    .filter(i => i.sortText?.startsWith('0'))
+    .map(i => i.label);
+
+describe('Recovery Offers (#2472)', () => {
+  const parseRows = [
+    'function parseRows lines',
+    '  put [] into rows',
+    '  repeat for each line in lines',
+    '    try',
+    '      put line as number after rows',
+    '    offer skip',
+    '      next repeat',
+    '    offer useValue value',
+    '      put value after rows',
+    '    end try',
+    '  end repeat',
+    '  return rows',
+    'end parseRows',
+    '',
+  ].join('\n');
+
+  test("a function's hover lists the offers it makes, own and through callees", () => {
+    const source = `${parseRows}function load lines\n  return parseRows(lines)\nend load\non go\n  put load(["1"]) into rows\nend go\n`;
+    expect(hoverAt(source, 0, 9)).toContain(
+      'Offers:\n  skip (own)\n  useValue(value) (own)\n\n',
+    );
+    expect(hoverAt(source, 17, 7)).toContain(
+      'Offers:\n  skip (via parseRows)\n  useValue(value) (via parseRows)',
+    );
+  });
+
+  test('a Standard Library function shows its offers, from its source', () => {
+    const value = hoverAt(
+      'use map from list\non go xs\n  put map(xs, given x: x) into ys\nend go\n',
+      2,
+      7,
+    );
+    expect(value).toContain(
+      'Offers:\n  skip (own)\n  useValue(value) (own)\n  stop (own)\nIt calls a Function Value, which may make other offers.',
+    );
+  });
+
+  test('a function that makes no offers shows none', () => {
+    expect(hoverAt('function f x\n  return x\nend f\n', 0, 9)).not.toContain(
+      'Offers:',
+    );
+  });
+
+  test("a catch-all's hover lists the offers it hides", () => {
+    const source = `${parseRows}function load lines\n  try\n    return parseRows(lines)\n  catch e\n    return []\n  end try\nend load\n`;
+    expect(hoverAt(source, 16, 3)).toBe(
+      'This catch accepts every Error, so it hides these offers from callers:\n  skip (via parseRows)\n  useValue(value) (via parseRows)',
+    );
+    // ...and so `load` makes none.
+    expect(hoverAt(source, 13, 9)).not.toContain('Offers:');
+  });
+
+  const recovering = (line: string, extra = '') =>
+    `${parseRows}${extra}on go lines\n  try\n    put parseRows(lines) into rows\n  catch {code: c} before unwind\n    ${line}|\n  end try\nend go\n`;
+
+  test('`choose offer` completes the offers the Recovery Catch may choose', () => {
+    expect(offered(recovering('choose offer '))).toEqual([
+      ['skip', 'skip', 'offer, via parseRows'],
+      ['useValue(value)', 'useValue(', 'offer, via parseRows'],
+    ]);
+    expect(offered(recovering('choose offer use')).map(([l]) => l)).toEqual([
+      'useValue(value)',
+    ]);
+  });
+
+  test('with snippets, an offer with parameters completes as a Call snippet', () => {
+    const text = recovering('choose offer use');
+    const before = text.slice(0, text.indexOf('|')).split('\n');
+    const items = setup(text.replace('|', ''), false, {
+      textDocument: {
+        completion: { completionItem: { snippetSupport: true } },
+      },
+    }).request(
+      'textDocument/completion',
+      at(before.length - 1, before.at(-1)!.length),
+    );
+    expect(items.map(i => [i.insertText, i.insertTextFormat])).toEqual([
+      ['useValue(${1:value})', 2],
+    ]);
+  });
+
+  test('`offerAvailable("…")` completes offer Names inside its text', () => {
+    expect(
+      offered(recovering('if offerAvailable("')).map(([l, i]) => [l, i]),
+    ).toEqual([
+      ['skip', 'skip'],
+      ['useValue', 'useValue'],
+    ]);
+  });
+
+  test('canonical offers follow, ranked lower, when the reach is unknown', () => {
+    const items = completeAt(
+      `function f g, lines\n  try\n    put g(lines) into rows\n  offer again\n    put [] into rows\n  catch {code: c} before unwind\n    choose offer |\n  end try\nend f\n`,
+      false,
+    );
+    expect(items.map(i => [i.label, i.sortText?.[0]])).toEqual([
+      ['again', '0'],
+      ['skip', '1'],
+      ['useValue(value)', '1'],
+      ['stop', '1'],
+      ['retry', '1'],
+    ]);
+  });
+
+  test('outside a Recovery Catch, `offerAvailable` completes canonical and workspace offers', () => {
+    // The Standard Library's `text.format` declares `keepPlaceholder`.
+    const labels = completeAt(
+      `${parseRows}function decide\n  return offerAvailable("|")\nend decide\n`,
+      false,
+    ).map(i => i.label);
+    expect(labels).toEqual([
+      'skip',
+      'useValue',
+      'stop',
+      'retry',
+      'keepPlaceholder',
+    ]);
+  });
+
+  test("an outer try's offers follow only while it protects the Recovery Catch's try", () => {
+    expect(nested('INNER\n  offer outer\n    put 2 into x')).toEqual(['outer']);
+    expect(nested('put 0 into x\n  offer outer\n    INNER')).toEqual([]);
+  });
+
+  test('offer completion stays out of comments and other text', () => {
+    for (const line of ['-- choose offer ', 'put "choose offer ']) {
+      expect(
+        completeAt(recovering(line), false).map(i => i.label),
+      ).not.toContain('skip');
+    }
+  });
+
+  test('`choose offer` outside a Recovery Catch completes nothing', () => {
+    expect(
+      completeAt(`${parseRows}function f\n  choose offer |\nend f\n`, false),
+    ).toEqual([]);
+  });
+
+  test("a Recovery Catch inside a Lambda chooses its own try's offers", () => {
+    const labels = completeAt(
+      `function f\n  return given x:\n    try\n      put x into y\n    offer again\n      put 0 into y\n    catch {code: c} before unwind\n      choose offer |\n    end try\nend f\n`,
+      false,
+    ).map(i => i.label);
+    expect(labels).toEqual(['again']);
   });
 });
