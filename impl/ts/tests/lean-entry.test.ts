@@ -24,8 +24,9 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 // Conditional expressions took it to 204,267 (#2446). Map literal shorthand
 // and spread took it to 204,779 (#2444). Argument Label parser hints took it
 // to 205,204 (#2448). Literal-value Shapes and function Parameter Shapes
-// took it to 207,294 (#2445).
-const leanBudget = 207_800;
+// took it to 207,294 (#2445). Recovery Offer introspection took it to
+// 208,045 (#2466).
+const leanBudget = 208_400;
 
 // A line only that Library's source holds, which a minifier copies unchanged.
 const markers = Object.fromEntries(

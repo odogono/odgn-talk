@@ -128,9 +128,17 @@ The name of the function the Function Value `f` was made from, as defined, or No
 
 ### offerAvailable
 
-`offerAvailable(textName)`
+`offerAvailable(textName, arity = nothing)`
 
-Whether the current recovery's retained failure chain has an eligible offer with this Name; false outside recovery or for a malformed or unknown Name.
+Whether the current recovery's retained failure chain has an eligible offer with this Name (and exact parameter count, when `arity` is given); false outside recovery or for a malformed or unknown Name.
+
+Also raises: [`out of domain`](../../spec/06-errors-and-limits.md#the-error-code-catalogue).
+
+### availableOffers
+
+`availableOffers()`
+
+The list of active Recovery Offers in the current recovery's retained failure chain as `{name, arity}` maps, innermost first and deduplicated by nearest Name; empty outside recovery.
 
 ## Numbers
 

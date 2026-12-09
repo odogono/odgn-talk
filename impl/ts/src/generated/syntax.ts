@@ -1408,7 +1408,16 @@ export const builtins = [
     "kind": "function",
     "contract": {
       "required": 1,
-      "total": 1,
+      "total": 2,
+      "variadic": false
+    }
+  },
+  {
+    "name": "availableOffers",
+    "kind": "function",
+    "contract": {
+      "required": 0,
+      "total": 0,
       "variadic": false
     }
   }

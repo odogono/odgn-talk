@@ -736,5 +736,9 @@ export const builtins = [
   {
     "name": "offerAvailable",
     "kind": "function"
+  },
+  {
+    "name": "availableOffers",
+    "kind": "function"
   }
 ] as const;

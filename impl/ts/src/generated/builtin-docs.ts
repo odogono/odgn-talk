@@ -277,7 +277,11 @@ export const builtinDocs: Readonly<Record<string, { call: string; gives: string 
     "gives": "A double quote, as text"
   },
   "offerAvailable": {
-    "call": "offerAvailable(textName)",
-    "gives": "Whether the current recovery's retained failure chain has an eligible offer with this Name; false outside recovery or for a malformed or unknown Name"
+    "call": "offerAvailable(textName, arity = nothing)",
+    "gives": "Whether the current recovery's retained failure chain has an eligible offer with this Name (and exact parameter count, when `arity` is given); false outside recovery or for a malformed or unknown Name"
+  },
+  "availableOffers": {
+    "call": "availableOffers()",
+    "gives": "The list of active Recovery Offers in the current recovery's retained failure chain as `{name, arity}` maps, innermost first and deduplicated by nearest Name; empty outside recovery"
   }
 };

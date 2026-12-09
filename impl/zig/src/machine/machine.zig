@@ -7682,6 +7682,7 @@ pub const Group = struct {
     const chooseOffer = vm.chooseOffer;
     const startTransfer = vm.startTransfer;
     const offerAvailable = vm.offerAvailable;
+    const availableOffers = vm.availableOffers;
     const limitFault = vm.limitFault;
     const cleanupLimit = vm.cleanupLimit;
     const faultOn = vm.faultOn;
@@ -8894,6 +8895,12 @@ pub const Group = struct {
                 }
                 if (std.mem.eql(u8, ops[0].text, "offerAvailable")) {
                     const r = try g.offerAvailable(run, args, m);
+                    m.result = r.retain();
+                    try g.push(frame, r);
+                    return .next;
+                }
+                if (std.mem.eql(u8, ops[0].text, "availableOffers")) {
+                    const r = try g.availableOffers(run, m);
                     m.result = r.retain();
                     try g.push(frame, r);
                     return .next;
@@ -10348,7 +10355,7 @@ fn restrictedOperation(frame: *const Frame, ins: lower.Instruction) bool {
     return switch (ins.op) {
         .get_element, .count_elements, .list_elements => true,
         .load_var, .store_var, .store_definition, .load_object, .me, .target, .set_property, .set_property_computed, .ask, .ask_wait, .tell, .send, .send_wait, .send_named, .send_named_wait, .send_spread, .send_spread_wait, .send_up, .send_up_wait, .wait, .wait_for, .wait_for_any, .join_start, .join_ask, .join_send, .join_send_named, .join_send_spread, .join_end, .timeout_start, .timeout_end, .call_value_wait, .call_handler_wait, .veto, .pass, .choose_offer => true,
-        .call_builtin => std.mem.eql(u8, ins.operands[0].text, "isDisposed") or std.mem.eql(u8, ins.operands[0].text, "offerAvailable") or std.mem.eql(u8, ins.operands[0].text, "random"),
+        .call_builtin => std.mem.eql(u8, ins.operands[0].text, "isDisposed") or std.mem.eql(u8, ins.operands[0].text, "offerAvailable") or std.mem.eql(u8, ins.operands[0].text, "availableOffers") or std.mem.eql(u8, ins.operands[0].text, "random"),
         .get_key, .get_key_computed, .get_optional_key, .get_optional_key_computed => blk: {
             const stack = frame.stack.items;
             if (stack[stack.len - 1].value.data != .object) break :blk false;

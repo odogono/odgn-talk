@@ -51,10 +51,10 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 ## Recovery, cancellation cleanup and retained state
 
-- Implementation: `Run.size` in [machine.ts](src/machine.ts), [recovery state](src/recovery.ts)
-- Rules: [pending cleanup state](../../spec/08-the-abstract-machine-and-the-cost-model.md#pending-cleanup-state)
-- Tests and cases: [cancellation state tests](tests/recovery-cancellation-state.test.ts), [nested accounting tests](tests/recovery-nested-accounting.test.ts), [snapshot tests](tests/recovery-snapshot.test.ts), [Recovery Offer cases](../../corpus/recovery-offers/)
-- First check: `bun test impl/ts/tests/recovery-cancellation-state.test.ts impl/ts/tests/recovery-nested-accounting.test.ts impl/ts/tests/recovery-snapshot.test.ts`
+- Implementation: `Run.size`, `walkOfferScopes`, `lookupOffer`, `availableOffers`, and `payWithLookup` in [machine.ts](src/machine.ts), `offerArity` in [operations.ts](src/operations.ts), [recovery state](src/recovery.ts)
+- Rules: [pending cleanup state](../../spec/08-the-abstract-machine-and-the-cost-model.md#pending-cleanup-state), [Offer availability](../../spec/07-libraries-and-the-standard-library.md#offer-availability), [ADR 0195](../../docs/adr/0195-recovery-offer-introspection-checks-arity-and-lists-active-offers.md)
+- Tests and cases: [cancellation state tests](tests/recovery-cancellation-state.test.ts), [introspection tests](tests/recovery-introspection.test.ts), [nested accounting tests](tests/recovery-nested-accounting.test.ts), [snapshot tests](tests/recovery-snapshot.test.ts), [Recovery Offer cases](../../corpus/recovery-offers/)
+- First check: `bun test impl/ts/tests/recovery-cancellation-state.test.ts impl/ts/tests/recovery-introspection.test.ts impl/ts/tests/recovery-nested-accounting.test.ts impl/ts/tests/recovery-snapshot.test.ts`
 
 ## Shapes and Shape checks
 

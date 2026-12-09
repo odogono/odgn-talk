@@ -187,6 +187,28 @@ export const randomBound = (v: Value): bigint => {
   }
   return n;
 };
+
+/**
+ * `offerAvailable(textName, arity = nothing)`'s optional arity: Nothing or a
+ * non-negative whole number, else `wrong kind` or `out of domain` (ADR 0195).
+ */
+export const offerArity = (v: Value | undefined): bigint | null => {
+  if (v === undefined || v.kind === 'nothing') {
+    return null;
+  }
+  if (v.kind !== 'number') {
+    throw wrongKind('number', v);
+  }
+  const d = decOfValue(v);
+  if (!isInteger(d)) {
+    throw outOfDomain('offerAvailable', v);
+  }
+  const n = integerOf(d);
+  if (n < 0n) {
+    throw outOfDomain('offerAvailable', v);
+  }
+  return n;
+};
 // Arithmetic results already fit the limits, so they skip `dec`'s re-parse.
 export const numberValue = (d: Dec): Value =>
   withinLimits(d) ? canonicalNumber(d) : dec(formatDec(d));
@@ -2942,4 +2964,5 @@ export const builtinDefaults: Record<string, Value[]> = {
   fromFloat32: [text('big')],
   toFloat64: [text('big')],
   toFloat32: [text('big')],
+  offerAvailable: [nothing],
 };

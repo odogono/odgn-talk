@@ -58,6 +58,7 @@ pub const cost_rates = [_]CostRate{
     .{ .key = "builtin.asin", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 60, .divisor = 1 }}, .alloc = &.{.{ .measure = 1, .subject = 2, .factor = 1, .divisor = 1 }}, .formula = null },
     .{ .key = "builtin.atan", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 60, .divisor = 1 }}, .alloc = &.{.{ .measure = 1, .subject = 2, .factor = 1, .divisor = 1 }}, .formula = null },
     .{ .key = "builtin.atan2", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 60, .divisor = 1 }}, .alloc = &.{.{ .measure = 1, .subject = 2, .factor = 1, .divisor = 1 }}, .formula = null },
+    .{ .key = "builtin.availableOffers", .fuel = &.{ .{ .measure = 0, .subject = 0, .factor = 3, .divisor = 1 }, .{ .measure = 10, .subject = 0, .factor = 1, .divisor = 1 } }, .alloc = &.{.{ .measure = 1, .subject = 2, .factor = 1, .divisor = 1 }}, .formula = null },
     .{ .key = "builtin.bitAnd", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 4, .divisor = 1 }}, .alloc = &.{.{ .measure = 1, .subject = 2, .factor = 1, .divisor = 1 }}, .formula = null },
     .{ .key = "builtin.bitCount", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 4, .divisor = 1 }}, .alloc = &.{.{ .measure = 1, .subject = 2, .factor = 1, .divisor = 1 }}, .formula = null },
     .{ .key = "builtin.bitNot", .fuel = &.{.{ .measure = 0, .subject = 0, .factor = 4, .divisor = 1 }}, .alloc = &.{.{ .measure = 1, .subject = 2, .factor = 1, .divisor = 1 }}, .formula = null },

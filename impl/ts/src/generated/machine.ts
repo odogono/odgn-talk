@@ -2714,6 +2714,16 @@ export const costModel = {
       "alloc": []
     },
     {
+      "key": "builtin.availableOffers",
+      "fuel": [
+        [0, 0, 3, 1],
+        [10, 0, 1, 1]
+      ],
+      "alloc": [
+        [1, 2, 1, 1]
+      ]
+    },
+    {
       "key": "offer-lookup",
       "fuel": [
         [13, 0, 4, 1]

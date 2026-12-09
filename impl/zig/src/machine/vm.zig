@@ -533,53 +533,66 @@ pub fn bind(comptime machine: type) type {
         /// place, its `offer` entry and record, and its place in the record.
         const Found = struct { frame: usize, entry: usize, record: u32, offer: u32 };
 
-        /// Looks `name` up in a dispatch's failure chain: the held frames, the
-        /// owner at its place, then the frames below it within its limit,
-        /// innermost first, each try's offers in source order. `examined`
-        /// counts the frames scanned.
-        pub fn lookupOffer(run: *Run, chain: Chain, name: []const u8, examined: *u64) ?Found {
-            const d = switch (chain) {
-                .dispatch => |d| d,
-                .frames => |limit| return lookupFrames(run, limit, name, examined),
+        /// Walks every eligible offer record in `chain` innermost first,
+        /// counting frames scanned in `examined`. Stops early when `visit`
+        /// returns `true`.
+        fn walkOfferScopes(
+            run: *const Run,
+            chain: Chain,
+            examined: *u64,
+            ctx: anytype,
+            comptime visit: anytype,
+        ) !void {
+            const limit: ?Limit = switch (chain) {
+                .dispatch => |d| d.search.limit,
+                .frames => |l| l,
             };
-            const lowest = if (d.search.limit) |l| l.frame else 0;
-            var level: usize = d.owner + d.held.len + 1;
+            const lowest = if (limit) |l| l.frame else 0;
+            var level: usize = switch (chain) {
+                .dispatch => |d| d.owner + d.held.len + 1,
+                .frames => run.frames.items.len,
+            };
             while (level > lowest) {
                 level -= 1;
                 examined.* += 1;
-                // The frame at this level, and its place in the failure.
-                const frame: *const Frame = if (level > d.owner) &d.held[level - d.owner - 1] else &run.frames.items[level];
-                const place: u32 = if (level == d.owner + d.held.len) d.search.raised else if (level >= d.owner) (if (level == d.owner) d.place else frame.pc - 1) else frame.pc - 1;
+                const frame = chainFrame(run, chain, level);
+                const place: u32 = switch (chain) {
+                    .dispatch => |d| if (level == d.owner + d.held.len)
+                        d.search.raised
+                    else if (level == d.owner)
+                        d.place
+                    else
+                        frame.pc - 1,
+                    .frames => frame.pc - 1,
+                };
                 const unit = unitOf(run, frame);
                 const body = unit.bodies[frame.body];
                 for (unit.unwind, 0..) |e, ei| {
                     if (e.kind != .offer or !covers(e, place)) continue;
                     if (e.first < body.first or e.last > body.last) continue;
-                    if (d.search.limit) |l| if (level == l.frame and ei >= l.entry) continue;
-                    for (unit.offers[e.target].offers, 0..) |o, j| if (std.mem.eql(u8, o.name, name)) return .{ .frame = level, .entry = ei, .record = e.target, .offer = @intCast(j) };
+                    if (limit) |l| if (level == l.frame and ei >= l.entry) continue;
+                    if (try visit(ctx, level, ei, e.target, unit.offers[e.target].offers)) return;
                 }
             }
-            return null;
         }
 
-        /// Looks `name` up in the Run's frames, innermost first, each at the
-        /// instruction it is running or waiting on.
-        pub fn lookupFrames(run: *Run, limit: ?Limit, name: []const u8, examined: *u64) ?Found {
-            const lowest = if (limit) |l| l.frame else 0;
-            var level = run.frames.items.len;
-            while (level > lowest) {
-                level -= 1;
-                examined.* += 1;
-                const frame = &run.frames.items[level];
-                const place = frame.pc - 1;
-                const unit = unitOf(run, frame);
-                for (unit.unwind, 0..) |e, ei| {
-                    if (e.kind != .offer or !covers(e, place)) continue;
-                    if (!usable(run, level, e, ei, limit, null)) continue;
-                    for (unit.offers[e.target].offers, 0..) |o, j| if (std.mem.eql(u8, o.name, name)) return .{ .frame = level, .entry = ei, .record = e.target, .offer = @intCast(j) };
+        /// Looks `name` up in a failure chain, innermost first, each try's
+        /// offers in source order. `examined` counts the frames scanned.
+        pub fn lookupOffer(run: *Run, chain: Chain, name: []const u8, examined: *u64) ?Found {
+            var state = struct { name: []const u8, found: ?Found = null }{ .name = name };
+            const visit = struct {
+                fn call(s: *@TypeOf(state), level: usize, entry: usize, record: u32, offers: []const lower.Offer) error{}!bool {
+                    for (offers, 0..) |o, j| {
+                        if (std.mem.eql(u8, o.name, s.name)) {
+                            s.found = .{ .frame = level, .entry = entry, .record = record, .offer = @intCast(j) };
+                            return true;
+                        }
+                    }
+                    return false;
                 }
-            }
-            return null;
+            }.call;
+            walkOfferScopes(run, chain, examined, &state, visit) catch unreachable;
+            return state.found;
         }
 
         /// `choose-offer`: the nearest offer named `name` in the failure chain,
@@ -661,19 +674,95 @@ pub fn bind(comptime machine: type) type {
             g.write("offer-entered {s} attempt={d} target={s}:{d}\n", .{ run.id, t.attempt, unitName(run, f), offer.entry });
         }
 
+        fn chainFrame(run: *const Run, chain: Chain, level: usize) *const Frame {
+            return switch (chain) {
+                .dispatch => |d| if (level > d.owner) &d.held[level - d.owner - 1] else &run.frames.items[level],
+                .frames => &run.frames.items[level],
+            };
+        }
+
+        fn raiseOutOfDomain(g: *Group, fn_name: []const u8, value: *Value) error{ Raised, OutOfMemory } {
+            const f = model.text(g.gpa, fn_name) catch return error.OutOfMemory;
+            defer f.release();
+            return g.raise("out of domain", &.{ .{ .key = "function", .value = f }, .{ .key = "value", .value = value } });
+        }
+
         /// `offerAvailable`: whether the current recovery's failure chain
-        /// offers a valid Name, with the frames it scanned.
+        /// offers a valid Name (and exact arity, when given), with the frames
+        /// it scanned (ADR 0195).
         pub fn offerAvailable(g: *Group, run: *Run, args: []const *Value, m: *costs.Measures) !*Value {
             m.builtin = "offerAvailable";
             m.args = args;
             if (args[0].data != .text) return g.wrongKind("text", args[0]);
+            const arity: ?u128 = if (args.len < 2 or args[1].data == .nothing)
+                null
+            else blk: {
+                if (args[1].data != .number) return g.wrongKind("number", args[1]);
+                const n = args[1].data.number.integer(i128) catch return raiseOutOfDomain(g, "offerAvailable", args[1]);
+                if (n < 0) return raiseOutOfDomain(g, "offerAvailable", args[1]);
+                break :blk @intCast(n);
+            };
             const name = args[0].data.text;
             const chain = chainOf(run) orelse return boolean(g.gpa, false);
             if (!validName(name)) return boolean(g.gpa, false);
             var examined: u64 = 0;
             const found = lookupOffer(run, chain, name, &examined);
             m.fuel_extra = 4 * examined;
-            return boolean(g.gpa, found != null);
+            const f = found orelse return boolean(g.gpa, false);
+            if (arity) |expected| {
+                const frame = chainFrame(run, chain, f.frame);
+                const offer = unitOf(run, frame).offers[f.record].offers[f.offer];
+                return boolean(g.gpa, @as(u128, offer.binds.len) == expected);
+            }
+            return boolean(g.gpa, true);
+        }
+
+        /// `availableOffers`: active Recovery Offers in the current recovery's
+        /// bounded failure chain as `[{name, arity}]`, innermost first and
+        /// deduplicated by nearest winning Name (ADR 0195).
+        pub fn availableOffers(g: *Group, run: *Run, m: *costs.Measures) !*Value {
+            m.builtin = "availableOffers";
+            const chain = chainOf(run) orelse return model.list(g.gpa, &.{});
+            var state = struct {
+                gpa: Allocator,
+                seen: std.StringHashMapUnmanaged(void) = .empty,
+                items: std.ArrayList(*Value) = .empty,
+                scanned: u64 = 0,
+            }{ .gpa = g.gpa };
+            defer {
+                state.seen.deinit(g.gpa);
+                for (state.items.items) |it| it.release();
+                state.items.deinit(g.gpa);
+            }
+            const visit = struct {
+                fn call(s: *@TypeOf(state), _: usize, _: usize, _: u32, offers: []const lower.Offer) !bool {
+                    for (offers) |o| {
+                        s.scanned += 1;
+                        if (s.seen.contains(o.name)) continue;
+                        try s.seen.put(s.gpa, o.name, {});
+                        try appendOfferRecord(s.gpa, &s.items, o.name, o.binds.len);
+                    }
+                    return false;
+                }
+            }.call;
+            var examined: u64 = 0;
+            try walkOfferScopes(run, chain, &examined, &state, visit);
+            m.scanned = state.scanned;
+            m.fuel_extra = 4 * examined;
+            return model.list(g.gpa, state.items.items);
+        }
+
+        fn appendOfferRecord(gpa: Allocator, items: *std.ArrayList(*Value), name: []const u8, arity: usize) !void {
+            const name_val = try model.text(gpa, name);
+            defer name_val.release();
+            const arity_val = try model.scalar(gpa, .{ .number = model.Decimal.fromInt(arity) });
+            defer arity_val.release();
+            const entry = try model.map(gpa, &.{
+                .{ .key = "name", .value = name_val },
+                .{ .key = "arity", .value = arity_val },
+            });
+            errdefer entry.release();
+            try items.append(gpa, entry);
         }
 
         /// A Limit Fault at an instruction: its `fault` record, naming the

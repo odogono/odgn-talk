@@ -692,6 +692,13 @@ export const fuelRates = [
     ]
   },
   {
+    "key": "builtin.availableOffers",
+    "fixed": 3,
+    "open": [
+      "scanned"
+    ]
+  },
+  {
     "key": "offer-lookup",
     "fixed": 0,
     "open": [

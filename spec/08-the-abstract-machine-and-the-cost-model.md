@@ -430,9 +430,9 @@ effects, a restricted frame refuses these operations:
 - `wait`, `wait-for`, `wait-for-any`, `join-start`, `join-ask`, `join-send`,
   `join-send-named`, `join-send-spread`, `join-end`, `timeout-start`, `timeout-end`,
   `call-value-wait`, `call-handler-wait`, `veto`, `pass`.
-- `choose-offer`, and `call-builtin` for `offerAvailable`, `isDisposed` or `random`.
-  Recovery-offer lookup and transfer are refused even when the name is unknown
-  or names a callback-local offer, so neither can observe or escape through the
+- `choose-offer`, and `call-builtin` for `offerAvailable`, `availableOffers`, `isDisposed` or `random`.
+  Recovery-offer lookup, enumeration and transfer are refused even when the name is unknown
+  or names a callback-local offer, so none can observe or escape through the
   caller's recovery context.
 
 Refusal pays only `restricted-refusal` (1 Fuel, no allocation), then raises
@@ -989,7 +989,7 @@ The Cost Model says how much Fuel and allocation each instruction is charged, an
 - **A foreign Function Value call** uses `call-value-wait`'s `call` key (8 Fuel, no allocation), not the `send` key. Its receiver starts a Run with one frame and no Handler Clause, so dispatch charges no `clause`. The mailbox message's contents include the Function Value (including its captures) and supplied arguments. The caller's depth does not grow; subsequent calls in the receiver count toward its own call depth limit.
 - **A Built-in** is charged by its own rate, `builtin.<name>`, in place of `call-builtin`'s key.
 - **Dispatch** charges the `clause` rate for each Handler Clause it tries, Fallback clauses included, at the clause body's first instruction, added to that instruction's own charge. So a Run that can't pay for a clause faults at that instruction, with its position, and the clause is never tried. This holds for a Delivery's dispatch and for `call-handler` and `call-handler-wait` ([chapter 5](05-handlers-messages-and-scheduling.md)).
-- **Search and lookup** are indivisible. `unwind` charges `4 * frames` for frames the current search step leaves, at its driving raise or `catch-next`; subsequent popping is free. `offer-lookup` charges `4 * frames` atomically for the complete scan, including unknown names and wrong arity. Neither metadata nor entering a try costs Fuel. Search and lookup can incur Fuel Slice debt and preempt at the next instruction boundary. Cancellation charges no `unwind`.
+- **Search and lookup** are indivisible. `unwind` charges `4 * frames` for frames the current search step leaves, at its driving raise or `catch-next`; subsequent popping is free. `offer-lookup` charges `4 * frames` atomically for the complete scan (for `choose-offer`, `offerAvailable`, and `availableOffers`), including unknown names and wrong arity. Neither metadata nor entering a try costs Fuel. Search and lookup can incur Fuel Slice debt and preempt at the next instruction boundary. Cancellation charges no `unwind`.
 - **A Capability call** charges the Operation's declared cost, which the Host sets, through `declared`, plus the conversion of its result. A Host function may charge more through its budget handle before it does the work ([chapter 9](09-embedding.md)).
 - **Asynchronous metering:** a queued Host charge applies in its admission Pump, outside an instruction or Stretch, at the saved call position on refusal ([contract](embedding/metered-operations.md)). It contributes to Run, Script and Pump Fuel without creating a Segment.
 - **Join target writes:** the successful completion component defined under [Result Targets](#result-targets) is charged after every member answer has been converted and charged, before any member target is written. It is not charged for a failed or abandoned Join.
@@ -1258,6 +1258,7 @@ Each Built-in has one rate ([ADR 0021](../docs/adr/0021-the-stdlib-is-a-small-bu
 | `toCivil` | `10 + 2 * scanned` | `size(result)` | `scanned` is the number of changes in Zone Rules given as `offset`, each checked and compared, and 0 for a fixed offset |
 | `toInstant` | `10 + 2 * scanned` | `size(result)` | `scanned` is the number of changes in Zone Rules given as `offset`, each checked and compared, and 0 for a fixed offset |
 | `offerAvailable` | `3 + utf8(x1) / 16` | 0 |  |
+| `availableOffers` | `3 + scanned` | `size(result)` | `scanned` is the number of eligible offer declarations examined in the current recovery's bounded failure chain, including shadowed duplicates skipped during deduplication, and 0 outside recovery |
 
 <!-- end -->
 
@@ -1293,6 +1294,7 @@ Cost Model 0 is provisional, so it changes in place, and each change is listed i
 | [#2364](https://github.com/odogono/odgn-talk/issues/2364) | Language 1.0-rc.4 activates Paths ([ADR 0184](../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration. |
 | [#2384](https://github.com/odogono/odgn-talk/issues/2384) | Language 1.0-rc.5 activates the Ask Word ([ADR 0185](../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration. |
 | [#2444](https://github.com/odogono/odgn-talk/issues/2444) | map-extend joins a map literal's spread and later entries ([ADR 0189](../docs/adr/0189-map-literals-take-shorthand-and-spread-entries-and-their-keys-stay-static.md)) at 4 + entries(result) / 16 Fuel and size(result) allocation; Cost Model 0 remains provisional. |
+| [#2466](https://github.com/odogono/odgn-talk/issues/2466) | Add builtin.availableOffers ([ADR 0195](../docs/adr/0195-recovery-offer-introspection-checks-arity-and-lists-active-offers.md)) at 3 + scanned Fuel and size(result) allocation plus offer-lookup (4 * frames Fuel) inside recovery; builtin.offerAvailable stays unchanged for 1- and 2-argument calls; Cost Model 0 remains provisional. |
 
 <!-- end -->
 

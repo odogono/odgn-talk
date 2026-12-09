@@ -239,6 +239,8 @@ export const makeCostRates = (measure: Measure): readonly ((m: Measured, into?: 
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 8 + Math.ceil((1 * (m.count ?? 0)) / 1); into.alloc = 0; return into; },
   // builtin.offerAvailable
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 3 + Math.ceil((1 * measure(5, m.x?.[0])) / 16); into.alloc = 0; return into; },
+  // builtin.availableOffers
+  (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 3 + Math.ceil((1 * (m.scanned ?? 0)) / 1); into.alloc = Math.ceil((1 * (m.resultSize ?? measure(1, m.result))) / 1); return into; },
   // offer-lookup
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = Math.ceil((4 * (m.frames ?? 0)) / 1); into.alloc = 0; return into; },
 ];

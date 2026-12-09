@@ -378,3 +378,60 @@ test "load and runtime make_pattern enforce pattern_size incrementally" {
     try testing.expect(std.mem.indexOf(u8, trace.written(), "fault splice/r3 limit=pattern") != null);
     try testing.expect(std.mem.indexOf(u8, trace.written(), "run splice/r3 outcome=limit-fault") != null);
 }
+
+test "availableOffers checks combined Fuel before allocation atomically (ADR 0195)" {
+    const testing = std.testing;
+    const source =
+        \\function inner
+        \\  try
+        \\    throw "boom"
+        \\  offer skip
+        \\    return "skip"
+        \\  end try
+        \\end inner
+        \\on go
+        \\  try
+        \\    return inner()
+        \\  catch "boom" before unwind
+        \\    put availableOffers() into offers
+        \\  catch "boom"
+        \\    return offers
+        \\  end try
+        \\end go
+        \\
+    ;
+    // Probe full run Fuel and alloc with generous limits, then verify exact Fuel-before-alloc fault.
+    var probe_trace: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer probe_trace.deinit();
+    var probe: Group = .init(testing.allocator, &probe_trace.writer);
+    defer probe.deinit();
+    try testing.expect((try probe.load("s", source, .{})) == .loaded);
+    _ = try probe.deliver("s", "go", &.{}, false);
+    try probe.pumpWith(.{ .seconds = 0, .micros = 0 }, 0, 0);
+    try testing.expect(std.mem.indexOf(u8, probe_trace.written(), "value=[{name: \"skip\", arity: 0}]") != null);
+
+    // Fault on alloc at availableOffers() to capture the exact Fuel spent before it.
+    var alloc_trace: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer alloc_trace.deinit();
+    var alloc_group: Group = .init(testing.allocator, &alloc_trace.writer);
+    defer alloc_group.deinit();
+    const base_alloc = probe.script("s").?.alloc_total;
+    const base_fuel = probe.script("s").?.fuel_total;
+    try testing.expect((try alloc_group.load("s", source, .{ .limits = .{ .fuel_per_run = base_fuel + 100, .alloc_per_run = base_alloc - 1 } })) == .loaded);
+    _ = try alloc_group.deliver("s", "go", &.{}, false);
+    try alloc_group.pumpWith(.{ .seconds = 0, .micros = 0 }, 0, 0);
+    try testing.expect(std.mem.indexOf(u8, alloc_trace.written(), "fault s/r1 limit=alloc") != null);
+    const fuel_before_avail = alloc_group.script("s").?.fuel_total;
+
+    // Now set fuel_per_run = fuel_before_avail + 11 (availableOffers needs 3 base + 1 scanned + 8 lookup = 12 Fuel)
+    // AND keep alloc_per_run = base_alloc - 1: must fault on fuel, not alloc, with no partial Fuel charge.
+    var both_trace: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer both_trace.deinit();
+    var both_group: Group = .init(testing.allocator, &both_trace.writer);
+    defer both_group.deinit();
+    try testing.expect((try both_group.load("s", source, .{ .limits = .{ .fuel_per_run = fuel_before_avail + 11, .alloc_per_run = base_alloc - 1 } })) == .loaded);
+    _ = try both_group.deliver("s", "go", &.{}, false);
+    try both_group.pumpWith(.{ .seconds = 0, .micros = 0 }, 0, 0);
+    try testing.expect(std.mem.indexOf(u8, both_trace.written(), "fault s/r1 limit=fuel") != null);
+    try testing.expectEqual(fuel_before_avail, both_group.script("s").?.fuel_total);
+}
