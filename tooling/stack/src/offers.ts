@@ -301,25 +301,34 @@ export const recoveryCatchIn = (
   const tries = holding.filter(
     n => n.rule === 'Try' && (!body || n.span.start > body.span.start),
   );
-  const tryNode = tries.at(-1);
-  if (!tryNode) {
+  // The innermost Recovery Catch holding `offset`: a choice inside an
+  // ordinary `try` within one is still that catch's.
+  const recoveryOf = (t: SemanticNode, at: number) =>
+    tryParts(t).catches.some(
+      c => c.recovery && t.children[c.index]!.span.start <= at && at < c.end,
+    );
+  let i = tries.length - 1;
+  while (i >= 0 && !recoveryOf(tries[i]!, offset)) {
+    i--;
+  }
+  if (i < 0) {
     return undefined;
   }
-  for (const c of tryParts(tryNode).catches) {
-    const start = tryNode.children[c.index]!.span.start;
-    if (c.recovery && start <= offset && offset < c.end) {
-      // An outer try's offers are active only while it protects this one.
-      const around = tries
-        .slice(0, -1)
-        .filter(n => {
-          const block = tryParts(n).protectedBlock;
-          return block !== undefined && spanned(block, tryNode.span.start);
-        })
-        .reverse();
-      return { tryNode, around };
+  const tryNode = tries[i]!;
+  // An outer try's offers are active only while it protects this one, and
+  // a Recovery Catch's own failures never see the failure it is choosing
+  // for (chapter 6), so the search stops at one.
+  const around: SemanticNode[] = [];
+  for (const outer of tries.slice(0, i).reverse()) {
+    if (recoveryOf(outer, tryNode.span.start)) {
+      break;
+    }
+    const block = tryParts(outer).protectedBlock;
+    if (block && spanned(block, tryNode.span.start)) {
+      around.push(outer);
     }
   }
-  return undefined;
+  return { tryNode, around };
 };
 
 /** Gives a Library's unit root by name: a workspace or Standard Library. */

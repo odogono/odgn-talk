@@ -29,11 +29,25 @@ type Emit = (
 const nodes = (n: SemanticNode) =>
   n.children.filter((c): c is SemanticNode => c.kind === 'node');
 
-// The literal an Expression is, if it is one token: `"skip"`, `2`.
+// The literal an Expression is, if it is one token, maybe in parentheses:
+// `"skip"`, `2`, `(0x2)`.
 const literal = (e: SemanticElement | undefined): SemanticToken | undefined => {
   let current = e;
-  while (current?.kind === 'node' && current.children.length === 1) {
-    current = current.children[0];
+  while (current?.kind === 'node') {
+    const [open, inner, close] = current.children;
+    if (current.children.length === 1) {
+      current = open;
+    } else if (
+      current.children.length === 3 &&
+      open?.kind === 'token' &&
+      open.text === '(' &&
+      close?.kind === 'token' &&
+      close.text === ')'
+    ) {
+      current = inner;
+    } else {
+      return undefined;
+    }
   }
   return current?.kind === 'token' ? current : undefined;
 };
@@ -85,7 +99,10 @@ const askedBy = (node: SemanticNode): Asked | undefined => {
   return {
     name: name.text,
     nameSpan: nameArg.span,
-    ...(arity?.type === 'num' && /^\d+$/.test(arity.text)
+    // A decimal or `0x` literal, as JavaScript reads it too: `2.0` is 2.
+    ...(arity?.type === 'num' &&
+    Number.isInteger(Number(arity.text)) &&
+    Number(arity.text) >= 0
       ? { arity: Number(arity.text), aritySpan: arityArg!.span }
       : { aritySpan: nameArg.span }),
   };

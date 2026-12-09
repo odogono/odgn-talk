@@ -1981,6 +1981,51 @@ describe('Recovery Offer Lints (#2473)', () => {
     ).toEqual([]);
   });
 
+  test('a literal is read in parentheses and in any number form', () => {
+    expect(
+      offerAdvice(
+        recovery(
+          'put parseRows(lines) into rows',
+          [
+            'offerAvailable("useValue", 2.0)',
+            'offerAvailable("useValue", (0x2))',
+            'offerAvailable(("useVaule"), 1)',
+          ]
+            .map(test => `if ${test} then\nchoose offer skip\nend if`)
+            .join('\n'),
+          parseRows,
+        ),
+      ).map(advice => advice.split(':')[0]),
+    ).toEqual(['offer-arity@18', 'offer-arity@21', 'unknown-offer@24']);
+  });
+
+  test('a choice in an ordinary try inside a Recovery Catch is that catch’s', () => {
+    expect(
+      offerAdvice(
+        recovery(
+          'put parseRows(lines) into rows',
+          'try\nchoose offer useVaule(1)\nfinally\nput 0 into rows\nend try',
+          parseRows,
+        ),
+      ),
+    ).toEqual([
+      'unknown-offer@19: No offer useVaule is reachable from this Recovery Catch. Did you mean useValue?',
+    ]);
+  });
+
+  test('a Recovery Catch’s own failures never see the offers it chooses from', () => {
+    // A policy's nested search sees only its own failure chain (chapter 6).
+    const policy =
+      'try\nput 1 into rows\ncatch {code: d} before unwind\nchoose offer again\nend try';
+    expect(
+      offerAdvice(
+        `on go lines\ntry\ntry\nput 1 into rows\ncatch {code: c} before unwind\n${policy}\nend try\noffer again\nput 0 into rows\nend try\nend go\n`,
+      ),
+    ).toEqual([
+      'unknown-offer@9: No offer again is reachable from this Recovery Catch.',
+    ]);
+  });
+
   test('the LSP rechecks a choice when a Library it calls changes its offers', () => {
     const workspace = createWorkspace();
     const main = 'file:///workspace/main.talk';
