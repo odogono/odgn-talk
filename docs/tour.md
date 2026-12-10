@@ -825,9 +825,11 @@ end recoveryTour
 -- Beginner Surface alternative: pass an explicit policy callback to the parser.
 ```
 
+For more, including an action that waits before the caller tries again, see [the Recovery Offer idioms](idioms.md#let-a-caller-choose-how-your-function-recovers).
+
 ## Further reading
 
-- [Common idioms](idioms.md): the shortest way to do everyday tasks, such as defaults, computed keys and template fills.
+- [Common idioms](idioms.md): the shortest way to do everyday tasks, such as defaults, computed keys, template fills and [letting a caller choose how a function recovers](idioms.md#let-a-caller-choose-how-your-function-recovers).
 - [How NorthTalk runs](concepts.md): Hosts, Script Groups, Pumps, Fuel, Traces and saves.
 - [The REPL](../README.md#the-repl) and [Folio](https://northtalk.org/folio/): run and explore Scripts.
 - Example Projects in Folio: [The Lighthouse Mystery](https://northtalk.org/folio/lighthouse), [Tetris](https://northtalk.org/folio/tetris), [Canvas Tetris](https://northtalk.org/folio/canvas-tetris) [Sonar](https://northtalk.org/folio/sonar) and [First Sounds](https://northtalk.org/folio/first-sounds), each opened as your own editable copy.
