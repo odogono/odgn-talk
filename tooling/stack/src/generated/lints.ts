@@ -351,6 +351,14 @@ export const lintCatalogue = [
     "standard": "warning",
     "message": "No offer {name} is reachable from this Recovery Catch.{hint}",
     "status": "implemented"
+  },
+  {
+    "id": "unreachable-catch",
+    "flags": "a catch in a `try` that an earlier ordinary catch-all always accepts first",
+    "beginner": "warning",
+    "standard": "warning",
+    "message": "An earlier catch-all {pattern} always accepts first.",
+    "status": "implemented"
   }
 ] as const;
 export const longJoinBodyLines = 20;

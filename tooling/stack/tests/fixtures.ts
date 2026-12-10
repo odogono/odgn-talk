@@ -377,4 +377,13 @@ export const fixtures: readonly {
     positive: recovering('choose offer usevalue(1)'),
     negative: recovering('choose offer skip'),
   },
+  {
+    id: 'unreachable-catch',
+    positive: script(
+      'try\nsay 1\ncatch e\nsay 2\ncatch {code: "x"} before unwind\nsay 3\nend try',
+    ),
+    negative: script(
+      'try\nsay 1\ncatch {code: "x"} before unwind\nsay 3\ncatch e\nsay 2\nend try',
+    ),
+  },
 ];
