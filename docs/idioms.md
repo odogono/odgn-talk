@@ -2,7 +2,7 @@
 
 > Short answers to "how do I…" while writing a Script. Each one shows the shortest way the language already offers, with a link to the rule in [the spec](../spec/). Read [the tour](tour.md) first for the language as a whole.
 
-Each example is a set of statements from a Handler body. A `-->` comment shows what the line before it says. A test runs every example on this page through `bun run northtalk`.
+Each example is a set of statements from a Handler body, unless it has its own `on start args` Handler, when it is a whole Script. A `-->` comment shows what the line before it says. A test runs every example on this page through `bun run northtalk`.
 
 ## Read a key that may be missing
 
@@ -121,3 +121,118 @@ say it
 ```
 
 Result Targets also follow Command Calls, call statements and `send … and wait`. See [Result Targets](../spec/04-expressions-and-statements.md#result-targets).
+
+## Skip or replace a failing item in a Standard Library loop
+
+`map`, `filter`, `reduce` and the other Standard Library loops offer `skip`, `useValue(value)` and `stop` for a failing step. A `catch … before unwind` chooses one, and the loop carries on with the items it has.
+
+```talk
+use map from list
+
+on start args
+  try
+    put map(["5", "bad", "7"], given s: s as number) into kept
+  catch {code: "can't convert"} before unwind
+    choose offer skip
+  end try
+  say kept
+  --> [5, 7]
+  try
+    put map(["5", "bad", "7"], given s: s as number) into zeroed
+  catch {code: "can't convert"} before unwind
+    choose offer useValue(0)
+  end try
+  say zeroed
+  --> [5, 0, 7]
+end start
+```
+
+Each export's offers are listed in [the Standard Library tables](../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers). See [Recovery Offers](../spec/04-expressions-and-statements.md#recovery-offers).
+
+## Let a caller choose how your function recovers
+
+Declare `offer` blocks after a `try`'s body. A caller's `catch … before unwind` chooses one, and the action runs in your function, with its locals intact. Use the canonical names `skip`, `useValue(value)`, `stop` and `retry`, so one caller's policy works across Libraries. A function may declare an offer of its own when none of them fits ([canonical Recovery Offers](../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
+
+```talk
+function parseRows lines
+  put [] into rows
+  repeat for each line in lines
+    try
+      put line as number after rows
+    offer skip
+      next repeat
+    offer useValue value
+      put value after rows
+    offer stop
+      exit repeat
+    end try
+  end repeat
+  return rows
+end parseRows
+
+on start args
+  try
+    put parseRows(["5", "bad", "7"]) into parsed
+  catch {code: "can't convert"} before unwind
+    choose offer stop
+  end try
+  say parsed
+  --> [5]
+end start
+```
+
+The caller doesn't pass a policy in, and the function doesn't know which one was chosen. A fallback value is the caller choosing `useValue(…)`. See [Recovery Offers](../spec/04-expressions-and-statements.md#recovery-offers).
+
+## Back off and try again, with the caller holding the budget
+
+Choosing an offer can't suspend, but the chosen action can, where its Handler already may. So the Handler that does the work owns how to try again, here by waiting longer each time, and its caller owns how many times. Call a Handler that suspends with `and wait`; its offers still reach the caller's catch.
+
+```talk
+script variable calls = 0
+
+-- Stands in for `ask http to get url and wait`: it fails twice, then answers.
+on fetchOnce url
+  add 1 to calls
+  if calls < 3 then put "down" as number into failed
+  return "page from " & url
+end fetchOnce
+
+on fetchWithBackoff url
+  put 10 ms into delay
+  repeat forever
+    try
+      fetchOnce url
+      return it
+    offer retry
+      wait delay
+      put delay * 2 into delay
+    end try
+  end repeat
+end fetchWithBackoff
+
+on start args
+  put 0 into retries
+  try
+    fetchWithBackoff "example.org" and wait
+    say it
+    --> page from example.org
+  catch e before unwind where retries < 5
+    add 1 to retries
+    choose offer retry
+  catch e
+    say "gave up after " & retries & " retries"
+  end try
+  say retries
+  --> 2
+end start
+```
+
+The action doesn't resume the failed call: it finishes, and the loop calls again. Once the Guard rejects, the ordinary `catch e` gives up. See [action boundaries](../spec/04-expressions-and-statements.md#recovery-offers).
+
+## Choose between a Recovery Offer, a policy callback and a result list
+
+- **A Recovery Offer** suits a function whose callers want different policies and shouldn't have to pass one through every call between them, such as a Library loop or a fetch several layers down.
+- **A policy callback**, a Function Value passed in, suits a policy the caller must supply on every call, or one that needs to see more than the Error.
+- **Returning `{values: …, errors: …}`** suits a caller that wants every failure at once, to report or retry later, rather than deciding one at a time.
+
+The spec shows [the same parser written with a callback](../spec/04-expressions-and-statements.md#recovery-offers).
