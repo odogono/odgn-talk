@@ -20,38 +20,27 @@ const leafText = (e: SemanticElement | undefined): string => {
   return e?.text ?? '_';
 };
 
-/** Warn on each catch of `root`'s `try`s after a same-`try` catch-all. */
-export const lintCatches = (root: SemanticNode, emit: Emit) => {
-  const work: SemanticNode[] = [root];
-  while (work.length) {
-    const node = work.pop()!;
-    if (node.rule === 'Try') {
-      const { catches } = tryParts(node);
-      const first = catches.findIndex(c => c.catchAll);
-      const pattern = leafText(catches[first]?.pattern);
-      for (const later of first >= 0 ? catches.slice(first + 1) : []) {
-        // The head: `catch` through its Pattern, `before unwind` and Guard,
-        // up to the body Block.
-        const bodyAt = later.body
-          ? node.children.indexOf(later.body)
-          : undefined;
-        const head = node.children
-          .slice(later.index, bodyAt)
-          .filter(c => c.span.start < later.end);
-        emit(
-          'unreachable-catch',
-          {
-            ...head[0]!.span,
-            end: Math.max(...head.map(c => c.span.end)),
-          },
-          { pattern },
-        );
-      }
-    }
-    for (const c of node.children) {
-      if (c.kind === 'node') {
-        work.push(c);
-      }
-    }
+/** Warn on each catch of a `try` after a catch-all there. */
+export const lintCatches = (tryNode: SemanticNode, emit: Emit) => {
+  const { catches } = tryParts(tryNode);
+  const first = catches.findIndex(c => c.catchAll);
+  if (first < 0) {
+    return;
+  }
+  const pattern = leafText(catches[first]!.pattern);
+  for (const later of catches.slice(first + 1)) {
+    // The head: `catch` through its Pattern, `before unwind` and Guard, up
+    // to the body Block, or to the catch's end when the body is empty.
+    const bodyAt = later.body
+      ? tryNode.children.indexOf(later.body)
+      : undefined;
+    const head = tryNode.children
+      .slice(later.index, bodyAt)
+      .filter(c => c.span.start < later.end);
+    emit(
+      'unreachable-catch',
+      { ...head[0]!.span, end: Math.max(...head.map(c => c.span.end)) },
+      { pattern },
+    );
   }
 };

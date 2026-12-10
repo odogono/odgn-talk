@@ -328,7 +328,7 @@ test('clause coverage respects arity, guards and structural restrictions', () =>
   }
 });
 
-const tried = (...catches: string[]) =>
+const tryWithCatches = (...catches: string[]) =>
   `on demo\ntry\nsay 1\n${catches.map(c => `${c}\nsay 2\n`).join('')}end try\nend demo`;
 
 test('a catch after a same-try catch-all is unreachable (#2474)', () => {
@@ -343,20 +343,27 @@ test('a catch after a same-try catch-all is unreachable (#2474)', () => {
     [['catch e before unwind', 'catch {code: "x"}'], 0],
     [['catch {code: "x"}', 'catch e'], 0],
   ] as const) {
-    const source = tried(...catches);
+    const source = tryWithCatches(...catches);
     expect(parseSourceRecovering(source).diagnostics).toEqual([]);
     expect(advice(source, 'unreachable-catch').length).toBe(expected);
   }
   const [only] = advice(
-    tried('catch _', `${recovery} where true`),
+    tryWithCatches('catch _', `${recovery} where true`),
     'unreachable-catch',
   );
   expect(only!.message).toBe('An earlier catch-all _ always accepts first.');
-  const source = tried('catch e', `${recovery} where true`);
+  const source = tryWithCatches('catch e', `${recovery} where true`);
   const [found] = advice(source, 'unreachable-catch');
   expect(source.slice(found!.span.start, found!.span.end)).toBe(
     `${recovery} where true`,
   );
+  // An empty last catch ends before `end try`.
+  const empty = tryWithCatches('catch e').replace(
+    'end try',
+    'catch f\nend try',
+  );
+  const [bare] = advice(empty, 'unreachable-catch');
+  expect(empty.slice(bare!.span.start, bare!.span.end)).toBe('catch f');
   // A catch-all in a callee is a deliberate barrier, reported in hover.
   const callee =
     'function risky\ntry\nsay 1\ncatch e\nsay 2\nend try\nend risky\n' +

@@ -23,7 +23,6 @@ import {
 } from './generated/lints';
 import { settleLibraryExports } from './library-exports';
 import { lintBindings } from './lint-bindings';
-import { lintCatches } from './lint-catches';
 import { lintOffers } from './lint-offers';
 import type { OfferIndex } from './offers';
 import {
@@ -665,7 +664,6 @@ export const lintSyntax = (
     Object.keys(options.checkOptions?.libraries ?? {}),
     options.checkOptions?.grants,
   );
-  lintCatches(bindings.root, emitAt);
   if (options.offers !== false) {
     lintOffers(
       bindings.root,
