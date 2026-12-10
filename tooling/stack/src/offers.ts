@@ -96,6 +96,9 @@ export const tryParts = (node: SemanticNode): TryParts => {
       close(c.span.start);
       // The finally Block is not part of a catch.
       i++;
+    } else if (word(c, 'end')) {
+      // `end try` is not part of the last catch, even with an empty body.
+      close(c.span.start);
     } else if (c.kind === 'token' && c.text === 'where' && current) {
       guarded = true;
     } else if (c.kind === 'node') {

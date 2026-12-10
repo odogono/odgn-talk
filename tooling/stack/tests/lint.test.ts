@@ -49,10 +49,10 @@ for (const { id, positive, negative, options } of fixtures) {
   });
 }
 
-test('ships forty-four implemented catalogue entries', () => {
-  expect(lintCatalogue).toHaveLength(44);
+test('ships forty-five implemented catalogue entries', () => {
+  expect(lintCatalogue).toHaveLength(45);
   expect(lintCatalogue.every(item => item.status === 'implemented')).toBe(true);
-  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(44);
+  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(45);
 });
 
 test('the Host or user selects the profile; default is standard', () => {
@@ -326,6 +326,49 @@ test('clause coverage respects arity, guards and structural restrictions', () =>
     expect(parseSourceRecovering(source).diagnostics).toEqual([]);
     expect(advice(source, 'unreachable-clause').length > 0).toBe(expected);
   }
+});
+
+const tryWithCatches = (...catches: string[]) =>
+  `on demo\ntry\nsay 1\n${catches.map(c => `${c}\nsay 2\n`).join('')}end try\nend demo`;
+
+test('a catch after a same-try catch-all is unreachable (#2474)', () => {
+  const recovery = 'catch {code: "x"} before unwind';
+  for (const [catches, expected] of [
+    [['catch e', recovery], 1],
+    [['catch _', recovery], 1],
+    [['catch e', 'catch {code: "x"}'], 1],
+    [['catch e', recovery, 'catch f'], 2],
+    [['catch e where e is a map', recovery], 0],
+    [[recovery, 'catch e'], 0],
+    [['catch e before unwind', 'catch {code: "x"}'], 0],
+    [['catch {code: "x"}', 'catch e'], 0],
+  ] as const) {
+    const source = tryWithCatches(...catches);
+    expect(parseSourceRecovering(source).diagnostics).toEqual([]);
+    expect(advice(source, 'unreachable-catch').length).toBe(expected);
+  }
+  const [only] = advice(
+    tryWithCatches('catch _', `${recovery} where true`),
+    'unreachable-catch',
+  );
+  expect(only!.message).toBe('An earlier catch-all _ always accepts first.');
+  const source = tryWithCatches('catch e', `${recovery} where true`);
+  const [found] = advice(source, 'unreachable-catch');
+  expect(source.slice(found!.span.start, found!.span.end)).toBe(
+    `${recovery} where true`,
+  );
+  // An empty last catch ends before `end try`.
+  const empty = tryWithCatches('catch e').replace(
+    'end try',
+    'catch f\nend try',
+  );
+  const [bare] = advice(empty, 'unreachable-catch');
+  expect(empty.slice(bare!.span.start, bare!.span.end)).toBe('catch f');
+  // A catch-all in a callee is a deliberate barrier, reported in hover.
+  const callee =
+    'function risky\ntry\nsay 1\ncatch e\nsay 2\nend try\nend risky\n' +
+    `on demo\ntry\nrisky()\n${recovery}\nsay 3\nend try\nend demo`;
+  expect(advice(callee, 'unreachable-catch')).toEqual([]);
 });
 
 test('pin advice applies to destructuring bindings, not function parameters or reads', () => {

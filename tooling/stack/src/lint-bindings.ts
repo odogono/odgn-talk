@@ -9,6 +9,7 @@ import type {
 } from '@northtalk/ts';
 import { builtins, properties } from './generated/lints';
 import type { LintId } from './lint';
+import { lintCatches } from './lint-catches';
 import { commandSelectors, type HostManifest } from './lsp/manifest';
 import { expression, propertyRead } from './lsp/properties';
 
@@ -1643,6 +1644,9 @@ export const lintBindings = (
     }
     if (e.rule === 'AskTell' || e.rule === 'OperationLine') {
       lintSql(e, parents, manifest, emit);
+    }
+    if (e.rule === 'Try') {
+      lintCatches(e, emit);
     }
     if (e.rule === 'Try' && leaves(e).some(t => t.text === 'catch')) {
       const body = child(e, 'Block');
