@@ -30,9 +30,9 @@ sources = ["ADR 0025", "#115"]
 
 [[diagnostic]]
 code = "name clash"
-raised_when = "A name has two meanings: a variable named like a function of the unit or an Import, a parameter, pattern binding, Capture or collecting target named like a Script Variable, a Constant or a well-known object, a collecting target named like a name its own `repeat for each` pattern binds, an imported name, after any rename, named like a local Handler, function, Constant, Script Variable or well-known object, two Imports of one name, or a Library Handler that an importer also defines"
+raised_when = "A name has two meanings: a variable named like a function of the unit or an Import, a parameter, pattern binding, Capture, counting target or collecting target named like a Script Variable, a Constant or a well-known object, a counting or collecting target named like a name its own `repeat for each` pattern binds or the same loop's other `counting`/`collecting` target, an imported name, after any rename, named like a local Handler, function, Constant, Script Variable or well-known object, two Imports of one name, or a Library Handler that an importer also defines"
 at = "the later of the two in the source; for an Import, its name in the `use` line"
-sources = ["ADR 0020", "ADR 0059", "#115"]
+sources = ["ADR 0020", "ADR 0059", "ADR 0198", "#115"]
 
 [[diagnostic]]
 code = "duplicate name"
@@ -264,9 +264,9 @@ sources = ["ADR 0031", "ADR 0064", "#115"]
 
 [[diagnostic]]
 code = "can't write"
-raised_when = "A Container or Result Target writes a Constant, a Lambda puts into a captured local, the body of a `repeat` that collects writes its collecting target, through a Container rooted in it, a Result Target, a pattern that binds it or an inner loop that collects into it, or `set` writes a read-only property of a Host Object whose kind and key are known at load, or `delete` names the empty Path Literal `/`"
-at = "the Container's root, the Result Target's Name, the binding, the inner loop's collecting target, `set`, or the `/`"
-sources = ["ADR 0016", "ADR 0025", "ADR 0059", "#115", "ADR 0114", "#1350", "ADR 0184"]
+raised_when = "A Container or Result Target writes a Constant, a Lambda puts into a captured local, the body of a `repeat` with a counting or collecting clause writes that target, through a Container rooted in it, a Result Target, a pattern that binds it or an inner loop that counts or collects into it, or `set` writes a read-only property of a Host Object whose kind and key are known at load, or `delete` names the empty Path Literal `/`"
+at = "the Container's root, the Result Target's Name, the binding, the inner loop's counting or collecting target, `set`, or the `/`"
+sources = ["ADR 0016", "ADR 0025", "ADR 0059", "ADR 0198", "#115", "ADR 0114", "#1350", "ADR 0184"]
 
 [[diagnostic]]
 code = "not a property"

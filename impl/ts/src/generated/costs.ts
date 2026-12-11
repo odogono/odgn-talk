@@ -72,7 +72,7 @@ export const makeCostRates = (measure: Measure): readonly ((m: Measured, into?: 
   // iterate
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 2; into.alloc = 24; return into; },
   // next
-  (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 2; into.alloc = 0; return into; },
+  (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 2; into.alloc = Math.ceil((1 * (m.resultSize ?? measure(1, m.result))) / 1); return into; },
   // make-closure
   (m, into = { fuel: 0, alloc: 0 }) => { into.fuel = 4 + Math.ceil((1 * (m.count ?? 0)) / 1); into.alloc = Math.ceil((1 * (m.resultSize ?? measure(1, m.result))) / 1); return into; },
   // call

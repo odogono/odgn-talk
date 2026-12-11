@@ -143,6 +143,7 @@ var Grammar = GrammarTable{
 		"collecting",
 		"comes",
 		"contains",
+		"counting",
 		"delimited",
 		"div",
 		"does",
@@ -321,6 +322,12 @@ var Grammar = GrammarTable{
 			Word: "contain",
 			Positions: []string{
 				"after `does not`",
+			},
+		},
+		GrammarTableContextualEntry{
+			Word: "counting",
+			Positions: []string{
+				"after a `repeat` head, before the counter Name",
 			},
 		},
 		GrammarTableContextualEntry{
@@ -1057,7 +1064,7 @@ var Grammar = GrammarTable{
 		},
 		GrammarTableSyntaxErrorEntry{
 			Code:       "reserved word",
-			RaisedWhen: "A Reserved Word stands where the grammar wants a Name: a Container root (other than `the`, which starts a property path, or a Constant), a Handler, message, function or Capture name, a parameter, a pattern binding, a `let` name, a `collecting` target, a Result Target or a Whose Key (a Reserved Word that can't start the Whose Clause's condition); checked before `unexpected token` and `not a container`, and reported at the Reserved Word",
+			RaisedWhen: "A Reserved Word stands where the grammar wants a Name: a Container root (other than `the`, which starts a property path, or a Constant), a Handler, message, function or Capture name, a parameter, a pattern binding, a `let` name, a `counting` or `collecting` target, a Result Target or a Whose Key (a Reserved Word that can't start the Whose Clause's condition); checked before `unexpected token` and `not a container`, and reported at the Reserved Word",
 		},
 		GrammarTableSyntaxErrorEntry{
 			Code:       "repeat with",

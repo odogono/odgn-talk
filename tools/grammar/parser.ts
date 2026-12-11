@@ -1485,6 +1485,16 @@ export class Parser {
       this.expectWord('times', 'operator');
       head = { k: 'Times', n };
     }
+    // `counting i` after any head, before `collecting` (ADR 0198). `counting`
+    // is in the FOLLOW set, so the head's expression has already ended.
+    let count: Node | null = null;
+    if (this.atOperatorWord('counting')) {
+      const at = this.next('operator');
+      count = this.at(at, {
+        k: 'Counting',
+        name: this.name('a name'),
+      });
+    }
     // `collecting e into v` after any head (ADR 0059). `collecting` is in
     // the FOLLOW set, so the head's expression has already ended before it.
     let collect: Node | null = null;
@@ -1502,9 +1512,13 @@ export class Parser {
     const body = this.block(['end']);
     this.expectWord('end');
     this.endSuffix('repeat', at);
-    return collect
-      ? { k: 'Repeat', head, collect, body }
-      : { k: 'Repeat', head, body };
+    return {
+      k: 'Repeat',
+      head,
+      ...(count ? { count } : {}),
+      ...(collect ? { collect } : {}),
+      body,
+    };
   }
 
   match(): Node {

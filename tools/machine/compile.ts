@@ -1050,6 +1050,9 @@ export class BodyCompiler {
           (s.else ?? []).forEach(walk);
           return;
         case 'Repeat':
+          if (s.count) {
+            site(s.count.name, s.count);
+          }
           if (s.collect) {
             site(s.collect.into, s.collect);
           }
@@ -2231,11 +2234,26 @@ export class BodyCompiler {
   }
 
   repeat(s: Node) {
+    if (s.count) {
+      this.at(s.count);
+      this.emit('const', [0]);
+      this.store(s.count.name, s.count);
+    }
     if (s.collect) {
       this.at(s.collect);
       this.emit('list', [0]);
       this.store(s.collect.into, s.collect);
     }
+    const bump = () => {
+      if (s.count) {
+        this.at(s.count);
+        this.load(s.count.name, s.count);
+        this.emit('const', [1]);
+        this.emit('add');
+        this.store(s.count.name, s.count);
+        this.at(s);
+      }
+    };
     const append = () => {
       if (s.collect) {
         this.at(s.collect);
@@ -2268,6 +2286,7 @@ export class BodyCompiler {
       this.place(loop.top);
       this.emit('next', [done]);
       if (h.k === 'ForEach') {
+        bump();
         const failed = this.label();
         const ok = this.label();
         if (h.pat.k === 'Bind') {
@@ -2285,6 +2304,7 @@ export class BodyCompiler {
         }
       } else {
         this.emit('pop');
+        bump();
       }
       this.loops.push(loop);
       this.block(s.body);
@@ -2303,6 +2323,7 @@ export class BodyCompiler {
       this.expr(h.cond);
       this.emit(h.k === 'while' ? 'branch-false' : 'branch-true', [loop.exit]);
     }
+    bump();
     this.loops.push(loop);
     this.block(s.body);
     append();

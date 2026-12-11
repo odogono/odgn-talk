@@ -125,6 +125,7 @@ export const grammar = {
     "collecting",
     "comes",
     "contains",
+    "counting",
     "delimited",
     "div",
     "does",

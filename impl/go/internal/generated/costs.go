@@ -144,6 +144,10 @@ var Costs = CostsTable{
 			Issue:  "#2466",
 			Change: "Add builtin.availableOffers (ADR 0195) at 3 + scanned Fuel and size(result) allocation plus offer-lookup (4 * frames Fuel) inside recovery; builtin.offerAvailable stays unchanged for 1- and 2-argument calls; Cost Model 0 remains provisional.",
 		},
+		CostsTableChangeEntry{
+			Issue:  "#2489",
+			Change: "Map `member` charges `scanned = 1` (3 Fuel) for exact lookup or linear `1 + compare` per scanned key under `fold`, and map `next` allocates `size(result)` for each `{key, value}` entry map (0 for non-map iterators; ADR 0198); Cost Model 0 remains provisional.",
+		},
 	},
 	Measure: CostsTableMeasure{
 		Size:       "the logical size of the value, as the [[size]] table gives it",
@@ -324,7 +328,7 @@ var Costs = CostsTable{
 		CostsTableRateEntry{
 			Key:   "member",
 			Fuel:  "2 + scanned",
-			Input: "the list or range; `scanned` is, for each item compared through the first equal one, 1 plus what comparing it with the sought value counts under `compare`; or 2 for a range",
+			Input: "the list, map or range; `scanned` is, for each item compared through the first equal one, 1 plus what comparing it with the sought value counts under `compare`; 1 for an exact map lookup (or each scanned key under `fold`); or 2 for a range",
 		},
 		CostsTableRateEntry{
 			Key:   "convert",
@@ -445,12 +449,13 @@ var Costs = CostsTable{
 			Key:   "iterate",
 			Fuel:  "2",
 			Alloc: "24",
-			Input: "an iterator shares its list or range, so only the iterator itself is new",
+			Input: "an iterator shares its list, map, Path or range, so only the iterator itself is new",
 		},
 		CostsTableRateEntry{
 			Key:   "next",
 			Fuel:  "2",
-			Input: "the item is part of the snapshot the iterator shares, and a Match is part of the replacement, so nothing is new",
+			Alloc: "size(result)",
+			Input: "a map iterator constructs a `{key, value}` entry map and measures it as `result`; list, Path, range and replacement iterators share their snapshot and pass no `result`, so they allocate 0",
 		},
 		CostsTableRateEntry{
 			Key:   "make-closure",
