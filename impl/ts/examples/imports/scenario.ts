@@ -135,7 +135,6 @@ grants = { contacts = { ops = ["save"] } }
 export const caseFiles = async (): Promise<Record<string, string>> => {
   const { lines } = await runScenario();
   const header = [
-    '# Unblessed: the contact import Example Host (#2478); first blessing awaits human review.',
     '# imports-contacts: the Bun contact import Example Host',
     '# (impl/ts/examples/imports), recorded by `bun impl/ts/examples/imports/main.ts record`.',
     "# Its Fuel, allocation and state figures are Cost Model 0's.",
