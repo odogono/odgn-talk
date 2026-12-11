@@ -100,7 +100,7 @@ export const hostManifest = (): string =>
   });
 
 export type ImportHostOptions = {
-  drive?: Omit<AutoDriveOptions, 'onPump'>;
+  drive?: AutoDriveOptions;
   /** Keeps the Trace. */
   record?: boolean;
   table?: ContactTable;

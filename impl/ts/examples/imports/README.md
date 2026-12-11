@@ -30,7 +30,7 @@ The Script's policy:
 
 Two things make this work:
 - **Offers reach the catch from any depth.** Both `retry`, from the deepest level, and `skip`, from the loop, reach the Script's catch past `importRow`, which never mentions them.
-- **The caller owns the count, and the Library owns the wait.** Choosing an offer can't suspend, but the chosen action can. So `saveRow`'s action holds the `wait`, inside the Library, while the Script's Guard (`where retries < 3`) decides how many times. `retries` is a local of the Request, so each import has its own budget.
+- **The caller owns the count, and the Library owns the wait.** Choosing an offer can't suspend, but the chosen action can. So `saveRow`'s action holds the `wait`, inside the Library, while the Script's Guard (`where retries < 3`) decides how many times. `retries` is a local of the Request, so each import has its own budget. The wait, though, is a local of each `saveRow` call, so every row's back-off starts again at 100 ms.
 
 The stdlib loops, such as `map`, can't take a step that suspends, so `importRows` loops with `repeat for each` and declares the canonical offers itself.
 
