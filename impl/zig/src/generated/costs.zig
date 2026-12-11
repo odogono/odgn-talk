@@ -143,6 +143,10 @@ pub const costs: CostsTable = .{
             .issue = "#2466",
             .change = "Add builtin.availableOffers (ADR 0195) at 3 + scanned Fuel and size(result) allocation plus offer-lookup (4 * frames Fuel) inside recovery; builtin.offerAvailable stays unchanged for 1- and 2-argument calls; Cost Model 0 remains provisional.",
         },
+        .{
+            .issue = "#2489",
+            .change = "Map `member` charges `scanned = 1` (3 Fuel) for exact lookup or linear `1 + compare` per scanned key under `fold`, and map `next` allocates `size(result)` for each `{key, value}` entry map (0 for non-map iterators; ADR 0198); Cost Model 0 remains provisional.",
+        },
     },
     .measure = .{
         .size = "the logical size of the value, as the [[size]] table gives it",
@@ -323,7 +327,7 @@ pub const costs: CostsTable = .{
         .{
             .key = "member",
             .fuel = "2 + scanned",
-            .input = "the list or range; `scanned` is, for each item compared through the first equal one, 1 plus what comparing it with the sought value counts under `compare`; or 2 for a range",
+            .input = "the list, map or range; `scanned` is, for each item compared through the first equal one, 1 plus what comparing it with the sought value counts under `compare`; 1 for an exact map lookup (or each scanned key under `fold`); or 2 for a range",
         },
         .{
             .key = "convert",
@@ -444,12 +448,13 @@ pub const costs: CostsTable = .{
             .key = "iterate",
             .fuel = "2",
             .alloc = "24",
-            .input = "an iterator shares its list or range, so only the iterator itself is new",
+            .input = "an iterator shares its list, map, Path or range, so only the iterator itself is new",
         },
         .{
             .key = "next",
             .fuel = "2",
-            .input = "the item is part of the snapshot the iterator shares, and a Match is part of the replacement, so nothing is new",
+            .alloc = "size(result)",
+            .input = "a map iterator constructs a `{key, value}` entry map and measures it as `result`; list, Path, range and replacement iterators share their snapshot and pass no `result`, so they allocate 0",
         },
         .{
             .key = "make-closure",

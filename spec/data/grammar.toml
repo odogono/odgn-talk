@@ -58,7 +58,7 @@ reserved = [
 
 follow = [
   "as", "before", "begins", "by", "can", "collecting", "comes", "contains",
-  "delimited", "div", "does", "ends", "ignoring", "matches", "mod",
+  "counting", "delimited", "div", "does", "ends", "ignoring", "matches", "mod",
   "otherwise", "times", "whose", "with",
 ]
 
@@ -157,6 +157,10 @@ positions = ["operator position", "after `when`, before `<`"]
 [[contextual]]
 word = "contain"
 positions = ["after `does not`"]
+
+[[contextual]]
+word = "counting"
+positions = ["after a `repeat` head, before the counter Name"]
 
 [[contextual]]
 word = "date"
@@ -682,7 +686,7 @@ raised_when = "A token can't continue the parse, including the end of a line or 
 
 [[syntax_error]]
 code = "reserved word"
-raised_when = "A Reserved Word stands where the grammar wants a Name: a Container root (other than `the`, which starts a property path, or a Constant), a Handler, message, function or Capture name, a parameter, a pattern binding, a `let` name, a `collecting` target, a Result Target or a Whose Key (a Reserved Word that can't start the Whose Clause's condition); checked before `unexpected token` and `not a container`, and reported at the Reserved Word"
+raised_when = "A Reserved Word stands where the grammar wants a Name: a Container root (other than `the`, which starts a property path, or a Constant), a Handler, message, function or Capture name, a parameter, a pattern binding, a `let` name, a `counting` or `collecting` target, a Result Target or a Whose Key (a Reserved Word that can't start the Whose Clause's condition); checked before `unexpected token` and `not a container`, and reported at the Reserved Word"
 
 [[syntax_error]]
 code = "repeat with"

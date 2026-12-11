@@ -406,7 +406,7 @@ Chunks of text (`word 2 of s`) are in [chapter 4](04-expressions-and-statements.
 
 - **Lists** hold any values, Nothing and other lists included, counted from 1.
 - **Maps** hold values under text keys. Keys are compared exactly, after NFC, so they are case-sensitive.
-- **Insertion order:** a map's keys are in the order they were added. A literal adds them in the order written, a spread's in its map's order, putting under a new key adds it last, putting under an existing key keeps its place, and deleting a key removes it. `the keys of m` and `the values of m` follow this order, and `=` ignores it.
+- **Insertion order:** a map's keys are in the order they were added. A literal adds them in the order written, a spread's in its map's order, putting under a new key adds it last, putting under an existing key keeps its place, and deleting a key removes it. `the keys of m`, `the values of m` and `repeat for each` over `m` follow this order, and `=` ignores it.
 - **Duplicate keys:** a map literal that writes a key twice is a load error. A key that a spread brings is not written, so `{...base, status: "done"}` is allowed, and the later value wins ([ADR 0189](../docs/adr/0189-map-literals-take-shorthand-and-spread-entries-and-their-keys-stay-static.md)).
 - **Reading a missing key** gives Nothing. A key whose value is Nothing is still a key, so `{a: nothing}` isn't equal to `{}`.
 

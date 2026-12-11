@@ -385,7 +385,7 @@
         },
         {
           "name": "keyword.other.northtalk",
-          "match": "(?<![A-Za-z0-9_])(?:collecting|delimited|ignoring|multiply|optional|subtract|replace|before|delete|divide|times|whose|case|each|from|into|send|tell|with|add|all|any|ask|can|let|put|say|set|the|as|be|by|to)(?![A-Za-z0-9_])"
+          "match": "(?<![A-Za-z0-9_])(?:collecting|delimited|counting|ignoring|multiply|optional|subtract|replace|before|delete|divide|times|whose|case|each|from|into|send|tell|with|add|all|any|ask|can|let|put|say|set|the|as|be|by|to)(?![A-Za-z0-9_])"
         }
       ]
     },

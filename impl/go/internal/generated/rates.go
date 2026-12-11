@@ -82,7 +82,7 @@ var CostRates = []CostRate{
 	{"bytes-field", []CostTerm{{0, 0, 3, 1}, {6, 1, 1, 8}}, []CostTerm{{1, 2, 1, 1}}},
 	{"match", []CostTerm{{0, 0, 6, 1}, {11, 0, 1, 1}}, []CostTerm{{1, 2, 1, 1}}},
 	{"iterate", []CostTerm{{0, 0, 2, 1}}, []CostTerm{{0, 0, 24, 1}}},
-	{"next", []CostTerm{{0, 0, 2, 1}}, []CostTerm{}},
+	{"next", []CostTerm{{0, 0, 2, 1}}, []CostTerm{{1, 2, 1, 1}}},
 	{"make-closure", []CostTerm{{0, 0, 4, 1}, {15, 0, 1, 1}}, []CostTerm{{1, 2, 1, 1}}},
 	{"call", []CostTerm{{0, 0, 8, 1}}, []CostTerm{}},
 	{"restricted-refusal", []CostTerm{{0, 0, 1, 1}}, []CostTerm{}},

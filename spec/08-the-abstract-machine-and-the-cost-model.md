@@ -311,7 +311,7 @@ The test instructions never raise on a value of the wrong kind: they jump. A tes
 
 | Instruction | Operands | Pops | Pushes | Does | Raises |
 | --- | --- | --- | --- | --- | --- |
-| `iterate` |  | 1 | 1 | Pops a list, a Path or an integer range, and pushes an iterator over a snapshot of it | `wrong kind` |
+| `iterate` |  | 1 | 1 | Pops a list, a map, a Path or an integer range, and pushes an iterator over a snapshot of it | `wrong kind` |
 | `iterate-times` |  | 1 | 1 | Pops a count, and pushes an iterator that runs that many times | `wrong kind`, `out of range` |
 | `next` | `label` | 1 | 2, 1 on a jump | Pushes the iterator's next item above it, or jumps to the label, leaving the iterator, when there are none |  |
 
@@ -691,6 +691,7 @@ With the pattern and the text on the stack: `replace-start` of 1 for `replace fi
 | `repeat while c` | L1: ⟦c⟧ `branch-false L2`, the body, `jump L1`, L2: |
 | `repeat until c` | L1: ⟦c⟧ `branch-true L2`, the body, `jump L1`, L2: |
 | `repeat forever` | L1: the body, `jump L1`, L2: |
+| `repeat … counting i` | `const 0` and the `store` of `i` before the loop above, with the `load` of `i`, `const 1`, `add` and the `store` of `i` at the start of each pass (after `next L2`, and `pop` for `times`, or after the condition branch; before any pattern test or body) |
 | `repeat … collecting e into v` | `list 0` and the `store` of `v`, then the loop above, with the `load` of `v`, ⟦e⟧, `list-append` and the `store` of `v` after the body, before its `jump L1` |
 | `exit repeat`, `next repeat` | for each `finally` block and Timeout Block it leaves, innermost first, a copy of the `finally` block or `timeout-end`; then `jump` to the loop's L2, or L1 |
 | `match e` | [below](#match) |
@@ -733,7 +734,7 @@ For a Join Member, extend its member instruction with two optional trailing oper
 | `join-send-named` | `count target-kind target` |
 | `join-send-spread` | `target-kind target` |
 
-`target-kind` is `local` or `variable`, and `target` is a non-negative local slot or Script Variable index in the calling frame's code unit. The pair is either entirely absent or entirely present; an absent pair retains the old meaning and encoding. The loader resolves and checks the Name as a `put` write, including captured-local and collecting-target restrictions. A member instruction records this destination alongside the member it starts. It neither writes the target nor pushes an answer, and adds no registration charge or allocation. Each execution of the instruction registers a fresh member/destination, so loops and conditionals need no static answer indexes. The descriptor is retained control, adds no logical size beyond the member's existing pending-call/answer state, and is dropped with the member on completion or abandonment.
+`target-kind` is `local` or `variable`, and `target` is a non-negative local slot or Script Variable index in the calling frame's code unit. The pair is either entirely absent or entirely present; an absent pair retains the old meaning and encoding. The loader resolves and checks the Name as a `put` write, including captured-local and counting/collecting-target restrictions. A member instruction records this destination alongside the member it starts. It neither writes the target nor pushes an answer, and adds no registration charge or allocation. Each execution of the instruction registers a fresh member/destination, so loops and conditionals need no static answer indexes. The descriptor is retained control, adds no logical size beyond the member's existing pending-call/answer state, and is dropped with the member on completion or abandonment.
 
 On successful `join-end` completion, convert and charge every answer and construct the whole answers list before assigning any target. The Join's completion charge includes 1 Fuel per started member with a local target and 3 Fuel per started member with a Script Variable target, including repeated destinations. Reserve all these charges before the first target write. There is no extra allocation for target assignment. The ordinary `join` charge of 10 Fuel remains at entry; its result-list allocation and the target-write charges are due only on successful completion. Then write the recorded targets in member start order and push the list. The next instruction is the existing `store 0`. No suspension or instruction that can raise a Script Error intervenes. A failed start, body error, failed answer conversion/charge, member failure, timeout, revocation or abandonment writes none of the member targets. A Limit Fault follows the ordinary Segment rollback rule. An immediate call inside the Join lowers as an ordinary call and is unaffected by this deferred assignment.
 
@@ -882,7 +883,7 @@ Some rules emit instructions for constructs the list doesn't place. Their positi
 - **`tell` blocks:** a line's `ask`, `ask-wait`, `join-ask` or `tell`, and the `store 0` after an `ask`, are its Operation name, since the line has no `ask` or `tell` of its own.
 - **Result Targets:** the `move`, or the `load 0` and `store-var`, of an ordinary call's Result Target are its Name. A Join Member's destination operands keep the call instruction's position; `join-end` completion charging and assignment belong to the closing `end`.
 - **Whose Clauses:** the `property` or `property-delimited` of the walk, and an ordinal's `const n`, are the clause's chunk word. Its other instructions, outside ⟦x⟧, ⟦d⟧ and ⟦c⟧, are its `whose`.
-- **Loops:** `repeat for each`'s `store` of a plain name is its `repeat`. A collecting clause's `list 0`, `list-append`, and its target's `load` and `store`s, are its `collecting`.
+- **Loops:** `repeat for each`'s `store` of a plain name is its `repeat`. A counting clause's `const 0`, `const 1`, `add`, and its target's `load` and `store`s, are its `counting`. A collecting clause's `list 0`, `list-append`, and its target's `load` and `store`s, are its `collecting`.
 
 An error's `at` and the debugger's breakpoints both read it ([chapter 6](06-errors-and-limits.md#errors)). Inside the stdlib, `at` is the Script's call instead ([ADR 0037](../docs/adr/0037-errors-raised-in-stdlib-code-point-at-the-scripts-call.md)).
 
@@ -1140,7 +1141,7 @@ Cost Model **0**.
 | `power` | `8 + 2 * digits(result)` | `size(result)` |  |
 | `concat` | `3 + scalars(result) / 16` | `size(result)` |  |
 | `compare` | `2 + scanned / 16` | 0 | the two operands; `scanned` is the pairs compared in order, through the first that differs or to the end of the shorter, at every depth: a text pair counts Characters (their simple case foldings under `ignoring case`), a Bytes pair its bytes, a list pair counts each item pair plus what comparing it counts, a map pair counts each entry of the left operand, in its order, plus what comparing its value with the value under its key counts, a range pair counts what its ends count, a Function pair from one Lambda or named function counts each captured pair plus what comparing it counts, and a Path pair is scanned as a list pair of its segments; 0 for any other kind, and between two kinds. A part a value shares counts at each occurrence, as logical size does; a Core may compare a shared pair once, but charges for each occurrence it would have compared |
-| `member` | `2 + scanned` | 0 | the list or range; `scanned` is, for each item compared through the first equal one, 1 plus what comparing it with the sought value counts under `compare`; or 2 for a range |
+| `member` | `2 + scanned` | 0 | the list, map or range; `scanned` is, for each item compared through the first equal one, 1 plus what comparing it with the sought value counts under `compare`; 1 for an exact map lookup (or each scanned key under `fold`); or 2 for a range |
 | `convert` | `4 + scalars(input) / 8 + scalars(result) / 8` | `size(result)` | the value converted |
 | `search` | `4 + steps` | 0 | the text searched |
 | `get-key` | `3` | 0 | the map, optional Nothing receiver, or Host Object; a Host Object's property also charges the value's conversion, as a Capability result does |
@@ -1162,8 +1163,8 @@ Cost Model **0**.
 | `make-pattern` | `20 + 2 * program(result)` | `size(result)` |  |
 | `bytes-field` | `3 + bytes(input) / 8` | `size(result)` | the field's value |
 | `match` | `6 + steps` | `size(result)` | the text matched |
-| `iterate` | `2` | `24` | an iterator shares its list or range, so only the iterator itself is new |
-| `next` | `2` | 0 | the item is part of the snapshot the iterator shares, and a Match is part of the replacement, so nothing is new |
+| `iterate` | `2` | `24` | an iterator shares its list, map, Path or range, so only the iterator itself is new |
+| `next` | `2` | `size(result)` | a map iterator constructs a `{key, value}` entry map and measures it as `result`; list, Path, range and replacement iterators share their snapshot and pass no `result`, so they allocate 0 |
 | `make-closure` | `4 + count` | `size(result)` |  |
 | `call` | `8` | 0 |  |
 | `restricted-refusal` | `1` | 0 |  |
@@ -1296,6 +1297,7 @@ Cost Model 0 is provisional, so it changes in place, and each change is listed i
 | [#2384](https://github.com/odogono/odgn-talk/issues/2384) | Language 1.0-rc.5 activates the Ask Word ([ADR 0185](../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)) under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration. |
 | [#2444](https://github.com/odogono/odgn-talk/issues/2444) | map-extend joins a map literal's spread and later entries ([ADR 0189](../docs/adr/0189-map-literals-take-shorthand-and-spread-entries-and-their-keys-stay-static.md)) at 4 + entries(result) / 16 Fuel and size(result) allocation; Cost Model 0 remains provisional. |
 | [#2466](https://github.com/odogono/odgn-talk/issues/2466) | Add builtin.availableOffers ([ADR 0195](../docs/adr/0195-recovery-offer-introspection-checks-arity-and-lists-active-offers.md)) at 3 + scanned Fuel and size(result) allocation plus offer-lookup (4 * frames Fuel) inside recovery; builtin.offerAvailable stays unchanged for 1- and 2-argument calls; Cost Model 0 remains provisional. |
+| [#2489](https://github.com/odogono/odgn-talk/issues/2489) | Map `member` charges `scanned = 1` (3 Fuel) for exact lookup or linear `1 + compare` per scanned key under `fold`, and map `next` allocates `size(result)` for each `{key, value}` entry map (0 for non-map iterators; [ADR 0198](../docs/adr/0198-maps-support-is-in-and-repeat-for-each-and-repeat-accepts-counting.md)); Cost Model 0 remains provisional. |
 
 <!-- end -->
 

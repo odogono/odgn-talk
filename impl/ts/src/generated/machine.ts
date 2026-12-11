@@ -2003,7 +2003,9 @@ export const costModel = {
       "fuel": [
         [0, 0, 2, 1]
       ],
-      "alloc": []
+      "alloc": [
+        [1, 2, 1, 1]
+      ]
     },
     {
       "key": "make-closure",

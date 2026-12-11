@@ -1745,7 +1745,7 @@ pub const machine: MachineTable = .{
             .pushes = .{ .int = 1 },
             .suspends = false,
             .cost = "iterate",
-            .does = "Pops a list, a Path or an integer range, and pushes an iterator over a snapshot of it",
+            .does = "Pops a list, a map, a Path or an integer range, and pushes an iterator over a snapshot of it",
             .errors = &.{
                 "wrong kind",
             },

@@ -569,6 +569,10 @@ _Avoid_: match object, match data, result (unqualified)
 An `every match of <p> in s` expression, giving the list of every match of a Text Pattern in a text.
 _Avoid_: find all, global match, comprehension
 
+**Counting Clause**:
+The `counting i` that may follow a `repeat` head (before any **Collecting Clause**), initializing `i` to `0` at loop entry and counting each pass from `1`.
+_Avoid_: index clause, loop counter, numbering clause
+
 **Collecting Clause**:
 The `collecting e into v` that may end a `repeat` head, gathering one value from each finished pass into a new list in `v`, its target.
 _Avoid_: accumulator, collect clause, comprehension
