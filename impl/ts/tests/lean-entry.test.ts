@@ -26,8 +26,8 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 // to 205,204 (#2448). Literal-value Shapes and function Parameter Shapes
 // took it to 207,294 (#2445). Recovery Offer introspection took it to
 // 208,045 (#2466). The debugger's Recovery Pause and Debugger Choice took it
-// to 208,881 (#2480).
-const leanBudget = 209_250;
+// to 208,881 (#2480). Postfix Function Value calls took it to 209,397 (#2490).
+const leanBudget = 209_750;
 
 // A line only that Library's source holds, which a minifier copies unchanged.
 const markers = Object.fromEntries(
