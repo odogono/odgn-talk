@@ -447,12 +447,17 @@ export const checkControl = (
         break;
       }
       case 'Wait': {
-        const [head, next, third] = node.children;
+        const [head, next, third, fourth] = node.children;
         // A Join's closing `end` is its only Suspension Point (chapter 5, Joins).
         if (context.join !== null) {
           report('not in a join', head as Leaf);
         }
-        if (word(next, 'for') && word(third, 'all')) {
+        if (
+          word(next, 'for') &&
+          (word(third, 'all') ||
+            ((word(third, 'first') || word(third, 'each')) &&
+              word(fourth, 'of')))
+        ) {
           if (!hasMember(node)) {
             report('empty join', head as Leaf);
           }

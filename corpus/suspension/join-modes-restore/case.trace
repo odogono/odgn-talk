@@ -1,0 +1,38 @@
+# Unblessed: first expectation review pending for #2491.
+
+> load s identity=d4373331d1fb284f7426cd69ac8db9d95a186e12624baf04fef96e6d17c857cd
+> deliver d1 to=s message=raceTimedOutThenRestore
+> deliver d2 to=s message=settlePartialRestore
+> pump clock=2026-09-30T10:00:00Z
+call s/r1.c1 op=feed.quick args=["short"]
+call s/r1.c2 op=feed.fetch args=["second"]
+seg s/r1 start delivery=d1 handler=raceTimedOutThenRestore clause=1 fuel=86 alloc=0 state=352 end=join-end mode=first
+call s/r2.c1 op=feed.fetch args=["fails"]
+call s/r2.c2 op=feed.fetch args=["early"]
+call s/r2.c3 op=feed.fetch args=["late"]
+seg s/r2 start delivery=d2 handler=settlePartialRestore clause=1 fuel=117 alloc=0 state=752 end=join-end mode=each
+pumped state=idle fuel=203 next=2026-09-30T10:00:01Z
+
+# Before save: d1's member 1 times out at +1s (abandoned once); d2's member 1 fails and member 2 answers.
+> fail s/r2.c1 error={code: "no feed"}
+> answer s/r2.c2 value=10
+> pump clock=2026-09-30T10:00:01Z
+abandon s/r1.c1
+pumped state=idle fuel=0 next=2026-09-30T10:00:05Z
+
+> save s1
+> restore from=s1 fingerprint=ac687919330782fee1b5712b23aa01f7afb23bccc70595b42670ae86e6c47e11 mode=full pending=[s/r1.c2, s/r2.c3]
+
+# After restore: d1's member 2 fails (earliest-started timeout at index=1 raised, no second abandon for s/r1.c1); d2's member 3 answers.
+> settle s/r1.c2 how=fail error={code: "no feed"}
+> settle s/r2.c3 how=answer value=20
+> pump clock=2026-09-30T10:00:02Z
+raise s/r1 code="timeout" at=s:7 pos=6:5
+seg s/r1 resume fuel=20 alloc=71 state=336 end=return
+run s/r1 outcome=completed delivery=d1 handler=raceTimedOutThenRestore value=["timeout", 1] fuel=106 alloc=71
+seg s/r2 resume fuel=59 alloc=964 state=0 end=return
+run s/r2 outcome=completed delivery=d2 handler=settlePartialRestore value=[false, "no feed", true, 10, true, 20] fuel=176 alloc=964
+pumped state=idle fuel=79
+
+> vars
+vars s

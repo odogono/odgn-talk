@@ -101,6 +101,7 @@ test {
     _ = @import("machine/waits.zig");
     _ = @import("machine/run_lifecycle.zig");
     _ = @import("machine/wait_for_guard_test.zig");
+    _ = @import("machine/join_modes_test.zig");
     _ = @import("machine/wait_range_test.zig");
     _ = @import("machine/list_write_test.zig");
     _ = @import("machine/text_concat_test.zig");

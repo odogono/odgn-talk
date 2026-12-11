@@ -158,6 +158,7 @@ export const grammar = {
     "every-match",
     "ignoring-case",
     "is-a",
+    "join-of",
     "kind",
     "map-key",
     "next-repeat",

@@ -885,6 +885,16 @@ pub const corpus: CorpusTable = .{
                     .optional = true,
                 },
                 .{
+                    .key = "mode",
+                    .type = "word",
+                    .is = "for `join-end`, the Join mode when not `all`",
+                    .words = &.{
+                        "first",
+                        "each",
+                    },
+                    .optional = true,
+                },
+                .{
                     .key = "value",
                     .type = "value",
                     .is = "for `veto`, the reason",

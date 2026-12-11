@@ -376,6 +376,7 @@ var Grammar = GrammarTable{
 			Word: "each",
 			Positions: []string{
 				"after `repeat for`",
+				"straight after `wait for`, before `of` (a Join)",
 			},
 		},
 		GrammarTableContextualEntry{
@@ -411,6 +412,13 @@ var Grammar = GrammarTable{
 			Positions: []string{
 				"operand position, before `match` (the Match Search)",
 				"at the start of an expression, before a chunk kind's singular or `code` (an Every Head)",
+			},
+		},
+		GrammarTableContextualEntry{
+			Word: "first",
+			Positions: []string{
+				"after `replace`",
+				"straight after `wait for`, before `of` (a Join)",
 			},
 		},
 		GrammarTableContextualEntry{
@@ -927,6 +935,10 @@ var Grammar = GrammarTable{
 		GrammarTableDecisionEntry{
 			Name: "is-a",
 			Rule: "after `is` or `is not`, `a` or `an` followed by a word that isn't reserved, or by `function`, starts a kind test; otherwise it is a name",
+		},
+		GrammarTableDecisionEntry{
+			Name: "join-of",
+			Rule: "straight after `wait for`, `first` or `each` followed by `of` starts a Join; otherwise the word is an event Name",
 		},
 		GrammarTableDecisionEntry{
 			Name: "kind",

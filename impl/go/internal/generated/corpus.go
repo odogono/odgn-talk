@@ -886,6 +886,16 @@ var Corpus = CorpusTable{
 					Optional: true,
 				},
 				CorpusTableRecordEntryKeyEntry{
+					Key:  "mode",
+					Type: "word",
+					Is:   "for `join-end`, the Join mode when not `all`",
+					Words: []string{
+						"first",
+						"each",
+					},
+					Optional: true,
+				},
+				CorpusTableRecordEntryKeyEntry{
 					Key:      "value",
 					Type:     "value",
 					Is:       "for `veto`, the reason",

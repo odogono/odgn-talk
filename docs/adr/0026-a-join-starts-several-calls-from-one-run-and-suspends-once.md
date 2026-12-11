@@ -88,3 +88,5 @@ We chose this because a join can't be stdlib: Libraries can't `send` and Built-i
 - Settled by [ADR 0073](0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md) (#524): a Timeout Block, `with timeout of d … end timeout`, sets one deadline for a whole Join, and for any other waits written inside it.
 
 [ADR 0114](0114-result-targets-apply-to-result-producing-calls.md) adds per-member Result Targets: after all answers are converted and charged, successful completion assigns the started members' targets in start order. Starting or answering one member writes no target; any failure or abandonment writes none of the member targets. `it` still becomes the complete answers list.
+
+Narrowed by [ADR 0199](0199-joins-support-racing-with-first-and-settling-with-each.md) (#2491): Joins also support racing (`wait for first of`) and settling (`wait for each of`), with outcome maps `{ok: true, value}` / `{ok: false, error}` limited to `wait for each of`.

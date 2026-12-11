@@ -456,6 +456,8 @@ suspension/join-finally-abandon
 suspension/join-inner-catch
 suspension/join-member-deadline
 suspension/join-member-wait-order
+suspension/join-modes
+suspension/join-modes-restore
 suspension/join-preemption
 suspension/joins
 suspension/late-failure

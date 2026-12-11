@@ -1,0 +1,20 @@
+on raceTimedOutThenRestore
+  try
+    wait for first of
+      ask feed to quick "short" and wait
+      ask feed to fetch "second" and wait
+    end wait
+  catch e
+    return [e's code, e's index]
+  end try
+end raceTimedOutThenRestore
+
+on settlePartialRestore
+  wait for each of
+    ask feed to fetch "fails" and wait
+    ask feed to fetch "early" and wait
+    ask feed to fetch "late" and wait
+  end wait
+  let [r1, r2, r3] be it
+  return [r1's ok, r1's error's code, r2's ok, r2's value, r3's ok, r3's value]
+end settlePartialRestore

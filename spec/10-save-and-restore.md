@@ -1,6 +1,6 @@
 # 10. Save and restore
 
-_Draws on:_ [ADR 0005](../docs/adr/0005-durability-is-a-deferred-extension.md), [ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md), [ADR 0008](../docs/adr/0008-same-core-save-restore.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [ADR 0015](../docs/adr/0015-the-host-drives-the-core-through-a-pump.md), [ADR 0018](../docs/adr/0018-the-trace-is-the-corpus-case.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0031](../docs/adr/0031-a-decisions-verdict-is-sealed-at-the-end-of-its-first-segment.md), [ADR 0038](../docs/adr/0038-settling-a-restored-call-is-a-queued-host-input.md), [#71](https://github.com/odogono/odgn-talk/issues/71), [#72](https://github.com/odogono/odgn-talk/issues/72), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0144](../docs/adr/0144-a-save-restores-on-either-core.md).
+_Draws on:_ [ADR 0005](../docs/adr/0005-durability-is-a-deferred-extension.md), [ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md), [ADR 0008](../docs/adr/0008-same-core-save-restore.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [ADR 0015](../docs/adr/0015-the-host-drives-the-core-through-a-pump.md), [ADR 0018](../docs/adr/0018-the-trace-is-the-corpus-case.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0031](../docs/adr/0031-a-decisions-verdict-is-sealed-at-the-end-of-its-first-segment.md), [ADR 0038](../docs/adr/0038-settling-a-restored-call-is-a-queued-host-input.md), [#71](https://github.com/odogono/odgn-talk/issues/71), [#72](https://github.com/odogono/odgn-talk/issues/72), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0144](../docs/adr/0144-a-save-restores-on-either-core.md), [ADR 0199](../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md).
 
 A Host can save a whole Group between Pumps and restore it later on any Core, whichever Core saved it. It can also change a loaded Script's code, by reloading it or by extending it. This chapter states what each keeps and what each discards.
 
@@ -61,7 +61,7 @@ A save holds all of [the machine's state](08-the-abstract-machine-and-the-cost-m
   - the reply it waits for, if it waits in a `send … and wait` or a Function Value call to another Script
   - its wait, with each deadline as an absolute Instant and its place in the order waits began
   - the deadline of each Timeout Block it is inside, as an absolute Instant ([chapter 5](05-handlers-messages-and-scheduling.md#timeout-blocks))
-  - its pending calls, and its Join's members with the answers that have arrived and each member's optional Result Target (the owning frame and local slot, or Script Variable index)
+  - its pending calls, and its Join's mode (`all`, `first` or `each`), members with any retained answers or failure(s), and each member's optional Result Target (the owning frame and local slot, or Script Variable index)
   - its dispatch-context stack, retained continuations, activation PCs and operand stacks, owning-frame identities and shared locals, the try being dispatched and selection boundaries
   - its pending acceptance or offer target and evaluated arguments, cleanup queue and progress, inherited/entered scope identities, and per-Run offer-attempt counter
   - its cleanup stack
@@ -406,13 +406,24 @@ What a Run or Join Member resumes with; tag 0 for nothing yet.
 | 6 | reply | The reply to a `send … and wait`. | value: `value` |
 | 7 | event | A `wait for` that fired. | message: `optional value`; branch: `uint`; binds: `uint` |
 | 8 | send failed | A `send … and wait` that got no reply. | reason: `text`; error: `optional value` |
-| 9 | joined | Every member of its Join answered. |  |
+| 9 | joined | Every member of its Join settled. |  |
 | 10 | join failed | A member of its Join failed. | member: `uint` |
 | 11 | unparked | It was unparked. |  |
 | 12 | cancelled | It was cancelled. |  |
 | 13 | lost | Its call was lost. |  |
 | 14 | limited | It hit a limit. |  |
 | 15 | revoked | Its Grant was revoked. |  |
+| 16 | join won | A member of its `wait for first of` Join succeeded. | member: `uint` |
+
+#### join mode
+
+A Join's mode.
+
+| Tag | Variant | Is | Then |
+| --- | --- | --- | --- |
+| 0 | all | A `wait for all` Join. |  |
+| 1 | first | A `wait for first of` Join. |  |
+| 2 | each | A `wait for each of` Join. |  |
 
 #### branch
 
@@ -837,6 +848,7 @@ A Join in progress.
 | --- | --- | --- |
 | frame | `uint` | The frame that started it. |
 | start | `uint` | The instruction it started at. |
+| mode | `join mode` | The Join's mode. Absent before version 4, where it reads as `all`. |
 | members | `list of member` | Its members, in order. |
 
 #### member
@@ -1030,7 +1042,7 @@ A Map pair.
 
 `Core.Restore(save, options)` builds a new Group from a save. It hasn't been pumped, and it is ready for Host Inputs. Restoring takes these steps, in order, and if any step fails, nothing is made:
 
-1. **Reading:** every Core reads exactly the current [save format](#the-save-format) version, with no automatic snapshot migration, except that version 3 readers also read versions 1 and 2. Version 2 adds only the `path` value tag (ADR 0184), so a version 1 save, which holds no Path, reads as it was written. Version 3 adds only an Operation's `ask for` field (ADR 0185), which an earlier save lacks and reads as false. A later save of the restored Group is version 3. Bytes that aren't a save, a body digest or section digest that doesn't match, an unknown required section, or bytes a section's fields don't account for, are the Host error `invalid save`; so is an older format, including each Core's own formats from before ADR 0144. A save written under nanosecond time resolution is such a format, and its Host starts a fresh Group ([ADR 0091](../docs/adr/0091-time-has-microsecond-resolution.md)).
+1. **Reading:** every Core reads exactly the current [save format](#the-save-format) version, with no automatic snapshot migration, except that version 4 readers also read versions 1, 2 and 3. Version 2 adds only the `path` value tag (ADR 0184), so a version 1 save, which holds no Path, reads as it was written. Version 3 adds only an Operation's `ask for` field (ADR 0185), which an earlier save lacks and reads as false. Version 4 adds only a Join's `mode` field and the `join won` resume variant (ADR 0199), so an earlier save's Joins read with `mode` as `all`. A later save of the restored Group is version 4. Bytes that aren't a save, a body digest or section digest that doesn't match, an unknown required section, or bytes a section's fields don't account for, are the Host error `invalid save`; so is an older format, including each Core's own formats from before ADR 0144. A save written under nanosecond time resolution is such a format, and its Host starts a fresh Group ([ADR 0091](../docs/adr/0091-time-has-microsecond-resolution.md)).
 2. **Libraries:** the Host passes compiled Libraries for the saved identities. The Core matches them by identity, and a Library it needs that isn't given is a mismatch. A Host that has replaced a Library restores with what the Group's `Libraries` gives, not the Libraries it compiled itself, since the replacement recompiled every Library that imports it under a new identity ([chapter 9](09-embedding.md#threads-and-the-input-queue)).
 3. **Grants:** disabled status is preserved, including with variables-only policy, independently of rebinding. The Host's `Grants` function re-binds each Script's Grants, by the Script's name and the Grant's name. A Grant whose Capability, or kept Operations' declarations, differ from the saved ones is a mismatch, including declarations that differ only in their `labels` ([ADR 0115](../docs/adr/0115-operation-declarations-may-declare-argument-labels.md)) or their Ask Word ([ADR 0185](../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)). A declaration's `description` and `examples` are never saved or compared ([ADR 0076](../docs/adr/0076-operation-declarations-carry-documentation-that-only-tooling-reads.md)). Only the saved Operation set is retained; additional Operations the Host offers, and their declarations, are ignored. A Grant the Host doesn't return is restored as revoked, so a call through it raises `capability revoked`. It still binds its name, so the Script still loads, in a variables-only restore too. The Core reconstructs all saved source units before applying revocation state, so an existing extension may still call a revoked Grant. It keeps its saved Capability and declarations for step 4, so on its own it never makes a mismatch.
 4. **Versions:** the Core computes the Group Fingerprint from the saved Scripts, limits and `forbidSuspension`, the Libraries and Grants from steps 2 and 3, and its own language and Cost Model versions. If it equals the saved one, the restore is **full**. Otherwise it is a mismatch, and the Host's `Mismatch` policy decides: `RejectMismatch` fails with the Host error `save mismatch`, `VariablesOnly` does a [variables-only restore](#variables-only-restore), and `ReloadChanged` does a [Partial Restore](#partial-restore) when the only mismatch is Script code, and a variables-only restore otherwise.

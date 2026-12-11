@@ -870,5 +870,15 @@ var Errors = ErrorsTable{
 			},
 			Message: "The response's {field} is larger than {limit} bytes",
 		},
+		ErrorsTableErrorEntry{
+			Code:       "no winner",
+			Fields:     []string{},
+			RaisedWhen: "A `wait for first of` Join reaches its closing `end` having started no member",
+			Sources: []string{
+				"ADR 0199",
+				"#2491",
+			},
+			Message: "A `wait for first of` Join started no members",
+		},
 	},
 }

@@ -278,7 +278,9 @@ pub const WaitBranch = struct {
 
 pub const WaitBlock = struct { branches: []const WaitBranch, end: Tok };
 
-pub const Join = struct { body: Block, end: Tok };
+pub const JoinMode = enum { all, first, each };
+
+pub const Join = struct { mode: JoinMode = .all, body: Block, end: Tok };
 
 pub const Arm = struct { keyword: Tok, condition: *Expr, body: Block };
 

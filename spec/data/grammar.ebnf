@@ -169,7 +169,7 @@ ChooseOffer    ::= 'choose' 'offer' Name ( CallOpen ExpressionList? ')' )?
 Wait           ::= 'wait' ( 'for' ( Join | WaitBlock | Event Timeout? Guard? )
                           | 'from' Expression 'for' Event Timeout? Guard?
                           | Expression )
-Join           ::= 'all' NL Block 'end' 'wait'?
+Join           ::= ( 'all' | 'first' 'of' | 'each' 'of' ) NL Block 'end' 'wait'?
 WaitBlock      ::= NL ( NL | WaitBranch )* 'end' 'wait'?
 WaitBranch     ::= 'when' ( 'from' Expression ':' )? Event Guard? 'then' Body | 'after' Expression 'then' Body
 Event          ::= MessageName ( Pattern ( ( ',' Pattern )* | ( Label Pattern )+ ) )?

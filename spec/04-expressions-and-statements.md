@@ -54,7 +54,7 @@ A Name that is none of these is a load error, except as a `send`'s receiver or a
 | a Command Call to a Handler of the Script or of a Library | the Handler's result |
 | a call statement, `f(x)` or `f(x) and wait` | the call's result |
 | `wait for` an event | the message, or Nothing on a timeout ([chapter 5](05-handlers-messages-and-scheduling.md)) |
-| a Join | the list of its members' answers, in start order |
+| a Join | the answers list (`wait for all`), the first winning answer (`wait for first of`), or the list of `{ok: true, value}` / `{ok: false, error}` outcome maps (`wait for each of`) |
 
 A Result Target leaves these rules unchanged. Nothing else sets `it`—an expression `f(x)` or `(ask …)` leaves `it` unchanged. A Join Member leaves it unchanged inside the Join's body.
 
@@ -795,7 +795,7 @@ A Result Target, `into name`, keeps a call's answer in a named place as well as 
 - **The Name:** it is written as `put it into name` would write it: a Script Variable if one exists, otherwise a body local. Existing parameters are writable locals. Constants, captured locals in a Lambda and counting or collecting targets have the same write restrictions as `put`. `it` and `me` aren't Names here, so they are syntax errors, as are chunks, keys and any other Container beyond a bare Name. A target binds throughout its body, including before the call and outside a Join's branches and loops; a new local starts as Nothing.
 - **Timing:** outside a Join Member, once the call succeeds, `it` and the target receive the same value with no intervening Suspension Point or instruction that can raise a Script Error. An error in evaluating or executing the call, `timeout`, revocation, cancellation or abandonment does not assign its result to either. This doesn't undo writes made by the called code itself, and ordinary `catch` and Segment rollback rules still apply.
 - **No implicit waiting:** a target adds no suspension and changes neither resolution nor the existing `and wait` checks. A Command Call that resolves to a local or imported Handler takes its result, including Nothing on a fall-through return. A Host Command takes its immediate or suspending Operation's result; a fire-and-forget one, including `say`, has no result and is `wrong mode` at the command name. A Command Call sent up the Message Path, or an explicit `send`, needs `and wait` to have a target: without it, the load error is `missing and wait` at the command name or `send`. It never starts a fire-and-forget send and assigns Nothing as a substitute.
-- **Joins:** a member's target is registered when that member starts, and is written only when the whole Join succeeds, as [chapter 5](05-handlers-messages-and-scheduling.md#joins) specifies. An immediate call inside a Join remains an ordinary call and writes its target at once.
+- **Joins:** a member's target is registered when that member starts, and is written on Join completion according to the Join's mode, as [chapter 5](05-handlers-messages-and-scheduling.md#joins) specifies. An immediate call inside a Join remains an ordinary call and writes its target at once.
 - **Statement only:** a target doesn't turn a call into an expression and cannot appear inside an argument or `put` expression. `and wait` stays last.
 
 ### Messages and waiting

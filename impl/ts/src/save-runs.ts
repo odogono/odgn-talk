@@ -508,18 +508,27 @@ class RunWriter {
       p => p.running === running && p.join,
     )?.join;
     const failed = r.resumption?.k === 'join-failed' ? r.resumption : undefined;
+    const won = r.resumption?.k === 'join-won' ? r.resumption : undefined;
+    const joined = r.resumption?.k === 'joined' ? r.resumption : undefined;
     const suspended = r.suspended?.k === 'join';
     const ready = !!r.resumption;
     return {
       frame: at(join.frame),
       start: join.start,
+      mode: join.mode,
       members: join.members.map((m, i): MemberRecord<Value> => {
         const [grant, operation] = m.call ? m.call.opName.split('.') : ['', ''];
         const call = m.call ? this.calls.get(m.id) : undefined;
         const settled =
           failed && i === failed.index - 1
             ? failed.failure
-            : (table?.answers.get(m.id) ?? m.reply ?? null);
+            : won && i === won.index - 1
+              ? won.answer
+              : joined
+                ? (joined.answers[i] ?? null)
+                : table?.firstFailure && table.firstFailure.index === i
+                  ? table.firstFailure.failure
+                  : (table?.answers.get(m.id) ?? m.reply ?? null);
         const waiting = ready
           ? false
           : suspended
@@ -555,7 +564,10 @@ class RunWriter {
           },
           with: this.resume(settled),
           cut:
-            !!failed && i !== failed.index - 1 && failed.abandon.includes(m.id),
+            (!!failed &&
+              i !== failed.index - 1 &&
+              failed.abandon.includes(m.id)) ||
+            (!!won && i !== won.index - 1 && won.abandon.includes(m.id)),
         };
       }),
     };
@@ -622,6 +634,8 @@ class RunWriter {
         return { k: 'event', message: undefined, branch: r.branch, binds: 0 };
       case 'join-failed':
         return { k: 'join failed', member: r.index - 1 };
+      case 'join-won':
+        return { k: 'join won', member: r.index - 1 };
     }
   }
 
@@ -885,6 +899,17 @@ const resumptionOf = (
             k: 'join-failed',
             index: r.member + 1,
             failure,
+            abandon: extra.abandon ?? [],
+          }
+        : ctx.invalid();
+    }
+    case 'join won': {
+      const answer = extra.resumptions?.[r.member];
+      return answer
+        ? {
+            k: 'join-won',
+            index: r.member + 1,
+            answer,
             abandon: extra.abandon ?? [],
           }
         : ctx.invalid();
@@ -1156,16 +1181,21 @@ export const runFromRecord = (
         memberResumptions[i] = settled;
         if (settled.k === 'answer' || settled.k === 'reply') {
           member.answer = settled.value;
+        } else if (suspendedAtEnd) {
+          member.failure = settled;
         }
         if (!suspendedAtEnd) {
           member.reply = settled;
         }
+      } else if (suspendedAtEnd && !m.pending && j.mode === 'first') {
+        member.settled = true;
       }
       return member;
     });
     r.join = {
       frame: joinFrame,
       members,
+      mode: j.mode,
       start: j.start,
     };
   }
@@ -1239,6 +1269,7 @@ export const runFromRecord = (
       case 'join-end':
         return withBlock({
           k: 'join',
+          mode: r.join?.mode ?? 'all',
           members: r.join?.members ?? ctx.invalid(),
         });
       case 'wait-for':

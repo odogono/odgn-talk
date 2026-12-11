@@ -1,0 +1,71 @@
+# Unblessed: first expectation review pending for #2491.
+
+> load s identity=0ff0a2b6a2aa942a1bce62f1e5b7ec14dfccfb28b7c096362f2aab0791783d8c
+> deliver d1 to=s message=raceWin
+> deliver d2 to=s message=raceTimeoutThenWin
+> deliver d3 to=s message=raceAllFail
+> deliver d4 to=s message=raceEmpty
+> deliver d5 to=s message=settleMixed
+> deliver d6 to=s message=settleEmpty
+> deliver d7 to=s message=settleTimeoutWithFailed
+> pump clock=2026-09-30T09:00:00Z
+call s/r1.c1 op=feed.fetch args=["slow"]
+call s/r1.c2 op=feed.fetch args=["fast"]
+seg s/r1 start delivery=d1 handler=raceWin clause=1 fuel=90 alloc=0 state=522 end=join-end mode=first
+call s/r2.c1 op=feed.quick args=["short"]
+call s/r2.c2 op=feed.fetch args=["later"]
+seg s/r2 start delivery=d2 handler=raceTimeoutThenWin clause=1 fuel=86 alloc=0 state=762 end=join-end mode=first
+call s/r3.c1 op=feed.fetch args=["first"]
+call s/r3.c2 op=feed.fetch args=["second"]
+seg s/r3 start delivery=d3 handler=raceAllFail clause=1 fuel=86 alloc=0 state=1050 end=join-end mode=first
+raise s/r4 code="no winner" at=s:62 pos=36:5
+seg s/r4 start delivery=d4 handler=raceEmpty clause=1 fuel=37 alloc=0 state=1018 end=return
+run s/r4 outcome=completed delivery=d4 handler=raceEmpty value="no winner" fuel=37 alloc=0
+call s/r5.c1 op=feed.fetch args=["ok"]
+call s/r5.c2 op=feed.fetch args=["bad"]
+seg s/r5 start delivery=d5 handler=settleMixed clause=1 fuel=86 alloc=0 state=1370 end=join-end mode=each
+seg s/r6 start delivery=d6 handler=settleEmpty clause=1 fuel=30 alloc=16 state=1338 end=return
+run s/r6 outcome=completed delivery=d6 handler=settleEmpty value=[] fuel=30 alloc=16
+call s/r7.c1 op=feed.fetch args=["fails"]
+call s/r7.c2 op=feed.fetch args=["hangs"]
+seg s/r7 start delivery=d7 handler=settleTimeoutWithFailed clause=1 fuel=89 alloc=40 state=1666 end=join-end until=2026-09-30T09:00:02Z mode=each
+pumped state=idle fuel=504 next=2026-09-30T09:00:01Z
+
+# d1: second member wins; first is abandoned; only b is written.
+> answer s/r1.c2 value=42
+
+# d2: first member times out at +1s (abandoned immediately); second wins at +1s.
+> pump clock=2026-09-30T09:00:01Z
+abandon s/r2.c1
+abandon s/r1.c1
+seg s/r1 resume fuel=14 alloc=109 state=1288 end=return
+run s/r1 outcome=completed delivery=d1 handler=raceWin value=[42, "unset", 42] fuel=104 alloc=109
+pumped state=idle fuel=14 next=2026-09-30T09:00:02Z
+> answer s/r2.c2 value=99
+
+# d3: second fails first, then first fails; earliest-started error (index=1) raised.
+> fail s/r3.c2 error={code: "no feed"}
+> fail s/r3.c1 error={code: "no feed"}
+
+# d5: second fails, first succeeds; outcomes in start order.
+> fail s/r5.c2 error={code: "no feed"}
+> answer s/r5.c1 value=7
+
+# d7: first fails at +1s, then Timeout Block expires at +2s; only second (pending) is abandoned.
+> fail s/r7.c1 error={code: "no feed"}
+> pump clock=2026-09-30T09:00:02Z
+seg s/r2 resume fuel=5 alloc=16 state=824 end=return
+run s/r2 outcome=completed delivery=d2 handler=raceTimeoutThenWin value=99 fuel=91 alloc=16
+raise s/r3 code="no feed" at=s:38 pos=24:5
+seg s/r3 resume fuel=21 alloc=87 state=584 end=return
+run s/r3 outcome=completed delivery=d3 handler=raceAllFail value=["no feed", 1] fuel=107 alloc=87
+seg s/r5 resume fuel=67 alloc=875 state=264 end=return
+run s/r5 outcome=completed delivery=d5 handler=settleMixed value=[true, 7, false, "no feed", 2, 7, "no feed"] fuel=153 alloc=875
+raise s/r7 code="timeout" at=s:140 pos=66:7
+abandon s/r7.c2
+seg s/r7 resume fuel=20 alloc=63 state=0 end=return
+run s/r7 outcome=completed delivery=d7 handler=settleTimeoutWithFailed value=["timeout", true] fuel=109 alloc=103
+pumped state=idle fuel=113
+
+> vars
+vars s

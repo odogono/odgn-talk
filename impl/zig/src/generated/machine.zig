@@ -32,6 +32,7 @@ pub const MachineTableOperand = struct {
     code: []const u8,
     target_kind: []const u8,
     target: []const u8,
+    join_mode: []const u8,
 };
 
 pub const MachineTableInstructionEntry = struct {
@@ -82,6 +83,7 @@ pub const machine: MachineTable = .{
         .code = "an Error Code from errors.toml",
         .target_kind = "local or variable; present together with target",
         .target = "a non-negative writable slot in the member start frame/body or its Script Variables; present together with target-kind",
+        .join_mode = "`first` or `each` for racing or settled Joins, and absent for `all`",
     },
     .instruction = &.{
         .{
@@ -2127,12 +2129,14 @@ pub const machine: MachineTable = .{
         .{
             .name = "join-start",
             .group = "effects",
-            .operands = &.{},
+            .operands = &.{
+                "join-mode?",
+            },
             .pops = .{ .int = 0 },
             .pushes = .{ .int = 0 },
             .suspends = false,
             .cost = "join",
-            .does = "Starts a Join",
+            .does = "Starts a Join (`all` by default, or `first` / `each`)",
             .errors = &.{
                 "scope open",
                 "restricted operation",
@@ -2230,8 +2234,9 @@ pub const machine: MachineTable = .{
             .pushes = .{ .int = 1 },
             .suspends = true,
             .cost = "join",
-            .does = "a Join's closing `end` (optionally `end wait`): suspends until every member answers, and pushes their answers in start order, or raises the first failure, with `index`; with no members it pushes `[]` and doesn't suspend",
+            .does = "a Join's closing `end` (optionally `end wait`): suspends according to the Join's mode (`all`, `first` or `each`), commits applicable Result Targets, and pushes its result; with no members pushes `[]` for `all`/`each` or raises `no winner` for `first` without suspending",
             .errors = &.{
+                "no winner",
                 "send failed",
                 "timeout",
                 "restricted operation",

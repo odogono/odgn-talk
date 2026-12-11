@@ -22,7 +22,7 @@ import {
   unitNames,
 } from './generated/lints';
 import { settleLibraryExports } from './library-exports';
-import { lintBindings } from './lint-bindings';
+import { isJoinHead, lintBindings } from './lint-bindings';
 import { lintOffers } from './lint-offers';
 import type { OfferIndex } from './offers';
 import {
@@ -330,11 +330,7 @@ export const lintSyntax = (
     );
     const ending = direct[endIndex];
     const isJoin =
-      node.rule === 'Wait' &&
-      direct
-        .slice(0, 3)
-        .map(token => token.v)
-        .join(' ') === 'wait for all';
+      node.rule === 'Wait' && isJoinHead(direct.slice(0, 4).map(t => t.v));
 
     if (
       ending &&

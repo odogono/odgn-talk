@@ -67,7 +67,11 @@ test('a Join waits for all its members, answered in member order', () => {
   const w = new Waits<Bare, Script>();
   const r = bare();
   const members = [member('s/r1.c1'), member('s/r1.c2')];
-  const join: JoinWait<Bare, Script> = { members, answers: new Map() };
+  const join: JoinWait<Bare, Script> = {
+    mode: 'all',
+    members,
+    answers: new Map(),
+  };
   join.deadline = w.timer(
     50n,
     { k: 'deadline', s, running: r, after: nothing, join },
@@ -93,7 +97,11 @@ test('a failed Join member cuts its pending siblings in start order', () => {
   const w = new Waits<Bare, Script>();
   const r = bare();
   const members = ['c1', 'c2', 'c3', 'c4'].map(c => member(`s/r1.${c}`));
-  const join: JoinWait<Bare, Script> = { members, answers: new Map() };
+  const join: JoinWait<Bare, Script> = {
+    mode: 'all',
+    members,
+    answers: new Map(),
+  };
   for (const m of members) {
     w.add(m.id, s, r, w.timer(40n, { k: 'call', id: m.id, ms: 40 }, r), join);
   }

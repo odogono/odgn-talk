@@ -1,0 +1,15 @@
+on race a, b
+  wait for first of
+    ask feed to fetch a into firstVal and wait
+    ask feed to fetch b into secondVal and wait
+  end wait
+  return [it, firstVal, secondVal]
+end race
+
+on settle a, b
+  wait for each of
+    ask feed to fetch a into firstRes and wait
+    ask feed to fetch b into secondRes and wait
+  end
+  return [it, firstRes, secondRes]
+end settle

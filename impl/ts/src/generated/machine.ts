@@ -1359,7 +1359,9 @@ export const instructions = [
   {
     "name": "join-start",
     "cost": "join",
-    "operands": [],
+    "operands": [
+      "join-mode?"
+    ],
     "pops": 0,
     "pushes": 0,
     "suspends": false
@@ -1575,7 +1577,8 @@ export const errorMessages = {
   "not owner": "Only the Run that received this HTTP request can answer it",
   "invalid request": "The request's {field} isn't valid",
   "network error": "The request didn't get a response",
-  "response too large": "The response's {field} is larger than {limit} bytes"
+  "response too large": "The response's {field} is larger than {limit} bytes",
+  "no winner": "A `wait for first of` Join started no members"
 };
 export const reservedErrorKeys = ["code","message","at","capability","operation","index","during","deadline"] as const;
 export const limitDefaults = {

@@ -478,10 +478,13 @@ pub const Participant = struct {
 /// failures).
 pub const EffectFailure = struct { grant: []const u8, phase: []const u8, status: []const u8, scope: ?[]const u8 = null };
 
+pub const JoinMode = enum(u8) { all = 0, first = 1, each = 2 };
+
 /// A Join's members, in start order.
 pub const Join = struct {
     frame: usize = 0,
     start: u32 = 0,
+    mode: JoinMode = .all,
     members: std.ArrayList(Member) = .empty,
 };
 
@@ -559,6 +562,8 @@ pub const Resume = union(enum) {
     limited,
     /// A reissued call through a Grant the restore couldn't re-bind.
     revoked,
+    /// A member of its `wait for first of` Join succeeded: its index, from 0.
+    join_won: usize,
 };
 
 pub const Failure = struct { code: []const u8, message: ?[]const u8, data: ?*Value };
@@ -3552,6 +3557,8 @@ pub const Group = struct {
     /// at the back of its Script's work.
     pub fn ready(g: *Group, p: *Pending, with: Resume) !void {
         const settled = g.waits.settle(g.gpa, p, with);
+        if (settled.discarded) |d| g.releaseResume(d);
+        if (settled.abandoned) |id| g.write("abandon {s}\n", .{id});
         if (settled.ready) try settled.run.script.work.append(g.gpa, .{ .run = settled.run });
     }
 
@@ -4167,8 +4174,7 @@ pub const Group = struct {
                 return try g.resumeRaise(run, pc, ins, g.raise("capability revoked", &where));
             },
             .joined => {
-                // Each answer, converted and charged in start order, then
-                // the list of them.
+                // Each answer (or settled outcome for `each`), converted and charged in start order.
                 const join = run.join.?;
                 const values = try gpa.alloc(*Value, join.members.items.len);
                 defer gpa.free(values);
@@ -4182,9 +4188,30 @@ pub const Group = struct {
                         defer e.release();
                         const at = try chunks.numberValue(gpa, @intCast(i + 1));
                         defer at.release();
-                        return try withKey(gpa, e, "index", at);
+                        const indexed = try withKey(gpa, e, "index", at);
+                        if (join.mode != .each) return indexed;
+                        defer indexed.release();
+                        const ok_val = try model.scalar(gpa, .{ .bool = false });
+                        defer ok_val.release();
+                        values[i] = try model.map(gpa, &.{
+                            .{ .key = "ok", .value = ok_val },
+                            .{ .key = "error", .value = indexed },
+                        });
+                        made += 1;
+                        continue;
                     }
-                    values[i] = (frame.stack.pop() orelse unreachable).value;
+                    const val = (frame.stack.pop() orelse unreachable).value;
+                    if (join.mode == .each) {
+                        defer val.release();
+                        const ok_val = try model.scalar(gpa, .{ .bool = true });
+                        defer ok_val.release();
+                        values[i] = try model.map(gpa, &.{
+                            .{ .key = "ok", .value = ok_val },
+                            .{ .key = "value", .value = val },
+                        });
+                    } else {
+                        values[i] = val;
+                    }
                     made += 1;
                 }
                 const list = try model.list(gpa, values);
@@ -4203,6 +4230,35 @@ pub const Group = struct {
                 };
                 g.dropJoin(run);
                 try g.push(frame, list);
+                return null;
+            },
+            .join_won => |index| {
+                const join = run.join.?;
+                const x = &join.members.items[index];
+                const w = x.with.?;
+                x.with = null;
+                const err = try g.resumeWith(run, frame, w, x.waited, pc, ins);
+                if (err) |e| {
+                    defer e.release();
+                    const at = try chunks.numberValue(gpa, @intCast(index + 1));
+                    defer at.release();
+                    return try withKey(gpa, e, "index", at);
+                }
+                const val = (frame.stack.pop() orelse unreachable).value;
+                errdefer val.release();
+                const target = memberTarget(run, x.*);
+                const steps: u64 = if (target) |t| (if (t.variable) @as(u64, 3) else 1) else 0;
+                const total = costs.charge("join", &.{ .steps = steps });
+                const before = costs.charge("join", &.{});
+                try g.payResumeConversion(run, total.fuel - before.fuel, 0);
+                if (target) |t| {
+                    const slots = if (t.variable) run.script.variables else run.frames.items[x.frame].locals;
+                    slots[t.index].release();
+                    slots[t.index] = val.retain();
+                }
+                for (join.members.items) |m| if (m.cut) g.write("abandon {s}\n", .{m.waited.id});
+                g.dropJoin(run);
+                try g.push(frame, val);
                 return null;
             },
             .join_failed => |index| {
@@ -4907,9 +4963,10 @@ pub const Group = struct {
     pub fn abandonJoin(g: *Group, run: *Run) void {
         const join = run.join orelse return;
         for (join.members.items) |x| {
-            // A member still pending, or one whose failure the fail-fast
-            // raise didn't take, is abandoned.
-            const abandoned = x.pending != null or x.cut or (x.with != null and switch (x.with.?) {
+            // In `first` and `each`, non-ending member timeouts emit `abandon`
+            // immediately at timer expiry, and already-settled failures are not
+            // pending; only still-pending or cut members are abandoned here.
+            const abandoned = x.pending != null or x.cut or (join.mode == .all and x.with != null and switch (x.with.?) {
                 .answer, .reply => false,
                 else => true,
             });
@@ -5404,6 +5461,9 @@ pub const Group = struct {
             if (outcome == .suspended) if (run.waiting) |p| if ((p.call == null and p.id.len == 0) or p.block) if (deadlineInstant(p.deadline)) |at| {
                 const text = model.dates.string(g.scratch.allocator(), model.dates.fields(at), true) catch "";
                 out.print(" until={s}", .{text}) catch {};
+            };
+            if (outcome == .suspended and std.mem.eql(u8, end, "join-end")) if (run.join) |j| if (j.mode != .all) {
+                out.print(" mode={s}", .{@tagName(j.mode)}) catch {};
             };
             out.writeAll("\n") catch {};
             if (outcome == .cancelled) g.writeAbandoned(run);
@@ -6113,13 +6173,18 @@ pub const Group = struct {
             .after => {},
         };
         // A Join's pending members, and the answers that came early; once
-        // a member has failed, only its failure.
+        // the Join is ready to resume, only what that resumption retains.
         if (run.join) |join| {
-            if (run.resume_with != null and run.resume_with.? == .join_failed) {
-                total += retained(join.members.items[run.resume_with.?.join_failed].with.?);
+            if (run.resume_with) |w| switch (w) {
+                .join_failed => |i| total += retained(join.members.items[i].with.?),
+                .join_won => |i| total += retained(join.members.items[i].with.?),
+                .joined => for (join.members.items) |x| if (x.with) |mw| {
+                    total += retained(mw);
+                },
+                else => {},
             } else for (join.members.items) |x| {
                 if (x.pending != null) total += 48;
-                if (x.with) |w| total += retained(w);
+                if (x.with) |mw| total += retained(mw);
             }
         }
         // A ready Run retains what it resumes with in place of its call.
@@ -8261,50 +8326,113 @@ pub const Group = struct {
                     m.uncharged = true;
                     return g.refuseOpenScope(run);
                 }
+                const mode: JoinMode = if (ins.operands.len > 0)
+                    (if (std.mem.eql(u8, ins.operands[0].text, "first")) .first else .each)
+                else
+                    .all;
                 const join = try gpa.create(Join);
-                join.* = .{ .frame = run.frames.items.len - 1, .start = frame.pc - 1 };
+                join.* = .{ .frame = run.frames.items.len - 1, .start = frame.pc - 1, .mode = mode };
                 run.join = join;
             },
             .join_end => {
                 const join = run.join.?;
+                if (join.members.items.len == 0) {
+                    const mode = join.mode;
+                    g.dropJoin(run);
+                    if (mode == .first) {
+                        return g.raise("no winner", &.{});
+                    }
+                    const empty = try model.list(gpa, &.{});
+                    m.result = empty.retain();
+                    try g.push(frame, empty);
+                    return .next;
+                }
                 if (blockDeadline(frame)) |d| if (d.at <= micros(g.clock)) {
                     // Already past: abandon the members, then raise.
                     m.uncharged = true;
                     g.abandonJoin(run);
                     return g.raiseDeadline(d, null);
                 };
-                if (join.members.items.len == 0) {
-                    g.dropJoin(run);
-                    const empty = try model.list(gpa, &.{});
-                    m.result = empty.retain();
-                    try g.push(frame, empty);
-                    return .next;
-                }
                 run.suspended_at = "join-end";
-                // Answers that all came before the end make it ready at once.
-                var failed: ?usize = null;
-                var all = true;
-                for (join.members.items, 0..) |x, i| {
-                    const w = x.with orelse {
-                        all = false;
-                        continue;
-                    };
-                    switch (w) {
-                        .answer, .reply => {},
-                        else => if (failed == null) {
-                            failed = i;
-                        },
-                    }
-                }
-                if (failed) |i| {
-                    run.resume_with = .{ .join_failed = i };
-                    try run.script.work.append(gpa, .{ .run = run });
-                } else if (all) {
-                    run.resume_with = .joined;
-                    try run.script.work.append(gpa, .{ .run = run });
-                } else if (blockDeadline(frame)) |d| {
-                    // A Timeout Block bounds the whole Join.
-                    try g.suspendRun(run, "join-end", .{ .run = run, .deadline = d.at, .order = 0 });
+                // Pre-`end` replies replay in member start order.
+                switch (join.mode) {
+                    .all => {
+                        var failed: ?usize = null;
+                        var all = true;
+                        for (join.members.items, 0..) |x, i| {
+                            const w = x.with orelse {
+                                all = false;
+                                continue;
+                            };
+                            switch (w) {
+                                .answer, .reply => {},
+                                else => if (failed == null) {
+                                    failed = i;
+                                },
+                            }
+                        }
+                        if (failed) |i| {
+                            run.resume_with = .{ .join_failed = i };
+                            try run.script.work.append(gpa, .{ .run = run });
+                        } else if (all) {
+                            run.resume_with = .joined;
+                            try run.script.work.append(gpa, .{ .run = run });
+                        } else if (blockDeadline(frame)) |d| {
+                            try g.suspendRun(run, "join-end", .{ .run = run, .deadline = d.at, .order = 0 });
+                        }
+                    },
+                    .first => {
+                        var winner: ?usize = null;
+                        var earliest_fail: ?usize = null;
+                        var any_pending = false;
+                        for (join.members.items, 0..) |*x, i| {
+                            const w = x.with orelse {
+                                any_pending = true;
+                                continue;
+                            };
+                            switch (w) {
+                                .answer, .reply => if (winner == null) {
+                                    winner = i;
+                                },
+                                else => {
+                                    if (earliest_fail == null) {
+                                        earliest_fail = i;
+                                    } else {
+                                        g.releaseResume(w);
+                                        x.with = null;
+                                    }
+                                },
+                            }
+                        }
+                        if (winner) |i| {
+                            for (join.members.items) |*x| if (x.pending) |sibling| {
+                                g.waits.take(sibling);
+                                g.waits.abandonWait(sibling, .join_ended);
+                                g.destroyPending(sibling);
+                                x.cut = true;
+                            };
+                            run.resume_with = .{ .join_won = i };
+                            try run.script.work.append(gpa, .{ .run = run });
+                        } else if (!any_pending) {
+                            run.resume_with = .{ .join_failed = earliest_fail.? };
+                            try run.script.work.append(gpa, .{ .run = run });
+                        } else if (blockDeadline(frame)) |d| {
+                            try g.suspendRun(run, "join-end", .{ .run = run, .deadline = d.at, .order = 0 });
+                        }
+                    },
+                    .each => {
+                        var all = true;
+                        for (join.members.items) |x| if (x.with == null) {
+                            all = false;
+                            break;
+                        };
+                        if (all) {
+                            run.resume_with = .joined;
+                            try run.script.work.append(gpa, .{ .run = run });
+                        } else if (blockDeadline(frame)) |d| {
+                            try g.suspendRun(run, "join-end", .{ .run = run, .deadline = d.at, .order = 0 });
+                        }
+                    },
                 }
                 return .suspended;
             },

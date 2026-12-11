@@ -2,6 +2,7 @@
 // their bytes. Each reader and writer follows the format's field order; what
 // a record means to the TS Core is save-state.ts's. Values go through the
 // caller's `ValueIO`, which knows the save's objects and functions.
+import type { JoinMode } from './view';
 import {
   invalidSave as invalid,
   saveFormat,
@@ -225,7 +226,8 @@ export type ResumeRecord<V> =
   | { k: 'cancelled' }
   | { k: 'lost' }
   | { k: 'limited' }
-  | { k: 'revoked' };
+  | { k: 'revoked' }
+  | { k: 'join won'; member: number };
 export type WaitedRecord = {
   after: bigint;
   block: boolean;
@@ -266,9 +268,11 @@ export type MemberRecord<V> = {
   waited: WaitedRecord;
   with: ResumeRecord<V>;
 };
+export type JoinModeRecord = JoinMode;
 export type JoinRecord<V> = {
   frame: number;
   members: MemberRecord<V>[];
+  mode: JoinModeRecord;
   start: number;
 };
 export type RunRecord<V> = {
@@ -403,7 +407,9 @@ const resumeTags = [
   'lost',
   'limited',
   'revoked',
+  'join won',
 ] as const;
+const joinModeTags = ['all', 'first', 'each'] as const;
 const inputTags = [
   'settlement',
   'deliver',
@@ -706,6 +712,7 @@ export class RecordWriter<V> {
         this.optValue(r.error);
         break;
       case 'join failed':
+      case 'join won':
         w.uint(r.member);
         break;
       default:
@@ -785,7 +792,10 @@ export class RecordWriter<V> {
     this.waited(r.waited);
     w.optional(r.raisedAt, (w, p) => w.uint(p.line).uint(p.column));
     w.optional(r.join, (w, j) => {
-      w.uint(j.frame).uint(j.start).uint(j.members.length);
+      w.uint(j.frame)
+        .uint(j.start)
+        .byte(joinModeTags.indexOf(j.mode))
+        .uint(j.members.length);
       for (const m of j.members) {
         w.uint(m.frame).uint(m.start);
         this.pending(m.pending);
@@ -1341,6 +1351,7 @@ export class RecordReader<V> {
       case 'send failed':
         return { k, reason: r.text(), error: this.optValue() };
       case 'join failed':
+      case 'join won':
         return { k, member: r.uint() };
       default:
         return { k };
@@ -1433,6 +1444,10 @@ export class RecordReader<V> {
     const join = r.optional(() => ({
       frame: r.uint(),
       start: r.uint(),
+      mode:
+        this.version >= 4
+          ? (joinModeTags[r.byte()] ?? invalid())
+          : ('all' as const),
       members: r.list(() => ({
         frame: r.uint(),
         start: r.uint(),

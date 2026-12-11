@@ -734,6 +734,13 @@ optional = true
 is = "for `join-end`, the number of members"
 
 [[record.key]]
+key = "mode"
+type = "word"
+optional = true
+words = ["first", "each"]
+is = "for `join-end`, the Join mode when not `all`"
+
+[[record.key]]
 key = "value"
 type = "value"
 optional = true

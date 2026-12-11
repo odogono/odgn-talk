@@ -3006,7 +3006,7 @@ export class BodyCompiler {
   }
 
   joinBlock(s: Node) {
-    this.emit('join-start');
+    this.emit('join-start', s.mode && s.mode !== 'all' ? [s.mode] : []);
     this.join++;
     this.block(s.body);
     this.join--;

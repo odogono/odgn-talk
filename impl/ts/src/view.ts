@@ -214,6 +214,8 @@ export type Try = {
   pos: Pos;
 };
 
+export type JoinMode = 'all' | 'first' | 'each';
+
 export type Stmt =
   | { args: Expr[]; k: 'choose-offer'; name: string; pos: Pos }
   | {
@@ -270,7 +272,13 @@ export type Stmt =
       timeout: Expr | null;
     }
   | { branches: WaitBranch[]; k: 'wait-block'; pos: Pos }
-  | { body: Stmt[]; end: Pos; k: 'join'; pos: Pos }
+  | {
+      body: Stmt[];
+      end: Pos;
+      k: 'join';
+      mode: JoinMode;
+      pos: Pos;
+    }
   /** A Timeout Block (ADR 0073). */
   | { body: Stmt[]; duration: Expr; k: 'timeout-block'; pos: Pos }
   | { k: 'return' | 'veto'; pos: Pos; value: Expr | null }
@@ -1642,9 +1650,22 @@ const wait = (node: SemanticNode, of: Of): Stmt => {
   if (isToken(children[2], 'all')) {
     return {
       k: 'join',
+      mode: 'all',
       pos: at,
       end: pos(children.find(child => isToken(child, 'end'))!),
       body: blockAt(node, 3, of),
+    };
+  }
+  if (
+    (isToken(children[2], 'first') || isToken(children[2], 'each')) &&
+    isToken(children[3], 'of')
+  ) {
+    return {
+      k: 'join',
+      mode: (children[2] as Leaf).text as 'first' | 'each',
+      pos: at,
+      end: pos(children.find(child => isToken(child, 'end'))!),
+      body: blockAt(node, 4, of),
     };
   }
   const third = children[2];

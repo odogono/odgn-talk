@@ -40,10 +40,11 @@ const Pending = machine.Pending;
 
 const magic = "NTSV";
 /// The save format this Core writes. Version 2 adds the `path` value tag
-/// (ADR 0184), and version 3 an Operation's `ask for` flag (ADR 0185); it
-/// also reads version 1 and 2 saves, whose Operations read as asked `to`,
-/// and no other.
-pub const format_version: u32 = 3;
+/// (ADR 0184), version 3 adds an Operation's `ask for` flag (ADR 0185), and
+/// version 4 adds a Join's `mode` and the `join won` resume variant (ADR 0199);
+/// it also reads version 1 to 3 saves, whose Operations read as asked `to` and
+/// whose Joins read with mode `all`, and no other.
+pub const format_version: u32 = 4;
 
 /// The sections, by tag; every one but `sources` and `suspension` is
 /// required.
@@ -756,6 +757,7 @@ const UnitTag = enum(u8) { own, extension, library, stdlib };
 const Saving = struct {
     o: Out,
     g: *Group,
+    version: u32 = format_version,
     tables: Tables,
     runs: std.ArrayList(*Run) = .empty,
     waits: machine.wait_table.Waits.Export,
@@ -975,7 +977,7 @@ const Saving = struct {
                 try s.o.str(x.reason);
                 try optValue(&s.o, s.tables, x.err);
             },
-            .join_failed => |i| try s.o.int(i),
+            .join_failed, .join_won => |i| try s.o.int(i),
             // This Core keeps no Host-only failure detail.
             .broken => try s.o.flag(false),
             .timeout, .woke, .joined, .unparked, .cancelled, .lost, .limited, .revoked => {},
@@ -1104,6 +1106,7 @@ const Saving = struct {
         if (r.join) |j| {
             try s.o.int(j.frame);
             try s.o.int(j.start);
+            if (s.version >= 4) try s.o.byte(@backingInt(j.mode));
             try s.o.int(j.members.items.len);
             for (j.members.items) |m| {
                 try s.o.int(m.frame);
@@ -1313,7 +1316,7 @@ fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
     defer met.deinit(gpa);
     var names: Names = .{};
     defer names.deinit(gpa);
-    var s: Saving = .{ .o = .{ .gpa = gpa, .names = &names }, .g = g, .tables = .{ .objects = g.objects.items, .functions = g.functions.items, .met = &met }, .waits = try g.waits.exportState(gpa, g.liveRuns()) };
+    var s: Saving = .{ .o = .{ .gpa = gpa, .names = &names }, .g = g, .version = written, .tables = .{ .objects = g.objects.items, .functions = g.functions.items, .met = &met }, .waits = try g.waits.exportState(gpa, g.liveRuns()) };
     defer s.deinit();
     defer s.o.bytes.deinit(gpa);
     const o = &s.o;
@@ -1944,6 +1947,7 @@ const Restoring = struct {
                 break :blk .{ .send_failed = .{ .reason = reason, .err = try r.optValue() } };
             },
             .join_failed => .{ .join_failed = try r.i.small(usize) },
+            .join_won => .{ .join_won = try r.i.small(usize) },
             .broken => blk: {
                 // A Host-only detail another Core kept, which this one drops.
                 _ = try r.i.optStr();
@@ -2270,8 +2274,16 @@ const Restoring = struct {
         x.waited = try r.waited(s);
         if (try r.i.flag()) x.raised_at = .{ .line = try r.i.small(u32), .column = try r.i.small(u32) };
         if (try r.i.flag()) {
+            const frame_idx = try r.i.small(usize);
+            const start_pc = try r.i.small(u32);
+            const mode: machine.JoinMode = if (r.version >= 4) switch (try r.i.byte()) {
+                0 => .all,
+                1 => .first,
+                2 => .each,
+                else => return error.InvalidSave,
+            } else .all;
             const j = try a.create(machine.Join);
-            j.* = .{ .frame = try r.i.small(usize), .start = try r.i.small(u32) };
+            j.* = .{ .frame = frame_idx, .start = start_pc, .mode = mode };
             x.join = j;
             const n = try r.i.count();
             for (0..n) |m| {
@@ -2285,9 +2297,12 @@ const Restoring = struct {
                 member.cut = try r.i.flag();
             }
         }
-        if (x.resume_with) |w| if (w == .join_failed) {
-            const j = x.join orelse return error.InvalidSave;
-            if (w.join_failed >= j.members.items.len) return error.InvalidSave;
+        if (x.resume_with) |w| switch (w) {
+            .join_failed, .join_won => |idx| {
+                const j = x.join orelse return error.InvalidSave;
+                if (idx >= j.members.items.len) return error.InvalidSave;
+            },
+            else => {},
         };
         if (try r.i.flag()) {
             const library = try r.unit(s);
