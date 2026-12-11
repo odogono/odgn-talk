@@ -102,7 +102,7 @@ test "every Disassembly Case's expected disassembly" {
             },
         }
     };
-    try std.testing.expectEqual(@as(usize, 26), cases);
+    try std.testing.expectEqual(@as(usize, 27), cases);
     try std.testing.expectEqual(@as(usize, 0), failures);
 }
 
