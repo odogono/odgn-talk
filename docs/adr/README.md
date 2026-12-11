@@ -190,3 +190,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0197: Function Values may be called as a postfix operation](0197-function-values-may-be-called-as-a-postfix-operation.md)
 - [0198: Maps support `is in` and `repeat for each`, and `repeat` accepts `counting`](0198-maps-support-is-in-and-repeat-for-each-and-repeat-accepts-counting.md)
 - [0199: Joins support racing with `wait for first of` and settling with `wait for each of`](0199-joins-support-racing-with-first-and-settling-with-each.md)
+- [0200: `repeat for each` can walk an integer Range by a signed step](0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)
