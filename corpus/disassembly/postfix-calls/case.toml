@@ -1,4 +1,3 @@
-# Unblessed: postfix Function Value calls disassembly (#2490); first blessing awaits human review.
 kind = "disassembly"
 
 [versions]
