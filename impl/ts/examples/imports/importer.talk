@@ -1,0 +1,57 @@
+-- importer.talk: the Library the imports Example Host's Script uses.
+-- It offers recovery for a failing row and for a store that is down, but
+-- never chooses one: its caller does, with `catch … before unwind`.
+-- Needs: contacts (save, suspending).
+
+-- Imports each row in turn. A failing row may be skipped, replaced by a
+-- row the caller gives, or end the import.
+on importRows rows
+  put {saved: [], skipped: [], stopped: false} into result
+  put 0 into index
+  repeat for each row in rows
+    add 1 to index
+    try
+      importRow row and wait
+      put it after the saved of result
+    offer skip
+      put index after the skipped of result
+    offer useValue replacement
+      importRow replacement and wait
+      put it after the saved of result
+    offer stop
+      put true into the stopped of result
+      exit repeat
+    end try
+  end repeat
+  return result
+end importRows
+
+-- Checks one row and saves it, returning its email. It declares no offers
+-- and takes no policy: the ones above and below reach the caller anyway.
+on importRow row
+  put the optional email of row otherwise "" into email
+  if email does not contain "@" then
+    throw {code: "invalid contact", field: "email", row: row}
+  end if
+  if the optional tier of row is nothing then
+    throw {code: "invalid contact", field: "tier", row: row}
+  end if
+  saveRow row and wait
+  return email
+end importRow
+
+-- Saves one row. When the store is down, a caller may choose `retry`: the
+-- action waits, twice as long each time, and the loop saves again. How many
+-- times is the caller's to decide.
+on saveRow row
+  put 100 ms into delay
+  repeat forever
+    try
+      ask contacts to save row and wait
+      return it
+    offer retry
+      wait delay
+      put delay * 2 into delay
+    end try
+  end repeat
+end saveRow

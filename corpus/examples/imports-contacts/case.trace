@@ -1,0 +1,136 @@
+# Unblessed: the contact import Example Host (#2478); first blessing awaits human review.
+# imports-contacts: the Bun contact import Example Host
+# (impl/ts/examples/imports), recorded by `bun impl/ts/examples/imports/main.ts record`.
+# Its Fuel, allocation and state figures are Cost Model 0's.
+
+> add-library importer identity=a287742fbe5b46f6719562fdd147cafb5752584691f5e56357d7b29d7f2f0b12
+> load import identity=d80f2b85fb160d1b540f03e05bdf2607aebc033f8600cd280774fead2e93fa8d
+
+# Five rows. Ada saves. Bo has no tier, so the Script chooses useValue with
+# tier "standard" and the Library saves that row instead. Cy's email has no
+# @, so the Script chooses skip. Di's save fails `unavailable`: the Script
+# chooses retry, and saveRow's action waits 100 ms, inside the Library.
+> request d1 to=import message=import args=[[{name: "Ada", email: "ada@example.org", tier: "gold"}, {name: "Bo", email: "bo@example.org"}, {name: "Cy", email: "cy at example.org", tier: "gold"}, {name: "Di", email: "di@example.org", tier: "silver"}, {name: "Ada", email: "ada@example.org", tier: "gold"}]]
+> pump clock=2026-12-11T09:00:00Z
+call import/r1.c1 op=contacts.save args=[{name: "Ada", email: "ada@example.org", tier: "gold"}]
+seg import/r1 start delivery=d1 handler=import clause=1 fuel=158 alloc=227 state=4037 end=ask-wait
+pumped state=idle fuel=158 next=2026-12-11T09:00:30Z
+> answer import/r1.c1 value=1
+> pump clock=2026-12-11T09:00:00Z
+raise import/r1 code="invalid contact" at=importer:103 pos=37:5
+offer-chosen import/r1 attempt=1 name="useValue" at=import:36 target=importer:46 args=[{name: "Bo", email: "bo@example.org", tier: "standard"}]
+offer-entered import/r1 attempt=1 target=importer:46
+call import/r1.c2 op=contacts.save args=[{name: "Bo", email: "bo@example.org", tier: "standard"}]
+seg import/r1 resume fuel=267 alloc=502 state=5154 end=ask-wait
+pumped state=idle fuel=267 next=2026-12-11T09:00:30Z
+> answer import/r1.c2 value=2
+> pump clock=2026-12-11T09:00:00Z
+raise import/r1 code="invalid contact" at=importer:93 pos=34:5
+offer-chosen import/r1 attempt=2 name="skip" at=import:44 target=importer:34
+offer-entered import/r1 attempt=2 target=importer:34
+call import/r1.c3 op=contacts.save args=[{name: "Di", email: "di@example.org", tier: "silver"}]
+seg import/r1 resume fuel=294 alloc=647 state=5397 end=ask-wait
+pumped state=idle fuel=294 next=2026-12-11T09:00:30Z
+> fail import/r1.c3 error={code: "unavailable", message: "the contact store is down"}
+> pump clock=2026-12-11T09:00:00Z
+raise import/r1 code="unavailable" at=importer:115 pos=50:7
+offer-chosen import/r1 attempt=3 name="retry" at=import:70 target=importer:120
+offer-entered import/r1 attempt=3 target=importer:120
+seg import/r1 resume fuel=79 alloc=32 state=5262 end=wait until=2026-12-11T09:00:00.1Z
+pumped state=idle fuel=79 next=2026-12-11T09:00:00.1Z
+
+# At the deadline the action ends and saveRow saves again. It fails again,
+# and the Script spends its second retry. This time the action waits 200 ms.
+> pump clock=2026-12-11T09:00:00.1Z
+call import/r1.c4 op=contacts.save args=[{name: "Di", email: "di@example.org", tier: "silver"}]
+seg import/r1 resume fuel=60 alloc=24 state=5310 end=ask-wait
+pumped state=idle fuel=60 next=2026-12-11T09:00:30.1Z
+> fail import/r1.c4 error={code: "unavailable", message: "the contact store is down"}
+> pump clock=2026-12-11T09:00:00.1Z
+raise import/r1 code="unavailable" at=importer:115 pos=50:7
+offer-chosen import/r1 attempt=4 name="retry" at=import:70 target=importer:120
+offer-entered import/r1 attempt=4 target=importer:120
+seg import/r1 resume fuel=79 alloc=32 state=5262 end=wait until=2026-12-11T09:00:00.3Z
+pumped state=idle fuel=79 next=2026-12-11T09:00:00.3Z
+
+# Di saves. The second Ada fails `duplicate`, so the Script chooses skip.
+# The answer counts 3 saved, 2 skipped and the 2 retries the Script spent.
+> pump clock=2026-12-11T09:00:00.3Z
+call import/r1.c5 op=contacts.save args=[{name: "Di", email: "di@example.org", tier: "silver"}]
+seg import/r1 resume fuel=60 alloc=24 state=5310 end=ask-wait
+pumped state=idle fuel=60 next=2026-12-11T09:00:30.3Z
+> answer import/r1.c5 value=3
+> pump clock=2026-12-11T09:00:00.3Z
+call import/r1.c6 op=contacts.save args=[{name: "Ada", email: "ada@example.org", tier: "gold"}]
+seg import/r1 resume fuel=151 alloc=217 state=5373 end=ask-wait
+pumped state=idle fuel=151 next=2026-12-11T09:00:30.3Z
+> fail import/r1.c6 error={code: "duplicate", message: "ada@example.org is already saved", email: "ada@example.org"}
+> pump clock=2026-12-11T09:00:00.3Z
+raise import/r1 code="duplicate" at=importer:115 pos=50:7
+offer-chosen import/r1 attempt=5 name="skip" at=import:52 target=importer:34
+offer-entered import/r1 attempt=5 target=importer:34
+seg import/r1 resume fuel=103 alloc=196 state=0 end=return
+run import/r1 outcome=completed delivery=d1 handler=import value={saved: ["ada@example.org", "bo@example.org", "di@example.org"], skipped: [3, 5], stopped: false, retries: 2} fuel=1251 alloc=1901
+pumped state=idle fuel=103
+
+# Two rows while the store stays down. Ed's save fails, and the Script
+# chooses retry with a fresh budget, as this import's Request holds its own.
+> request d2 to=import message=import args=[[{name: "Ed", email: "ed@example.org", tier: "gold"}, {name: "Flo", email: "flo@example.org", tier: "silver"}]]
+> pump clock=2026-12-11T09:00:00.3Z
+call import/r2.c1 op=contacts.save args=[{name: "Ed", email: "ed@example.org", tier: "gold"}]
+seg import/r2 start delivery=d2 handler=import clause=1 fuel=157 alloc=227 state=2566 end=ask-wait
+pumped state=idle fuel=157 next=2026-12-11T09:00:30.3Z
+> fail import/r2.c1 error={code: "unavailable", message: "the contact store is down"}
+> pump clock=2026-12-11T09:00:00.3Z
+raise import/r2 code="unavailable" at=importer:115 pos=50:7
+offer-chosen import/r2 attempt=1 name="retry" at=import:70 target=importer:120
+offer-entered import/r2 attempt=1 target=importer:120
+seg import/r2 resume fuel=79 alloc=32 state=3010 end=wait until=2026-12-11T09:00:00.4Z
+pumped state=idle fuel=79 next=2026-12-11T09:00:00.4Z
+
+# The second save fails after 100 ms.
+> pump clock=2026-12-11T09:00:00.4Z
+call import/r2.c2 op=contacts.save args=[{name: "Ed", email: "ed@example.org", tier: "gold"}]
+seg import/r2 resume fuel=60 alloc=24 state=3058 end=ask-wait
+pumped state=idle fuel=60 next=2026-12-11T09:00:30.4Z
+> fail import/r2.c2 error={code: "unavailable", message: "the contact store is down"}
+> pump clock=2026-12-11T09:00:00.4Z
+raise import/r2 code="unavailable" at=importer:115 pos=50:7
+offer-chosen import/r2 attempt=2 name="retry" at=import:70 target=importer:120
+offer-entered import/r2 attempt=2 target=importer:120
+seg import/r2 resume fuel=79 alloc=32 state=3010 end=wait until=2026-12-11T09:00:00.6Z
+pumped state=idle fuel=79 next=2026-12-11T09:00:00.6Z
+
+# The third fails after 200 ms, and the Script spends its last retry.
+> pump clock=2026-12-11T09:00:00.6Z
+call import/r2.c3 op=contacts.save args=[{name: "Ed", email: "ed@example.org", tier: "gold"}]
+seg import/r2 resume fuel=60 alloc=24 state=3058 end=ask-wait
+pumped state=idle fuel=60 next=2026-12-11T09:00:30.6Z
+> fail import/r2.c3 error={code: "unavailable", message: "the contact store is down"}
+> pump clock=2026-12-11T09:00:00.6Z
+raise import/r2 code="unavailable" at=importer:115 pos=50:7
+offer-chosen import/r2 attempt=3 name="retry" at=import:70 target=importer:120
+offer-entered import/r2 attempt=3 target=importer:120
+seg import/r2 resume fuel=79 alloc=32 state=3010 end=wait until=2026-12-11T09:00:01Z
+pumped state=idle fuel=79 next=2026-12-11T09:00:01Z
+
+# The fourth fails after 400 ms. The budget is spent, so the Script chooses
+# stop: the Library's loop ends, and the import answers with nothing saved.
+> pump clock=2026-12-11T09:00:01Z
+call import/r2.c4 op=contacts.save args=[{name: "Ed", email: "ed@example.org", tier: "gold"}]
+seg import/r2 resume fuel=60 alloc=24 state=3058 end=ask-wait
+pumped state=idle fuel=60 next=2026-12-11T09:00:31Z
+> fail import/r2.c4 error={code: "unavailable", message: "the contact store is down"}
+> pump clock=2026-12-11T09:00:01Z
+raise import/r2 code="unavailable" at=importer:115 pos=50:7
+offer-chosen import/r2 attempt=4 name="stop" at=import:78 target=importer:61
+offer-entered import/r2 attempt=4 target=importer:61
+seg import/r2 resume fuel=110 alloc=56 state=0 end=return
+run import/r2 outcome=completed delivery=d2 handler=import value={saved: [], skipped: [], stopped: true, retries: 3} fuel=684 alloc=451
+pumped state=idle fuel=110
+
+# The case ends by reading the counters and inspecting the Group.
+> counters import
+counters import fuel=1935 alloc=2352 runs=2 faults=0 state=0 mailbox=0
+> vars
+vars import

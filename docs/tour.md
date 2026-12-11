@@ -825,7 +825,7 @@ end recoveryTour
 -- Beginner Surface alternative: pass an explicit policy callback to the parser.
 ```
 
-For more, including an action that waits before the caller tries again, see [the Recovery Offer idioms](idioms.md#let-a-caller-choose-how-your-function-recovers).
+For more, including an action that waits before the caller tries again, see [the Recovery Offer idioms](idioms.md#let-a-caller-choose-how-your-function-recovers), and [the contact import Example Host](../impl/ts/examples/imports/README.md) for a whole Host built on them.
 
 ## Further reading
 

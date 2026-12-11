@@ -1,0 +1,28 @@
+-- import.talk: the contact import Script of the imports Example Host.
+-- It holds the whole recovery policy. The `importer` Library offers what
+-- may be done about a failure, several calls down, and this Script chooses.
+-- Grants: contacts (save, suspending), which the Library asks through.
+
+use importRows from importer
+
+on import rows
+  put 0 into retries                 -- this import's retry budget, in use
+  try
+    importRows rows and wait
+    put it into result
+  catch {code: "invalid contact", field: "tier", row: row} before unwind
+    put "standard" into the tier of row      -- a fallback: save it with a default
+    choose offer useValue(row)
+  catch {code: "invalid contact"} before unwind
+    choose offer skip
+  catch {code: "duplicate"} before unwind
+    choose offer skip
+  catch {code: "unavailable"} before unwind where retries < 3
+    add 1 to retries
+    choose offer retry
+  catch {code: "unavailable"} before unwind
+    choose offer stop
+  end try
+  put retries into the retries of result
+  return result
+end import

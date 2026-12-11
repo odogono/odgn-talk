@@ -20,6 +20,7 @@ import {
   type Value,
   createCore,
 } from '../../src/index';
+import { Recorder } from '../shared/recording';
 
 export const rulesSource = readFileSync(
   new URL('rules.talk', import.meta.url),
@@ -157,76 +158,6 @@ export const hostManifest = (): string => {
 const recorders = new WeakMap<Group, Recorder>();
 const stub = (group: Group, line: string) =>
   recorders.get(group)?.stubs.push(`> stub ${line}`);
-
-// The Inputs a Pump drains. The Core writes them as it drains them, and a
-// replaying runner writes its Stubs as it reads them, so Stubs go first.
-const queued = new Set([
-  'deliver',
-  'request',
-  'broadcast',
-  'decide',
-  'decide-broadcast',
-  'call-value',
-  'set-parent',
-  'dispose',
-  'stop',
-  'cancel-run',
-  'rewind-run',
-  'cancel-delivery',
-  'revoke',
-  'answer',
-  'fail',
-  'settle',
-]);
-
-/**
- * A live Host has no Stubs, so the recorder writes what each immediate Host
- * function returned as `stub` lines ahead of the Pump that made the calls.
- * The Trace then replays on a corpus runner (spec chapter 11, Stubs).
- */
-export class Recorder {
-  readonly lines: string[] = [];
-  stubs: string[] = [];
-  private pumpAt = 0;
-
-  readonly trace = (line: string) => {
-    if (line.startsWith('> pump ')) {
-      this.pumpAt = this.lines.length;
-    }
-    this.lines.push(line);
-  };
-
-  pumped() {
-    if (!this.stubs.length) {
-      return;
-    }
-    let at = this.pumpAt;
-    while (at > 0) {
-      const line = this.lines[at - 1]!;
-      if (!line.startsWith('> ') || !queued.has(line.slice(2).split(' ')[0]!)) {
-        break;
-      }
-      at--;
-    }
-    this.lines.splice(at, 0, ...this.stubs);
-    this.stubs = [];
-  }
-
-  comment(note: string) {
-    if (this.lines.length) {
-      this.lines.push('');
-    }
-    let line = '#';
-    for (const word of note.split(/\s+/)) {
-      if (line.length + 1 + word.length > 76) {
-        this.lines.push(line);
-        line = '#';
-      }
-      line += ` ${word}`;
-    }
-    this.lines.push(line);
-  }
-}
 
 export type WebhookHost = {
   close(): Promise<void>;

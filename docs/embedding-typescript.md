@@ -481,5 +481,8 @@ input values and execution details. See [Trace support](../impl/ts/README.md#the
   [SQLite Store example](../impl/ts/examples/store-sqlite/README.md).
 - **A fuller server:** the [webhook Example Host](../impl/ts/examples/webhooks/README.md)
   combines `newDrivenGroup`, Promise-backed I/O, cancellation and an HTTP endpoint.
+- **Recovery across a Library:** the [contact import Example Host](../impl/ts/examples/imports/README.md)
+  has a Script choose `retry`, `skip`, `useValue` or `stop` for failures inside a
+  Library, with the retry's wait in the Library and the budget in the Script.
 - **A browser REPL:** use `SessionHost` from `@northtalk/ts/session`. It provides
   interactive Entries and Transcripts; see the [Session Host guide](../impl/ts/README.md#the-session-host).
