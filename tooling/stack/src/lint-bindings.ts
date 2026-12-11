@@ -852,7 +852,8 @@ const everyOf = (
       .slice(0, 3)
       .map(t => t.text)
       .join(' ') !== 'repeat for each' ||
-    child(loop, 'Collecting')
+    child(loop, 'Collecting') ||
+    child(loop, 'Counting')
   ) {
     return undefined;
   }

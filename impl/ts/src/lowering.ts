@@ -1170,7 +1170,11 @@ class BodyLowering {
 
   *repeat(s: Stmt & { k: 'repeat' }): Task {
     const at = s.pos;
-    const { head, collect } = s;
+    const { head, count, collect } = s;
+    if (count) {
+      this.constant(count.pos, '0');
+      this.store(count.target, count.pos);
+    }
     if (collect) {
       this.emit(collect.pos, 'list', 0);
       this.store(collect.target, collect.pos);
@@ -1189,21 +1193,25 @@ class BodyLowering {
       this.emit(at, 'next', loop.exit);
       if (head.k === 'times') {
         this.emit(at, 'pop');
-      } else if (head.pat.k === 'bind') {
-        this.store(head.pat.name, at);
+        this.bumpCount(s);
       } else {
-        const t = this.temp();
-        this.emit(at, 'store', t);
-        const failed = this.label();
-        const ok = this.label();
-        const binds: Binds = new Map();
-        yield this.pattern(head.pat, t, failed, binds, false);
-        this.commit(at, binds);
-        this.release(t);
-        this.emit(at, 'jump', ok);
-        this.place(failed);
-        this.emit(at, 'raise', 'no match');
-        this.place(ok);
+        this.bumpCount(s);
+        if (head.pat.k === 'bind') {
+          this.store(head.pat.name, at);
+        } else {
+          const t = this.temp();
+          this.emit(at, 'store', t);
+          const failed = this.label();
+          const ok = this.label();
+          const binds: Binds = new Map();
+          yield this.pattern(head.pat, t, failed, binds, false);
+          this.commit(at, binds);
+          this.release(t);
+          this.emit(at, 'jump', ok);
+          this.place(failed);
+          this.emit(at, 'raise', 'no match');
+          this.place(ok);
+        }
       }
       this.loops.push(loop);
       yield this.block(s.body);
@@ -1224,12 +1232,23 @@ class BodyLowering {
         loop.exit,
       );
     }
+    this.bumpCount(s);
     this.loops.push(loop);
     yield this.block(s.body);
     yield this.appendCollected(s);
     this.loops.pop();
     this.emit(at, 'jump', loop.top);
     this.place(loop.exit);
+  }
+
+  private bumpCount(s: Stmt & { k: 'repeat' }) {
+    const { count } = s;
+    if (count) {
+      this.load(count.target, count.pos);
+      this.constant(count.pos, '1');
+      this.emit(count.pos, 'add');
+      this.store(count.target, count.pos);
+    }
   }
 
   *appendCollected(s: Stmt & { k: 'repeat' }): Task {

@@ -1604,6 +1604,7 @@ test('every-of advice needs a loop over a known list that only filters', async (
     source.replace('return big', 'return x'),
     source.replace('    if x > 5', '    say x\n    if x > 5'),
     source.replace('each x in xs', 'each x in xs collecting x into all'),
+    source.replace('each x in xs', 'each x in xs counting i'),
     source.replace(
       '  put [] into big',
       '  -- lint: ignore suggest-every-of\n  put [] into big',

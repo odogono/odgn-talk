@@ -185,6 +185,7 @@ export type WaitBranch =
       pos: Pos;
     }
   | { body: Stmt[]; duration: Expr; k: 'after'; pos: Pos };
+export type Counting = { pos: Pos; target: SemanticName };
 export type Collecting = { pos: Pos; target: SemanticName; value: Expr };
 export type RepeatHead =
   | { k: 'each'; pat: Pattern; src: Expr }
@@ -301,6 +302,7 @@ export type Stmt =
   | {
       body: Stmt[];
       collect: Collecting | null;
+      count: Counting | null;
       head: RepeatHead;
       k: 'repeat';
       pos: Pos;
@@ -735,6 +737,11 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
       return ifStatement(node, of);
     case 'Repeat':
       return repeat(node, of);
+    case 'Counting':
+      return {
+        pos: at,
+        target: of<SemanticName>(children[1]),
+      } satisfies Counting;
     case 'Collecting':
       return {
         pos: at,
@@ -1739,17 +1746,26 @@ const repeat = (node: SemanticNode, of: Of): Stmt => {
     head = { k: 'times', count: of<Expr>(word) };
     next = 3;
   }
-  const clause = children[next];
-  const collect =
-    clause?.kind === 'node' && clause.rule === 'Collecting'
-      ? of<Collecting>(clause)
-      : null;
+  let cursor = next;
+  let count: Counting | null = null;
+  const maybeCount = children[cursor];
+  if (maybeCount?.kind === 'node' && maybeCount.rule === 'Counting') {
+    count = of<Counting>(maybeCount);
+    cursor++;
+  }
+  let collect: Collecting | null = null;
+  const maybeCollect = children[cursor];
+  if (maybeCollect?.kind === 'node' && maybeCollect.rule === 'Collecting') {
+    collect = of<Collecting>(maybeCollect);
+    cursor++;
+  }
   return {
     k: 'repeat',
     pos: pos(node),
     head,
+    count,
     collect,
-    body: blockAt(node, next + (collect ? 1 : 0), of),
+    body: blockAt(node, cursor, of),
   };
 };
 

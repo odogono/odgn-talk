@@ -654,27 +654,46 @@ export const comparison = (
   return { result: bool(result), scanned };
 };
 
-/** `x is in xs`: a list's equal element, or a range's `a <= x and x <= b`. */
+const scanMember = (
+  x: Value,
+  count: number,
+  at: (i: number) => Value,
+  fold: boolean,
+): { result: Value; scanned: number } => {
+  const comparer = new Comparer(fold);
+  let scanned = 0;
+  for (let i = 0; i < count; i++) {
+    const item = at(i);
+    scanned = scanAdd(scanned, 1);
+    if (comparer.equal(x, item)) {
+      return {
+        result: bool(true),
+        scanned: scanAdd(scanned, comparer.selfScan(x)),
+      };
+    }
+    scanned = scanAdd(scanned, comparer.scanned(x, item));
+  }
+  return { result: bool(false), scanned };
+};
+
+/** `x is in xs`: a list's equal element, a map's key, or a range's `a <= x and x <= b`. */
 export const member = (
   x: Value,
   xs: Value,
   fold: boolean,
 ): { result: Value; scanned: number } => {
   if (xs.kind === 'list') {
-    const comparer = new Comparer(fold);
-    let scanned = 0;
-    for (let i = 1; i <= xs.length; i++) {
-      const item = xs.index(i);
-      scanned = scanAdd(scanned, 1);
-      if (comparer.equal(x, item)) {
-        return {
-          result: bool(true),
-          scanned: scanAdd(scanned, comparer.selfScan(x)),
-        };
-      }
-      scanned = scanAdd(scanned, comparer.scanned(x, item));
+    return scanMember(x, xs.length, i => xs.index(i + 1), fold);
+  }
+  if (xs.kind === 'map') {
+    if (!fold) {
+      return {
+        result: bool(x.kind === 'text' && xs.hasKey(x.asText()!)),
+        scanned: 1,
+      };
     }
-    return { result: bool(false), scanned };
+    const entries = xs.mapEntries();
+    return scanMember(x, entries.length, i => text(entries[i]![0]), true);
   }
   if (xs.kind === 'range') {
     const { from, to } = xs.asRange()!;

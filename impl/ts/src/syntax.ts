@@ -56,6 +56,7 @@ export type SyntaxRule =
   | 'Event'
   | 'If'
   | 'Repeat'
+  | 'Counting'
   | 'Collecting'
   | 'Match'
   | 'Try'
