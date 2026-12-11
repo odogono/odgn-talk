@@ -251,14 +251,12 @@ private function encodeValue v, path
   if v is a path then return encodeString(v as text)
   if v is a list then
     put [] into parts
-    put 1 into k
-    repeat for each x in v
+    repeat for each x in v counting k
       try
         put encodeValue(x, [...path, k]) after parts
       offer skip
         -- omit this item; keep advancing k
       end try
-      add 1 to k
     end repeat
     return "[" & join(parts, ",") & "]"
   end if
@@ -438,8 +436,7 @@ end isIndex
 --| `doc` with the RFC 6902 JSON Patch `patch`, a list of operations, applied in order
 function applyPatch doc, patch
   needList(patch)
-  put 1 into n
-  repeat for each operation in patch
+  repeat for each operation in patch counting n
     try
       put patchOperation(doc, operation, n) into doc
     offer skip
@@ -447,7 +444,6 @@ function applyPatch doc, patch
     offer stop
       return doc
     end try
-    add 1 to n
   end repeat
   return doc
 end applyPatch

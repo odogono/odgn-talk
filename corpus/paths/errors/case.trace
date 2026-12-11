@@ -1,22 +1,22 @@
 # Unblessed: stdlib Paths and error `path` fields (#2366); first blessing awaits human review.
-> load s identity=82a5bf8e77796b571aaf07d25a4c7339c9af01c527804489806c20aab60de26a
+> load s identity=1887155622ec7528f8f7cdf8b6a9345048bd3bdd4af0c4adb13c74abb9b6207f
 > deliver d1 to=s message=go
 > pump clock=2026-11-29T09:00:00Z
 raise s/r1 code="wrong kind" at=map:374 pos=113:3
 raise s/r1 code="wrong kind" at=map:374 pos=113:3
 raise s/r1 code="out of domain" at=map:430 pos=141:3
-raise s/r1 code="not encodable" at=json:1427 pos=278:5
-raise s/r1 code="not encodable" at=json:1427 pos=278:5
+raise s/r1 code="not encodable" at=json:1425 pos=276:5
+raise s/r1 code="not encodable" at=json:1425 pos=276:5
 raise s/r1 code="invalid shape" at=s:198 pos=42:10
 raise s/r1 code="wrong kind" at=s:223 pos=47:10
 raise s/r1 code="invalid mapping" at=map:1138 pos=304:3
-raise s/r1 code="can't patch" at=json:2688 pos=583:3
+raise s/r1 code="can't patch" at=json:2684 pos=579:3
 raise s/r1 code="wrong kind" at=s:312 pos=63:19
 raise s/r1 code="wrong kind" at=s:350 pos=69:18
 raise s/r1 code="wrong kind" at=map:374 pos=113:3
 raise s/r1 code="wrong kind" at=map:374 pos=113:3
-seg s/r1 start delivery=d1 handler=go clause=1 fuel=13833 alloc=49459 state=8592 end=return
-run s/r1 outcome=completed delivery=d1 handler=go fuel=13833 alloc=49459
-pumped state=idle fuel=13833
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=13845 alloc=49491 state=8592 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=13845 alloc=49491
+pumped state=idle fuel=13845
 > vars
 vars s log=[[2, 2, 0], [true, false], [{a: [5, {b: 2}]}, {a: [{b: 2}]}], [/, /a/1/b, /"a/b"/"~"], "{" & quote & "at" & quote & ":" & quote & "/reviews/2" & quote & "," & quote & "root" & quote & ":" & quote & "/" & quote & "}", /x/1, {code: "wrong kind", expected: "map", got: "number", value: 2, path: /a/2/b, at: {unit: "s", handler: "go", line: 17, column: 10}}, {code: "wrong kind", expected: "map", got: "nothing", value: nothing, path: /z, at: {unit: "s", handler: "go", line: 22, column: 10}}, {code: "out of domain", function: "withoutPath", value: /, at: {unit: "s", handler: "go", line: 27, column: 10}}, {code: "not encodable", kind: "quantity", path: /, value: 3 kg, at: {unit: "s", handler: "go", line: 32, column: 10}}, {code: "not encodable", kind: "quantity", path: /x/2, value: 2 kg, at: {unit: "s", handler: "go", line: 37, column: 10}}, {code: "invalid shape", reason: "not a shape", path: /, value: 42, at: {unit: "s", handler: "go", line: 42, column: 10}}, {code: "wrong kind", expected: "number", got: "text", value: "x", path: /2, at: {unit: "s", handler: "go", line: 47, column: 10}}, {code: "invalid mapping", reason: "invalid selection step", path: /rules/1/from/1, value: 0, at: {unit: "s", handler: "go", line: 52, column: 10}}, {code: "can't patch", index: 1, op: "remove", path: "/x", reason: "missing target", at: {unit: "s", handler: "go", line: 57, column: 10}}, [false, true], {code: "wrong kind", expected: "map", got: "number", value: 1, path: /1/a, at: {unit: "s", handler: "go", line: 63, column: 19}}, {code: "wrong kind", expected: "map", got: "nothing", value: nothing, path: /l, at: {unit: "s", handler: "go", line: 69, column: 18}}, {code: "wrong kind", expected: "map", got: "nothing", value: nothing, path: /l, at: {unit: "s", handler: "go", line: 74, column: 10}}, {code: "wrong kind", expected: "list", got: "nothing", value: nothing, path: /, at: {unit: "s", handler: "go", line: 79, column: 10}}]

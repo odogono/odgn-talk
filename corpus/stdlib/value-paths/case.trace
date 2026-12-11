@@ -1,10 +1,10 @@
 # value-paths: one Delivery writes, removes and tests through Value Paths.
 
-> load paths identity=356dec172a3c65d81077672bf4b692936b6afab0eda68a44e0b6f76cb3cc9885
+> load paths identity=49e11dd9c72e48b77a7411c03ca87c6531d86db365f93e639cdbce2de264107a
 > deliver d1 to=paths message=go
 > pump clock=2026-10-27T09:00:00Z
 raise paths/r1 code="wrong kind" at=map:374 pos=113:3
-raise paths/r1 code="out of domain" at=json:1697 pos=345:3
+raise paths/r1 code="out of domain" at=json:1695 pos=343:3
 seg paths/r1 start delivery=d1 handler=go clause=1 fuel=18508 alloc=49825 state=2288 end=return
 run paths/r1 outcome=completed delivery=d1 handler=go fuel=18508 alloc=49825
 pumped state=idle fuel=18508
