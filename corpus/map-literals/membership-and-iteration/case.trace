@@ -1,4 +1,3 @@
-# Unblessed: map membership with is in and map iteration with repeat for each (#2489, ADR 0198); first blessing awaits human review.
 > load maps identity=871ccdee91ff7514992e49780337712f92a76cf5b09e49817a27daa51f8e661c
 > request d1 to=maps message=membership
 > request d2 to=maps message=badMember

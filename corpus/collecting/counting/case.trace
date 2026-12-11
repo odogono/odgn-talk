@@ -1,4 +1,3 @@
-# Unblessed: repeat ... counting i pass counters and load diagnostics (#2489, ADR 0198); first blessing awaits human review.
 > load counts identity=9e4256ae664f9900f65e829c8b2ca4465a4b78b80d0c665b64a22ba5b002664d
 > load bad identity=e892bd9d6d6f5d959ac0761b1548eeb8ed836e31a6e25f3ef6f6cbe09383a82d
 diag bad code="can't write" pos=6:16 end=6:17
