@@ -137,7 +137,15 @@ describe('load checks', () => {
     expect(diagnostics('constant k = (given x: x + 1)(5)\n')).toEqual([
       'not constant 1:30',
     ]);
+    expect(
+      diagnostics('function f n\n  return n\nend f\nconstant k = f(1)(2)\n'),
+    ).toEqual(['not constant 4:14']);
     expect(diagnostics('constant k = 42(1)\n')).toEqual(['not constant 1:16']);
+    expect(
+      diagnostics(
+        'function f n\n  return given m: n + m\nend f\non go\n  return << <<1, 2>> as (f(1)(1)) bytes >>\nend go',
+      ),
+    ).toEqual([]);
   });
 
   test('reports not a value on parenthesised Built-ins and Handlers', () => {

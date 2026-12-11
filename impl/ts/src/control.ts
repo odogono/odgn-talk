@@ -379,6 +379,27 @@ const checkWhose = (condition: SemanticNode, report: Report) => {
 };
 
 /**
+ * A Binary Pattern size expression may not hold a computed call (ADR 0197).
+ * Only `Field` (Binary Pattern) invokes this; Binary Builds (`as (e) bytes`)
+ * are ordinary expressions and stay allowed.
+ */
+const checkBinaryPatternSize = (fieldType: SemanticNode, report: Report) => {
+  const work: SemanticNode[] = [fieldType];
+  while (work.length) {
+    const node = work.pop()!;
+    if (node.rule === 'CallArgs') {
+      report('not in a guard', node.children[0] as Leaf);
+    }
+    for (let index = node.children.length - 1; index >= 0; index--) {
+      const child = node.children[index]!;
+      if (child.kind === 'node') {
+        work.push(child);
+      }
+    }
+  }
+};
+
+/**
  * Check where control-flow statements, `pass`, `the target`, `private`,
  * what Library code may not use,
  * Guard contents and Handler suffixes may appear. Each Handler, function and
@@ -639,21 +660,8 @@ export const checkControl = (
         if (child.rule === 'Expression' && node.rule === 'Whose') {
           checkWhose(child, report);
         }
-        if (child.rule === 'Expression' && node.rule === 'FieldType') {
-          // A Binary Pattern size may not hold a computed call (ADR 0197).
-          const sizeWork: SemanticNode[] = [child];
-          while (sizeWork.length) {
-            const cur = sizeWork.pop()!;
-            if (cur.rule === 'CallArgs') {
-              report('not in a guard', cur.children[0] as Leaf);
-            }
-            for (let i = cur.children.length - 1; i >= 0; i--) {
-              const sub = cur.children[i]!;
-              if (sub.kind === 'node') {
-                sizeWork.push(sub);
-              }
-            }
-          }
+        if (child.rule === 'FieldType' && node.rule === 'Field') {
+          checkBinaryPatternSize(child, report);
         }
         // A `finally` block's own loops may still be left by `exit repeat`.
         const cleanup = word(children[index - 1], 'finally');
