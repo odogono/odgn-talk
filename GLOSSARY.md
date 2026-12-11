@@ -506,7 +506,7 @@ To move a Run stopped at a Breakpoint on by one statement: Step In follows a cal
 _Avoid_: Step (alone), single-step, next
 
 **Stopped Run**:
-A Run held partway through at a Breakpoint or after a Statement Step while its Play Session is Paused; Watches and the Message Box evaluate in one of its frames, and a Resume or Statement Step continues it.
+A Run held partway through at a Breakpoint, after a Statement Step or at a Recovery Pause while its Play Session is Paused; Watches and the Message Box evaluate in one of its frames, and a Resume or Statement Step continues it. At a Recovery Pause only a Debugger Choice continues it, and a Resume or Statement Step declines.
 _Avoid_: halted Run, broken Run, stopped session
 
 **Punch In**:
@@ -518,7 +518,7 @@ A window in Folio where an author types one line of NorthTalk and runs it at onc
 _Avoid_: console, REPL, Message (for the window)
 
 **Variables window**:
-A window in Folio that, while browsing, shows the Script Variables of the Project's Script, the showing Page's Script and the Scripts of that Page's Elements with their current values, and, while a Run is stopped at a Breakpoint, that Run's frames and their locals. After the Play Session ends it keeps the last values it showed until the next session starts.
+A window in Folio that, while browsing, shows the Script Variables of the Project's Script, the showing Page's Script and the Scripts of that Page's Elements with their current values, and, while a Run is stopped, that Run's frames and their locals, with the Recovery Offers a Debugger Choice can take at a Recovery Pause. After the Play Session ends it keeps the last values it showed until the next session starts.
 _Avoid_: inspector, debugger window, watch window
 
 **Watch**:

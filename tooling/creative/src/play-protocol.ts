@@ -141,6 +141,18 @@ export type PlayRequest =
   /** Whether an uncaught Script error stops its Run as a Breakpoint does. */
   | { kind: 'pauseOnErrors'; on: boolean; session: number }
   /**
+   * Whether a Run that would end `errored` while Recovery Offers remain
+   * stops in a Recovery Pause (ADR 0196).
+   */
+  | { kind: 'recoveryPause'; on: boolean; session: number }
+  /**
+   * A Debugger Choice at the Recovery Pause: an offer, its arguments as
+   * expressions run in the innermost frame (ADR 0196), or `unwind` to
+   * decline. A refused choice keeps the pause, its reason in `recovery`.
+   */
+  | { args: string[]; kind: 'chooseOffer'; name: string; session: number }
+  | { kind: 'unwind'; session: number }
+  /**
    * Pause, Resume and Step act on the session's Play clock (ADR 0128).
    * Resume also continues a Run stopped at a Breakpoint; Step is refused
    * while one is stopped.
@@ -178,11 +190,43 @@ export type FrameView = {
   place?: SourcePlace;
 };
 
+/** A Recovery Offer a Debugger Choice can take, with its parameter names. */
+export type OfferView = {
+  /** Where its `offer` is declared, as the author knows it. */
+  label: string;
+  line: number;
+  name: string;
+  params: string[];
+  /** Absent for code an author cannot open. */
+  place?: SourcePlace;
+};
+
 /**
- * A Run stopped at a Breakpoint, partway through a Statement Step, or before
- * an uncaught error, given by `error`, unwinds.
+ * A Recovery Pause (ADR 0196): the eligible offers, which of the Run's
+ * Recovery Pauses it is, from 1, and why the last choice was refused, if it
+ * was.
  */
-export type StoppedRun = { error?: string; frames: FrameView[]; run: string };
+export type RecoveryView = {
+  offers: OfferView[];
+  pause: number;
+  refused?: string;
+};
+
+/** What the offers strip asks for: an offer with its argument expressions, or Unwind. */
+export type RecoveryChoice =
+  { args: string[]; name: string; unwind?: undefined } | { unwind: true };
+
+/**
+ * A Run stopped at a Breakpoint, partway through a Statement Step, before
+ * an uncaught error, given by `error`, unwinds, or in a Recovery Pause,
+ * given by `recovery`.
+ */
+export type StoppedRun = {
+  error?: string;
+  frames: FrameView[];
+  recovery?: RecoveryView;
+  run: string;
+};
 
 /** A Script problem, its owner given by `ownerId`; a Library's by its id. */
 export type ProblemView = {

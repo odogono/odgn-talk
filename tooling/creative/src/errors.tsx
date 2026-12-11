@@ -54,19 +54,24 @@ const ErrorsPanel = ({
   onClear,
   onOpen,
   onPauseOnErrors,
+  onRecoveryPause,
+  recoveryPause,
 }: {
   fix: SoundFix;
   onClear: () => void;
   onOpen: (problem: ReportedProblem) => void;
   onPauseOnErrors: (on: boolean) => void;
+  onRecoveryPause: (on: boolean) => void;
   pauseOnErrors: Signal<boolean>;
   problems: Signal<readonly ReportedProblem[]>;
+  recoveryPause: Signal<boolean>;
 }) => {
   const list = problems.value;
   void fix.project.value;
   return (
     <>
       <label
+        className="pause-option"
         id="pause-on-errors"
         title="While browsing, stop a Run at the statement raising an error no try catches"
       >
@@ -76,6 +81,18 @@ const ErrorsPanel = ({
           type="checkbox"
         />
         Pause on errors
+      </label>
+      <label
+        className="pause-option"
+        id="recovery-pause"
+        title="While browsing, stop a Run an error would end while Recovery Offers remain, to choose one or unwind"
+      >
+        <input
+          checked={recoveryPause.value}
+          onChange={event => onRecoveryPause(event.currentTarget.checked)}
+          type="checkbox"
+        />
+        Pause to choose recovery
       </label>
       <p className="muted" hidden={list.length > 0} id="errors-empty">
         No errors. Script errors from browsing or presenting appear here.
@@ -125,6 +142,11 @@ export class ErrorsWindow {
   readonly #problems = signal<readonly ReportedProblem[]>([]);
   /** Whether an uncaught error stops its Run while browsing; off at first. */
   readonly pauseOnErrors = signal(false);
+  /**
+   * Whether an error that would end a Run while Recovery Offers remain stops
+   * it in a Recovery Pause while browsing (ADR 0196); on at first.
+   */
+  readonly recoveryPause = signal(true);
   /** Bumped on each redraw, so quick fixes follow the Project. */
   readonly #projectVersion = signal(0);
   #nextKey = 0;
@@ -154,8 +176,12 @@ export class ErrorsWindow {
         onPauseOnErrors={on => {
           this.pauseOnErrors.value = on;
         }}
+        onRecoveryPause={on => {
+          this.recoveryPause.value = on;
+        }}
         pauseOnErrors={this.pauseOnErrors}
         problems={this.#problems}
+        recoveryPause={this.recoveryPause}
       />,
       byId('errors-panel'),
     );

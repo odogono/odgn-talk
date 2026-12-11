@@ -3,13 +3,20 @@
 // ends, until the next one starts, as the Errors window keeps its list.
 // Its Watches (#1210) are kept across sessions of one Project, and are
 // evaluated by the worker only while Play is paused (ADR 0129). A Run stopped
-// at a Breakpoint shows its frames and their locals first (ADR 0147).
+// at a Breakpoint shows its frames and their locals first (ADR 0147). At a
+// Recovery Pause the offers strip comes before them (ADR 0196).
 import { signal, type Signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { render } from 'preact';
 import { byId } from './dom';
 import { copySource } from './copy-source';
-import { type FrameView, type StoppedRun } from './play-protocol';
+import {
+  type FrameView,
+  type OfferView,
+  type RecoveryChoice,
+  type RecoveryView,
+  type StoppedRun,
+} from './play-protocol';
 import {
   rowValues,
   sourceOf,
@@ -203,11 +210,104 @@ const InspectedSection = ({
 };
 
 /**
+ * An offer's button, named with its parameters. One without parameters is
+ * chosen at once; one with them opens a field for each, run as Watches are.
+ */
+const OfferChoice = ({
+  offer,
+  onChoice,
+}: {
+  offer: OfferView;
+  onChoice: (choice: RecoveryChoice) => void;
+}) => {
+  const [open, setOpen] = useState(false);
+  const signature = `${offer.name}(${offer.params.join(', ')})`;
+  const declared = `Declared in ${offer.label} · line ${offer.line}`;
+  if (!open) {
+    return (
+      <button
+        className="offer"
+        onClick={() =>
+          offer.params.length
+            ? setOpen(true)
+            : onChoice({ name: offer.name, args: [] })
+        }
+        title={declared}
+        type="button"
+      >
+        {signature}
+      </button>
+    );
+  }
+  // Read from the form, which may be submitted before a re-render.
+  const choose = (event: Event) => {
+    event.preventDefault();
+    const fields = (event.currentTarget as HTMLFormElement).querySelectorAll(
+      'input',
+    );
+    onChoice({ name: offer.name, args: [...fields].map(f => f.value) });
+  };
+  return (
+    <form className="offer-args" onSubmit={choose} title={declared}>
+      <span className="offer-name">{offer.name}</span>
+      {offer.params.map((param, index) => (
+        <input
+          aria-label={`${offer.name} ${param}`}
+          autoFocus={index === 0}
+          key={param}
+          placeholder={param}
+          required
+        />
+      ))}
+      <button type="submit">Choose</button>
+      <button onClick={() => setOpen(false)} type="button">
+        Cancel
+      </button>
+    </form>
+  );
+};
+
+/**
+ * The offers strip at a Recovery Pause: a button per eligible offer, and
+ * Unwind, which declines, as Resume does.
+ */
+const OffersStrip = ({
+  onChoice,
+  recovery,
+}: {
+  onChoice: (choice: RecoveryChoice) => void;
+  recovery: RecoveryView;
+}) => (
+  <div aria-label="Recovery Offers" className="offers-strip" role="group">
+    {recovery.offers.map(offer => (
+      <OfferChoice key={offer.name} offer={offer} onChoice={onChoice} />
+    ))}
+    <button
+      className="unwind"
+      onClick={() => onChoice({ unwind: true })}
+      title="Decline: run the cleanup and end the Run with its error"
+      type="button"
+    >
+      Unwind
+    </button>
+    {recovery.offers.some(offer => offer.params.length) && (
+      <p className="muted">Arguments run in the innermost frame.</p>
+    )}
+    {recovery.refused !== undefined && (
+      <p className="offer-refused" role="alert">
+        {recovery.refused}
+      </p>
+    )}
+  </div>
+);
+
+/**
  * A stopped Run's frames, innermost first. Clicking one selects it, as the
  * context Watches and the Message Box run in, and opens its line.
  */
 const StoppedSection = ({
   expanded,
+  onChoice,
   onFrame,
   onSelect,
   onToggle,
@@ -215,6 +315,7 @@ const StoppedSection = ({
   stopped,
 }: {
   expanded: ReadonlySet<string>;
+  onChoice: (choice: RecoveryChoice) => void;
   onFrame: (frame: FrameView, index: number) => void;
   onSelect: (owner: number) => void;
   onToggle: (key: string) => void;
@@ -225,10 +326,20 @@ const StoppedSection = ({
   return run ? (
     <section className="variables-stopped">
       <h3>
-        {run.error === undefined
-          ? 'Stopped at a Breakpoint'
-          : `Stopped at an error: ${run.error}`}
+        {run.recovery
+          ? `Recovery Pause: ${run.error ?? ''}`
+          : run.error === undefined
+            ? 'Stopped at a Breakpoint'
+            : `Stopped at an error: ${run.error}`}
       </h3>
+      {run.recovery && (
+        // Keyed by pause, so each one starts with its fields closed.
+        <OffersStrip
+          key={`${run.run}:${run.recovery.pause}`}
+          onChoice={onChoice}
+          recovery={run.recovery}
+        />
+      )}
       {run.frames.map((frame, index) => (
         <section
           aria-current={index === selected.value ? 'true' : undefined}
@@ -494,6 +605,7 @@ let nextWatch = 1;
 
 const VariablesPanel = ({
   inspected,
+  onChoice,
   onFrame,
   onSelect,
   onToggle,
@@ -504,6 +616,7 @@ const VariablesPanel = ({
   watching,
 }: {
   inspected: Signal<Inspected | undefined>;
+  onChoice: (choice: RecoveryChoice) => void;
   onFrame: (frame: FrameView, index: number) => void;
   onSelect: (owner: number) => void;
   onToggle: (key: string) => void;
@@ -518,6 +631,7 @@ const VariablesPanel = ({
     <>
       <StoppedSection
         expanded={expanded}
+        onChoice={onChoice}
         onFrame={onFrame}
         onSelect={onSelect}
         onToggle={onToggle}
@@ -586,17 +700,20 @@ export class VariablesWindow {
   #values = new Map<string, string>();
 
   /**
-   * `onWatches` hears each change to the list of Watches, and `onFrame` each
-   * click on a stopped Run's frame.
+   * `onWatches` hears each change to the list of Watches, `onFrame` each
+   * click on a stopped Run's frame, and `onChoice` each Debugger Choice
+   * made in the offers strip.
    */
   constructor(
     onSelect: (owner: number) => void,
     private readonly onWatches: () => void = () => {},
     onFrame: (frame: FrameView, index: number) => void = () => {},
+    onChoice: (choice: RecoveryChoice) => void = () => {},
   ) {
     render(
       <VariablesPanel
         inspected={this.#inspected}
+        onChoice={onChoice}
         onFrame={(frame, index) => {
           this.#frame.value = index;
           onFrame(frame, index);
@@ -748,7 +865,7 @@ export class VariablesWindow {
     this.#stopped.value = undefined;
   }
 
-  /** Shows the Run a Breakpoint stopped, or that none is. */
+  /** Shows the stopped Run, its offers at a Recovery Pause, or that none is. */
   stoppedRun(run: StoppedRun | undefined): void {
     if (JSON.stringify(run) !== JSON.stringify(this.#stopped.value)) {
       // Another Run's stop starts at its innermost frame, as the worker's does.

@@ -15,7 +15,11 @@ export const RECORDED_SCRIPT = 'recorded.test';
 
 /** Input a Recorded Test can't replay, as its comment names it. */
 export type Unrecorded =
-  'typing' | 'a prompt answer' | 'a held press' | 'Palette input';
+  | 'typing'
+  | 'a prompt answer'
+  | 'a held press'
+  | 'Palette input'
+  | 'a Debugger Choice';
 
 type Event = { at: number } & (
   | { key: string; kind: 'key' }

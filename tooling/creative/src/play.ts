@@ -257,7 +257,34 @@ export class PlaySession {
    * never asks (ADR 0147).
    */
   get debug(): DebugController {
-    return (this.#debug ??= this.group.debug());
+    if (!this.#debug) {
+      this.#debug = this.group.debug();
+      this.#debug.pauseOn(this.#pauseOn);
+    }
+    return this.#debug;
+  }
+  #pauseOn = { recoveryPause: false, uncaughtError: false };
+  /**
+   * Whether an uncaught error, or an Error that would end a Run while
+   * Recovery Offers remain (ADR 0196), stops its Run. Each makes the debug
+   * controller only when it could stop one: a Recovery Pause waits for
+   * loaded code that declares an offer.
+   */
+  pauseOn(options: { recoveryPause?: boolean; uncaughtError?: boolean }): void {
+    this.#pauseOn = { ...this.#pauseOn, ...options };
+    if (
+      this.debugging ||
+      this.#pauseOn.uncaughtError ||
+      (this.#pauseOn.recoveryPause && this.group.declaresOffers())
+    ) {
+      this.debug.pauseOn(this.#pauseOn);
+    }
+  }
+  /** Code was loaded: an offer it declares may want the debugger now. */
+  #loaded(): void {
+    if (this.#pauseOn.recoveryPause && !this.debugging) {
+      this.pauseOn({});
+    }
   }
   /** Whether the debug controller has been made. */
   get debugging(): boolean {
@@ -1188,6 +1215,7 @@ export class PlaySession {
       objects,
       grants: this.#grants,
     });
+    this.#loaded();
     return name;
   }
   #targets = new Map<
@@ -1267,6 +1295,7 @@ export class PlaySession {
             continue;
           }
           script.extend(source);
+          this.#loaded();
           extended = true;
           break;
         } catch (error) {
@@ -1410,6 +1439,7 @@ export class PlaySession {
             grants: this.#grants,
           });
         }
+        this.#loaded();
         this.#register(name, owner, owner.script);
         this.#openScript(name, owner.script);
       } catch (error) {
@@ -1579,6 +1609,7 @@ export class PlaySession {
           .reload(source, 'carry variables', { keepMailbox: true });
         this.fuel.observe(reports);
         this.performance.reports(reports);
+        this.#loaded();
       } catch (error) {
         this.#punchFailed(error, authored);
         continue;
@@ -1626,6 +1657,7 @@ export class PlaySession {
       );
       this.fuel.observe(reports);
       this.performance.reports(reports);
+      this.#loaded();
     } catch (error) {
       this.#punchFailed(error, this.project, library);
       return;

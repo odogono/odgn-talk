@@ -1253,3 +1253,117 @@ test('while a Run is stopped, the Message Box and Watches run in the selected fr
   request({ kind: 'resume', session: 1 });
   await until(() => !mirror.paused);
 });
+
+// A Script whose Error leaves Recovery Offers that nothing chooses (ADR 0196).
+const offering = [
+  'function convert v',
+  ' try',
+  '  throw "bad"',
+  ' offer useValue x',
+  '  return x',
+  ' offer skip',
+  '  return "skipped"',
+  ' end try',
+  'end convert',
+  'on click',
+  ' set the label of me to convert(1)',
+  'end click',
+].join('\n');
+
+const recovering = (script = offering) => {
+  const project = fixture();
+  project.pages[0]!.elements[0]!.script = script;
+  const hosting = hosted(project);
+  const go = project.pages[0]!.elements[0]!.id!;
+  const label = () => {
+    const e = hosting.element('go');
+    return e.kind === 'button' ? e.label : undefined;
+  };
+  const problems = () => hosting.views.flatMap(view => view.problems);
+  const click = () =>
+    hosting.request({
+      kind: 'send',
+      session: 1,
+      pageIndex: 0,
+      target: 'go',
+      message: 'click',
+    });
+  return { ...hosting, click, go, label, problems };
+};
+
+test('a Recovery Pause lists the offers and takes a choice with an argument', async () => {
+  const { click, go, label, mirror, problems, request } = recovering();
+  request({ kind: 'recoveryPause', session: 1, on: true });
+  click();
+  await until(() => mirror.stoppedRun?.recovery !== undefined);
+  expect(mirror.paused).toBe(true);
+  expect(mirror.stoppedRun).toMatchObject({
+    error: 'bad',
+    frames: [{ label: 'convert in go', line: 3 }, { label: 'click in go' }],
+    recovery: {
+      offers: [
+        {
+          name: 'useValue',
+          params: ['x'],
+          label: 'go',
+          line: 4,
+          place: { kind: 'script', id: go },
+        },
+        { name: 'skip', params: [], line: 6 },
+      ],
+    },
+  });
+  // A refused choice keeps the pause, with its reason.
+  request({ kind: 'chooseOffer', session: 1, name: 'useValue', args: ['v +'] });
+  await until(() => mirror.stoppedRun?.recovery?.refused !== undefined);
+  expect(mirror.stoppedRun!.recovery!.refused).toMatch(/^Argument 1: /);
+  expect(mirror.paused).toBe(true);
+  // The argument runs in the innermost frame, where `v` is 1.
+  request({
+    kind: 'chooseOffer',
+    session: 1,
+    name: 'useValue',
+    args: ['"chose " & v'],
+  });
+  await until(() => label() === 'chose 1');
+  expect(mirror.stoppedRun).toBeUndefined();
+  expect(mirror.paused).toBe(false);
+  expect(problems()).toEqual([]);
+});
+
+test('Unwind declines a Recovery Pause, so the Run ends errored', async () => {
+  const { click, label, mirror, problems, request } = recovering();
+  request({ kind: 'recoveryPause', session: 1, on: true });
+  click();
+  await until(() => mirror.stoppedRun?.recovery !== undefined);
+  request({ kind: 'unwind', session: 1 });
+  await until(() => problems().length > 0);
+  expect(problems()[0]).toMatchObject({ line: 3 });
+  expect(mirror.stoppedRun).toBeUndefined();
+  expect(mirror.paused).toBe(false);
+  expect(label()).toBe('Button');
+});
+
+test('offers Punched In later pause, and switching the option off stops pausing', async () => {
+  const plain = 'on click\n set the label of me to "plain"\nend click';
+  const { click, go, label, mirror, problems, request } = recovering(plain);
+  request({ kind: 'recoveryPause', session: 1, on: true });
+  click();
+  await until(() => label() === 'plain');
+  // Offers loaded later still pause.
+  request({
+    kind: 'punchIn',
+    session: 1,
+    place: { kind: 'script', id: go },
+    source: offering,
+  });
+  click();
+  await until(() => mirror.stoppedRun?.recovery !== undefined);
+  request({ kind: 'chooseOffer', session: 1, name: 'skip', args: [] });
+  await until(() => label() === 'skipped');
+  // Switched off, the Error ends the Run as it would have.
+  request({ kind: 'recoveryPause', session: 1, on: false });
+  click();
+  await until(() => problems().length > 0);
+  expect(mirror.stoppedRun).toBeUndefined();
+});
