@@ -988,12 +988,11 @@ export class Parser {
     const nameTok = this.next();
     const name = nameTok.v;
     const p = this.peek(0);
-    if ((this.isOp(p, '(') && !p.spaceBefore) || this.isOp(p, "'s")) {
+    const callOpen = this.isCallOpen(p);
+    if (callOpen || this.isOp(p, "'s")) {
       const start = this.at(
         nameTok,
-        this.isOp(p, '(') && !p.spaceBefore
-          ? this.call(name)
-          : { k: 'Name', name },
+        callOpen ? this.call(name) : { k: 'Name', name },
       );
       const call = this.postfix(start);
       if (call.k !== 'Call' && call.k !== 'CallValue') {
@@ -1630,7 +1629,7 @@ export class Parser {
     const name = this.name();
     let args: Node[] = [];
     const open = this.peek(0, 'operator');
-    if (this.isOp(open, '(') && !open.spaceBefore) {
+    if (this.isCallOpen(open)) {
       this.next('operator');
       if (!this.isOp(this.peek(0), ')')) {
         args = this.exprList();
@@ -2101,7 +2100,7 @@ export class Parser {
         });
         continue;
       }
-      if (this.isOp(p, '(') && !p.spaceBefore) {
+      if (this.isCallOpen(p)) {
         const op = this.next('operator');
         e = this.at(op, {
           k: 'CallValue',
@@ -2129,6 +2128,10 @@ export class Parser {
       return 'code points';
     }
     return this.next().v;
+  }
+
+  isCallOpen(t: Token): boolean {
+    return this.isOp(t, '(') && !t.spaceBefore;
   }
 
   callArgsList(): Node[] {
@@ -2318,7 +2321,7 @@ export class Parser {
     }
     this.next();
     const p = this.peek(0, 'operator');
-    if (this.isOp(p, '(') && !p.spaceBefore) {
+    if (this.isCallOpen(p)) {
       return this.call(w);
     }
     if (t.pos === this.whoseKeyAt) {
