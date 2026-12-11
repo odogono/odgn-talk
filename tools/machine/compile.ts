@@ -2690,7 +2690,11 @@ export class BodyCompiler {
     if (this.join && s.wait) {
       this.fail(s, 'a waiting call statement is not in a join');
     }
-    this.call(s.call, s.wait);
+    if (s.call.k === 'CallValue') {
+      this.callValue(s.call, s.wait);
+    } else {
+      this.call(s.call, s.wait);
+    }
     this.emit('store', [0], ['it']);
     this.storeResultTarget(s.into);
   }
@@ -3287,6 +3291,8 @@ export class BodyCompiler {
         return void this.load(n.name, n);
       case 'Call':
         return this.call(n, false);
+      case 'CallValue':
+        return this.callValue(n, false);
       case 'AskExpr':
         return this.askExpr(n);
       case 'otherwise': {
@@ -3707,6 +3713,13 @@ export class BodyCompiler {
       this.at(f.value);
       this.emit('bytes-field', [fieldType(f.type)]);
     }
+  }
+
+  callValue(n: Node, wait: boolean) {
+    this.expr(n.callee);
+    n.args.forEach((a: Node) => this.expr(a));
+    this.at(n);
+    this.emit(wait ? 'call-value-wait' : 'call-value', [n.args.length]);
   }
 
   call(n: Node, wait: boolean) {

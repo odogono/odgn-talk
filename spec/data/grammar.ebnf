@@ -48,7 +48,7 @@ LineBreak      ::= #xD #xA | #xA | #xD
 Comment        ::= '--' [^#xA#xD]*
 Space          ::= ( #x20 | #x9 )+
 NL             ::= LineBreak  /* one that ends its line; the end of the source is one too */
-CallOpen       ::= '('  /* straight after a Name, with nothing between */
+CallOpen       ::= '('  /* straight after a Postfix operand or a ChooseOffer Name, with nothing between */
 PatternOpen    ::= '<'  /* in operand position */
 PatternClose   ::= '>'  /* inside a Text Pattern, always one character */
 BinaryOpen     ::= '<<'  /* in operand position */
@@ -139,7 +139,8 @@ Exit           ::= 'exit' 'repeat'
 Next           ::= 'next' 'repeat'
 Throw          ::= 'throw' Expression
 Replace        ::= 'replace' 'first'? ChunkLevel 'in' Container 'with' Expression
-CallStatement  ::= Call ResultTarget? AndWait?
+CallStatement  ::= Name ( "'s" Key | CallOpen ExpressionList? ')' )+ ResultTarget? AndWait?
+                   /* must end in a call */
 CommandCall    ::= CommandPhrase ResultTarget? AndWait?
 CommandPhrase  ::= Name ( Expression ( ( ',' Expression )* | ( Label Expression )+ ) )?
 ExpressionList ::= Expression ( ',' Expression )*
@@ -213,14 +214,13 @@ PathAccess     ::= ChunkLevel ( 'at' ChunkLevel )*
 
 ChunkLevel     ::= Postfix ( 'delimited' 'by' Postfix )?
                    /* `delimited by` only after a Chunk Expression or a plural chunk property */
-Postfix        ::= Primary ( "'s" Key )*
+Postfix        ::= Primary ( "'s" Key | CallOpen ExpressionList? ')' )*
 Key            ::= 'code' 'points' | Word
 Primary        ::= Number Unit? | Text | InterpolatedText | PathLiteral | TextPattern | BinaryBuild
                  | '(' Expression ')' | AskExpression
                  | List | Map | 'true' | 'false' | 'nothing' | 'it' | 'me'
-                 | The | ReplaceExpression | MatchSearch | ObjectElement | Chunk | Call | Name
+                 | The | ReplaceExpression | MatchSearch | ObjectElement | Chunk | Name
 AskExpression  ::= '(' 'ask' Expression ( 'to' | 'for' ) Word OperationArgs? ')'
-Call           ::= Name CallOpen ExpressionList? ')'
 Chunk          ::= ChunkWord Range 'of' Postfix
 ChunkWord      ::= 'code' ( 'point' | 'points' ) | Name  /* a chunk kind's singular or plural */
 ObjectElement  ::= ( 'element' | 'elements' ) Range 'of' Postfix
