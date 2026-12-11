@@ -1,0 +1,5 @@
+on go b
+  match b
+    when << body: (abs(-1)(2)) bytes >> then return body
+  end match
+end go

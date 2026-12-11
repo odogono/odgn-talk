@@ -1,0 +1,14 @@
+# Unblessed: postfix Function Value calls disassembly (#2490); first blessing awaits human review.
+kind = "disassembly"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "postfix"
+source = "postfix.talk"
+
+[[disassembly]]
+unit = "postfix"
+expected = "postfix.dis"

@@ -1,0 +1,6 @@
+function f n
+  return n
+end f
+
+constant k1 = (given x: x + 1)(5)
+constant k2 = f(1)(2)

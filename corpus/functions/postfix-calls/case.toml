@@ -1,0 +1,30 @@
+# Unblessed: postfix Function Value calls, runtime errors, foreign and wait, and load diagnostics (#2490); first blessing awaits human review.
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "worker"
+source = "worker.talk"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+
+[[scripts]]
+name = "bad-guard"
+source = "bad-guard.talk"
+
+[[scripts]]
+name = "bad-whose"
+source = "bad-whose.talk"
+
+[[scripts]]
+name = "bad-const"
+source = "bad-const.talk"
+
+[[scripts]]
+name = "bad-bin-pat"
+source = "bad-bin-pat.talk"

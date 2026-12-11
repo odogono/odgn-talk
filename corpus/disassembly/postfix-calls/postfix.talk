@@ -1,0 +1,16 @@
+function times k
+  return given x: x * k
+end times
+
+function makeFetcher u
+  return given: u
+end makeFetcher
+
+on demo rule, v, url, doc
+  put times(3)(14) into a
+  put (the transform of rule)(v) into b
+  put rule's transform(v) into c
+  makeFetcher(url)() into body and wait
+  rule's onSave(doc) into ok and wait
+  return [a, b, c, body, ok]
+end demo
