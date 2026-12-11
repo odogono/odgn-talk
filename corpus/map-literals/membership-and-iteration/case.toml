@@ -1,0 +1,15 @@
+# membership-and-iteration: map membership with `is in` / `is not in`
+# (including keys holding `nothing`, non-text left operands, `ignoring case`,
+# and `wrong kind` with `expected` `"list"`) and map iteration with
+# `repeat for each p in m` (snapshot in insertion order yielding `{key, value}`
+# maps; ADR 0198, #2489).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "maps"
+source = "maps.talk"

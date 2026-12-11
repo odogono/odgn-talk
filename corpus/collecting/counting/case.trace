@@ -1,0 +1,19 @@
+# Unblessed: repeat ... counting i pass counters and load diagnostics (#2489, ADR 0198); first blessing awaits human review.
+> load counts identity=9e4256ae664f9900f65e829c8b2ca4465a4b78b80d0c665b64a22ba5b002664d
+> load bad identity=e892bd9d6d6f5d959ac0761b1548eeb8ed836e31a6e25f3ef6f6cbe09383a82d
+diag bad code="can't write" pos=6:16 end=6:17
+diag bad code="can't write" pos=7:9 end=7:10
+diag bad code="can't write" pos=8:29 end=8:30
+diag bad code="can't write" pos=10:38 end=10:39
+diag bad code="name clash" pos=13:36 end=13:37
+diag bad code="name clash" pos=15:56 end=15:57
+diag bad code="name clash" pos=17:27 end=17:29
+diag bad code="name clash" pos=19:27 end=19:29
+> request d1 to=counts message=runAll
+> pump clock=2026-10-06T12:00:00Z
+raise counts/r1 code="no match" at=counts:194 pos=39:5
+seg counts/r1 start delivery=d1 handler=runAll clause=1 fuel=595 alloc=3516 state=0 end=return
+run counts/r1 outcome=completed delivery=d1 handler=runAll value=[[[1, 10], [2, 11], [3, 12]], 3, 0, [[1, "x", 1], [2, "y", 2]], [1, 2, 3], [1, 2], 3, 2, [[1, "a"], [3, "c"]], 2, 0, 0] fuel=595 alloc=3516
+pumped state=idle fuel=595
+> vars
+vars counts

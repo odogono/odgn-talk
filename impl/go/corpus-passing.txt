@@ -140,6 +140,7 @@ capabilities/standard-user-busy
 capabilities/standard-user-cancel
 capabilities/standard-user-timeout
 collecting/condition-target
+collecting/counting
 collecting/exit
 collecting/next-filter
 collecting/partial-error
@@ -541,6 +542,7 @@ fallback/clause-shapes
 load-diagnostics/negated-shape
 fallback/clause-mismatches
 conditional-expressions/values
+map-literals/membership-and-iteration
 map-literals/values
 builtins/literal-shapes
 functions/parameter-shapes

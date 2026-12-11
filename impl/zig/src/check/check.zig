@@ -1243,6 +1243,9 @@ const Checker = struct {
                     .@"while", .until, .times => |e| try c.collectExpr(s, e),
                     .forever => {},
                 }
+                if (r.counting) |cnt| {
+                    try c.bind(s, cnt.name, true);
+                }
                 if (r.collecting) |col| {
                     try c.bind(s, col.into, true);
                     try c.collectExpr(s, col.value);
@@ -1614,18 +1617,33 @@ const Checker = struct {
                 }
                 var inner = w;
                 inner.loops += 1;
+                var names: std.ArrayList([]const u8) = .empty;
+                if (r.counting != null or r.collecting != null) {
+                    try names.appendSlice(c.a, w.collecting);
+                }
+                if (r.counting) |cnt| {
+                    if (among(c.text(cnt.name), w.collecting)) try c.report(.cant_write, cnt.name);
+                    if (r.head == .for_each and c.patternBinds(r.head.for_each.pattern, c.text(cnt.name))) try c.report(.name_clash, cnt.name);
+                    try names.append(c.a, c.text(cnt.name));
+                    try c.refs.put(c.a, cnt.name, .local);
+                }
                 if (r.collecting) |col| {
                     // The target is written by the loop alone.
                     if (among(c.text(col.into), w.collecting)) try c.report(.cant_write, col.into);
                     if (r.head == .for_each and c.patternBinds(r.head.for_each.pattern, c.text(col.into))) try c.report(.name_clash, col.into);
-                    var names: std.ArrayList([]const u8) = .empty;
-                    try names.appendSlice(c.a, w.collecting);
+                    if (r.counting) |cnt| {
+                        if (std.mem.eql(u8, c.text(cnt.name), c.text(col.into))) try c.report(.name_clash, col.into);
+                    }
                     try names.append(c.a, c.text(col.into));
-                    inner.collecting = names.items;
                     try c.refs.put(c.a, col.into, .local);
-                    try c.block(s, r.body, inner);
+                }
+                if (r.counting != null or r.collecting != null) {
+                    inner.collecting = names.items;
+                }
+                try c.block(s, r.body, inner);
+                if (r.collecting) |col| {
                     try c.expr(s, col.value, .normal);
-                } else try c.block(s, r.body, inner);
+                }
             },
             .match => |m| {
                 try c.expr(s, m.subject, .normal);

@@ -495,7 +495,7 @@ test('collecting clauses replay exactly with and without save/restore', () => {
   const cases = readdirSync(root).filter(name =>
     statSync(resolve(root, name)).isDirectory(),
   );
-  expect(cases).toHaveLength(6);
+  expect(cases).toHaveLength(7);
   for (const name of cases) {
     const dir = resolve(root, name);
     const setup = Bun.TOML.parse(

@@ -1196,7 +1196,25 @@ const Frame = struct {
         try f.mark(end);
     }
 
+    const CountTarget = struct { slot: u32, keyword: Tok };
+
+    fn bumpCount(f: *Frame, count: ?CountTarget) Allocator.Error!void {
+        if (count) |c| {
+            try f.load(c.slot, c.keyword);
+            try f.constAt(try f.l.constant("n1", "1"), c.keyword);
+            try f.emit(.add, &.{}, c.keyword, "");
+            try f.store(c.slot, c.keyword);
+        }
+    }
+
     fn repeat(f: *Frame, first: Tok, r: ast.Repeat) Allocator.Error!void {
+        var count: ?CountTarget = null;
+        if (r.counting) |c| {
+            try f.constAt(try f.l.constant("n0", "0"), c.keyword);
+            const slot = f.names.get(f.l.text(c.name)).?;
+            try f.store(slot, c.keyword);
+            count = .{ .slot = slot, .keyword = c.keyword };
+        }
         var collect: ?u32 = null;
         if (r.collecting) |c| {
             try f.emit(.list, &.{.{ .int = 0 }}, c.keyword, "");
@@ -1214,6 +1232,7 @@ const Frame = struct {
                 f.depth += 1;
                 try f.mark(top);
                 try f.jump(.next, exit, first);
+                try f.bumpCount(count);
                 const p = fe.pattern;
                 if (p.data == .name and p.bind_as == null) {
                     try f.store(f.names.get(f.l.text(p.data.name)).?, first);
@@ -1239,13 +1258,18 @@ const Frame = struct {
                 try f.mark(top);
                 try f.jump(.next, exit, first);
                 try f.emit(.pop, &.{}, first, "");
+                try f.bumpCount(count);
             },
             .@"while", .until => |e| {
                 try f.mark(top);
                 try f.expr(e);
                 try f.jump(if (r.head == .@"while") .branch_false else .branch_true, exit, first);
+                try f.bumpCount(count);
             },
-            .forever => try f.mark(top),
+            .forever => {
+                try f.mark(top);
+                try f.bumpCount(count);
+            },
         }
         try f.exits.append(f.a(), .{ .loop = .{ .next = top, .exit = exit, .iterator = iterator } });
         try f.block(r.body);

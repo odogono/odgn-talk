@@ -1,0 +1,45 @@
+on membership
+  put {a: 1, b: nothing} into m
+  return [
+    "a" is in m,
+    "b" is in m,
+    "c" is in m,
+    "c" is not in m,
+    "b" is not in m,
+    1 is in m,
+    nothing is in m,
+    "a" is in {},
+    "A" is in m ignoring case,
+    "A" is in m,
+    "B" is not in m ignoring case,
+    "Z" is in m ignoring case
+  ]
+end membership
+
+on badMember
+  return "a" is in 42
+end badMember
+
+on walk
+  put {b: 2, a: nothing, c: 3} into m
+  put [] into out
+  repeat for each {key, value} in m
+    put 99 into the d of m
+    delete the c of m
+    put [key, value] after out
+  end repeat
+  put [] into emptyOut
+  repeat for each entry in {}
+    put entry after emptyOut
+  end repeat
+  put [] into keysOnly
+  repeat for each {key: k} in {x: 10, y: 20}
+    put k after keysOnly
+  end repeat
+  return [out, emptyOut, keysOnly]
+end walk
+
+on badWalk
+  repeat for each x in 42
+  end repeat
+end badWalk

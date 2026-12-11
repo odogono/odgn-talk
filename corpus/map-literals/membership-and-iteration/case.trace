@@ -1,0 +1,20 @@
+# Unblessed: map membership with is in and map iteration with repeat for each (#2489, ADR 0198); first blessing awaits human review.
+> load maps identity=871ccdee91ff7514992e49780337712f92a76cf5b09e49817a27daa51f8e661c
+> request d1 to=maps message=membership
+> request d2 to=maps message=badMember
+> request d3 to=maps message=walk
+> request d4 to=maps message=badWalk
+> pump clock=2026-10-06T12:00:00Z
+seg maps/r1 start delivery=d1 handler=membership clause=1 fuel=104 alloc=338 state=96 end=return
+run maps/r1 outcome=completed delivery=d1 handler=membership value=[true, true, false, true, false, false, false, false, true, false, false, false] fuel=104 alloc=338
+raise maps/r2 code="wrong kind" at=maps:52 pos=20:14
+seg maps/r2 start delivery=d2 handler=badMember clause=1 fuel=12 alloc=0 state=64 end=error
+run maps/r2 outcome=errored delivery=d2 handler=badMember error={code: "wrong kind", expected: "list", got: "number", value: 42, at: {unit: "maps", handler: "badMember", line: 20, column: 14}} fuel=12 alloc=0
+seg maps/r3 start delivery=d3 handler=walk clause=1 fuel=244 alloc=1775 state=600 end=return
+run maps/r3 outcome=completed delivery=d3 handler=walk value=[[["b", 2], ["a", nothing], ["c", 3]], [], ["x", "y"]] fuel=244 alloc=1775
+raise maps/r4 code="wrong kind" at=maps:148 pos=43:3
+seg maps/r4 start delivery=d4 handler=badWalk clause=1 fuel=11 alloc=24 state=568 end=error
+run maps/r4 outcome=errored delivery=d4 handler=badWalk error={code: "wrong kind", expected: "list", got: "number", value: 42, at: {unit: "maps", handler: "badWalk", line: 43, column: 3}} fuel=11 alloc=24
+pumped state=idle fuel=371
+> vars
+vars maps

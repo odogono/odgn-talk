@@ -1,0 +1,51 @@
+on runAll
+  put [] into rangePairs
+  repeat for each n in 10..12 counting i
+    put [i, n] after rangePairs
+  end repeat
+  put i into afterRange
+
+  repeat for each x in [] counting i
+  end repeat
+  put i into afterEmpty
+
+  put [] into mapRows
+  repeat for each {key, value} in {x: 1, y: 2} counting mIdx
+    put [mIdx, key, value] after mapRows
+  end repeat
+
+  put [] into whileSeen
+  repeat while w < 3 counting w
+    put w after whileSeen
+  end repeat
+
+  put [] into untilSeen
+  repeat until u = 2 counting u
+    put u after untilSeen
+  end repeat
+
+  repeat forever counting f
+    if f = 3 then exit repeat
+  end repeat
+
+  repeat 2 times counting t
+  end repeat
+
+  repeat for each x in ["a", "b", "c"] counting k collecting [k, x] into kept
+    if x = "b" then next repeat
+  end repeat
+
+  try
+    repeat for each [a, b] in [[1, 2], 99] counting badIdx
+    end repeat
+  catch _
+  end try
+
+  repeat 0 times counting zeroTimes
+  end repeat
+
+  repeat while false counting zeroWhile
+  end repeat
+
+  return [rangePairs, afterRange, afterEmpty, mapRows, whileSeen, untilSeen, f, t, kept, badIdx, zeroTimes, zeroWhile]
+end runAll
