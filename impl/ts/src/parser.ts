@@ -1508,13 +1508,33 @@ class Parser {
     if (t.v === '_') {
       this.fail(t, 'a statement');
     }
-    // A Command Call, or a call statement `f(x)`.
-    const name = this.next().v;
+    // A Command Call, or a Name-rooted Postfix call statement (`f(x)`,
+    // `multiplier(3)(14)`, `rule's onSave(doc)`; ADR 0197).
+    const nameTok = this.next();
+    const name = nameTok.v;
     const p = this.peek(0);
-    if (this.isOp(p, '(') && !p.spaceBefore) {
+    const callOpen = this.isCallOpen(p);
+    if (callOpen || this.isOp(p, "'s")) {
+      const frame = this.enter('Postfix', 1);
+      let call: Node;
+      try {
+        let start: Node;
+        if (callOpen) {
+          start = this.at(nameTok, (yield this.call(name)) as Node);
+        } else {
+          this.leave(this.enter('Primary', 1));
+          start = this.at(nameTok, { k: 'Name', name });
+        }
+        call = (yield this.postfixTail(start)) as Node;
+        if (call.k !== 'Call' && call.k !== 'CallValue') {
+          this.fail(this.peek(0, 'operator'), 'a call');
+        }
+      } finally {
+        this.leave(frame);
+      }
       return {
         k: 'CallStatement',
-        call: (yield this.call(name)) as Node,
+        call,
         into: this.atOperatorWord('into')
           ? ((yield this.resultTarget()) as string)
           : undefined,
@@ -2289,7 +2309,7 @@ class Parser {
       const name = (yield this.name()) as string;
       let args: Node[] = [];
       const open = this.peek(0, 'operator');
-      if (this.isOp(open, '(') && !open.spaceBefore) {
+      if (this.isCallOpen(open)) {
         this.next('operator');
         if (!this.isOp(this.peek(0), ')')) {
           args = (yield this.exprList()) as Node[];
@@ -3179,11 +3199,24 @@ class Parser {
     }
   }
 
+  private isCallOpen(t: Token): boolean {
+    return this.isOp(t, '(') && !t.spaceBefore;
+  }
+
   *postfix(): ParseTask<Node> {
     const frame = this.enter('Postfix');
     try {
-      let e = (yield this.primary()) as Node;
-      while (this.isOp(this.peek(0, 'operator'), "'s")) {
+      const e = (yield this.primary()) as Node;
+      return (yield this.postfixTail(e)) as Node;
+    } finally {
+      this.leave(frame);
+    }
+  }
+
+  *postfixTail(e: Node): ParseTask<Node> {
+    for (;;) {
+      const p = this.peek(0, 'operator');
+      if (this.isOp(p, "'s")) {
         const op = this.next('operator');
         const key = (yield this.propertyOrKey("a key after `'s`")) as string;
         e = this.at(op, {
@@ -3191,8 +3224,31 @@ class Parser {
           key,
           base: e,
         });
+        continue;
+      }
+      if (this.isCallOpen(p)) {
+        e = (yield this.postfixCall(e)) as Node;
+        continue;
       }
       return e;
+    }
+  }
+
+  *callArgsList(): ParseTask<Node[]> {
+    const args: Node[] = [];
+    if (!this.isOp(this.peek(0), ')')) {
+      args.push(...((yield this.nested(() => this.exprList())) as Node[]));
+    }
+    this.expectOp(')');
+    return args;
+  }
+
+  *postfixCall(callee: Node): ParseTask<Node> {
+    const frame = this.enter('CallArgs');
+    try {
+      const op = this.next('operator'); // attached `(`
+      const args = (yield this.callArgsList()) as Node[];
+      return this.at(op, { k: 'CallValue', callee, args });
     } finally {
       this.leave(frame);
     }
@@ -3224,11 +3280,7 @@ class Parser {
     const frame = this.enter('Call', 1);
     try {
       this.next('operator'); // the `(` straight after the name
-      const args: Node[] = [];
-      if (!this.isOp(this.peek(0), ')')) {
-        args.push(...((yield this.nested(() => this.exprList())) as Node[]));
-      }
-      this.expectOp(')');
+      const args = (yield this.callArgsList()) as Node[];
       return { k: 'Call', fn: name, args };
     } finally {
       this.leave(frame);
@@ -3449,7 +3501,7 @@ class Parser {
     }
     this.next();
     const p = this.peek(0, 'operator');
-    if (this.isOp(p, '(') && !p.spaceBefore) {
+    if (this.isCallOpen(p)) {
       return (yield this.call(w)) as Node;
     }
     if (t.pos === this.whoseKeyAt) {

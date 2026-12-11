@@ -959,7 +959,9 @@ class BodyLowering {
       case 'command':
         return yield* this.command(s);
       case 'call':
-        yield this.call(s.call, s.wait);
+        yield s.call.k === 'call-value'
+          ? this.callValue(s.call, s.wait)
+          : this.call(s.call, s.wait);
         this.emit(at, 'store', 0);
         if (s.into) {
           this.resultTarget(s.into);
@@ -2629,6 +2631,8 @@ class BodyLowering {
         return yield* this.replaceLoop(e);
       case 'call':
         return yield* this.call(e, false);
+      case 'call-value':
+        return yield* this.callValue(e, false);
       case 'lambda':
         return yield* this.makeLambda(e);
       case 'whose':
@@ -2809,6 +2813,14 @@ class BodyLowering {
       }
       this.emit(field.pos, 'bytes-field', fieldText(field.type));
     }
+  }
+
+  *callValue(e: Expr & { k: 'call-value' }, wait: boolean): Task {
+    yield this.expr(e.callee);
+    for (const arg of e.args) {
+      yield this.expr(arg);
+    }
+    this.emit(e.pos, wait ? 'call-value-wait' : 'call-value', e.args.length);
   }
 
   *call(e: Expr & { k: 'call' }, wait: boolean): Task {

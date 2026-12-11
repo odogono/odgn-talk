@@ -235,6 +235,11 @@ const leaves = (tree: SyntaxNode, source: string): Leaf[] => {
             ? 1
             : 0) +
           branchDepth,
+        attachLeft:
+          element.rule === 'CallArgs' &&
+          child.kind === 'token' &&
+          child.t === 'op' &&
+          child.v === '(',
         attachRight:
           child.kind === 'token' &&
           child.t === 'op' &&

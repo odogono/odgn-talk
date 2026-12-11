@@ -460,3 +460,33 @@ test('formats literal-value Shapes and function Parameter Shapes (ADRs 0191, 019
   expect(formatSource(formatted).source).toBe(formatted);
   expect(code(formatted)).toBe(code(source));
 });
+
+test('formats postfix calls without breaking attached `(` (ADR 0197)', () => {
+  const source = [
+    'on t times, rule, handlers, event, v, doc, line',
+    '  put times(3)(14) into fortyTwo',
+    '  put (the transform of rule)(v) into out',
+    '  put (item 2 of handlers)(event) into res',
+    "  put rule's transform(v) into out2",
+    "  rule's onSave(doc) into ok and wait",
+    '  say (1 + 2)',
+    '  put line - (1) into diff',
+    'end t',
+    '',
+  ].join('\n');
+  const formatted = [
+    'on t times, rule, handlers, event, v, doc, line',
+    '  put times(3)(14) into fortyTwo',
+    '  put (the transform of rule)(v) into out',
+    '  put (item 2 of handlers)(event) into res',
+    "  put rule's transform(v) into out2",
+    "  rule's onSave(doc) into ok and wait",
+    '  say (1 + 2)',
+    '  put line - (1) into diff',
+    'end t',
+    '',
+  ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+  expect(code(formatted)).toBe(code(source));
+});
