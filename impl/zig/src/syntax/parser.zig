@@ -1914,26 +1914,26 @@ const Parser = struct {
         return args;
     }
 
+    fn finishCallDepth(p: *Parser, e: *Expr, seed: u16, args: []const *Expr, tok: Tok) Error!*Expr {
+        var depth: u16 = seed;
+        for (args) |arg| depth = @max(depth, arg.depth);
+        e.depth = depth + 1;
+        if (e.depth > max_depth) return p.failCode(.source_nesting_too_deep, p.tokens.items[tok]);
+        return e;
+    }
+
     fn postfixCall(p: *Parser, callee: *Expr) Error!*Expr {
         const op = try p.next(.operator);
         const args = try p.callArgsList();
-        var depth: u16 = callee.depth;
-        for (args) |arg| depth = @max(depth, arg.depth);
         const e = try p.mk(op, .{ .call_value = .{ .callee = callee, .args = args } }, &.{});
-        e.depth = depth + 1;
-        if (e.depth > max_depth) return p.failCode(.source_nesting_too_deep, p.tokens.items[op]);
-        return e;
+        return p.finishCallDepth(e, callee.depth, args, op);
     }
 
     fn call(p: *Parser, n: Tok) Error!*Expr {
         _ = try p.next(.operator);
         const args = try p.callArgsList();
-        var depth: u16 = 0;
-        for (args) |arg| depth = @max(depth, arg.depth);
         const e = try p.mk(n, .{ .call = .{ .name = n, .args = args } }, &.{});
-        e.depth = depth + 1;
-        if (e.depth > max_depth) return p.failCode(.source_nesting_too_deep, p.tokens.items[n]);
-        return e;
+        return p.finishCallDepth(e, 0, args, n);
     }
 
     /// After a chunk word: does the next token start its index?
