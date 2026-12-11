@@ -338,7 +338,7 @@ pub fn nothingValue(gpa: Allocator) Error!*Value {
     return model.scalar(gpa, .nothing) catch error.OutOfMemory;
 }
 
-pub fn numberValue(gpa: Allocator, n: i64) Error!*Value {
+pub fn numberValue(gpa: Allocator, n: i128) Error!*Value {
     return model.scalar(gpa, .{ .number = model.Decimal.fromInt(n) }) catch error.OutOfMemory;
 }
 

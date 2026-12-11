@@ -780,6 +780,12 @@ Store's name out of an opaque binding, so the router's options include
 
 ## The machine
 
+Ordinary `repeat for each` walks the full 34-digit integer domain. The
+iterator stores a zero-based position, so the interval width need not fit
+in a machine word. The existing save reader accepts positions through
+2^56. This change leaves the separate 64-bit conversions for Range chunk
+selection and length unchanged.
+
 **Metering support:** Operation Declarations carry `metering: "read-only"` or
 `"segment-bound"`, validated against mode, scope and coordinator metadata.
 It participates in the Host Manifest, Group Fingerprint and restore matching.

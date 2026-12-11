@@ -2046,7 +2046,7 @@ const Restoring = struct {
                     const it = try a.create(machine.Iterator);
                     it.* = .{ .subject = subject };
                     errdefer a.destroy(it);
-                    it.position = try r.i.small(usize);
+                    it.position = try r.i.int();
                     it.left = try r.i.int();
                     // What `iterate` makes: a list, a map, a Path, or a range
                     // of whole numbers, and a place within it.
@@ -2054,10 +2054,9 @@ const Restoring = struct {
                         .list, .path => |items| if (it.position > items.len) return error.InvalidSave,
                         .map => |entries| if (it.position > entries.len) return error.InvalidSave,
                         .range => |range| {
-                            if (range.from.data != .number or range.to.data != .number) return error.InvalidSave;
-                            const from = range.from.data.number.integer(i64) catch return error.InvalidSave;
-                            const to = range.to.data.number.integer(i64) catch return error.InvalidSave;
-                            const span: u64 = if (to >= from) @intCast(@as(i128, to) - from + 1) else 0;
+                            const from = machine.Iterator.integerEnd(range.from) orelse return error.InvalidSave;
+                            const to = machine.Iterator.integerEnd(range.to) orelse return error.InvalidSave;
+                            const span = @max(0, to - from + 1);
                             if (it.position > span) return error.InvalidSave;
                         },
                         else => return error.InvalidSave,
@@ -4715,4 +4714,34 @@ test "a save's header and section frames follow the save format" {
             result.deinit(gpa);
         } else try testing.expectError(error.InvalidSave, restore(&restored, more.items, .{}, &result));
     }
+}
+
+test "restore a Range wider than u64 and exit after its second item" {
+    const gpa = testing.allocator;
+    var g: Group = .init(gpa, null);
+    defer g.deinit();
+    const source =
+        \\on run
+        \\  repeat for each i in -9999999999999999999999999999999999..9999999999999999999999999999999999 counting k
+        \\    if k = 2 then exit repeat
+        \\    wait 1 s
+        \\  end repeat
+        \\  return i
+        \\end run
+        \\
+    ;
+    try testing.expect(try g.load("s", source, .{}) == .loaded);
+    _ = try g.deliver("s", "run", &.{}, true);
+    try g.pumpWith(.{ .seconds = 1790000000, .micros = 0 }, 0, 0);
+    const bytes = try save(&g, gpa, try g.groupFingerprint());
+    defer gpa.free(bytes);
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    var copy: Group = .init(gpa, &out.writer);
+    defer copy.deinit();
+    var result: Result = .{};
+    defer result.deinit(gpa);
+    try testing.expectEqual(Outcome.full, try restore(&copy, bytes, .{}, &result));
+    try copy.pumpWith(.{ .seconds = 1790000001, .micros = 0 }, 0, 0);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "value=-9999999999999999999999999999999998") != null);
 }
