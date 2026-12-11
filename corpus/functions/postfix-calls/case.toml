@@ -1,4 +1,3 @@
-# Unblessed: postfix Function Value calls, runtime errors, foreign and wait, and load diagnostics (#2490); first blessing awaits human review.
 kind = "trace"
 
 [versions]

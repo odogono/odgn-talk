@@ -1,5 +1,3 @@
-# Unblessed: postfix Function Value calls, runtime errors, foreign and wait, and load diagnostics (#2490); first blessing awaits human review.
-
 > load worker identity=0e56f47c66101eb56b020dfe07e8cdc1f3edb2f7c1ae017e882f3cc6d96f74eb
 > load s identity=75b02864bc0eaa3e73871b27c3e4576cadd08110f331bc4011da4c2c05290e30
 > load bad-guard identity=bd9003650926e9e70cb45fe6bbd7c4697c6b8a3cee0a093ffbf0790dea51799a
