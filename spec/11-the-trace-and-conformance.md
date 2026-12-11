@@ -252,6 +252,7 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `counters` | `script` |  | reads the Script's Counters without draining Host Inputs; writes one `counters` record |
 | `vars` |  |  | inspects the Group, which writes a `vars` record for each Script in it |
 | `stub-effect` | `grant` | `phase`, `status` | queues a synchronous lifecycle hook result for the participant whose first enrolled Grant is <script>.<granted name>; a runner input, not a queued Core input |
+| `debug-choice` | `run` | `name`?, `args`?, `unwind`? | a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it and its replay re-injects it, a Trace that has one is never a corpus case, and a Core without the debugger refuses it (ADR 0196) |
 
 <!-- end -->
 
@@ -333,6 +334,9 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `restore` | `abandoned` | `ids` | for a variables-only or Partial Restore, the abandoned calls |
 | `stub-effect` | `phase` | `word` | the hook: `begin`, `commit`, `rollback` |
 | `stub-effect` | `status` | `word` | the definite or uncertain Host outcome: `ok`, `failed`, `unknown` |
+| `debug-choice` | `name` | `value` | the chosen offer Name as text; absent with `unwind` |
+| `debug-choice` | `args` | `value` | the evaluated arguments as a list, when the offer has parameters |
+| `debug-choice` | `unwind` | `word` | the person declined, so the Run unwinds and ends `errored`; `name` and `args` are absent: `yes` |
 
 <!-- end -->
 
@@ -521,6 +525,8 @@ offer-entered <run> attempt=<int> target=<CodePosition>
 Keys use the order shown; omit empty `args`. The per-Run counter starts at zero and increments for each valid, successfully charged choice, first emitting attempt 1. Missing names, wrong arity and faults before lookup charging completes consume no attempt and emit neither record. Nested choices share that monotonically increasing sequence; save/restore preserves it.
 
 A first-action-instruction fault has an entry record. A choice cancelled by escaping cleanup, cancellation, Limit Fault or Stop has no entry; later Error/fault/outcome records explain that result without an abort record. Catch-test `guard-skip` precedes deeper finally records. Decline, lookup and successful transfer cleanup add no `raise`; new Errors, `throw` and Error-mode cleanup retain their ordinary raise records.
+
+A Debugger Choice ([chapter 12](12-sessions-and-tooling.md#the-debugger)) follows its `debug-choice` Host Input and emits the same two records, uncharged and taking the next attempt, with `at` at the raise site of the Error that caused the Recovery Pause. A `debug-choice` with `unwind=yes` emits neither. A Trace holding a `debug-choice` is never a Trace Case ([ADR 0196](../docs/adr/0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md)).
 
 ### End reasons
 

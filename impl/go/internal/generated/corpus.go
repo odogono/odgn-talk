@@ -1651,6 +1651,37 @@ var Corpus = CorpusTable{
 			},
 		},
 		CorpusTableRecordEntry{
+			Name:  "debug-choice",
+			Input: true,
+			Ids: []string{
+				"run",
+			},
+			Is: "a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it and its replay re-injects it, a Trace that has one is never a corpus case, and a Core without the debugger refuses it (ADR 0196)",
+			Key: []CorpusTableRecordEntryKeyEntry{
+				CorpusTableRecordEntryKeyEntry{
+					Key:      "name",
+					Type:     "value",
+					Is:       "the chosen offer Name as text; absent with `unwind`",
+					Optional: true,
+				},
+				CorpusTableRecordEntryKeyEntry{
+					Key:      "args",
+					Type:     "value",
+					Is:       "the evaluated arguments as a list, when the offer has parameters",
+					Optional: true,
+				},
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "unwind",
+					Type: "word",
+					Is:   "the person declined, so the Run unwinds and ends `errored`; `name` and `args` are absent",
+					Words: []string{
+						"yes",
+					},
+					Optional: true,
+				},
+			},
+		},
+		CorpusTableRecordEntry{
 			Name:  "scope",
 			Input: false,
 			Ids: []string{

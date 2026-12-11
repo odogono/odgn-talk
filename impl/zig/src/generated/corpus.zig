@@ -1650,6 +1650,37 @@ pub const corpus: CorpusTable = .{
             },
         },
         .{
+            .name = "debug-choice",
+            .input = true,
+            .ids = &.{
+                "run",
+            },
+            .is = "a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it and its replay re-injects it, a Trace that has one is never a corpus case, and a Core without the debugger refuses it (ADR 0196)",
+            .key = &.{
+                .{
+                    .key = "name",
+                    .type = "value",
+                    .is = "the chosen offer Name as text; absent with `unwind`",
+                    .optional = true,
+                },
+                .{
+                    .key = "args",
+                    .type = "value",
+                    .is = "the evaluated arguments as a list, when the offer has parameters",
+                    .optional = true,
+                },
+                .{
+                    .key = "unwind",
+                    .type = "word",
+                    .is = "the person declined, so the Run unwinds and ends `errored`; `name` and `args` are absent",
+                    .words = &.{
+                        "yes",
+                    },
+                    .optional = true,
+                },
+            },
+        },
+        .{
             .name = "scope",
             .input = false,
             .ids = &.{
