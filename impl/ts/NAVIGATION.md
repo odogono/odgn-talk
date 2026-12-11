@@ -283,6 +283,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 - Rules: [Debugger](../../spec/12-sessions-and-tooling.md#the-debugger), [Core hooks](README.md#tooling-debug-hooks)
 - Tests and cases: [Live debugger tests](../../tooling/stack/tests/debug.test.ts), [Trace parity](../../tooling/stack/tests/debug-corpus.test.ts), [CLI tests](../../tooling/cli/tests/debug.test.ts)
 - First check: `bun test tooling/stack/tests/debug.test.ts`
+- Recovery Pause and Debugger Choice ([ADR 0196](../../docs/adr/0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md)): `Run.recoveryPause` and `activeOffers` in [machine.ts](src/machine.ts), `pauseOn({ recoveryPause })`, `chooseOffer`, `unwind` and `replayChoices` in [debug.ts](src/debug.ts), the `debugChoice` option of `replayTrace` in [replay.ts](src/replay.ts); tests in [recovery-debug.test.ts](../../tooling/stack/tests/recovery-debug.test.ts)
 
 ## Trace replay debugging
 

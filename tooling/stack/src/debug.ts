@@ -55,7 +55,7 @@ export class ReplayDebugger {
   private loadedSources: DebugSource[] = [];
   private output: string[] = [];
   private breaks: SourceBreakpoint[] = [];
-  private faults = { error: false, limitFault: false };
+  private faults = { error: false, limitFault: false, recoveryPause: false };
   private scanning = false;
   private ended = false;
   private readonly lines: string[];
@@ -120,10 +120,19 @@ export class ReplayDebugger {
   clearBreakpoints(): void {
     this.setBreakpoints([]);
   }
-  pauseOn(options: { error?: boolean; limitFault?: boolean }): void {
+  /**
+   * With `recoveryPause`, replay also stops at each recorded Recovery Pause
+   * before re-applying its `debug-choice`; any continue re-applies it.
+   */
+  pauseOn(options: {
+    error?: boolean;
+    limitFault?: boolean;
+    recoveryPause?: boolean;
+  }): void {
     this.faults = {
       error: options.error ?? false,
       limitFault: options.limitFault ?? false,
+      recoveryPause: options.recoveryPause ?? false,
     };
     this.configure();
   }
@@ -201,7 +210,9 @@ export class ReplayDebugger {
         break;
       }
       const p = event.pause;
+      // With `recoveryPause` on, a Recovery Pause is a place to land too.
       if (
+        p.reason === 'recoveryPause' ||
         this.loadedSources.some(
           s => s.unit.name === p.unit && s.statements.includes(p.pc),
         )
@@ -332,6 +343,7 @@ export class ReplayDebugger {
       this.lines,
       {
         trace: this.output,
+        debugChoice: true,
         configureDebug: group => {
           this.group = group;
           this.debug = new LiveDebugger(group, { now: () => 0n });
@@ -404,8 +416,28 @@ export class LiveDebugger {
   clearBreakpoints(): void {
     this.setBreakpoints([]);
   }
-  pauseOn(options: { error?: boolean; limitFault?: boolean }): void {
+  pauseOn(options: {
+    error?: boolean;
+    limitFault?: boolean;
+    recoveryPause?: boolean;
+    uncaughtError?: boolean;
+  }): void {
     this.controller.pauseOn(options);
+  }
+  /**
+   * A Debugger Choice at a Recovery Pause (ADR 0196): each argument is an
+   * expression evaluated in the innermost frame. A refusal keeps the pause.
+   */
+  chooseOffer(
+    name: string,
+    args: readonly string[] = [],
+  ): DebugResult | { refused: string } {
+    const result = this.controller.chooseOffer(name, args);
+    return 'refused' in result ? result : this.result(result);
+  }
+  /** Declines a Recovery Pause: exited `finally` blocks run, the Run ends `errored`. */
+  unwind(): DebugResult {
+    return this.result(this.controller.unwind());
   }
   snapshot(): DebugSnapshot {
     return this.controller.snapshot();

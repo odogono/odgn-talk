@@ -932,6 +932,9 @@ export class TsGroup implements Group {
       loadPrepared: this.loadPrepared.bind(this),
       pump: () => this.debugPump,
       scripts: this.scripts,
+      // A Debugger Choice's line lands where its pause stopped the Pump.
+      writeInput: line =>
+        this.pushInput({ line, urgent: true, action: { k: 'record' } }),
     };
   }
 
@@ -4408,6 +4411,9 @@ export class TsGroup implements Group {
         );
       }
       while (debug?.pending) {
+        // What the deferred step wrote comes before any input at its pause.
+        this.writeRecords(running, this.active!.records);
+        this.active!.records = run.records.length;
         const faultPause = this.debugController!.boundary(run, s.name)!;
         const cancelling = run.cancelling;
         yield faultPause;

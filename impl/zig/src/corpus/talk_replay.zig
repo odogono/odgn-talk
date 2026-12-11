@@ -17,6 +17,8 @@ pub fn supports(a: std.mem.Allocator, setup: []const u8, trace: []const u8) ?[]c
         if (!std.mem.startsWith(u8, line, "> ")) continue;
         const input = line[2..];
         const name = input[0 .. std.mem.indexOfScalar(u8, input, ' ') orelse input.len];
+        // A Debugger Choice is applied only by the TS debugger's replay (ADR 0196).
+        if (std.mem.eql(u8, name, "debug-choice")) return "a debug-choice, which only the TS debugger's replay applies (ADR 0196)";
         for (step1_inputs) |known| {
             if (std.mem.eql(u8, known, name)) break;
         } else return "a Host Input talk.h doesn't make yet";
@@ -2360,4 +2362,22 @@ test "metering replay rejects contradictory and unaffordable accepted-prefix Stu
     try h.apply("> load s", &.{}, null);
     try h.apply("> deliver d1 to=s message=go", &.{}, null);
     try std.testing.expectError(error.MalformedCase, h.apply("> pump clock=2026-10-10T12:00:00Z", &.{}, null));
+}
+
+test "a Trace with a debug-choice is refused, since only the TS debugger's replay applies one (ADR 0196)" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const setup =
+        \\kind = "trace"
+        \\[[scripts]]
+        \\name = "s"
+        \\source = "s.talk"
+    ;
+    const trace =
+        \\> load s
+        \\> pump clock=1970-01-01T00:00:00Z
+        \\> debug-choice s/r1 pause=1 unwind=yes
+    ;
+    const why = supports(arena.allocator(), setup, trace) orelse return error.TestExpectedRefusal;
+    try std.testing.expect(std.mem.indexOf(u8, why, "debug-choice") != null);
 }

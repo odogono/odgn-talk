@@ -28,7 +28,7 @@ import type {
 } from './code-unit';
 import { instructionSpec, opcodes } from './code-unit';
 import { rateOf } from './costs';
-import { statementStarts } from './debug';
+import { offerDeclarations, statementStarts } from './debug';
 import type { ParseError } from './parser';
 import type {
   Binding,
@@ -107,7 +107,7 @@ type Pending = {
 };
 type PendingOffer = Omit<OfferEntry, 'end' | 'offers'> & {
   end: Label;
-  offers: { binds: number[]; name: string; target: Label }[];
+  offers: { binds: number[]; name: string; pos: Pos; target: Label }[];
 };
 type PendingUnwind = Omit<UnwindEntry, 'target'> & { target: Label | number };
 type Loop = { exit: Label; finallies: number; top: Label };
@@ -395,10 +395,11 @@ class UnitLowering {
         offers.push({
           ...entry,
           end: body.start + entry.end.pc!,
-          offers: entry.offers.map(o => ({
-            ...o,
-            target: body.start + o.target.pc!,
-          })),
+          offers: entry.offers.map(({ pos, ...o }) => {
+            const offer = { ...o, target: body.start + o.target.pc! };
+            offerDeclarations.set(offer, pos);
+            return offer;
+          }),
         });
       }
       for (const entry of this.unwind.get(body.index) ?? []) {
@@ -1487,6 +1488,7 @@ class BodyLowering {
         record.offers.push({
           name: offer.name,
           binds: offer.params.map(p => this.slots.get(p.binding!)!),
+          pos: offer.pos,
           target,
         });
         yield this.block(offer.body);

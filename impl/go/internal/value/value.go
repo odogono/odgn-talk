@@ -300,16 +300,25 @@ func NewText(s string) (Value, error) {
 }
 func NewMap(pairs []Pair) (Value, error) {
 	out := make([]Pair, len(pairs))
-	seen := map[string]bool{}
+	// A small Map checks for a repeated key by scanning, without a set.
+	var seen map[string]bool
+	if len(pairs) > smallMap {
+		seen = make(map[string]bool, len(pairs))
+	}
 	for i, p := range pairs {
 		key, e := coreunicode.NFC(p.Key)
 		if e != nil {
 			return Value{}, e
 		}
-		if seen[key] {
+		repeated := seen[key]
+		if seen == nil {
+			repeated = slices.ContainsFunc(out[:i], func(q Pair) bool { return q.Key == key })
+		} else {
+			seen[key] = true
+		}
+		if repeated {
 			return Value{}, fmt.Errorf("duplicate map key %q", key)
 		}
-		seen[key] = true
 		out[i] = Pair{key, p.Val}
 	}
 	return Value{Kind: Map, data: newMapView(out)}, nil

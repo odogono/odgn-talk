@@ -27,6 +27,8 @@ export const idList = (ids: readonly string[]): string | null =>
  * error map written without its `message`, wherever it appears (chapter 11).
  */
 export const traceValue = (v: Value): string => stripped(v).toString();
+/** A value as a Trace carries it, so a replay of the line sees the same. */
+export const tracedValue = (v: Value): Value => stripped(v);
 
 const stripped = (root: Value): Value => {
   // Rebuild only what holds a Core-raised map, leaves first, without recursion.
