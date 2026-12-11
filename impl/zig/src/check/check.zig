@@ -729,7 +729,7 @@ const Where = struct {
 };
 
 /// What an expression sits in, for the expression rules.
-const In = enum { normal, guard, whose, initialiser };
+const In = enum { normal, guard, whose, initialiser, binary_size };
 
 const Checker = struct {
     /// Collecting a `replace`'s Captures, which bind as roots do.
@@ -1345,6 +1345,10 @@ const Checker = struct {
                 try c.collectExpr(s, m.source);
             },
             .call => |call| for (call.args) |x| try c.collectExpr(s, x),
+            .call_value => |cv| {
+                try c.collectExpr(s, cv.callee);
+                for (cv.args) |x| try c.collectExpr(s, x);
+            },
         }
     }
 
@@ -1549,15 +1553,18 @@ const Checker = struct {
                 for (ch.args) |arg| try c.expr(s, arg, .normal);
             },
             .call => |cs| {
-                const call = cs.call.data.call;
-                try c.callExpr(s, cs.call, .normal, cs.wait != null);
+                if (cs.call.data == .call_value) {
+                    try c.callValueExpr(s, cs.call, .normal);
+                } else {
+                    try c.callExpr(s, cs.call, .normal, cs.wait != null);
+                }
                 if (cs.into) |t| try c.writeName(s, t, w);
                 if (cs.wait != null) {
-                    try c.intrinsic(s, first, w);
+                    const susp_pos = if (cs.call.data == .call_value) cs.call.pos else first;
+                    try c.intrinsic(s, susp_pos, w);
                     if (w.join != null) try c.report(.not_in_a_join, first);
                     if (w.timeout) try c.report(.not_in_a_timeout, first);
                 }
-                _ = call;
             },
             .command => |cmd| try c.command(s, first, cmd, w),
             .wait => |e| {
@@ -2257,7 +2264,7 @@ const Checker = struct {
                 try c.sizeExpr(s, b.right, bound);
             },
             .negate => |n| try c.sizeExpr(s, n, bound),
-            else => try c.expr(s, e, .normal),
+            else => try c.expr(s, e, .binary_size),
         }
     }
 
@@ -2665,6 +2672,7 @@ const Checker = struct {
                 try c.expr(s, r.value, in);
             },
             .call => try c.callExpr(s, e, in, false),
+            .call_value => try c.callValueExpr(s, e, in),
             .lambda => |l| try c.lambda(s, e, l, in),
             .if_expr => |ie| {
                 try c.expr(s, ie.cond, in);
@@ -2705,6 +2713,18 @@ const Checker = struct {
             .property => |p| return std.mem.eql(u8, c.text(p.name), "items"),
             else => return false,
         };
+    }
+
+    fn callValueExpr(c: *Checker, s: *Scope, e: *const Expr, in: In) Allocator.Error!void {
+        const cv = e.data.call_value;
+        try c.expr(s, cv.callee, in);
+        for (cv.args) |arg| try c.expr(s, arg, in);
+        switch (in) {
+            .guard, .binary_size => try c.report(.not_in_a_guard, e.pos),
+            .whose => try c.report(.not_in_a_whose, e.pos),
+            .initialiser => c.notConstant(e.pos),
+            .normal => {},
+        }
     }
 
     fn callExpr(c: *Checker, s: *Scope, e: *const Expr, in: In, waits: bool) Allocator.Error!void {
@@ -2749,7 +2769,7 @@ const Checker = struct {
             .whose => if (r != .builtin_function) try c.report(.not_in_a_whose, call.name),
             // `random` draws from the Group, so it has an effect.
             .initialiser => if (r != .builtin_function or std.mem.eql(u8, name, "random")) c.notConstant(call.name),
-            .normal => {},
+            .normal, .binary_size => {},
         }
     }
 
@@ -2758,7 +2778,7 @@ const Checker = struct {
             .guard => try c.report(.not_in_a_guard, l.given),
             .whose => try c.report(.not_in_a_whose, l.given),
             // A Lambda's body isn't evaluated where it is made.
-            .initialiser, .normal => {},
+            .initialiser, .normal, .binary_size => {},
         }
         const inner = try c.newScope(.lambda, s);
         inner.body = try c.addBody(.lambda, null, e);

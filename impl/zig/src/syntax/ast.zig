@@ -432,6 +432,8 @@ pub const Expr = struct {
         match_search: struct { pattern: *Expr, source: *Expr },
         replace: Replace,
         call: struct { name: Tok, args: []const *Expr },
+        /// A postfix call `e(args)`, at `(` (ADR 0197).
+        call_value: struct { callee: *Expr, args: []const *Expr },
         lambda: Lambda,
         /// `^n` in a parenthesised Binary Pattern size.
         pin: Tok,

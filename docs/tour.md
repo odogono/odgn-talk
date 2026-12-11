@@ -640,8 +640,7 @@ on lambdasTour readings
   if any(readings, isWindy) then say "windy somewhere"
   let [gusty, calm] be partition(readings, isWindy)
   put given k: given x: x * k into multiplier
-  put multiplier(3) into triple
-  put triple(14) into fortyTwo
+  put multiplier(3)(14) into fortyTwo
 
   -- A Lambda captures the locals it uses by value, and can't change them.
   -- It reads and writes Script Variables live.

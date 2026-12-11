@@ -955,11 +955,15 @@ const Parser = struct {
             return p.stmt(first, .next_repeat);
         }
         if (reserved.has(w) or std.mem.eql(u8, w, "_")) return p.failAt(t);
-        // A Command Call, or a call statement `f(x)`.
+        // A Command Call, or a Name-rooted Postfix call statement (`f(x)`,
+        // `multiplier(3)(14)`, `rule's onSave(doc)`; ADR 0197).
         const n = try p.next(.operand);
         const open = try p.peek(.operand);
-        if (open.kind == .left_paren and !open.space_before) {
-            const c = try p.call(n);
+        const call_open = isCallOpen(open);
+        if (call_open or open.kind == .possessive) {
+            const start = if (call_open) try p.call(n) else try p.mk(n, .{ .name = n }, &.{});
+            const c = try p.postfix(start);
+            if (c.data != .call and c.data != .call_value) return p.failAt(try p.peek(.operator));
             return p.stmt(n, .{ .call = .{ .call = c, .into = try p.resultTarget(), .wait = try p.andWait() } });
         }
         var command = try p.commandPhrase(n);
@@ -1853,13 +1857,25 @@ const Parser = struct {
         return e;
     }
 
+    fn isCallOpen(t: Token) bool {
+        return t.kind == .left_paren and !t.space_before;
+    }
+
     fn postfix(p: *Parser, base: *Expr) Error!*Expr {
         var e = base;
-        while (try p.atKind(.possessive, .operator)) {
-            const op = try p.next(.operator);
-            e = try p.keyOrProperty(op, e);
+        while (true) {
+            const t = try p.peek(.operator);
+            if (t.kind == .possessive) {
+                const op = try p.next(.operator);
+                e = try p.keyOrProperty(op, e);
+                continue;
+            }
+            if (isCallOpen(t)) {
+                e = try p.postfixCall(e);
+                continue;
+            }
+            return e;
         }
-        return e;
     }
 
     /// After `'s` or `the`: any word, Reserved Words included, or `code
@@ -1891,11 +1907,27 @@ const Parser = struct {
         return p.mk(pos, .{ .key = .{ .base = b, .key = key, .computed = null } }, &.{b});
     }
 
-    fn call(p: *Parser, n: Tok) Error!*Expr {
-        _ = try p.next(.operator);
+    fn callArgsList(p: *Parser) Error![]const *Expr {
         var args: []const *Expr = &.{};
         if (!try p.atKind(.right_paren, .operand)) args = try p.nested(exprList);
         _ = try p.expect(.right_paren, .operator);
+        return args;
+    }
+
+    fn postfixCall(p: *Parser, callee: *Expr) Error!*Expr {
+        const op = try p.next(.operator);
+        const args = try p.callArgsList();
+        var depth: u16 = callee.depth;
+        for (args) |arg| depth = @max(depth, arg.depth);
+        const e = try p.mk(op, .{ .call_value = .{ .callee = callee, .args = args } }, &.{});
+        e.depth = depth + 1;
+        if (e.depth > max_depth) return p.failCode(.source_nesting_too_deep, p.tokens.items[op]);
+        return e;
+    }
+
+    fn call(p: *Parser, n: Tok) Error!*Expr {
+        _ = try p.next(.operator);
+        const args = try p.callArgsList();
         var depth: u16 = 0;
         for (args) |arg| depth = @max(depth, arg.depth);
         const e = try p.mk(n, .{ .call = .{ .name = n, .args = args } }, &.{});
@@ -2144,7 +2176,7 @@ const Parser = struct {
         }
         const n = try p.next(.operand);
         const open = try p.peek(.operator);
-        if (open.kind == .left_paren and !open.space_before) return p.call(n);
+        if (isCallOpen(open)) return p.call(n);
         if (p.whose_key_at == t.start) return p.mk(n, .{ .whose_key = n }, &.{});
         return p.mk(n, .{ .name = n }, &.{});
     }
@@ -3255,6 +3287,15 @@ fn shape(tree: *const ast.Tree, e: *const Expr, w: *std.Io.Writer) !void {
         .call => |c| {
             try w.print("({s}", .{tree.text(c.name)});
             for (c.args) |x| {
+                try w.writeAll(" ");
+                try shape(tree, x, w);
+            }
+            try w.writeAll(")");
+        },
+        .call_value => |cv| {
+            try w.writeAll("(call-value ");
+            try shape(tree, cv.callee, w);
+            for (cv.args) |x| {
                 try w.writeAll(" ");
                 try shape(tree, x, w);
             }
