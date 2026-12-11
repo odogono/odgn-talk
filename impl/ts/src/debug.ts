@@ -3,9 +3,41 @@ import { senderRun } from './call-id';
 import type { CodeUnit, Instruction } from './code-unit';
 import type { Inspection, Location, PumpResult } from './group';
 import type { LimitName, Run } from './machine';
-import type { Value } from './values';
+import { recordLine, tracedValue, traceValue } from './trace';
+import { isReadable, listValues, text, type Value } from './values';
 
 export const statementStarts = new WeakSet<Instruction>();
+/** Where each lowered Recovery Offer is declared, for a Recovery Pause. */
+export const offerDeclarations = new WeakMap<
+  object,
+  { col: number; line: number }
+>();
+/** An offer a Recovery Pause lists (ADR 0196). */
+export type DebugRecoveryOffer = {
+  /** Where the `offer` is declared. */
+  at: { col: number; line: number; unit: string };
+  name: string;
+  params: string[];
+};
+/**
+ * A Recovery Pause: the Error no catch accepted and the offers
+ * `availableOffers()` would list, with their parameter names. `pause`
+ * numbers the Run's Recovery Pauses from one.
+ */
+export type DebugRecovery = {
+  error: Value;
+  offers: DebugRecoveryOffer[];
+  pause: number;
+};
+/** A Debugger Choice: an offer with its arguments, or a decline. */
+export type DebugChoice = { args: Value[]; name: string } | { unwind: true };
+/** A `debug-choice` a replay re-applies at its Run's Recovery Pause. */
+export type RecordedDebugChoice = {
+  choice: DebugChoice;
+  hostInputIndex: number;
+  pause: number;
+  run: string;
+};
 export type DebugInstruction = {
   pc: number;
   run?: string;
@@ -16,7 +48,9 @@ export type DebugPause = Location & {
   error?: Value;
   hostInputIndex?: number;
   limit?: LimitName;
-  reason: 'breakpoint' | 'step' | 'error' | 'limitFault' | 'replay';
+  reason:
+    'breakpoint' | 'step' | 'error' | 'limitFault' | 'recoveryPause' | 'replay';
+  recovery?: DebugRecovery;
   run: string;
   script: string;
 };
@@ -54,17 +88,29 @@ export type DebugSource = {
   statements: number[];
   unit: CodeUnit;
 };
+/**
+ * The machine's side of a Recovery Pause: its offers, and `choose`, which
+ * gives the transfer to run instead of the unwinding, or why it refuses.
+ */
+export type MachineRecovery = {
+  choose(name: string, args: Value[]): (() => void) | string;
+  offers: DebugRecoveryOffer[];
+  pause?: number;
+};
 type Fault = {
   error?: Value;
   limit?: LimitName;
-  reason: 'error' | 'limitFault';
+  reason: 'error' | 'limitFault' | 'recoveryPause';
+  recovery?: MachineRecovery;
   /** No catch or guard covers the error, so it will end the Run. */
   uncaught?: boolean;
 };
 type MachineDebug = {
   fault: Fault | null;
   pending: (() => void) | null;
-  wants(fault: Fault): boolean;
+  /** The Recovery Pauses the Run has reached. */
+  recoveryPauses: number;
+  wants(fault: Fault, run: Run): boolean;
 };
 export const machineDebug = new WeakMap<Run, MachineDebug>();
 export const deferFault = (
@@ -73,7 +119,13 @@ export const deferFault = (
   continueRun: () => void,
 ): boolean => {
   const state = machineDebug.get(run);
-  if (!state?.wants(fault)) {
+  if (!state) {
+    return false;
+  }
+  if (fault.recovery) {
+    fault.recovery.pause = ++state.recoveryPauses;
+  }
+  if (!state.wants(fault, run)) {
     return false;
   }
   state.fault = fault;
@@ -85,7 +137,23 @@ export const deferFault = (
 export class DebugController {
   paused: ((pause: DebugPause) => void) | null = null;
   private breaks = new Map<number, DebugInstruction[]>();
-  private faults = { error: false, limitFault: false, uncaughtError: false };
+  private faults = {
+    error: false,
+    limitFault: false,
+    recoveryPause: false,
+    uncaughtError: false,
+  };
+  /**
+   * Replay's recorded Debugger Choices for this Pump, or null live. While
+   * replaying, only a recorded choice stops a Run at a Recovery Pause.
+   */
+  private recorded: RecordedDebugChoice[] | null = null;
+  /** The Recovery Pause the Group is stopped at, until it is answered. */
+  private recovery: {
+    decided: boolean;
+    machine: MachineRecovery;
+    run: Run;
+  } | null = null;
   private stepping: {
     depth: number;
     mode: 'in' | 'over' | 'out';
@@ -114,7 +182,9 @@ export class DebugController {
     private readonly evaluateIn: (
       body: string,
       frame: number | undefined,
+      readOnly?: boolean,
     ) => DebugEvaluation,
+    private readonly writeInput: (line: string) => void = () => {},
   ) {}
   /** Detached lowerings of the code actually loaded, including extensions. */
   sources(): DebugSource[] {
@@ -142,18 +212,123 @@ export class DebugController {
    * or guard covers (`uncaughtError`), or before a Limit Fault. A catch
    * whose tests all decline still counts as covering, so `uncaughtError`
    * can miss an error such a catch lets past, but never stops at one that
-   * is caught.
+   * is caught. `recoveryPause` stops once catch search has accepted nothing,
+   * at the decision that would end the Run `errored`, while Recovery Offers
+   * remain eligible (ADR 0196).
    */
   pauseOn(options: {
     error?: boolean;
     limitFault?: boolean;
+    recoveryPause?: boolean;
     uncaughtError?: boolean;
   }): void {
     this.faults = {
       error: options.error ?? false,
       limitFault: options.limitFault ?? false,
+      recoveryPause: options.recoveryPause ?? false,
       uncaughtError: options.uncaughtError ?? false,
     };
+  }
+  /**
+   * A Debugger Choice at a Recovery Pause: the offer `name`, with each of
+   * `argExprs` evaluated as `evaluate` would in the innermost frame, writing
+   * no Script Variable, and encodable. A refusal keeps the pause.
+   */
+  chooseOffer(
+    name: string,
+    argExprs: readonly string[] = [],
+  ): PumpResult | { refused: string } {
+    const recovery = this.awaiting();
+    const args: Value[] = [];
+    for (const [i, expr] of argExprs.entries()) {
+      const result = this.evaluateIn(`return (${expr})`, undefined, true);
+      if ('error' in result) {
+        return { refused: `Argument ${i + 1}: ${result.error}` };
+      }
+      if (!isReadable(result.value)) {
+        return { refused: `Argument ${i + 1} is not encodable` };
+      }
+      // The transfer takes what the Trace carries, as its replay does.
+      args.push(tracedValue(result.value));
+    }
+    const refused = this.decide(recovery, { name, args });
+    if (refused) {
+      return { refused };
+    }
+    this.stepping = null;
+    return this.continue();
+  }
+  /** Declines a Recovery Pause: the Run unwinds and ends `errored`. */
+  unwind(): PumpResult {
+    this.decide(this.awaiting(), { unwind: true });
+    this.stepping = null;
+    return this.continue();
+  }
+  /**
+   * Replay only: the Debugger Choices recorded in the Pump about to run, or
+   * null when not replaying.
+   */
+  replayChoices(choices: RecordedDebugChoice[] | null): void {
+    this.recorded = choices && choices.map(c => ({ ...c }));
+  }
+  /** Replay only: how many recorded Debugger Choices remain unapplied. */
+  get unappliedChoiceCount(): number {
+    return this.recorded?.length ?? 0;
+  }
+  /**
+   * Replay only: applies the recorded Debugger Choice for the Recovery Pause
+   * the Group is stopped at, refusing one recorded for a different pause.
+   */
+  applyRecordedChoice(): void {
+    const recovery = this.awaiting();
+    const next = this.recorded?.[0];
+    if (!next || next.run !== recovery.run.id) {
+      throw new Error('No debug-choice is recorded for this Recovery Pause');
+    }
+    if (next.pause !== recovery.machine.pause) {
+      throw new Error(
+        `debug-choice pause=${next.pause} does not match Recovery Pause ${recovery.machine.pause}`,
+      );
+    }
+    this.recorded!.shift();
+    const refused = this.decide(recovery, next.choice);
+    if (refused) {
+      throw new Error(`Recorded debug-choice refused: ${refused}`);
+    }
+  }
+  private awaiting() {
+    this.assertCanContinue();
+    const recovery = this.recovery;
+    if (!recovery || recovery.decided) {
+      throw new Error('The Group is not stopped at a Recovery Pause');
+    }
+    return recovery;
+  }
+  // Writes the choice's `debug-choice` and sets what the Run does next.
+  private decide(
+    recovery: NonNullable<DebugController['recovery']>,
+    choice: DebugChoice,
+  ): string | undefined {
+    const state = machineDebug.get(recovery.run)!;
+    const keys: [string, string][] = [
+      ['pause', String(recovery.machine.pause)],
+    ];
+    if ('unwind' in choice) {
+      keys.push(['unwind', 'yes']);
+    } else {
+      const transfer = recovery.machine.choose(choice.name, choice.args);
+      if (typeof transfer === 'string') {
+        return transfer;
+      }
+      state.pending = transfer;
+      keys.push(['name', traceValue(text(choice.name))]);
+      if (choice.args.length) {
+        keys.push(['args', traceValue(listValues(choice.args))]);
+      }
+    }
+    recovery.decided = true;
+    this.writeInput(recordLine('debug-choice', [recovery.run.id], keys, true));
+    return undefined;
   }
   snapshot(): DebugSnapshot {
     if (!this.pause) {
@@ -180,6 +355,7 @@ export class DebugController {
   }
   resume(): PumpResult {
     this.assertCanContinue();
+    this.declineUnanswered();
     this.stepping = null;
     return this.continue();
   }
@@ -216,12 +392,23 @@ export class DebugController {
     if (!pause) {
       throw new Error('The Group is not debug-paused');
     }
+    this.declineUnanswered();
     const parent = this.parents.get(pause.run);
     this.stepping =
       mode === 'out' && this.pauseDepth === 1 && parent
         ? { mode: 'over', run: parent, depth: Infinity }
         : { mode, run: pause.run, depth: this.pauseDepth };
     return this.continue();
+  }
+  // Resume or Step at a live Recovery Pause declines it (ADR 0196).
+  private declineUnanswered(): void {
+    if (this.recovery && !this.recovery.decided) {
+      if (this.recorded) {
+        this.applyRecordedChoice();
+      } else {
+        this.decide(this.recovery, { unwind: true });
+      }
+    }
   }
   private assertCanContinue(): void {
     if (this.notifying) {
@@ -235,6 +422,7 @@ export class DebugController {
     this.assertCanContinue();
     this.elapsed += performance.now() - this.since;
     this.pause = null;
+    this.recovery = null;
     return this.advance();
   }
   /** Internal scheduler integration. */
@@ -246,11 +434,16 @@ export class DebugController {
       machineDebug.set(run, {
         fault: null,
         pending: null,
-        wants: f =>
-          this.faults[f.reason] ||
-          (f.reason === 'error' &&
-            f.uncaught === true &&
-            this.faults.uncaughtError),
+        recoveryPauses: 0,
+        wants: (f, r) =>
+          f.reason === 'recoveryPause'
+            ? this.recorded
+              ? this.recorded[0]?.run === r.id
+              : this.faults.recoveryPause
+            : this.faults[f.reason] ||
+              (f.reason === 'error' &&
+                f.uncaught === true &&
+                this.faults.uncaughtError),
       });
     }
   }
@@ -278,6 +471,26 @@ export class DebugController {
     const fault = machineDebug.get(run)?.fault;
     let reason: DebugPause['reason'] | null = fault?.reason ?? null;
     let landingIndex: number | undefined;
+    let recovery: DebugRecovery | undefined;
+    if (fault?.recovery) {
+      // Replaying without `recoveryPause`, it stops as any landing does.
+      if (this.recorded && !this.faults.recoveryPause) {
+        reason = 'replay';
+      }
+      if (this.recorded?.[0]) {
+        landingIndex = this.recorded[0].hostInputIndex;
+      }
+      this.recovery = { run, machine: fault.recovery, decided: false };
+      recovery = {
+        error: fault.error!,
+        offers: fault.recovery.offers.map(o => ({
+          ...o,
+          params: [...o.params],
+          at: { ...o.at },
+        })),
+        pause: fault.recovery.pause!,
+      };
+    }
     // A set's hold is one landing unit (ADR 0135): nothing pauses inside it,
     // so no queued input lands between its Get and its Set, and a replay
     // landing recorded inside one waits for the hold to close.
@@ -340,6 +553,7 @@ export class DebugController {
       col: ins.col,
       ...(fault?.error ? { error: fault.error } : {}),
       ...(fault?.limit ? { limit: fault.limit } : {}),
+      ...(recovery ? { recovery } : {}),
       ...(landingIndex === undefined ? {} : { hostInputIndex: landingIndex }),
     };
   }

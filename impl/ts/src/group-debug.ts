@@ -53,6 +53,7 @@ export type GroupDebugHost = {
   ): Loaded;
   pump(): Generator<DebugPause, PumpResult> | null;
   readonly scripts: readonly ScriptState[];
+  writeInput(line: string): void;
 };
 
 /** Fuel an evaluation may spend before it fails. */
@@ -91,7 +92,8 @@ export const createDebugController = (host: GroupDebugHost): DebugController =>
       }
       return sources;
     },
-    (body, frame) => debugEvaluate(host, body, frame),
+    (body, frame, readOnly) => debugEvaluate(host, body, frame, readOnly),
+    line => host.writeInput(line),
   );
 
 // The Debug Controller's `evaluate`: a body run as an unapplied extension
@@ -101,6 +103,7 @@ const debugEvaluate = (
   host: GroupDebugHost,
   body: string,
   frameIndex: number | undefined,
+  readOnly = false,
 ): DebugEvaluation => {
   const pause = host.controller()!.current!;
   const s = host.scripts.find(x => x.name === pause.script)!;
@@ -181,8 +184,18 @@ const debugEvaluate = (
     }
   }
   // The extension has its own copy of the Script Variables, as one does
-  // until attached; what the body wrote becomes the Script's.
-  s.loaded.variables = loaded.variables.slice(0, s.loaded.variables.length);
+  // until attached; what the body wrote becomes the Script's, unless it may
+  // write none, as a Debugger Choice's argument may not (ADR 0196).
+  const written = loaded.variables
+    .slice(0, s.loaded.variables.length)
+    .findIndex((v, i) => v !== s.loaded.variables[i]);
+  if (readOnly) {
+    if (written >= 0) {
+      return { error: "It writes a Script Variable, which an argument can't" };
+    }
+  } else {
+    s.loaded.variables = loaded.variables.slice(0, s.loaded.variables.length);
+  }
   const outcome = run.ended!;
   switch (outcome.kind) {
     case 'completed':

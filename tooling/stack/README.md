@@ -469,6 +469,18 @@ prefixed with each Script's name, adding Segment and Fuel to Runs.
 copying; `sourceForm` and `isReadable` from `@northtalk/ts/debug` work on any
 value.
 
+`pauseOn({ recoveryPause: true })` also stops a Run, with reason
+`recoveryPause`, once catch search has accepted nothing and Recovery Offers are
+still eligible, before any exited `finally` runs
+([ADR 0196](../../docs/adr/0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md)).
+`current.recovery` lists the Error, the Run's pause number and each offer with
+its parameter names and declaration position. `chooseOffer(name, args)` makes a
+Debugger Choice, evaluating each argument expression in the innermost frame; it
+returns `{ refused }` and stays paused for an unknown offer, a wrong arity, or
+an argument that fails, writes a Script Variable or isn't encodable.
+`unwind()`, `resume()` or a step declines, so the Run ends `errored`. Either
+way the Trace gets a `> debug-choice` line where the pause stopped the Pump.
+
 `clock()` subtracts cumulative paused wall time from the Host's readings and
 clamps rounding regressions. `pump()` uses it by default. An explicit `pump(now,
 options)` uses the supplied reading unchanged, for a virtual Clock or Trace
@@ -521,7 +533,11 @@ work as in live mode. Breakpoints set before Load are initially unverified and
 bind when their code is loaded; Reload, extensions and restores rebind them.
 `resume()` runs across Pumps until a pause or `{ state: 'ended' }`. Each recorded
 early Stop or CancelRun pauses with reason `replay` and its `hostInputIndex` at
-the recorded `pc`, before applying that input on resume. Inspection adds no
+the recorded `pc`, before applying that input on resume. Each recorded
+`debug-choice` is re-applied at its Run's Recovery Pause on any continue: with
+`pauseOn({ recoveryPause: true })` the stop has reason `recoveryPause` and
+reverse stepping can land on it, otherwise reason `replay`. A choice recorded
+for a different pause number is refused. Inspection adds no
 Host Input. `trace` is a detached copy of the Trace produced so far; `reports`
 contains completed Pump reports. End-of-Trace validates the replay and reports
 the first divergent record.

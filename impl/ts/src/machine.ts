@@ -1,6 +1,12 @@
 import { CallMeter } from './call-meter';
 import { callId } from './call-id';
-import { deferFault, machineDebug } from './debug';
+import {
+  deferFault,
+  machineDebug,
+  offerDeclarations,
+  type DebugRecoveryOffer,
+  type MachineRecovery,
+} from './debug';
 import { trackOperation } from './operation-promises';
 import { framesAt, validateRunSnapshot } from './run-snapshot-validate';
 /* eslint require-yield: "off" */
@@ -4213,11 +4219,30 @@ export class Run {
       }
     }
     if (!s.limit) {
-      this.leaveJoin(-1, undefined);
-      this.pay(UNWIND, { frames: position });
-      this.startCleanup(error, this.collect(0, null, s.skip, s.raised), {
-        k: 'end',
-      });
+      // Search has left every frame, so it pays before any Recovery Pause.
+      // Leaving the Join charges nothing, so a fault here still follows its
+      // abandoned calls, as it does when the Join is left first.
+      try {
+        this.pay(UNWIND, { frames: position });
+      } catch (error_) {
+        if (error_ instanceof LimitFaultError) {
+          this.leaveJoin(-1, undefined);
+        }
+        throw error_;
+      }
+      const end = () => {
+        this.leaveJoin(-1, undefined);
+        this.startCleanup(error, this.collect(0, null, s.skip, s.raised), {
+          k: 'end',
+        });
+      };
+      const recovery = this.recoveryPause(error, s);
+      if (
+        !recovery ||
+        !deferFault(this, { reason: 'recoveryPause', error, recovery }, end)
+      ) {
+        end();
+      }
       return;
     }
     // It escapes the control that bounds it.
@@ -4381,14 +4406,19 @@ export class Run {
   }
 
   /** Pushes a cleanup, then runs its first `finally` block or what follows. */
-  private startCleanup(error: Value, cleanups: CleanupStep[], then: Then) {
+  private startCleanup(
+    error: Value,
+    cleanups: CleanupStep[],
+    then: Then,
+    left = false,
+  ) {
     this.controls.push({
       k: 'cleanup',
       error,
       cleanups,
       next: 0,
       then,
-      left: false,
+      left,
       failed: 0,
       failedFrame: null,
       held: [],
@@ -4668,26 +4698,39 @@ export class Run {
     result: Value;
     scanned: number;
   } {
+    const { frames, scanned, offers } = this.activeOffers(chain);
+    const items = offers.map(({ offer }) =>
+      map([
+        ['name', text(offer.name)],
+        ['arity', integerValue(BigInt(offer.binds.length))],
+      ]),
+    );
+    return { frames, scanned, result: listValues(items) };
+  }
+
+  /**
+   * The active Recovery Offers in a failure chain, as `availableOffers()`
+   * and a Recovery Pause list them: innermost `try` first, declaration order
+   * within a `try`, the nearest of each Name winning, each with its frame.
+   */
+  private activeOffers(chain: ReturnType<Run['chain']>) {
     let scanned = 0;
     const seen = new Set<string>();
-    const items: Value[] = [];
-    const frames = this.walkOfferScopes(chain, (_f, _l, _e, _r, offers) => {
-      for (const o of offers) {
+    const offers: {
+      frame: Frame;
+      offer: { binds: number[]; name: string; target: number };
+    }[] = [];
+    const frames = this.walkOfferScopes(chain, (frame, _l, _e, _r, list) => {
+      for (const offer of list) {
         scanned++;
-        if (seen.has(o.name)) {
-          continue;
+        if (!seen.has(offer.name)) {
+          seen.add(offer.name);
+          offers.push({ frame, offer });
         }
-        seen.add(o.name);
-        items.push(
-          map([
-            ['name', text(o.name)],
-            ['arity', integerValue(BigInt(o.binds.length))],
-          ]),
-        );
       }
       return false;
     });
-    return { frames, scanned, result: listValues(items) };
+    return { frames, scanned, offers };
   }
 
   /**
@@ -4739,6 +4782,74 @@ export class Run {
       attempt,
       limit: d!.search.limit,
     });
+  }
+
+  /**
+   * A Recovery Pause, when search has ended with no error control left and
+   * Recovery Offers remain eligible in the Run's frames (ADR 0196): the
+   * offers `availableOffers()` would list, and a choice that transfers as an
+   * outermost Recovery Catch would, without charging for the choice.
+   */
+  private recoveryPause(error: Value, s: Search): MachineRecovery | undefined {
+    // Search reaches no bound only once every error control has been popped,
+    // so this guards a transfer from ever running under one.
+    if (this.controls.length || this.cancelling) {
+      return undefined;
+    }
+    const chain = { frames: null };
+    const offers = this.activeOffers(chain).offers.map(
+      ({ frame, offer }): DebugRecoveryOffer => {
+        const declared =
+          offerDeclarations.get(offer) ?? frame.code.unit.code[offer.target]!;
+        return {
+          name: offer.name,
+          params: offer.binds.map(slot => frame.body.locals[slot] ?? ''),
+          at: { unit: frame.code.name, line: declared.line, col: declared.col },
+        };
+      },
+    );
+    if (!offers.length) {
+      return undefined;
+    }
+    const raised = this.raisedAt!;
+    return {
+      offers,
+      choose: (name, args) => {
+        const found = this.lookupOffer(name, chain);
+        if (!found.offer) {
+          return `There is no offer ${name}`;
+        }
+        if (args.length !== found.offer.binds.length) {
+          return `The offer ${name} takes ${found.offer.binds.length} argument(s), not ${args.length}`;
+        }
+        return () => {
+          const attempt = ++this.offerAttempt;
+          this.records.push({
+            kind: 'offer-chosen',
+            attempt,
+            name,
+            at: { unit: raised.unit, pc: raised.pc },
+            target: { unit: found.frame!.code.name, pc: found.offer!.target },
+            args,
+          });
+          this.startCleanup(
+            error,
+            this.collect(found.index!, found.entry!, s.skip, s.raised),
+            {
+              k: 'transfer',
+              frame: found.index!,
+              offerEntry: found.entry!,
+              record: found.record!,
+              offer: found.position!,
+              args,
+              attempt,
+              limit: null,
+            },
+            true,
+          );
+        };
+      },
+    };
   }
 
   /**

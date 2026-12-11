@@ -15,7 +15,7 @@ import { SessionObjects } from './session/objects';
 // Only the supplied source reader performs I/O. Replay events add no Trace lines.
 import { readDisplayText } from './readers';
 import { Stubs, hostFailure, type Stub } from './session/stubs';
-import type { DebugPause } from './debug';
+import type { DebugPause, RecordedDebugChoice } from './debug';
 import type { PumpResult } from './group';
 import corpus from '../../../spec/data/corpus.toml';
 import type { HttpImpl } from './http-capability';
@@ -900,12 +900,14 @@ const driveReplay = function* (
   {
     restoreBetweenPumps = false,
     configureDebug,
+    debugChoice = false,
     trace = [],
     incremental = false,
     core = tsCore,
   }: {
     configureDebug?: (group: TsGroup) => void;
     core?: CaseCore;
+    debugChoice?: boolean;
     incremental?: boolean;
     restoreBetweenPumps?: boolean;
     trace?: string[];
@@ -915,6 +917,18 @@ const driveReplay = function* (
   string[],
   ReplayAction | string | undefined
 > {
+  // A Debugger Choice needs the TS debugger's tooling hook (ADR 0196).
+  if (debugChoice && !configureDebug) {
+    throw new Error('Replaying a debug-choice needs configureDebug');
+  }
+  const refuseDebugChoice = (line: string) => {
+    if (!debugChoice && line.startsWith('> debug-choice ')) {
+      throw new Error(
+        "A Trace with a debug-choice replays only in the TS debugger's replay (ADR 0196)",
+      );
+    }
+  };
+  lines.forEach(refuseDebugChoice);
   let hidden = false;
   const hiddenTrace: string[] = [];
   const adopted = new Set<string>();
@@ -1701,6 +1715,8 @@ const driveReplay = function* (
             line: number;
             run: string;
           }[] = [];
+          // Debugger Choices land at their Runs' Recovery Pauses (ADR 0196).
+          const choices: RecordedDebugChoice[] = [];
           let inputIndex = lines
             .slice(0, index + 1)
             .filter(l => l.startsWith('> ')).length;
@@ -1714,6 +1730,32 @@ const driveReplay = function* (
               continue;
             }
             const input = parseRecord(line);
+            if (input.name === 'debug-choice') {
+              const pause = Number(input.fields.get('pause'));
+              const name = input.fields.get('name');
+              if (
+                !Number.isSafeInteger(pause) ||
+                pause < 1 ||
+                (input.fields.get('unwind') === 'yes') === (name !== undefined)
+              ) {
+                throw new Error(`Malformed debug-choice: ${line}`);
+              }
+              choices.push({
+                run: input.ids[0]!,
+                pause,
+                hostInputIndex: inputIndex,
+                choice:
+                  name === undefined
+                    ? { unwind: true }
+                    : {
+                        name: value(name).asText()!,
+                        args: input.fields.has('args')
+                          ? valuesOf(value(input.fields.get('args')!))
+                          : [],
+                      },
+              });
+              landedLines.add(j);
+            }
             if (
               (input.name === 'stop' ||
                 input.name === 'cancel-run' ||
@@ -1745,6 +1787,9 @@ const driveReplay = function* (
             }
           };
           armLanding();
+          if (debugChoice) {
+            group.debug().replayChoices(choices);
+          }
           let pumped = group.pump(parseInstant(r.fields.get('clock')!), {
             fuelSlice: r.fields.has('fuel-slice')
               ? Number(r.fields.get('fuel-slice'))
@@ -1760,7 +1805,10 @@ const driveReplay = function* (
               group,
               pause: group.debug().current!,
             };
-            if (group.debug().current?.reason === 'replay') {
+            if (
+              group.debug().current?.reason === 'replay' &&
+              !group.debug().current?.recovery
+            ) {
               const landing = landings.shift()!;
               const input = landing.input;
               if (input.name === 'stop') {
@@ -1785,6 +1833,15 @@ const driveReplay = function* (
             throw new Error(
               'Early Host Input did not reach its replay instruction',
             );
+          }
+          if (debugChoice) {
+            const left = group.debug().unappliedChoiceCount;
+            group.debug().replayChoices(null);
+            if (left) {
+              throw new Error(
+                'A debug-choice did not reach its Recovery Pause',
+              );
+            }
           }
           if (malformed) {
             throw malformed;
@@ -2072,6 +2129,7 @@ const driveReplay = function* (
       if (!input.startsWith('> ')) {
         throw new Error('Expected a concrete Host Input');
       }
+      refuseDebugChoice(input);
       order.push(lines.length);
       lines = [...lines, input];
     }
@@ -2115,6 +2173,12 @@ export const replayTrace = function* (
   options: {
     configureDebug?: (group: TsGroup) => void;
     core?: CaseCore;
+    /**
+     * The TS debugger's replay applies each `debug-choice` at its Recovery
+     * Pause; without this, a Trace holding one is refused (ADR 0196). It
+     * needs `configureDebug`.
+     */
+    debugChoice?: boolean;
     restoreBetweenPumps?: boolean;
     trace?: string[];
   } = {},
