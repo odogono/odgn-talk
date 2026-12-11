@@ -290,10 +290,8 @@ private function encodeStrict v, path
   if v is a path then return encodeString(v as text)
   if v is a list then
     put [] into parts
-    put 1 into k
-    repeat for each x in v
+    repeat for each x in v counting k
       put encodeStrict(x, [...path, k]) after parts
-      add 1 to k
     end repeat
     return "[" & join(parts, ",") & "]"
   end if
@@ -328,10 +326,8 @@ private function encodeString s
 end encodeString
 
 private function indexIn xs, value
-  put 1 into i
-  repeat for each x in xs
+  repeat for each x in xs counting i
     if x = value then return i
-    add 1 to i
   end repeat
   return 0
 end indexIn
@@ -566,11 +562,9 @@ end childOf
 -- `xs` with `v` inserted at position `p`, from 1 to one past its end.
 private function insertItem xs, p, v
   put [] into out
-  put 1 into k
-  repeat for each x in xs
+  repeat for each x in xs counting k
     if k = p then put v after out
     put x after out
-    add 1 to k
   end repeat
   if p > the length of xs then put v after out
   return out

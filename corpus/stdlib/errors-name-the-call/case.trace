@@ -3,12 +3,12 @@
 # in the Lambda, at its `/`. Its Fuel, allocation and state figures are Cost
 # Model 0's, as the TS Core blessed them.
 
-> load checks identity=0f8a85483e3adce7c67f023be4e54d461c02cc0e5073e573f01550d4936941e2
+> load checks identity=e156de2f9fe7e8f870eb88d2123d8768bdfe4edc0477ee1051840dda65c8fb74
 > deliver d1 to=checks message=go
 > deliver d2 to=checks message=parse
 > deliver d3 to=checks message=invert
 > pump clock=2026-09-30T09:00:00Z
-raise checks/r1 code="out of domain" at=text:1335 pos=356:3
+raise checks/r1 code="out of domain" at=text:1335 pos=354:3
 seg checks/r1 start delivery=d1 handler=go clause=1 fuel=135 alloc=297 state=544 end=return
 run checks/r1 outcome=completed delivery=d1 handler=go fuel=135 alloc=297
 raise checks/r2 code="can't decode" at=json:1296 pos=237:3

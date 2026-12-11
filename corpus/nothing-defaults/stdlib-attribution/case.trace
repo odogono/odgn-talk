@@ -1,17 +1,17 @@
-> load lib identity=66224a503c7fffd0d76d8f6f0913e7d96f3b544460cf079937f640b18c236543
+> load lib identity=d5f48a078777ded1b2432cda66fbd1ce0a6e67b55d2955a49f5c40d1198995f7
 > deliver d1 to=lib message=leftOperand
 > deliver d2 to=lib message=keyOperand
 > deliver d3 to=lib message=receiverOperand
 > deliver d4 to=lib message=lambdaRead
 > deliver d5 to=lib message=lambdaDefault
 > pump clock=2026-10-13T09:00:00Z
-raise lib/r1 code="out of domain" at=text:1335 pos=356:3
+raise lib/r1 code="out of domain" at=text:1335 pos=354:3
 seg lib/r1 start delivery=d1 handler=leftOperand clause=1 fuel=127 alloc=297 state=144 end=error
 run lib/r1 outcome=errored delivery=d1 handler=leftOperand error={code: "out of domain", function: "pad", value: -1, at: {unit: "lib", handler: "leftOperand", line: 9, column: 7}} fuel=127 alloc=297
-raise lib/r2 code="out of domain" at=text:1335 pos=356:3
+raise lib/r2 code="out of domain" at=text:1335 pos=354:3
 seg lib/r2 start delivery=d2 handler=keyOperand clause=1 fuel=127 alloc=297 state=630 end=error
 run lib/r2 outcome=errored delivery=d2 handler=keyOperand error={code: "out of domain", function: "pad", value: -1, at: {unit: "lib", handler: "keyOperand", line: 13, column: 21}} fuel=127 alloc=297
-raise lib/r3 code="out of domain" at=text:1335 pos=356:3
+raise lib/r3 code="out of domain" at=text:1335 pos=354:3
 seg lib/r3 start delivery=d3 handler=receiverOperand clause=1 fuel=127 alloc=297 state=1115 end=error
 run lib/r3 outcome=errored delivery=d3 handler=receiverOperand error={code: "out of domain", function: "pad", value: -1, at: {unit: "lib", handler: "receiverOperand", line: 17, column: 25}} fuel=127 alloc=297
 raise lib/r4 code="wrong kind" at=lib:86 pos=21:33

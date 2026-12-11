@@ -1,5 +1,5 @@
 # Unblessed: stdlib Paths and error `path` fields (#2366); first blessing awaits human review.
-> load s identity=eda3cfcc998490e95e06e476a67f94c44cbabb1dd10258ca9f760f70b3714d42
+> load s identity=82a5bf8e77796b571aaf07d25a4c7339c9af01c527804489806c20aab60de26a
 > deliver d1 to=s message=go
 > pump clock=2026-11-29T09:00:00Z
 raise s/r1 code="wrong kind" at=map:374 pos=113:3
@@ -10,7 +10,7 @@ raise s/r1 code="not encodable" at=json:1427 pos=278:5
 raise s/r1 code="invalid shape" at=s:198 pos=42:10
 raise s/r1 code="wrong kind" at=s:223 pos=47:10
 raise s/r1 code="invalid mapping" at=map:1138 pos=304:3
-raise s/r1 code="can't patch" at=json:2694 pos=589:3
+raise s/r1 code="can't patch" at=json:2688 pos=583:3
 raise s/r1 code="wrong kind" at=s:312 pos=63:19
 raise s/r1 code="wrong kind" at=s:350 pos=69:18
 raise s/r1 code="wrong kind" at=map:374 pos=113:3

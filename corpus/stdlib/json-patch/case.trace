@@ -1,12 +1,12 @@
 # json-patch: one Delivery applies a patch, then a patch whose test fails.
 
-> load patch identity=90a8b81e55a3e8a11d308768e9833bb6ce413a73f561a1d2cce2cc9803f09065
+> load patch identity=1b6e681ba02698d213ddf106aac00d171cd6a16858ed77202da7b485cbaab85e
 > deliver d1 to=patch message=go
 > pump clock=2026-10-27T09:00:00Z
-raise patch/r1 code="can't patch" at=json:2694 pos=589:3
-seg patch/r1 start delivery=d1 handler=go clause=1 fuel=94136 alloc=241603 state=974 end=return
-run patch/r1 outcome=completed delivery=d1 handler=go fuel=94136 alloc=241603
-pumped state=idle fuel=94136
+raise patch/r1 code="can't patch" at=json:2688 pos=583:3
+seg patch/r1 start delivery=d1 handler=go clause=1 fuel=94126 alloc=241603 state=974 end=return
+run patch/r1 outcome=completed delivery=d1 handler=go fuel=94126 alloc=241603
+pumped state=idle fuel=94126
 
 > vars
 vars patch doc={door: {isLocked: true}, lights: [0, 1, 2], porch: {isLocked: true}, last: 3} failed=[{code: "can't patch", index: 2, op: "test", path: "/x", reason: "test failed", at: {unit: "patch", handler: "go", line: 13, column: 9}}]

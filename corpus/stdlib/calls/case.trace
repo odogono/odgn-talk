@@ -3,7 +3,7 @@
 # imports. Its Fuel, allocation and state figures are Cost Model 0's, as the
 # TS Core blessed them, so they pin the stdlib source's Fuel too.
 
-> load report identity=6f09c81fb5c99dc85a1d30d7e5eeb767fc9fc6f260e0472a4d15c4dc66ed51d3
+> load report identity=f132d26f096981c9f6be688924b5ef8c31016eb2106233588048fa752ce433d7
 > deliver d1 to=report message=go
 > pump clock=2026-09-30T09:00:00Z
 seg report/r1 start delivery=d1 handler=go clause=1 fuel=9195 alloc=24023 state=391 end=return
