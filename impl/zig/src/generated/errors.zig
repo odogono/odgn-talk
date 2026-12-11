@@ -869,5 +869,15 @@ pub const errors: ErrorsTable = .{
             },
             .message = "The response's {field} is larger than {limit} bytes",
         },
+        .{
+            .code = "no winner",
+            .fields = &.{},
+            .raised_when = "A `wait for first of` Join reaches its closing `end` having started no member",
+            .sources = &.{
+                "ADR 0199",
+                "#2491",
+            },
+            .message = "A `wait for first of` Join started no members",
+        },
     },
 };

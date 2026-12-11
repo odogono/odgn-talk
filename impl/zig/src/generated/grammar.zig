@@ -375,6 +375,7 @@ pub const grammar: GrammarTable = .{
             .word = "each",
             .positions = &.{
                 "after `repeat for`",
+                "straight after `wait for`, before `of` (a Join)",
             },
         },
         .{
@@ -410,6 +411,13 @@ pub const grammar: GrammarTable = .{
             .positions = &.{
                 "operand position, before `match` (the Match Search)",
                 "at the start of an expression, before a chunk kind's singular or `code` (an Every Head)",
+            },
+        },
+        .{
+            .word = "first",
+            .positions = &.{
+                "after `replace`",
+                "straight after `wait for`, before `of` (a Join)",
             },
         },
         .{
@@ -926,6 +934,10 @@ pub const grammar: GrammarTable = .{
         .{
             .name = "is-a",
             .rule = "after `is` or `is not`, `a` or `an` followed by a word that isn't reserved, or by `function`, starts a kind test; otherwise it is a name",
+        },
+        .{
+            .name = "join-of",
+            .rule = "straight after `wait for`, `first` or `each` followed by `of` starts a Join; otherwise the word is an event Name",
         },
         .{
             .name = "kind",

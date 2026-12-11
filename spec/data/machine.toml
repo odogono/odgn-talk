@@ -50,6 +50,7 @@ event = "an entry of the code unit's event table"
 code = "an Error Code from errors.toml"
 target-kind = "local or variable; present together with target"
 target = "a non-negative writable slot in the member start frame/body or its Script Variables; present together with target-kind"
+join-mode = "`first` or `each` for racing or settled Joins, and absent for `all`"
 
 # ---------------------------------------------------------------------------
 # Values and slots
@@ -1598,12 +1599,12 @@ does = "The block `wait for`: suspends until a branch fires, and pushes its mess
 [[instruction]]
 name = "join-start"
 group = "effects"
-operands = []
+operands = ["join-mode?"]
 pops = 0
 pushes = 0
 suspends = false
 cost = "join"
-does = "Starts a Join"
+does = "Starts a Join (`all` by default, or `first` / `each`)"
 errors = ["scope open", "restricted operation"]
 
 [[instruction]]
@@ -1658,8 +1659,8 @@ pops = 0
 pushes = 1
 suspends = true
 cost = "join"
-errors = ["send failed", "timeout", "restricted operation"]
-does = "a Join's closing `end` (optionally `end wait`): suspends until every member answers, and pushes their answers in start order, or raises the first failure, with `index`; with no members it pushes `[]` and doesn't suspend"
+errors = ["no winner", "send failed", "timeout", "restricted operation"]
+does = "a Join's closing `end` (optionally `end wait`): suspends according to the Join's mode (`all`, `first` or `each`), commits applicable Result Targets, and pushes its result; with no members pushes `[]` for `all`/`each` or raises `no winner` for `first` without suspending"
 
 [[instruction]]
 name = "timeout-start"

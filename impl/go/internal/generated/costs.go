@@ -148,6 +148,10 @@ var Costs = CostsTable{
 			Issue:  "#2489",
 			Change: "Map `member` charges `scanned = 1` (3 Fuel) for exact lookup or linear `1 + compare` per scanned key under `fold`, and map `next` allocates `size(result)` for each `{key, value}` entry map (0 for non-map iterators; ADR 0198); Cost Model 0 remains provisional.",
 		},
+		CostsTableChangeEntry{
+			Issue:  "#2491",
+			Change: "Joins gain `wait for first of` and `wait for each of` (ADR 0199): `wait for first of` converts and charges only the winning answer, reserves `steps` only for the winner's Result Target, allocates 0 at `join-end`, and retains at most the earliest-started failure in Persistent State; `wait for each of` converts and charges every member's answer or failure `Data`, reserves `steps` for every reached target, and allocates `size(result)` covering the list and all outcome maps; Cost Model 0 remains provisional.",
+		},
 	},
 	Measure: CostsTableMeasure{
 		Size:       "the logical size of the value, as the [[size]] table gives it",
@@ -519,7 +523,7 @@ var Costs = CostsTable{
 			Key:   "join",
 			Fuel:  "10 + steps",
 			Alloc: "size(result)",
-			Input: "completion only: steps is 1 per started local Result Target plus 3 per started Script Variable Result Target, including duplicates; reserve after all answers convert and are charged, before any target write; no charge on failed or abandoned Joins, no registration charge, allocation or descriptor size",
+			Input: "completion only: steps is 1 per started local Result Target plus 3 per started Script Variable Result Target (all reached targets for `all` and `each`, or only the winner's target for `first`), including duplicates; reserve after applicable answers convert and are charged, before any target write; `size(result)` is the list (and outcome maps for `each`), or 0 for `first`; no completion target/allocation charge on failed or abandoned Joins, no registration charge, allocation or descriptor size",
 		},
 		CostsTableRateEntry{
 			Key:   "timeout",

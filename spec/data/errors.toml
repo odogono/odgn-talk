@@ -482,3 +482,10 @@ fields = ["field", "limit"]
 raised_when = "An `http` `fetch` receives more header or body bytes than its Grant binding allows; `field` is `headers` or `body` and `limit` the bound in bytes, and the Host raises it without giving a partial response"
 sources = ["ADR 0151"]
 message = "The response's {field} is larger than {limit} bytes"
+
+[[error]]
+code = "no winner"
+fields = []
+raised_when = "A `wait for first of` Join reaches its closing `end` having started no member"
+sources = ["ADR 0199", "#2491"]
+message = "A `wait for first of` Join started no members"

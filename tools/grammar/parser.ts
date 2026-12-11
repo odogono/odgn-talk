@@ -1300,7 +1300,13 @@ export class Parser {
       return { k: 'Wait', duration: this.expr() };
     } else {
       this.next();
-      if (this.atWord('all') || this.atEnd('operand')) {
+      const joinMode = this.atWord('all')
+        ? 'all'
+        : (this.atWord('first') || this.atWord('each')) &&
+            this.isWord(this.la2('join-of'), 'of')
+          ? this.peek(0).v
+          : null;
+      if (joinMode || this.atEnd('operand')) {
         if (!blockAllowed) {
           this.fail(
             this.peek(0),
@@ -1308,17 +1314,23 @@ export class Parser {
           );
         }
       }
-      if (this.atWord('all')) {
+      if (joinMode) {
         this.next();
+        if (joinMode !== 'all') {
+          this.next();
+        }
         const t = this.peek(0, 'operator');
         if (t.t !== 'nl') {
-          this.fail(t, 'end of line after `wait for all`');
+          this.fail(
+            t,
+            `end of line after \`wait for ${joinMode === 'all' ? 'all' : `${joinMode} of`}\``,
+          );
         }
         this.endOfStatement();
         const body = this.block(['end']);
         this.expectWord('end');
         this.endSuffix('wait', w);
-        return { k: 'Join', body };
+        return { k: 'Join', mode: joinMode, body };
       }
       if (this.atEnd('operand')) {
         this.endOfStatement();
