@@ -102,6 +102,7 @@ import { checkDecisionCalls } from './decisions';
 import {
   codeIdentity,
   compileKey,
+  codeOf,
   replacementLibraries,
   identityOf,
   linksOf,
@@ -1124,6 +1125,23 @@ export class TsGroup implements Group {
         ),
       ),
     ]);
+  }
+
+  /**
+   * Tooling, any time; not a Host Input. Whether any loaded code, or a
+   * Library it links, declares a Recovery Offer, so a debugger can wait to
+   * watch for a Recovery Pause until one could come (ADR 0196).
+   */
+  declaresOffers(): boolean {
+    const seen = new Set<Code>();
+    const offers = (code: Code): boolean =>
+      !seen.has(code) &&
+      (seen.add(code),
+      !!code.unit.offers?.length || [...code.libraries.values()].some(offers));
+    return (
+      this.scripts.some(s => s.loaded.units.some(offers)) ||
+      [...this.libraryMap.values()].some(l => offers(codeOf(l)))
+    );
   }
 
   /** The code units restored Runs may name. */

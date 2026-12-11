@@ -21,6 +21,7 @@ import {
   type MirrorPalette,
 } from './play-mirror';
 import { PaletteWindows } from './palette-windows';
+import { showWindow } from './windows';
 import { hasOutputMeters, outputMeters } from './bindings';
 import { mountPlayPrompts } from './play-prompts';
 import {
@@ -233,6 +234,18 @@ export const mountPlay = (shell: StackShell): void => {
         shell.breakpoints.showStopped(at);
       }
     },
+    // A Debugger Choice at a Recovery Pause (ADR 0196).
+    choice => {
+      if (allowed().atStoppedRun) {
+        // The Folio Harness has no debugger to replay it.
+        recorder?.unrecorded('a Debugger Choice');
+        client.send(
+          choice.unwind
+            ? { kind: 'unwind' }
+            : { kind: 'chooseOffer', name: choice.name, args: choice.args },
+        );
+      }
+    },
   );
   // Breakpoints (ADR 0147) go to a browsing session, placed in the Project
   // as it was loaded; those in source edited since then stay behind.
@@ -285,6 +298,12 @@ export const mountPlay = (shell: StackShell): void => {
   const sendPauseOnErrors = () => {
     if (allowed().browsing) {
       client.send({ kind: 'pauseOnErrors', on: errors.pauseOnErrors.value });
+    }
+  };
+  // So does a Recovery Pause, and Present ignores it as it does Breakpoints.
+  const sendRecoveryPause = () => {
+    if (allowed().browsing) {
+      client.send({ kind: 'recoveryPause', on: errors.recoveryPause.value });
     }
   };
   // Watches go to a browsing session; the worker runs them while paused.
@@ -373,6 +392,7 @@ export const mountPlay = (shell: StackShell): void => {
   /** What the session allows now (play-controls.ts). */
   const allowed = () => controls(session, mode);
   errors.pauseOnErrors.subscribe(sendPauseOnErrors);
+  errors.recoveryPause.subscribe(sendRecoveryPause);
   let recorder: Recorder | undefined;
   // requestAnimationFrame pauses with a hidden tab, so frames do too.
   let frameRequest: number | undefined;
@@ -610,6 +630,11 @@ export const mountPlay = (shell: StackShell): void => {
         shell.breakpoints.showStopped(
           client.stoppedAt(session.stoppedRun?.frames[0]),
         );
+        // The offers strip is in the Variables window, so a Recovery Pause
+        // shows it.
+        if (session.stoppedRun?.recovery && !variables.visible) {
+          showWindow('variables-window');
+        }
         drawModes();
       }
     }
@@ -1171,6 +1196,7 @@ export const mountPlay = (shell: StackShell): void => {
       sendWatches();
       client.loadBreakpoints();
       sendPauseOnErrors();
+      sendRecoveryPause();
       byId('desk').append(toolbar, reader);
     } else {
       document.body.append(toolbar, reader);

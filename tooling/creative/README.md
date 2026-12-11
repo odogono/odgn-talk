@@ -553,8 +553,9 @@ Both Tetris Example Projects ship `game.test`, and Sonar ships `sonar.test`.
   with no `frame` Handler gets `advance` instead. Paused time isn't recorded.
 - A click is recorded with its button and position. A held press's
   `pointerHeld` messages aren't replayed, only the `click` that ends it.
-- Typing into reader-editable text and answers to `ask user` aren't replayed:
-  a `-- not recorded` comment marks each, and Errors says so. Hovering isn't
+- Typing into reader-editable text, answers to `ask user` and a Debugger
+  Choice at a Recovery Pause aren't replayed: a `-- not recorded` comment
+  marks each, and Errors says so. Hovering isn't
   recorded either, so `pointerEnter` and `pointerLeave` Handlers don't run in
   the replay.
 - It ends by checking the current Page (`ask harness for page`), each Text
@@ -1317,9 +1318,25 @@ Errors window lists it as usual. A `catch` whose tests all decline still
 counts as catching, so such an error never stops. Like Breakpoints, the option
 belongs to this browser, applies only while browsing and is never saved.
 
+**Pause to choose recovery**, below it and on by default, stops a Run in a
+Recovery Pause when an error would end it while Recovery Offers remain, before
+any `finally` runs
+([ADR 0196](../../docs/adr/0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md)).
+The Variables window opens on the offers strip: the error, a button for each
+offer, such as `skip()` or `useValue(x)`, and **Unwind**. An offer without
+parameters is chosen at once. One with parameters opens a field for each;
+each argument runs as a Watch does, in the innermost frame whichever frame is
+selected. A refused choice shows why and keeps the pause. Choosing resumes
+Play with the offer's code, and nothing reaches the Errors window. **Unwind**,
+or **Resume**, declines: cleanup runs, the Run ends with its error and the
+Errors window lists it. Both options are independent, so with both on an
+error no `try` catches stops first where it is raised, then again at the
+Recovery Pause after **Resume**. Present ignores the option.
+
 The Play worker makes the Group's debug controller only once a Breakpoint is
-set or Pause on errors is on, since a Group with one runs every instruction
-through it.
+set, Pause on errors is on, or Pause to choose recovery is on and the loaded
+code declares an offer, since a Group with one runs every instruction through
+it.
 
 ## Play
 

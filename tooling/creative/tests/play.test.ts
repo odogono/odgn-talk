@@ -1091,3 +1091,21 @@ test('Scripts read and set textAlign, which keeps through plain text writes', ()
   ]);
   expect(play.problems[0]).toMatchObject({ line: 5 });
 });
+
+test('a Recovery Pause makes the debugger only once loaded code declares an offer', () => {
+  const project = createProject('Offers');
+  const button = createElement('button', 'go');
+  button.script = 'on click\n set the label of me to "plain"\nend click';
+  project.pages[0]!.elements.push(button);
+  const play = new PlaySession(project);
+  play.pauseOn({ recoveryPause: true });
+  // Made, the Group would step every instruction through it (ADR 0196).
+  expect(play.debugging).toBe(false);
+  play.punchIn(
+    { kind: 'script', owner: button },
+    'on click\n try\n  throw "bad"\n offer skip\n end try\nend click',
+    0n,
+  );
+  play.pump(0n);
+  expect(play.debugging).toBe(true);
+});

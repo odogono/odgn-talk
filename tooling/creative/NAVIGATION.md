@@ -660,8 +660,10 @@ Loading an edited Script or Library into a browsing session (ADR 0157, #1897).
   renders `#errors-panel` (the empty note, `#error-list` and Clear) from it.
   The problems come from `PlayProblem` in [play.ts](src/play.ts). Its Pause
   on errors option reaches the worker as `pauseOnErrors`, which
-  [play-host.ts](src/play-host.ts) turns into the Core's
-  `pauseOn({ uncaughtError })`; a stop is then a Breakpoint's.
+  [play.ts](src/play.ts) turns into the Core's
+  `pauseOn({ uncaughtError })`; a stop is then a Breakpoint's. Its Pause to
+  choose recovery option, on by default, reaches the worker as
+  `recoveryPause` (see Recovery Pause).
   A problem whose message `musicSoundIn` ([sounds.ts](src/sounds.ts)) reads
   as a missing Music sound gets an Add from Music button calling the shell's
   `addMusicSound` (#2033).
@@ -701,6 +703,23 @@ Loading an edited Script or Library into a browsing session (ADR 0157, #1897).
   sends them, and [play-view.ts](src/play-view.ts) shows stops; [variables-window.tsx](src/variables-window.tsx) draws frames.
 - Tests: [play-host.test.ts](tests/play-host.test.ts) and
   [breakpoints.browser.ts](tests/breakpoints.browser.ts).
+- First check: `bun test tooling/creative/tests/play-host.test.ts`.
+
+## Recovery Pause
+
+- ADR 0196 in Folio (#2482). `PlaySession.pauseOn` in [play.ts](src/play.ts)
+  makes the debug controller for `recoveryPause` only once the TS Core's
+  `declaresOffers()` says loaded code holds an offer, checking again at each
+  load, Punch In and Library replacement.
+- [play-host.ts](src/play-host.ts) adds the offers and a refusal to
+  `stoppedRun.recovery` and applies `chooseOffer` and `unwind` as the next
+  Pump; [play-view.ts](src/play-view.ts) sends the option only while browsing
+  and opens the Variables window at a pause, and the offers strip is in
+  [variables-window.tsx](src/variables-window.tsx). A Debugger Choice is
+  `Unrecorded` in [recorder.ts](src/recorder.ts).
+- Tests: [play-host.test.ts](tests/play-host.test.ts),
+  [play.test.ts](tests/play.test.ts) and
+  [recovery-pause.browser.ts](tests/recovery-pause.browser.ts).
 - First check: `bun test tooling/creative/tests/play-host.test.ts`.
 
 ## Performance window

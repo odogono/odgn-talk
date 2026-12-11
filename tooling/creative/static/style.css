@@ -437,7 +437,7 @@ button:disabled {
 #errors-panel p {
   margin: 0 0 0.5rem;
 }
-#pause-on-errors {
+.pause-option {
   display: flex;
   align-items: center;
   gap: 0.3rem;
@@ -506,6 +506,37 @@ button:disabled {
 }
 .variables-frame[aria-current='true'] h4 button {
   font-weight: bold;
+}
+/* The offers strip at a Recovery Pause (ADR 0196). */
+.offers-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.2rem 0 0.4rem;
+}
+.offers-strip p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.offers-strip .offer {
+  font-family: ui-monospace, monospace;
+}
+.offer-args {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.offer-args .offer-name {
+  font-family: ui-monospace, monospace;
+}
+.offer-args input {
+  width: 7rem;
+  min-width: 0;
+}
+.offer-refused {
+  color: var(--error);
 }
 .variables-script ul {
   list-style: none;

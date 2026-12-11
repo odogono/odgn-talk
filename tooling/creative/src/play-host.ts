@@ -25,6 +25,7 @@ import {
 import {
   type BreakpointView,
   type DrawingView,
+  type OfferView,
   type PaletteView,
   type PlayRequest,
   type PatternEventView,
@@ -49,7 +50,7 @@ import {
   type Watch,
   type WatchResult,
 } from './variables';
-import { type Report } from '@northtalk/ts';
+import { type PumpResult, type Report } from '@northtalk/ts';
 import { kindOf } from './elements/registry';
 import { type DebugInstruction } from '@northtalk/ts/debug';
 import { type SoundBackend } from './sounds';
@@ -200,6 +201,14 @@ export const firstView = (
   };
 };
 
+// What a refused Debugger Choice's Pump gives back: the Run stays stopped,
+// so nothing reads it.
+const STILL_STOPPED: PumpResult = {
+  fuelUsed: 0,
+  reports: [],
+  state: 'stopped',
+};
+
 // An evaluation's failure as the Message Box shows one.
 const evaluationError = (result: { error: string; line?: number }) =>
   result.line === undefined
@@ -243,6 +252,9 @@ export class PlayHost {
   // Breakpoints (ADR 0147), and the loaded Scripts they were last placed in.
   #breakpoints: BreakpointView[] = [];
   #placedIn: string | undefined;
+  // Why a Debugger Choice at a Recovery Pause, numbered by Run, was
+  // refused (ADR 0196).
+  #refused: { pause: number; reason: string; run: string } | undefined;
   // The Play clock: the page's audio clock once it sends a reading (ADR 0156),
   // else Host time less paused time (ADR 0128). Neither goes back.
   readonly #clock: () => bigint;
@@ -533,11 +545,37 @@ export class PlayHost {
         break;
       }
       case 'pauseOnErrors': {
-        // Made only when wanted: once made, the Group steps every instruction
-        // through it.
-        if (request.on || session.debugging) {
-          session.debug.pauseOn({ uncaughtError: request.on });
+        session.pauseOn({ uncaughtError: request.on });
+        break;
+      }
+      case 'recoveryPause': {
+        session.pauseOn({ recoveryPause: request.on });
+        break;
+      }
+      case 'chooseOffer':
+      case 'unwind': {
+        const pause = session.debugPaused ? session.debug.current : null;
+        if (!pause?.recovery) {
+          break;
         }
+        const debug = session.debug;
+        const choice = request;
+        const { run } = pause;
+        const number = pause.recovery.pause;
+        this.#play.continueWith(() => {
+          if (choice.kind === 'unwind') {
+            return debug.unwind();
+          }
+          const result = debug.chooseOffer(choice.name, choice.args);
+          if ('refused' in result) {
+            this.#refused = { run, pause: number, reason: result.refused };
+            return STILL_STOPPED;
+          }
+          return result;
+        });
+        // A refusal stops the session again, at the same pause.
+        this.#play.resume();
+        this.#audio.resume();
         break;
       }
       case 'selectFrame': {
@@ -697,6 +735,7 @@ export class PlayHost {
     this.#watchEffects.clear();
     this.#breakpoints = [];
     this.#placedIn = undefined;
+    this.#refused = undefined;
     this.#play.newSession();
     this.#audio = new AudioClock(this.#epochNow);
     const port = request.instrumentPort;
@@ -942,6 +981,17 @@ export class PlayHost {
     return id === undefined ? undefined : { kind: 'script', id };
   }
 
+  /** How the author knows the code unit a frame or offer is in. */
+  #whereOf(session: PlaySession, unit: string): string {
+    const owner = session.owners.get(unit);
+    const library = session.libraryOf(unit);
+    return library
+      ? `Library ${library.name}`
+      : owner === session.project
+        ? 'Project'
+        : (owner?.name ?? unitLabel(unit));
+  }
+
   /**
    * Places the Breakpoints in the loaded code, again whenever the loaded
    * Scripts change. A line with no code places nothing.
@@ -1090,29 +1140,46 @@ export class PlayHost {
       .scripts.find(s => s.name === pause.script)
       ?.runs.find(r => r.id === pause.run);
     const encode = valueEncoder(session);
-    const message = pause.error?.get('message');
+    const error = pause.error ?? pause.recovery?.error;
+    const message = error?.get('message');
+    const refused =
+      this.#refused?.run === pause.run &&
+      this.#refused.pause === pause.recovery?.pause
+        ? this.#refused.reason
+        : undefined;
     return {
       run: pause.run,
-      ...(pause.error
+      ...(pause.recovery
+        ? {
+            recovery: {
+              offers: pause.recovery.offers.map((offer): OfferView => {
+                const place = this.#placeOf(session, offer.at.unit);
+                return {
+                  name: offer.name,
+                  params: offer.params,
+                  label: this.#whereOf(session, offer.at.unit),
+                  line: offer.at.line,
+                  ...(place ? { place } : {}),
+                };
+              }),
+              pause: pause.recovery.pause,
+              ...(refused === undefined ? {} : { refused }),
+            },
+          }
+        : {}),
+      ...(error
         ? {
             error:
               message?.kind === 'text' && message.asText()
                 ? message.asText()!
-                : (pause.error.get('code').asText() ?? ''),
+                : (error.get('code').asText() ?? ''),
           }
         : {}),
       // The Core lists frames outermost first.
       frames: [...(run?.frames ?? [])].reverse().map(frame => {
         const place = this.#placeOf(session, frame.unit);
-        const owner = session.owners.get(frame.unit);
-        const library = session.libraryOf(frame.unit);
-        const where = library
-          ? `Library ${library.name}`
-          : owner === session.project
-            ? 'Project'
-            : (owner?.name ?? unitLabel(frame.unit));
         return {
-          label: `${frame.handler} in ${where}`,
+          label: `${frame.handler} in ${this.#whereOf(session, frame.unit)}`,
           line: frame.line,
           locals: frame.locals.map(([name, value]) => [name, encode(value)]),
           ...(place ? { place } : {}),
