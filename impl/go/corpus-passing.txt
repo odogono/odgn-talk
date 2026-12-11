@@ -179,6 +179,7 @@ errors/handler-delivery
 errors/items-delimiter
 errors/lambda-capture-parity
 errors/queued-error-before-parked-run
+examples/imports-contacts
 examples/orders-pricing
 examples/tenants-acme
 examples/tenants-globex

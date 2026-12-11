@@ -187,6 +187,13 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 - Tests and cases: [Temporary-file integration tests](examples/files/files.test.ts)
 - First check: `bun test impl/ts/examples/files/files.test.ts`
 
+## The contact import Example Host
+
+- Implementation: [Example Host](examples/imports/), its [Script](examples/imports/import.talk) and [Library](examples/imports/importer.talk)
+- Rules: [Recovery Offers](../../spec/04-expressions-and-statements.md#recovery-offers), [canonical Recovery Offers](../../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)
+- Tests and cases: [Host tests](examples/imports/imports.test.ts), [`imports-contacts` case](../../corpus/examples/imports-contacts/)
+- First check: `bun test impl/ts/examples/imports`
+
 ## `autoDrive` and the webhook rules Example Host
 
 - Implementation: [driver](src/driver.ts), [Example Host](examples/webhooks/)

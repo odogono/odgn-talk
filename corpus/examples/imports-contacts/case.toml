@@ -1,0 +1,30 @@
+# imports-contacts: the Bun contact import Example Host
+# (impl/ts/examples/imports). The Script chooses retry, skip, useValue and
+# stop for failures several calls down, in the importer Library. Its
+# contact table never appears here: `save` replays from the recorded
+# answers and failures.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[operations]]
+capability = "contacts"
+name = "save"
+mode = "suspending"
+args = ["any"]
+result = "number"
+cost = { fuel = 40 }
+errors = [{ code = "duplicate", fields = [{ key = "email", shape = "text" }] }, { code = "unavailable" }]
+
+[[libraries]]
+name = "importer"
+version = "1"
+source = "importer.talk"
+
+[[scripts]]
+name = "import"
+source = "import.talk"
+grants = { contacts = { ops = ["save"] } }

@@ -229,6 +229,8 @@ end start
 
 The action doesn't resume the failed call: it finishes, and the loop calls again. Once the Guard rejects, the ordinary `catch e` gives up. See [action boundaries](../spec/04-expressions-and-statements.md#recovery-offers).
 
+The [contact import Example Host](../impl/ts/examples/imports/README.md) does this for real: a Library offers `retry`, `skip`, `useValue` and `stop` around a suspending `save`, and the Script holding the policy sits two calls above it.
+
 ## Choose between a Recovery Offer, a policy callback and a result list
 
 - **A Recovery Offer** suits a function whose callers want different policies and shouldn't have to pass one through every call between them, such as a Library loop or a fetch several layers down.

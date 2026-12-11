@@ -6,36 +6,13 @@ import {
   type ScriptError,
   type Value,
 } from '../../src/index';
+import { ManualClock } from '../shared/recording';
 import { createWebhookHost, rulesSource, type Rule } from './host';
 
 export const demoRules: Rule[] = [
   { type: 'order.created', target: 'fulfilment', retries: 1 },
   { type: 'invoice.paid', target: 'accounts', retries: 0 },
 ];
-
-/** A clock that moves only when told to, firing due deadlines. */
-export class ManualClock {
-  private deadlines: { at: bigint; fire: () => void }[] = [];
-  constructor(public now: bigint) {}
-  readonly read = () => this.now;
-  readonly setDeadline = (at: bigint, fire: () => void) => {
-    const entry = { at, fire };
-    this.deadlines.push(entry);
-    return () => {
-      this.deadlines = this.deadlines.filter(d => d !== entry);
-    };
-  };
-  advance(ns: bigint) {
-    this.now += ns;
-    const due = this.deadlines
-      .filter(d => d.at <= this.now)
-      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-    this.deadlines = this.deadlines.filter(d => d.at > this.now);
-    for (const d of due) {
-      d.fire();
-    }
-  }
-}
 
 type Pending = {
   body: string;
