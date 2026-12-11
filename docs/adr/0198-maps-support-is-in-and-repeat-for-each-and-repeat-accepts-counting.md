@@ -21,5 +21,5 @@ Maps are NorthTalk's universal record and dictionary value, yet `is in` rejected
 ## Consequences
 
 - Adding `counting` to `grammar.toml`'s `follow` set means rare unparenthesized chunk indices named `counting` (`item counting of xs`) require parentheses (`item (counting) of xs`), the same trade-off [ADR 0059](0059-a-repeat-may-collect-its-results.md) accepted for `collecting`.
-- `spec/stdlib/map.talk` can adopt `k is in m`, `repeat for each {key, value} in m` and `counting i` without changing `map.entries(m)`'s public return shape.
+- `spec/stdlib/map.talk` adopts `k is in m`, `repeat for each {key, value} in m` and `counting i` without changing `map.entries(m)`'s public return shape.
 - No new bytecode instructions are needed; spec chapters 3, 4 and 8, `grammar.ebnf` / `grammar.toml` / `costs.toml`, both Cores, the corpus, the formatter and the LSP update for the extended behavior.

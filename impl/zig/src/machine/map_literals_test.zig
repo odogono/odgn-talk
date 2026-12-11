@@ -3,6 +3,7 @@
 //! and `map-extend`'s Fuel.
 const std = @import("std");
 const machine = @import("machine.zig");
+const snapshot = @import("snapshot.zig");
 
 const testing = std.testing;
 const Allocator = std.mem.Allocator;
@@ -77,4 +78,61 @@ test "map-extend charges 4 + entries(result) / 16 Fuel" {
     // `map-extend` over 16 entries (5), then `const` (1), `map` (4) and
     // `map-extend` over 17 (6).
     try testing.expectEqual(try fuelOf(base) + 2 + 5 + 1 + 4 + 6, try fuelOf(later));
+}
+
+fn expectSaveRestoreMatches(source: []const u8, expected: []const u8) !void {
+    const gpa = testing.allocator;
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    var g: machine.Group = .init(gpa, &out.writer);
+    defer g.deinit();
+    try testing.expect(try g.load("s", source, .{}) == .loaded);
+    const requested = try g.deliver("s", "go", &.{}, true);
+    for (0..500) |_| {
+        const fingerprint = try g.groupFingerprint();
+        const bytes = try snapshot.save(&g, gpa, fingerprint);
+        defer gpa.free(bytes);
+        var copied: std.Io.Writer.Allocating = .init(gpa);
+        defer copied.deinit();
+        var copy: machine.Group = .init(gpa, &copied.writer);
+        defer copy.deinit();
+        var result: snapshot.Result = .{};
+        defer result.deinit(gpa);
+        try testing.expectEqual(snapshot.Outcome.full, try snapshot.restore(&copy, bytes, .{}, &result));
+        const resaved = try snapshot.save(&copy, gpa, fingerprint);
+        defer gpa.free(resaved);
+        try testing.expectEqualSlices(u8, bytes, resaved);
+        out.writer.end = 0;
+        copied.writer.end = 0;
+        try g.pumpWith(clock, 1, 0);
+        try copy.pumpWith(clock, 1, 0);
+        try testing.expectEqualStrings(out.written(), copied.written());
+        if (g.results.get(requested)) |value| {
+            try testing.expect(try value.equal(copy.results.get(requested).?));
+            const shown = try @import("../display.zig").string(gpa, value);
+            defer gpa.free(shown);
+            try testing.expectEqualStrings(expected, shown);
+            return;
+        }
+    }
+    return error.TestUnexpectedResult;
+}
+
+test "saving and restoring mid-iteration works for maps and Paths" {
+    try expectSaveRestoreMatches(
+        \\on go
+        \\  repeat for each {key, value} in {a: 1, b: nothing, c: 3} counting i collecting [i, key, value] into out
+        \\  end repeat
+        \\  return out
+        \\end go
+        \\
+    , "[[1, \"a\", 1], [2, \"b\", nothing], [3, \"c\", 3]]");
+    try expectSaveRestoreMatches(
+        \\on go
+        \\  repeat for each step in /users/1/name counting i collecting [i, step] into out
+        \\  end repeat
+        \\  return out
+        \\end go
+        \\
+    , "[[1, \"users\"], [2, 1], [3, \"name\"]]");
 }

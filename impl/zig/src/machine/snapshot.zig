@@ -2048,10 +2048,11 @@ const Restoring = struct {
                     errdefer a.destroy(it);
                     it.position = try r.i.small(usize);
                     it.left = try r.i.int();
-                    // What `iterate` makes: a list, or a range of whole
-                    // numbers, and a place within it.
+                    // What `iterate` makes: a list, a map, a Path, or a range
+                    // of whole numbers, and a place within it.
                     if (subject) |v| switch (v.data) {
-                        .list => |items| if (it.position > items.len) return error.InvalidSave,
+                        .list, .path => |items| if (it.position > items.len) return error.InvalidSave,
+                        .map => |entries| if (it.position > entries.len) return error.InvalidSave,
                         .range => |range| {
                             if (range.from.data != .number or range.to.data != .number) return error.InvalidSave;
                             const from = range.from.data.number.integer(i64) catch return error.InvalidSave;
