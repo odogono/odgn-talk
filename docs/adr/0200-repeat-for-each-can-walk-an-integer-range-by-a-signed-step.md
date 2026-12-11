@@ -1,0 +1,72 @@
+# `repeat for each` can walk an integer range by a signed step
+
+The standard library maintains manual counters to walk positions backwards in `reverse`, `trimEnd` and `mappingWrite` ([#2503](https://github.com/odogono/odgn-talk/issues/2503)). A `by` clause on `repeat for each` lets the loop walk an integer range by a signed integer step. The loop reads the two ends directly, so the Range itself keeps its existing meaning.
+
+## Consequences
+
+- Omitting `by` keeps the step at +1. A loop over `5..1` still runs zero times. In particular, `1..(the length of xs)` remains empty for an empty list ([ADR 0036](0036-a-ranges-ends-are-read-with-two-built-ins.md)).
+- The Range keeps its two ends, equality, membership, list reading, chunk behaviour, Host representation and Value Encoding ([ADR 0034](0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md)). Ranges with fractional ends or Quantity ends remain ineligible for iteration.
+- The walk uses constant auxiliary space. Beyond fixed setup and termination costs, traversal Fuel depends on the number of positions visited, regardless of the distance skipped.
+- Use `reverse(xs)` when the reversed list is useful. Walk positions backwards when the index matters or a reversed copy would be wasteful. Other collections keep their existing traversal order.
+
+## Considered options
+
+- **Store the step on the Range.** This would let a Script pass a stepped sequence around, but would require rules for membership, equality and chunk selection as well as a representation at the Host boundary. The three library loops need only the positions during iteration.
+- **Return a list from a library function.** Constructing every position up front spends space proportional to the sequence length even when the loop exits on its first pass.
+
+## Loop semantics
+
+The `for each` head accepts `Pattern in Expression` followed by an optional `by Expression`, before `counting` and `collecting`. A signed step covers both directions with one contextual word already in the grammar. There is no separate `down to` form.
+
+This example uses the proposed syntax with a stored Range and a step read from a variable.
+
+```text
+put 10..1 into positions
+put -3 into stride
+repeat for each i in positions by stride counting k collecting [k, i] into visited
+end repeat
+```
+
+The loop collects `[[1, 10], [2, 7], [3, 4], [4, 1]]` into `visited`. Although `the length of positions` is zero, the loop reads the two ends directly. A stored Range works exactly like a literal. The subject and step expressions are evaluated once each, in that order. Reassigning either variable in the body cannot change the walk. Pass counting and collection follow [ADR 0198](0198-maps-support-is-in-and-repeat-for-each-and-repeat-accepts-counting.md).
+
+A positive step visits positions from the first end while they are at most the second. A negative step visits positions from the first end while they are at least the second. A step pointing away from the second end gives zero passes, so walking `0..1 by -1` safely handles an empty list. Equal ends give one pass with either sign. Stop before crossing the boundary, even if the next addition would overflow. For example, `1..10 by 4` visits 1, 5 and 9.
+
+With an explicit `by`, a non-Range subject raises `wrong kind` with `expected` set to `"range"`. A non-integer end or step raises `wrong kind` with `expected` set to `"integer"`. A zero step raises `out of domain` with `function` set to `"by"` and `value` set to zero, even for an otherwise empty walk.
+
+## Execution and compatibility
+
+An explicit `by` lowers to the subject expression, the step expression and a new `iterate-by` instruction. It consumes both operands and produces a stepped iterator for the existing `next` instruction. Keeping validation and advancement in the iterator gives every Core one rule for termination and avoids a sequence of arithmetic and branch instructions on each pass.
+
+Omitting `by` preserves ordinary `iterate` lowering and costs. Explicit `by 1` uses the stepped path. Both expressions pay their usual costs. Iterator creation costs 2 Fuel, and each `next`, including the exhaustion probe, costs 2 Fuel and allocates nothing.
+
+The stepped walk accepts the full 34-digit integer domain. Integer-valued decimals such as `-2.0` qualify, and `0.0` is a zero step. Neither the interval width nor the pass count needs to fit a native counter. Execution limits still apply.
+
+After both expressions succeed, `iterate-by` checks the subject kind, the two ends, the step's integer value and finally that the step is nonzero. An error evaluating the step therefore precedes a subject kind error. The iterator uses exponent zero for its step, cursor and yielded integers. The original Range retains its ends as written.
+
+Construction charges 56 bytes of allocation, comprising 24 bytes of iterator overhead and 16 bytes each for the step and cursor. Retained size is `56 + size(subject)`. Empty and exhausted iterators reserve the same space.
+
+## Save and restore
+
+The ordinary iterator's unsigned position and remaining count cannot represent the signed step and full-domain cursor. A distinct shared stack-slot variant holds the original Range, the signed step and an optional next integer. After yielding 7 in `10..1 by -3`, the cursor is 4. It is absent on an empty walk and as soon as the final position has been yielded, even while the last body is suspended.
+
+Restore rejects malformed state with `invalid save`. Check the integer ends, nonzero integer step and canonical representation of the step and any cursor. A present cursor must lie between the ends in the direction of travel and differ from the start by a whole multiple of the step. For example, 5 is unreachable in `10..1 by -3`.
+
+Keep the ordinary iterator encoding and shared references unchanged. The new slot variant changes a required section, so advance the save-format version (4 to 5 on the design base). Earlier saves fail the version check under [ADR 0144](0144-a-save-restores-on-either-core.md).
+
+Cross-Core replay must cover ascending and descending walks suspended in the body, including during the final pass. At equivalent boundaries, restoration preserves bindings, pass count, remaining positions, Fuel consumption and State Fingerprint.
+
+## Tooling
+
+Stepping belongs to the Beginner Surface under [ADR 0027](0027-layers-are-a-tooling-view-over-one-language.md). Teach positive steps alongside ordinary ranges and negative steps with countdowns. Stepped Range values, fractional or Quantity walks, stepping through other collections, new reverse Built-ins and stepped chunk selection are outside this decision.
+
+The formatter preserves explicit steps, including `by 1`, so formatting twice gives the same source and formatting preserves lowering. Offer `by` completion after any `for each` subject before `counting` or `collecting`, with help explaining the integer Range requirement. Include the step expression in diagnostics, references, rename and definition lookup.
+
+For a valid head with known integer ends and step, the Fuel Estimate uses zero passes if the step points away from the destination. Otherwise the full walk takes `1 + floor(abs(end - start) / abs(step))` passes. Compute the difference exactly even when it exceeds 34 digits. With insufficient information, use a supplied pass bound or report an unknown bound. The ordinary Range length would give zero for `100..1 by -1`, which visits 100 positions.
+
+## Adoption and verification
+
+Migrate `list.reverse`, `text.trimEnd` and `map.mappingWrite` once the Cores accept the syntax. Cover empty walks and review changed Fuel expectations. Ordinary iteration and explicit `by 1` must agree on the positions for every integer Range. Track existing ordinary iterator limits separately as Core conformance work.
+
+Cover literal and stored ranges, expression evaluation and mutation, validation order, equal and misdirected ends, overshoot and extreme integers. Exercise Destructuring and `no match`, nested loops, `next repeat`, `exit repeat`, and `counting` and `collecting` both separately and together. Check unchanged Range behaviour, Disassembly, Fuel, allocation, preemption and malformed saves.
+
+Follow the design and issue handoff with one coordinated implementation PR. The Spec, Data Files, generated tables, reference parser and lowering, Cores, save consumers, tooling, Corpus and library changes move together because instruction coverage requires a Disassembly case and the save readers and writers must agree. New expectations require human first blessing.
