@@ -27,7 +27,7 @@ on basics readings
   put given k: given x: x * k into times
   put times(3) into triple
   put triple(14) into answer
-  -- ?? #54: `times(3)(14)` doesn't parse: a call needs a name before `(`.
+  -- ADR 0197 (#2490) allows `times(3)(14)` directly; staged in staged.talk until both Cores implement it.
 
   -- the Match Search, composed with the Library
   put every match of <n: digits> in "a1 b22 c333" into hits

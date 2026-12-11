@@ -408,11 +408,6 @@ end t
 on t
   put fn(x) and wait into y
 end t
--- case: calling a call's result
--- expect: unexpected token at 2:15
-on t
-  put times(3)(14) into y
-end t
 -- case: an expression Lambda body can't hold a statement
 -- expect: unexpected token at 2:18
 on t

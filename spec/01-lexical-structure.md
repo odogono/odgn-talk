@@ -78,7 +78,7 @@ LineBreak      ::= #xD #xA | #xA | #xD
 Comment        ::= '--' [^#xA#xD]*
 Space          ::= ( #x20 | #x9 )+
 NL             ::= LineBreak  /* one that ends its line; the end of the source is one too */
-CallOpen       ::= '('  /* straight after a Name, with nothing between */
+CallOpen       ::= '('  /* straight after a Postfix operand or a ChooseOffer Name, with nothing between */
 PatternOpen    ::= '<'  /* in operand position */
 PatternClose   ::= '>'  /* inside a Text Pattern, always one character */
 BinaryOpen     ::= '<<'  /* in operand position */
@@ -87,7 +87,7 @@ BinaryOpen     ::= '<<'  /* in operand position */
 <!-- end -->
 
 - **Longest match:** a token is the longest run of characters that forms one, so `...` is never `..` then `.`, and `<=` is never `<` then `=`.
-- **Space and comments:** spaces and tabs separate tokens and are otherwise ignored, except that a token notes whether a space comes before it, and a `-` whether one comes after it. A line start counts as a space before, and a line break or the end of the source as a space after. The grammar reads this only for `(` after a Name, a chunk word, `element` or `elements`, and for `-` after a chunk word, `element` or `elements` ([Operands](02-grammar.md#operands), [ADR 0188](../docs/adr/0188-spacing-decides-whether-minus-after-a-chunk-word-starts-an-index.md)). A comment runs from `--` to the end of its line, anywhere outside a text literal, so `5--3` is `5`. There are no block comments.
+- **Space and comments:** spaces and tabs separate tokens and are otherwise ignored, except that a token notes whether a space comes before it, and a `-` whether one comes after it. A line start counts as a space before, and a line break or the end of the source as a space after. The grammar reads this only for `(` after a `Postfix` operand, a `ChooseOffer` Name, a chunk word, `element` or `elements`, and for `-` after a chunk word, `element` or `elements` ([Operands](02-grammar.md#operands), [ADR 0188](../docs/adr/0188-spacing-decides-whether-minus-after-a-chunk-word-starts-an-index.md), [ADR 0197](../docs/adr/0197-function-values-may-be-called-as-a-postfix-operation.md)). A comment runs from `--` to the end of its line, anywhere outside a text literal, so `5--3` is `5`. There are no block comments.
 - **Words:** a Word is an ASCII letter or `_`, then letters, digits and `_`. Words are case-sensitive, and every Reserved Word is lowercase, so `Put` is a Name. A Name is a Word that isn't a Reserved Word ([chapter 2](02-grammar.md#reserved-words)). `_` alone is not a Name: it is the wildcard of Destructuring and of Binary Pattern fields.
 - **Numbers:** a Number is decimal digits with an optional fraction (`42`, `2.50`), or `0x` and hexadecimal digits (`0x0D`), which is an integer. A Number has no sign, since `-` is an operator, no exponent and no leading `.`. Its digits are kept as written, so `2.50` keeps its trailing zero ([chapter 3](03-values.md)).
 - **Punctuators:** the symbols in `Punctuator`. `'s` is a `'` followed by `s` that isn't followed by another Word character. Any other `'` is a `bad character`.

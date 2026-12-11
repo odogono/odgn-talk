@@ -983,13 +983,24 @@ export class Parser {
     if (t.v === '_') {
       this.fail(t, 'a statement');
     }
-    // A Command Call, or a call statement `f(x)`.
-    const name = this.next().v;
+    // A Command Call, or a Name-rooted Postfix call statement (`f(x)`,
+    // `multiplier(3)(14)`, `rule's onSave(doc)`; ADR 0197).
+    const nameTok = this.next();
+    const name = nameTok.v;
     const p = this.peek(0);
-    if (this.isOp(p, '(') && !p.spaceBefore) {
+    const callOpen = this.isCallOpen(p);
+    if (callOpen || this.isOp(p, "'s")) {
+      const start = this.at(
+        nameTok,
+        callOpen ? this.call(name) : { k: 'Name', name },
+      );
+      const call = this.postfix(start);
+      if (call.k !== 'Call' && call.k !== 'CallValue') {
+        this.fail(this.peek(0, 'operator'), 'a call');
+      }
       return {
         k: 'CallStatement',
-        call: this.call(name),
+        call,
         into: this.resultTarget(),
         wait: this.andWait(),
       };
@@ -1618,7 +1629,7 @@ export class Parser {
     const name = this.name();
     let args: Node[] = [];
     const open = this.peek(0, 'operator');
-    if (this.isOp(open, '(') && !open.spaceBefore) {
+    if (this.isCallOpen(open)) {
       this.next('operator');
       if (!this.isOp(this.peek(0), ')')) {
         args = this.exprList();
@@ -2077,16 +2088,29 @@ export class Parser {
   }
 
   postfix(e: Node): Node {
-    while (this.isOp(this.peek(0, 'operator'), "'s")) {
-      const op = this.next('operator');
-      const key = this.propertyOrKey("a key after `'s`");
-      e = this.at(op, {
-        k: PROPERTIES.has(key) ? 'Property' : 'Key',
-        key,
-        base: e,
-      });
+    for (;;) {
+      const p = this.peek(0, 'operator');
+      if (this.isOp(p, "'s")) {
+        const op = this.next('operator');
+        const key = this.propertyOrKey("a key after `'s`");
+        e = this.at(op, {
+          k: PROPERTIES.has(key) ? 'Property' : 'Key',
+          key,
+          base: e,
+        });
+        continue;
+      }
+      if (this.isCallOpen(p)) {
+        const op = this.next('operator');
+        e = this.at(op, {
+          k: 'CallValue',
+          callee: e,
+          args: this.callArgsList(),
+        });
+        continue;
+      }
+      return e;
     }
-    return e;
   }
 
   // After `'s` or `the`: any word, Reserved Words included, or `code points`.
@@ -2106,14 +2130,22 @@ export class Parser {
     return this.next().v;
   }
 
-  call(name: string): Node {
-    this.next('operator'); // the `(` straight after the name
+  isCallOpen(t: Token): boolean {
+    return this.isOp(t, '(') && !t.spaceBefore;
+  }
+
+  callArgsList(): Node[] {
     const args: Node[] = [];
     if (!this.isOp(this.peek(0), ')')) {
       args.push(...this.nested(() => this.exprList()));
     }
     this.expectOp(')');
-    return { k: 'Call', fn: name, args };
+    return args;
+  }
+
+  call(name: string): Node {
+    this.next('operator'); // the `(` straight after the name
+    return { k: 'Call', fn: name, args: this.callArgsList() };
   }
 
   // Brackets end a build value, so `as uint16` inside them is a conversion.
@@ -2289,7 +2321,7 @@ export class Parser {
     }
     this.next();
     const p = this.peek(0, 'operator');
-    if (this.isOp(p, '(') && !p.spaceBefore) {
+    if (this.isCallOpen(p)) {
       return this.call(w);
     }
     if (t.pos === this.whoseKeyAt) {

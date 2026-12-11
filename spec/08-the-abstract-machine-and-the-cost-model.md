@@ -591,6 +591,7 @@ Inside ⟦c⟧, `it` is `load t`, and a Whose Key `K` lowers as `the K of it`. T
 | `f(a, …)`, `f` imported | ⟦a⟧ … `call-import`, or `call-handler` for a Handler |
 | `h(a, …)`, `h` a Handler of the unit | ⟦a⟧ … `call-handler h n` |
 | `f(a, …)`, `f` a variable | `load` of `f`, ⟦a⟧ … `call-value n` |
+| `e(a, …)`, `e` any other `Postfix` expression | ⟦e⟧, ⟦a⟧ … `call-value n` (at `(`) |
 | `f(a, …)`, `f` a Built-in | ⟦a⟧ … `call-builtin f n` |
 | a Lambda | the `load` of each captured local, in capture order, then `make-closure` of its body and the capture count |
 
@@ -699,7 +700,7 @@ With the pattern and the text on the stack: `replace-start` of 1 for `replace fi
 | `veto e` | as `return e`, with `veto` in place of `return` |
 | `pass m` | with `finally` blocks open, those blocks innermost first; then `pass m` |
 | a Command Call `h a, …` | ⟦a⟧ … `call-handler h n` `store 0`, or `call-handler-wait h n` `store 0` with `and wait`. With no such Handler, a Host Command lowers as its Operation call below; otherwise `send-up h n`, or `send-up-wait h n` `store 0` with `and wait` |
-| a call statement `f(a)` | the call, `call-value-wait` in place of `call-value` with `and wait`, then `store 0` |
+| a call statement `f(a)` or `Name`-rooted `Postfix` call chain | the call, `call-value-wait` in place of the outermost `call-value` with `and wait`, then `store 0` |
 | `ask g to op a, …` or `ask g for op a, …` | ⟦a⟧ … `ask`, or `ask-wait` with `and wait`, then `store 0`, or `join-ask` in a Join. Result Targets lower as [below](#result-targets) |
 | `tell g to op a, …` | ⟦a⟧ … `tell` |
 | a `tell g` block | each line as the one-line call its Operation's mode allows: `tell g to op a, …`, `ask g to op a, …`, or `ask g to op a, … and wait`, in order. The block itself emits nothing |
