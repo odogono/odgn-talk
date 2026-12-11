@@ -237,8 +237,11 @@ export const mountPlay = (shell: StackShell): void => {
     // A Debugger Choice at a Recovery Pause (ADR 0196).
     choice => {
       if (allowed().atStoppedRun) {
-        // The Folio Harness has no debugger to replay it.
-        recorder?.unrecorded('a Debugger Choice');
+        // The Folio Harness has no debugger to replay an offer chosen. An
+        // Unwind declines, as Resume does, so the replay ends the same way.
+        if (!choice.unwind) {
+          recorder?.unrecorded('a Debugger Choice');
+        }
         client.send(
           choice.unwind
             ? { kind: 'unwind' }

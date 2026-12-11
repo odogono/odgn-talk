@@ -508,7 +508,7 @@ To move a Run stopped at a Breakpoint on by one statement: Step In follows a cal
 _Avoid_: Step (alone), single-step, next
 
 **Stopped Run**:
-A Run held partway through at a Breakpoint, after a Statement Step or at a Recovery Pause while its Play Session is Paused; Watches and the Message Box evaluate in one of its frames, and a Resume or Statement Step continues it, or at a Recovery Pause a Debugger Choice.
+A Run held partway through at a Breakpoint, after a Statement Step or at a Recovery Pause while its Play Session is Paused; Watches and the Message Box evaluate in one of its frames, and a Resume or Statement Step continues it. At a Recovery Pause only a Debugger Choice continues it, and a Resume or Statement Step declines.
 _Avoid_: halted Run, broken Run, stopped session
 
 **Punch In**:

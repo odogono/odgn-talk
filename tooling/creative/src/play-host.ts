@@ -562,8 +562,15 @@ export class PlayHost {
         const choice = request;
         const { run } = pause;
         const number = pause.recovery.pause;
+        // Time stays frozen until the choice is taken: a refusal keeps the
+        // pause as it was.
+        const resume = () => {
+          this.#play.resume();
+          this.#audio.resume();
+        };
         this.#play.continueWith(() => {
           if (choice.kind === 'unwind') {
+            resume();
             return debug.unwind();
           }
           const result = debug.chooseOffer(choice.name, choice.args);
@@ -571,11 +578,9 @@ export class PlayHost {
             this.#refused = { run, pause: number, reason: result.refused };
             return STILL_STOPPED;
           }
+          resume();
           return result;
         });
-        // A refusal stops the session again, at the same pause.
-        this.#play.resume();
-        this.#audio.resume();
         break;
       }
       case 'selectFrame': {

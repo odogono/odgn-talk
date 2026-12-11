@@ -1344,7 +1344,7 @@ test('Unwind declines a Recovery Pause, so the Run ends errored', async () => {
   expect(label()).toBe('Button');
 });
 
-test('without the option, or once offers are Punched In, a Recovery Pause follows', async () => {
+test('offers Punched In later pause, and switching the option off stops pausing', async () => {
   const plain = 'on click\n set the label of me to "plain"\nend click';
   const { click, go, label, mirror, problems, request } = recovering(plain);
   request({ kind: 'recoveryPause', session: 1, on: true });

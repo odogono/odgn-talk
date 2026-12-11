@@ -553,8 +553,8 @@ Both Tetris Example Projects ship `game.test`, and Sonar ships `sonar.test`.
   with no `frame` Handler gets `advance` instead. Paused time isn't recorded.
 - A click is recorded with its button and position. A held press's
   `pointerHeld` messages aren't replayed, only the `click` that ends it.
-- Typing into reader-editable text, answers to `ask user` and a Debugger
-  Choice at a Recovery Pause aren't replayed: a `-- not recorded` comment
+- Typing into reader-editable text, answers to `ask user` and an offer
+  chosen at a Recovery Pause aren't replayed: a `-- not recorded` comment
   marks each, and Errors says so. Hovering isn't
   recorded either, so `pointerEnter` and `pointerLeave` Handlers don't run in
   the replay.
