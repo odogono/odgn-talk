@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { dec, encodeValue, newGroup, restore, type Report } from '../src';
 import { integerValue } from '../src/operations';
 import { operationalResult } from './operational-reports';
+import { editSave } from './save-edit';
 
 const options = {
   name: 'ranges',
@@ -136,4 +137,59 @@ test('internal integer results retain exact encoding and immutable wrappers', ()
   // The checked internal constructor keeps its general validation fallback.
   expect(() => integerValue(10n ** 34n)).toThrow();
   expect(() => dec('not a number')).toThrow();
+});
+
+const walk = (range: string, body: string) => {
+  const group = newGroup({ name: 'ranges' });
+  group.load({
+    name: 's',
+    source: `script variable visited = []
+on go
+  repeat for each i in ${range}
+    put i after visited
+    ${body}
+  end repeat
+end go`,
+  });
+  group.script('s')!.deliver({ name: 'go' });
+  return group;
+};
+
+test('a restored Range crosses the safe integer boundary and exhausts exactly', () => {
+  const group = walk('1.0..9007199254740995', 'wait 1 s');
+  group.pump(0n);
+  // Skip directly to the last three passes while the first body is asleep.
+  const saved = editSave(group.save(), records => {
+    const slot = records.runs[0]!.frames[0]!.stack.find(
+      s => s.k === 'iterator',
+    )!;
+    slot.it.position = 2n ** 53n;
+  });
+  let copy = restore(saved, options).group;
+  for (let second = 1n; second <= 4n; second++) {
+    copy.pump(second * 1_000_000n);
+    copy = restore(copy.save(), options).group;
+  }
+  expect(copy.inspect().scripts[0]!.vars[0]![1].toString()).toBe(
+    '[1, 9007199254740993, 9007199254740994, 9007199254740995]',
+  );
+  expect(copy.inspect().scripts[0]!.runs).toHaveLength(0);
+});
+
+test('a preempted walk can exit even when its length has 35 digits', () => {
+  const max = '9'.repeat(34);
+  const group = walk(
+    `(-${max})..${max}`,
+    `if i > -${max} then
+      exit repeat
+    end if`,
+  );
+  group.pump(0n, { fuelSlice: 25 });
+  expect(group.inspect().scripts[0]!.runs).toHaveLength(1);
+  const copy = restore(group.save(), options).group;
+  expect(copy.fingerprint()).toEqual(group.fingerprint());
+  copy.pump(1n);
+  expect(copy.inspect().scripts[0]!.vars[0]![1].toString()).toBe(
+    `[-${max}, -${BigInt(max) - 1n}]`,
+  );
 });

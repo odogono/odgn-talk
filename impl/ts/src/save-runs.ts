@@ -62,11 +62,10 @@ import {
   Value,
   type Value as V,
 } from './values';
-import { defaultLimits, msOf, type LimitName } from './machine';
+import { defaultLimits, iteratorOver, msOf, type LimitName } from './machine';
 import type { Body } from './code-unit';
 import { ScriptError as ScriptErrorClass } from './errors';
 import { subjectText as subjectUnits } from './operations';
-import { property } from './operations';
 import type { Waits } from './waits';
 import { MUSICAL_CLOCK } from './standard-capabilities';
 
@@ -242,7 +241,7 @@ class RunWriter {
             k: 'iterator',
             it: this.shared(item, () => ({
               subject: item.source ?? undefined,
-              position: item.source ? item.at : 0,
+              position: item.source ? BigInt(item.at) : 0n,
               left: item.source ? 0 : item.count - item.at,
             })),
           };
@@ -819,9 +818,6 @@ export type Restored = {
   running: Running;
 };
 
-const rangeLength = (v: Value) =>
-  BigInt(property('length', v).asDecimal()!.toString());
-
 const handlerName = (body: Body) =>
   body.kind === 'lambda' ? body.name.replace(/(?::\d+:\d+)+$/, '') : body.name;
 
@@ -956,17 +952,14 @@ export const runFromRecord = (
         if (slot.k === 'iterator') {
           const it = slot.it;
           const source = it.subject ?? null;
-          made = {
-            k: 'iterator',
-            source,
-            at: source ? it.position : 0,
-            count: source
-              ? source.kind === 'list'
-                ? source.length
-                : Number(rangeLength(source))
-              : it.left,
-          };
-          bad(!source || made.at <= made.count);
+          if (source) {
+            made = iteratorOver(source);
+            bad(it.position <= made.count);
+            made.at =
+              source.kind === 'range' ? it.position : Number(it.position);
+          } else {
+            made = { k: 'iterator', source, at: 0, count: it.left };
+          }
         } else if (slot.k === 'reader') {
           const b = slot.it.subject.bytesView();
           bad(b && slot.it.position <= b.length);

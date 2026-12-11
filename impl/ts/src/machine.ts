@@ -527,12 +527,14 @@ export const loadLibrary = (
 // Runs
 // ---------------------------------------------------------------------------
 
-export type Iterator = {
-  at: number;
-  count: number;
-  k: 'iterator';
-  source: Value | null;
-};
+export type Iterator =
+  | { at: number; count: number; k: 'iterator'; source: null }
+  | {
+      at: number | bigint;
+      count: number | bigint;
+      k: 'iterator';
+      source: Value;
+    };
 export type Replacement = {
   at: number;
   cs: readonly string[];
@@ -1131,36 +1133,31 @@ class LimitFaultError extends Error {
   }
 }
 // Derived from immutable range Values, never part of the saved iterator or
-// its logical size. Restored sources rebuild this cache on their first Next.
+// its logical size. Restore rebuilds this cache through iteratorOver.
 const rangeStarts = new WeakMap<Value, bigint>();
-const iteratorItem = (source: Value | null, at: number): Value => {
+const iteratorItem = (source: Value | null, offset: number | bigint): Value => {
   if (!source) {
     return nothing;
   }
   if (source.kind === 'list') {
-    return source.index(at);
+    return source.index(Number(offset) + 1);
   }
   if (source.kind === 'map') {
-    const [k, v] = source.mapEntries()[at - 1]!;
+    const [k, v] = source.mapEntries()[Number(offset)]!;
     return map([
       ['key', text(k)],
       ['value', v],
     ]);
   }
   if (source.kind === 'path') {
-    return source.pathSteps()![at - 1]!;
+    return source.pathSteps()![Number(offset)]!;
   }
-  let start = rangeStarts.get(source);
-  if (start === undefined) {
-    start = integerOf(decimalParts(source.asRange()!.from.asDecimal()!));
-    rangeStarts.set(source, start);
-  }
-  return integerValue(start + BigInt(at - 1));
+  return integerValue(rangeStarts.get(source)! + BigInt(offset));
 };
 
 // An iterator over a List, a Map, a Path or a whole-number range, else the
 // error `iterate` raises.
-const iteratorOver = (v: Value): Iterator => {
+export const iteratorOver = (v: Value): Iterator => {
   if (v.kind === 'list') {
     return { k: 'iterator', source: v, at: 0, count: v.length };
   }
@@ -1178,12 +1175,15 @@ const iteratorOver = (v: Value): Iterator => {
   if (!whole(from) || !whole(to)) {
     throw wrongKind('integer', whole(from) ? to : from);
   }
-  const items = property('length', v);
+  // The distance between two valid ends can exceed the decimal domain.
+  const start = integerOf(decimalParts(from.asDecimal()!));
+  const end = integerOf(decimalParts(to.asDecimal()!));
+  rangeStarts.set(v, start);
   return {
     k: 'iterator',
     source: v,
-    at: 0,
-    count: Number(items.asDecimal()!.toString()),
+    at: 0n,
+    count: end < start ? 0n : end - start + 1n,
   };
 };
 
@@ -2939,8 +2939,8 @@ export class Run {
             pc = a as number;
             continue;
           }
-          it.at++;
           stack.push(iteratorItem(it.source, it.at));
+          it.at++;
           break;
         }
         case Op.GetKey:
@@ -6853,7 +6853,7 @@ export class Run {
           this.pay(rate);
           return jump(frame, a as number);
         }
-        const item = iteratorItem(it.source, it.at + 1);
+        const item = iteratorItem(it.source, it.at);
         if (it.source?.kind === 'map') {
           this.pay(rate, { result: item });
         } else {
