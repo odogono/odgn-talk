@@ -1128,15 +1128,27 @@ const importWaits = (
       if (sus?.k !== 'join') {
         return invalidSave();
       }
-      join = { members: sus.members, answers: new Map() };
+      join = { members: sus.members, mode: sus.mode, answers: new Map() };
       x.rec.join?.members.forEach((m, i) => {
         const member = sus.members[i]!;
-        if (!m.pending && member.answer !== undefined) {
-          join!.answers.set(member.id, {
-            k: m.with.k === 'reply' ? 'reply' : 'answer',
-            value: member.answer,
-            fuel: m.with.k === 'answer' ? m.with.fuel : 0,
-          } as Resumption);
+        if (!m.pending) {
+          if (sus.mode === 'first') {
+            join!.failedCount = (join!.failedCount ?? 0) + 1;
+            if (
+              member.failure &&
+              (!join!.firstFailure || i < join!.firstFailure.index)
+            ) {
+              join!.firstFailure = { index: i, failure: member.failure };
+            }
+          } else if (member.answer !== undefined) {
+            join!.answers.set(member.id, {
+              k: m.with.k === 'reply' ? 'reply' : 'answer',
+              value: member.answer,
+              fuel: m.with.k === 'answer' ? m.with.fuel : 0,
+            } as Resumption);
+          } else if (member.failure) {
+            join!.answers.set(member.id, member.failure);
+          }
         }
       });
       if (sus.deadline && x.rec.waiting) {
@@ -1624,10 +1636,11 @@ const skimRun = (
     r.join = {
       frame: undefined as unknown as Frame,
       members,
+      mode: rec.join.mode,
       start: rec.join.start,
     };
     if (!w && rec.suspendedAt === 'join-end' && !rec.continuing) {
-      r.suspended = { k: 'join', members };
+      r.suspended = { k: 'join', mode: rec.join.mode, members };
     }
   }
   run.restoreState(r);

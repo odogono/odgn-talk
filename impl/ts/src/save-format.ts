@@ -6,8 +6,8 @@ import { HostError } from './errors';
 import { Sha256, sha256Bytes } from './sha256';
 
 export const saveMagic = 'NTSV';
-/** The save format this Core writes; it also reads versions 1 and 2 (chapter 10). */
-export const saveFormat = 3;
+/** The save format this Core writes; it also reads versions 1–3 (chapter 10). */
+export const saveFormat = 4;
 
 /** The sections, by tag. Every one but `sources` is required. */
 export const saveSections = {
@@ -583,11 +583,11 @@ const readFrames = (bytes: Uint8Array, bodies: boolean): ReadSave => {
   if (!sameBytes(r.raw(magicBytes.length), magicBytes)) {
     invalid();
   }
-  // Version 2 adds only the `path` value tag (ADR 0184), so a version 1
-  // save, which holds no Path, reads as it was written. Version 3 adds only
-  // an Operation's `ask for`, which an earlier save reads as false (ADR 0185).
+  // Version 2 adds only the `path` value tag (ADR 0184), version 3 adds only
+  // an Operation's `ask for` (ADR 0185), and version 4 adds Join mode and
+  // `join won` (ADR 0199), so earlier saves read with their defaults.
   const version = r.uint();
-  if (version !== saveFormat && version !== 1 && version !== 2) {
+  if (version < 1 || version > saveFormat) {
     throw new HostError('save mismatch');
   }
   const language = r.text();

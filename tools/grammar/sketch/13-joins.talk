@@ -167,3 +167,24 @@ on tick
   refresh() and wait
   tell log to write "refreshed " & it
 end tick
+
+------------------------------------------------------------------------
+-- 6. Racing (`wait for first of`) and settled (`wait for each of`) Joins (ADR 0199).
+------------------------------------------------------------------------
+
+on fetchFastest url
+  wait for first of
+    ask http to get "https://primary.example.com" & url into primaryRes and wait
+    ask http to get "https://mirror.example.com" & url into mirrorRes and wait
+  end wait
+  return it
+end fetchFastest
+
+on fetchAllOutcomes stations
+  wait for each of
+    repeat for each s in stations
+      ask http to get "https://api.example.com/stations/" & s & "/latest" and wait
+    end repeat
+  end wait
+  return it
+end fetchAllOutcomes

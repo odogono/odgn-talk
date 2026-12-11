@@ -1059,7 +1059,12 @@ const Frame = struct {
             .wait_for => |w| try f.waitFor(first, w),
             .wait_block => |w| try f.waitBlock(first, w),
             .join => |j| {
-                try f.emit(.join_start, &.{}, first, "");
+                const ops: []const Operand = switch (j.mode) {
+                    .all => &.{},
+                    .first => &.{.{ .text = "first" }},
+                    .each => &.{.{ .text = "each" }},
+                };
+                try f.emit(.join_start, ops, first, "");
                 const saved = f.join;
                 f.join = true;
                 try f.block(j.body);

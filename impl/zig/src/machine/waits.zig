@@ -317,35 +317,120 @@ pub const Waits = struct {
         return false;
     }
 
-    pub const Settlement = struct { run: *Run, member: ?usize, ready: bool };
+    pub const Settlement = struct { run: *Run, member: ?usize, ready: bool, abandoned: ?[]const u8 = null, discarded: ?machine.Resume = null };
 
-    /// Consumes the Wait and its answer. A failed Join cuts its pending
-    /// siblings immediately; the Group schedules only a ready result.
+    /// Consumes the Wait and its answer. A Join settles according to its mode
+    /// (`all`, `first`, or `each`); the Group schedules only a ready result.
     pub fn settle(w: *Waits, a: Allocator, p: *Pending, with: machine.Resume) Settlement {
+        const timed_out_id: ?[]const u8 = if (with == .timeout)
+            (if (p.call) |c| c.id else if (p.id.len > 0) p.id else null)
+        else
+            null;
         w.take(p);
         defer destroy(a, p);
         const run = p.run;
         const result: Settlement = .{ .run = run, .member = p.member, .ready = false };
         if (p.member) |index| {
             const join = run.join.?;
-            join.members.items[index].with = with;
             const failed = switch (with) {
                 .answer, .reply => false,
                 else => true,
             };
             const waiting_at_end = std.mem.eql(u8, run.suspended_at, "join-end") and run.resume_with == null;
-            if (!waiting_at_end) return result;
-            if (failed) {
-                run.resume_with = .{ .join_failed = index };
-                for (join.members.items) |*x| if (x.pending) |sibling| {
-                    w.take(sibling);
-                    w.abandonWait(sibling, .join_failed);
-                    destroy(a, sibling);
-                    x.cut = true;
-                };
-            } else {
-                for (join.members.items) |x| if (x.with == null) return result;
-                run.resume_with = .joined;
+            if (!waiting_at_end) {
+                join.members.items[index].with = with;
+                return result;
+            }
+            switch (join.mode) {
+                .all => {
+                    join.members.items[index].with = with;
+                    if (failed) {
+                        run.resume_with = .{ .join_failed = index };
+                        for (join.members.items) |*x| if (x.pending) |sibling| {
+                            w.take(sibling);
+                            w.abandonWait(sibling, .join_failed);
+                            destroy(a, sibling);
+                            x.cut = true;
+                        };
+                    } else {
+                        for (join.members.items) |x| if (x.with == null) return result;
+                        run.resume_with = .joined;
+                    }
+                },
+                .first => {
+                    if (!failed) {
+                        join.members.items[index].with = with;
+                        run.resume_with = .{ .join_won = index };
+                        for (join.members.items) |*x| if (x.pending) |sibling| {
+                            w.take(sibling);
+                            w.abandonWait(sibling, .join_ended);
+                            destroy(a, sibling);
+                            x.cut = true;
+                        };
+                    } else {
+                        // Retain only the earliest-started failure in Persistent State.
+                        var earliest: ?usize = null;
+                        for (join.members.items, 0..) |x, i| if (x.with != null) {
+                            earliest = i;
+                            break;
+                        };
+                        var discarded: ?machine.Resume = null;
+                        if (earliest == null or index < earliest.?) {
+                            if (earliest) |prev| {
+                                discarded = join.members.items[prev].with;
+                                join.members.items[prev].with = null;
+                            }
+                            join.members.items[index].with = with;
+                        } else {
+                            discarded = with;
+                        }
+                        var any_pending = false;
+                        for (join.members.items) |x| if (x.pending != null) {
+                            any_pending = true;
+                            break;
+                        };
+                        if (any_pending) {
+                            if (timed_out_id) |id| {
+                                join.members.items[index].abandoned = true;
+                                return .{ .run = run, .member = p.member, .ready = false, .abandoned = id, .discarded = discarded };
+                            }
+                            return .{ .run = run, .member = p.member, .ready = false, .discarded = discarded };
+                        }
+                        var fail_idx = index;
+                        for (join.members.items, 0..) |x, i| if (x.with != null) {
+                            fail_idx = i;
+                            break;
+                        };
+                        if (with == .timeout and fail_idx != index) {
+                            join.members.items[index].cut = true;
+                        }
+                        run.resume_with = .{ .join_failed = fail_idx };
+                        if (w.takeRun(run)) |bound| destroy(a, bound);
+                        return .{ .run = run, .member = p.member, .ready = true, .discarded = discarded };
+                    }
+                },
+                .each => {
+                    join.members.items[index].with = with;
+                    var all_done = true;
+                    for (join.members.items) |x| if (x.with == null) {
+                        all_done = false;
+                        break;
+                    };
+                    if (!all_done) {
+                        if (timed_out_id) |id| {
+                            join.members.items[index].abandoned = true;
+                            return .{ .run = run, .member = p.member, .ready = false, .abandoned = id };
+                        }
+                        return result;
+                    }
+                    run.resume_with = .joined;
+                    if (w.takeRun(run)) |bound| destroy(a, bound);
+                    if (timed_out_id) |id| {
+                        join.members.items[index].abandoned = true;
+                        return .{ .run = run, .member = p.member, .ready = true, .abandoned = id };
+                    }
+                    return .{ .run = run, .member = p.member, .ready = true };
+                },
             }
             if (w.takeRun(run)) |bound| destroy(a, bound);
         } else {

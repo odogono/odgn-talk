@@ -30,7 +30,11 @@ const firstLeaf = (e: SemanticElement): Leaf => {
 };
 
 const isJoin = (n: SemanticNode) =>
-  n.rule === 'Wait' && word(n.children[1], 'for') && word(n.children[2], 'all');
+  n.rule === 'Wait' &&
+  word(n.children[1], 'for') &&
+  (word(n.children[2], 'all') ||
+    ((word(n.children[2], 'first') || word(n.children[2], 'each')) &&
+      word(n.children[3], 'of')));
 
 const WAITING_RULES = new Set([
   'Send',

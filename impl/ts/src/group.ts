@@ -3040,6 +3040,9 @@ export class TsGroup implements Group {
   // A call's answer or failure, or a reply; one no longer pending is noted.
   private settleReply(id: string, r: Resumption) {
     const settled = this.waits.settle(id, r, () => this.holders());
+    if ('abandoned' in settled && settled.abandoned) {
+      this.trace?.(recordLine('abandon', [settled.abandoned], []));
+    }
     if (settled.k === 'ready') {
       this.ready(settled.s, settled.running, settled.r);
     } else if (settled.k === 'late' && (r.k === 'answer' || r.k === 'fail')) {
@@ -3219,6 +3222,7 @@ export class TsGroup implements Group {
       // Each member waits on its own `maxPending` or `MaxWait`.
       const join: JoinWait = {
         members: sus.members,
+        mode: sus.mode,
         answers: new Map<string, Resumption>(),
       };
       // A member's wait took its place when the member started, perhaps in
@@ -4594,6 +4598,12 @@ export class TsGroup implements Group {
               deadline === null || !isInstant(deadline)
                 ? null
                 : formatInstant(deadline),
+            ],
+            [
+              'mode',
+              suspension.k === 'join' && suspension.mode !== 'all'
+                ? suspension.mode
+                : null,
             ],
           ],
         ),

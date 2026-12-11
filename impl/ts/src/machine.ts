@@ -877,6 +877,7 @@ export type CallContext = {
   /** The rate the call is charged by. */
   rate: number;
 };
+export type JoinMode = 'all' | 'first' | 'each';
 /** Why a Run suspended, which its Group waits on (chapter 5, Suspension Points). */
 export type Suspension = (
   | { k: 'wait'; us: bigint }
@@ -889,7 +890,7 @@ export type Suspension = (
     }
   | { args: Value[]; id: string; k: 'send'; message: string; to: string }
   | { args: Value[]; fn: Value; id: string; k: 'call-value'; to: string }
-  | { k: 'join'; members: Member[] }
+  | { k: 'join'; members: Member[]; mode: JoinMode }
   | WaitFor
 ) & {
   /** The Timeout Block deadline it is written in, if any (ADR 0073). */
@@ -923,12 +924,16 @@ export type Member = {
   /** Its deadline: the Clock of the Pump that started it, plus `ms`. */
   at: bigint;
   call: CallContext | null;
+  /** A retained early failure (`wait for each of`, or earliest in `wait for first of`). */
+  failure?: Resumption;
   id: string;
   ms: number;
   /** Its wait's place in the timer order, taken when it starts (#1752). */
   order?: number;
   /** A Script reply received before its preempted Join closes. */
   reply?: Resumption;
+  /** Whether this member already settled and was discarded (`wait for first of`). */
+  settled?: boolean;
   /** The checked member instruction retains its destination and owning frame. */
   site: { frame: Frame; pc: number };
 };
@@ -947,7 +952,8 @@ export type Resumption =
   | { answers: Resumption[]; k: 'joined' }
   | { binds: number; branch: number; k: 'event'; message: Value }
   | { branch: number; k: 'event-timeout' }
-  | { abandon: string[]; failure: Resumption; index: number; k: 'join-failed' };
+  | { abandon: string[]; failure: Resumption; index: number; k: 'join-failed' }
+  | { abandon: string[]; answer: Resumption; index: number; k: 'join-won' };
 
 /**
  * What a Run reaches outside its Script through, which its Group gives it:
@@ -1271,7 +1277,12 @@ export type RunState = {
   frames: Frame[];
   fuel: number;
   id: string;
-  join: { frame: Frame; members: Member[]; start: number } | null;
+  join: {
+    frame: Frame;
+    members: Member[];
+    mode: JoinMode;
+    start: number;
+  } | null;
   readonly limits: Limits;
   offerAttempt: number;
   openVerdict: boolean;
@@ -1306,6 +1317,7 @@ export class Run {
   private join: {
     frame: Frame;
     members: Member[];
+    mode: JoinMode;
     start: number;
   } | null = null;
   // What a woken Run had suspended on, until its resume.
@@ -1856,7 +1868,8 @@ export class Run {
     // normally wait for resume. Keep them when that resume is discarded.
     const ids = [
       ...this.cancellationAbandons,
-      ...(this.resumption?.k === 'join-failed'
+      ...(this.resumption?.k === 'join-failed' ||
+      this.resumption?.k === 'join-won'
         ? this.resumption.abandon
         : members),
     ];
@@ -3196,7 +3209,7 @@ export class Run {
     if (s.k === 'join') {
       this.join = null;
       if (r.k === 'join-failed') {
-        // Failing fast: the first failure, with its member's `index`.
+        // Failing fast (`all`) or all-failed (`first`): earliest-started failure, with `index`.
         this.abandoning = r.abandon;
         try {
           this.settled(s.members[r.index - 1]!.call, r.failure);
@@ -3204,14 +3217,60 @@ export class Run {
           throw this.withIndex(error, r.index);
         }
       }
-      const answers = (r as Extract<Resumption, { k: 'joined' }>).answers;
-      const values = s.members.map((m, i) => {
+      if (r.k === 'join-won') {
+        // Racing (`first`): convert/charge only the winner and write only its target.
+        this.abandoning = r.abandon;
+        const winner = s.members[r.index - 1]!;
+        let value: Value;
         try {
-          return this.settled(m.call, answers[i]!);
+          value = this.settled(winner.call, r.answer);
         } catch (error) {
-          throw this.withIndex(error, i + 1);
+          throw this.withIndex(error, r.index);
         }
-      });
+        const target = this.memberTarget(winner);
+        const steps = target ? (target.kind === 'local' ? 1 : 3) : 0;
+        const all = charge(JOIN, { steps });
+        const before = charge(JOIN, {});
+        this.payAmount(all.fuel - before.fuel, 0);
+        if (target) {
+          if (target.kind === 'local') {
+            winner.site.frame.locals[target.index] = value;
+          } else {
+            this.script.variables[target.index] = value;
+          }
+        }
+        frame.stack.push(value);
+        frame.pc++;
+        return;
+      }
+      const answers = (r as Extract<Resumption, { k: 'joined' }>).answers;
+      const values =
+        s.mode === 'each'
+          ? s.members.map((m, i) => {
+              try {
+                const value = this.settled(m.call, answers[i]!);
+                return map([
+                  ['ok', bool(true)],
+                  ['value', value],
+                ]);
+              } catch (error) {
+                const indexed = this.withIndex(error, i + 1);
+                if (!(indexed instanceof ThrownError)) {
+                  throw error;
+                }
+                return map([
+                  ['ok', bool(false)],
+                  ['error', indexed.error],
+                ]);
+              }
+            })
+          : s.members.map((m, i) => {
+              try {
+                return this.settled(m.call, answers[i]!);
+              } catch (error) {
+                throw this.withIndex(error, i + 1);
+              }
+            });
       const result = listValues(values);
       const targets = s.members.map(m => this.memberTarget(m));
       const steps = targets.reduce(
@@ -3856,7 +3915,11 @@ export class Run {
           ? resumptionSize(member.reply)
           : member.answer
             ? sizeOf(member.answer)
-            : partSize('pending call', 0, 0);
+            : member.failure
+              ? resumptionSize(member.failure)
+              : member.settled
+                ? 0
+                : partSize('pending call', 0, 0);
       }
     }
     return partSize('run', 0, calls + frames);
@@ -6235,11 +6298,13 @@ export class Run {
         this.suspend(sus);
         return;
       }
-      case Op.JoinStart:
+      case Op.JoinStart: {
         this.checkScopeBoundary();
         this.pay(rate);
-        this.join = { frame, members: [], start: frame.pc };
+        const mode = (a as JoinMode | undefined) ?? 'all';
+        this.join = { frame, members: [], mode, start: frame.pc };
         return next(frame);
+      }
       case Op.JoinAsk: {
         this.joinWidth();
         const n = c as number;
@@ -6248,8 +6313,13 @@ export class Run {
         return next(frame);
       }
       case Op.JoinEnd: {
-        const members = this.join!.members;
+        const { members, mode } = this.join!;
         if (!members.length) {
+          if (mode === 'first') {
+            this.pay(rate);
+            this.join = null;
+            throw new ScriptError('no winner', []);
+          }
           // No members: `[]` at once, with no Segment boundary.
           m.result = listValues([]);
           this.pay(rate);
@@ -6260,7 +6330,7 @@ export class Run {
         // Raising here, with the Join open, abandons its members.
         this.checkDeadline();
         this.pay(rate);
-        this.suspend({ k: 'join', members });
+        this.suspend({ k: 'join', mode, members });
         return;
       }
       case Op.Send:
@@ -6894,6 +6964,8 @@ const resumptionSize = (r: Resumption): number => {
       return r.answers.reduce((sum, answer) => sum + resumptionSize(answer), 0);
     case 'join-failed':
       return resumptionSize(r.failure);
+    case 'join-won':
+      return resumptionSize(r.answer);
     case 'fail':
       return Value.isValue(r.error?.data) ? sizeOf(r.error.data) : 0;
     case 'send failed':

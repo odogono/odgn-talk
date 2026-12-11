@@ -2,7 +2,7 @@
 // waiters, abandonment and save export/import. Settling a Wait changes its
 // state and returns the Run that became ready; scheduling and Trace writes
 // belong to the Group.
-import type { Member, Resumption, Run, Suspension } from './machine';
+import type { JoinMode, Member, Resumption, Run, Suspension } from './machine';
 import type { Value } from './values';
 
 /**
@@ -79,11 +79,16 @@ type Owner = { run: Run };
 /** A `wait for`'s timers: its timeout, its `after` branches or a deadline. */
 export type Waiter<R, S> = { running: R; timers: Timer<R, S>[] };
 
-/** A suspended Join: its members, the answers in so far, and its deadline. */
+/** A suspended Join: its mode, members, settled results, and deadline. */
 export type JoinWait<R, S> = {
   answers: Map<string, Resumption>;
   deadline?: Timer<R, S>;
+  /** Number of failed members seen so far in `wait for first of`. */
+  failedCount?: number;
+  /** Earliest-started failure seen so far in `wait for first of`. */
+  firstFailure?: { failure: Resumption; index: number };
   members: Member[];
+  mode: JoinMode;
 };
 
 /** A timer (chapter 5, A Pump): fired in deadline order, then set order. */
@@ -132,8 +137,8 @@ export type Holder<R, S> = { running: R; s: S };
 /** What answering a Wait did: a Run to make ready, or nothing yet. */
 export type Settlement<R, S> =
   | { k: 'late' }
-  | { k: 'held' }
-  | { k: 'ready'; r: Resumption; running: R; s: S };
+  | { abandoned?: string; k: 'held' }
+  | { abandoned?: string; k: 'ready'; r: Resumption; running: R; s: S };
 
 export type WaitsExport<R, S> = {
   pending: Map<string, Pending<R, S>>;
@@ -239,9 +244,91 @@ export class Waits<R extends Owner, S> {
     if (!p.join) {
       return { k: 'ready', s, running, r };
     }
-    const { members, answers } = p.join;
+    const { members, answers, mode } = p.join;
     const index = members.findIndex(m => m.id === id);
-    if (r.k === 'answer' || r.k === 'reply') {
+    const isSuccess = r.k === 'answer' || r.k === 'reply';
+    if (mode === 'first') {
+      if (isSuccess) {
+        answers.set(id, r);
+        members[index]!.answer = r.value;
+        const cut = this.cut(
+          members.filter(m => m.id !== id),
+          'join-ended',
+        );
+        if (p.join.deadline) {
+          p.join.deadline.live = false;
+        }
+        return {
+          k: 'ready',
+          s,
+          running,
+          r: {
+            k: 'join-won',
+            index: index + 1,
+            answer: r,
+            abandon: cut.map(m => m.id),
+          },
+        };
+      }
+      if (r.k === 'timeout') {
+        abandon(members[index]!.abort, 'timeout');
+      }
+      p.join.failedCount = (p.join.failedCount ?? 0) + 1;
+      if (!p.join.firstFailure || index < p.join.firstFailure.index) {
+        if (p.join.firstFailure) {
+          const prev = members[p.join.firstFailure.index]!;
+          prev.failure = undefined;
+          prev.settled = true;
+        }
+        p.join.firstFailure = { index, failure: r };
+        members[index]!.failure = r;
+      } else {
+        members[index]!.settled = true;
+      }
+      if (p.join.failedCount < members.length) {
+        return { k: 'held', ...(r.k === 'timeout' ? { abandoned: id } : {}) };
+      }
+      if (p.join.deadline) {
+        p.join.deadline.live = false;
+      }
+      return {
+        k: 'ready',
+        s,
+        running,
+        r: {
+          k: 'join-failed',
+          index: p.join.firstFailure.index + 1,
+          failure: p.join.firstFailure.failure,
+          abandon: r.k === 'timeout' ? [id] : [],
+        },
+      };
+    }
+    if (mode === 'each') {
+      answers.set(id, r);
+      if (isSuccess) {
+        members[index]!.answer = r.value;
+      } else {
+        members[index]!.failure = r;
+        if (r.k === 'timeout') {
+          abandon(members[index]!.abort, 'timeout');
+        }
+      }
+      if (answers.size < members.length) {
+        return { k: 'held', ...(r.k === 'timeout' ? { abandoned: id } : {}) };
+      }
+      if (p.join.deadline) {
+        p.join.deadline.live = false;
+      }
+      const all = members.map(m => answers.get(m.id)!);
+      return {
+        k: 'ready',
+        s,
+        running,
+        r: { k: 'joined', answers: all },
+        ...(r.k === 'timeout' ? { abandoned: id } : {}),
+      };
+    }
+    if (isSuccess) {
       answers.set(id, r);
       members[index]!.answer = r.value;
       if (answers.size < members.length) {

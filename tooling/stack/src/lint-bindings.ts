@@ -1667,12 +1667,12 @@ export const lintBindings = (
       const receiver = child(e, 'Expression');
       const name = message(e);
       const clauses = name && handlers.get(name.text);
+      const ancestorWords = ancestor ? leaves(ancestor).map(t => t.text) : [];
       const join =
         ancestor?.rule === 'Wait' &&
-        leaves(ancestor)
-          .slice(0, 3)
-          .map(t => t.text)
-          .join(' ') === 'wait for all';
+        (ancestorWords.slice(0, 3).join(' ') === 'wait for all' ||
+          ancestorWords.slice(0, 4).join(' ') === 'wait for first of' ||
+          ancestorWords.slice(0, 4).join(' ') === 'wait for each of');
       if (
         join &&
         receiver &&

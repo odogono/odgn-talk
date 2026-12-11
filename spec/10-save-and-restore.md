@@ -61,7 +61,7 @@ A save holds all of [the machine's state](08-the-abstract-machine-and-the-cost-m
   - the reply it waits for, if it waits in a `send … and wait` or a Function Value call to another Script
   - its wait, with each deadline as an absolute Instant and its place in the order waits began
   - the deadline of each Timeout Block it is inside, as an absolute Instant ([chapter 5](05-handlers-messages-and-scheduling.md#timeout-blocks))
-  - its pending calls, and its Join's mode (`all`, `first` or `each`), members with any retained answers or failure(s), and each member's optional Result Target (the owning frame and local slot, or Script Variable index). **Delivery boundary ([ADR 0199](../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md)):** adding `mode` to `record "join"` and ready-state `resume` variants for `first`/`each` bumps `[format] version` in `save-format.toml` from `3` to `4` when both Cores and Elixir's `@save_format` implement the new modes in step.
+  - its pending calls, and its Join's mode (`all`, `first` or `each`), members with any retained answers or failure(s), and each member's optional Result Target (the owning frame and local slot, or Script Variable index)
   - its dispatch-context stack, retained continuations, activation PCs and operand stacks, owning-frame identities and shared locals, the try being dispatched and selection boundaries
   - its pending acceptance or offer target and evaluated arguments, cleanup queue and progress, inherited/entered scope identities, and per-Run offer-attempt counter
   - its cleanup stack
@@ -406,13 +406,24 @@ What a Run or Join Member resumes with; tag 0 for nothing yet.
 | 6 | reply | The reply to a `send … and wait`. | value: `value` |
 | 7 | event | A `wait for` that fired. | message: `optional value`; branch: `uint`; binds: `uint` |
 | 8 | send failed | A `send … and wait` that got no reply. | reason: `text`; error: `optional value` |
-| 9 | joined | Every member of its Join answered. |  |
+| 9 | joined | Every member of its Join settled. |  |
 | 10 | join failed | A member of its Join failed. | member: `uint` |
 | 11 | unparked | It was unparked. |  |
 | 12 | cancelled | It was cancelled. |  |
 | 13 | lost | Its call was lost. |  |
 | 14 | limited | It hit a limit. |  |
 | 15 | revoked | Its Grant was revoked. |  |
+| 16 | join won | A member of its `wait for first of` Join succeeded. | member: `uint` |
+
+#### join mode
+
+A Join's mode.
+
+| Tag | Variant | Is | Then |
+| --- | --- | --- | --- |
+| 0 | all | A `wait for all` Join. |  |
+| 1 | first | A `wait for first of` Join. |  |
+| 2 | each | A `wait for each of` Join. |  |
 
 #### branch
 
@@ -837,6 +848,7 @@ A Join in progress.
 | --- | --- | --- |
 | frame | `uint` | The frame that started it. |
 | start | `uint` | The instruction it started at. |
+| mode | `join mode` | The Join's mode. |
 | members | `list of member` | Its members, in order. |
 
 #### member

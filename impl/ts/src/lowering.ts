@@ -1076,7 +1076,7 @@ class BodyLowering {
       case 'wait-block':
         return yield* this.waitBlock(s);
       case 'join':
-        this.emit(at, 'join-start');
+        this.emit(at, 'join-start', ...(s.mode === 'all' ? [] : [s.mode]));
         this.join++;
         yield this.block(s.body);
         this.join--;

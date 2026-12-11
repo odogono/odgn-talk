@@ -1187,16 +1187,25 @@ const Parser = struct {
             return p.stmt(first, .{ .wait = try p.expr() });
         } else {
             _ = try p.next(.operand);
-            if (!block_allowed and (try p.atWord("all", .operand) or try p.atEnd(.operand))) return p.fail(.operand);
-            if (try p.atWord("all", .operand)) {
+            const join_mode: ?ast.JoinMode = if (try p.atWord("all", .operand))
+                .all
+            else if (try p.atWord("first", .operand) and p.isWord(try p.peek2("join-of", .operand), "of"))
+                .first
+            else if (try p.atWord("each", .operand) and p.isWord(try p.peek2("join-of", .operand), "of"))
+                .each
+            else
+                null;
+            if (!block_allowed and (join_mode != null or try p.atEnd(.operand))) return p.fail(.operand);
+            if (join_mode) |mode| {
                 _ = try p.next(.operand);
+                if (mode != .all) _ = try p.next(.operand);
                 const t = try p.peek(.operator);
                 if (t.kind != .newline) return p.failAt(t);
                 try p.endOfStatement();
                 const b = try p.block(&.{"end"});
                 const end = try p.expectWord("end", .operand);
                 try p.endSuffix("wait");
-                return p.stmt(first, .{ .join = .{ .body = b, .end = end } });
+                return p.stmt(first, .{ .join = .{ .mode = mode, .body = b, .end = end } });
             }
             if (try p.atEnd(.operand)) {
                 try p.endOfStatement();

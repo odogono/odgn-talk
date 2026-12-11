@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 3
+version = 4
 
 [[primitive]]
 name = "magic"
@@ -1319,6 +1319,11 @@ type = "uint"
 is = "The instruction it started at."
 
 [[record.field]]
+name = "mode"
+type = "join mode"
+is = "The Join's mode."
+
+[[record.field]]
 name = "members"
 type = "list of member"
 is = "Its members, in order."
@@ -2319,7 +2324,7 @@ is = "The error, if any."
 [[union.variant]]
 tag = 9
 name = "joined"
-is = "Every member of its Join answered."
+is = "Every member of its Join settled."
 
 [[union.variant]]
 tag = 10
@@ -2355,6 +2360,35 @@ is = "It hit a limit."
 tag = 15
 name = "revoked"
 is = "Its Grant was revoked."
+
+[[union.variant]]
+tag = 16
+name = "join won"
+is = "A member of its `wait for first of` Join succeeded."
+
+[[union.variant.field]]
+name = "member"
+type = "uint"
+is = "The winning member."
+
+[[union]]
+name = "join mode"
+holds = "A Join's mode."
+
+[[union.variant]]
+tag = 0
+name = "all"
+is = "A `wait for all` Join."
+
+[[union.variant]]
+tag = 1
+name = "first"
+is = "A `wait for first of` Join."
+
+[[union.variant]]
+tag = 2
+name = "each"
+is = "A `wait for each of` Join."
 
 [[union]]
 name = "branch"
