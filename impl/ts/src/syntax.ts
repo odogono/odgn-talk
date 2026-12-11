@@ -89,6 +89,7 @@ export type SyntaxRule =
   | 'Postfix'
   | 'Key'
   | 'Call'
+  | 'CallArgs'
   | 'Primary'
   | 'Interpolated'
   | 'PathLiteral'

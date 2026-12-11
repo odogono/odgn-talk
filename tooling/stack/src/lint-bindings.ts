@@ -243,9 +243,8 @@ const keyRead = (root: SemanticNode): KeyRead | undefined => {
       return { at: key.span, base, key: key.text };
     }
   } else if (e.rule === 'Postfix') {
-    const key = nodes(e)
-      .filter(n => n.rule === 'Key')
-      .at(-1);
+    const last = nodes(e).at(-1);
+    const key = last?.rule === 'Key' ? last : undefined;
     const base = child(e, 'Primary');
     const name = key && first(key);
     if (base && name && !propertyNames.has(name.text)) {
@@ -349,9 +348,14 @@ const unchangedSince = (
         e.binding?.id === base.binding!.id) ||
         (base.binding!.kind === 'script variable' &&
           ((e.kind === 'node' &&
-            ['Call', 'AskTell', 'OperationLine', 'Send', 'Wait'].includes(
-              e.rule,
-            )) ||
+            [
+              'Call',
+              'CallArgs',
+              'AskTell',
+              'OperationLine',
+              'Send',
+              'Wait',
+            ].includes(e.rule)) ||
             (e.kind === 'name' && e.role === 'command')))),
   );
 };
@@ -437,7 +441,7 @@ const mayFail = (root: SemanticNode): boolean =>
         'Wait',
         'BinaryBuild',
       ].includes(e.rule) ||
-      (e.rule === 'Postfix' && !!child(e, 'Key')) ||
+      (e.rule === 'Postfix' && (!!child(e, 'Key') || !!child(e, 'CallArgs'))) ||
       ([
         'Conversion',
         'Unary',
@@ -1751,9 +1755,14 @@ export const lintBindings = (
               content.some(
                 c =>
                   c.kind === 'node' &&
-                  ['Call', 'Send', 'AskTell', 'OperationLine', 'Wait'].includes(
-                    c.rule,
-                  ),
+                  [
+                    'Call',
+                    'CallArgs',
+                    'Send',
+                    'AskTell',
+                    'OperationLine',
+                    'Wait',
+                  ].includes(c.rule),
               ) ||
               content.some(c => c.kind === 'name' && c.role === 'command')
             ) {

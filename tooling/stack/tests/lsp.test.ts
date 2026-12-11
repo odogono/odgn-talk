@@ -3131,3 +3131,37 @@ describe('Recovery Offers (#2472)', () => {
     expect(labels).toEqual(['again']);
   });
 });
+
+describe('Postfix calls (ADR 0197)', () => {
+  test('hover, go-to-definition and diagnostics work on chained and possessive calls', () => {
+    const source = [
+      'function times k',
+      '  return given x: x * k',
+      'end times',
+      'on demo rule',
+      '  put times(3)(14) into n',
+      "  rule's onSave(n) into ok and wait",
+      'end demo',
+      '',
+    ].join('\n');
+    const { sent, request } = setup(source);
+    const errors = (sent.at(-1)!.params as Published).diagnostics.filter(
+      d => d.severity === 1,
+    );
+    expect(errors).toEqual([]);
+    const timesHover = request('textDocument/hover', at(4, 7));
+    expect(timesHover?.contents.value).toContain('function times k');
+    const timesDef = request('textDocument/definition', at(4, 7));
+    expect(timesDef?.range.start.line).toBe(0);
+    const ruleDef = request('textDocument/definition', at(5, 3));
+    expect(ruleDef?.range.start.line).toBe(3);
+
+    const bad = setup('constant k = (given x: x + 1)(5)\n');
+    const diags = (bad.sent.at(-1)!.params as Published).diagnostics.filter(
+      d => d.severity === 1,
+    );
+    expect(diags.map(d => [d.code, d.range.start.character])).toEqual([
+      ['not constant', 29],
+    ]);
+  });
+});

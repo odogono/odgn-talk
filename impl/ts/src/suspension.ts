@@ -138,9 +138,17 @@ const factsOf = (
             // No Handler: the message climbs the Message Path and waits.
             point(head);
           }
-        } else if (head?.kind === 'node' && head.rule === 'Call' && waits) {
-          // `f(x) and wait` on a Function Value may suspend.
-          point(firstLeaf(head));
+        } else if (
+          head?.kind === 'node' &&
+          (head.rule === 'Call' || head.rule === 'Postfix') &&
+          waits
+        ) {
+          // `f(x) and wait` or a chained call statement with `and wait` may suspend.
+          const at =
+            head.rule === 'Postfix'
+              ? firstLeaf(head.children.at(-1) as SemanticNode)
+              : firstLeaf(head);
+          point(at);
         }
         break;
       }

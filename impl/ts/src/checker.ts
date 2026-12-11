@@ -1318,6 +1318,10 @@ const checkParsed = (
           report('not constant', context.get(element)!.first!);
           return;
         }
+        if (element.rule === 'CallArgs') {
+          report('not constant', context.get(element)!.first!);
+          return;
+        }
         pending.push(...[...element.children].reverse());
         continue;
       }

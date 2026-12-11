@@ -68,6 +68,7 @@ export type Expr =
   | { k: 'match-all'; pat: Expr; pos: Pos; src: Expr }
   | Replace
   | { args: Expr[]; k: 'call'; name: SemanticName; pos: Pos }
+  | { args: Expr[]; callee: Expr; k: 'call-value'; pos: Pos }
   | Lambda
   | Whose
   | { k: 'whose-it'; pos: Pos };
@@ -277,7 +278,7 @@ export type Stmt =
   | { k: 'throw'; pos: Pos; value: Expr }
   | (Omit<Replace, 'k'> & { k: 'replace-statement' })
   | {
-      call: Expr & { k: 'call' };
+      call: Expr & ({ k: 'call' } | { k: 'call-value' });
       into?: SemanticName;
       k: 'call';
       pos: Pos;
@@ -992,19 +993,35 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
     }
     case 'Postfix': {
       let e = of<Expr>(first);
-      for (let i = 1; i + 1 < children.length; i += 2) {
+      for (let i = 1; i < children.length;) {
+        const step = children[i]!;
+        if (step.kind === 'node' && step.rule === 'CallArgs') {
+          e = {
+            k: 'call-value',
+            pos: pos(step),
+            callee: e,
+            args: of<Expr[]>(step),
+          };
+          i += 1;
+          continue;
+        }
         const key = of<string>(children[i + 1]);
         e = properties.has(key)
           ? {
               k: 'property',
-              pos: pos(children[i]!),
+              pos: pos(step),
               name: key,
               base: e,
               delimiter: null,
             }
-          : { k: 'key', pos: pos(children[i]!), key, base: e };
+          : { k: 'key', pos: pos(step), key, base: e };
+        i += 2;
       }
       return e;
+    }
+    case 'CallArgs': {
+      const list = nodeAt(1, 'ExpressionList');
+      return list >= 0 ? of<Expr[]>(children[list]) : [];
     }
     case 'Call': {
       const list = nodeAt(1, 'ExpressionList');
@@ -1462,10 +1479,11 @@ const simpleStatement = (node: SemanticNode, of: Of): Stmt => {
   if (first.kind === 'node') {
     switch (first.rule) {
       case 'Call':
+      case 'Postfix':
         return {
           k: 'call',
           pos: at,
-          call: of<Expr & { k: 'call' }>(first),
+          call: of<Expr & ({ k: 'call' } | { k: 'call-value' })>(first),
           ...resultInto(children, of),
           wait: children.some(
             child => child.kind === 'node' && child.rule === 'AndWait',

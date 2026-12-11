@@ -302,6 +302,9 @@ const checkGuard = (guard: SemanticNode, report: Report) => {
     ) {
       report('not in a guard', head);
     }
+    if (node.rule === 'CallArgs') {
+      report('not in a guard', head as Leaf);
+    }
     if (isElementRead(node) || isCollectionWalk(node)) {
       report('not in a guard', head as Leaf);
     } else if (
@@ -328,7 +331,7 @@ const checkGuard = (guard: SemanticNode, report: Report) => {
     if (node.rule === 'Postfix' && isHostObject(head)) {
       // Only the first key reads the object; later keys read its result.
       const [, apostrophe, key] = node.children;
-      if (key?.kind === 'node' && hostKey(keyText(key))) {
+      if (key?.kind === 'node' && key.rule === 'Key' && hostKey(keyText(key))) {
         report('not in a guard', apostrophe as Leaf);
       }
     }
@@ -360,6 +363,9 @@ const checkWhose = (condition: SemanticNode, report: Report) => {
       head.binding?.kind !== 'builtin function'
     ) {
       report('not in a whose', head);
+    }
+    if (node.rule === 'CallArgs') {
+      report('not in a whose', head as Leaf);
     }
     const children =
       node.rule === 'Whose' ? node.children.slice(0, 1) : node.children;
@@ -538,7 +544,8 @@ export const checkControl = (
           context.timeout &&
           waits(node) &&
           (head?.kind === 'name' ||
-            (head?.kind === 'node' && head.rule === 'Call'))
+            (head?.kind === 'node' &&
+              (head.rule === 'Call' || head.rule === 'Postfix')))
         ) {
           report('not in a timeout', firstLeafOf(head));
         }
@@ -548,7 +555,8 @@ export const checkControl = (
             // `name … and wait` and `f(x) and wait` may run in this Run.
             (waits(node) &&
               (head?.kind === 'name' ||
-                (head?.kind === 'node' && head.rule === 'Call'))) ||
+                (head?.kind === 'node' &&
+                  (head.rule === 'Call' || head.rule === 'Postfix')))) ||
             word(head, 'return') ||
             word(head, 'veto') ||
             word(head, 'pass') ||
@@ -630,6 +638,22 @@ export const checkControl = (
         }
         if (child.rule === 'Expression' && node.rule === 'Whose') {
           checkWhose(child, report);
+        }
+        if (child.rule === 'Expression' && node.rule === 'FieldType') {
+          // A Binary Pattern size may not hold a computed call (ADR 0197).
+          const sizeWork: SemanticNode[] = [child];
+          while (sizeWork.length) {
+            const cur = sizeWork.pop()!;
+            if (cur.rule === 'CallArgs') {
+              report('not in a guard', cur.children[0] as Leaf);
+            }
+            for (let i = cur.children.length - 1; i >= 0; i--) {
+              const sub = cur.children[i]!;
+              if (sub.kind === 'node') {
+                sizeWork.push(sub);
+              }
+            }
+          }
         }
         // A `finally` block's own loops may still be left by `exit repeat`.
         const cleanup = word(children[index - 1], 'finally');
