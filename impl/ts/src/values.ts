@@ -403,6 +403,10 @@ export class Value {
       this.kind === 'map' && (this.#data as MapStorage).has(normalizeNFC(key))
     );
   }
+  /** Internal read-only view of a map's ordered pairs without copying. */
+  mapEntries(): readonly (readonly [string, Value])[] {
+    return this.kind === 'map' ? (this.#data as MapStorage).pairs() : [];
+  }
   entries(): [string, Value][] {
     return this.kind === 'map'
       ? (this.#data as MapStorage).pairs().map(([k, v]) => [k, v])

@@ -3165,3 +3165,42 @@ describe('Postfix calls (ADR 0197)', () => {
     ]);
   });
 });
+
+describe('repeat counting target (ADR 0198)', () => {
+  test('supports definition, references, rename and can’t write diagnostics on counting targets', () => {
+    const source = [
+      'on demo xs',
+      '  repeat for each x in xs counting idx',
+      '    say idx',
+      '  end repeat',
+      '  return idx',
+      'end demo',
+      '',
+    ].join('\n');
+    const { request } = setup(source);
+    const def = request('textDocument/definition', at(2, 9)) as {
+      range: { start: { character: number; line: number } };
+    } | null;
+    expect(def?.range.start).toEqual({ line: 1, character: 35 });
+    const refs = request('textDocument/references', {
+      ...at(2, 9),
+      context: { includeDeclaration: true },
+    }) as { range: { start: { line: number } } }[];
+    expect(refs.map(r => r.range.start.line)).toEqual([1, 2, 4]);
+    const rename = request('textDocument/rename', {
+      ...at(2, 9),
+      newName: 'n',
+    }) as { changes?: Record<string, { newText: string }[]> } | null;
+    const edits = Object.values(rename?.changes ?? {}).flat();
+    expect(edits).toHaveLength(3);
+    expect(edits.every(e => e.newText === 'n')).toBe(true);
+
+    const bad = setup(
+      'on demo xs\n  repeat for each x in xs counting idx\n    put 1 into idx\n  end repeat\nend demo\n',
+    );
+    const published = bad.sent
+      .filter(m => m.method === 'textDocument/publishDiagnostics')
+      .at(-1)!.params as Published;
+    expect(published.diagnostics.map(d => d.code)).toContain("can't write");
+  });
+});

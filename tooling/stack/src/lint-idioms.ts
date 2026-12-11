@@ -585,7 +585,11 @@ const written = (node: SyntaxNode) => {
       if (root) {
         out.add(root.v);
       }
-    } else if (next.rule.includes('Pattern') || next.rule === 'Collecting') {
+    } else if (
+      next.rule.includes('Pattern') ||
+      next.rule === 'Counting' ||
+      next.rule === 'Collecting'
+    ) {
       for (const token of tokensIn(next)) {
         out.add(token.v);
       }

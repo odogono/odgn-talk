@@ -1133,6 +1133,13 @@ const iteratorItem = (source: Value | null, at: number): Value => {
   if (source.kind === 'list') {
     return source.index(at);
   }
+  if (source.kind === 'map') {
+    const [k, v] = source.mapEntries()[at - 1]!;
+    return map([
+      ['key', text(k)],
+      ['value', v],
+    ]);
+  }
   if (source.kind === 'path') {
     return source.pathSteps()![at - 1]!;
   }
@@ -1144,11 +1151,14 @@ const iteratorItem = (source: Value | null, at: number): Value => {
   return integerValue(start + BigInt(at - 1));
 };
 
-// An iterator over a List or a whole-number range, else the error `iterate`
-// raises.
+// An iterator over a List, a Map, a Path or a whole-number range, else the
+// error `iterate` raises.
 const iteratorOver = (v: Value): Iterator => {
   if (v.kind === 'list') {
     return { k: 'iterator', source: v, at: 0, count: v.length };
+  }
+  if (v.kind === 'map') {
+    return { k: 'iterator', source: v, at: 0, count: v.mapSize };
   }
   if (v.kind === 'path') {
     return { k: 'iterator', source: v, at: 0, count: v.pathSteps()!.length };
@@ -2791,9 +2801,13 @@ export class Run {
           }
           break;
         }
-        case Op.Next:
-          cost = fixedCharges[ins.rate];
+        case Op.Next: {
+          const it = stack.at(-1) as Iterator;
+          if (it.source?.kind !== 'map') {
+            cost = fixedCharges[ins.rate];
+          }
           break;
+        }
         case Op.GetKey: {
           const receiver = stack.at(-1);
           if (isValue(receiver) && receiver.kind === 'map') {
@@ -6765,12 +6779,18 @@ export class Run {
       }
       case Op.Next: {
         const it = frame.stack.at(-1) as Iterator;
-        this.pay(rate);
         if (it.at >= it.count) {
+          this.pay(rate);
           return jump(frame, a as number);
         }
+        const item = iteratorItem(it.source, it.at + 1);
+        if (it.source?.kind === 'map') {
+          this.pay(rate, { result: item });
+        } else {
+          this.pay(rate);
+        }
         it.at++;
-        frame.stack.push(iteratorItem(it.source, it.at));
+        frame.stack.push(item);
         return next(frame);
       }
 

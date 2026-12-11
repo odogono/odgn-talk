@@ -721,6 +721,7 @@ const checkParsed = (
         } else if (
           parent.rule === 'Parameter' ||
           parent.rule === 'OfferParameter' ||
+          parent.rule === 'Counting' ||
           parent.rule === 'Collecting'
         ) {
           mark(head, 'binding', true);
@@ -1073,31 +1074,44 @@ const checkParsed = (
     }
     site.name.binding = binding;
   }
-  // Collection owns writes to its target within its body. Compare resolved
-  // bindings so a Lambda's own local with the same spelling may shadow it.
-  const collectingBodies = new Map<SyntaxNode, Site>();
-  const collectingPatterns = new Map<SyntaxNode, Site>();
+  // Counting and collecting own writes to their targets within their body.
+  // Compare resolved bindings so a Lambda's own local with the same spelling
+  // may shadow them.
+  const loopBodies = new Map<SyntaxNode, Site[]>();
+  const loopPatterns = new Map<SyntaxNode, Site[]>();
   for (const { element } of ordered) {
     if (element.kind !== 'node' || element.rule !== 'Repeat') {
       continue;
     }
-    const clause = nodes(element).find(node => node.rule === 'Collecting');
-    const targetNode =
-      clause && nodes(clause).find(node => node.rule === 'Name');
-    const target = targetNode && sites.get(context.get(targetNode)!.first!);
-    if (!target) {
+    const targetOf = (rule: 'Counting' | 'Collecting') => {
+      const clause = nodes(element).find(node => node.rule === rule);
+      const targetNode =
+        clause && nodes(clause).find(node => node.rule === 'Name');
+      return targetNode && sites.get(context.get(targetNode)!.first!);
+    };
+    const countTarget = targetOf('Counting');
+    const collectTarget = targetOf('Collecting');
+    if (
+      countTarget &&
+      collectTarget &&
+      countTarget.name.text === collectTarget.name.text
+    ) {
+      report('name clash', collectTarget.token);
+    }
+    const targets = [countTarget, collectTarget].filter((t): t is Site => !!t);
+    if (!targets.length) {
       continue;
     }
     const body = nodes(element).find(node => node.rule === 'Block');
     const pattern = nodes(element).find(node => node.rule === 'Pattern');
     if (body) {
-      collectingBodies.set(body, target);
+      loopBodies.set(body, targets);
     }
     if (pattern) {
-      collectingPatterns.set(pattern, target);
+      loopPatterns.set(pattern, targets);
     }
   }
-  if (collectingBodies.size || collectingPatterns.size) {
+  if (loopBodies.size || loopPatterns.size) {
     for (const site of bindingSites) {
       if (!site.binds) {
         continue;
@@ -1107,13 +1121,21 @@ const checkParsed = (
         parent;
         parent = context.get(parent)?.parent
       ) {
-        const patternTarget = collectingPatterns.get(parent);
-        const bodyTarget = collectingBodies.get(parent);
-        if (patternTarget && site.name.text === patternTarget.name.text) {
-          report('name clash', patternTarget.token);
+        const patternTargets = loopPatterns.get(parent);
+        if (patternTargets) {
+          for (const target of patternTargets) {
+            if (site.name.text === target.name.text) {
+              report('name clash', target.token);
+            }
+          }
         }
-        if (bodyTarget && site.name.binding === bodyTarget.name.binding) {
-          report("can't write", site.token);
+        const bodyTargets = loopBodies.get(parent);
+        if (bodyTargets) {
+          for (const target of bodyTargets) {
+            if (site.name.binding === target.name.binding) {
+              report("can't write", site.token);
+            }
+          }
         }
       }
     }

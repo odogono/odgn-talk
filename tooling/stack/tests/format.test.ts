@@ -490,3 +490,31 @@ test('formats postfix calls without breaking attached `(` (ADR 0197)', () => {
   expect(formatSource(formatted).source).toBe(formatted);
   expect(code(formatted)).toBe(code(source));
 });
+
+test('formats repeat counting clauses and preserves lowering (ADR 0198)', () => {
+  const source = [
+    'on demo xs, m',
+    'repeat   for each  { key , value } in   m   counting   idx   collecting  [ idx , key ]   into   out',
+    '  say  value',
+    'end repeat',
+    'repeat  3  times  counting  i',
+    '  say i',
+    'end repeat',
+    'end demo',
+    '',
+  ].join('\n');
+  const formatted = [
+    'on demo xs, m',
+    '  repeat for each {key, value} in m counting idx collecting [idx, key] into out',
+    '    say value',
+    '  end repeat',
+    '  repeat 3 times counting i',
+    '    say i',
+    '  end repeat',
+    'end demo',
+    '',
+  ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+  expect(code(formatted)).toBe(code(source));
+});

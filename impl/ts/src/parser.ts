@@ -2119,6 +2119,19 @@ class Parser {
         this.expectWord('times', 'operator');
         head = { k: 'Times', n };
       }
+      let count: Node | null = null;
+      if (this.atOperatorWord('counting')) {
+        const clause = this.enter('Counting');
+        try {
+          const at = this.next('operator');
+          count = this.at(at, {
+            k: 'Counting',
+            name: (yield this.name('a name')) as string,
+          });
+        } finally {
+          this.leave(clause);
+        }
+      }
       let collect: Node | null = null;
       if (this.atOperatorWord('collecting')) {
         const clause = this.enter('Collecting');
@@ -2138,7 +2151,7 @@ class Parser {
       this.endOfStatement();
       const body = (yield this.block(['end'])) as Node[];
       this.endBlock('repeat', at);
-      return { k: 'Repeat', head, collect, body };
+      return { k: 'Repeat', head, count, collect, body };
     } finally {
       this.leave(frame);
     }
