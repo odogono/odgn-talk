@@ -644,7 +644,7 @@ The message selector or function that starts a Run. Work performed by internal c
 _Avoid_: Entry, Handler self-time
 
 **Suspension Point**:
-A place where a Run may pause and let other Runs of the same Script proceed: a `wait`, a call to a Suspending Capability, a call to a Handler that may reach one, a Function Value called with `and wait`, or the end of a Join. Each is marked by `wait` in the source, with a Join marked by its `wait for all` head. Code between two Suspension Points runs without interruption, and every Suspension Point is known when the Script loads.
+A place where a Run may pause and let other Runs of the same Script proceed: a `wait`, a call to a Suspending Capability, a call to a Handler that may reach one, a Function Value called with `and wait`, or the end of a Join. Each is marked by `wait` in the source, with a Join marked by its `wait for all`, `wait for first` or `wait for each` head. Code between two Suspension Points runs without interruption, and every Suspension Point is known when the Script loads.
 _Avoid_: await, yield point
 
 **Wait**:
@@ -652,8 +652,8 @@ What a Run suspended at a Suspension Point is waiting for: an Operation's answer
 _Avoid_: pending, promise, future
 
 **Join**:
-A `wait for all … end` block whose ending may also be written `end wait`. It starts every Join Member it reaches without waiting, then suspends once, at its closing `end`, until all of them answer. `it` then holds their answers as a list, in the order they were started. Of the failures that arrived before the Join's closing `end`, the earliest-started member's is raised. After the Join suspends, the first failure to arrive is raised. The members still pending are abandoned.
-_Avoid_: parallel block, gather, fan-out, Promise.all
+A `wait for all … end`, `wait for first … end` or `wait for each … end` block whose ending may also be written `end wait`. It starts every Join Member it reaches without waiting, then suspends once, at its closing `end`. `wait for all` fails fast and puts all answers in `it` in start order; `wait for first` takes the first successful answer, abandoning the rest, and raises the earliest-started failure only if every member fails; `wait for each` waits for every member to settle and puts `{ok: true, value}` or `{ok: false, error}` entries in `it` in start order.
+_Avoid_: parallel block, gather, fan-out, Promise.all, Promise.any, Promise.allSettled
 
 **Join Member**:
 An `ask … and wait` or `send … and wait` inside a Join. It is started where it stands and answered at the Join's closing `end`.
@@ -668,7 +668,7 @@ A Capability with an Operation that the Host declares may take time to answer, s
 _Avoid_: async function, blocking call
 
 **Result Target**:
-The `into name` on a result-producing call statement, Command Call, statement `ask`, `tell`-block Operation line or waiting `send`, naming where its answer is put. A Join Member's Result Target receives its answer when the whole Join succeeds; `it` holds the Join's list of answers.
+The `into name` on a result-producing call statement, Command Call, statement `ask`, `tell`-block Operation line or waiting `send`, naming where its answer is put. A Join Member's Result Target receives its answer when `wait for all` succeeds, the winning answer when that member wins `wait for first`, or its outcome map when `wait for each` settles; `it` holds the Join's result.
 _Avoid_: result binding, into clause, out parameter
 
 **Message Path**:
