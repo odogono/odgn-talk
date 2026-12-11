@@ -1656,8 +1656,13 @@ var Corpus = CorpusTable{
 			Ids: []string{
 				"run",
 			},
-			Is: "a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it and its replay re-injects it, a Trace that has one is never a corpus case, and a Core without the debugger refuses it (ADR 0196)",
+			Is: "a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it where the pause stopped the Pump and applies it through the TS Core's tooling hook, never the embedding interface, its replay re-applies it, a Trace that has one is never a Trace Case, and a replay without that hook refuses it (ADR 0196)",
 			Key: []CorpusTableRecordEntryKeyEntry{
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "pause",
+					Type: "count",
+					Is:   "which of the Run's Recovery Pauses it answers, starting at one; a replay that reaches a different pause refuses it",
+				},
 				CorpusTableRecordEntryKeyEntry{
 					Key:      "name",
 					Type:     "value",
@@ -1814,7 +1819,7 @@ var Corpus = CorpusTable{
 				CorpusTableRecordEntryKeyEntry{
 					Key:  "at",
 					Type: "at",
-					Is:   "the choice instruction",
+					Is:   "the choice instruction; for a Debugger Choice, which has none, the raise site of the Error that caused the Recovery Pause",
 				},
 				CorpusTableRecordEntryKeyEntry{
 					Key:  "target",

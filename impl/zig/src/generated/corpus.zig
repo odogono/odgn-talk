@@ -1655,8 +1655,13 @@ pub const corpus: CorpusTable = .{
             .ids = &.{
                 "run",
             },
-            .is = "a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it and its replay re-injects it, a Trace that has one is never a corpus case, and a Core without the debugger refuses it (ADR 0196)",
+            .is = "a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it where the pause stopped the Pump and applies it through the TS Core's tooling hook, never the embedding interface, its replay re-applies it, a Trace that has one is never a Trace Case, and a replay without that hook refuses it (ADR 0196)",
             .key = &.{
+                .{
+                    .key = "pause",
+                    .type = "count",
+                    .is = "which of the Run's Recovery Pauses it answers, starting at one; a replay that reaches a different pause refuses it",
+                },
                 .{
                     .key = "name",
                     .type = "value",
@@ -1813,7 +1818,7 @@ pub const corpus: CorpusTable = .{
                 .{
                     .key = "at",
                     .type = "at",
-                    .is = "the choice instruction",
+                    .is = "the choice instruction; for a Debugger Choice, which has none, the raise site of the Error that caused the Recovery Pause",
                 },
                 .{
                     .key = "target",

@@ -804,7 +804,7 @@ A catch explicitly marked `before unwind` whose body runs while failed continuat
 _Avoid_: error backstop, ordinary catch, handler (unqualified)
 
 **Recovery Pause**:
-A Run stopped by the debugger when catch search has accepted nothing but Recovery Offers remain eligible, before any failed frame is discarded or cleanup runs. It is the moment for a Debugger Choice.
+The debugger's stop of a Run at the decision that would end it `errored`, when catch search has accepted nothing but Recovery Offers remain eligible, before any exited `finally` runs. A nested failure that an outer catch may still accept never makes one. A Debugger Choice answers it.
 _Avoid_: restart prompt, break on error (that pauses before any raised error unwinds)
 
 **Debugger Choice**:
