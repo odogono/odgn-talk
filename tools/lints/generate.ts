@@ -57,12 +57,18 @@ const content =
     null,
     2,
   )} as const;\n`;
-type Command = { does: string; name: string; usage: string };
+type Command = {
+  does: string;
+  name: string;
+  pause?: 'any' | 'recovery';
+  usage: string;
+};
 const commands = (session.command as Command[]).map(
-  ({ name, usage, does }) => ({
+  ({ name, usage, does, pause }) => ({
     name,
     usage,
     does,
+    ...(pause ? { pause } : {}),
   }),
 );
 const sessionContent =

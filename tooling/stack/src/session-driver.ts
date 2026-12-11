@@ -78,6 +78,12 @@ export type SessionDriverOptions = {
 /** Why the debugger refuses a line. */
 const PAUSED = 'The session is paused: continue the debugger first.';
 
+/** Whether a line is a Session Command a debugger pause allows. */
+const atPause = (line: string): boolean => {
+  const name = /^(:\S+)/u.exec(line)?.[1];
+  return sessionCommands.some(c => c.name === name && 'pause' in c);
+};
+
 /** What `:help` prints: one Session Command's usage, or every command's. */
 export const sessionHelp = (
   name: string | undefined,
@@ -143,13 +149,18 @@ export class SessionDriver {
 
   /**
    * One typed line: queued while the session sleeps, refused while a debugger
-   * holds it, and otherwise answered, collected or run.
+   * holds it unless it is a command a pause allows, and otherwise answered,
+   * collected or run.
    */
   input(line: string): void {
     if (this.closed) {
       return;
     }
     if (this.session.waiting.k === 'paused') {
+      if (!this.entry.length && atPause(line)) {
+        this.submit(line);
+        return;
+      }
       this.note(PAUSED, 'warning');
       this.settle();
       return;

@@ -80,6 +80,7 @@ import type { HostObject } from '../objects';
 import { inspectReader } from '../generated/session';
 import { propertyNames, valueRows } from './inspect';
 import { Observation } from './observe';
+import { errorText, offerCall, recoveryPauseLines } from './recovery';
 import { hostFailure, stubLine, Stubs, type Stub } from './stubs';
 import type { TranscriptItem } from './transcript';
 
@@ -117,10 +118,11 @@ export type SessionEnvironment = {
   /** Receives each line of the Group's Trace, without its LF. */
   trace?(line: string): void;
   /**
-   * TS tooling only: a `:fix` landed at a debugger pause, which a Transcript
-   * can't replay (ADR 0072). The Transcript ends before the last `dropped`
-   * items recorded, which came from the Host call whose Pump paused.
-   * Recording goes on, for a console, but isn't Transcript.
+   * TS tooling only: a `:fix` landed at a debugger pause, or a Debugger
+   * Choice was made, which a Transcript can't replay (ADR 0072, ADR 0196).
+   * The Transcript ends before the last `dropped` items recorded, which came
+   * from the Host call whose Pump paused. Called once; recording goes on, for
+   * a console, but isn't Transcript.
    */
   transcriptEnds?(dropped: number): void;
   /** Writes a file of `:export`, given a directory. */
@@ -513,9 +515,14 @@ export class SessionHost {
     if (this.state.k !== 'paused' || !controller?.isPaused) {
       throw new Error('The session is not debug-paused');
     }
+    // Resume or Step at a Recovery Pause declines it: a Debugger Choice.
+    const decides = controller.current?.reason === 'recoveryPause';
     const result = controller[action]();
+    if (decides) {
+      this.endTranscript();
+    }
     if (controller.isPaused) {
-      return [];
+      return this.pauseLines();
     }
     return this.finished([...this.pumped(result), ...this.notifications()]);
   }
@@ -628,11 +635,12 @@ export class SessionHost {
 
   /**
    * An Entry or a Session Command. Returns the lines it printed. At a
-   * debugger pause, only `:fix` of the paused Run.
+   * debugger pause, only `:fix` of the paused Run, or at a Recovery Pause,
+   * `:choose` and `:unwind` (ADR 0196).
    */
   input(source: string): string[] {
     if (this.state.k === 'paused') {
-      if (!/^:fix\b/u.test(source)) {
+      if (!/^:(?:fix|choose|unwind)(?!\S)/u.test(source)) {
         this.paused();
       }
       // What is entered at a pause is outside the Transcript (ADR 0072).
@@ -1074,6 +1082,9 @@ export class SessionHost {
       case 'fix':
         this.start();
         return this.fix(rest);
+      case 'choose':
+      case 'unwind':
+        return this.recoveryChoice(name, rest);
       case 'save':
         this.start();
         return this.save(words(rest, rest.trim() ? 1 : 0)[0] ?? 'default');
@@ -1488,10 +1499,8 @@ export class SessionHost {
     let out: string[];
     if (controller) {
       // The Rewind lands at the paused instruction, which no Transcript can
-      // replay, so the Transcript ends before the Host call that paused.
-      this.transcriptEnd ??= this.callStart;
-      this.env.transcriptEnds?.(this.recordedItems.length - this.callStart);
-      this.unrecorded = false;
+      // replay.
+      this.endTranscript();
       const landed = controller.resume();
       this.rewound = landed.state === 'rewound';
       out = [...this.pumped(landed), ...this.notifications()];
@@ -1517,6 +1526,66 @@ export class SessionHost {
       controller.pauseAtNextStart(NAME);
     }
     return [...out, ...this.pump()];
+  }
+
+  // `:choose <name>(<arg>, …)` or `:unwind`: a Debugger Choice at a Recovery
+  // Pause (ADR 0196). A refused choice keeps the pause.
+  private recoveryChoice(name: string, rest: string): string[] {
+    const controller = this.state.k === 'paused' ? this.controller : null;
+    if (controller?.current?.reason !== 'recoveryPause') {
+      return refuse('no recovery pause');
+    }
+    let result;
+    if (name === 'unwind') {
+      if (rest.trim()) {
+        refuse('bad arguments');
+      }
+      result = controller.unwind();
+    } else {
+      const offer = offerCall(rest) ?? refuse('bad arguments');
+      result = controller.chooseOffer(offer.name, offer.args);
+      if ('refused' in result) {
+        return [`! choice refused: ${result.refused}`];
+      }
+    }
+    // A Session Transcript never holds a Debugger Choice.
+    this.endTranscript();
+    if (controller.isPaused) {
+      return this.pauseLines();
+    }
+    const out = [...this.pumped(result), ...this.notifications()];
+    return this.state.k !== 'paused' && this.controls!.queuedInputs()
+      ? [...out, ...this.pump()]
+      : out;
+  }
+
+  // What the session does from here is outside its Transcript, which ends
+  // before the Host call whose Pump paused; the console goes on.
+  private endTranscript() {
+    if (this.transcriptEnd === null) {
+      this.transcriptEnd = this.callStart;
+      this.env.transcriptEnds?.(this.recordedItems.length - this.callStart);
+    }
+    this.unrecorded = false;
+  }
+
+  // At a Recovery Pause, the Error and the offers a Debugger Choice may take;
+  // nothing at any other pause.
+  private pauseLines(): string[] {
+    const pause = this.controller?.current;
+    if (pause?.reason !== 'recoveryPause' || !pause.recovery) {
+      return [];
+    }
+    const foreground = this.foreground;
+    const own =
+      foreground !== null &&
+      (foreground.run === pause.run ||
+        (foreground.run === undefined &&
+          pause.delivery === foreground.delivery));
+    const prefix = own ? '' : `[${pause.run}] `;
+    return recoveryPauseLines(pause.recovery, pause, at => this.where(at)).map(
+      line => prefix + line,
+    );
   }
 
   private clock(rest: string): string[] {
@@ -2292,7 +2361,7 @@ export class SessionHost {
     this.rewound = result.state === 'rewound';
     if (this.controller?.isPaused) {
       this.state = { k: 'paused' };
-      return [];
+      return this.pauseLines();
     }
     return this.pumped(result);
   }
@@ -2439,11 +2508,9 @@ export class SessionHost {
         }
         return null;
       case 'errored': {
-        const error = map(
-          e.error!.entries().filter(([k]) => k !== 'message' && k !== 'at'),
-        );
-        errors.set(e.run, error.toString());
-        return `! error ${error.toString()} at ${this.where(report?.at)}`;
+        const error = errorText(e.error!);
+        errors.set(e.run, error);
+        return `! error ${error} at ${this.where(report?.at)}`;
       }
       case 'limit-fault':
         return `! limit fault ${report?.limit} at ${this.where(report?.at)}`;
@@ -2456,7 +2523,9 @@ export class SessionHost {
     }
   }
 
-  private where(at: Location | undefined): string {
+  private where(
+    at: Pick<Location, 'col' | 'line' | 'unit'> | undefined,
+  ): string {
     if (!at) {
       return '?';
     }

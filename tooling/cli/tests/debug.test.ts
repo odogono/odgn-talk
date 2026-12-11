@@ -112,6 +112,54 @@ test('debug CLI copies a Script Variable in source form', () => {
   }
 });
 
+test('debug CLI lists a Recovery Pause and takes a choice', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'northtalk-debug-'));
+  try {
+    const file = join(dir, 'pick.talk');
+    writeFileSync(
+      file,
+      [
+        'function work',
+        ' try',
+        '  throw "boom"',
+        ' offer useValue value',
+        '  return value',
+        ' offer skip',
+        '  return 0',
+        ' end try',
+        'end work',
+        'on go',
+        ' return work()',
+        'end go',
+      ].join('\n'),
+    );
+    const debug = (input: string) =>
+      Bun.spawnSync([process.execPath, main, 'debug', file], {
+        stdin: new TextEncoder().encode(input),
+      });
+    const chosen = debug(
+      ':choose skip\n:recovery on\n:run go\n:choose useValue\n:choose useValue([1, "a, b"])\n:quit\n',
+    );
+    expect(chosen.stdout.toString()).toContain(
+      [
+        'paused recoveryPause pick/r1',
+        '! recovery pause error {code: "boom"} at pick:3:3',
+        '  useValue(value)  pick:4:2',
+        '  skip()  pick:6:2',
+        'pick/r1 completed [1, "a, b"]',
+      ].join('\n'),
+    );
+    expect(chosen.stderr.toString()).toBe(
+      ':choose needs a Recovery Pause\nchoice refused: The offer useValue takes 1 argument(s), not 0\n',
+    );
+    const declined = debug(':recovery on\n:run go\n:unwind\n:quit\n');
+    expect(declined.stdout.toString()).toContain('pick/r1 errored');
+    expect(declined.exitCode).toBe(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('debug CLI validates usage and load diagnostics', () => {
   expect(Bun.spawnSync([process.execPath, main, 'debug']).exitCode).toBe(2);
   const dir = mkdtempSync(join(tmpdir(), 'northtalk-debug-'));

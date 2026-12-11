@@ -281,7 +281,12 @@ step by statement; `:continue` resumes. Inspection commands require a pause.
 `:copy <name>` prints a Script Variable in source form, which pastes into a
 Script or test as an equal value; a Function Value or Host Object is labelled as
 not readable as source.
-`:errors on|off` and `:limits on|off` toggle fault breaks. `:help` lists commands;
+`:errors on|off` and `:limits on|off` toggle fault breaks. `:recovery on|off`
+toggles the Recovery Pause (ADR 0196): when an Error is about to end a Run while
+Recovery Offers are still eligible, the debugger lists them as
+`name(params)  unit:line:col`. `:choose <offer>` or `:choose <offer>(<arg>, …)`
+takes one, each argument an expression evaluated in the paused frame, and
+`:unwind` or `:continue` declines. `:help` lists commands;
 `:quit` or EOF ends the debugger, including an unfinished paused Run.
 
 The Host pumps automatically through Fuel caps and deadline waits, using the

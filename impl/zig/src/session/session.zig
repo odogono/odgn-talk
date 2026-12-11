@@ -1744,6 +1744,9 @@ pub const Session = struct {
         if (std.mem.eql(u8, name, ":help") or std.mem.eql(u8, name, ":quit")) return;
         if (std.mem.eql(u8, name, ":grant")) return s.grantCommand(args);
         if (std.mem.eql(u8, name, ":mock")) return s.mockCommand(args);
+        // A Debugger Choice needs a Recovery Pause, and the Zig Core has no
+        // debugger (ADR 0196).
+        if (std.mem.eql(u8, name, ":choose") or std.mem.eql(u8, name, ":unwind")) return s.say("! no recovery pause");
         try s.start();
         if (std.mem.eql(u8, name, ":stub")) return s.stubCommand(args, rest);
         if (std.mem.eql(u8, name, ":answer") or std.mem.eql(u8, name, ":fail")) return s.answerCommand(name, args, rest);

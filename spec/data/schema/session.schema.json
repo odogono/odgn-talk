@@ -14,6 +14,7 @@
           "usage": { "type": "string", "minLength": 1 },
           "does": { "type": "string", "minLength": 1 },
           "before": { "const": true },
+          "pause": { "enum": ["any", "recovery"] },
           "recorded": { "const": false }
         },
         "required": ["name", "usage", "does"],

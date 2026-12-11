@@ -1356,6 +1356,8 @@ const VIEWS: Record<string, View> = {
         c.does,
         [
           c.before ? 'before the session starts' : '',
+          c.pause === 'any' ? 'also at a debugger pause' : '',
+          c.pause === 'recovery' ? 'only at a Recovery Pause' : '',
           c.recorded === false ? 'not recorded' : '',
         ]
           .filter(Boolean)

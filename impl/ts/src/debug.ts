@@ -45,6 +45,8 @@ export type DebugInstruction = {
   unit?: string;
 };
 export type DebugPause = Location & {
+  /** The id of the Delivery that started the paused Run, if it had one. */
+  delivery?: string;
   error?: Value;
   hostInputIndex?: number;
   limit?: LimitName;
@@ -160,6 +162,8 @@ export class DebugController {
     run: string;
   } | null = null;
   private parents = new Map<string, string>();
+  // Each Run's Delivery id, for a pause to name.
+  private deliveries = new Map<string, string>();
   private landing: {
     /** Its pc fell inside a hold, so it lands once the hold closes. */
     deferred?: boolean;
@@ -426,9 +430,12 @@ export class DebugController {
     return this.advance();
   }
   /** Internal scheduler integration. */
-  attach(run: Run, from: string | null): void {
+  attach(run: Run, from: string | null, delivery: string | null): void {
     if (from) {
       this.parents.set(run.id, senderRun(from));
+    }
+    if (delivery) {
+      this.deliveries.set(run.id, delivery);
     }
     if (!machineDebug.has(run)) {
       machineDebug.set(run, {
@@ -449,6 +456,7 @@ export class DebugController {
   }
   ended(run: Run): void {
     this.parents.delete(run.id);
+    this.deliveries.delete(run.id);
     machineDebug.delete(run);
     if (this.stepping?.run === run.id) {
       this.stepping = null;
@@ -551,6 +559,9 @@ export class DebugController {
       pc: frame.pc,
       line: ins.line,
       col: ins.col,
+      ...(this.deliveries.has(run.id)
+        ? { delivery: this.deliveries.get(run.id)! }
+        : {}),
       ...(fault?.error ? { error: fault.error } : {}),
       ...(fault?.limit ? { limit: fault.limit } : {}),
       ...(recovery ? { recovery } : {}),
