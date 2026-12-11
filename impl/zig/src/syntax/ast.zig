@@ -298,11 +298,13 @@ pub const Repeat = struct {
         forever,
         times: *Expr,
     },
+    counting: ?Counting,
     collecting: ?Collecting,
     body: Block,
     end: Tok,
 };
 
+pub const Counting = struct { keyword: Tok, name: Tok };
 pub const Collecting = struct { keyword: Tok, value: *Expr, into: Tok };
 
 pub const Match = struct {

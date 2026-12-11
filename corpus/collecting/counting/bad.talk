@@ -1,0 +1,21 @@
+script variable sv = 0
+constant ck = 1
+
+on bad xs
+  repeat for each x in xs counting i
+    put 2 into i
+    let i be 1
+    repeat 1 times counting i
+    end repeat
+    repeat 1 times collecting x into i
+    end repeat
+  end repeat
+  repeat for each k in xs counting k
+  end repeat
+  repeat for each x in xs counting c collecting x into c
+  end repeat
+  repeat 1 times counting sv
+  end repeat
+  repeat 1 times counting ck
+  end repeat
+end bad

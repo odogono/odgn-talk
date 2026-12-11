@@ -1,0 +1,18 @@
+# counting: `repeat … counting i` on every `repeat` form, zero-pass
+# initialization to `0`, `while`/`until` condition visibility, `exit repeat`,
+# `next repeat` with `collecting`, `no match` leaving the failing pass index,
+# and `can't write` / `name clash` load diagnostics (ADR 0198, #2489).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "counts"
+source = "counts.talk"
+
+[[scripts]]
+name = "bad"
+source = "bad.talk"

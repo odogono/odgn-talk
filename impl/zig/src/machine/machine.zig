@@ -7964,8 +7964,8 @@ pub const Group = struct {
                 try g.push(frame, try boolean(gpa, r));
             },
             .member => {
-                // `x is in xs`: an element of the list equal to `x`, or
-                // `a <= x and x <= b` over a range.
+                // `x is in xs`: an element of the list equal to `x`, a key of
+                // the map equal to `x`, or `a <= x and x <= b` over a range.
                 const xs = pop(frame);
                 defer xs.release();
                 const x = pop(frame);
@@ -7983,6 +7983,28 @@ pub const Group = struct {
                                 break :blk true;
                             }
                             scanned +|= comparer.scanned(x, item) catch 0;
+                        }
+                        m.scanned = scanned;
+                        break :blk false;
+                    },
+                    .map => |entries| blk: {
+                        if (ops.len == 0) {
+                            m.scanned = 1;
+                            if (x.data != .text) break :blk false;
+                            break :blk xs.get(x.data.text) != null;
+                        }
+                        var comparer = model.Comparer.initFolded(a, true);
+                        defer comparer.deinit();
+                        const key_vals = try a.alloc(Value, entries.len);
+                        var scanned: u64 = 0;
+                        for (0..entries.len) |i| {
+                            key_vals[i] = .{ .allocator = gpa, .data = .{ .text = entries.at(i).key } };
+                            scanned +|= 1;
+                            if (try comparer.equal(x, &key_vals[i])) {
+                                m.scanned = scanned +| (comparer.selfScan(x) catch 0);
+                                break :blk true;
+                            }
+                            scanned +|= comparer.scanned(x, &key_vals[i]) catch 0;
                         }
                         m.scanned = scanned;
                         break :blk false;
@@ -8714,7 +8736,7 @@ pub const Group = struct {
                     it.* = .{ .subject = null, .left = v.data.number.integer(u64) catch 0 };
                 } else {
                     switch (v.data) {
-                        .list, .path => {},
+                        .list, .map, .path => {},
                         .range => |r| if (!chunks.integerRange(r)) {
                             gpa.destroy(it);
                             defer v.release();
@@ -8743,6 +8765,19 @@ pub const Group = struct {
                             if (it.position >= items.len) break :blk null;
                             it.position += 1;
                             break :blk items[it.position - 1].retain();
+                        },
+                        .map => |entries| {
+                            if (it.position >= entries.len) break :blk null;
+                            const entry = entries.at(it.position);
+                            const key_val = model.text(gpa, entry.key) catch return error.OutOfMemory;
+                            defer key_val.release();
+                            const pair_map = model.map(gpa, &.{
+                                .{ .key = "key", .value = key_val },
+                                .{ .key = "value", .value = entry.value },
+                            }) catch return error.OutOfMemory;
+                            m.result = pair_map.retain();
+                            it.position += 1;
+                            break :blk pair_map;
                         },
                         .range => |r| {
                             const from = r.from.data.number.integer(i64) catch unreachable;

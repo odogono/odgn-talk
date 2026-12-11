@@ -1302,7 +1302,7 @@ const Parser = struct {
     fn repeat(p: *Parser) Error!*Stmt {
         const first = try p.next(.operand);
         const t = try p.peek(.operand);
-        var r: ast.Repeat = .{ .head = .forever, .collecting = null, .body = &.{}, .end = undefined };
+        var r: ast.Repeat = .{ .head = .forever, .counting = null, .collecting = null, .body = &.{}, .end = undefined };
         if (p.isWord(t, "for")) {
             _ = try p.next(.operand);
             _ = try p.expectWord("each", .operand);
@@ -1328,7 +1328,11 @@ const Parser = struct {
             _ = try p.expectWord("times", .operator);
             r.head = .{ .times = n };
         }
-        // `collecting` is in the FOLLOW set, so the head has ended before it.
+        // `counting` and `collecting` are in the FOLLOW set, so the head has ended before them.
+        if (try p.atWord("counting", .operator)) {
+            const keyword = try p.next(.operator);
+            r.counting = .{ .keyword = keyword, .name = try p.name(.operand) };
+        }
         if (try p.atWord("collecting", .operator)) {
             const keyword = try p.next(.operator);
             const value = try p.expr();
