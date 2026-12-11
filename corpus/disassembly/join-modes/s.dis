@@ -1,0 +1,40 @@
+unit s script
+constants
+  0 nothing
+bodies
+  0 init initialiser () locals 1 0000..0001
+  1 handler race clause 1 (a, b) locals 5 may suspend 0002..0016
+  2 handler settle clause 1 (a, b) locals 5 may suspend 0017..0031
+code
+  0000 1:1 const 0 ; nothing
+  0001 1:1 return
+  0002 2:3 join-start first
+  0003 3:23 load 1 ; a
+  0004 3:5 join-ask feed fetch 1 local 3
+  0005 4:23 load 2 ; b
+  0006 4:5 join-ask feed fetch 1 local 4
+  0007 5:3 join-end
+  0008 2:3 store 0 ; it
+  0009 6:11 load 0 ; it
+  0010 6:15 load 3 ; firstVal
+  0011 6:25 load 4 ; secondVal
+  0012 6:10 list 3
+  0013 6:3 return
+  0014 7:1 const 0 ; nothing
+  0015 7:1 return
+  0016 7:1 clause-fail
+  0017 10:3 join-start each
+  0018 11:23 load 1 ; a
+  0019 11:5 join-ask feed fetch 1 local 3
+  0020 12:23 load 2 ; b
+  0021 12:5 join-ask feed fetch 1 local 4
+  0022 13:3 join-end
+  0023 10:3 store 0 ; it
+  0024 14:11 load 0 ; it
+  0025 14:15 load 3 ; firstRes
+  0026 14:25 load 4 ; secondRes
+  0027 14:10 list 3
+  0028 14:3 return
+  0029 15:1 const 0 ; nothing
+  0030 15:1 return
+  0031 15:1 clause-fail

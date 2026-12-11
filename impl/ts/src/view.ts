@@ -214,6 +214,8 @@ export type Try = {
   pos: Pos;
 };
 
+export type JoinMode = 'all' | 'first' | 'each';
+
 export type Stmt =
   | { args: Expr[]; k: 'choose-offer'; name: string; pos: Pos }
   | {
@@ -274,7 +276,7 @@ export type Stmt =
       body: Stmt[];
       end: Pos;
       k: 'join';
-      mode: 'all' | 'first' | 'each';
+      mode: JoinMode;
       pos: Pos;
     }
   /** A Timeout Block (ADR 0073). */

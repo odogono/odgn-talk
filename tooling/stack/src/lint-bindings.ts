@@ -1356,6 +1356,17 @@ const firstWord = (selector: string) => {
   return colon < 0 ? selector : selector.slice(0, colon);
 };
 
+/** Whether the leading words of a `Wait` node open a Join (`all`, `first of`, or `each of`). */
+export const isJoinHead = (words: readonly string[]): boolean => {
+  const head3 = words.slice(0, 3).join(' ');
+  const head4 = words.slice(0, 4).join(' ');
+  return (
+    head3 === 'wait for all' ||
+    head4 === 'wait for first of' ||
+    head4 === 'wait for each of'
+  );
+};
+
 export const lintBindings = (
   tree: SemanticTree,
   manifest: HostManifest | null | undefined,
@@ -1667,12 +1678,9 @@ export const lintBindings = (
       const receiver = child(e, 'Expression');
       const name = message(e);
       const clauses = name && handlers.get(name.text);
-      const ancestorWords = ancestor ? leaves(ancestor).map(t => t.text) : [];
       const join =
         ancestor?.rule === 'Wait' &&
-        (ancestorWords.slice(0, 3).join(' ') === 'wait for all' ||
-          ancestorWords.slice(0, 4).join(' ') === 'wait for first of' ||
-          ancestorWords.slice(0, 4).join(' ') === 'wait for each of');
+        isJoinHead(leaves(ancestor).map(t => t.text));
       if (
         join &&
         receiver &&

@@ -391,7 +391,6 @@ pub const Waits = struct {
                         };
                         if (any_pending) {
                             if (timed_out_id) |id| {
-                                join.members.items[index].abandoned = true;
                                 return .{ .run = run, .member = p.member, .ready = false, .abandoned = id, .discarded = discarded };
                             }
                             return .{ .run = run, .member = p.member, .ready = false, .discarded = discarded };
@@ -401,7 +400,7 @@ pub const Waits = struct {
                             fail_idx = i;
                             break;
                         };
-                        if (with == .timeout and fail_idx != index) {
+                        if (with == .timeout) {
                             join.members.items[index].cut = true;
                         }
                         run.resume_with = .{ .join_failed = fail_idx };
@@ -418,7 +417,6 @@ pub const Waits = struct {
                     };
                     if (!all_done) {
                         if (timed_out_id) |id| {
-                            join.members.items[index].abandoned = true;
                             return .{ .run = run, .member = p.member, .ready = false, .abandoned = id };
                         }
                         return result;
@@ -426,7 +424,6 @@ pub const Waits = struct {
                     run.resume_with = .joined;
                     if (w.takeRun(run)) |bound| destroy(a, bound);
                     if (timed_out_id) |id| {
-                        join.members.items[index].abandoned = true;
                         return .{ .run = run, .member = p.member, .ready = true, .abandoned = id };
                     }
                     return .{ .run = run, .member = p.member, .ready = true };

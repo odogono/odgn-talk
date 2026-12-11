@@ -28,7 +28,8 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 // 208,045 (#2466). The debugger's Recovery Pause and Debugger Choice took it
 // to 208,881 (#2480). Postfix Function Value calls took it to 209,397 (#2490).
 // Map `is in`, map iteration and `repeat … counting` took it to 209,850 (#2489).
-const leanBudget = 210_200;
+// Racing and settled Joins took it to 210,698 (#2491).
+const leanBudget = 211_100;
 
 // A line only that Library's source holds, which a minifier copies unchanged.
 const markers = Object.fromEntries(

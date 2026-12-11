@@ -1,0 +1,26 @@
+# join-modes: pins chapter 8's lowering of `wait for first of` and
+# `wait for each of` (ADR 0199): `join-start first` and `join-start each`,
+# with Member Result Targets and optional `end wait` / bare `end`.
+# Unblessed: first expectation review pending for #2491.
+
+kind = "disassembly"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[operations]]
+capability = "feed"
+name = "fetch"
+mode = "suspending"
+args = ["text"]
+result = "number"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { feed = { ops = ["fetch"] } }
+
+[[disassembly]]
+unit = "s"
+expected = "s.dis"

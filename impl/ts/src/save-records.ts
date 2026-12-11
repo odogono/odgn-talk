@@ -2,6 +2,7 @@
 // their bytes. Each reader and writer follows the format's field order; what
 // a record means to the TS Core is save-state.ts's. Values go through the
 // caller's `ValueIO`, which knows the save's objects and functions.
+import type { JoinMode } from './view';
 import {
   invalidSave as invalid,
   saveFormat,
@@ -267,7 +268,7 @@ export type MemberRecord<V> = {
   waited: WaitedRecord;
   with: ResumeRecord<V>;
 };
-export type JoinModeRecord = 'all' | 'first' | 'each';
+export type JoinModeRecord = JoinMode;
 export type JoinRecord<V> = {
   frame: number;
   members: MemberRecord<V>[];

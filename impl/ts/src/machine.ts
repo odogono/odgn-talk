@@ -1,3 +1,4 @@
+import type { JoinMode } from './view';
 import { CallMeter } from './call-meter';
 import { callId } from './call-id';
 import {
@@ -877,7 +878,7 @@ export type CallContext = {
   /** The rate the call is charged by. */
   rate: number;
 };
-export type JoinMode = 'all' | 'first' | 'each';
+export type { JoinMode };
 /** Why a Run suspended, which its Group waits on (chapter 5, Suspension Points). */
 export type Suspension = (
   | { k: 'wait'; us: bigint }
@@ -3227,18 +3228,7 @@ export class Run {
         } catch (error) {
           throw this.withIndex(error, r.index);
         }
-        const target = this.memberTarget(winner);
-        const steps = target ? (target.kind === 'local' ? 1 : 3) : 0;
-        const all = charge(JOIN, { steps });
-        const before = charge(JOIN, {});
-        this.payAmount(all.fuel - before.fuel, 0);
-        if (target) {
-          if (target.kind === 'local') {
-            winner.site.frame.locals[target.index] = value;
-          } else {
-            this.script.variables[target.index] = value;
-          }
-        }
+        this.commitJoinTargets([winner], [value]);
         frame.stack.push(value);
         frame.pc++;
         return;
@@ -3272,24 +3262,7 @@ export class Run {
               }
             });
       const result = listValues(values);
-      const targets = s.members.map(m => this.memberTarget(m));
-      const steps = targets.reduce(
-        (sum, t) => sum + (t ? (t.kind === 'local' ? 1 : 3) : 0),
-        0,
-      );
-      const all = charge(JOIN, { result, steps });
-      const before = charge(JOIN, {});
-      this.payAmount(all.fuel - before.fuel, all.alloc - before.alloc);
-      for (const [i, target] of targets.entries()) {
-        if (!target) {
-          continue;
-        }
-        if (target.kind === 'local') {
-          s.members[i]!.site.frame.locals[target.index] = values[i]!;
-        } else {
-          this.script.variables[target.index] = values[i]!;
-        }
-      }
+      this.commitJoinTargets(s.members, values, result);
       frame.stack.push(result);
       frame.pc++;
       return;
@@ -3364,6 +3337,34 @@ export class Run {
         return r.value;
     }
     throw new Error(`a Join's resumption for one call: ${r.k}`);
+  }
+
+  private commitJoinTargets(
+    members: readonly Member[],
+    values: readonly Value[],
+    result?: Value,
+  ): void {
+    const targets = members.map(m => this.memberTarget(m));
+    const steps = targets.reduce(
+      (sum, t) => sum + (t ? (t.kind === 'local' ? 1 : 3) : 0),
+      0,
+    );
+    const all = charge(JOIN, result ? { result, steps } : { steps });
+    const before = charge(JOIN, {});
+    this.payAmount(
+      all.fuel - before.fuel,
+      result ? all.alloc - before.alloc : 0,
+    );
+    for (const [i, target] of targets.entries()) {
+      if (!target) {
+        continue;
+      }
+      if (target.kind === 'local') {
+        members[i]!.site.frame.locals[target.index] = values[i]!;
+      } else {
+        this.script.variables[target.index] = values[i]!;
+      }
+    }
   }
 
   private memberTarget(
@@ -6316,7 +6317,6 @@ export class Run {
         const { members, mode } = this.join!;
         if (!members.length) {
           if (mode === 'first') {
-            this.pay(rate);
             this.join = null;
             throw new ScriptError('no winner', []);
           }

@@ -1559,7 +1559,7 @@ reports `send-wait` and the pending call id, with no `until` for `MaxWait`.
 Foreign Function Value calls use the Home Script mailbox and the same reply
 mechanism; see [Function Value calls](#function-value-calls).
 
-`wait for all … end` supports ordinary Capability calls and waiting sends to named
+`wait for all … end`, `wait for first of … end`, and `wait for each of … end` support ordinary Capability calls and waiting sends to named
 Scripts, Host Objects and `me`, including mixed Joins. Each member starts where
 reached, leaves `it` unchanged, and receives a call id in start order. The closing `end` suspends once; its ready resumption
 assembles replies in start order and allocates their result List. A Join that

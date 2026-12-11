@@ -40,9 +40,10 @@ const Pending = machine.Pending;
 
 const magic = "NTSV";
 /// The save format this Core writes. Version 2 adds the `path` value tag
-/// (ADR 0184), and version 3 an Operation's `ask for` flag (ADR 0185); it
-/// also reads version 1 and 2 saves, whose Operations read as asked `to`,
-/// and no other.
+/// (ADR 0184), version 3 adds an Operation's `ask for` flag (ADR 0185), and
+/// version 4 adds a Join's `mode` and the `join won` resume variant (ADR 0199);
+/// it also reads version 1 to 3 saves, whose Operations read as asked `to` and
+/// whose Joins read with mode `all`, and no other.
 pub const format_version: u32 = 4;
 
 /// The sections, by tag; every one but `sources` and `suspension` is
@@ -1105,7 +1106,7 @@ const Saving = struct {
         if (r.join) |j| {
             try s.o.int(j.frame);
             try s.o.int(j.start);
-            if (s.version >= 4) try s.o.byte(@intFromEnum(j.mode));
+            if (s.version >= 4) try s.o.byte(@backingInt(j.mode));
             try s.o.int(j.members.items.len);
             for (j.members.items) |m| {
                 try s.o.int(m.frame);

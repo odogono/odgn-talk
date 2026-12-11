@@ -187,44 +187,44 @@ test "wait for first of and wait for each of survive save and restore mid-Join" 
     }{
         .{
             .source =
-                \\on go
-                \\  wait for first of
-                \\    send boom to me and wait
-                \\    send ok to me and wait
-                \\  end wait
-                \\  return it
-                \\end go
-                \\on boom
-                \\  wait 1 s
-                \\  throw "nope"
-                \\end boom
-                \\on ok
-                \\  wait 3 s
-                \\  return "restored-winner"
-                \\end ok
-                \\
+            \\on go
+            \\  wait for first of
+            \\    send boom to me and wait
+            \\    send ok to me and wait
+            \\  end wait
+            \\  return it
+            \\end go
+            \\on boom
+            \\  wait 1 s
+            \\  throw "nope"
+            \\end boom
+            \\on ok
+            \\  wait 3 s
+            \\  return "restored-winner"
+            \\end ok
+            \\
             ,
             .want = "value=\"restored-winner\"",
         },
         .{
             .source =
-                \\on go
-                \\  wait for each of
-                \\    send boom to me and wait
-                \\    send ok to me and wait
-                \\  end wait
-                \\  let [firstRes, secondRes] be it
-                \\  return [firstRes's ok, firstRes's error's error's code, secondRes's ok, secondRes's value]
-                \\end go
-                \\on boom
-                \\  wait 1 s
-                \\  throw "nope"
-                \\end boom
-                \\on ok
-                \\  wait 3 s
-                \\  return "restored-each"
-                \\end ok
-                \\
+            \\on go
+            \\  wait for each of
+            \\    send boom to me and wait
+            \\    send ok to me and wait
+            \\  end wait
+            \\  let [firstRes, secondRes] be it
+            \\  return [firstRes's ok, firstRes's error's error's code, secondRes's ok, secondRes's value]
+            \\end go
+            \\on boom
+            \\  wait 1 s
+            \\  throw "nope"
+            \\end boom
+            \\on ok
+            \\  wait 3 s
+            \\  return "restored-each"
+            \\end ok
+            \\
             ,
             .want = "[false, \"nope\", true, \"restored-each\"]",
         },

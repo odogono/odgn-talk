@@ -515,8 +515,6 @@ pub const Member = struct {
     /// Whether another member's failure failed the Join first, so it no
     /// longer waits and a later answer for it is late.
     cut: bool = false,
-    /// Whether this member's timeout abandonment was already emitted.
-    abandoned: bool = false,
 };
 
 /// What a ready Run waited on, which its resume names.
@@ -4258,7 +4256,7 @@ pub const Group = struct {
                     slots[t.index].release();
                     slots[t.index] = val.retain();
                 }
-                for (join.members.items) |m| if (m.cut and !m.abandoned) g.write("abandon {s}\n", .{m.waited.id});
+                for (join.members.items) |m| if (m.cut) g.write("abandon {s}\n", .{m.waited.id});
                 g.dropJoin(run);
                 try g.push(frame, val);
                 return null;
@@ -4965,10 +4963,10 @@ pub const Group = struct {
     pub fn abandonJoin(g: *Group, run: *Run) void {
         const join = run.join orelse return;
         for (join.members.items) |x| {
-            if (x.abandoned) continue;
-            // A member still pending, or one whose failure the fail-fast
-            // raise didn't take, is abandoned.
-            const abandoned = x.pending != null or x.cut or (x.with != null and switch (x.with.?) {
+            // In `first` and `each`, non-ending member timeouts emit `abandon`
+            // immediately at timer expiry, and already-settled failures are not
+            // pending; only still-pending or cut members are abandoned here.
+            const abandoned = x.pending != null or x.cut or (join.mode == .all and x.with != null and switch (x.with.?) {
                 .answer, .reply => false,
                 else => true,
             });
@@ -6175,15 +6173,18 @@ pub const Group = struct {
             .after => {},
         };
         // A Join's pending members, and the answers that came early; once
-        // a member has failed, only its failure.
+        // the Join is ready to resume, only what that resumption retains.
         if (run.join) |join| {
-            if (run.resume_with != null and run.resume_with.? == .join_failed) {
-                total += retained(join.members.items[run.resume_with.?.join_failed].with.?);
-            } else if (run.resume_with != null and run.resume_with.? == .join_won) {
-                total += retained(join.members.items[run.resume_with.?.join_won].with.?);
+            if (run.resume_with) |w| switch (w) {
+                .join_failed => |i| total += retained(join.members.items[i].with.?),
+                .join_won => |i| total += retained(join.members.items[i].with.?),
+                .joined => for (join.members.items) |x| if (x.with) |mw| {
+                    total += retained(mw);
+                },
+                else => {},
             } else for (join.members.items) |x| {
                 if (x.pending != null) total += 48;
-                if (x.with) |w| total += retained(w);
+                if (x.with) |mw| total += retained(mw);
             }
         }
         // A ready Run retains what it resumes with in place of its call.

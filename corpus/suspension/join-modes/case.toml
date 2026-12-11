@@ -1,0 +1,38 @@
+# join-modes: racing (`wait for first of`) and settled (`wait for each of`)
+# Joins (ADR 0199): winner resolution with Result Targets and sibling
+# abandonment, individual member timeout abandonment while siblings run,
+# all-failed earliest-started error with `index`, zero-member `"no winner"` and
+# `[]`, mixed `{ok, value}` / `{ok, error}` outcomes, and Timeout Block expiry
+# over `wait for each of` with an already-failed member.
+# Unblessed: first expectation review pending for #2491.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[operations]]
+capability = "feed"
+name = "fetch"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 20 }
+maxPending = 5000
+errors = [{ code = "no feed" }]
+
+[[operations]]
+capability = "feed"
+name = "quick"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 20 }
+maxPending = 1000
+errors = [{ code = "no feed" }]
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { feed = { ops = ["fetch", "quick"] } }

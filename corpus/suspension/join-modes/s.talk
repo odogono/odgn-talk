@@ -1,0 +1,71 @@
+on raceWin
+  put "unset" into a
+  put "unset" into b
+  wait for first of
+    ask feed to fetch "slow" into a and wait
+    ask feed to fetch "fast" into b and wait
+  end wait
+  return [it, a, b]
+end raceWin
+
+on raceTimeoutThenWin
+  wait for first of
+    ask feed to quick "short" and wait
+    ask feed to fetch "later" and wait
+  end wait
+  return it
+end raceTimeoutThenWin
+
+on raceAllFail
+  try
+    wait for first of
+      ask feed to fetch "first" and wait
+      ask feed to fetch "second" and wait
+    end wait
+  catch e
+    return [e's code, e's index]
+  end try
+end raceAllFail
+
+on raceEmpty
+  try
+    wait for first of
+      if false then
+        ask feed to fetch "never" and wait
+      end if
+    end wait
+  catch e
+    return e's code
+  end try
+end raceEmpty
+
+on settleMixed
+  wait for each of
+    ask feed to fetch "ok" into a and wait
+    ask feed to fetch "bad" into b and wait
+  end wait
+  let [r1, r2] be it
+  return [r1's ok, r1's value, r2's ok, r2's error's code, r2's error's index, a's value, b's error's code]
+end settleMixed
+
+on settleEmpty
+  wait for each of
+    if false then
+      ask feed to fetch "never" and wait
+    end if
+  end wait
+  return it
+end settleEmpty
+
+on settleTimeoutWithFailed
+  try
+    with timeout of 2 s
+      wait for each of
+        ask feed to fetch "fails" and wait
+        ask feed to fetch "hangs" and wait
+      end wait
+    end timeout
+  catch e
+    return [e's code, e's deadline]
+  end try
+end settleTimeoutWithFailed

@@ -1321,7 +1321,7 @@ is = "The instruction it started at."
 [[record.field]]
 name = "mode"
 type = "join mode"
-is = "The Join's mode."
+is = "The Join's mode. Absent before version 4, where it reads as `all`."
 
 [[record.field]]
 name = "members"

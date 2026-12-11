@@ -1,0 +1,36 @@
+# join-modes-restore: save and restore v4 across suspended `wait for first of`
+# (where member 1 already timed out and emitted `abandon` before save, so the
+# all-failed raise after restore must not repeat `abandon`) and suspended
+# `wait for each of` (carrying an early failure and early answer across restore).
+# Unblessed: first expectation review pending for #2491.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[operations]]
+capability = "feed"
+name = "fetch"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 20 }
+maxPending = 5000
+errors = [{ code = "no feed" }]
+
+[[operations]]
+capability = "feed"
+name = "quick"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 20 }
+maxPending = 1000
+errors = [{ code = "no feed" }]
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { feed = { ops = ["fetch", "quick"] } }
