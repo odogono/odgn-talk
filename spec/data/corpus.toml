@@ -1679,6 +1679,36 @@ words = ["ok", "failed", "unknown"]
 is = "the definite or uncertain Host outcome"
 
 [[record]]
+name = "debug-choice"
+input = true
+ids = ["run"]
+is = "a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it where the pause stopped the Pump and applies it through the TS Core's tooling hook, never the embedding interface, its replay re-applies it, a Trace that has one is never a Trace Case, and a replay without that hook refuses it (ADR 0196)"
+
+[[record.key]]
+key = "pause"
+type = "count"
+is = "which of the Run's Recovery Pauses it answers, starting at one; a replay that reaches a different pause refuses it"
+
+[[record.key]]
+key = "name"
+type = "value"
+optional = true
+is = "the chosen offer Name as text; absent with `unwind`"
+
+[[record.key]]
+key = "args"
+type = "value"
+optional = true
+is = "the evaluated arguments as a list, when the offer has parameters"
+
+[[record.key]]
+key = "unwind"
+type = "word"
+optional = true
+words = ["yes"]
+is = "the person declined, so the Run unwinds and ends `errored`; `name` and `args` are absent"
+
+[[record]]
 name = "scope"
 input = false
 ids = ["call"]
@@ -1810,7 +1840,7 @@ is = "the chosen offer Name as text"
 [[record.key]]
 key = "at"
 type = "at"
-is = "the choice instruction"
+is = "the choice instruction; for a Debugger Choice, which has none, the raise site of the Error that caused the Recovery Pause"
 
 [[record.key]]
 key = "target"

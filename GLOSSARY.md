@@ -801,6 +801,14 @@ _Avoid_: restart, Error Restart, retry, continuation, resumable exception
 A catch explicitly marked `before unwind` whose body runs while failed continuations remain retained, so it can choose an active Recovery Offer within the current Run. It cannot suspend, and falling through declines to the next catch. Every catch is tested before unwinding; only an ordinary catch that accepts unwinds.
 _Avoid_: error backstop, ordinary catch, handler (unqualified)
 
+**Recovery Pause**:
+The debugger's stop of a Run at the decision that would end it `errored`, when catch search has accepted nothing but Recovery Offers remain eligible, before any exited `finally` runs. A nested failure that an outer catch may still accept never makes one. A Debugger Choice answers it.
+_Avoid_: restart prompt, break on error (that pauses before any raised error unwinds)
+
+**Debugger Choice**:
+A person's answer to a Recovery Pause: choose one eligible Recovery Offer with arguments they give, as an outermost Recovery Catch would, or decline so the Run unwinds and ends `errored`. Only the debugger makes one; a Script sets recovery policy with a Recovery Catch.
+_Avoid_: manual restart, interactive restart, injected choice
+
 **Host Error**:
 A Host's misuse of the embedding interface, refused at the Host call that made it with a code from the Host error catalogue, e.g. `clock backwards` or `reentrant call`. It never reaches a Script, unlike an Error or a Capability's `host error`.
 _Avoid_: host exception, API error, `host error` (that's a Script-visible Error Code)

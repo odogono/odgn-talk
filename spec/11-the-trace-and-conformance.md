@@ -1,6 +1,6 @@
 # 11. The Trace and conformance
 
-_Draws on:_ [ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md), [ADR 0008](../docs/adr/0008-same-core-save-restore.md), [ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md), [ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md), [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [ADR 0015](../docs/adr/0015-the-host-drives-the-core-through-a-pump.md), [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0018](../docs/adr/0018-the-trace-is-the-corpus-case.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0031](../docs/adr/0031-a-decisions-verdict-is-sealed-at-the-end-of-its-first-segment.md), [ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md), [#71](https://github.com/odogono/odgn-talk/issues/71), [#79](https://github.com/odogono/odgn-talk/issues/79), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0191](../docs/adr/0191-shapes-accept-scalar-literal-values.md).
+_Draws on:_ [ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md), [ADR 0008](../docs/adr/0008-same-core-save-restore.md), [ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md), [ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md), [ADR 0011](../docs/adr/0011-text-is-nfc-grapheme-clusters-compared-exactly.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md), [ADR 0015](../docs/adr/0015-the-host-drives-the-core-through-a-pump.md), [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md), [ADR 0018](../docs/adr/0018-the-trace-is-the-corpus-case.md), [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0022](../docs/adr/0022-compound-units-convert-into-the-left-operands-units.md), [ADR 0023](../docs/adr/0023-named-time-zones-come-from-a-standard-capability.md), [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [ADR 0026](../docs/adr/0026-a-join-starts-several-calls-from-one-run-and-suspends-once.md), [ADR 0029](../docs/adr/0029-text-literals-have-no-escapes-and-line-breaks-are-built-in-constants.md), [ADR 0030](../docs/adr/0030-values-cross-the-host-boundary-as-tagged-values-converted-by-spec-rules.md), [ADR 0031](../docs/adr/0031-a-decisions-verdict-is-sealed-at-the-end-of-its-first-segment.md), [ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md), [#71](https://github.com/odogono/odgn-talk/issues/71), [#79](https://github.com/odogono/odgn-talk/issues/79), [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md), [ADR 0191](../docs/adr/0191-shapes-accept-scalar-literal-values.md), [ADR 0196](../docs/adr/0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md).
 
 Both Cores answer to the Spec and the Conformance Corpus, bit for bit ([ADR 0009](../docs/adr/0009-twin-cores-held-to-bit-for-bit-parity.md)). This chapter gives the display form every value is written in, the ids the Core assigns, the Trace a Group writes, and the case kinds of the Corpus and how they are run. The formats are Data Files: the records and the `case.toml` keys are in [`corpus.toml`](data/corpus.toml), and the line grammars in [`trace.ebnf`](data/trace.ebnf).
 
@@ -252,6 +252,7 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `counters` | `script` |  | reads the Script's Counters without draining Host Inputs; writes one `counters` record |
 | `vars` |  |  | inspects the Group, which writes a `vars` record for each Script in it |
 | `stub-effect` | `grant` | `phase`, `status` | queues a synchronous lifecycle hook result for the participant whose first enrolled Grant is <script>.<granted name>; a runner input, not a queued Core input |
+| `debug-choice` | `run` | `pause`, `name`?, `args`?, `unwind`? | a Debugger Choice at the Run's Recovery Pause: the offer the person chose, or a decline; the TS debugger's runner writes it where the pause stopped the Pump and applies it through the TS Core's tooling hook, never the embedding interface, its replay re-applies it, a Trace that has one is never a Trace Case, and a replay without that hook refuses it (ADR 0196) |
 
 <!-- end -->
 
@@ -333,6 +334,10 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `restore` | `abandoned` | `ids` | for a variables-only or Partial Restore, the abandoned calls |
 | `stub-effect` | `phase` | `word` | the hook: `begin`, `commit`, `rollback` |
 | `stub-effect` | `status` | `word` | the definite or uncertain Host outcome: `ok`, `failed`, `unknown` |
+| `debug-choice` | `pause` | `count` | which of the Run's Recovery Pauses it answers, starting at one; a replay that reaches a different pause refuses it |
+| `debug-choice` | `name` | `value` | the chosen offer Name as text; absent with `unwind` |
+| `debug-choice` | `args` | `value` | the evaluated arguments as a list, when the offer has parameters |
+| `debug-choice` | `unwind` | `word` | the person declined, so the Run unwinds and ends `errored`; `name` and `args` are absent: `yes` |
 
 <!-- end -->
 
@@ -494,7 +499,7 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `effect-failure` | `scope` | `id` | the scope for abandonment failure |
 | `offer-chosen` | `attempt` | `count` | the per-Run choice sequence, starting at one |
 | `offer-chosen` | `name` | `value` | the chosen offer Name as text |
-| `offer-chosen` | `at` | `at` | the choice instruction |
+| `offer-chosen` | `at` | `at` | the choice instruction; for a Debugger Choice, which has none, the raise site of the Error that caused the Recovery Pause |
 | `offer-chosen` | `target` | `at` | the action-entry instruction |
 | `offer-chosen` | `args` | `value` | the supplied arguments as a list, omitted when empty |
 | `offer-entered` | `attempt` | `count` | the matching choice sequence |
@@ -511,7 +516,7 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 
 ### Recovery choice and entry
 
-A valid, fully charged choice emits `offer-chosen` before transfer cleanup. After cleanup, atomic parameter binding and PC transfer emit `offer-entered` before the action's first instruction charge. `at` is the choice instruction's CodePosition and `target` the action-entry CodePosition:
+A valid, fully charged choice emits `offer-chosen` before transfer cleanup. After cleanup, atomic parameter binding and PC transfer emit `offer-entered` before the action's first instruction charge. `at` is the choice instruction's CodePosition (for a Debugger Choice, the raise site below) and `target` the action-entry CodePosition:
 
 ```text
 offer-chosen <run> attempt=<int> name=<text> at=<CodePosition> target=<CodePosition> args=<list>
@@ -521,6 +526,8 @@ offer-entered <run> attempt=<int> target=<CodePosition>
 Keys use the order shown; omit empty `args`. The per-Run counter starts at zero and increments for each valid, successfully charged choice, first emitting attempt 1. Missing names, wrong arity and faults before lookup charging completes consume no attempt and emit neither record. Nested choices share that monotonically increasing sequence; save/restore preserves it.
 
 A first-action-instruction fault has an entry record. A choice cancelled by escaping cleanup, cancellation, Limit Fault or Stop has no entry; later Error/fault/outcome records explain that result without an abort record. Catch-test `guard-skip` precedes deeper finally records. Decline, lookup and successful transfer cleanup add no `raise`; new Errors, `throw` and Error-mode cleanup retain their ordinary raise records.
+
+A Debugger Choice ([chapter 12](12-sessions-and-tooling.md#the-debugger)) is made partway through a Pump, so its `debug-choice` line sits where the Recovery Pause stopped it, after the records the Pump had written, and counts as a Host Input like any `> ` line. It is a runner input that the TS debugger applies through the TS Core's tooling hook, not through the embedding interface. The Core then emits the same two records, uncharged and taking the next attempt, with `at` at the raise site of the Error that caused the Recovery Pause, since there is no choice instruction. A `debug-choice` with `unwind=yes` emits neither. Its `pause` key numbers the Run's Recovery Pauses, so a replay that reaches a different pause refuses it rather than applying it there. A replay without the tooling hook refuses any `debug-choice`, and a Trace holding one is never a Trace Case ([ADR 0196](../docs/adr/0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md)).
 
 ### End reasons
 

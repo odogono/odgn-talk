@@ -186,3 +186,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0193: An immediate Operation may be asked in parentheses inside an expression](0193-an-immediate-operation-may-be-asked-in-parentheses-inside-an-expression.md)
 - [0194: Standard Library loops adopt canonical Recovery Offers](0194-standard-library-loops-adopt-canonical-recovery-offers.md)
 - [0195: Recovery Offer introspection checks arity and lists active offers](0195-recovery-offer-introspection-checks-arity-and-lists-active-offers.md)
+- [0196: The debugger may choose a Recovery Offer at an uncaught Error](0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md)
