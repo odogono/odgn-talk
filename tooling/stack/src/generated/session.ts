@@ -48,7 +48,20 @@ export const sessionCommands = [
   {
     "name": ":fix",
     "usage": ":fix <run> <path>",
-    "does": "Fix and Continue: rewinds a Run that hasn't passed a Suspension Point and reloads the session with the file's declarations in place, keeping the mailbox, so the Run's message runs again on the new code"
+    "does": "Fix and Continue: rewinds a Run that hasn't passed a Suspension Point and reloads the session with the file's declarations in place, keeping the mailbox, so the Run's message runs again on the new code",
+    "pause": "any"
+  },
+  {
+    "name": ":choose",
+    "usage": ":choose <offer> | :choose <offer>(<argument>, …)",
+    "does": "A Debugger Choice at a Recovery Pause: transfers to one of the Recovery Offers the pause lists, with each argument an expression evaluated in the innermost frame",
+    "pause": "recovery"
+  },
+  {
+    "name": ":unwind",
+    "usage": ":unwind",
+    "does": "Declines a Recovery Pause: exited `finally` blocks run and the Run ends `errored`",
+    "pause": "recovery"
   },
   {
     "name": ":runs",

@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { compileSource, newGroup } from '@northtalk/ts';
+import { offerCall, recoveryPauseLines } from '@northtalk/ts/session';
 import {
   LiveDebugger,
   copyDebugVar,
@@ -20,6 +21,11 @@ const help = `:break <line>[:<column>]  add a source breakpoint
 :copy <name>             print a Script Variable in source form
 :errors on|off           break on caught and uncaught Errors
 :limits on|off           break on Limit Faults
+:recovery on|off         break where an uncaught Error still has Recovery
+                         Offers to choose from (a Recovery Pause)
+:choose <offer>[(args)]  at a Recovery Pause, take an offer; each argument is
+                         an expression evaluated in the paused frame
+:unwind                  at a Recovery Pause, decline: the Run ends errored
 :reload                  reload the file, carrying Script Variables; while
                          paused, rerun the paused Run on it (Fix and Continue)
 :help / :quit`;
@@ -55,7 +61,7 @@ export const debugScript = async (
     terminal: Boolean(process.stdin.isTTY),
   });
   const breaks: SourceBreakpoint[] = [];
-  const faults = { error: false, limitFault: false };
+  const faults = { error: false, limitFault: false, recoveryPause: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let exitCode = 0;
   // A Fix and Continue waiting for its y/N answer.
@@ -76,9 +82,14 @@ export const debugScript = async (
     cancelTimer();
     if (result.state === 'paused') {
       const p = result.pause;
-      console.log(
-        `paused ${p.reason} ${p.unit}:${p.line}:${p.col} ${p.run}${p.limit ? ` ${p.limit}` : ''}${p.error ? ` ${p.error.toString()}` : ''}`,
-      );
+      if (p.recovery) {
+        console.log(`paused ${p.reason} ${p.run}`);
+        recoveryPauseLines(p.recovery, p).forEach(row => console.log(row));
+      } else {
+        console.log(
+          `paused ${p.reason} ${p.unit}:${p.line}:${p.col} ${p.run}${p.limit ? ` ${p.limit}` : ''}${p.error ? ` ${p.error.toString()}` : ''}`,
+        );
+      }
     } else {
       for (const report of result.reports) {
         if (report.kind === 'run end') {
@@ -208,13 +219,43 @@ export const debugScript = async (
         } else if (command === ':clear') {
           breaks.length = 0;
           debug.clearBreakpoints();
-        } else if (command === ':errors' || command === ':limits') {
+        } else if (
+          command === ':errors' ||
+          command === ':limits' ||
+          command === ':recovery'
+        ) {
           if (args.length !== 1 || !['on', 'off'].includes(args[0]!)) {
             throw new Error(`Usage: ${command} on|off`);
           }
-          faults[command === ':errors' ? 'error' : 'limitFault'] =
-            args[0] === 'on';
+          const fault = (
+            {
+              ':errors': 'error',
+              ':limits': 'limitFault',
+              ':recovery': 'recoveryPause',
+            } as const
+          )[command];
+          faults[fault] = args[0] === 'on';
           debug.pauseOn(faults);
+        } else if (command === ':choose' || command === ':unwind') {
+          if (debug.current?.reason !== 'recoveryPause') {
+            throw new Error(`${command} needs a Recovery Pause`);
+          }
+          if (command === ':unwind') {
+            if (args.length) {
+              throw new Error('Usage: :unwind');
+            }
+            show(debug.unwind());
+          } else {
+            const offer = offerCall(line.trim().slice(command.length));
+            if (!offer) {
+              throw new Error('Usage: :choose <offer>[(<argument>, …)]');
+            }
+            const result = debug.chooseOffer(offer.name, offer.args);
+            if ('refused' in result) {
+              throw new Error(`choice refused: ${result.refused}`);
+            }
+            show(result);
+          }
         } else if (command === ':run') {
           if (debug.isPaused) {
             throw new Error(

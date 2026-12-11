@@ -11,6 +11,8 @@
 #   usage        how it is written; [ … ] marks an optional part, and | a choice
 #   does         one sentence: what it does
 #   before       true if it is allowed only before the session starts
+#   pause        where a debugger pause allows it: "any" pause, or only a
+#                "recovery" pause (ADR 0196); without it, refused at a pause
 #   recorded     false if a Session Transcript leaves it out
 
 [[command]]
@@ -64,6 +66,19 @@ does = "Cancels a Run, by default the latest Entry's Run if it hasn't ended"
 name = ":fix"
 usage = ":fix <run> <path>"
 does = "Fix and Continue: rewinds a Run that hasn't passed a Suspension Point and reloads the session with the file's declarations in place, keeping the mailbox, so the Run's message runs again on the new code"
+pause = "any"
+
+[[command]]
+name = ":choose"
+usage = ":choose <offer> | :choose <offer>(<argument>, …)"
+does = "A Debugger Choice at a Recovery Pause: transfers to one of the Recovery Offers the pause lists, with each argument an expression evaluated in the innermost frame"
+pause = "recovery"
+
+[[command]]
+name = ":unwind"
+usage = ":unwind"
+does = "Declines a Recovery Pause: exited `finally` blocks run and the Run ends `errored`"
+pause = "recovery"
 
 [[command]]
 name = ":runs"

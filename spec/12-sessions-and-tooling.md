@@ -161,8 +161,10 @@ Ordinary execution prints the lines below; [observation commands](session-observ
 | `! unhandled <message> <args>` | a message that reached the end of the Message Path, with its arguments as a list |
 | `! discarded <run>` | each Run a Reload or a restore discarded |
 | `! rewound <run>` | the Run a `:fix` rewound |
+| `! recovery pause error <map> at <where>`, then `  <offer>(<params>)  <where>` for each offer | a [Recovery Pause](#the-debugger), as the uncaught error's map, then the offers a Debugger Choice may take, each with its parameter names and where it is declared |
+| `! choice refused: <reason>` | a `:choose` the debugger refused, as it gave the reason; the pause stays |
 | `call <call> <capability>.<operation> <args>` | each call of a mock Operation, with its arguments as a list |
-| `! <reason>` | a refused Session Command or Entry: a Host error's code, or `unknown command`, `bad arguments`, `session started`, `clock is real`, `not rewindable`, `no such run`, `no such call`, `no such save` or `no such name` |
+| `! <reason>` | a refused Session Command or Entry: a Host error's code, or `unknown command`, `bad arguments`, `session started`, `clock is real`, `not rewindable`, `no recovery pause`, `no such run`, `no such call`, `no such save` or `no such name` |
 
 ## Session Commands
 
@@ -181,7 +183,9 @@ A Session Command is a `:`-prefixed instruction to the session itself, not part 
 | `:clock` | `:clock [real \| virtual [<instant>] \| advance <duration>]` | Shows the Clock, switches it between real and virtual, or advances a virtual Clock by an exact duration and pumps |  |
 | `:limits` | `:limits [<limit> <value> \| reset]` | Shows the limits later Entries run with, tightens one of the limits a Delivery may override, or clears every override |  |
 | `:cancel` | `:cancel [<run>]` | Cancels a Run, by default the latest Entry's Run if it hasn't ended |  |
-| `:fix` | `:fix <run> <path>` | Fix and Continue: rewinds a Run that hasn't passed a Suspension Point and reloads the session with the file's declarations in place, keeping the mailbox, so the Run's message runs again on the new code |  |
+| `:fix` | `:fix <run> <path>` | Fix and Continue: rewinds a Run that hasn't passed a Suspension Point and reloads the session with the file's declarations in place, keeping the mailbox, so the Run's message runs again on the new code | also at a debugger pause |
+| `:choose` | `:choose <offer> \| :choose <offer>(<argument>, …)` | A Debugger Choice at a Recovery Pause: transfers to one of the Recovery Offers the pause lists, with each argument an expression evaluated in the innermost frame | only at a Recovery Pause |
+| `:unwind` | `:unwind` | Declines a Recovery Pause: exited `finally` blocks run and the Run ends `errored` | only at a Recovery Pause |
 | `:runs` | `:runs` | Lists every Run that hasn't ended |  |
 | `:mailbox` | `:mailbox` | Lists every message waiting in the Session Script's mailbox |  |
 | `:vars` | `:vars` | Lists the Session Script's Script Variables and their values |  |
@@ -223,6 +227,10 @@ A Session Command is a `:`-prefixed instruction to the session itself, not part 
   - **The Reload:** each declaration goes into the session source as a redefinition or a new name would put it, in the file's order, and the Session Host reloads the Script from it with its Script Variables carried over and its mailbox kept ([chapter 10](10-save-and-restore.md#reload)), and prints each Run discarded. A `script variable x = e` for an `x` the Script has changes its initialiser, and runs no `put`. A Reload that fails prints each diagnostic as `! <code> at session:<line>:<column>` and leaves the session source as it was, so the message runs again on the code it had.
   - **Then** it pumps, and the message runs again.
   - **Between Pumps,** a Run still in its first Segment is one parked by `, queued`, since the Session Host pumps after every Entry. At a [debugger pause](#the-debugger), `:fix` takes only the paused Run, and the Rewind lands at the paused instruction, through the TS Core's tooling hooks. A paused Entry's Run keeps its message's Handler: the Reload loads the Entry's implicit Handler after the session source. The Session Transcript stops before the Entry, command, line or deadline whose Pump was paused, and what the session does after it is outside the Transcript.
+- **`:choose` and `:unwind`** make a [Debugger Choice](#the-debugger) at a Recovery Pause, through the TS Core's tooling hooks ([ADR 0196](../docs/adr/0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md)). Anywhere else, at another pause or with no pause, each is refused as `no recovery pause`.
+  - **`:choose`** names one of the offers the pause printed, alone or as a call whose arguments are split as a call's are; each argument is an expression, evaluated as a Watch is. Anything else is refused as `bad arguments`. A choice the debugger refuses prints `! choice refused: <reason>` and keeps the pause.
+  - **`:unwind`** declines, as Resume does: the Run unwinds and ends `errored`.
+  - **What follows** is what the Pump prints once it completes, or the next Recovery Pause. The Session Transcript stops as it does for a `:fix` at a pause, so it never holds a Debugger Choice, and a Resume or Step that declines ends it too.
 - **`:runs`** prints one line per Run that hasn't ended, from `Inspect()` ([chapter 9](09-embedding.md#the-pump-and-the-group-fingerprint)): its id, its status (`ready`, `suspended`, `parked` or `preempted`) and its Handler, then, for a suspended one, the end reason it suspended at, `until <instant>` if it has a deadline, and the ids it waits for, each separated from the last by a space.
 - **`:mailbox`** prints one line per message waiting: its delivery id, or the call or Run that sent it, then its name and its arguments as a list.
 - **`:vars`** prints one line per Script Variable, in declaration order, as `<name> = <value>`.

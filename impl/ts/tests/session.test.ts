@@ -892,6 +892,126 @@ describe('Debugging a session', () => {
     expect(host.transcriptEnded).toBe(false);
   });
 
+  // A Recovery Pause and its Debugger Choice (ADR 0196): `work`'s Error
+  // reaches no catch while both offers are eligible.
+  const work = [
+    'script variable cleaned = false',
+    'function work\n  try\n    try\n      throw "original"\n    finally\n      put true into cleaned\n    end try\n  offer useValue value\n    return [value, cleaned]\n  offer skip\n    return nothing\n  end try\nend work',
+  ];
+  const paused = () => {
+    const items: TranscriptItem[] = [];
+    let end = null as number | null;
+    const trace: string[] = [];
+    const host = new SessionHost({
+      now: () => start,
+      record: item => items.push(item),
+      trace: line => trace.push(line),
+      transcriptEnds: dropped => (end = items.length - dropped),
+    });
+    for (const source of work) {
+      host.input(source);
+    }
+    const recorded = items.length;
+    host.debugController()!.pauseOn({ recoveryPause: true });
+    const listing = host.input('work()');
+    return { host, items, listing, recorded, trace, end: () => end };
+  };
+  const listing = [
+    '! recovery pause error {code: "original"} at session+2:4:7',
+    '  useValue(value)  session+2:8:3',
+    '  skip()  session+2:10:3',
+  ];
+
+  test('a Recovery Pause prints the Error and the eligible offers', () => {
+    const { host, listing: printed } = paused();
+    expect(printed).toEqual(listing);
+    expect(host.waiting).toEqual({ k: 'paused' });
+    // Other commands and Entries still wait for the debugger.
+    expect(() => host.input(':runs')).toThrow('debug-paused');
+  });
+
+  test("a Recovery Pause in a background Run carries the Run's prefix", () => {
+    const { host } = session();
+    for (const source of work) {
+      host.input(source);
+    }
+    host.input('on later\n  say work()\nend later');
+    host.debugController()!.pauseOn({ recoveryPause: true });
+    // The Entry's Run sends `later`, whose Run pauses before its first
+    // Segment ends.
+    const printed = host.input('send later to session');
+    const run = host.debugController()!.current!.run;
+    expect(printed).toEqual(listing.map(line => `[${run}] ${line}`));
+    expect(host.input(':choose useValue(7)')).toEqual([`[${run}] [7, true]`]);
+  });
+
+  test('`:choose` takes an offer with arguments and ends the Transcript', () => {
+    const { host, items, recorded, trace, end } = paused();
+    expect(host.input(':choose useValue(nope)')).toEqual([
+      expect.stringMatching(/^! choice refused: Argument 1: /),
+    ]);
+    expect(host.input(':choose useValue(1 +)')).toEqual(['! bad arguments']);
+    expect(host.input(':choose useValue')).toEqual([
+      '! choice refused: The offer useValue takes 1 argument(s), not 0',
+    ]);
+    expect(host.input(':choose missing()')).toEqual([
+      '! choice refused: There is no offer missing',
+    ]);
+    expect(host.input(':choose 1 + 2')).toEqual(['! bad arguments']);
+    expect(host.waiting).toEqual({ k: 'paused' });
+    expect(end()).toBeNull();
+    expect(host.input(':choose useValue([2, "a, b"])')).toEqual([
+      '[[2, "a, b"], true]',
+    ]);
+    expect(host.waiting.k).toBe('prompt');
+    expect(trace).toContain(
+      '> debug-choice session/r1 pause=1 name="useValue" args=[[2, "a, b"]]',
+    );
+    // The Transcript ends before the Entry whose Pump paused.
+    expect(host.transcriptEnded).toBe(true);
+    expect(end()).toBe(recorded);
+    expect(items[recorded]).toEqual({ k: 'input', source: 'work()' });
+    expect(host.input(':choose skip')).toEqual(['! no recovery pause']);
+  });
+
+  test('`:unwind` declines, and the Run ends errored as it would have', () => {
+    const plain = new SessionHost({ now: () => start });
+    for (const source of work) {
+      plain.input(source);
+    }
+    const errored = plain.input('work()');
+    const { host } = paused();
+    expect(host.input(':unwind now')).toEqual(['! bad arguments']);
+    expect(host.input(':unwind')).toEqual(errored);
+    expect(host.input('cleaned')).toEqual(['true']);
+    expect(host.transcriptEnded).toBe(true);
+  });
+
+  test('Resume at a Recovery Pause declines it too', () => {
+    const { host } = paused();
+    // The Run ends where its unwinding ends, as it would have.
+    expect(host.continueDebug('resume')).toEqual([
+      '! error {code: "original"} at session+2:3:5',
+    ]);
+    expect(host.transcriptEnded).toBe(true);
+  });
+
+  test('`:choose` and `:unwind` are refused away from a Recovery Pause', () => {
+    const { host } = session();
+    expect(host.input(':choose skip')).toEqual(['! no recovery pause']);
+    expect(host.input(':unwind')).toEqual(['! no recovery pause']);
+    host.input('on greet\n  say "hi"\nend greet');
+    const controller = host.debugController()!;
+    const unit = controller.sources().find(s => s.unit.name === 'session+1')!;
+    controller.breakAt([{ unit: 'session+1', pc: unit.statements[0]! }]);
+    // A breakpoint pause prints nothing and isn't a Recovery Pause.
+    expect(host.input('greet')).toEqual([]);
+    expect(host.input(':choose skip')).toEqual(['! no recovery pause']);
+    expect(host.input(':unwind')).toEqual(['! no recovery pause']);
+    expect(host.waiting).toEqual({ k: 'paused' });
+    expect(host.transcriptEnded).toBe(false);
+  });
+
   test('places each declaration in its loaded code unit', () => {
     const { host } = session();
     host.input('on a\n  say 1\nend a');

@@ -15,6 +15,8 @@ export {
   type UserPrompt,
   type Waiting,
 } from './host';
+/** A Recovery Pause as a REPL shows it, and the offer `:choose` names. */
+export { errorText, offerCall, recoveryPauseLines } from './recovery';
 export {
   parseTranscript,
   replayTranscript,

@@ -116,6 +116,41 @@ test('refuses lines while a debugger holds the session paused', () => {
   expect(driver.prompt).toBe('entry');
 });
 
+test('passes the commands a pause allows to a paused session', () => {
+  const { host, driver, take, lines } = driven();
+  driver.input(
+    'function work\n try\n  throw "boom"\n offer skip\n  return 0\n end try\nend work',
+  );
+  take();
+  host.debugController()!.pauseOn({ recoveryPause: true });
+  driver.input('work()');
+  expect(take()).toEqual([
+    {
+      k: 'output',
+      lines: [
+        '! recovery pause error {code: "boom"} at session+1:3:3',
+        '  skip()  session+1:4:2',
+      ],
+    },
+    { k: 'prompt', prompt: 'paused' },
+  ]);
+  driver.input(':runs');
+  expect(lines()).toEqual([
+    'The session is paused: continue the debugger first.',
+  ]);
+  // `:fix` is allowed at any pause, so it reaches the Host.
+  driver.input(':fix session/r9 nowhere.talk');
+  expect(lines()).toEqual(['! bad arguments']);
+  driver.input(':choose nope()');
+  expect(lines()).toEqual(['! choice refused: There is no offer nope']);
+  expect(driver.prompt).toBe('paused');
+  driver.input(':choose skip');
+  expect(lines()).toEqual(['0']);
+  expect(driver.prompt).toBe('entry');
+  driver.input(':unwind');
+  expect(lines()).toEqual(['! no recovery pause']);
+});
+
 test('collects a multiline Entry, including a Session Command', () => {
   const { driver, take, lines } = driven();
   driver.input('function f n');

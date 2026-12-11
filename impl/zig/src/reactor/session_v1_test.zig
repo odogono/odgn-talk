@@ -344,6 +344,15 @@ test "session-open refuses a Transcript that doesn't replay, naming its line" {
     _ = try okOf(try g.sendAs(null, "session-open", .{ .clock = "2026-11-18T09:00:00Z", .transcript = "> 1 + 1\n2\n" }));
 }
 
+test "a Debugger Choice has no Recovery Pause to answer" {
+    // The Zig Core has no debugger (ADR 0196), so `:choose` and `:unwind`
+    // always refuse, as the TS Session Host does away from a pause.
+    var g: Guest = undefined;
+    try g.init(std.testing.allocator);
+    defer g.deinit();
+    _ = try okOf(try g.sendAs(null, "session-open", .{ .clock = "2026-11-18T09:00:00Z", .transcript = "> :choose skip\n! no recovery pause\n> :unwind\n! no recovery pause\n> :mock db.get immediate\n" }));
+}
+
 // ------------------------------------------------------------ live paths
 
 const kind_envelope = "{\"name\":\"Lamp\",\"parentKinds\":[],\"props\":[{\"getCost\":{\"alloc\":0,\"fuel\":0},\"name\":\"level\",\"readOnly\":true,\"shape\":\"any\"}],\"type\":\"kind\"}";

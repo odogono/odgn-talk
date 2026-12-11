@@ -4283,7 +4283,11 @@ export class TsGroup implements Group {
       how = 'resume';
     }
     const { run } = running;
-    this.debugController?.attach(run, running.delivery.reply);
+    this.debugController?.attach(
+      run,
+      running.delivery.reply,
+      running.delivery.id,
+    );
     const fuel0 = run.fuel;
     const alloc0 = run.alloc;
 
