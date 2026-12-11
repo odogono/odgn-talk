@@ -286,10 +286,8 @@ end localDigits
 
 -- The Locale digit at Character `i` of `t`, as [ASCII digit, its length], or Nothing.
 private function digitAt t, i, symbols
-  put 0 into k
-  repeat for each d in the digits of symbols
-    if startsWith(t, i, d) then return [k as text, the length of d]
-    add 1 to k
+  repeat for each d in the digits of symbols counting k
+    if startsWith(t, i, d) then return [(k - 1) as text, the length of d]
   end repeat
   return nothing
 end digitAt

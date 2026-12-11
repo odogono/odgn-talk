@@ -333,10 +333,8 @@ end find
 --| The position of the first item equal to `value`, or 0 if there is none
 function indexOf xs, value
   needList(xs)
-  put 1 into i
-  repeat for each x in xs
+  repeat for each x in xs counting i
     if x = value then return i
-    add 1 to i
   end repeat
   return 0
 end indexOf

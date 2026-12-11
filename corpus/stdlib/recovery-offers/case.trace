@@ -1,6 +1,6 @@
 # Unblessed: stdlib Recovery Offers (#2465); first blessing awaits human review.
 
-> load recover identity=e370c3028ffe551fb94d4f72c7f707ef34c9165d8593e2ab4ae002d62fa676e5
+> load recover identity=461cf20cc650f2c83902c7ef9cd78ee1fa5bb339113cbc3d4a5ffd863ede0526
 > deliver d1 to=recover message=runList
 > deliver d2 to=recover message=runMap
 > deliver d3 to=recover message=runPatch
@@ -45,17 +45,17 @@ offer-entered recover/r1 attempt=11 target=list:682
 raise recover/r1 code="can't convert" at=recover:1087 pos=88:49
 offer-chosen recover/r1 attempt=12 name="useValue" at=recover:330 target=list:713 args=["bad"]
 offer-entered recover/r1 attempt=12 target=list:713
-raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+raise recover/r1 code="wrong kind" at=list:925 pos=348:3
 offer-chosen recover/r1 attempt=13 name="skip" at=recover:357 target=list:711
 offer-entered recover/r1 attempt=13 target=list:711
-raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+raise recover/r1 code="wrong kind" at=list:925 pos=348:3
 offer-chosen recover/r1 attempt=14 name="useValue" at=recover:385 target=list:713 args=["other"]
 offer-entered recover/r1 attempt=14 target=list:713
-raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+raise recover/r1 code="wrong kind" at=list:925 pos=348:3
 offer-chosen recover/r1 attempt=15 name="useValue" at=recover:405 target=list:713 args=[99]
 offer-entered recover/r1 attempt=15 target=list:713
-raise recover/r1 code="wrong kind" at=list:927 pos=350:3
-raise recover/r1 code="wrong kind" at=list:927 pos=350:3
+raise recover/r1 code="wrong kind" at=list:925 pos=348:3
+raise recover/r1 code="wrong kind" at=list:925 pos=348:3
 offer-chosen recover/r1 attempt=16 name="stop" at=recover:457 target=list:719
 offer-entered recover/r1 attempt=16 target=list:719
 raise recover/r1 code="can't convert" at=recover:1107 pos=119:50
@@ -83,57 +83,57 @@ offer-chosen recover/r2 attempt=3 name="stop" at=recover:631 target=map:276
 offer-entered recover/r2 attempt=3 target=map:276
 seg recover/r2 start delivery=d2 handler=runMap clause=1 fuel=708 alloc=2140 state=3238 end=return
 run recover/r2 outcome=completed delivery=d2 handler=runMap fuel=708 alloc=2140
-raise recover/r3 code="can't patch" at=json:2694 pos=589:3
-offer-chosen recover/r3 attempt=1 name="skip" at=recover:694 target=json:1983
-offer-entered recover/r3 attempt=1 target=json:1983
-raise recover/r3 code="can't patch" at=json:2694 pos=589:3
-offer-chosen recover/r3 attempt=2 name="stop" at=recover:700 target=json:1984
-offer-entered recover/r3 attempt=2 target=json:1984
-seg recover/r3 start delivery=d3 handler=runPatch clause=1 fuel=3302 alloc=11187 state=3544 end=return
-run recover/r3 outcome=completed delivery=d3 handler=runPatch fuel=3302 alloc=11187
-raise recover/r4 code="not encodable" at=json:1427 pos=278:5
-offer-chosen recover/r4 attempt=1 name="useValue" at=recover:742 target=json:1429 args=["5 kg"]
-offer-entered recover/r4 attempt=1 target=json:1429
-raise recover/r4 code="not encodable" at=json:1427 pos=278:5
-offer-chosen recover/r4 attempt=2 name="useValue" at=recover:742 target=json:1429 args=["2026-09-27"]
-offer-entered recover/r4 attempt=2 target=json:1429
-raise recover/r4 code="not encodable" at=json:1427 pos=278:5
-offer-chosen recover/r4 attempt=3 name="skip" at=recover:778 target=json:1360
-offer-entered recover/r4 attempt=3 target=json:1360
-raise recover/r4 code="not encodable" at=json:1427 pos=278:5
-offer-chosen recover/r4 attempt=4 name="skip" at=recover:778 target=json:1360
-offer-entered recover/r4 attempt=4 target=json:1360
-raise recover/r4 code="not encodable" at=json:1427 pos=278:5
-offer-chosen recover/r4 attempt=5 name="skip" at=recover:811 target=json:1407
-offer-entered recover/r4 attempt=5 target=json:1407
-raise recover/r4 code="not encodable" at=json:1427 pos=278:5
-offer-chosen recover/r4 attempt=6 name="skip" at=recover:811 target=json:1360
-offer-entered recover/r4 attempt=6 target=json:1360
-raise recover/r4 code="not encodable" at=json:1427 pos=278:5
-offer-chosen recover/r4 attempt=7 name="useValue" at=recover:849 target=json:1429 args=["5 kg"]
-offer-entered recover/r4 attempt=7 target=json:1429
-raise recover/r4 code="not encodable" at=json:1427 pos=278:5
-offer-chosen recover/r4 attempt=8 name="useValue" at=recover:887 target=json:1429 args=[10 m]
-offer-entered recover/r4 attempt=8 target=json:1429
-raise recover/r4 code="not encodable" at=json:1554 pos=308:3
-offer-chosen recover/r4 attempt=9 name="skip" at=recover:889 target=json:1407
-offer-entered recover/r4 attempt=9 target=json:1407
-seg recover/r4 start delivery=d4 handler=runEncode clause=1 fuel=13719 alloc=41535 state=4233 end=return
-run recover/r4 outcome=completed delivery=d4 handler=runEncode fuel=13719 alloc=41535
-raise recover/r5 code="out of domain" at=text:1335 pos=356:3
+raise recover/r3 code="can't patch" at=json:2684 pos=579:3
+offer-chosen recover/r3 attempt=1 name="skip" at=recover:694 target=json:1981
+offer-entered recover/r3 attempt=1 target=json:1981
+raise recover/r3 code="can't patch" at=json:2684 pos=579:3
+offer-chosen recover/r3 attempt=2 name="stop" at=recover:700 target=json:1982
+offer-entered recover/r3 attempt=2 target=json:1982
+seg recover/r3 start delivery=d3 handler=runPatch clause=1 fuel=3305 alloc=11203 state=3544 end=return
+run recover/r3 outcome=completed delivery=d3 handler=runPatch fuel=3305 alloc=11203
+raise recover/r4 code="not encodable" at=json:1425 pos=276:5
+offer-chosen recover/r4 attempt=1 name="useValue" at=recover:742 target=json:1427 args=["5 kg"]
+offer-entered recover/r4 attempt=1 target=json:1427
+raise recover/r4 code="not encodable" at=json:1425 pos=276:5
+offer-chosen recover/r4 attempt=2 name="useValue" at=recover:742 target=json:1427 args=["2026-09-27"]
+offer-entered recover/r4 attempt=2 target=json:1427
+raise recover/r4 code="not encodable" at=json:1425 pos=276:5
+offer-chosen recover/r4 attempt=3 name="skip" at=recover:778 target=json:1364
+offer-entered recover/r4 attempt=3 target=json:1364
+raise recover/r4 code="not encodable" at=json:1425 pos=276:5
+offer-chosen recover/r4 attempt=4 name="skip" at=recover:778 target=json:1364
+offer-entered recover/r4 attempt=4 target=json:1364
+raise recover/r4 code="not encodable" at=json:1425 pos=276:5
+offer-chosen recover/r4 attempt=5 name="skip" at=recover:811 target=json:1405
+offer-entered recover/r4 attempt=5 target=json:1405
+raise recover/r4 code="not encodable" at=json:1425 pos=276:5
+offer-chosen recover/r4 attempt=6 name="skip" at=recover:811 target=json:1364
+offer-entered recover/r4 attempt=6 target=json:1364
+raise recover/r4 code="not encodable" at=json:1425 pos=276:5
+offer-chosen recover/r4 attempt=7 name="useValue" at=recover:849 target=json:1427 args=["5 kg"]
+offer-entered recover/r4 attempt=7 target=json:1427
+raise recover/r4 code="not encodable" at=json:1425 pos=276:5
+offer-chosen recover/r4 attempt=8 name="useValue" at=recover:887 target=json:1427 args=[10 m]
+offer-entered recover/r4 attempt=8 target=json:1427
+raise recover/r4 code="not encodable" at=json:1550 pos=304:3
+offer-chosen recover/r4 attempt=9 name="skip" at=recover:889 target=json:1405
+offer-entered recover/r4 attempt=9 target=json:1405
+seg recover/r4 start delivery=d4 handler=runEncode clause=1 fuel=13709 alloc=41535 state=4233 end=return
+run recover/r4 outcome=completed delivery=d4 handler=runEncode fuel=13709 alloc=41535
+raise recover/r5 code="out of domain" at=text:1335 pos=354:3
 offer-chosen recover/r5 attempt=1 name="useValue" at=recover:928 target=text:500 args=[0]
 offer-entered recover/r5 attempt=1 target=text:500
-raise recover/r5 code="out of domain" at=text:1335 pos=356:3
+raise recover/r5 code="out of domain" at=text:1335 pos=354:3
 offer-chosen recover/r5 attempt=2 name="keepPlaceholder" at=recover:954 target=text:509
 offer-entered recover/r5 attempt=2 target=text:509
-raise recover/r5 code="out of domain" at=text:1335 pos=356:3
+raise recover/r5 code="out of domain" at=text:1335 pos=354:3
 seg recover/r5 start delivery=d5 handler=runFormat clause=1 fuel=4079 alloc=10665 state=4510 end=return
 run recover/r5 outcome=completed delivery=d5 handler=runFormat fuel=4079 alloc=10665
-raise recover/r6 code="out of domain" at=text:1335 pos=356:3
+raise recover/r6 code="out of domain" at=text:1335 pos=354:3
 offer-chosen recover/r6 attempt=1 name="keepPlaceholder" at=recover:1038 target=text:509
 offer-entered recover/r6 attempt=1 target=text:509
 seg recover/r6 start delivery=d6 handler=runNested clause=1 fuel=1388 alloc=3236 state=4535 end=return
 run recover/r6 outcome=completed delivery=d6 handler=runNested fuel=1388 alloc=3236
-pumped state=idle fuel=27796
+pumped state=idle fuel=27789
 > vars
 vars recover listResults={mapSkip: [1, 3], mapUse: [1, 0, 3], mapStop: [1], filterSkip: ["3"], filterKeep: ["bad", "3"], filterBadBool: [1, 2], filterBadUse: ["wrong kind", "boolean"], filterStop: ["2"], reduceSkip: 15, reduceUse: 103, reduceStop: 12, groupUseThrow: {lo: ["1"], bad: ["bad"], hi: ["2"]}, groupSkip: {a: [{k: "a"}, {k: "a"}]}, groupUse: {a: [{k: "a"}], other: [{k: 2}], b: [{k: "b"}]}, groupBadUse: ["wrong kind", "text"], groupStop: {a: [{k: "a"}]}, partSkip: [["3"], ["1"]], partTrue: [["bad", "3"], ["1"]], partFalse: [["3"], ["1", "bad"]], partStop: [["3"], []]} mapResults={skip: {a: 1, c: 3}, use: {a: 1, b: 0, c: 3}, stop: {a: 1}} patchResults={doc: {a: 1, b: 2}, seen: [[2, "missing target"], [3, "test failed"]]} encodeResults={converted: "{" & quote & "weight" & quote & ":" & quote & "5 kg" & quote & "," & quote & "day" & quote & ":" & quote & "2026-09-27" & quote & "}", listSkip: "[1,2]", listPaths: [/2, /3], nestedSkip: "{" & quote & "a" & quote & ":1," & quote & "outer" & quote & ":[]," & quote & "c" & quote & ":2}", rootAvail: [false, true], rootConverted: quote & "5 kg" & quote, strictFallback: "{" & quote & "b" & quote & ":1}", strictAvail: [[true, true], [false, true]]} formatResults={use: "count=0, tag=ok", keep: "hi ${who}!", badAvail: [false, false], badErr: ["out of domain", "bad ${oops"]} nestedResult=["a=1", "b=${y}"]

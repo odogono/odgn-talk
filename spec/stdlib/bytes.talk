@@ -336,10 +336,8 @@ private function toUtf16 cp
 end toUtf16
 
 private function indexIn xs, value
-  put 1 into i
-  repeat for each x in xs
+  repeat for each x in xs counting i
     if x = value then return i
-    add 1 to i
   end repeat
   return 0
 end indexIn

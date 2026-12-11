@@ -1,6 +1,6 @@
 # Dense ranks keep equal-collation input order through a stable Library sort.
 # A missing key, a gap and a fractional rank are Host errors.
-> load s identity=8b504fe96037ac58867e6d89e48f89f463379b11c1e95c0975f9b19312badd92
+> load s identity=020aa5740bcf407c02a908a5754be89f1ba9ae96fb1a3513bc38d8caaf607667
 > stub locale.rank value={b: 2, A: 1, a: 1} charge=5
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T12:00:00Z
