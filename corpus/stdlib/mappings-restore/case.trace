@@ -1,5 +1,5 @@
 
-> load s identity=996fd7eaa4b0ff688d990f6c9200dc3c174adfafb1dc62635a3a9aff5ada858e
+> load s identity=4b582783b8c94b2a74663586ec493474f97bf7469f671efab29c36e680b1e286
 > deliver d1 to=s message=go
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=20 alloc=192
@@ -14,47 +14,50 @@ pumped state=sliced fuel=25
 preempt s/r1 continue by=slice fuel=22 alloc=77
 pumped state=sliced fuel=22
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=69
-pumped state=sliced fuel=20
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=13 alloc=8
+preempt s/r1 continue by=slice fuel=13 alloc=445
 pumped state=sliced fuel=13
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=21 alloc=61
+preempt s/r1 continue by=slice fuel=20 alloc=8
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=21 alloc=24
 pumped state=sliced fuel=21
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=19 alloc=48
+preempt s/r1 continue by=slice fuel=20 alloc=56
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=19 alloc=85
 pumped state=sliced fuel=19
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=101
+preempt s/r1 continue by=slice fuel=24 alloc=224
+pumped state=sliced fuel=24
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=16 alloc=192
+pumped state=sliced fuel=16
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=139
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=224
+preempt s/r1 continue by=slice fuel=20 alloc=8
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=157
-pumped state=sliced fuel=20
+preempt s/r1 continue by=slice fuel=38 alloc=129
+pumped state=sliced fuel=38
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=26 alloc=8
-pumped state=sliced fuel=26
+preempt s/r1 continue by=slice fuel=2 alloc=8
+pumped state=sliced fuel=2
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=30 alloc=8
-pumped state=sliced fuel=30
+preempt s/r1 continue by=slice fuel=33 alloc=116
+pumped state=sliced fuel=33
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=4 alloc=8
-pumped state=sliced fuel=4
+preempt s/r1 continue by=slice fuel=7 alloc=8
+pumped state=sliced fuel=7
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=0
-pumped state=sliced fuel=20
+preempt s/r1 continue by=slice fuel=22 alloc=190
+pumped state=sliced fuel=22
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=141
-pumped state=sliced fuel=20
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=190
-pumped state=sliced fuel=20
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=40
-pumped state=sliced fuel=20
+preempt s/r1 continue by=slice fuel=18 alloc=40
+pumped state=sliced fuel=18
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=20 alloc=16
 pumped state=sliced fuel=20
@@ -62,92 +65,77 @@ pumped state=sliced fuel=20
 preempt s/r1 continue by=slice fuel=20 alloc=76
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=25 alloc=141
-pumped state=sliced fuel=25
+preempt s/r1 continue by=slice fuel=20 alloc=32
+pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=15 alloc=188
-pumped state=sliced fuel=15
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=21 alloc=24
+preempt s/r1 continue by=slice fuel=21 alloc=180
 pumped state=sliced fuel=21
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=19 alloc=56
+preempt s/r1 continue by=slice fuel=19 alloc=48
 pumped state=sliced fuel=19
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=26 alloc=232
-pumped state=sliced fuel=26
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=14 alloc=0
-pumped state=sliced fuel=14
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=25 alloc=133
-pumped state=sliced fuel=25
+preempt s/r1 continue by=slice fuel=21 alloc=115
+pumped state=sliced fuel=21
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=19 alloc=0
 pumped state=sliced fuel=19
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=32 alloc=133
-pumped state=sliced fuel=32
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=5 alloc=0
-pumped state=sliced fuel=5
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=19 alloc=72
-pumped state=sliced fuel=19
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=21 alloc=133
-pumped state=sliced fuel=21
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=26 alloc=133
-pumped state=sliced fuel=26
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=13 alloc=24
-pumped state=sliced fuel=13
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=81
-pumped state=sliced fuel=20
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=40
-pumped state=sliced fuel=20
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=26 alloc=215
-pumped state=sliced fuel=26
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=14 alloc=255
-pumped state=sliced fuel=14
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=231
+preempt s/r1 continue by=slice fuel=20 alloc=0
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=20 alloc=16
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=21 alloc=76
-pumped state=sliced fuel=21
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=19 alloc=136
-pumped state=sliced fuel=19
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=40
+preempt s/r1 continue by=slice fuel=20 alloc=56
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=88
+preempt s/r1 continue by=slice fuel=20 alloc=24
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=374
+preempt s/r1 continue by=slice fuel=20 alloc=49
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=32
-pumped state=sliced fuel=20
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=22 alloc=96
+preempt s/r1 continue by=slice fuel=22 alloc=72
 pumped state=sliced fuel=22
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=374
-pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=18 alloc=16
 pumped state=sliced fuel=18
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=446
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=22 alloc=239
+pumped state=sliced fuel=22
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=18 alloc=0
+pumped state=sliced fuel=18
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=84
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=21 alloc=144
+pumped state=sliced fuel=21
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=19 alloc=32
+pumped state=sliced fuel=19
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=21 alloc=96
+pumped state=sliced fuel=21
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=374
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=22 alloc=32
+pumped state=sliced fuel=22
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=18 alloc=56
+pumped state=sliced fuel=18
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=19 alloc=231
+pumped state=sliced fuel=19
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=199
+pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=20 alloc=223
 pumped state=sliced fuel=20
@@ -155,102 +143,41 @@ pumped state=sliced fuel=20
 preempt s/r1 continue by=slice fuel=20 alloc=0
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=184
-pumped state=sliced fuel=20
+preempt s/r1 continue by=slice fuel=23 alloc=184
+pumped state=sliced fuel=23
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=22 alloc=383
-pumped state=sliced fuel=22
+preempt s/r1 continue by=slice fuel=17 alloc=208
+pumped state=sliced fuel=17
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=18 alloc=16
-pumped state=sliced fuel=18
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=16
-pumped state=sliced fuel=20
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=21 alloc=360
+preempt s/r1 continue by=slice fuel=21 alloc=191
 pumped state=sliced fuel=21
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=19 alloc=40
+preempt s/r1 continue by=slice fuel=19 alloc=16
 pumped state=sliced fuel=19
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=344
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=21 alloc=56
+pumped state=sliced fuel=21
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=20 alloc=16
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=22 alloc=214
-pumped state=sliced fuel=22
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=18 alloc=32
-pumped state=sliced fuel=18
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=24 alloc=128
-pumped state=sliced fuel=24
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=21 alloc=104
-pumped state=sliced fuel=21
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=15 alloc=8
-pumped state=sliced fuel=15
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=25 alloc=133
-pumped state=sliced fuel=25
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=27 alloc=133
-pumped state=sliced fuel=27
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=14 alloc=0
-pumped state=sliced fuel=14
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=15 alloc=24
-pumped state=sliced fuel=15
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=22 alloc=32
-pumped state=sliced fuel=22
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=17 alloc=16
-pumped state=sliced fuel=17
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=22 alloc=32
-pumped state=sliced fuel=22
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-raise s/r1 code="restricted operation" at=s:36 pos=13:12
-preempt s/r1 continue by=slice fuel=18 alloc=0
-pumped state=sliced fuel=18
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=24 alloc=133
-pumped state=sliced fuel=24
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=18 alloc=16
-pumped state=sliced fuel=18
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=18 alloc=40
-pumped state=sliced fuel=18
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=24 alloc=16
-pumped state=sliced fuel=24
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=17 alloc=214
-pumped state=sliced fuel=17
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=19 alloc=24
+preempt s/r1 continue by=slice fuel=19 alloc=214
 pumped state=sliced fuel=19
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=20 alloc=32
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=104
-pumped state=sliced fuel=20
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=22 alloc=104
+preempt s/r1 continue by=slice fuel=22 alloc=24
 pumped state=sliced fuel=22
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=27 alloc=141
-pumped state=sliced fuel=27
+preempt s/r1 continue by=slice fuel=18 alloc=8
+pumped state=sliced fuel=18
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=27 alloc=133
-pumped state=sliced fuel=27
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=5 alloc=0
-pumped state=sliced fuel=5
+preempt s/r1 continue by=slice fuel=21 alloc=0
+pumped state=sliced fuel=21
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=19 alloc=0
 pumped state=sliced fuel=19
@@ -268,14 +195,83 @@ raise s/r1 code="restricted operation" at=s:36 pos=13:12
 preempt s/r1 continue by=slice fuel=20 alloc=16
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=28 alloc=133
-pumped state=sliced fuel=28
-> pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=18 alloc=16
-pumped state=sliced fuel=18
+preempt s/r1 continue by=slice fuel=27 alloc=16
+pumped state=sliced fuel=27
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 continue by=slice fuel=14 alloc=40
 pumped state=sliced fuel=14
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=26 alloc=16
+pumped state=sliced fuel=26
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=17 alloc=214
+pumped state=sliced fuel=17
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=16 alloc=24
+pumped state=sliced fuel=16
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=22 alloc=32
+pumped state=sliced fuel=22
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=18 alloc=0
+pumped state=sliced fuel=18
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=22 alloc=8
+pumped state=sliced fuel=22
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=24 alloc=0
+pumped state=sliced fuel=24
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=14 alloc=40
+pumped state=sliced fuel=14
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=16
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=32
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+raise s/r1 code="restricted operation" at=s:36 pos=13:12
+preempt s/r1 continue by=slice fuel=20 alloc=16
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=21 alloc=0
+pumped state=sliced fuel=21
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=19 alloc=32
+pumped state=sliced fuel=19
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=26 alloc=24
+pumped state=sliced fuel=26
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=14 alloc=32
+pumped state=sliced fuel=14
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=16
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=33
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=88
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+preempt s/r1 continue by=slice fuel=20 alloc=16
+pumped state=sliced fuel=20
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+seg s/r1 continue fuel=15 alloc=184 state=200 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=1715 alloc=8151
+pumped state=idle fuel=15
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+pumped state=idle fuel=0
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+pumped state=idle fuel=0
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+pumped state=idle fuel=0
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+pumped state=idle fuel=0
+> pump clock=2026-10-14T00:00:00Z fuel-slice=20
+pumped state=idle fuel=0
 
 > vars
-vars s out=nothing state=7
+vars s out={ok: true, value: {v: [6, 7]}} state=7

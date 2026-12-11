@@ -1,7 +1,7 @@
 # Unblessed: function Parameter Shapes, defaults, Library calls, Function Values and restricted callbacks (#2445); first blessing awaits human review.
 
 > add-library helpers identity=c7b8a37d746be5a183f3ef14d8238e01866522b7ca0c25498b302d5590bad17e
-> load s identity=a9dfe9d31f5ce698d74dd761f7dabeca1699efeb36e3ae5eea265221d89e031a
+> load s identity=ea7d4e67a1b438867bc80d430f20f31c9fa05c63c5c2aed1591f3f328b759053
 > load bad-default identity=db30b55a92ad6a01d734843d44ab422fcb7b87e5cc57a49ccfee8ebe743054a5
 diag bad-default code="bad default" pos=3:30 end=3:33
 > load bad-shape-default identity=317a414cbeecd9fbeba43255e47645eae6f65ff215df48805e5d6b82e3133704
@@ -21,8 +21,8 @@ raise s/r1 code="not encodable" at=s:44 pos=21:23
 raise s/r1 code="wrong kind" at=helpers:15 pos=5:34
 raise s/r1 code="wrong kind" at=helpers:24 pos=9:17
 raise s/r1 code="wrong kind" at=helpers:24 pos=9:17
-seg s/r1 start delivery=d1 handler=go clause=1 fuel=3131 alloc=25064 state=5302 end=return
-run s/r1 outcome=completed delivery=d1 handler=go fuel=3131 alloc=25064
-pumped state=idle fuel=3131
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=2866 alloc=23677 state=5302 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=2866 alloc=23677
+pumped state=idle fuel=2866
 > vars
 vars s log=[[4, "ok"], [4, "custom"], [true, [100000000000000000000, "ok"]], {err: {code: "wrong kind", expected: "integer", got: "number", value: 1.5, at: {unit: "s", handler: "pair", line: 17, column: 17}}}, {err: {code: "wrong kind", expected: "text", got: "number", value: 99, at: {unit: "s", handler: "pair", line: 17, column: 38}}}, "hi", {err: {code: "wrong kind", expected: "text", got: "number", value: 7, path: /label, at: {unit: "s", handler: "accept", line: 21, column: 23}}}, {err: {code: "not encodable", kind: "function", path: /payload, at: {unit: "s", handler: "accept", line: 21, column: 23}}}, {xs: [1, 2], dir: "ascending"}, {err: {code: "wrong kind", expected: quote & "ascending" & quote & " or " & quote & "descending" & quote, got: "text", value: "sideways", at: {unit: "helpers", handler: "order", line: 5, column: 34}}}, 10, {err: {code: "wrong kind", expected: "integer", got: "text", value: "nine", at: {unit: "helpers", handler: "bump", line: 9, column: 17}}}, {ok: true, value: {a: 2}}, {ok: {ok: false, errors: [{rule: 1, sourcePath: ["a"], destinationPath: ["a"], stage: "transform", error: {code: "wrong kind", expected: "integer", got: "text", value: "bad", at: {unit: "helpers", handler: "bump", line: 9, column: 17}}}]}}]

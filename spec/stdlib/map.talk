@@ -7,8 +7,8 @@ function merge a, b
   needMap(a)
   needMap(b)
   put a into merged
-  repeat for each k in the keys of b
-    put the (k) of b into the (k) of merged
+  repeat for each {key, value} in b
+    put value into the (key) of merged
   end repeat
   return merged
 end merge
@@ -18,8 +18,8 @@ function without m, keys
   needMap(m)
   needKeys(keys)
   put {} into kept
-  repeat for each k in the keys of m
-    if k is not in keys then put the (k) of m into the (k) of kept
+  repeat for each {key, value} in m
+    if key is not in keys then put value into the (key) of kept
   end repeat
   return kept
 end without
@@ -29,8 +29,8 @@ function pick m, keys
   needMap(m)
   needKeys(keys)
   put {} into picked
-  repeat for each k in the keys of m
-    if k is in keys then put the (k) of m into the (k) of picked
+  repeat for each {key, value} in m
+    if key is in keys then put value into the (key) of picked
   end repeat
   return picked
 end pick
@@ -39,8 +39,8 @@ end pick
 function entries m
   needMap(m)
   put [] into pairs
-  repeat for each k in the keys of m
-    put [k, the (k) of m] after pairs
+  repeat for each {key, value} in m
+    put [key, value] after pairs
   end repeat
   return pairs
 end entries
@@ -65,13 +65,13 @@ function mapValues m, f
   needMap(m)
   needFunction(f)
   put {} into mapped
-  repeat for each k in the keys of m
+  repeat for each {key, value: entryValue} in m
     try
-      put f(the (k) of m) into the (k) of mapped
+      put f(entryValue) into the (key) of mapped
     offer skip
       next repeat
     offer useValue value
-      put value into the (k) of mapped
+      put value into the (key) of mapped
     offer stop
       return mapped
     end try
@@ -177,23 +177,19 @@ function transform value, mapping
   validateMapping(mapping)
   put {} into built
   put [] into errors
-  put 0 into ruleNumber
-  repeat for each rule in the rules of mapping
-    add 1 to ruleNumber
+  repeat for each rule in the rules of mapping counting ruleNumber
     put selectMapping(value, the from of rule) into selections
     put [] into results
-    put 0 into position
     put false into wrote
-    repeat for each selected in selections
-      add 1 to position
+    repeat for each selected in selections counting position
       put mappingLocation(ruleNumber, rule, selected, position) into location
-      if "error" is in the keys of selected then
+      if "error" is in selected then
         put mappingFailure(location, "source", the error of selected) after errors
         next repeat
       end if
       if not the present of selected then
         put "error" into policy
-        if "missing" is in the keys of rule then put the missing of rule into policy
+        if "missing" is in rule then put the missing of rule into policy
         if policy = "skip" then next repeat
         if policy = "error" then
           put mappingFailure(location, "source", {code: "missing selection", step: the failedStep of selected}) after errors
@@ -203,7 +199,7 @@ function transform value, mapping
       else
         put the value of selected into itemValue
       end if
-      if "input" is in the keys of rule then
+      if "input" is in rule then
         put explain(itemValue, the input of rule) into failures
         if failures is not empty then
           repeat for each failure in failures
@@ -212,7 +208,7 @@ function transform value, mapping
           next repeat
         end if
       end if
-      if "transform" is in the keys of rule then
+      if "transform" is in rule then
         try
           put restrictedCall(the transform of rule, itemValue) into itemValue
         catch failure
@@ -220,7 +216,7 @@ function transform value, mapping
           next repeat
         end try
       end if
-      if "output" is in the keys of rule then
+      if "output" is in rule then
         put explain(itemValue, the output of rule) into failures
         if failures is not empty then
           repeat for each failure in failures
@@ -246,34 +242,28 @@ end transform
 private function validateMapping mapping
   if mapping is not a map then invalidMapping("not a mapping", [], mapping)
   mappingKeys(mapping, ["rules"], [])
-  if "rules" is not in the keys of mapping then invalidMapping("missing rules", [], mapping)
+  if "rules" is not in mapping then invalidMapping("missing rules", [], mapping)
   if the rules of mapping is not a list then invalidMapping("invalid rules", ["rules"], the rules of mapping)
   put [] into destinations
-  put 0 into number
-  repeat for each rule in the rules of mapping
-    add 1 to number
+  repeat for each rule in the rules of mapping counting number
     put ["rules", number] into path
     if rule is not a map then invalidMapping("invalid rule", path, rule)
     mappingKeys(rule, ["from", "to", "input", "output", "transform", "missing", "default"], path)
-    if "from" is not in the keys of rule then invalidMapping("missing from", path, rule)
+    if "from" is not in rule then invalidMapping("missing from", path, rule)
     put [...path, "from"] into fromPath
     if the from of rule is not a list then invalidMapping("invalid source path", fromPath, the from of rule)
-    put 0 into index
-    repeat for each step in the from of rule
-      add 1 to index
+    repeat for each step in the from of rule counting index
       if not selectionStep(step) then invalidMapping("invalid selection step", [...fromPath, index], step)
     end repeat
-    if "to" is not in the keys of rule then invalidMapping("missing to", path, rule)
+    if "to" is not in rule then invalidMapping("missing to", path, rule)
     put [...path, "to"] into toPath
     if the to of rule is not a list then invalidMapping("invalid destination path", toPath, the to of rule)
     if the to of rule is empty then invalidMapping("empty destination", toPath, the to of rule)
-    put 0 into index
-    repeat for each step in the to of rule
-      add 1 to index
+    repeat for each step in the to of rule counting index
       if step is not a text then invalidMapping("invalid destination step", [...toPath, index], step)
     end repeat
     repeat for each stage in ["input", "output"]
-      if stage is in the keys of rule then
+      if stage is in rule then
         try
           put conforms(nothing, the (stage) of rule) into ignored
         catch failure
@@ -281,23 +271,21 @@ private function validateMapping mapping
         end try
       end if
     end repeat
-    if "transform" is in the keys of rule then
+    if "transform" is in rule then
       if the transform of rule is not a function then invalidMapping("invalid transform", [...path, "transform"], the transform of rule)
       if 1 is not in functionArity(the transform of rule) then invalidMapping("invalid transform arity", [...path, "transform"], the transform of rule)
     end if
     put "error" into policy
-    if "missing" is in the keys of rule then
+    if "missing" is in rule then
       put the missing of rule into policy
       if policy is not in ["error", "skip", "default"] then invalidMapping("invalid missing policy", [...path, "missing"], policy)
     end if
     if policy = "default" then
-      if "default" is not in the keys of rule then invalidMapping("missing default", path, rule)
+      if "default" is not in rule then invalidMapping("missing default", path, rule)
     else
-      if "default" is in the keys of rule then invalidMapping("unexpected default", [...path, "default"], the default of rule)
+      if "default" is in rule then invalidMapping("unexpected default", [...path, "default"], the default of rule)
     end if
-    put 0 into previous
-    repeat for each destination in destinations
-      add 1 to previous
+    repeat for each destination in destinations counting previous
       if overlappingPaths(destination, the to of rule) then
         throw {code: "invalid mapping", reason: "overlapping destination", path: toPath as path, value: the to of rule, otherRule: previous}
       end if
@@ -307,8 +295,8 @@ private function validateMapping mapping
 end validateMapping
 
 private function mappingKeys definition, allowed, path
-  repeat for each key in the keys of definition
-    if key is not in allowed then invalidMapping("unknown key", [...path, key], the (key) of definition)
+  repeat for each {key, value} in definition
+    if key is not in allowed then invalidMapping("unknown key", [...path, key], value)
   end repeat
 end mappingKeys
 
@@ -388,7 +376,7 @@ private function selectMapping value, path
         put {present: false, path: taken, failedStep: step, error: {code: "wrong kind", expected: "map", got: kindOf(current), value: current}} after selected
         next repeat
       end if
-      if step is not in the keys of current then
+      if step is not in current then
         put {present: false, path: taken, failedStep: step} after selected
         next repeat
       end if
@@ -415,7 +403,7 @@ end selectMapping
 private function mappingLocation number, rule, selected, position
   put {rule: number, sourcePath: the path of selected, destinationPath: the to of rule} into location
   if hasWildcard(the from of rule) then put position into the position of location
-  if "failedStep" is in the keys of selected then put the failedStep of selected into the failedStep of location
+  if "failedStep" is in selected then put the failedStep of selected into the failedStep of location
   return location
 end mappingLocation
 

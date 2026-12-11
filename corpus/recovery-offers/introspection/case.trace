@@ -1,5 +1,5 @@
 # Unblessed: arity-aware offerAvailable and availableOffers introspection (#2466); first blessing awaits human review.
-> load s identity=2a2410016afb19701573638be9c520fcfc0184e42416337a4967c2368d156f44
+> load s identity=1e1ea055fd927f15a6781d25d47c0c61a1c01ffaea14afcd7c3679283c77fe75
 > request d1 to=s message=go
 > pump clock=2026-09-30T09:00:00Z
 raise s/r1 code="out of domain" at=s:308 pos=46:23
@@ -17,8 +17,8 @@ raise s/r1 code="restricted operation" at=s:369 pos=75:97
 raise s/r1 code="restricted operation" at=s:385 pos=75:208
 offer-chosen s/r1 attempt=2 name="keep" at=s:273 target=s:285
 offer-entered s/r1 attempt=2 target=s:285
-seg s/r1 start delivery=d1 handler=go clause=1 fuel=5803 alloc=53019 state=7553 end=return
-run s/r1 outcome=completed delivery=d1 handler=go value="kept" fuel=5803 alloc=53019
-pumped state=idle fuel=5803
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=5295 alloc=50451 state=7553 end=return
+run s/r1 outcome=completed delivery=d1 handler=go value="kept" fuel=5295 alloc=50451
+pumped state=idle fuel=5295
 > vars
 vars s results={outside: [[], false, false, false, false, false], errors: [["out of domain", nothing, nothing, "offerAvailable", -1, nothing], ["out of domain", nothing, nothing, "offerAvailable", 1.5, nothing], ["wrong kind", "number", "text", nothing, "1", nothing], ["wrong kind", "number", "quantity", nothing, 1 m, nothing], ["wrong kind", "text", "number", nothing, 1, nothing]], restrictedOutside: [["ok", {ok: false, errors: [{rule: 1, sourcePath: ["a"], destinationPath: ["x"], stage: "transform", error: {code: "restricted operation", instruction: "call-builtin", at: {unit: "s", handler: "go", line: 49, column: 95}}}]}], ["ok", {ok: false, errors: [{rule: 1, sourcePath: ["a"], destinationPath: ["x"], stage: "transform", error: {code: "restricted operation", instruction: "call-builtin", at: {unit: "s", handler: "go", line: 49, column: 206}}}]}]], active: [{name: "skip", arity: 0}, {name: "shared", arity: 1}, {name: "middle", arity: 1}, {name: "outer", arity: 2}, {name: "keep", arity: 0}], probes: [true, true, true, true, false, true, true, false, false, false], helper: [[{name: "skip", arity: 0}, {name: "shared", arity: 1}, {name: "middle", arity: 1}, {name: "outer", arity: 2}, {name: "keep", arity: 0}], true, false], nested: [[{name: "innerOnly", arity: 1}], true, false], nestedOut: 42, restrictedInside: [["ok", {ok: false, errors: [{rule: 1, sourcePath: ["a"], destinationPath: ["x"], stage: "transform", error: {code: "restricted operation", instruction: "call-builtin", at: {unit: "s", handler: "go", line: 75, column: 97}}}]}], ["ok", {ok: false, errors: [{rule: 1, sourcePath: ["a"], destinationPath: ["x"], stage: "transform", error: {code: "restricted operation", instruction: "call-builtin", at: {unit: "s", handler: "go", line: 75, column: 208}}}]}]], cleanup: [[{name: "skip", arity: 0}, {name: "shared", arity: 1}, {name: "middle", arity: 1}, {name: "outer", arity: 2}, {name: "keep", arity: 0}], true], inAction: [[], false]}
