@@ -33,7 +33,6 @@ import {
   type TsGroup,
   type Inspection,
   type LimitOverride,
-  type Location,
   type PumpResult,
   type Report,
   type RunEvent,
@@ -77,10 +76,10 @@ import { listValues, map, nothing, text, type Value } from '../values';
 import { viewSource } from '../view';
 import { SessionObjects } from './objects';
 import type { HostObject } from '../objects';
-import { inspectReader } from '../generated/session';
+import { inspectReader, pauseCommands } from '../generated/session';
 import { propertyNames, valueRows } from './inspect';
 import { Observation } from './observe';
-import { errorText, offerCall, recoveryPauseLines } from './recovery';
+import { errorText, offerCall, recoveryPauseLines, type At } from './recovery';
 import { hostFailure, stubLine, Stubs, type Stub } from './stubs';
 import type { TranscriptItem } from './transcript';
 
@@ -635,12 +634,12 @@ export class SessionHost {
 
   /**
    * An Entry or a Session Command. Returns the lines it printed. At a
-   * debugger pause, only `:fix` of the paused Run, or at a Recovery Pause,
-   * `:choose` and `:unwind` (ADR 0196).
+   * debugger pause, only the commands `session.toml` allows there: `:fix` of
+   * the paused Run, and at a Recovery Pause, `:choose` and `:unwind`.
    */
   input(source: string): string[] {
     if (this.state.k === 'paused') {
-      if (!/^:(?:fix|choose|unwind)(?!\S)/u.test(source)) {
+      if (!pauseCommands.includes(/^:(\S*)/u.exec(source)?.[1] ?? '')) {
         this.paused();
       }
       // What is entered at a pause is outside the Transcript (ADR 0072).
@@ -2523,9 +2522,7 @@ export class SessionHost {
     }
   }
 
-  private where(
-    at: Pick<Location, 'col' | 'line' | 'unit'> | undefined,
-  ): string {
+  private where(at: At | undefined): string {
     if (!at) {
       return '?';
     }

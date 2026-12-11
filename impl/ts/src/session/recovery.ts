@@ -1,11 +1,13 @@
 // A Recovery Pause as a REPL shows it, and the offer a `:choose` names
 // (chapter 12, ADR 0196). Shared by the Session Host and the CLI debugger.
 import type { DebugRecovery } from '../debug';
+import type { Location } from '../group';
 import { parseEntry } from '../parser';
 import type { SyntaxElement } from '../syntax';
 import { map, type Value } from '../values';
 
-type At = { col: number; line: number; unit: string };
+/** Where something is in a code unit. */
+export type At = Pick<Location, 'col' | 'line' | 'unit'>;
 
 /** An uncaught Error as a session prints it: its map without `message` and `at`. */
 export const errorText = (error: Value): string =>

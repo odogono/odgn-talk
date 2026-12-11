@@ -930,6 +930,21 @@ describe('Debugging a session', () => {
     expect(() => host.input(':runs')).toThrow('debug-paused');
   });
 
+  test("a Recovery Pause in a background Run carries the Run's prefix", () => {
+    const { host } = session();
+    for (const source of work) {
+      host.input(source);
+    }
+    host.input('on later\n  say work()\nend later');
+    host.debugController()!.pauseOn({ recoveryPause: true });
+    // The Entry's Run sends `later`, whose Run pauses before its first
+    // Segment ends.
+    const printed = host.input('send later to session');
+    const run = host.debugController()!.current!.run;
+    expect(printed).toEqual(listing.map(line => `[${run}] ${line}`));
+    expect(host.input(':choose useValue(7)')).toEqual([`[${run}] [7, true]`]);
+  });
+
   test('`:choose` takes an offer with arguments and ends the Transcript', () => {
     const { host, items, recorded, trace, end } = paused();
     expect(host.input(':choose useValue(nope)')).toEqual([
