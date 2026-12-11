@@ -546,3 +546,4 @@ map-literals/membership-and-iteration
 map-literals/values
 builtins/literal-shapes
 functions/parameter-shapes
+functions/postfix-calls

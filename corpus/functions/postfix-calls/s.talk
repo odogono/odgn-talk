@@ -1,0 +1,44 @@
+script variable log = []
+
+function times k
+  return given x: x * k
+end times
+
+function identity x
+  return x
+end identity
+
+on go
+  put {transform: given v: v + 10} into rule
+  put [given x: x * 2, given x: x * 3] into handlers
+  put times(3)(14) into a
+  put (the transform of rule)(5) into b
+  put rule's transform(7) into c
+  put (item 2 of handlers)(4) into d
+  put (given x: x + 1)(5) into e
+  identity(given x: x - 1)
+  put it(10) into f
+  put the transform of identity(rule) into g
+  put << <<1, 2>> as (times(1)(2)) bytes >> into built
+  put [a, b, c, d, e, f, g(2), the length of built] after log
+
+  put {double: given n: n * 2} into box
+  box's double(21) into doubled
+  put [it, doubled] after log
+
+  send make to worker into remote and wait
+  remote's run(14) into foreignAnswer and wait
+  put [it, foreignAnswer] after log
+
+  try
+    put identity(42)(1) into x
+  catch err
+    put err after log
+  end try
+
+  try
+    put times(3)(1, 2) into x
+  catch err
+    put err after log
+  end try
+end go

@@ -2076,3 +2076,55 @@ on bad xs
     say x
   end repeat
 end bad
+-- case: postfix calls in expressions (ADR 0197)
+-- expect: parses
+on t rule, handlers, event, v
+  put times(3)(14) into fortyTwo
+  put (the transform of rule)(v) into out
+  put (item 2 of handlers)(event) into res
+  put rule's transform(v) into out2
+  put f(v)'s cb(1, 2)'s tag into tag
+  put it(v) into r
+  put (given x: x + 1)(5) into six
+  put 42(1) into runtimeErr
+end t
+-- case: Name-rooted Postfix call statements (ADR 0197)
+-- expect: parses
+on t rule, doc, url
+  multiplier(3)(14)
+  multiplier(3)(14) into fortyTwo
+  makeFetcher(url)() into body and wait
+  rule's onSave(doc)
+  rule's onSave(doc) into ok and wait
+  f(doc)'s cb(1) into out and wait
+end t
+-- case: spaced `(` is not a postfix call (ADR 0197)
+-- expect: unexpected token at 2:16
+on bad
+  put times(3) (14) into y
+end bad
+-- case: parenthesised-callee call is not a statement (ADR 0197)
+-- expect: unexpected token at 2:3
+on bad rule, doc
+  (the onSave of rule)(doc)
+end bad
+-- case: `it(x)` is not a statement (ADR 0197)
+-- expect: unexpected token at 2:3
+on bad x
+  it(x)
+end bad
+-- case: non-call `'s` chain is not a statement (ADR 0197)
+-- expect: unexpected token at 2:19
+on bad rule
+  rule's transform
+end bad
+-- case: call chain ending in `'s` key is not a statement (ADR 0197)
+-- expect: unexpected token at 2:11
+on bad x
+  f(x)'s y
+end bad
+-- case: computed call is not a Container (ADR 0197)
+-- expect: not a container at 2:14
+on bad x, y
+  put 1 into f(x)(y)'s z
+end bad

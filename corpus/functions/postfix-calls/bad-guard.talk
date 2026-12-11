@@ -1,0 +1,11 @@
+function f n
+  return n
+end f
+
+on go x where abs(-1)(2)
+  return x
+end go
+
+on go2 x where f(1)(2)
+  return x
+end go2

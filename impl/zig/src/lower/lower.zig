@@ -1043,7 +1043,11 @@ const Frame = struct {
                 try f.emit(.choose_offer, &.{ .{ .text = f.l.text(c.name) }, .{ .int = @intCast(c.args.len) } }, first, "");
             },
             .call => |cs| {
-                try f.call(cs.call, cs.wait != null);
+                if (cs.call.data == .call_value) {
+                    try f.callValue(cs.call, cs.wait != null);
+                } else {
+                    try f.call(cs.call, cs.wait != null);
+                }
                 try f.store(0, first);
                 try f.resultTarget(cs.into);
             },
@@ -1704,6 +1708,14 @@ const Frame = struct {
         if (entry) |g| e.body.unwind.items[g].target = e.labelPc(fail);
         try l.place(body_index, try e.done(params));
         return .{ .when = .{ .message = message, .from = ev.from != null, .body = body_index, .captures = @intCast(captured.items.len), .binds = binds.items } };
+    }
+
+    /// A postfix call: `e(a, …)`, with `and wait` for `call-value-wait` (ADR 0197).
+    fn callValue(f: *Frame, e: *const Expr, waits: bool) Allocator.Error!void {
+        const cv = e.data.call_value;
+        try f.expr(cv.callee);
+        for (cv.args) |arg| try f.expr(arg);
+        try f.emit(if (waits) .call_value_wait else .call_value, &.{.{ .int = @intCast(cv.args.len) }}, e.pos, "");
     }
 
     /// A call: `f(a, …)`, with `and wait` for `call-value-wait`.
@@ -2897,6 +2909,7 @@ const Frame = struct {
                 try f.replaceLoop(r, at);
             },
             .call => try f.call(e, false),
+            .call_value => try f.callValue(e, false),
             .lambda => |lam| try f.lambda(e, lam),
             .if_expr => |ie| {
                 const alt = try f.newLabel();
@@ -3405,6 +3418,10 @@ fn exprReads(l: *Lowerer, e: *const Expr, out: *std.ArrayList([]const u8)) Alloc
         .call => |c| {
             if (l.checked.refs.get(c.name)) |r| if (r == .local or r == .captured) try out.append(l.a, l.text(c.name));
             for (c.args) |x| try exprReads(l, x, out);
+        },
+        .call_value => |cv| {
+            try exprReads(l, cv.callee, out);
+            for (cv.args) |x| try exprReads(l, x, out);
         },
         .template => |t| for (t.holes) |h| try exprReads(l, h, out),
         .path => |pl| for (pl.segments) |g| switch (g) {

@@ -1,0 +1,33 @@
+# Unblessed: postfix Function Value calls, runtime errors, foreign and wait, and load diagnostics (#2490); first blessing awaits human review.
+
+> load worker identity=0e56f47c66101eb56b020dfe07e8cdc1f3edb2f7c1ae017e882f3cc6d96f74eb
+> load s identity=75b02864bc0eaa3e73871b27c3e4576cadd08110f331bc4011da4c2c05290e30
+> load bad-guard identity=bd9003650926e9e70cb45fe6bbd7c4697c6b8a3cee0a093ffbf0790dea51799a
+diag bad-guard code="not in a guard" pos=5:22 end=5:23
+diag bad-guard code="not in a guard" pos=9:16 end=9:17
+diag bad-guard code="not in a guard" pos=9:20 end=9:21
+> load bad-whose identity=aed21be2a2c586abf6d7ba32b7ed70796e48fc679674cc7c44c632b7d5844625
+diag bad-whose code="not in a whose" pos=2:40 end=2:41
+> load bad-const identity=9f18393200c4f1b60a685bd97ec371fc7d845f299b465894f5a54d481b7b6b8a
+diag bad-const code="not constant" pos=5:31 end=5:32
+diag bad-const code="not constant" pos=6:15 end=6:16
+> load bad-bin-pat identity=60a9b9a94245cd630f4b34d360d26e522a483f22c4d78e64c3e7e3f1d313546a
+diag bad-bin-pat code="not in a guard" pos=3:27 end=3:28
+> deliver d1 to=s message=go
+> pump clock=2026-12-11T09:00:00Z
+send s/r1.c1 to=worker message=make wait=yes
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=368 alloc=1380 state=1249 end=send-wait
+seg worker/r1 start from=s/r1.c1 handler=make clause=1 fuel=14 alloc=107 state=0 end=return
+run worker/r1 outcome=completed handler=make value={run: <function worker:2:16>} fuel=14 alloc=107
+send s/r1.c2 to=worker fn=<function worker:2:16> args=[14] wait=yes
+seg s/r1 resume fuel=15 alloc=0 state=1375 end=call-value-wait
+seg worker/r2 start from=s/r1.c2 fn=<function worker:2:16> fuel=8 alloc=16 state=0 end=return
+run worker/r2 outcome=completed fn=<function worker:2:16> value=42 fuel=8 alloc=16
+raise s/r1 code="wrong kind" at=s:123 pos=34:21
+raise s/r1 code="wrong arity" at=s:143 pos=40:17
+seg s/r1 resume fuel=98 alloc=1145 state=1337 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=481 alloc=2525
+pumped state=idle fuel=503
+> vars
+vars worker
+vars s log=[[42, 15, 17, 12, 6, 9, 12, 2], [42, 42], [42, 42], {code: "wrong kind", expected: "function", got: "number", value: 42, at: {unit: "s", handler: "go", line: 34, column: 21}}, {code: "wrong arity", at: {unit: "s", handler: "go", line: 40, column: 17}}]
