@@ -4815,3 +4815,45 @@ test "restore a Range wider than u64 and exit after its second item" {
     try copy.pumpWith(.{ .seconds = 1790000001, .micros = 0 }, 0, 0);
     try testing.expect(std.mem.indexOf(u8, out.written(), "value=-9999999999999999999999999999999998") != null);
 }
+
+test "restore rejects malformed stepped iterator state with InvalidSave (ADR 0200)" {
+    const gpa = testing.allocator;
+    var g: Group = .init(gpa, null);
+    defer g.deinit();
+    const source =
+        \\on run
+        \\  repeat for each i in 10..1 by -3
+        \\    wait 1 s
+        \\  end repeat
+        \\end run
+        \\
+    ;
+    try testing.expect(try g.load("s", source, .{}) == .loaded);
+    _ = try g.deliver("s", "run", &.{}, true);
+    try g.pumpWith(.{ .seconds = 1790000000, .micros = 0 }, 0, 0);
+    const bytes = try save(&g, gpa, try g.groupFingerprint());
+    defer gpa.free(bytes);
+
+    // Exact 18-byte stepped iterator slot: tag 5, shared=none, Range 10..1, step=-3 (exp 0), cursor=+7 (exp 0).
+    const needle = [_]u8{ 0x05, 0x00, 0x08, 0x02, 0x00, 0x0a, 0x00, 0x02, 0x00, 0x01, 0x00, 0x01, 0x03, 0x00, 0x01, 0x00, 0x07, 0x00 };
+    const at = std.mem.indexOf(u8, bytes, &needle) orelse return error.TestUnexpectedResult;
+
+    const mutations = [_][2]struct { usize, u8 }{
+        .{ .{ 11, 0x00 }, .{ 12, 0x00 } }, // step = 0
+        .{ .{ 13, 0x7f }, .{ 13, 0x7f } }, // step exponent = -1
+        .{ .{ 15, 0x01 }, .{ 16, 0x00 } }, // cursor = raw -0
+        .{ .{ 16, 0x05 }, .{ 16, 0x05 } }, // unreachable cursor 5
+        .{ .{ 16, 0x0d }, .{ 16, 0x0d } }, // out-of-bounds cursor 13
+    };
+    for (mutations) |m| {
+        const bad = try gpa.dupe(u8, bytes);
+        defer gpa.free(bad);
+        bad[at + m[0][0]] = m[0][1];
+        bad[at + m[1][0]] = m[1][1];
+        reseal(bad);
+        var copy: Group = .init(gpa, null);
+        defer copy.deinit();
+        var result: Result = .{};
+        try testing.expectError(error.InvalidSave, restore(&copy, bad, .{}, &result));
+    }
+}

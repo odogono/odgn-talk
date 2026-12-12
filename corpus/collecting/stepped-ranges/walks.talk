@@ -1,3 +1,6 @@
+use reverse from list
+use trimEnd from text
+
 on runAll
   put 10..1 into positions
   put -3 into stride
@@ -76,11 +79,24 @@ on runAll
   end try
 
   try
+    repeat for each i in 5..1 by 0
+    end repeat
+  catch e
+    put [the code of e, the function of e, the value of e] into emptyRangeZeroErr
+  end try
+
+  try
     repeat for each i in "nope" by (1 / 0)
     end repeat
   catch e
     put the code of e into stepEvalFirstErr
   end try
+
+  put [] into suspended
+  repeat for each i in 10..1 by -3 counting k
+    wait 1 s
+    put [k, i] after suspended
+  end repeat
 
   return {
     descending,
@@ -97,7 +113,11 @@ on runAll
     firstEndErr,
     secondEndErr,
     zeroStepErr,
+    emptyRangeZeroErr,
     stepEvalFirstErr,
+    suspended,
+    emptyReverse: reverse([]),
+    emptyTrimEnd: trimEnd(""),
     unchangedLen: the length of (10..1),
     unchangedStart: rangeStart(10..1),
     unchangedEnd: rangeEnd(10..1)

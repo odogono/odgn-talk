@@ -54,7 +54,6 @@ import {
 } from './save-marks';
 import {
   bytes,
-  decimalParts,
   listValues,
   map as mapValue,
   nothing as nothingValue,
@@ -63,11 +62,16 @@ import {
   Value,
   type Value as V,
 } from './values';
-import { integerOf } from './decimal';
-import { defaultLimits, iteratorOver, msOf, type LimitName } from './machine';
+import {
+  defaultLimits,
+  integerRangeEnds,
+  iteratorOver,
+  msOf,
+  type LimitName,
+} from './machine';
 import type { Body } from './code-unit';
 import { ScriptError as ScriptErrorClass } from './errors';
-import { isKind, subjectText as subjectUnits } from './operations';
+import { subjectText as subjectUnits } from './operations';
 import type { Waits } from './waits';
 import { MUSICAL_CLOCK } from './standard-capabilities';
 
@@ -973,14 +977,9 @@ export const runFromRecord = (
           }
         } else if (slot.k === 'stepped-iterator') {
           const it = slot.it;
-          const subject = it.subject;
-          bad(subject.kind === 'range');
-          const { from, to } = subject.asRange()!;
-          const whole = (x: Value) => isKind(x, 'integer').asBool();
-          bad(whole(from) && whole(to));
-          bad(it.step !== 0n);
-          const start = integerOf(decimalParts(from.asDecimal()!));
-          const end = integerOf(decimalParts(to.asDecimal()!));
+          const ends = integerRangeEnds(it.subject);
+          bad(Array.isArray(ends) && it.step !== 0n);
+          const [start, end] = ends as [bigint, bigint];
           if (it.cursor !== null) {
             const inBounds =
               it.step > 0n
@@ -990,7 +989,7 @@ export const runFromRecord = (
           }
           made = {
             k: 'stepped-iterator',
-            source: subject,
+            source: it.subject,
             step: it.step,
             end,
             cursor: it.cursor,

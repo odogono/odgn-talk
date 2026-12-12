@@ -1170,6 +1170,25 @@ const iteratorItem = (source: Value | null, offset: number | bigint): Value => {
   return integerValue(rangeStarts.get(source)! + BigInt(offset));
 };
 
+export const integerRangeEnds = (
+  v: Value,
+): [start: bigint, end: bigint] | { bad: Value } | null => {
+  if (v.kind !== 'range') {
+    return null;
+  }
+  const { from, to } = v.asRange()!;
+  if (!isKind(from, 'integer').asBool()) {
+    return { bad: from };
+  }
+  if (!isKind(to, 'integer').asBool()) {
+    return { bad: to };
+  }
+  return [
+    integerOf(decimalParts(from.asDecimal()!)),
+    integerOf(decimalParts(to.asDecimal()!)),
+  ];
+};
+
 // An iterator over a List, a Map, a Path or a whole-number range, else the
 // error `iterate` raises.
 export const iteratorOver = (v: Value): Iterator => {
@@ -1182,17 +1201,15 @@ export const iteratorOver = (v: Value): Iterator => {
   if (v.kind === 'path') {
     return { k: 'iterator', source: v, at: 0, count: v.pathSteps()!.length };
   }
-  if (v.kind !== 'range') {
+  const ends = integerRangeEnds(v);
+  if (!ends) {
     throw wrongKind('list', v);
   }
-  const { from, to } = v.asRange()!;
-  const whole = (x: Value) => isKind(x, 'integer').asBool();
-  if (!whole(from) || !whole(to)) {
-    throw wrongKind('integer', whole(from) ? to : from);
+  if (!Array.isArray(ends)) {
+    throw wrongKind('integer', ends.bad);
   }
   // The distance between two valid ends can exceed the decimal domain.
-  const start = integerOf(decimalParts(from.asDecimal()!));
-  const end = integerOf(decimalParts(to.asDecimal()!));
+  const [start, end] = ends;
   rangeStarts.set(v, start);
   return {
     k: 'iterator',
@@ -1208,18 +1225,14 @@ export const steppedIteratorOver = (
   subject: Value,
   stepVal: Value,
 ): SteppedIterator => {
-  if (subject.kind !== 'range') {
+  const ends = integerRangeEnds(subject);
+  if (!ends) {
     throw wrongKind('range', subject);
   }
-  const { from, to } = subject.asRange()!;
-  const whole = (x: Value) => isKind(x, 'integer').asBool();
-  if (!whole(from)) {
-    throw wrongKind('integer', from);
+  if (!Array.isArray(ends)) {
+    throw wrongKind('integer', ends.bad);
   }
-  if (!whole(to)) {
-    throw wrongKind('integer', to);
-  }
-  if (!whole(stepVal)) {
+  if (!isKind(stepVal, 'integer').asBool()) {
     throw wrongKind('integer', stepVal);
   }
   const step = integerOf(decimalParts(stepVal.asDecimal()!));
@@ -1229,8 +1242,7 @@ export const steppedIteratorOver = (
       ['value', stepVal],
     ]);
   }
-  const start = integerOf(decimalParts(from.asDecimal()!));
-  const end = integerOf(decimalParts(to.asDecimal()!));
+  const [start, end] = ends;
   const empty = step > 0n ? start > end : start < end;
   return {
     k: 'stepped-iterator',

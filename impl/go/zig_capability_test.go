@@ -26,7 +26,7 @@ import (
 // Each ScriptView gained ForbidSuspension, false throughout (#2240).
 // Each Diagnostic gained EndLine and EndCol (#2332), which reactor-v0.32.0 fills in (#2334).
 // The calendar failure case asks `for` today, which changes its identity (#2389).
-// The `library stdlib` case imports `text`, whose identity changed when its Text Patterns switched to `${…}` (#2442), when `text.format` adopted Recovery Offers (#2465), and when `digitAt` adopted `counting` (#2504).
+// The `library stdlib` case imports `text`, whose identity changed when its Text Patterns switched to `${…}` (#2442), when `text.format` adopted Recovery Offers (#2465), when `digitAt` adopted `counting` (#2504), and when `trimEnd` adopted `by -1` (#2503).
 func TestZigBackendCapabilityParity(t *testing.T) {
 	dir := t.TempDir()
 	recorded, err := os.Open("testdata/native-bridge-observations.json.gz")

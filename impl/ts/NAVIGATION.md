@@ -39,7 +39,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 ## Lowering and execution
 
-- Implementation: [lowering](src/lowering.ts), [machine](src/machine.ts)
+- Implementation: [lowering](src/lowering.ts), [machine](src/machine.ts) (including `steppedIteratorOver`/`steppedNext` for stepped integer Range loops, ADR 0200)
 - Rules: [Abstract Machine and costs](../../spec/08-the-abstract-machine-and-the-cost-model.md)
 - Tests and cases: [lowering tests](tests/lowering.test.ts), [disassembly cases](../../corpus/disassembly/)
 - First check: `bun test impl/ts/tests/lowering.test.ts`
@@ -250,6 +250,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 - Recovery Offers ([#2472](https://github.com/odogono/odgn-talk/issues/2472)): `OfferIndex` and `tryParts` in [offers.ts](../../tooling/stack/src/offers.ts) work out what each function and Handler can make through its calls by name; `declarationOffers`, `catchAllHover` and `offerCompletion` in [lsp/offers.ts](../../tooling/stack/src/lsp/offers.ts) add them to hover and to `choose offer` / `offerAvailable("…")` completion; tests in [offers.test.ts](../../tooling/stack/tests/offers.test.ts)
 - Ask Word ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)): `to`/`for` completion, the Ask Word rewrite on accepting an Operation and the `wrong ask word` quick fix in [features](../../tooling/stack/src/lsp/features.ts); the spelled call in the [Operation dictionary](../../tooling/stack/src/dictionary.ts); the Manifest's `ask` in [Manifest](../../tooling/stack/src/lsp/manifest.ts); the editor applying the rewrite in [completion.ts](../../tooling/editor/src/completion.ts)
 - Per-name `use` aliases ([ADR 0201](../../docs/adr/0201-use-aliases-attach-to-each-imported-name.md)): per-`UseItem` `targetKey`, completion suppression after `as `, and `importClashActions` (`Rename import with 'as'` quick fix) in [features](../../tooling/stack/src/lsp/features.ts)
+- Stepped Range loops ([ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)): `by` completion in [features](../../tooling/stack/src/lsp/features.ts), `iterate-by` pass estimation in [fuel.ts](../../tooling/stack/src/fuel.ts), and `everyOf` stepped-loop guard in [lint-bindings.ts](../../tooling/stack/src/lint-bindings.ts)
 - Tests and cases: [Language-feature tests](../../tooling/stack/tests/lsp.test.ts), [stdio fixture workspace](../../tooling/cli/tests/lsp-runtime.test.ts)
 - First check: `bun test tooling/stack/tests/lsp.test.ts`
 
