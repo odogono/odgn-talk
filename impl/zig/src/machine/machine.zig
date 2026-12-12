@@ -118,8 +118,15 @@ pub const Iterator = struct {
     /// A dispatch activation's copy of the owner's prefix shares it.
     references: usize = 1,
     subject: ?*Value,
-    position: usize = 0,
+    position: u64 = 0,
     left: u64 = 0,
+
+    // Both 34-digit ends and the exhaustion probe fit in i128. Only
+    // positions actually visited need to fit the Run's Fuel budget.
+    fn rangeItem(it: *const Iterator, r: model.Range) ?i128 {
+        const p = chunks.integerEnd(r.from).? + it.position;
+        return if (p <= chunks.integerEnd(r.to).?) p else null;
+    }
 };
 
 /// Empty frame buffers a Group keeps between calls. Each is held memory of
@@ -7048,18 +7055,15 @@ pub const Group = struct {
                     return true;
                 }
                 if (!bounds.chargeSteps(g, run, three, two.fuel, 3)) return false;
-                frame.locals[s] = list[it.position].retain();
+                frame.locals[s] = list[@intCast(it.position)].retain();
                 old.release();
             },
             .range => |r| {
-                const from = r.from.data.number.integer(i64) catch unreachable;
-                const to = r.to.data.number.integer(i64) catch unreachable;
-                const p = from + @as(i64, @intCast(it.position));
-                if (p > to) {
+                const p = it.rangeItem(r) orelse {
                     if (!bounds.chargeSteps(g, run, two, jump_fuel.fuel, 2)) return false;
                     frame.pc = exit;
                     return true;
-                }
+                };
                 if (old.data == .number and old.references == 1) {
                     if (!bounds.chargeSteps(g, run, three, two.fuel, 3)) return false;
                     old.data.number = model.Decimal.fromInt(p);
@@ -7213,12 +7217,9 @@ pub const Group = struct {
         const before: ChargeState = .of(g, run);
         if (!bounds.charge(run, costs.chargeUnmeasured(.next))) return null;
         const item: *Value = switch (subject.data) {
-            .list, .path => |list| if (it.position >= list.len) return @as(?u32, exit) else list[it.position].retain(),
+            .list, .path => |list| if (it.position >= list.len) return @as(?u32, exit) else list[@intCast(it.position)].retain(),
             .range => |r| blk: {
-                const from = r.from.data.number.integer(i64) catch unreachable;
-                const to = r.to.data.number.integer(i64) catch unreachable;
-                const p = from + @as(i64, @intCast(it.position));
-                if (p > to) return @as(?u32, exit);
+                const p = it.rangeItem(r) orelse return @as(?u32, exit);
                 break :blk chunks.numberValue(g.gpa, p) catch {
                     before.restore(g, run);
                     return null;
@@ -8865,10 +8866,11 @@ pub const Group = struct {
                 } else {
                     switch (v.data) {
                         .list, .map, .path => {},
-                        .range => |r| if (!chunks.integerRange(r)) {
+                        .range => |r| for ([_]*Value{ r.from, r.to }) |end| {
+                            if (chunks.integerEnd(end) != null) continue;
                             gpa.destroy(it);
                             defer v.release();
-                            return g.wrongKind("list", v);
+                            return g.wrongKind("integer", end);
                         },
                         else => {
                             gpa.destroy(it);
@@ -8892,11 +8894,11 @@ pub const Group = struct {
                         .list, .path => |items| {
                             if (it.position >= items.len) break :blk null;
                             it.position += 1;
-                            break :blk items[it.position - 1].retain();
+                            break :blk items[@intCast(it.position - 1)].retain();
                         },
                         .map => |entries| {
                             if (it.position >= entries.len) break :blk null;
-                            const entry = entries.at(it.position);
+                            const entry = entries.at(@intCast(it.position));
                             const key_val = model.text(gpa, entry.key) catch return error.OutOfMemory;
                             defer key_val.release();
                             const pair_map = model.map(gpa, &.{
@@ -8908,10 +8910,7 @@ pub const Group = struct {
                             break :blk pair_map;
                         },
                         .range => |r| {
-                            const from = r.from.data.number.integer(i64) catch unreachable;
-                            const to = r.to.data.number.integer(i64) catch unreachable;
-                            const p = from + @as(i64, @intCast(it.position));
-                            if (p > to) break :blk null;
+                            const p = it.rangeItem(r) orelse break :blk null;
                             it.position += 1;
                             break :blk try chunks.numberValue(gpa, p);
                         },

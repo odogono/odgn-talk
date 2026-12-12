@@ -780,6 +780,10 @@ Store's name out of an opaque binding, so the router's options include
 
 ## The machine
 
+Ordinary `repeat for each` walks the full 34-digit integer domain. The
+iterator stores a zero-based position, so the interval width need not fit
+in a machine word.
+
 **Metering support:** Operation Declarations carry `metering: "read-only"` or
 `"segment-bound"`, validated against mode, scope and coordinator metadata.
 It participates in the Host Manifest, Group Fingerprint and restore matching.
@@ -1037,6 +1041,9 @@ offsets instead of segmentation arrays. Missing and reversed reads still
 charge every Character as scanned input. Negative indexes retain full
 segmentation; there is no retained Text index or cache.
 
+Range chunk selection and `the length of` on a Range require both ends to
+fit in signed 64 bits.
+
 So far the machine runs straight-line code, branches, loops, functions, chunks
 and properties, keys, lists and maps, `match` with its destructuring tests,
 Bytes builds and Binary Patterns, `as` conversions, number, Quantity and date
@@ -1234,6 +1241,9 @@ another Pump at the current reading. Timer ordering, earlier Timeout Blocks,
 cancellation and save/restore retain the full count
 ([#1064](https://github.com/odogono/odgn-talk/issues/1064)). The save format
 writes them as signed LEB128 integers; earlier layouts are refused.
+
+When restoring an ordinary Range iterator, the save reader accepts positions
+through 2^56.
 
 Runs suspend at `ask … and wait` and `wait d`. A suspended Run lives on the
 heap, its Script goes on to its next work, and each Script's work is one

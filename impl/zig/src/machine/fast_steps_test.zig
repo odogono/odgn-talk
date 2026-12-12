@@ -396,3 +396,30 @@ test "the fast path recovers from a refused result node" {
         }
     }
 }
+
+test "ordinary Range walks use full integers in both loops and across Fuel Slices" {
+    const cases = [_]struct { ends: []const u8, expected: []const u8 }{
+        .{ .ends = "9223372036854775807..9223372036854775807", .expected = "value=[9223372036854775807]" },
+        .{ .ends = "9223372036854775808..9223372036854775808", .expected = "value=[9223372036854775808]" },
+        .{ .ends = "-9223372036854775809..-9223372036854775808", .expected = "value=[-9223372036854775809, -9223372036854775808]" },
+        .{ .ends = "-9999999999999999999999999999999999..-9999999999999999999999999999999998", .expected = "value=[-9999999999999999999999999999999999, -9999999999999999999999999999999998]" },
+        .{ .ends = "9999999999999999999999999999999998..9999999999999999999999999999999999", .expected = "value=[9999999999999999999999999999999998, 9999999999999999999999999999999999]" },
+        .{ .ends = "9223372036854775808..-9223372036854775809", .expected = "value=[]" },
+        .{ .ends = "-2.0..-1.0", .expected = "value=[-2, -1]" },
+        .{ .ends = "1.5..2.5", .expected = "code: \"wrong kind\", expected: \"integer\", got: \"number\", value: 1.5" },
+        .{ .ends = "1..2.5", .expected = "code: \"wrong kind\", expected: \"integer\", got: \"number\", value: 2.5" },
+        .{ .ends = "1 m..2 m", .expected = "code: \"wrong kind\", expected: \"integer\", got: \"quantity\", value: 1 m" },
+    };
+    for (cases) |case| {
+        const source = try std.fmt.allocPrint(testing.allocator, "on run n\n  repeat for each i in {s} collecting i into xs\n  end repeat\n  return xs\nend run\n", .{case.ends});
+        defer testing.allocator.free(source);
+        const got = try trace(testing.allocator, source, 0, .{ .fast = true });
+        defer testing.allocator.free(got);
+        if (std.mem.indexOf(u8, got, case.expected) == null) {
+            std.debug.print("expected {s} in {s}\n", .{ case.expected, got });
+            return error.TestUnexpectedResult;
+        }
+        try expectSame(source, 0, .{ .fast = true });
+        for (1..16) |slice| try expectSame(source, 0, .{ .fast = true, .slice = slice });
+    }
+}
