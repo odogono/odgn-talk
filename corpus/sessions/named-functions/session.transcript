@@ -37,7 +37,7 @@ function {name: "double", arity: 1..1, home: "session"}
 doc "Original double."
 > g(5)
 10
-> use pad from text as padded
+> use pad as padded from text
 > put padded into p
 > p
 '<function session:text:pad>

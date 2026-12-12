@@ -558,7 +558,7 @@ test('nested caught-error analysis emits one piece of advice per original write'
 });
 
 test('manifest Library imports and supplied checker bindings use the same advice', () => {
-  const source = 'use smallest from custom as min\non demo\nsay min\nend demo';
+  const source = 'use smallest as min from custom\non demo\nsay min\nend demo';
   const manifest = {
     ...fixtureManifest,
     libraries: [{ name: 'custom', source: 'constant smallest = 1' }],
@@ -746,7 +746,7 @@ test('list-splice advice uses the imported list export identity and return kind'
     ['partition', 'xs, f'],
   ]) {
     const source =
-      `use ${name} from list as makeList\n` +
+      `use ${name} as makeList from list\n` +
       appendScript(`put makeList(${args}) into values\nput values after acc`);
     expect(checkSource(source).ok).toBe(true);
     expect(spliceAdvice(source)).toHaveLength(1);

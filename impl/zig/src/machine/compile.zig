@@ -653,9 +653,9 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
             for (t.declarations) |d| if (d.data == .use) {
                 const u = d.data.use;
                 const library = t.text(u.library);
-                for (u.names) |n| {
-                    const ex = check.libraryExport(context, library, t.text(n)) orelse continue;
-                    try names.append(g.gpa, .{ .name = t.text(u.rename orelse n), .unit = library, .export_ = ex });
+                for (u.items) |item| {
+                    const ex = check.libraryExport(context, library, t.text(item.name)) orelse continue;
+                    try names.append(g.gpa, .{ .name = t.text(item.alias orelse item.name), .unit = library, .export_ = ex });
                 }
             };
             // Lowered code and names borrow only the source or the checker
@@ -823,8 +823,8 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                         // A Handler is reused only by its Selector: `on move x`
                         // and `on move x to y` are two names.
                         .handler => |h| if (h.fallback) s.handlerUnit("any message", .fallback) != null else s.handlerUnit(try handlerSelector(a, t, h), .handler) != null,
-                        .use => |u| for (u.names) |n| {
-                            if (s.hasName(t.text(u.rename orelse n))) break true;
+                        .use => |u| for (u.items) |item| {
+                            if (s.hasName(t.text(item.alias orelse item.name))) break true;
                         } else false,
                     };
                     if (reused) {

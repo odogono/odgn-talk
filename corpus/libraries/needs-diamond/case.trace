@@ -4,14 +4,14 @@
 > add-library left identity=77bd84776405af837d7374f8b16299eac85731d2c84b2c6dd8c7363165bf4aa6
 > add-library right identity=35f6c457fb4965db69ef9965e1e188cf478376f61e3ceea7bdbbb31643e23ec9
 > add-library top identity=d160bdcb3f2a24b9726f2ab4c85eed4509e89dce337c4e181b3ccffc9e9fdab2
-> load missing identity=8b44707a79a2f64abb7da4fd5777a6684db5d51f80f4d3587d2386f045ef1e7f
+> load missing identity=bd39e105c79910f35ef81014034e7cc82b5b59b722a28bf3ae61a6be8856c349
 diag missing code="missing grant" pos=1:1 end=1:4
 diag missing code="missing grant" pos=2:1 end=2:4
-> load wrong identity=aa4990b0867925c89bbbadd3dbd35276a73a8e636e574fda72fdbe6d15fc6990
+> load wrong identity=847c89125b8242cf9c0df6e59d7d6851379c7ee369d6db9f52b96b5f830be3eb
 diag wrong code="wrong argument" pos=1:1 end=1:4
 diag wrong code="wrong argument" pos=1:1 end=1:4
 diag wrong code="wrong argument" pos=2:1 end=2:4
 diag wrong code="wrong argument" pos=2:1 end=2:4
-> load valid identity=d259fc27fab39ffb3ece56b1e349d2147c3c22dffe161ca919e037dcd5e74a6d
+> load valid identity=7dee12fc314d139feadca174eef3b07d6b61b240cdecb5c1a5434d8503725aef
 > vars
 vars valid

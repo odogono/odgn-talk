@@ -54,7 +54,7 @@ doc "The items of `xs`, each shown as `&` shows it, with `separator` between eac
 arity 1..2
 > :describe area
 ! no such name
-> use area from geo as size
+> use area as size from geo
 > :apropos area
 name {target: {library: "geo", name: "area", origin: "library"}, origin: "geo", available: false, import: "use area from geo"}
 doc "Area of a square."

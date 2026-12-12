@@ -275,9 +275,22 @@ end t
 on price {amount: a is a number}
   say a
 end price
--- case: `as` renames a single imported name only
+-- case: trailing `as` after the Library name is removed (ADR 0201)
 -- expect: unexpected token at 1:25
 use pad, trim from text as tidy
+-- case: trailing `as` after a single-name `use` is removed (ADR 0201)
+-- expect: unexpected token at 1:20
+use trim from text as tidy
+-- case: parses: per-name `as` in `use` (ADR 0201)
+-- expect: parses
+use trim as tidy from text
+use pad, trim as tidy, split from text
+use format as formatA, format as formatB from orders
+use trim as trim from text
+use as as as2 from as
+-- case: `use` item missing alias after `as` (ADR 0201)
+-- expect: reserved word at 1:13
+use trim as from text
 -- case: `private` goes before a definition
 -- expect: unexpected token at 1:9
 private script variable x

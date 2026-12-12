@@ -35,11 +35,12 @@ pub const diagnostics: DiagnosticsTable = .{
         .{
             .code = "name clash",
             .raised_when = "A name has two meanings: a variable named like a function of the unit or an Import, a parameter, pattern binding, Capture, counting target or collecting target named like a Script Variable, a Constant or a well-known object, a counting or collecting target named like a name its own `repeat for each` pattern binds or the same loop's other `counting`/`collecting` target, an imported name, after any rename, named like a local Handler, function, Constant, Script Variable or well-known object, two Imports of one name, or a Library Handler that an importer also defines",
-            .at = "the later of the two in the source; for an Import, its name in the `use` line",
+            .at = "the later of the two in the source; for an Import, its local name in the `use` line",
             .sources = &.{
                 "ADR 0020",
                 "ADR 0059",
                 "ADR 0198",
+                "ADR 0201",
                 "#115",
             },
         },

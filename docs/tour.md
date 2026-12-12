@@ -471,14 +471,13 @@ end beforeMove
 -- A Library is shared code the Host supplies, with no state of its own. Its
 -- code runs inside the caller's Run. An Import names exactly what it brings in.
 -- The Standard Library is seven Libraries written in the language itself:
-use pad, split, join, format from text   -- also: padLeft, repeated, …
+use pad, split, join, format, trim as tidy from text   -- also: padLeft, repeated, …
 use average, filter, map, reduce, sortBy, any, partition from list
 use merge, lookup from map
 use toHex from bytes
 use decodeJson from json
 use makeDate, formatDate from date
 use celsiusToFahrenheit from units
-use trim from text as tidy          -- renamed as it comes in
 -- Two definitions with the same name are a load error, never a shadow.
 
 -- A named Shape describes data in words. It is a Constant holding the

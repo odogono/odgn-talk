@@ -1060,25 +1060,38 @@ class Parser {
     }
   }
 
+  *useItem(): ParseTask<{ alias: string | null; name: string }> {
+    const frame = this.enter('UseItem');
+    try {
+      const name = (yield this.name('an imported name')) as string;
+      let alias: string | null = null;
+      if (this.atOperatorWord('as')) {
+        this.next('operator');
+        alias = (yield this.name('a name after `as`')) as string;
+      }
+      return { name, alias };
+    } finally {
+      this.leave(frame);
+    }
+  }
+
   *use(): ParseTask<Node> {
     const frame = this.enter('Use');
     try {
       this.next();
-      const names = [(yield this.name('an imported name')) as string];
+      const items = [
+        (yield this.useItem()) as { alias: string | null; name: string },
+      ];
       while (this.isOp(this.peek(0, 'operator'), ',')) {
         this.next('operator');
-        names.push((yield this.name('an imported name')) as string);
+        items.push(
+          (yield this.useItem()) as { alias: string | null; name: string },
+        );
       }
       this.expectWord('from', 'operator');
       const library = (yield this.name('a Library name')) as string;
-      let rename: string | null = null;
-      // `as` renames, so it follows a single imported name only.
-      if (names.length === 1 && this.atOperatorWord('as')) {
-        this.next('operator');
-        rename = (yield this.name('a name after `as`')) as string;
-      }
       this.endOfStatement();
-      return { k: 'Use', names, library, rename };
+      return { k: 'Use', items, library };
     } finally {
       this.leave(frame);
     }

@@ -2689,10 +2689,9 @@ const usesDeclaration = (
   library,
   names: uses.map(u => u.local),
   uses,
-  source:
-    uses.length === 1 && uses[0]!.local !== uses[0]!.name
-      ? `use ${uses[0]!.name} from ${library} as ${uses[0]!.local}`
-      : `use ${uses.map(u => u.name).join(', ')} from ${library}`,
+  source: `use ${uses
+    .map(u => (u.local !== u.name ? `${u.name} as ${u.local}` : u.name))
+    .join(', ')} from ${library}`,
 });
 
 // A position in a code unit, in the Entry's own lines where it falls in them.

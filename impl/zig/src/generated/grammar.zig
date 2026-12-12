@@ -223,7 +223,7 @@ pub const grammar: GrammarTable = .{
             .positions = &.{
                 "after an operand (a conversion)",
                 "after a pattern (binding the whole value)",
-                "after the Library name in `use`, before the new name",
+                "after an imported name in `use`, before its local name",
                 "after a Text Pattern element",
                 "after the value of a Binary Pattern build field",
             },

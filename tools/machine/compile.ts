@@ -425,7 +425,10 @@ export class UnitCompiler {
             this.decls.some(
               x =>
                 x.k === 'Use' &&
-                (x.rename ? x.rename === n.name : x.names.includes(n.name)),
+                x.items.some(
+                  (i: { alias: string | null; name: string }) =>
+                    (i.alias ?? i.name) === n.name,
+                ),
             )
           ) {
             return { k: 'Name', name: n.name, ...at };
@@ -549,10 +552,15 @@ export class UnitCompiler {
     for (const d of this.decls) {
       if (d.k === 'Use') {
         const lib = this.opts.libraries?.get(d.library);
-        for (const n of d.names) {
+        for (const item of d.items as {
+          alias: string | null;
+          name: string;
+        }[]) {
+          const n = item.name;
+          const local = item.alias ?? n;
           const decl = lib?.find(x => x.name === n && !x.private);
           if (decl?.k === 'ShapeDecl') {
-            this.shapes.add(d.rename ?? n);
+            this.shapes.add(local);
           }
           const what =
             decl?.k === 'Constant' || decl?.k === 'ShapeDecl'
@@ -560,13 +568,13 @@ export class UnitCompiler {
               : decl?.k === 'Handler'
                 ? 'handler'
                 : 'function';
-          this.imports.set(d.rename ?? n, {
+          this.imports.set(local, {
             library: d.library,
             name: n,
             what,
           });
           if (what === 'constant') {
-            this.defineDefinition(d.rename ?? n, `${d.library}:${n}`);
+            this.defineDefinition(local, `${d.library}:${n}`);
           }
         }
       } else if (d.k === 'ScriptVariable') {

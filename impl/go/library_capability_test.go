@@ -51,7 +51,7 @@ func TestLibraryImportRechecksCallerDeclarationsIncludingCachedCode(t *testing.T
 				}
 				grants["io"] = def.GrantAll(nil)
 			}
-			_, err := g.Load(LoadOptions{Name: "s", Source: "use run from wrapper as work\non go\n return work()\nend go\n", Grants: grants})
+			_, err := g.Load(LoadOptions{Name: "s", Source: "use run as work from wrapper\non go\n return work()\nend go\n", Grants: grants})
 			if tc.want == "" {
 				if err != nil {
 					t.Fatal(err)
@@ -290,7 +290,7 @@ func TestLibraryDiamondNeedsCheckEachOriginalSiteOncePerUse(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err := g.Load(LoadOptions{Name: "s", Source: "use run from top\nuse run from top as again\n", Grants: grants})
+			_, err := g.Load(LoadOptions{Name: "s", Source: "use run from top\nuse run as again from top\n", Grants: grants})
 			rejected, ok := err.(*LoadError)
 			if !ok {
 				t.Fatal(err)

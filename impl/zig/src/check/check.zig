@@ -870,7 +870,8 @@ const Checker = struct {
                     const library = c.text(u.library);
                     const known = hasLibrary(c.context, library);
                     if (!known) try c.report(.unknown_import, u.library);
-                    for (u.names) |n| {
+                    for (u.items) |item| {
+                        const n = item.name;
                         const name = c.text(n);
                         // An unknown Library, or a name it doesn't export,
                         // binds nothing, so its uses are unknown names.
@@ -880,7 +881,7 @@ const Checker = struct {
                             try c.report(.unknown_import, n);
                             continue;
                         }
-                        const local = if (u.rename) |r| r else n;
+                        const local = item.alias orelse n;
                         const entry = try c.imports.getOrPut(c.scratch, c.text(local));
                         if (entry.found_existing) {
                             try c.report(.name_clash, local);
@@ -3150,6 +3151,21 @@ test "Library Imports still clash with local Handlers" {
         try expectDiagnostics("use foo from lib\non foo\nend\n", context, "name clash at 1:5\n");
         try expectDiagnostics("on foo\nend\nuse foo from lib\n", context, "name clash at 3:5\n");
     }
+}
+
+test "per-name use aliases check local name uniqueness and report unknown export at its remote name (ADR 0201)" {
+    const context: Context = .{ .libraries = &.{.{
+        .name = "lib",
+        .exports = &.{
+            .{ .name = "f", .kind = .function },
+            .{ .name = "c", .kind = .constant },
+        },
+    }} };
+    try expectDiagnostics("use f as f1, c as c1 from lib\non t\n  return [f1, c1]\nend t\n", context, "");
+    try expectDiagnostics("use f as f from lib\n", context, "");
+    try expectDiagnostics("use f as f1, f as f2 from lib\n", context, "");
+    try expectDiagnostics("use f as x, c as x from lib\n", context, "name clash at 1:18\n");
+    try expectDiagnostics("use missing as ok from lib\n", context, "unknown import at 1:5\n");
 }
 
 test "names resolve, and unknown ones are reported" {

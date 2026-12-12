@@ -174,7 +174,8 @@ const Decl = struct {
     word: []const u8 = "",
 
     const Kind = enum { handler, function, constant, variable, use, fallback };
-    const Use = struct { names: []const []const u8, library: []const u8, rename: ?[]const u8 };
+    const UseItem = struct { name: []const u8, local: []const u8 };
+    const Use = struct { items: []const UseItem, library: []const u8 };
 };
 
 /// Where an Entry's extension unit is, for its positions: its unit name,
@@ -1582,15 +1583,15 @@ pub const Session = struct {
     fn describeDecl(s: *Session, d: analysis.Declared, text: []const u8, source_start: usize) !Decl {
         const sa = s.alloc();
         if (std.mem.eql(u8, d.kind, "use")) {
-            var imported: std.ArrayList([]const u8) = .empty;
+            var items: std.ArrayList(Decl.UseItem) = .empty;
             var names: std.ArrayList([]const u8) = .empty;
-            var rename: ?[]const u8 = null;
             for (d.imports) |n| {
-                try imported.append(sa, s.dupe(n.name));
-                try names.append(sa, s.dupe(n.local));
-                if (!std.mem.eql(u8, n.name, n.local)) rename = s.dupe(n.local);
+                const name = s.dupe(n.name);
+                const local = s.dupe(n.local);
+                try items.append(sa, .{ .name = name, .local = local });
+                try names.append(sa, local);
             }
-            return .{ .text = text, .kind = .use, .names = names.items, .use = .{ .names = imported.items, .library = s.dupe(d.name), .rename = rename } };
+            return .{ .text = text, .kind = .use, .names = names.items, .use = .{ .items = items.items, .library = s.dupe(d.name) } };
         }
         const kind: Decl.Kind = if (std.mem.eql(u8, d.kind, "handler"))
             (if (d.word == null) .fallback else .handler)
@@ -1684,27 +1685,37 @@ pub const Session = struct {
             if (decl.kind == .use and d.kind == .use) {
                 // `use` takes the names it reuses out of earlier `use`
                 // lines, dropping any line left empty.
-                var kept: std.ArrayList([]const u8) = .empty;
-                for (d.use.?.names) |n| {
-                    const seen = d.use.?.rename orelse n;
+                var kept: std.ArrayList(Decl.UseItem) = .empty;
+                var kept_names: std.ArrayList([]const u8) = .empty;
+                for (d.use.?.items) |item| {
                     const taken = for (decl.names) |x| {
-                        if (std.mem.eql(u8, x, seen)) break true;
+                        if (std.mem.eql(u8, x, item.local)) break true;
                     } else false;
-                    if (!taken) try kept.append(sa, n);
+                    if (!taken) {
+                        try kept.append(sa, item);
+                        try kept_names.append(sa, item.local);
+                    }
                 }
                 if (kept.items.len == 0) continue;
-                if (kept.items.len == d.use.?.names.len) {
+                if (kept.items.len == d.use.?.items.len) {
                     try next.append(sa, d);
                     continue;
                 }
                 var t: std.ArrayList(u8) = .empty;
                 try t.appendSlice(sa, "use ");
-                for (kept.items, 0..) |n, k| try t.print(sa, "{s}{s}", .{ if (k > 0) ", " else "", n });
+                for (kept.items, 0..) |item, k| {
+                    if (k > 0) try t.appendSlice(sa, ", ");
+                    if (!std.mem.eql(u8, item.local, item.name)) {
+                        try t.print(sa, "{s} as {s}", .{ item.name, item.local });
+                    } else {
+                        try t.appendSlice(sa, item.name);
+                    }
+                }
                 try t.print(sa, " from {s}", .{d.use.?.library});
                 var copy = d;
                 copy.text = t.items;
-                copy.names = kept.items;
-                copy.use = .{ .names = kept.items, .library = d.use.?.library, .rename = null };
+                copy.names = kept_names.items;
+                copy.use = .{ .items = kept.items, .library = d.use.?.library };
                 try next.append(sa, copy);
                 continue;
             }
@@ -2635,12 +2646,11 @@ pub const Session = struct {
         if (found.items.len > 0) return .{ .decls = found.items };
         for (s.decls.items) |d| if (d.kind == .use) {
             const u = d.use.?;
-            for (u.names) |n| {
-                const seen = u.rename orelse n;
-                if (!std.mem.eql(u8, seen, name)) continue;
+            for (u.items) |item| {
+                if (!std.mem.eql(u8, item.local, name)) continue;
                 const lib = s.librarySource(u.library) orelse continue;
                 var exported: std.ArrayList(Shown) = .empty;
-                for (try s.declarationsOf(lib)) |x| if (!x.private and std.mem.eql(u8, x.name, n)) try exported.append(s.alloc(), x);
+                for (try s.declarationsOf(lib)) |x| if (!x.private and std.mem.eql(u8, x.name, item.name)) try exported.append(s.alloc(), x);
                 if (exported.items.len > 0) return .{ .decls = exported.items, .library = u.library };
             }
         };
@@ -2754,8 +2764,8 @@ pub const Session = struct {
         }
         for (s.decls.items) |d| if (d.kind == .use) {
             const u = d.use.?;
-            for (u.names) |n| {
-                const alias = u.rename orelse n;
+            for (u.items) |item| {
+                const alias = item.local;
                 if (seen.contains(alias)) continue;
                 const binding = try s.currentBinding(alias) orelse continue;
                 try seen.put(s.alloc(), alias, {});
@@ -2807,8 +2817,10 @@ pub const Session = struct {
     fn importsAs(s: *Session, library: []const u8, name: []const u8) bool {
         for (s.decls.items) |d| if (d.kind == .use) {
             const u = d.use.?;
-            if (!std.mem.eql(u8, u.library, library) or u.rename != null) continue;
-            for (u.names) |n| if (std.mem.eql(u8, n, name)) return true;
+            if (!std.mem.eql(u8, u.library, library)) continue;
+            for (u.items) |item| {
+                if (std.mem.eql(u8, item.name, name) and std.mem.eql(u8, item.local, name)) return true;
+            }
         };
         return false;
     }

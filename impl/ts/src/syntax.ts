@@ -32,6 +32,7 @@ export type SyntaxRule =
   | 'Error'
   | 'Declaration'
   | 'Use'
+  | 'UseItem'
   | 'ShapeExpr'
   | 'ShapeTerm'
   | 'ShapeMap'

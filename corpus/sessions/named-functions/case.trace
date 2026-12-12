@@ -50,34 +50,34 @@ vars session g=<function session:double>
 seg session/r7 start delivery=d7 handler=entry7 clause=1 fuel=24 alloc=16 state=32 end=return
 run session/r7 outcome=completed delivery=d7 handler=entry7 value=10 fuel=24 alloc=16
 pumped state=idle fuel=24
-> extend session source="use pad from text as padded" identity=a12cdca9ba57d5478da4b8368544bafa134fc24a142d7d277ceb7bb843c878cf
-> extend session source="script variable p" & newline & "on entry8" & newline & "put padded into p" & newline & "end entry8" & newline identity=bdc4e40db9288587eac161defa8477463546d5e8fc3367ce8e2d1625e030ab8f
+> extend session source="use pad as padded from text" identity=3268a6fa98f23a309b6e53c24561aae2cb627ae968befea3730be2b467ff843d
+> extend session source="script variable p" & newline & "on entry8" & newline & "put padded into p" & newline & "end entry8" & newline identity=3e4cf18e6d506029a2d3437f45fcbe4f2fec2032a151ebd2ba57bb85e568b05e
 > request d8 to=session message=entry8
 > pump clock=2026-10-08T10:00:00Z
 seg session/r8 start delivery=d8 handler=entry8 clause=1 fuel=13 alloc=32 state=64 end=return
 run session/r8 outcome=completed delivery=d8 handler=entry8 fuel=13 alloc=32
 pumped state=idle fuel=13
-> extend session source="on entry9" & newline & "return p" & newline & "end entry9" & newline identity=52cdc74457819e48754faceb496f840d67281c5f18c0716595358da16fb510c2
+> extend session source="on entry9" & newline & "return p" & newline & "end entry9" & newline identity=c1a956672ed47558149a47d2f37a7fcca9694d18b08c68174ad41feb6d301ff7
 > request d9 to=session message=entry9
 > pump clock=2026-10-08T10:00:00Z
 seg session/r9 start delivery=d9 handler=entry9 clause=1 fuel=7 alloc=0 state=64 end=return
 run session/r9 outcome=completed delivery=d9 handler=entry9 value=<function session:text:pad> fuel=7 alloc=0
 pumped state=idle fuel=7
-> reload session carry=yes source="function double n" & newline & "  return n * 3" & newline & "end double" & newline & "script variable g" & newline & "function triple n" & newline & "  return n * 3" & newline & "end triple" & newline & "use pad from text as padded" & newline & "script variable p" & newline identity=8e2f103420766194a0aad1ad4f8afb9995e8d318cf5c6599f9fcf892ff2eca12
+> reload session carry=yes source="function double n" & newline & "  return n * 3" & newline & "end double" & newline & "script variable g" & newline & "function triple n" & newline & "  return n * 3" & newline & "end triple" & newline & "use pad as padded from text" & newline & "script variable p" & newline identity=69c234ff0c3f92a453c9952c0d18f67c03ab5bd9be4e6a4b3a2809f4ea38f808
 stopped session reason="reload"
-> extend session source="script variable fresh" & newline & "on entry10" & newline & "put double into fresh" & newline & "end entry10" & newline identity=ee1669e6280475d274801e25a6c66956a5ae97a4777b9e789b07fa56f0741209
+> extend session source="script variable fresh" & newline & "on entry10" & newline & "put double into fresh" & newline & "end entry10" & newline identity=c097882adf904d4c4a7b35fd86f756510dd7c57b3a1e6d04ef3ad2a6c92f01dc
 > request d10 to=session message=entry10
 > pump clock=2026-10-08T10:00:00Z
 seg session/r10 start delivery=d10 handler=entry10 clause=1 fuel=13 alloc=32 state=96 end=return
 run session/r10 outcome=completed delivery=d10 handler=entry10 fuel=13 alloc=32
 pumped state=idle fuel=13
-> extend session source="on entry11" & newline & "return [g, fresh]" & newline & "end entry11" & newline identity=5155191c73f95359a4eea5cd1ec856f558637f0ac27cfe08d351e568ffe6b692
+> extend session source="on entry11" & newline & "return [g, fresh]" & newline & "end entry11" & newline identity=1b54c7c0acc93ab86904de157abca933bffca65e195b3f86e82f056f3182f0fd
 > request d11 to=session message=entry11
 > pump clock=2026-10-08T10:00:00Z
 seg session/r11 start delivery=d11 handler=entry11 clause=1 fuel=13 alloc=96 state=96 end=return
 run session/r11 outcome=completed delivery=d11 handler=entry11 value=[<function session:double>, <function session:double>] fuel=13 alloc=96
 pumped state=idle fuel=13
-> extend session source="on entry12" & newline & "return g = fresh" & newline & "end entry12" & newline identity=f378ba95d2f728c93021db827fe22aed6397f5e785e39c19ae07151f7b41ec60
+> extend session source="on entry12" & newline & "return g = fresh" & newline & "end entry12" & newline identity=6cfc7a64b65f63090a3273d4542c1a8b6abcbec1148420efc3119cd515e7baa8
 > request d12 to=session message=entry12
 > pump clock=2026-10-08T10:00:00Z
 seg session/r12 start delivery=d12 handler=entry12 clause=1 fuel=10 alloc=0 state=96 end=return
@@ -85,13 +85,13 @@ run session/r12 outcome=completed delivery=d12 handler=entry12 value=false fuel=
 pumped state=idle fuel=10
 > vars
 vars session g=<function session:double> p=<function session:text:pad> fresh=<function session:double>
-> extend session source="on entry13" & newline & "return fresh(4)" & newline & "end entry13" & newline identity=ab4505fd848b7a0ed46cb846505a03370a93deb0df617528818b62f116103bf0
+> extend session source="on entry13" & newline & "return fresh(4)" & newline & "end entry13" & newline identity=0262b1f73c5d6f33f5ac8534b2bdc13253c4b57deddbf673f3ec44f863b82ccc
 > request d13 to=session message=entry13
 > pump clock=2026-10-08T10:00:00Z
 seg session/r13 start delivery=d13 handler=entry13 clause=1 fuel=24 alloc=16 state=96 end=return
 run session/r13 outcome=completed delivery=d13 handler=entry13 value=12 fuel=24 alloc=16
 pumped state=idle fuel=24
-> extend session source="on entry14" & newline & "try" & newline & "  g(4)" & newline & "catch e" & newline & "  say the code of e" & newline & "end try" & newline & "end entry14" & newline identity=c57bf0e6ad3c8e7c81025ad1e2ce6736535a4a1cd3068b495ce5936f4f315b20
+> extend session source="on entry14" & newline & "try" & newline & "  g(4)" & newline & "catch e" & newline & "  say the code of e" & newline & "end try" & newline & "end entry14" & newline identity=1368ffa0f187063e3828734fdba8b01a9ec8f0ac71d3a4a0750aaa2a8ad0f146
 > request d14 to=session message=entry14
 > pump clock=2026-10-08T10:00:00Z
 raise session/r14 code="function gone" at=session+5:4 pos=3:3
@@ -100,14 +100,14 @@ seg session/r14 start delivery=d14 handler=entry14 clause=1 fuel=37 alloc=0 stat
 run session/r14 outcome=completed delivery=d14 handler=entry14 fuel=37 alloc=0
 pumped state=idle fuel=37
 > save s2
-> restore from=s2 fingerprint=a4bd3b1b12366a96d9cce8d9092b6e32db0435a8b61af559d0a79ee7c8bf89e3 mode=full
-> extend session source="on entry15" & newline & "return [g, fresh]" & newline & "end entry15" & newline identity=5e9ad8195bbf73cd996c81e12485880f57cfb449825cf9840dfff6a91adaed5f
+> restore from=s2 fingerprint=ec3b596d1a5b18798948c8a984d630b2a343b1f880983315a7b1c59aa62751d1 mode=full
+> extend session source="on entry15" & newline & "return [g, fresh]" & newline & "end entry15" & newline identity=857fd8f2a5351f110f14813d53adac784bec74a4dc7260fd1baf532d3f57097b
 > request d15 to=session message=entry15
 > pump clock=2026-10-08T10:00:00Z
 seg session/r15 start delivery=d15 handler=entry15 clause=1 fuel=13 alloc=96 state=96 end=return
 run session/r15 outcome=completed delivery=d15 handler=entry15 value=[<function session:double>, <function session:double>] fuel=13 alloc=96
 pumped state=idle fuel=13
-> extend session source="on entry16" & newline & "return g = fresh" & newline & "end entry16" & newline identity=93a7e4ac7f977726964ecc03ec9eb4409610971b5ffe1fb213ae4bef2531f030
+> extend session source="on entry16" & newline & "return g = fresh" & newline & "end entry16" & newline identity=c338868389b3fd7a21a9a9d6ff7a40ebecbcd619c8263367a4d26df1256d7bef
 > request d16 to=session message=entry16
 > pump clock=2026-10-08T10:00:00Z
 seg session/r16 start delivery=d16 handler=entry16 clause=1 fuel=10 alloc=0 state=96 end=return
@@ -115,13 +115,13 @@ run session/r16 outcome=completed delivery=d16 handler=entry16 value=false fuel=
 pumped state=idle fuel=10
 > vars
 vars session g=<function session:double> p=<function session:text:pad> fresh=<function session:double>
-> extend session source="on entry17" & newline & "return fresh(5)" & newline & "end entry17" & newline identity=bf4a0157883679ec7430b6ae28c6cdd88e725e7c6e74c2decabef0889076a59b
+> extend session source="on entry17" & newline & "return fresh(5)" & newline & "end entry17" & newline identity=df3d90fcbdd64f26686910989524337eca189f7bae4be2c79a4b5e40b15e7323
 > request d17 to=session message=entry17
 > pump clock=2026-10-08T10:00:00Z
 seg session/r17 start delivery=d17 handler=entry17 clause=1 fuel=24 alloc=16 state=96 end=return
 run session/r17 outcome=completed delivery=d17 handler=entry17 value=15 fuel=24 alloc=16
 pumped state=idle fuel=24
-> extend session source="on entry18" & newline & "try" & newline & "  g(5)" & newline & "catch e" & newline & "  say the code of e" & newline & "end try" & newline & "end entry18" & newline identity=a33f64128fbd7cb68c3608c6781fe157eb6835127ec3c3f63f82ae046fb03fdd
+> extend session source="on entry18" & newline & "try" & newline & "  g(5)" & newline & "catch e" & newline & "  say the code of e" & newline & "end try" & newline & "end entry18" & newline identity=02b31aceb1e2ba35e8a22fadef4103b3eed96cecc530a98424d0581d12beedaf
 > request d18 to=session message=entry18
 > pump clock=2026-10-08T10:00:00Z
 raise session/r18 code="function gone" at=session+9:4 pos=3:3
@@ -129,7 +129,7 @@ call session/r18.c1 op=console.write args=["function gone"]
 seg session/r18 start delivery=d18 handler=entry18 clause=1 fuel=37 alloc=0 state=96 end=return
 run session/r18 outcome=completed delivery=d18 handler=entry18 fuel=37 alloc=0
 pumped state=idle fuel=37
-> extend session source="on entry19" & newline & "return p" & newline & "end entry19" & newline identity=f45c9148688007a3d554db5bfb2b850e70559a9fa72dfbb32a1a60e611279cd5
+> extend session source="on entry19" & newline & "return p" & newline & "end entry19" & newline identity=3cdf957b3c02b6c95bb50dee186def57eddff9b124dc423a559b676e87b54b65
 > request d19 to=session message=entry19
 > pump clock=2026-10-08T10:00:00Z
 seg session/r19 start delivery=d19 handler=entry19 clause=1 fuel=7 alloc=0 state=96 end=return

@@ -428,18 +428,18 @@ const Lowerer = struct {
         for (decls) |d| if (d.data == .use) {
             const u = d.data.use;
             const library = l.text(u.library);
-            for (u.names) |n| {
-                const name = l.text(n);
+            for (u.items) |item| {
+                const name = l.text(item.name);
                 const ex = check.libraryExport(l.options.context, library, name);
-                const local = if (u.rename) |r| l.text(r) else name;
+                const local = if (item.alias) |a| l.text(a) else name;
                 try l.imports.put(l.a, local, .{ .library = library, .name = name, .kind = if (ex) |e| e.kind else .function, .shape = if (ex) |e| e.shape else false });
             }
         };
         // Definitions: imported and own Constants in source order, then
         // parameter defaults.
         for (decls) |d| switch (d.data) {
-            .use => |u| for (u.names) |n| {
-                const local = if (u.rename) |r| l.text(r) else l.text(n);
+            .use => |u| for (u.items) |item| {
+                const local = if (item.alias) |a| l.text(a) else l.text(item.name);
                 const im = l.imports.get(local).?;
                 if (im.kind == .constant) try l.definitions.append(l.a, try l.print("{s}:{s}", .{ im.library, im.name }));
             },

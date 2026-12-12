@@ -225,18 +225,37 @@ describe('Core name resolution', () => {
       libraries: { helpers: { f: 'function', h: 'handler', c: 'constant' } },
     } as const;
     const result = checkSource(
-      'use f from helpers as twice\nuse h, c from helpers\non t\n return [twice, h, c]\nend t',
+      'use f as twice, h, c from helpers\non t\n return [twice, h, c]\nend t',
       options,
     );
     expect(result.diagnostics.map(diagnostic => diagnostic.code)).toEqual([
       'not a value',
     ]);
+    const clash = checkSource('use f as t from helpers\non t\nend t', options);
     expect(
-      checkSource(
-        'use f from helpers as t\non t\nend t',
-        options,
-      ).diagnostics.map(({ code, span }) => [code, span.line, span.col]),
-    ).toEqual([['name clash', 1, 23]]);
+      clash.diagnostics.map(({ code, span }) => [code, span.line, span.col]),
+    ).toEqual([['name clash', 1, 10]]);
+    expect(clash.diagnostics[0]?.message).toContain(
+      'rename with `as`, e.g. `use f as ... from helpers`',
+    );
+    // Self-alias and distinct aliases of one export stay valid at load time;
+    // colliding local names in one `use` line report `name clash` at the later alias.
+    expect(checkSource('use f as f from helpers', options).diagnostics).toEqual(
+      [],
+    );
+    expect(
+      checkSource('use f as f1, f as f2 from helpers', options).diagnostics,
+    ).toEqual([]);
+    expect(
+      checkSource('use f as x, c as x from helpers', options).diagnostics.map(
+        ({ code, span }) => [code, span.line, span.col],
+      ),
+    ).toEqual([['name clash', 1, 18]]);
+    expect(
+      checkSource('use missing as ok from helpers', options).diagnostics.map(
+        ({ code, span }) => [code, span.line, span.col],
+      ),
+    ).toEqual([['unknown import', 1, 5]]);
   });
 
   test('Host object bindings resolve and cannot be rebound by a pattern', () => {
@@ -465,7 +484,7 @@ describe('Core binding and function contracts', () => {
 
   test('imported Constants keep their binding when written through a rename', () => {
     const result = checkSource(
-      'use epoch from date as origin\non t\n put 1 into origin\nend t',
+      'use epoch as origin from date\non t\n put 1 into origin\nend t',
     );
     expect(
       result.diagnostics.map(({ code, span }) => [code, span.line, span.col]),
@@ -537,7 +556,7 @@ describe('Core binding and function contracts', () => {
   test('Built-in and Standard Library contracts include optional arguments and renames', () => {
     expect(
       diagnostics(
-        'use sortBy from list as ordered\non t\n put round() into x\n put round(1) into x\n put round(1, 2, "half up", 4) into x\n put ordered([]) into x\n put ordered([], given x: x) into x\n put ordered([], given x: x, "descending") into x\nend t',
+        'use sortBy as ordered from list\non t\n put round() into x\n put round(1) into x\n put round(1, 2, "half up", 4) into x\n put ordered([]) into x\n put ordered([], given x: x) into x\n put ordered([], given x: x, "descending") into x\nend t',
       ),
     ).toEqual([
       ['wrong argument count', 3, 6],
@@ -548,7 +567,7 @@ describe('Core binding and function contracts', () => {
 
   test('registered Library function contracts survive import renames', () => {
     const result = checkSource(
-      'use f from helpers as renamed\non t\n renamed()\n renamed(1)\n renamed(1, 2)\n renamed(1, 2, 3)\nend t',
+      'use f as renamed from helpers\non t\n renamed()\n renamed(1)\n renamed(1, 2)\n renamed(1, 2, 3)\nend t',
       {
         libraries: {
           helpers: {

@@ -518,3 +518,18 @@ test('formats repeat counting clauses and preserves lowering (ADR 0198)', () => 
   expect(formatSource(formatted).source).toBe(formatted);
   expect(code(formatted)).toBe(code(source));
 });
+
+test('formats per-name use aliases as written (ADR 0201)', () => {
+  const source = [
+    'use   pad ,  trim   as   tidy ,  split   from   text',
+    'use  trim  as  trim  from  text',
+    '',
+  ].join('\n');
+  const formatted = [
+    'use pad, trim as tidy, split from text',
+    'use trim as trim from text',
+    '',
+  ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+});

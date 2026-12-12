@@ -625,23 +625,27 @@ export class Parser {
     return { k: 'ShapeMap', fields, open };
   }
 
+  useItem(): { alias: string | null; name: string } {
+    const name = this.name('an imported name');
+    let alias: string | null = null;
+    if (this.atOperatorWord('as')) {
+      this.next('operator');
+      alias = this.name('a name after `as`');
+    }
+    return { name, alias };
+  }
+
   use(): Node {
     this.next();
-    const names = [this.name('an imported name')];
+    const items = [this.useItem()];
     while (this.isOp(this.peek(0, 'operator'), ',')) {
       this.next('operator');
-      names.push(this.name('an imported name'));
+      items.push(this.useItem());
     }
     this.expectWord('from', 'operator');
     const library = this.name('a Library name');
-    let rename: string | null = null;
-    // `as` renames, so it follows a single imported name only.
-    if (names.length === 1 && this.atOperatorWord('as')) {
-      this.next('operator');
-      rename = this.name('a name after `as`');
-    }
     this.endOfStatement();
-    return { k: 'Use', names, library, rename };
+    return { k: 'Use', items, library };
   }
 
   // `any message` after `on`, `pass` or a Handler's `end` names the Fallback

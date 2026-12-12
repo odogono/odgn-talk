@@ -502,7 +502,12 @@ export const resolveHostCommands = (
         element.binding?.importedFrom &&
         offered.has(element.text)
       ) {
-        report('name clash', element);
+        const ref = element.binding.importedFrom;
+        report(
+          'name clash',
+          element,
+          `name clash: ${element.text} (rename with \`as\`, e.g. \`use ${ref.name} as ... from ${ref.library}\`)`,
+        );
       }
       continue;
     }

@@ -49,7 +49,7 @@ A Reserved Word is never a Name, anywhere. Each one is reserved for a reason:
 | `all` | straight after `wait for` (a Join) |
 | `an` | as `a` |
 | `any` | after `on`, `pass` or a Handler's `end`, before `message` (the Fallback Handler) |
-| `as` | after an operand (a conversion); after a pattern (binding the whole value); after the Library name in `use`, before the new name; after a Text Pattern element; after the value of a Binary Pattern build field |
+| `as` | after an operand (a conversion); after a pattern (binding the whole value); after an imported name in `use`, before its local name; after a Text Pattern element; after the value of a Binary Pattern build field |
 | `at` | after `is` or `is not`, before `least` or `most`; operator position, Path Access `x at p`, outside a Command Call's or Operation call's direct arguments |
 | `before` | after the value in `put`; after a catch pattern, before `unwind`; after `comes` |
 | `begin` | after `does not`, before `with` |
@@ -158,7 +158,8 @@ ShapeTerm      ::= 'optional' ShapeTerm
                       kind, a Unit or a named Shape is a load rule */
 ShapeMap       ::= '{' ( ShapeField ( ',' ShapeField )* ( ',' '...' )? | '...' )? '}'
 ShapeField     ::= MapKey 'optional'? ShapeExpr
-Use            ::= 'use' Name ( ( ',' Name )+ 'from' Name | 'from' Name ( 'as' Name )? ) NL
+Use            ::= 'use' UseItem ( ',' UseItem )* 'from' Name NL
+UseItem        ::= Name ( 'as' Name )?
 Function       ::= 'function' Name ( Parameter ( ',' Parameter )* )? NL Block 'end' Name? NL
                    /* a Name after `end`, if present, is the function's name */
 Parameter      ::= Name ( 'is' 'not'? Article Kind )? ( '=' Expression )?
@@ -173,7 +174,7 @@ Entry          ::= NL* ( Declaration | Statement NL | Expression NL )
 - **Top level:** a Script or Library is a sequence of declarations, and a top-level line can only start one. A statement at top level is a syntax error at its first token.
 - **Declarations are decided on their first token,** except `script variable`, which is decided on two. `use`, `constant`, `shape`, `private`, `script` and `variable` are contextual, since a top-level line can't start anything else.
 - **`=`** in a Script Variable or Constant means "starts as", and in a function's parameters "defaults to". It is equality everywhere else.
-- **`use … as`** renames a single imported name (`use trim from text as tidy`). After two or more names, `as` is a syntax error.
+- **`use … as`** renames any imported name in the list (`use pad, trim as tidy from text`; [ADR 0201](../docs/adr/0201-use-aliases-attach-to-each-imported-name.md)). Each item may carry its own `as` alias; `as` after the Library name is a syntax error.
 - **`private`** goes before a Handler, a function, a Constant or a Shape declaration. It is a load error in a Script ([chapter 7](07-libraries-and-the-standard-library.md)).
 - **Shape declarations:** `shape Name is` and a Shape Expression declare a named Shape ([ADR 0168](../docs/adr/0168-scripts-declare-named-shapes-in-an-english-spelling.md), [ADR 0191](../docs/adr/0191-shapes-accept-scalar-literal-values.md)). `or` joins Shape Terms and binds loosest; brackets group. At the start of a Shape Term, `optional` wraps the next term, `list` or `object` followed by `of` is a wrapper, and `a` or `an` followed by `quantity of` names a Unit Kind; otherwise those words are kinds or Names. Straight after a Shape Map field's `:`, `optional` marks the field optional instead. `...` may only be a Shape Map's last entry. A Unit in a Shape Term may be a Compound Unit, lexed as after `as`. A scalar `Literal` (static text, signed number or Quantity, `true`, `false` or `nothing`) is a literal-value Shape (`nothing` lowers to the `"nothing"` kind); interpolated text is a syntax error there. Which Name is a kind, a Unit or a named Shape is a load rule ([chapter 7](07-libraries-and-the-standard-library.md#shape-declarations)).
 - **Functions** take a list of names, with no Destructuring. Each parameter may carry a Parameter Shape (`is a` / `is an` and a Kind, [ADR 0192](../docs/adr/0192-functions-may-require-a-shape-of-a-parameter.md)) before any `=` default; `is not a` parses and is the load diagnostic `negated shape`. A Name after `end`, if present, must be the function's name.
@@ -183,7 +184,7 @@ Entry          ::= NL* ( Declaration | Statement NL | Expression NL )
 >
 > ```talk
 > use pad, trim from text
-> use sum from list as total
+> use sum as total from list
 > script variable visits = 0
 > constant welcome = "Hello"
 >
@@ -845,7 +846,7 @@ A local Handler may share a Script Variable's or Constant's name without a `name
 | --- | --- | --- | --- |
 | `unknown name` | A Name resolves to nothing (chapter 4), including a well-known object the Host didn't bind, or a Binary Pattern size names a name that isn't bound earlier in the pattern | the Name | [ADR 0016](../docs/adr/0016-messages-reach-scripts-through-core-owned-object-parents.md), [ADR 0019](../docs/adr/0019-one-predictive-grammar-with-contextual-keywords.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `not a value` | The bare name of a Handler or a Built-in function is used as a value | the name | [ADR 0025](../docs/adr/0025-lambdas-are-first-class-function-values-that-run-in-their-home-script.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
-| `name clash` | A name has two meanings: a variable named like a function of the unit or an Import, a parameter, pattern binding, Capture, counting target or collecting target named like a Script Variable, a Constant or a well-known object, a counting or collecting target named like a name its own `repeat for each` pattern binds or the same loop's other `counting`/`collecting` target, an imported name, after any rename, named like a local Handler, function, Constant, Script Variable or well-known object, two Imports of one name, or a Library Handler that an importer also defines | the later of the two in the source; for an Import, its name in the `use` line | [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md), [ADR 0198](../docs/adr/0198-maps-support-is-in-and-repeat-for-each-and-repeat-accepts-counting.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
+| `name clash` | A name has two meanings: a variable named like a function of the unit or an Import, a parameter, pattern binding, Capture, counting target or collecting target named like a Script Variable, a Constant or a well-known object, a counting or collecting target named like a name its own `repeat for each` pattern binds or the same loop's other `counting`/`collecting` target, an imported name, after any rename, named like a local Handler, function, Constant, Script Variable or well-known object, two Imports of one name, or a Library Handler that an importer also defines | the later of the two in the source; for an Import, its local name in the `use` line | [ADR 0020](../docs/adr/0020-scripts-share-code-through-stateless-libraries.md), [ADR 0059](../docs/adr/0059-a-repeat-may-collect-its-results.md), [ADR 0198](../docs/adr/0198-maps-support-is-in-and-repeat-for-each-and-repeat-accepts-counting.md), [ADR 0201](../docs/adr/0201-use-aliases-attach-to-each-imported-name.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `duplicate name` | One pattern binds the same Name twice, a Text Pattern has two Captures with one name, or an offer repeats a parameter Name | the second | [ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md), [#115](https://github.com/odogono/odgn-talk/issues/115) |
 | `duplicate offer` | A try declares two offers with the same Name | the second offer Name | [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [#387](https://github.com/odogono/odgn-talk/issues/387) |
 | `not in recovery` | A choice is outside a lexically enclosing Recovery Catch; functions and Lambdas reset permission | `choose` | [ADR 0060](../docs/adr/0060-errors-may-transfer-to-named-recovery-offers-chosen-before-unwinding.md), [#387](https://github.com/odogono/odgn-talk/issues/387) |

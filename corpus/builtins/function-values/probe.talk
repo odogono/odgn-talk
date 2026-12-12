@@ -1,7 +1,7 @@
 -- probe.talk: the function-values case's Script.
 
 use pad, maker from tools
-use pad from tools as padLeft
+use pad as padLeft from tools
 
 script variable log = []
 script variable kept = nothing

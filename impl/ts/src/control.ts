@@ -9,7 +9,7 @@ import type {
 } from './semantic';
 
 type Leaf = SemanticName | SemanticToken;
-export type Report = (code: DiagnosticCode, at: Leaf) => void;
+export type Report = (code: DiagnosticCode, at: Leaf, message?: string) => void;
 type Context = {
   /** The loop depth at the innermost enclosing `finally` block, if any. */
   finally: number | null;
