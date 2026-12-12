@@ -1469,6 +1469,32 @@ test('per-name use aliases resolve each item independently, suppress completion 
   const def = multi.request('textDocument/definition', at(0, 14));
   expect(def.uri).toContain('maths.talk');
   expect(def.range.start).toEqual({ line: 1, character: 9 });
+  expect(
+    multi.request('textDocument/references', {
+      ...at(0, 22),
+      context: { includeDeclaration: true },
+    }),
+  ).toHaveLength(5);
+  const aliasRename = multi.request('textDocument/rename', {
+    ...at(0, 22),
+    newName: 'doubled',
+  });
+  expect(aliasRename.changes[uri]).toEqual([
+    {
+      range: {
+        start: { line: 0, character: 21 },
+        end: { line: 0, character: 27 },
+      },
+      newText: 'doubled',
+    },
+    {
+      range: {
+        start: { line: 2, character: 14 },
+        end: { line: 2, character: 20 },
+      },
+      newText: 'doubled',
+    },
+  ]);
 
   // Completion suppresses export names after `as `, then resumes after `, `.
   expect(

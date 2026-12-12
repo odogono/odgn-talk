@@ -881,7 +881,7 @@ const Checker = struct {
                             try c.report(.unknown_import, n);
                             continue;
                         }
-                        const local = item.alias orelse n;
+                        const local = item.local();
                         const entry = try c.imports.getOrPut(c.scratch, c.text(local));
                         if (entry.found_existing) {
                             try c.report(.name_clash, local);

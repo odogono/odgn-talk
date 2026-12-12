@@ -655,7 +655,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                 const library = t.text(u.library);
                 for (u.items) |item| {
                     const ex = check.libraryExport(context, library, t.text(item.name)) orelse continue;
-                    try names.append(g.gpa, .{ .name = t.text(item.alias orelse item.name), .unit = library, .export_ = ex });
+                    try names.append(g.gpa, .{ .name = t.text(item.local()), .unit = library, .export_ = ex });
                 }
             };
             // Lowered code and names borrow only the source or the checker
@@ -824,7 +824,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                         // and `on move x to y` are two names.
                         .handler => |h| if (h.fallback) s.handlerUnit("any message", .fallback) != null else s.handlerUnit(try handlerSelector(a, t, h), .handler) != null,
                         .use => |u| for (u.items) |item| {
-                            if (s.hasName(t.text(item.alias orelse item.name))) break true;
+                            if (s.hasName(t.text(item.local()))) break true;
                         } else false,
                     };
                     if (reused) {

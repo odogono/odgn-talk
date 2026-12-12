@@ -2,7 +2,7 @@ import { checkConstructs } from './constructs';
 import { checkShapes } from './shapes';
 import { checkDecisions } from './decisions';
 import { declarationDocs } from './documentation';
-import { checkControl } from './control';
+import { checkControl, importClashMessage } from './control';
 import { checkEffects, resolveHostCommands, type GrantDecls } from './effects';
 import { checkSuspension } from './suspension';
 import { builtins, diagnosticCodes, libraryExports } from './generated/syntax';
@@ -952,9 +952,7 @@ const checkParsed = (
     report(
       'name clash',
       target,
-      imported && ref
-        ? `name clash: ${target.v} (rename with \`as\`, e.g. \`use ${ref.name} as ... from ${ref.library}\`)`
-        : undefined,
+      imported && ref ? importClashMessage(target.v, ref) : undefined,
     );
   };
   // Only a name clash needs it, so build it on first use.

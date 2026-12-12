@@ -101,7 +101,7 @@ The grammar is written once, in a normative notation. The parts most likely to d
 - **Narrowed by ADR 0020:**
   - The loader's `and wait` check covers Command Calls too: a Command Call to a Handler that may suspend, local or imported, is written `name args and wait`, checked both ways, with the result left in `it`.
   - Functions, and Handlers called function-style, may never suspend, which settles the syntax sketch's `put report(s, day) into …`.
-  - `use`, `from`, `as`, `constant` and `private` start top-level declarations, and none of them is reserved. Amended by [ADR 0190](0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md): `from` is now reserved (and allowed as an Argument Label).
+  - `use`, `from`, `as`, `constant` and `private` start top-level declarations, and none of them is reserved. Amended by [ADR 0190](0190-from-is-a-reserved-argument-label-and-at-always-yields-to-labels-in-call-arguments.md): `from` is now reserved (and allowed as an Argument Label). Narrowed by [ADR 0201](0201-use-aliases-attach-to-each-imported-name.md): `as` in `use` attaches to each imported name (`use a, b as c from lib`) and the trailing `use a from lib as c` form is removed.
 - **Narrowed by ADR 0021:**
   - The built-in property list is `length`, `keys`, `values`, `items`, `lines`, `words`, `characters`, `bytes` and `code points`. Every other function, Script functions included, is called `f(x, y)`, which settles `the f of x`.
   - A Guard may call Built-ins but never a Script or Library function.

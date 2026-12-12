@@ -431,7 +431,7 @@ const Lowerer = struct {
             for (u.items) |item| {
                 const name = l.text(item.name);
                 const ex = check.libraryExport(l.options.context, library, name);
-                const local = if (item.alias) |a| l.text(a) else name;
+                const local = l.text(item.local());
                 try l.imports.put(l.a, local, .{ .library = library, .name = name, .kind = if (ex) |e| e.kind else .function, .shape = if (ex) |e| e.shape else false });
             }
         };
@@ -439,7 +439,7 @@ const Lowerer = struct {
         // parameter defaults.
         for (decls) |d| switch (d.data) {
             .use => |u| for (u.items) |item| {
-                const local = if (item.alias) |a| l.text(a) else l.text(item.name);
+                const local = l.text(item.local());
                 const im = l.imports.get(local).?;
                 if (im.kind == .constant) try l.definitions.append(l.a, try l.print("{s}:{s}", .{ im.library, im.name }));
             },

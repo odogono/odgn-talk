@@ -272,7 +272,7 @@ fn declarationsIn(arena: Allocator, tree: *const ast.Tree) Allocator.Error![]con
                 x.name = tree.text(u.library);
                 x.signature = source[start..head_end];
                 var imports: std.ArrayList(Import) = .empty;
-                for (u.items) |item| try imports.append(arena, .{ .name = tree.text(item.name), .local = tree.text(item.alias orelse item.name) });
+                for (u.items) |item| try imports.append(arena, .{ .name = tree.text(item.name), .local = tree.text(item.local()) });
                 x.imports = imports.items;
             },
         }

@@ -6,7 +6,7 @@
 // Labels it writes are the declared ones, and each literal argument fits its
 // Shape.
 import { acceptsArgumentCount, type Shape } from './capabilities';
-import type { Report } from './control';
+import { importClashMessage, type Report } from './control';
 import {
   argumentPositions,
   hostCommands,
@@ -502,11 +502,10 @@ export const resolveHostCommands = (
         element.binding?.importedFrom &&
         offered.has(element.text)
       ) {
-        const ref = element.binding.importedFrom;
         report(
           'name clash',
           element,
-          `name clash: ${element.text} (rename with \`as\`, e.g. \`use ${ref.name} as ... from ${ref.library}\`)`,
+          importClashMessage(element.text, element.binding.importedFrom),
         );
       }
       continue;
