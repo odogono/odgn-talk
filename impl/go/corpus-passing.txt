@@ -142,6 +142,7 @@ capabilities/standard-user-timeout
 collecting/condition-target
 collecting/counting
 collecting/exit
+collecting/integer-ranges
 collecting/next-filter
 collecting/partial-error
 collecting/waiting-body

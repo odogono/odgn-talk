@@ -1,0 +1,10 @@
+# Unblessed: ordinary integer Range boundaries (#2506); first blessing awaits human review.
+> load walks identity=77aeab3ccbfdb66fd0ee6a52a4348e3b39ff0cfe64916bfbb8ec6b7c1dcda4fd
+> request d1 to=walks message=runAll
+> pump clock=2026-10-06T12:00:00Z
+raise walks/r1 code="wrong kind" at=walks:49 pos=9:5
+seg walks/r1 start delivery=d1 handler=runAll clause=1 fuel=136 alloc=943 state=0 end=return
+run walks/r1 outcome=completed delivery=d1 handler=runAll value=[[9223372036854775808], [-9999999999999999999999999999999999, -9999999999999999999999999999999998], [9999999999999999999999999999999998, 9999999999999999999999999999999999], "wrong kind", "integer", "number", 2.5] fuel=136 alloc=943
+pumped state=idle fuel=136
+> vars
+vars walks

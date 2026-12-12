@@ -1,0 +1,14 @@
+on runAll
+  repeat for each i in 9223372036854775808..9223372036854775808 collecting i into singleton
+  end repeat
+  repeat for each i in -9999999999999999999999999999999999..-9999999999999999999999999999999998 collecting i into low
+  end repeat
+  repeat for each i in 9999999999999999999999999999999998..9999999999999999999999999999999999 collecting i into high
+  end repeat
+  try
+    repeat for each i in 1..2.5
+    end repeat
+  catch err
+    return [singleton, low, high, the code of err, the expected of err, the got of err, the value of err]
+  end try
+end runAll
