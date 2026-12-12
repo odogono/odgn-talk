@@ -369,6 +369,7 @@ An operand stack slot. An iterator, reader or replacement that several slots sha
 | 2 | reader | A Bytes reader. | shared: `ref`; reader: `reader` |
 | 3 | replacement | A Text Pattern replacement. | shared: `ref`; replacement: `replacement` |
 | 4 | deadline | A timeout block's deadline. | at: `sint`; us: `sint` |
+| 5 | stepped iterator | A stepped integer-range iterator ([ADR 0200](../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)). | shared: `ref`; stepped iterator: `stepped iterator` |
 
 #### control
 
@@ -973,6 +974,16 @@ An iteration in progress.
 | subject | `optional value` | What it iterates. |
 | position | `uint` | Its position. |
 | left | `uint` | How many items are left. |
+
+#### stepped iterator
+
+A stepped integer-range iteration in progress ([ADR 0200](../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)).
+
+| Field | Type | Is |
+| --- | --- | --- |
+| subject | `value` | The integer range it walks, with its ends as written. |
+| step | `decimal` | The signed nonzero integer step, canonical with exponent 0. |
+| cursor | `optional decimal` | The next integer to yield, canonical with exponent 0, or none when exhausted. |
 
 #### reader
 

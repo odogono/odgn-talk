@@ -134,7 +134,7 @@ fn step(a: Allocator, unit: *const lower.Unit, out: *Shapes, work: *std.ArrayLis
             try next.appendSlice(a, shape);
             try next.append(a, .value);
         },
-        .iterate, .iterate_times => {
+        .iterate, .iterate_by, .iterate_times => {
             try next.appendSlice(a, popped);
             try next.append(a, .iterator);
         },

@@ -1185,8 +1185,18 @@ class BodyLowering {
       finallies: this.finallies.length,
     };
     if (head.k === 'each' || head.k === 'times') {
-      yield this.expr(head.k === 'each' ? head.src : head.count);
-      this.emit(at, head.k === 'each' ? 'iterate' : 'iterate-times');
+      if (head.k === 'each') {
+        yield this.expr(head.src);
+        if (head.step) {
+          yield this.expr(head.step);
+          this.emit(at, 'iterate-by');
+        } else {
+          this.emit(at, 'iterate');
+        }
+      } else {
+        yield this.expr(head.count);
+        this.emit(at, 'iterate-times');
+      }
       this.iterators++;
       this.place(loop.top);
       this.starts.add(this.code.length);

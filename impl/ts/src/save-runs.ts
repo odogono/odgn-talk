@@ -54,6 +54,7 @@ import {
 } from './save-marks';
 import {
   bytes,
+  decimalParts,
   listValues,
   map as mapValue,
   nothing as nothingValue,
@@ -62,10 +63,11 @@ import {
   Value,
   type Value as V,
 } from './values';
+import { integerOf } from './decimal';
 import { defaultLimits, iteratorOver, msOf, type LimitName } from './machine';
 import type { Body } from './code-unit';
 import { ScriptError as ScriptErrorClass } from './errors';
-import { subjectText as subjectUnits } from './operations';
+import { isKind, subjectText as subjectUnits } from './operations';
 import type { Waits } from './waits';
 import { MUSICAL_CLOCK } from './standard-capabilities';
 
@@ -243,6 +245,15 @@ class RunWriter {
               subject: item.source ?? undefined,
               position: item.source ? BigInt(item.at) : 0n,
               left: item.source ? 0 : item.count - item.at,
+            })),
+          };
+        case 'stepped-iterator':
+          return {
+            k: 'stepped-iterator',
+            it: this.shared(item, () => ({
+              subject: item.source,
+              step: item.step,
+              cursor: item.cursor,
             })),
           };
         case 'reader':
@@ -960,6 +971,30 @@ export const runFromRecord = (
           } else {
             made = { k: 'iterator', source, at: 0, count: it.left };
           }
+        } else if (slot.k === 'stepped-iterator') {
+          const it = slot.it;
+          const subject = it.subject;
+          bad(subject.kind === 'range');
+          const { from, to } = subject.asRange()!;
+          const whole = (x: Value) => isKind(x, 'integer').asBool();
+          bad(whole(from) && whole(to));
+          bad(it.step !== 0n);
+          const start = integerOf(decimalParts(from.asDecimal()!));
+          const end = integerOf(decimalParts(to.asDecimal()!));
+          if (it.cursor !== null) {
+            const inBounds =
+              it.step > 0n
+                ? it.cursor >= start && it.cursor <= end
+                : it.cursor <= start && it.cursor >= end;
+            bad(inBounds && (it.cursor - start) % it.step === 0n);
+          }
+          made = {
+            k: 'stepped-iterator',
+            source: subject,
+            step: it.step,
+            end,
+            cursor: it.cursor,
+          };
         } else if (slot.k === 'reader') {
           const b = slot.it.subject.bytesView();
           bad(b && slot.it.position <= b.length);

@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 4
+version = 5
 
 [[primitive]]
 name = "magic"
@@ -1603,6 +1603,25 @@ type = "uint"
 is = "How many items are left."
 
 [[record]]
+name = "stepped iterator"
+holds = "A stepped integer-range iteration in progress (ADR 0200)."
+
+[[record.field]]
+name = "subject"
+type = "value"
+is = "The integer range it walks, with its ends as written."
+
+[[record.field]]
+name = "step"
+type = "decimal"
+is = "The signed nonzero integer step, canonical with exponent 0."
+
+[[record.field]]
+name = "cursor"
+type = "optional decimal"
+is = "The next integer to yield, canonical with exponent 0, or none when exhausted."
+
+[[record]]
 name = "reader"
 holds = "A Bytes reader in progress."
 
@@ -1997,7 +2016,7 @@ is = "An iterator."
 [[union.variant.field]]
 name = "shared"
 type = "ref"
-is = "An iterator already written, by the order they were first written; or none, and the iterator follows."
+is = "An iterator already written, by the order they were first written across `iterator` and `stepped iterator`; or none, and the iterator follows. Referring to a `stepped iterator` is `invalid save`."
 
 [[union.variant.field]]
 name = "iterator"
@@ -2048,6 +2067,21 @@ is = "The deadline, in microseconds since the Unix epoch."
 name = "us"
 type = "sint"
 is = "The block's duration, in microseconds."
+
+[[union.variant]]
+tag = 5
+name = "stepped iterator"
+is = "A stepped integer-range iterator (ADR 0200)."
+
+[[union.variant.field]]
+name = "shared"
+type = "ref"
+is = "A stepped iterator already written, by the order they were first written across `iterator` and `stepped iterator`; or none, and the stepped iterator follows. Referring to an ordinary `iterator` is `invalid save`."
+
+[[union.variant.field]]
+name = "stepped iterator"
+type = "stepped iterator"
+is = "Present only when `shared` is none."
 
 [[union]]
 name = "control"

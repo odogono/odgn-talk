@@ -49,11 +49,7 @@ end unique
 --| `xs` in reverse order
 function reverse xs
   needList(xs)
-  put [] into backwards
-  put the length of xs into i
-  repeat while i > 0
-    put item i of xs after backwards
-    subtract 1 from i
+  repeat for each i in (the length of xs)..1 by -1 collecting item i of xs into backwards
   end repeat
   return backwards
 end reverse

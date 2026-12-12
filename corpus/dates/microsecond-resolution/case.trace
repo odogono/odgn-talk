@@ -1,4 +1,4 @@
-> load micro identity=b3b371e9690e7043b22a039c9d979722d8c197abf98d639dd3f19391b667f258
+> load micro identity=7c07cf718512f350eae614d00f5b9deee130b113b54684b4479b08e45a35738f
 > deliver d1 to=micro message=go
 > deliver d2 to=micro message=invalid
 > pump clock=2026-10-16T09:00:00Z

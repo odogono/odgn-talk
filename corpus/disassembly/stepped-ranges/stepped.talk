@@ -1,0 +1,8 @@
+-- Stepped integer-range loops lower to `iterate-by` and reuse `next` (ADR 0200).
+on walk positions, stride
+  repeat for each i in positions by stride counting k collecting [k, i] into visited
+  end repeat
+  repeat for each j in 1..10 by 1
+  end repeat
+  return visited
+end walk

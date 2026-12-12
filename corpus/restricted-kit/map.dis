@@ -100,13 +100,13 @@ bodies
   27 function selectMapping (value, path) locals 16 1216..1479
   28 function mappingLocation (number, rule, selected, position) locals 8 1480..1515
   29 function mappingFailure (location, stage, failure) locals 6 1516..1535
-  30 function mappingWrite (built, path, value) locals 11 1536..1624
-  31 function withPath (m, path, v) locals 4 1625..1634
-  32 function withoutPath (m, path) locals 4 1635..1654
-  33 function hasPath (m, path) locals 3 1655..1662
-  34 function pathSteps (path) locals 3 1663..1694
-  35 function placeAt (c, path, i, v, taken) locals 11 1695..1793
-  36 function removeAt (c, path, i, taken) locals 10 1794..1915
+  30 function mappingWrite (built, path, value) locals 11 1536..1618
+  31 function withPath (m, path, v) locals 4 1619..1628
+  32 function withoutPath (m, path) locals 4 1629..1648
+  33 function hasPath (m, path) locals 3 1649..1656
+  34 function pathSteps (path) locals 3 1657..1688
+  35 function placeAt (c, path, i, v, taken) locals 11 1689..1787
+  36 function removeAt (c, path, i, taken) locals 10 1788..1909
 code
   0000 83:36 const 0 ; nothing
   0001 83:26 store-definition lookup.default
@@ -1693,337 +1693,331 @@ code
   1582 427:3 load 8 ; (8)
   1583 427:18 set-key-computed
   1584 427:3 store 5 ; current
-  1585 428:12 const 4 ; 1
-  1586 428:3 store 8 ; (8)
-  1587 428:3 load 6 ; index
-  1588 428:3 load 8 ; (8)
-  1589 428:3 subtract
-  1590 428:3 store 6 ; index
-  1591 429:16 load 6 ; index
-  1592 429:24 const 9 ; 0
-  1593 429:22 greater
-  1594 429:3 branch-false 1621
-  1595 430:14 load 6 ; index
-  1596 430:23 load 4 ; parents
-  1597 430:9 chunk-get item
-  1598 430:5 store 7 ; parent
-  1599 431:9 load 5 ; current
-  1600 431:5 store 8 ; (8)
-  1601 431:32 load 6 ; index
-  1602 431:41 load 2 ; path
-  1603 431:27 chunk-get item
-  1604 431:22 store 9 ; (9)
-  1605 431:5 load 7 ; parent
-  1606 431:5 store 10 ; (10)
-  1607 431:22 load 9 ; (9)
-  1608 431:22 load 10 ; (10)
-  1609 431:5 load 8 ; (8)
-  1610 431:22 set-key-computed
-  1611 431:5 store 7 ; parent
-  1612 432:9 load 7 ; parent
-  1613 432:5 store 5 ; current
-  1614 433:14 const 4 ; 1
-  1615 433:5 store 8 ; (8)
-  1616 433:5 load 6 ; index
-  1617 433:5 load 8 ; (8)
-  1618 433:5 subtract
-  1619 433:5 store 6 ; index
-  1620 429:3 jump 1591
-  1621 435:10 load 5 ; current
-  1622 435:3 return
-  1623 436:1 const 0 ; nothing
-  1624 436:1 return
-  1625 442:18 load 1 ; m
-  1626 442:31 load 2 ; path
-  1627 442:21 call 34 1 ; pathSteps
-  1628 442:38 const 4 ; 1
-  1629 442:41 load 3 ; v
-  1630 442:44 list 0
-  1631 442:10 call 35 5 ; placeAt
-  1632 442:3 return
-  1633 443:1 const 0 ; nothing
-  1634 443:1 return
-  1635 447:17 load 2 ; path
-  1636 447:7 call 34 1 ; pathSteps
-  1637 447:3 store 3 ; steps
-  1638 448:20 load 3 ; steps
-  1639 448:6 property length
-  1640 448:28 const 9 ; 0
-  1641 448:26 equal
-  1642 448:3 branch-false 1647
-  1643 448:47 const 66 ; "withoutPath"
-  1644 448:62 load 2 ; path
-  1645 448:35 call 12 2 ; outOfDomain
-  1646 448:35 store 0 ; it
-  1647 449:19 load 1 ; m
-  1648 449:22 load 3 ; steps
-  1649 449:29 const 4 ; 1
-  1650 449:32 list 0
-  1651 449:10 call 36 4 ; removeAt
-  1652 449:3 return
-  1653 450:1 const 0 ; nothing
-  1654 450:1 return
-  1655 454:17 load 1 ; m
-  1656 454:20 load 2 ; path
-  1657 454:10 call 7 2 ; lookup
-  1658 454:33 const 0 ; nothing
-  1659 454:26 not-equal
-  1660 454:3 return
-  1661 455:1 const 0 ; nothing
-  1662 455:1 return
-  1663 460:6 load 1 ; path
-  1664 460:11 is-kind path
-  1665 460:3 branch-false 1669
-  1666 460:33 load 1 ; path
-  1667 460:38 convert list
-  1668 460:26 return
-  1669 461:12 load 1 ; path
-  1670 461:3 call 16 1 ; needList
-  1671 461:3 store 0 ; it
-  1672 462:27 load 1 ; path
-  1673 462:3 iterate
-  1674 462:3 next 1690
-  1675 462:3 store 2 ; step
-  1676 463:8 load 2 ; step
-  1677 463:13 is-kind number
-  1678 463:5 branch-false 1682
-  1679 463:42 load 2 ; step
-  1680 463:30 call 15 1 ; needInteger
-  1681 463:30 store 0 ; it
-  1682 464:8 load 2 ; step
-  1683 464:13 is-kind number
-  1684 464:13 not
-  1685 464:5 branch-false 1689
-  1686 464:43 load 2 ; step
-  1687 464:34 call 13 1 ; needText
-  1688 464:34 store 0 ; it
-  1689 462:3 jump 1674
-  1690 462:3 pop
-  1691 466:10 load 1 ; path
-  1692 466:3 return
-  1693 467:1 const 0 ; nothing
-  1694 467:1 return
-  1695 472:6 load 3 ; i
-  1696 472:24 load 2 ; path
-  1697 472:10 property length
-  1698 472:8 greater
-  1699 472:3 branch-false 1702
-  1700 472:41 load 4 ; v
-  1701 472:34 return
-  1702 473:12 load 3 ; i
-  1703 473:17 load 2 ; path
-  1704 473:7 chunk-get item
-  1705 473:3 store 6 ; step
-  1706 474:7 load 5 ; taken
-  1707 474:3 store 7 ; below
-  1708 475:7 load 6 ; step
-  1709 475:3 store 8 ; (8)
-  1710 475:3 load 7 ; below
-  1711 475:3 load 8 ; (8)
-  1712 475:3 append
-  1713 475:3 store 7 ; below
-  1714 476:6 load 6 ; step
-  1715 476:11 is-kind text
-  1716 476:3 branch-false 1754
-  1717 477:8 load 1 ; c
-  1718 477:10 is-kind map
-  1719 477:10 not
-  1720 477:5 branch-false 1726
-  1721 477:40 const 5 ; "map"
-  1722 477:47 load 1 ; c
-  1723 477:50 load 5 ; taken
-  1724 477:28 call 9 3 ; wrongKindAt
-  1725 477:28 store 0 ; it
-  1726 478:8 load 3 ; i
-  1727 478:26 load 2 ; path
-  1728 478:12 property length
-  1729 478:10 less
-  1730 478:5 branch-false 1742
-  1731 478:53 load 6 ; step
-  1732 478:62 load 1 ; c
-  1733 478:48 get-key-computed
-  1734 478:65 load 2 ; path
-  1735 478:71 load 3 ; i
-  1736 478:75 const 4 ; 1
-  1737 478:73 add
-  1738 478:78 load 4 ; v
-  1739 478:81 load 7 ; below
-  1740 478:40 call 35 5 ; placeAt
-  1741 478:36 store 4 ; v
-  1742 479:9 load 4 ; v
-  1743 479:5 store 8 ; (8)
-  1744 479:21 load 6 ; step
-  1745 479:16 store 9 ; (9)
-  1746 479:5 load 1 ; c
-  1747 479:5 store 10 ; (10)
-  1748 479:16 load 9 ; (9)
-  1749 479:16 load 10 ; (10)
-  1750 479:5 load 8 ; (8)
-  1751 479:16 set-key-computed
-  1752 479:5 store 1 ; c
-  1753 476:3 jump 1790
-  1754 481:8 load 1 ; c
-  1755 481:10 is-kind list
-  1756 481:10 not
-  1757 481:5 branch-false 1763
-  1758 481:41 const 6 ; "list"
-  1759 481:49 load 1 ; c
-  1760 481:52 load 5 ; taken
-  1761 481:29 call 9 3 ; wrongKindAt
-  1762 481:29 store 0 ; it
-  1763 482:8 load 3 ; i
-  1764 482:26 load 2 ; path
-  1765 482:12 property length
-  1766 482:10 less
-  1767 482:5 branch-false 1779
-  1768 482:53 load 6 ; step
-  1769 482:61 load 1 ; c
-  1770 482:48 chunk-get item
-  1771 482:64 load 2 ; path
-  1772 482:70 load 3 ; i
-  1773 482:74 const 4 ; 1
-  1774 482:72 add
-  1775 482:77 load 4 ; v
-  1776 482:80 load 7 ; below
-  1777 482:40 call 35 5 ; placeAt
-  1778 482:36 store 4 ; v
-  1779 483:9 load 4 ; v
-  1780 483:5 store 8 ; (8)
-  1781 483:21 load 6 ; step
-  1782 483:16 store 9 ; (9)
-  1783 483:5 load 1 ; c
-  1784 483:5 store 10 ; (10)
-  1785 483:16 load 9 ; (9)
-  1786 483:16 load 10 ; (10)
-  1787 483:5 load 8 ; (8)
-  1788 483:16 chunk-set item
-  1789 483:5 store 1 ; c
-  1790 485:10 load 1 ; c
-  1791 485:3 return
-  1792 486:1 const 0 ; nothing
-  1793 486:1 return
-  1794 491:6 load 1 ; c
-  1795 491:11 const 0 ; nothing
-  1796 491:8 equal
-  1797 491:3 branch-false 1800
-  1798 491:31 load 1 ; c
-  1799 491:24 return
-  1800 492:12 load 3 ; i
-  1801 492:17 load 2 ; path
-  1802 492:7 chunk-get item
-  1803 492:3 store 5 ; step
-  1804 493:7 load 4 ; taken
-  1805 493:3 store 6 ; below
-  1806 494:7 load 5 ; step
-  1807 494:3 store 7 ; (7)
-  1808 494:3 load 6 ; below
-  1809 494:3 load 7 ; (7)
-  1810 494:3 append
-  1811 494:3 store 6 ; below
-  1812 495:6 load 5 ; step
-  1813 495:11 is-kind text
-  1814 495:3 branch-false 1864
-  1815 496:8 load 1 ; c
-  1816 496:10 is-kind map
-  1817 496:10 not
-  1818 496:5 branch-false 1824
-  1819 496:40 const 5 ; "map"
-  1820 496:47 load 1 ; c
-  1821 496:50 load 4 ; taken
-  1822 496:28 call 9 3 ; wrongKindAt
-  1823 496:28 store 0 ; it
-  1824 497:13 load 5 ; step
-  1825 497:22 load 1 ; c
-  1826 497:8 get-key-computed
-  1827 497:27 const 0 ; nothing
-  1828 497:24 equal
-  1829 497:5 branch-false 1832
-  1830 497:47 load 1 ; c
-  1831 497:40 return
-  1832 498:8 load 3 ; i
-  1833 498:26 load 2 ; path
-  1834 498:12 property length
-  1835 498:10 equal
-  1836 498:5 branch-false 1844
-  1837 499:19 load 5 ; step
-  1838 499:14 store 7 ; (7)
-  1839 499:14 load 7 ; (7)
-  1840 499:7 load 1 ; c
-  1841 499:14 delete-key-computed
-  1842 499:7 store 1 ; c
-  1843 498:5 jump 1863
-  1844 501:25 load 5 ; step
-  1845 501:34 load 1 ; c
-  1846 501:20 get-key-computed
-  1847 501:37 load 2 ; path
-  1848 501:43 load 3 ; i
-  1849 501:47 const 4 ; 1
-  1850 501:45 add
-  1851 501:50 load 6 ; below
-  1852 501:11 call 36 4 ; removeAt
-  1853 501:7 store 7 ; (7)
-  1854 501:67 load 5 ; step
-  1855 501:62 store 8 ; (8)
-  1856 501:7 load 1 ; c
-  1857 501:7 store 9 ; (9)
-  1858 501:62 load 8 ; (8)
-  1859 501:62 load 9 ; (9)
-  1860 501:7 load 7 ; (7)
-  1861 501:62 set-key-computed
-  1862 501:7 store 1 ; c
-  1863 495:3 jump 1912
-  1864 504:8 load 1 ; c
-  1865 504:10 is-kind list
-  1866 504:10 not
-  1867 504:5 branch-false 1873
-  1868 504:41 const 6 ; "list"
-  1869 504:49 load 1 ; c
-  1870 504:52 load 4 ; taken
-  1871 504:29 call 9 3 ; wrongKindAt
-  1872 504:29 store 0 ; it
-  1873 505:13 load 5 ; step
-  1874 505:21 load 1 ; c
-  1875 505:8 chunk-get item
-  1876 505:26 const 0 ; nothing
-  1877 505:23 equal
-  1878 505:5 branch-false 1881
-  1879 505:46 load 1 ; c
-  1880 505:39 return
-  1881 506:8 load 3 ; i
-  1882 506:26 load 2 ; path
-  1883 506:12 property length
-  1884 506:10 equal
-  1885 506:5 branch-false 1893
-  1886 507:19 load 5 ; step
-  1887 507:14 store 7 ; (7)
-  1888 507:14 load 7 ; (7)
-  1889 507:7 load 1 ; c
-  1890 507:14 chunk-delete item
-  1891 507:7 store 1 ; c
-  1892 506:5 jump 1912
-  1893 509:25 load 5 ; step
-  1894 509:33 load 1 ; c
-  1895 509:20 chunk-get item
-  1896 509:36 load 2 ; path
-  1897 509:42 load 3 ; i
-  1898 509:46 const 4 ; 1
-  1899 509:44 add
-  1900 509:49 load 6 ; below
-  1901 509:11 call 36 4 ; removeAt
-  1902 509:7 store 7 ; (7)
-  1903 509:66 load 5 ; step
-  1904 509:61 store 8 ; (8)
-  1905 509:7 load 1 ; c
-  1906 509:7 store 9 ; (9)
-  1907 509:61 load 8 ; (8)
-  1908 509:61 load 9 ; (9)
-  1909 509:7 load 7 ; (7)
-  1910 509:61 chunk-set item
-  1911 509:7 store 1 ; c
-  1912 512:10 load 1 ; c
-  1913 512:3 return
-  1914 513:1 const 0 ; nothing
-  1915 513:1 return
+  1585 428:43 load 4 ; parents
+  1586 428:29 property length
+  1587 428:53 const 4 ; 1
+  1588 428:51 range
+  1589 428:59 const 4 ; 1
+  1590 428:58 negate
+  1591 428:3 iterate-by
+  1592 428:3 next 1614
+  1593 428:3 store 6 ; index
+  1594 429:14 load 6 ; index
+  1595 429:23 load 4 ; parents
+  1596 429:9 chunk-get item
+  1597 429:5 store 7 ; parent
+  1598 430:9 load 5 ; current
+  1599 430:5 store 8 ; (8)
+  1600 430:32 load 6 ; index
+  1601 430:41 load 2 ; path
+  1602 430:27 chunk-get item
+  1603 430:22 store 9 ; (9)
+  1604 430:5 load 7 ; parent
+  1605 430:5 store 10 ; (10)
+  1606 430:22 load 9 ; (9)
+  1607 430:22 load 10 ; (10)
+  1608 430:5 load 8 ; (8)
+  1609 430:22 set-key-computed
+  1610 430:5 store 7 ; parent
+  1611 431:9 load 7 ; parent
+  1612 431:5 store 5 ; current
+  1613 428:3 jump 1592
+  1614 428:3 pop
+  1615 433:10 load 5 ; current
+  1616 433:3 return
+  1617 434:1 const 0 ; nothing
+  1618 434:1 return
+  1619 440:18 load 1 ; m
+  1620 440:31 load 2 ; path
+  1621 440:21 call 34 1 ; pathSteps
+  1622 440:38 const 4 ; 1
+  1623 440:41 load 3 ; v
+  1624 440:44 list 0
+  1625 440:10 call 35 5 ; placeAt
+  1626 440:3 return
+  1627 441:1 const 0 ; nothing
+  1628 441:1 return
+  1629 445:17 load 2 ; path
+  1630 445:7 call 34 1 ; pathSteps
+  1631 445:3 store 3 ; steps
+  1632 446:20 load 3 ; steps
+  1633 446:6 property length
+  1634 446:28 const 9 ; 0
+  1635 446:26 equal
+  1636 446:3 branch-false 1641
+  1637 446:47 const 66 ; "withoutPath"
+  1638 446:62 load 2 ; path
+  1639 446:35 call 12 2 ; outOfDomain
+  1640 446:35 store 0 ; it
+  1641 447:19 load 1 ; m
+  1642 447:22 load 3 ; steps
+  1643 447:29 const 4 ; 1
+  1644 447:32 list 0
+  1645 447:10 call 36 4 ; removeAt
+  1646 447:3 return
+  1647 448:1 const 0 ; nothing
+  1648 448:1 return
+  1649 452:17 load 1 ; m
+  1650 452:20 load 2 ; path
+  1651 452:10 call 7 2 ; lookup
+  1652 452:33 const 0 ; nothing
+  1653 452:26 not-equal
+  1654 452:3 return
+  1655 453:1 const 0 ; nothing
+  1656 453:1 return
+  1657 458:6 load 1 ; path
+  1658 458:11 is-kind path
+  1659 458:3 branch-false 1663
+  1660 458:33 load 1 ; path
+  1661 458:38 convert list
+  1662 458:26 return
+  1663 459:12 load 1 ; path
+  1664 459:3 call 16 1 ; needList
+  1665 459:3 store 0 ; it
+  1666 460:27 load 1 ; path
+  1667 460:3 iterate
+  1668 460:3 next 1684
+  1669 460:3 store 2 ; step
+  1670 461:8 load 2 ; step
+  1671 461:13 is-kind number
+  1672 461:5 branch-false 1676
+  1673 461:42 load 2 ; step
+  1674 461:30 call 15 1 ; needInteger
+  1675 461:30 store 0 ; it
+  1676 462:8 load 2 ; step
+  1677 462:13 is-kind number
+  1678 462:13 not
+  1679 462:5 branch-false 1683
+  1680 462:43 load 2 ; step
+  1681 462:34 call 13 1 ; needText
+  1682 462:34 store 0 ; it
+  1683 460:3 jump 1668
+  1684 460:3 pop
+  1685 464:10 load 1 ; path
+  1686 464:3 return
+  1687 465:1 const 0 ; nothing
+  1688 465:1 return
+  1689 470:6 load 3 ; i
+  1690 470:24 load 2 ; path
+  1691 470:10 property length
+  1692 470:8 greater
+  1693 470:3 branch-false 1696
+  1694 470:41 load 4 ; v
+  1695 470:34 return
+  1696 471:12 load 3 ; i
+  1697 471:17 load 2 ; path
+  1698 471:7 chunk-get item
+  1699 471:3 store 6 ; step
+  1700 472:7 load 5 ; taken
+  1701 472:3 store 7 ; below
+  1702 473:7 load 6 ; step
+  1703 473:3 store 8 ; (8)
+  1704 473:3 load 7 ; below
+  1705 473:3 load 8 ; (8)
+  1706 473:3 append
+  1707 473:3 store 7 ; below
+  1708 474:6 load 6 ; step
+  1709 474:11 is-kind text
+  1710 474:3 branch-false 1748
+  1711 475:8 load 1 ; c
+  1712 475:10 is-kind map
+  1713 475:10 not
+  1714 475:5 branch-false 1720
+  1715 475:40 const 5 ; "map"
+  1716 475:47 load 1 ; c
+  1717 475:50 load 5 ; taken
+  1718 475:28 call 9 3 ; wrongKindAt
+  1719 475:28 store 0 ; it
+  1720 476:8 load 3 ; i
+  1721 476:26 load 2 ; path
+  1722 476:12 property length
+  1723 476:10 less
+  1724 476:5 branch-false 1736
+  1725 476:53 load 6 ; step
+  1726 476:62 load 1 ; c
+  1727 476:48 get-key-computed
+  1728 476:65 load 2 ; path
+  1729 476:71 load 3 ; i
+  1730 476:75 const 4 ; 1
+  1731 476:73 add
+  1732 476:78 load 4 ; v
+  1733 476:81 load 7 ; below
+  1734 476:40 call 35 5 ; placeAt
+  1735 476:36 store 4 ; v
+  1736 477:9 load 4 ; v
+  1737 477:5 store 8 ; (8)
+  1738 477:21 load 6 ; step
+  1739 477:16 store 9 ; (9)
+  1740 477:5 load 1 ; c
+  1741 477:5 store 10 ; (10)
+  1742 477:16 load 9 ; (9)
+  1743 477:16 load 10 ; (10)
+  1744 477:5 load 8 ; (8)
+  1745 477:16 set-key-computed
+  1746 477:5 store 1 ; c
+  1747 474:3 jump 1784
+  1748 479:8 load 1 ; c
+  1749 479:10 is-kind list
+  1750 479:10 not
+  1751 479:5 branch-false 1757
+  1752 479:41 const 6 ; "list"
+  1753 479:49 load 1 ; c
+  1754 479:52 load 5 ; taken
+  1755 479:29 call 9 3 ; wrongKindAt
+  1756 479:29 store 0 ; it
+  1757 480:8 load 3 ; i
+  1758 480:26 load 2 ; path
+  1759 480:12 property length
+  1760 480:10 less
+  1761 480:5 branch-false 1773
+  1762 480:53 load 6 ; step
+  1763 480:61 load 1 ; c
+  1764 480:48 chunk-get item
+  1765 480:64 load 2 ; path
+  1766 480:70 load 3 ; i
+  1767 480:74 const 4 ; 1
+  1768 480:72 add
+  1769 480:77 load 4 ; v
+  1770 480:80 load 7 ; below
+  1771 480:40 call 35 5 ; placeAt
+  1772 480:36 store 4 ; v
+  1773 481:9 load 4 ; v
+  1774 481:5 store 8 ; (8)
+  1775 481:21 load 6 ; step
+  1776 481:16 store 9 ; (9)
+  1777 481:5 load 1 ; c
+  1778 481:5 store 10 ; (10)
+  1779 481:16 load 9 ; (9)
+  1780 481:16 load 10 ; (10)
+  1781 481:5 load 8 ; (8)
+  1782 481:16 chunk-set item
+  1783 481:5 store 1 ; c
+  1784 483:10 load 1 ; c
+  1785 483:3 return
+  1786 484:1 const 0 ; nothing
+  1787 484:1 return
+  1788 489:6 load 1 ; c
+  1789 489:11 const 0 ; nothing
+  1790 489:8 equal
+  1791 489:3 branch-false 1794
+  1792 489:31 load 1 ; c
+  1793 489:24 return
+  1794 490:12 load 3 ; i
+  1795 490:17 load 2 ; path
+  1796 490:7 chunk-get item
+  1797 490:3 store 5 ; step
+  1798 491:7 load 4 ; taken
+  1799 491:3 store 6 ; below
+  1800 492:7 load 5 ; step
+  1801 492:3 store 7 ; (7)
+  1802 492:3 load 6 ; below
+  1803 492:3 load 7 ; (7)
+  1804 492:3 append
+  1805 492:3 store 6 ; below
+  1806 493:6 load 5 ; step
+  1807 493:11 is-kind text
+  1808 493:3 branch-false 1858
+  1809 494:8 load 1 ; c
+  1810 494:10 is-kind map
+  1811 494:10 not
+  1812 494:5 branch-false 1818
+  1813 494:40 const 5 ; "map"
+  1814 494:47 load 1 ; c
+  1815 494:50 load 4 ; taken
+  1816 494:28 call 9 3 ; wrongKindAt
+  1817 494:28 store 0 ; it
+  1818 495:13 load 5 ; step
+  1819 495:22 load 1 ; c
+  1820 495:8 get-key-computed
+  1821 495:27 const 0 ; nothing
+  1822 495:24 equal
+  1823 495:5 branch-false 1826
+  1824 495:47 load 1 ; c
+  1825 495:40 return
+  1826 496:8 load 3 ; i
+  1827 496:26 load 2 ; path
+  1828 496:12 property length
+  1829 496:10 equal
+  1830 496:5 branch-false 1838
+  1831 497:19 load 5 ; step
+  1832 497:14 store 7 ; (7)
+  1833 497:14 load 7 ; (7)
+  1834 497:7 load 1 ; c
+  1835 497:14 delete-key-computed
+  1836 497:7 store 1 ; c
+  1837 496:5 jump 1857
+  1838 499:25 load 5 ; step
+  1839 499:34 load 1 ; c
+  1840 499:20 get-key-computed
+  1841 499:37 load 2 ; path
+  1842 499:43 load 3 ; i
+  1843 499:47 const 4 ; 1
+  1844 499:45 add
+  1845 499:50 load 6 ; below
+  1846 499:11 call 36 4 ; removeAt
+  1847 499:7 store 7 ; (7)
+  1848 499:67 load 5 ; step
+  1849 499:62 store 8 ; (8)
+  1850 499:7 load 1 ; c
+  1851 499:7 store 9 ; (9)
+  1852 499:62 load 8 ; (8)
+  1853 499:62 load 9 ; (9)
+  1854 499:7 load 7 ; (7)
+  1855 499:62 set-key-computed
+  1856 499:7 store 1 ; c
+  1857 493:3 jump 1906
+  1858 502:8 load 1 ; c
+  1859 502:10 is-kind list
+  1860 502:10 not
+  1861 502:5 branch-false 1867
+  1862 502:41 const 6 ; "list"
+  1863 502:49 load 1 ; c
+  1864 502:52 load 4 ; taken
+  1865 502:29 call 9 3 ; wrongKindAt
+  1866 502:29 store 0 ; it
+  1867 503:13 load 5 ; step
+  1868 503:21 load 1 ; c
+  1869 503:8 chunk-get item
+  1870 503:26 const 0 ; nothing
+  1871 503:23 equal
+  1872 503:5 branch-false 1875
+  1873 503:46 load 1 ; c
+  1874 503:39 return
+  1875 504:8 load 3 ; i
+  1876 504:26 load 2 ; path
+  1877 504:12 property length
+  1878 504:10 equal
+  1879 504:5 branch-false 1887
+  1880 505:19 load 5 ; step
+  1881 505:14 store 7 ; (7)
+  1882 505:14 load 7 ; (7)
+  1883 505:7 load 1 ; c
+  1884 505:14 chunk-delete item
+  1885 505:7 store 1 ; c
+  1886 504:5 jump 1906
+  1887 507:25 load 5 ; step
+  1888 507:33 load 1 ; c
+  1889 507:20 chunk-get item
+  1890 507:36 load 2 ; path
+  1891 507:42 load 3 ; i
+  1892 507:46 const 4 ; 1
+  1893 507:44 add
+  1894 507:49 load 6 ; below
+  1895 507:11 call 36 4 ; removeAt
+  1896 507:7 store 7 ; (7)
+  1897 507:66 load 5 ; step
+  1898 507:61 store 8 ; (8)
+  1899 507:7 load 1 ; c
+  1900 507:7 store 9 ; (9)
+  1901 507:61 load 8 ; (8)
+  1902 507:61 load 9 ; (9)
+  1903 507:7 load 7 ; (7)
+  1904 507:61 chunk-set item
+  1905 507:7 store 1 ; c
+  1906 510:10 load 1 ; c
+  1907 510:3 return
+  1908 511:1 const 0 ; nothing
+  1909 511:1 return
 unwind
   0248..0260 offer -> entry 0 depth 1
   0640..0644 catch -> 0646 depth 2

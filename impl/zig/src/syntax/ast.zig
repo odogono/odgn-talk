@@ -303,7 +303,7 @@ pub const If = struct {
 
 pub const Repeat = struct {
     head: union(enum) {
-        for_each: struct { pattern: *Pattern, source: *Expr },
+        for_each: struct { pattern: *Pattern, source: *Expr, step: ?*Expr = null },
         @"while": *Expr,
         until: *Expr,
         forever,

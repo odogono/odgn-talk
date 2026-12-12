@@ -1,0 +1,9 @@
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "walks"
+source = "walks.talk"

@@ -41,11 +41,12 @@ const Pending = machine.Pending;
 
 const magic = "NTSV";
 /// The save format this Core writes. Version 2 adds the `path` value tag
-/// (ADR 0184), version 3 adds an Operation's `ask for` flag (ADR 0185), and
-/// version 4 adds a Join's `mode` and the `join won` resume variant (ADR 0199);
-/// it also reads version 1 to 3 saves, whose Operations read as asked `to` and
+/// (ADR 0184), version 3 adds an Operation's `ask for` flag (ADR 0185),
+/// version 4 adds a Join's `mode` and the `join won` resume variant (ADR 0199),
+/// and version 5 adds the `stepped iterator` slot variant (ADR 0200);
+/// it also reads version 1 to 4 saves, whose Operations read as asked `to` and
 /// whose Joins read with mode `all`, and no other.
-pub const format_version: u32 = 4;
+pub const format_version: u32 = 5;
 
 /// The sections, by tag; every one but `sources` and `suspension` is
 /// required.
@@ -585,6 +586,22 @@ fn readDecimal(i: *In) Error!model.Decimal {
     return .{ .negative = negative, .coefficient = coefficient, .exponent = exponent };
 }
 
+fn writeCanonicalInt(o: *Out, n: i128) !void {
+    try decimal(o, model.Decimal.fromInt(n));
+}
+
+fn readCanonicalInt(i: *In) Error!i128 {
+    const d = try readDecimal(i);
+    if (d.exponent != 0 or (d.negative and d.coefficient == 0)) return error.InvalidSave;
+    const magnitude: i128 = @intCast(d.coefficient);
+    return if (d.negative) -magnitude else magnitude;
+}
+
+const SharedIterator = union(enum) {
+    ordinary: *machine.Iterator,
+    stepped: *machine.SteppedIterator,
+};
+
 fn readCivil(i: *In) Error!model.dates.Fields {
     var f: model.dates.Fields = .{ .year = try i.signed(c_int), .month = try i.small(c_int), .day = try i.small(c_int) };
     if (try i.flag()) {
@@ -763,7 +780,7 @@ const Saving = struct {
     runs: std.ArrayList(*Run) = .empty,
     waits: machine.wait_table.Waits.Export,
     /// The internal values a dispatch activation shares, saved once.
-    iterators: std.ArrayList(*machine.Iterator) = .empty,
+    iterators: std.ArrayList(SharedIterator) = .empty,
     readers: std.ArrayList(*binary.Reader) = .empty,
     replacements: std.ArrayList(*machine.Replacement) = .empty,
     /// Each Run's segment base, in the `runs` section's `bases`.
@@ -818,15 +835,34 @@ const Saving = struct {
             },
             .iterator => |it| {
                 try s.o.byte(1);
-                if (std.mem.indexOfScalar(*machine.Iterator, s.iterators.items, it)) |i| {
+                const found: ?usize = for (s.iterators.items, 0..) |entry, idx| {
+                    if (entry == .ordinary and entry.ordinary == it) break idx;
+                } else null;
+                if (found) |i| {
                     try s.o.ref(i);
                     continue;
                 }
                 try s.o.ref(null);
-                try s.iterators.append(s.o.gpa, it);
+                try s.iterators.append(s.o.gpa, .{ .ordinary = it });
                 try optValue(&s.o, s.tables, it.subject);
                 try s.o.int(it.position);
                 try s.o.int(it.left);
+            },
+            .stepped_iterator => |it| {
+                try s.o.byte(5);
+                const found: ?usize = for (s.iterators.items, 0..) |entry, idx| {
+                    if (entry == .stepped and entry.stepped == it) break idx;
+                } else null;
+                if (found) |i| {
+                    try s.o.ref(i);
+                    continue;
+                }
+                try s.o.ref(null);
+                try s.iterators.append(s.o.gpa, .{ .stepped = it });
+                try s.value(it.subject);
+                try writeCanonicalInt(&s.o, it.step);
+                try s.o.flag(it.cursor != null);
+                if (it.cursor) |cursor| try writeCanonicalInt(&s.o, cursor);
             },
             .reader => |r| {
                 try s.o.byte(2);
@@ -1766,7 +1802,7 @@ const Restoring = struct {
     declarations: []const SavedDeclaration = &.{},
     /// The `runs` section's segment bases, each read once.
     bases: [][]*Value = &.{},
-    iterators: std.ArrayList(*machine.Iterator) = .empty,
+    iterators: std.ArrayList(SharedIterator) = .empty,
     readers: std.ArrayList(*binary.Reader) = .empty,
     replacements: std.ArrayList(*machine.Replacement) = .empty,
     /// The Grants the Host didn't re-bind, as `<script>.<name>`.
@@ -2039,8 +2075,12 @@ const Restoring = struct {
             const slot: Slot = switch (try r.i.byte()) {
                 0 => .{ .value = try r.value() },
                 1 => if (try r.i.ref(r.iterators.items.len)) |i| blk: {
-                    r.iterators.items[i].references += 1;
-                    break :blk .{ .iterator = r.iterators.items[i] };
+                    const it = switch (r.iterators.items[i]) {
+                        .ordinary => |it| it,
+                        .stepped => return error.InvalidSave,
+                    };
+                    it.references += 1;
+                    break :blk .{ .iterator = it };
                 } else blk: {
                     const subject = try r.optValue();
                     errdefer if (subject) |v| v.release();
@@ -2062,7 +2102,7 @@ const Restoring = struct {
                         },
                         else => return error.InvalidSave,
                     };
-                    try r.iterators.append(a, it);
+                    try r.iterators.append(a, .{ .ordinary = it });
                     break :blk .{ .iterator = it };
                 },
                 2 => if (try r.i.ref(r.readers.items.len)) |i| blk: {
@@ -2112,6 +2152,35 @@ const Restoring = struct {
                     const box = try a.create(machine.DeadlineBox);
                     box.* = .{ .deadline = d };
                     break :blk .{ .deadline = box };
+                },
+                5 => blk: {
+                    if (r.version < 5) return error.InvalidSave;
+                    if (try r.i.ref(r.iterators.items.len)) |i| {
+                        const it = switch (r.iterators.items[i]) {
+                            .stepped => |it| it,
+                            .ordinary => return error.InvalidSave,
+                        };
+                        it.references += 1;
+                        break :blk .{ .stepped_iterator = it };
+                    }
+                    const subject = try r.value();
+                    errdefer subject.release();
+                    if (subject.data != .range) return error.InvalidSave;
+                    const range = subject.data.range;
+                    const from = chunks.integerEnd(range.from) orelse return error.InvalidSave;
+                    const to = chunks.integerEnd(range.to) orelse return error.InvalidSave;
+                    const step = try readCanonicalInt(&r.i);
+                    if (step == 0) return error.InvalidSave;
+                    const cursor: ?i128 = if (try r.i.flag()) try readCanonicalInt(&r.i) else null;
+                    if (cursor) |c| {
+                        const in_bounds = if (step > 0) c >= from and c <= to else c <= from and c >= to;
+                        if (!in_bounds or @rem(c - from, step) != 0) return error.InvalidSave;
+                    }
+                    const it = try a.create(machine.SteppedIterator);
+                    errdefer a.destroy(it);
+                    it.* = .{ .subject = subject, .step = step, .end = to, .cursor = cursor };
+                    try r.iterators.append(a, .{ .stepped = it });
+                    break :blk .{ .stepped_iterator = it };
                 },
                 else => return error.InvalidSave,
             };
@@ -2382,7 +2451,7 @@ const Restoring = struct {
         if (stack.len > want.len or (!prefix and stack.len != want.len)) return false;
         for (stack, want[0..stack.len]) |slot, k| if (@as(verify.Kind, switch (slot) {
             .value => .value,
-            .iterator => .iterator,
+            .iterator, .stepped_iterator => .iterator,
             .reader => .reader,
             .replacement => .replacement,
             .deadline => .deadline,

@@ -61,6 +61,7 @@ pub const DeadlineTicks = wait_table.Ticks;
 pub const Slot = union(enum) {
     value: *Value,
     iterator: *Iterator,
+    stepped_iterator: *SteppedIterator,
     reader: *binary.Reader,
     replacement: *Replacement,
     /// A Timeout Block's deadline, below the block's body.
@@ -73,6 +74,12 @@ pub const Slot = union(enum) {
                 it.references -= 1;
                 if (it.references > 0) return;
                 if (it.subject) |s| s.release();
+                gpa.destroy(it);
+            },
+            .stepped_iterator => |it| {
+                it.references -= 1;
+                if (it.references > 0) return;
+                it.subject.release();
                 gpa.destroy(it);
             },
             .reader => |r| {
@@ -111,6 +118,22 @@ pub const Replacement = struct {
     /// Where the text not yet copied starts, in bytes.
     position: usize = 0,
     pieces: std.ArrayList(u8) = .empty,
+};
+
+/// A stepped integer-range iterator (ADR 0200).
+pub const SteppedIterator = struct {
+    references: usize = 1,
+    subject: *Value,
+    step: i128,
+    end: i128,
+    cursor: ?i128,
+
+    pub fn nextItem(it: *SteppedIterator) ?i128 {
+        const current = it.cursor orelse return null;
+        const next_val = current + it.step;
+        it.cursor = if (if (it.step > 0) next_val <= it.end else next_val >= it.end) next_val else null;
+        return current;
+    }
 };
 
 /// A list or range snapshot and a position, or a count left.
@@ -1174,6 +1197,7 @@ pub fn stackSize(stack: []const Slot) u64 {
     for (stack) |slot| total += switch (slot) {
         .value => |v| if (v.script_name) 0 else costs.size(v),
         .iterator => |it| 24 + if (it.subject) |v| costs.size(v) else 0,
+        .stepped_iterator => |it| 56 + costs.size(it.subject),
         .reader => |r| 24 + costs.size(r.subject),
         .replacement => |r| 32 + costs.size(r.text) + costs.contents(r.matches),
         .deadline => 40,
@@ -7037,9 +7061,7 @@ pub const Group = struct {
         const head: u32 = @intCast(code[frame.pc].operands[0].int);
         const exit: u32 = @intCast(code[head].operands[0].int);
         const items = frame.stack.items;
-        if (items.len == 0 or items[items.len - 1] != .iterator or items.len == frame.stack.capacity) return false;
-        const it = items[items.len - 1].iterator;
-        const subject = it.subject orelse return false;
+        if (items.len == 0 or items.len == frame.stack.capacity) return false;
         const jump_fuel = costs.chargeUnmeasured(.jump);
         const next_fuel = costs.chargeUnmeasured(.next);
         const store_fuel = costs.chargeUnmeasured(.store);
@@ -7047,19 +7069,9 @@ pub const Group = struct {
         const three: costs.Charge = .{ .fuel = two.fuel + store_fuel.fuel, .alloc = two.alloc + store_fuel.alloc };
         const s: usize = @intCast(code[head + 1].operands[0].int);
         const old = frame.locals[s];
-        switch (subject.data) {
-            .list => |list| {
-                if (it.position >= list.len) {
-                    if (!bounds.chargeSteps(g, run, two, jump_fuel.fuel, 2)) return false;
-                    frame.pc = exit;
-                    return true;
-                }
-                if (!bounds.chargeSteps(g, run, three, two.fuel, 3)) return false;
-                frame.locals[s] = list[@intCast(it.position)].retain();
-                old.release();
-            },
-            .range => |r| {
-                const p = it.rangeItem(r) orelse {
+        switch (items[items.len - 1]) {
+            .stepped_iterator => |it| {
+                const p = it.cursor orelse {
                     if (!bounds.chargeSteps(g, run, two, jump_fuel.fuel, 2)) return false;
                     frame.pc = exit;
                     return true;
@@ -7076,12 +7088,50 @@ pub const Group = struct {
                     frame.locals[s] = item;
                     old.release();
                 }
+                _ = it.nextItem();
+                frame.pc = head + 2;
+                return true;
+            },
+            .iterator => |it| {
+                const subject = it.subject orelse return false;
+                switch (subject.data) {
+                    .list => |list| {
+                        if (it.position >= list.len) {
+                            if (!bounds.chargeSteps(g, run, two, jump_fuel.fuel, 2)) return false;
+                            frame.pc = exit;
+                            return true;
+                        }
+                        if (!bounds.chargeSteps(g, run, three, two.fuel, 3)) return false;
+                        frame.locals[s] = list[@intCast(it.position)].retain();
+                        old.release();
+                    },
+                    .range => |r| {
+                        const p = it.rangeItem(r) orelse {
+                            if (!bounds.chargeSteps(g, run, two, jump_fuel.fuel, 2)) return false;
+                            frame.pc = exit;
+                            return true;
+                        };
+                        if (old.data == .number and old.references == 1) {
+                            if (!bounds.chargeSteps(g, run, three, two.fuel, 3)) return false;
+                            old.data.number = model.Decimal.fromInt(p);
+                        } else {
+                            const item = chunks.numberValue(g.gpa, p) catch return false;
+                            if (!bounds.chargeSteps(g, run, three, two.fuel, 3)) {
+                                item.release();
+                                return false;
+                            }
+                            frame.locals[s] = item;
+                            old.release();
+                        }
+                    },
+                    else => return false,
+                }
+                it.position += 1;
+                frame.pc = head + 2;
+                return true;
             },
             else => return false,
         }
-        it.position += 1;
-        frame.pc = head + 2;
-        return true;
     }
 
     /// `call` of a body of the top frame's unit with its `n` arguments on
@@ -7211,28 +7261,44 @@ pub const Group = struct {
     /// when the subject is done.
     fn fastNext(g: *Group, run: *Run, bounds: *const FastBounds, frame: *Frame, exit: u32) ??u32 {
         const items = frame.stack.items;
-        if (items.len == 0 or items[items.len - 1] != .iterator or items.len == frame.stack.capacity) return null;
-        const it = items[items.len - 1].iterator;
-        const subject = it.subject orelse return null;
-        const before: ChargeState = .of(g, run);
-        if (!bounds.charge(run, costs.chargeUnmeasured(.next))) return null;
-        const item: *Value = switch (subject.data) {
-            .list, .path => |list| if (it.position >= list.len) return @as(?u32, exit) else list[@intCast(it.position)].retain(),
-            .range => |r| blk: {
-                const p = it.rangeItem(r) orelse return @as(?u32, exit);
-                break :blk chunks.numberValue(g.gpa, p) catch {
+        if (items.len == 0 or items.len == frame.stack.capacity) return null;
+        switch (items[items.len - 1]) {
+            .stepped_iterator => |it| {
+                const before: ChargeState = .of(g, run);
+                if (!bounds.charge(run, costs.chargeUnmeasured(.next))) return null;
+                const p = it.cursor orelse return @as(?u32, exit);
+                const item = chunks.numberValue(g.gpa, p) catch {
                     before.restore(g, run);
                     return null;
                 };
+                _ = it.nextItem();
+                frame.stack.appendAssumeCapacity(.{ .value = item });
+                return @as(?u32, null);
             },
-            else => {
-                before.restore(g, run);
-                return null;
+            .iterator => |it| {
+                const subject = it.subject orelse return null;
+                const before: ChargeState = .of(g, run);
+                if (!bounds.charge(run, costs.chargeUnmeasured(.next))) return null;
+                const item: *Value = switch (subject.data) {
+                    .list, .path => |list| if (it.position >= list.len) return @as(?u32, exit) else list[@intCast(it.position)].retain(),
+                    .range => |r| blk: {
+                        const p = it.rangeItem(r) orelse return @as(?u32, exit);
+                        break :blk chunks.numberValue(g.gpa, p) catch {
+                            before.restore(g, run);
+                            return null;
+                        };
+                    },
+                    else => {
+                        before.restore(g, run);
+                        return null;
+                    },
+                };
+                it.position += 1;
+                frame.stack.appendAssumeCapacity(.{ .value = item });
+                return @as(?u32, null);
             },
-        };
-        it.position += 1;
-        frame.stack.appendAssumeCapacity(.{ .value = item });
-        return @as(?u32, null);
+            else => return null,
+        }
     }
 
     /// `return` of the value on top of the top frame's stack to a caller in
@@ -8882,42 +8948,74 @@ pub const Group = struct {
                 }
                 try frame.stack.append(gpa, .{ .iterator = it });
             },
+            .iterate_by => {
+                const step_val = pop(frame);
+                defer step_val.release();
+                const subject = pop(frame);
+                errdefer subject.release();
+                if (subject.data != .range) return g.wrongKind("range", subject);
+                const r = subject.data.range;
+                const from = chunks.integerEnd(r.from) orelse return g.wrongKind("integer", r.from);
+                const to = chunks.integerEnd(r.to) orelse return g.wrongKind("integer", r.to);
+                const step = chunks.integerEnd(step_val) orelse return g.wrongKind("integer", step_val);
+                if (step == 0) {
+                    const fn_val = try model.text(gpa, "by");
+                    defer fn_val.release();
+                    return g.raise("out of domain", &.{ .{ .key = "function", .value = fn_val }, .{ .key = "value", .value = step_val } });
+                }
+                const empty = if (step > 0) from > to else from < to;
+                const it = try gpa.create(SteppedIterator);
+                errdefer gpa.destroy(it);
+                it.* = .{ .subject = subject, .step = step, .end = to, .cursor = if (empty) null else from };
+                try frame.stack.append(gpa, .{ .stepped_iterator = it });
+            },
             .next => {
-                const it = frame.stack.items[frame.stack.items.len - 1].iterator;
-                const item: ?*Value = blk: {
-                    const subject = it.subject orelse {
-                        if (it.left == 0) break :blk null;
-                        it.left -= 1;
-                        break :blk try nothing(gpa);
-                    };
-                    switch (subject.data) {
-                        .list, .path => |items| {
-                            if (it.position >= items.len) break :blk null;
-                            it.position += 1;
-                            break :blk items[@intCast(it.position - 1)].retain();
-                        },
-                        .map => |entries| {
-                            if (it.position >= entries.len) break :blk null;
-                            const entry = entries.at(@intCast(it.position));
-                            const key_val = model.text(gpa, entry.key) catch return error.OutOfMemory;
-                            defer key_val.release();
-                            const pair_map = model.map(gpa, &.{
-                                .{ .key = "key", .value = key_val },
-                                .{ .key = "value", .value = entry.value },
-                            }) catch return error.OutOfMemory;
-                            m.result = pair_map.retain();
-                            it.position += 1;
-                            break :blk pair_map;
-                        },
-                        .range => |r| {
-                            const p = it.rangeItem(r) orelse break :blk null;
-                            it.position += 1;
-                            break :blk try chunks.numberValue(gpa, p);
-                        },
-                        else => unreachable,
-                    }
-                };
-                if (item) |v| try g.push(frame, v) else frame.pc = @intCast(ops[0].int);
+                switch (frame.stack.items[frame.stack.items.len - 1]) {
+                    .stepped_iterator => |it| {
+                        if (it.nextItem()) |p| {
+                            try g.push(frame, try chunks.numberValue(gpa, p));
+                        } else {
+                            frame.pc = @intCast(ops[0].int);
+                        }
+                    },
+                    .iterator => |it| {
+                        const item: ?*Value = blk: {
+                            const subject = it.subject orelse {
+                                if (it.left == 0) break :blk null;
+                                it.left -= 1;
+                                break :blk try nothing(gpa);
+                            };
+                            switch (subject.data) {
+                                .list, .path => |items| {
+                                    if (it.position >= items.len) break :blk null;
+                                    it.position += 1;
+                                    break :blk items[@intCast(it.position - 1)].retain();
+                                },
+                                .map => |entries| {
+                                    if (it.position >= entries.len) break :blk null;
+                                    const entry = entries.at(@intCast(it.position));
+                                    const key_val = model.text(gpa, entry.key) catch return error.OutOfMemory;
+                                    defer key_val.release();
+                                    const pair_map = model.map(gpa, &.{
+                                        .{ .key = "key", .value = key_val },
+                                        .{ .key = "value", .value = entry.value },
+                                    }) catch return error.OutOfMemory;
+                                    m.result = pair_map.retain();
+                                    it.position += 1;
+                                    break :blk pair_map;
+                                },
+                                .range => |r| {
+                                    const p = it.rangeItem(r) orelse break :blk null;
+                                    it.position += 1;
+                                    break :blk try chunks.numberValue(gpa, p);
+                                },
+                                else => unreachable,
+                            }
+                        };
+                        if (item) |v| try g.push(frame, v) else frame.pc = @intCast(ops[0].int);
+                    },
+                    else => unreachable,
+                }
             },
             .call => {
                 const body: u32 = @intCast(ops[0].int);
@@ -10547,6 +10645,10 @@ pub fn retainSlot(slot: Slot) Slot {
         .iterator => |it| blk: {
             it.references += 1;
             break :blk .{ .iterator = it };
+        },
+        .stepped_iterator => |it| blk: {
+            it.references += 1;
+            break :blk .{ .stepped_iterator = it };
         },
         .reader => |r| blk: {
             r.references += 1;

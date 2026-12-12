@@ -27,8 +27,9 @@ The state is defined abstractly. A Core may represent it any way it likes, as lo
 - **A frame** holds its code unit, its body, its pc (an instruction index in the code unit), its locals (as many as the body table says, [below](#bodies)) and its operand stack. A new frame's locals are all Nothing, apart from the arguments.
 - **A dispatch activation** has its own PC and operand stack, initialized with its owner's outer iterator prefix and the dispatched Error, while reading and writing the owner's actual locals. Original failed PCs and stacks remain retained. A nested context may refer to an earlier activation's continuation; the ultimate local owner is a real frame. Ownership and continuation references are acyclic control references, never Script Values or Trace ids.
 - **A Function Value** is its Home Script, its body (a code unit and a body index, or an imported function), its captured values and its may-suspend flag. It is stale when, since it was made, its Home Script has stopped or reloaded, or its code has been replaced. Extending the Script doesn't make it stale ([chapter 10](10-save-and-restore.md#extend-script)) ([chapter 3](03-values.md#function-values)).
-- **Values on the operand stack** are Script values, plus four internal values that only instructions can see, and that are plain data too:
-  - an **iterator**: a list or range snapshot and a position, or a count left
+- **Values on the operand stack** are Script values, plus five internal values that only instructions can see, and that are plain data too:
+  - an **iterator**: a list, map, Path or range snapshot and a position, or a count left
+  - a **stepped iterator**: an integer range snapshot, a signed nonzero canonical integer step, and an optional next canonical integer cursor ([ADR 0200](../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md))
   - a **replacement**: a text, its Matches, a position and the pieces so far
   - a **reader**: Bytes, a position and the bits left over from a bit field
   - a **deadline**: a Timeout Block's mathematical microsecond deadline and its duration ([ADR 0073](../docs/adr/0073-a-timeout-block-sets-one-deadline-for-the-waits-written-inside-it.md))
@@ -313,6 +314,7 @@ The test instructions never raise on a value of the wrong kind: they jump. A tes
 | Instruction | Operands | Pops | Pushes | Does | Raises |
 | --- | --- | --- | --- | --- | --- |
 | `iterate` |  | 1 | 1 | Pops a list, a map, a Path or an integer range, and pushes an iterator over a snapshot of it | `wrong kind` |
+| `iterate-by` |  | 2 | 1 | Pops a signed integer step and an integer range, and pushes a stepped iterator over it | `wrong kind`, `out of domain` |
 | `iterate-times` |  | 1 | 1 | Pops a count, and pushes an iterator that runs that many times | `wrong kind`, `out of range` |
 | `next` | `label` | 1 | 2, 1 on a jump | Pushes the iterator's next item above it, or jumps to the label, leaving the iterator, when there are none |  |
 
@@ -688,6 +690,7 @@ With the pattern and the text on the stack: `replace-start` of 1 for `replace fi
 
 | `if c then a else b` | ⟦c⟧ `branch-false L1` ⟦a⟧ `jump L2`, L1: ⟦b⟧, L2:. Each `else if` is another arm before the `else` |
 | `repeat for each p in e` | ⟦e⟧ `iterate`, L1: `next L2`, then the `store` of `p`'s name, or `store t`, the pattern's test of `t` with temp bindings, the `move`s, `jump L3`, F: `raise no match`, L3:, then the body, `jump L1`, L2: `pop` |
+| `repeat for each p in e by s` | ⟦e⟧ ⟦s⟧ `iterate-by`, then the same loop body as `repeat for each p in e` ([ADR 0200](../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)) |
 | `repeat e times` | ⟦e⟧ `iterate-times`, L1: `next L2` `pop`, the body, `jump L1`, L2: `pop` |
 | `repeat while c` | L1: ⟦c⟧ `branch-false L2`, the body, `jump L1`, L2: |
 | `repeat until c` | L1: ⟦c⟧ `branch-true L2`, the body, `jump L1`, L2: |
@@ -1066,6 +1069,7 @@ The Allocation Budget and Persistent State count values by their logical size, a
 | function | `32 + 8 * items(v) + contents(v)` |
 | object | `16` |
 | iterator | `24 + size(v)` |
+| stepped iterator | `56 + size(v)` |
 | replacement | `32 + contents(v)` |
 | reader | `24 + size(v)` |
 | deadline | `40` |
@@ -1167,6 +1171,7 @@ Cost Model **0**.
 | `bytes-field` | `3 + bytes(input) / 8` | `size(result)` | the field's value |
 | `match` | `6 + steps` | `size(result)` | the text matched |
 | `iterate` | `2` | `24` | an iterator shares its list, map, Path or range, so only the iterator itself is new |
+| `iterate-by` | `2` | `56` | a stepped iterator shares its range and holds its step and cursor, so 56 bytes are new |
 | `next` | `2` | `size(result)` | a map iterator constructs a `{key, value}` entry map and measures it as `result`; list, Path, range and replacement iterators share their snapshot and pass no `result`, so they allocate 0 |
 | `make-closure` | `4 + count` | `size(result)` |  |
 | `call` | `8` | 0 |  |
@@ -1302,6 +1307,7 @@ Cost Model 0 is provisional, so it changes in place, and each change is listed i
 | [#2466](https://github.com/odogono/odgn-talk/issues/2466) | Add builtin.availableOffers ([ADR 0195](../docs/adr/0195-recovery-offer-introspection-checks-arity-and-lists-active-offers.md)) at 3 + scanned Fuel and size(result) allocation plus offer-lookup (4 * frames Fuel) inside recovery; builtin.offerAvailable stays unchanged for 1- and 2-argument calls; Cost Model 0 remains provisional. |
 | [#2489](https://github.com/odogono/odgn-talk/issues/2489) | Map `member` charges `scanned = 1` (3 Fuel) for exact lookup or linear `1 + compare` per scanned key under `fold`, and map `next` allocates `size(result)` for each `{key, value}` entry map (0 for non-map iterators; [ADR 0198](../docs/adr/0198-maps-support-is-in-and-repeat-for-each-and-repeat-accepts-counting.md)); Cost Model 0 remains provisional. |
 | [#2491](https://github.com/odogono/odgn-talk/issues/2491) | Joins gain `wait for first of` and `wait for each of` ([ADR 0199](../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md)): `wait for first of` converts and charges only the winning answer, reserves `steps` only for the winner's Result Target, allocates 0 at `join-end`, and retains at most the earliest-started failure in Persistent State; `wait for each of` converts and charges every member's answer or failure `Data`, reserves `steps` for every reached target, and allocates `size(result)` covering the list and all outcome maps; Cost Model 0 remains provisional. |
+| [#2503](https://github.com/odogono/odgn-talk/issues/2503) | Add `iterate-by` ([ADR 0200](../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)) at 2 Fuel and 56 bytes allocation, with `stepped iterator` size `56 + size(v)` (ordinary `iterator` stays `24 + size(v)` and `next` stays 2 Fuel, 0 allocation for range iterators); Cost Model 0 remains provisional. |
 
 <!-- end -->
 

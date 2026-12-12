@@ -1,0 +1,15 @@
+# Unblessed: stepped integer Range loops (ADR 0200, #2503); first blessing awaits human review.
+> load walks identity=1aa2d1ce94e89798321aa353067fcf3264079f345a6dc42b117d6f8e7e771795
+> request d1 to=walks message=runAll
+> pump clock=2026-10-06T12:00:00Z
+raise walks/r1 code="no match" at=walks:215 pos=44:5
+raise walks/r1 code="wrong kind" at=walks:233 pos=51:5
+raise walks/r1 code="wrong kind" at=walks:258 pos=58:5
+raise walks/r1 code="wrong kind" at=walks:283 pos=65:5
+raise walks/r1 code="out of domain" at=walks:308 pos=72:5
+raise walks/r1 code="division by zero" at=walks:334 pos=79:39
+seg walks/r1 start delivery=d1 handler=runAll clause=1 fuel=935 alloc=8284 state=0 end=return
+run walks/r1 outcome=completed delivery=d1 handler=runAll value={descending: [[1, 10], [2, 7], [3, 4], [4, 1]], uneven: [1, 5, 9], equalNeg: [5], emptyNeg: [], decimals: ["1", "3", "5"], agree: true, huge: [9999999999999999999999999999999990, 9999999999999999999999999999999994, 9999999999999999999999999999999998], controlled: [10, 8, 4], nested: [[4, 1], [4, 3], [2, 1], [2, 3]], noMatchCode: "no match", nonRangeErr: ["wrong kind", "range", "list"], firstEndErr: ["wrong kind", "integer", 1.5], secondEndErr: ["wrong kind", "integer", 2.5], zeroStepErr: ["out of domain", "by", "0.0"], stepEvalFirstErr: "division by zero", unchangedLen: 0, unchangedStart: 10, unchangedEnd: 1} fuel=935 alloc=8284
+pumped state=idle fuel=935
+> vars
+vars walks

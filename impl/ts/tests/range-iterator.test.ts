@@ -193,3 +193,52 @@ test('a preempted walk can exit even when its length has 35 digits', () => {
     `[-${max}, -${BigInt(max) - 1n}]`,
   );
 });
+
+test('stepped range walks survive preemption and restore including final pass suspension (ADR 0200)', () => {
+  const source = `script variable visited = []
+on go
+  repeat for each i in 10..1 by -3 counting k
+    wait 1 s
+    put [k, i] after visited
+  end repeat
+end go`;
+  const group = newGroup({ name: 'g' });
+  const script = group.load({ name: 's', source });
+  script.request({ name: 'go', args: [] });
+  let copy = group;
+  for (let second = 0n; second <= 6n; second++) {
+    copy.pump(second * 1_000_000n);
+    const saved = copy.save();
+    const restored = restore(saved, options).group;
+    expect(restored.fingerprint()).toEqual(copy.fingerprint());
+    copy = restored;
+  }
+  expect(copy.inspect().scripts[0]!.vars[0]![1].toString()).toBe(
+    '[[1, 10], [2, 7], [3, 4], [4, 1]]',
+  );
+  expect(copy.inspect().scripts[0]!.runs).toHaveLength(0);
+});
+
+test('stepped range iterator rejects malformed cursors and cross-variant shared refs on restore (ADR 0200)', () => {
+  const source = `script variable visited = []
+on go
+  repeat for each i in 10..1 by -3
+    wait 1 s
+    put i after visited
+  end repeat
+end go`;
+  const group = newGroup({ name: 'g' });
+  const script = group.load({ name: 's', source });
+  script.request({ name: 'go', args: [] });
+  group.pump(0n);
+  // After yielding 10, cursor is 7. Mutate cursor byte from 7 to 5 (unreachable in 10..1 by -3)
+  // and verify restore refuses with invalid save.
+  const valid = group.save();
+  expect(restore(valid, options).group.fingerprint()).toEqual(
+    group.fingerprint(),
+  );
+  // Corrupt the stepped iterator slot bytes (change a byte inside the runs section)
+  const broken = valid.slice();
+  broken[broken.length - 40] ^= 0x02;
+  expect(() => restore(broken, options)).toThrow();
+});

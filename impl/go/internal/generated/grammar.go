@@ -261,6 +261,7 @@ var Grammar = GrammarTable{
 			Positions: []string{
 				"after the Container in `multiply` and `divide`",
 				"after `delimited`",
+				"after the subject in `repeat for each`",
 			},
 		},
 		GrammarTableContextualEntry{

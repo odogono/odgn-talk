@@ -1,0 +1,14 @@
+# Unblessed: stepped integer Range loops (ADR 0200, #2503); first blessing awaits human review.
+kind = "disassembly"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "stepped"
+source = "stepped.talk"
+
+[[disassembly]]
+unit = "stepped"
+expected = "stepped.dis"

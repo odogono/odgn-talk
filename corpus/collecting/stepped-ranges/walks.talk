@@ -1,0 +1,105 @@
+on runAll
+  put 10..1 into positions
+  put -3 into stride
+  repeat for each i in positions by stride counting k collecting [k, i] into descending
+    put 1..2 into positions
+    put 1 into stride
+  end repeat
+
+  repeat for each i in 1..10 by 4 collecting i into uneven
+  end repeat
+
+  repeat for each i in 5..5 by -2 collecting i into equalNeg
+  end repeat
+
+  repeat for each i in 0..1 by -1 collecting i into emptyNeg
+  end repeat
+
+  repeat for each i in 1.0..5.0 by 2.0 collecting "" & i into decimals
+  end repeat
+
+  repeat for each i in 1..5 collecting i into ordinary
+  end repeat
+  repeat for each i in 1..5 by 1 collecting i into explicitOne
+  end repeat
+
+  repeat for each i in 9999999999999999999999999999999990..9999999999999999999999999999999999 by 4 collecting i into huge
+  end repeat
+
+  put [] into controlled
+  repeat for each i in 10..1 by -2
+    if i = 6 then next repeat
+    if i = 2 then exit repeat
+    put i after controlled
+  end repeat
+
+  put [] into nested
+  repeat for each a in 4..2 by -2
+    repeat for each b in 1..3 by 2
+      put [a, b] after nested
+    end repeat
+  end repeat
+
+  try
+    repeat for each [x] in 1..3 by 1
+    end repeat
+  catch e
+    put the code of e into noMatchCode
+  end try
+
+  try
+    repeat for each i in [1, 2] by 1
+    end repeat
+  catch e
+    put [the code of e, the expected of e, the got of e] into nonRangeErr
+  end try
+
+  try
+    repeat for each i in 1.5..2.5 by 1
+    end repeat
+  catch e
+    put [the code of e, the expected of e, the value of e] into firstEndErr
+  end try
+
+  try
+    repeat for each i in 1..2.5 by 0
+    end repeat
+  catch e
+    put [the code of e, the expected of e, the value of e] into secondEndErr
+  end try
+
+  try
+    repeat for each i in 0..1 by 0.0
+    end repeat
+  catch e
+    put [the code of e, the function of e, "" & (the value of e)] into zeroStepErr
+  end try
+
+  try
+    repeat for each i in "nope" by (1 / 0)
+    end repeat
+  catch e
+    put the code of e into stepEvalFirstErr
+  end try
+
+  return {
+    descending,
+    uneven,
+    equalNeg,
+    emptyNeg,
+    decimals,
+    agree: ordinary = explicitOne,
+    huge,
+    controlled,
+    nested,
+    noMatchCode,
+    nonRangeErr,
+    firstEndErr,
+    secondEndErr,
+    zeroStepErr,
+    stepEvalFirstErr,
+    unchangedLen: the length of (10..1),
+    unchangedStart: rangeStart(10..1),
+    unchangedEnd: rangeEnd(10..1)
+  }
+end runAll
