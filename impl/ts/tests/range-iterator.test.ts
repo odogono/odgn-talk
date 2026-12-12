@@ -239,6 +239,7 @@ end go`;
   );
   // Corrupt the stepped iterator slot bytes (change a byte inside the runs section)
   const broken = valid.slice();
-  broken[broken.length - 40] ^= 0x02;
+  const idx = broken.length - 40;
+  broken[idx] = broken[idx]! ^ 0x02;
   expect(() => restore(broken, options)).toThrow();
 });
