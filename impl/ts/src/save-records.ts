@@ -10,6 +10,28 @@ import {
   SaveWriter,
 } from './save-format';
 
+const maxCanonicalCoefficient = 10n ** 34n;
+
+const writeCanonicalInt = (w: SaveWriter, n: bigint): void => {
+  w.bool(n < 0n)
+    .wideUint(n < 0n ? -n : n)
+    .sint(0);
+};
+
+const readCanonicalInt = (r: SaveReader): bigint => {
+  const negative = r.bool();
+  const coefficient = r.wideUint(128);
+  const exponent = r.sint();
+  if (
+    exponent !== 0 ||
+    coefficient >= maxCanonicalCoefficient ||
+    (negative && coefficient === 0n)
+  ) {
+    invalid();
+  }
+  return negative ? -coefficient : coefficient;
+};
+
 /** How a save's values are written and read. */
 export type ValueIO<V> = {
   read(r: SaveReader): V;
@@ -127,6 +149,11 @@ export type Iterator<V> = {
   position: bigint;
   subject: V | undefined;
 };
+export type SteppedIteratorRecord<V> = {
+  cursor: bigint | null;
+  step: bigint;
+  subject: V;
+};
 export type Reader<V> = { position: number; subject: V };
 export type Replacement<V> = {
   matches: V;
@@ -140,6 +167,7 @@ export type Replacement<V> = {
 export type Slot<V> =
   | { k: 'value'; value: V }
   | { it: Iterator<V>; k: 'iterator' }
+  | { it: SteppedIteratorRecord<V>; k: 'stepped-iterator' }
   | { it: Reader<V>; k: 'reader' }
   | { it: Replacement<V>; k: 'replacement' }
   | { at: bigint; k: 'deadline'; us: bigint };
@@ -583,6 +611,21 @@ export class RecordWriter<V> {
             this.iterators.set(slot.it, this.iterators.size);
             this.optValue(slot.it.subject);
             w.uint(slot.it.position).uint(slot.it.left);
+          }
+          break;
+        }
+        case 'stepped-iterator': {
+          w.byte(5);
+          const at = this.iterators.get(slot.it);
+          w.ref(at);
+          if (at === undefined) {
+            this.iterators.set(slot.it, this.iterators.size);
+            this.value(slot.it.subject);
+            writeCanonicalInt(w, slot.it.step);
+            w.bool(slot.it.cursor !== null);
+            if (slot.it.cursor !== null) {
+              writeCanonicalInt(w, slot.it.cursor);
+            }
           }
           break;
         }
@@ -1061,7 +1104,10 @@ export type Tables = {
 };
 
 export class RecordReader<V> {
-  private iterators: Iterator<V>[] = [];
+  private iterators: (
+    | { it: Iterator<V>; k: 'iterator' }
+    | { it: SteppedIteratorRecord<V>; k: 'stepped-iterator' }
+  )[] = [];
   private readers: Reader<V>[] = [];
   private replacements: Replacement<V>[] = [];
 
@@ -1165,15 +1211,20 @@ export class RecordReader<V> {
         case 1: {
           const at = r.ref(this.iterators.length);
           if (at !== undefined) {
-            return { k: 'iterator', it: this.iterators[at]! } as const;
+            const entry = this.iterators[at]!;
+            if (entry.k !== 'iterator') {
+              invalid();
+            }
+            return entry;
           }
           const it = {
             subject: this.optValue(),
             position: r.bigUint(),
             left: r.uint(),
           };
-          this.iterators.push(it);
-          return { k: 'iterator', it } as const;
+          const entry = { k: 'iterator', it } as const;
+          this.iterators.push(entry);
+          return entry;
         }
         case 2: {
           const at = r.ref(this.readers.length);
@@ -1206,6 +1257,27 @@ export class RecordReader<V> {
             at: r.wideSint(140),
             us: r.wideSint(140),
           } as const;
+        case 5: {
+          if (this.version < 5) {
+            invalid();
+          }
+          const at = r.ref(this.iterators.length);
+          if (at !== undefined) {
+            const entry = this.iterators[at]!;
+            if (entry.k !== 'stepped-iterator') {
+              invalid();
+            }
+            return entry;
+          }
+          const it: SteppedIteratorRecord<V> = {
+            subject: this.value(),
+            step: readCanonicalInt(r),
+            cursor: r.optional(readCanonicalInt) ?? null,
+          };
+          const entry = { k: 'stepped-iterator', it } as const;
+          this.iterators.push(entry);
+          return entry;
+        }
         default:
           return invalid();
       }

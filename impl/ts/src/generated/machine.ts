@@ -1141,6 +1141,14 @@ export const instructions = [
     "suspends": false
   },
   {
+    "name": "iterate-by",
+    "cost": "iterate-by",
+    "operands": [],
+    "pops": 2,
+    "pushes": 1,
+    "suspends": false
+  },
+  {
     "name": "iterate-times",
     "cost": "iterate",
     "operands": [],
@@ -1656,6 +1664,10 @@ export const costModel = {
       [0, 0, 24, 1],
       [1, 3, 1, 1]
     ],
+    "stepped iterator": [
+      [0, 0, 56, 1],
+      [1, 3, 1, 1]
+    ],
     "replacement": [
       [0, 0, 32, 1],
       [2, 3, 1, 1]
@@ -1999,6 +2011,15 @@ export const costModel = {
       ],
       "alloc": [
         [0, 0, 24, 1]
+      ]
+    },
+    {
+      "key": "iterate-by",
+      "fuel": [
+        [0, 0, 2, 1]
+      ],
+      "alloc": [
+        [0, 0, 56, 1]
       ]
     },
     {

@@ -1325,7 +1325,12 @@ const Parser = struct {
             _ = try p.expectWord("each", .operand);
             const pat = try p.pattern();
             _ = try p.expectWord("in", .operator);
-            r.head = .{ .for_each = .{ .pattern = pat, .source = try p.expr() } };
+            const src = try p.expr();
+            const step: ?*Expr = if (try p.atWord("by", .operator)) blk: {
+                _ = try p.next(.operator);
+                break :blk try p.expr();
+            } else null;
+            r.head = .{ .for_each = .{ .pattern = pat, .source = src, .step = step } };
         } else if (p.isWord(t, "while")) {
             _ = try p.next(.operand);
             r.head = .{ .@"while" = try p.expr() };

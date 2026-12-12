@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { dec, encodeValue, newGroup, restore, type Report } from '../src';
+import {
+  dec,
+  encodeValue,
+  HostError,
+  newGroup,
+  restore,
+  type Report,
+} from '../src';
+import { readSave, saveSections, writeSave } from '../src/save-format';
 import { integerValue } from '../src/operations';
 import { operationalResult } from './operational-reports';
 import { editSave } from './save-edit';
@@ -192,4 +200,159 @@ test('a preempted walk can exit even when its length has 35 digits', () => {
   expect(copy.inspect().scripts[0]!.vars[0]![1].toString()).toBe(
     `[-${max}, -${BigInt(max) - 1n}]`,
   );
+});
+
+test('stepped range walks survive preemption and restore including final pass suspension (ADR 0200)', () => {
+  const source = `script variable visited = []
+on go
+  repeat for each i in 10..1 by -3 counting k
+    wait 1 s
+    put [k, i] after visited
+  end repeat
+end go`;
+  const group = newGroup({ name: 'g' });
+  const script = group.load({ name: 's', source });
+  script.request({ name: 'go', args: [] });
+  let copy = group;
+  for (let second = 0n; second <= 6n; second++) {
+    copy.pump(second * 1_000_000n);
+    const saved = copy.save();
+    const restored = restore(saved, options).group;
+    expect(restored.fingerprint()).toEqual(copy.fingerprint());
+    copy = restored;
+  }
+  expect(copy.inspect().scripts[0]!.vars[0]![1].toString()).toBe(
+    '[[1, 10], [2, 7], [3, 4], [4, 1]]',
+  );
+  expect(copy.inspect().scripts[0]!.runs).toHaveLength(0);
+});
+
+test('stepped range iterator rejects malformed step, cursor, and cross-variant shared refs with invalid save (ADR 0200)', () => {
+  const expectInvalidSave = (bytes: Uint8Array) => {
+    try {
+      restore(bytes, options);
+    } catch (error) {
+      expect(error).toBeInstanceOf(HostError);
+      expect((error as HostError).code).toBe('invalid save');
+      return;
+    }
+    throw new Error('Expected invalid save');
+  };
+
+  const replaceRunsPattern = (
+    saved: Uint8Array,
+    needle: readonly number[],
+    replacement: readonly number[],
+  ): Uint8Array => {
+    const read = readSave(saved);
+    const runs = read.body(saveSections.runs)!;
+    let at = -1;
+    for (let i = 0; i <= runs.length - needle.length; i++) {
+      if (needle.every((b, j) => runs[i + j] === b)) {
+        at = i;
+        break;
+      }
+    }
+    expect(at).toBeGreaterThanOrEqual(0);
+    const nextRuns = new Uint8Array(
+      runs.length - needle.length + replacement.length,
+    );
+    nextRuns.set(runs.subarray(0, at), 0);
+    nextRuns.set(replacement, at);
+    nextRuns.set(runs.subarray(at + needle.length), at + replacement.length);
+    return writeSave(
+      read,
+      read.sections.map(s =>
+        s.tag === saveSections.runs ? { ...s, body: nextRuns } : s,
+      ),
+    );
+  };
+
+  const source = `script variable visited = []
+on go
+  repeat for each i in 10..1 by -3
+    wait 1 s
+    put i after visited
+  end repeat
+end go`;
+  const group = newGroup({ name: 'g' });
+  const script = group.load({ name: 's', source });
+  script.request({ name: 'go', args: [] });
+  group.pump(0n);
+  const valid = group.save();
+  expect(restore(valid, options).group.fingerprint()).toEqual(
+    group.fingerprint(),
+  );
+
+  // Exact 18-byte stepped iterator slot: tag 5, shared=none, Range 10..1, step=-3 (exp 0), cursor=+7 (exp 0).
+  const slot = [
+    0x05, 0x00, 0x08, 0x02, 0x00, 0x0a, 0x00, 0x02, 0x00, 0x01, 0x00, 0x01,
+    0x03, 0x00, 0x01, 0x00, 0x07, 0x00,
+  ];
+  const withPatch = (patch: (copy: number[]) => number[]) =>
+    replaceRunsPattern(valid, slot, patch([...slot]));
+
+  // 1. step = 0
+  expectInvalidSave(
+    withPatch(c => {
+      c[11] = 0x00;
+      c[12] = 0x00;
+      return c;
+    }),
+  );
+  // 2. non-canonical step (exponent = -1, signed LEB128 0x7f)
+  expectInvalidSave(
+    withPatch(c => {
+      c[13] = 0x7f;
+      return c;
+    }),
+  );
+  // 3. non-canonical cursor (raw negative zero: negative = 1, coeff = 0)
+  expectInvalidSave(
+    withPatch(c => {
+      c[15] = 0x01;
+      c[16] = 0x00;
+      return c;
+    }),
+  );
+  // 4. unreachable cursor (5 in 10..1 by -3)
+  expectInvalidSave(
+    withPatch(c => {
+      c[16] = 0x05;
+      return c;
+    }),
+  );
+  // 5. out-of-bounds cursor (13 in 10..1 by -3)
+  expectInvalidSave(
+    withPatch(c => {
+      c[16] = 0x0d;
+      return c;
+    }),
+  );
+  // 6. coefficient >= 10^34 on cursor (10^34 in LEB128: 16 bytes)
+  const ten34: number[] = [];
+  for (let v = 10n ** 34n; ;) {
+    const low = Number(v & 0x7fn);
+    v >>= 7n;
+    ten34.push(v === 0n ? low : low | 0x80);
+    if (v === 0n) {
+      break;
+    }
+  }
+  expectInvalidSave(withPatch(c => [...c.slice(0, 16), ...ten34, 0x00]));
+
+  // 7. Cross-variant shared reference: outer ordinary iterator (ref 0) + inner stepped iterator mutated to shared ref 0 (0x05, 0x01).
+  const nestedSource = `on go
+  repeat for each x in [1]
+    repeat for each i in 10..1 by -3
+      wait 1 s
+    end repeat
+  end repeat
+end go`;
+  const g2 = newGroup({ name: 'g2' });
+  const s2 = g2.load({ name: 's', source: nestedSource });
+  s2.request({ name: 'go', args: [] });
+  g2.pump(0n);
+  const nestedSaved = g2.save();
+  expectInvalidSave(replaceRunsPattern(nestedSaved, slot, [0x05, 0x01]));
 });

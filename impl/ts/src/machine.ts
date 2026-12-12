@@ -535,6 +535,13 @@ export type Iterator =
       k: 'iterator';
       source: Value;
     };
+export type SteppedIterator = {
+  cursor: bigint | null;
+  end: bigint;
+  k: 'stepped-iterator';
+  source: Value;
+  step: bigint;
+};
 export type Replacement = {
   at: number;
   cs: readonly string[];
@@ -548,7 +555,13 @@ export type Replacement = {
   subject: Value;
 };
 export type Item =
-  Value | Iterator | Replacement | Reader | Receiver | Deadline;
+  | Value
+  | Iterator
+  | SteppedIterator
+  | Replacement
+  | Reader
+  | Receiver
+  | Deadline;
 /**
  * A Timeout Block's mathematical microsecond deadline and its duration
  * (ADR 0073). The count may lie outside the Clock's Instant range.
@@ -1036,6 +1049,8 @@ const itemSize = (item: Item): number => {
   switch (item.k) {
     case 'iterator':
       return partSize('iterator', 0, item.source ? sizeOf(item.source) : 0);
+    case 'stepped-iterator':
+      return partSize('stepped iterator', 0, sizeOf(item.source));
     case 'reader':
       return partSize('reader', 0, partSize('bytes', 0, item.bytes.length));
     case 'replacement':
@@ -1155,6 +1170,25 @@ const iteratorItem = (source: Value | null, offset: number | bigint): Value => {
   return integerValue(rangeStarts.get(source)! + BigInt(offset));
 };
 
+export const integerRangeEnds = (
+  v: Value,
+): [start: bigint, end: bigint] | { bad: Value } | null => {
+  if (v.kind !== 'range') {
+    return null;
+  }
+  const { from, to } = v.asRange()!;
+  if (!isKind(from, 'integer').asBool()) {
+    return { bad: from };
+  }
+  if (!isKind(to, 'integer').asBool()) {
+    return { bad: to };
+  }
+  return [
+    integerOf(decimalParts(from.asDecimal()!)),
+    integerOf(decimalParts(to.asDecimal()!)),
+  ];
+};
+
 // An iterator over a List, a Map, a Path or a whole-number range, else the
 // error `iterate` raises.
 export const iteratorOver = (v: Value): Iterator => {
@@ -1167,17 +1201,15 @@ export const iteratorOver = (v: Value): Iterator => {
   if (v.kind === 'path') {
     return { k: 'iterator', source: v, at: 0, count: v.pathSteps()!.length };
   }
-  if (v.kind !== 'range') {
+  const ends = integerRangeEnds(v);
+  if (!ends) {
     throw wrongKind('list', v);
   }
-  const { from, to } = v.asRange()!;
-  const whole = (x: Value) => isKind(x, 'integer').asBool();
-  if (!whole(from) || !whole(to)) {
-    throw wrongKind('integer', whole(from) ? to : from);
+  if (!Array.isArray(ends)) {
+    throw wrongKind('integer', ends.bad);
   }
   // The distance between two valid ends can exceed the decimal domain.
-  const start = integerOf(decimalParts(from.asDecimal()!));
-  const end = integerOf(decimalParts(to.asDecimal()!));
+  const [start, end] = ends;
   rangeStarts.set(v, start);
   return {
     k: 'iterator',
@@ -1185,6 +1217,50 @@ export const iteratorOver = (v: Value): Iterator => {
     at: 0n,
     count: end < start ? 0n : end - start + 1n,
   };
+};
+
+// A stepped iterator over an integer Range with a signed nonzero integer step,
+// else the error `iterate-by` raises (ADR 0200).
+export const steppedIteratorOver = (
+  subject: Value,
+  stepVal: Value,
+): SteppedIterator => {
+  const ends = integerRangeEnds(subject);
+  if (!ends) {
+    throw wrongKind('range', subject);
+  }
+  if (!Array.isArray(ends)) {
+    throw wrongKind('integer', ends.bad);
+  }
+  if (!isKind(stepVal, 'integer').asBool()) {
+    throw wrongKind('integer', stepVal);
+  }
+  const step = integerOf(decimalParts(stepVal.asDecimal()!));
+  if (step === 0n) {
+    throw new ScriptError('out of domain', [
+      ['function', text('by')],
+      ['value', stepVal],
+    ]);
+  }
+  const [start, end] = ends;
+  const empty = step > 0n ? start > end : start < end;
+  return {
+    k: 'stepped-iterator',
+    source: subject,
+    step,
+    end,
+    cursor: empty ? null : start,
+  };
+};
+
+const steppedNext = (it: SteppedIterator): Value | null => {
+  if (it.cursor === null) {
+    return null;
+  }
+  const current = it.cursor;
+  const next = current + it.step;
+  it.cursor = (it.step > 0n ? next <= it.end : next >= it.end) ? next : null;
+  return integerValue(current);
 };
 
 const isValue = (item: Item | undefined): item is Value => Value.isValue(item);
@@ -2732,7 +2808,7 @@ export class Run {
       const opcode = ins.opcode;
       let cost: Charge | undefined;
       let result: Value | undefined;
-      let iterator: Iterator | undefined;
+      let iterator: Iterator | SteppedIterator | undefined;
       switch (opcode) {
         case Op.Const:
         case Op.Pop:
@@ -2815,9 +2891,22 @@ export class Run {
           }
           break;
         }
+        case Op.IterateBy: {
+          const subject = stack.at(-2);
+          const stepVal = stack.at(-1);
+          if (isValue(subject) && isValue(stepVal)) {
+            try {
+              iterator = steppedIteratorOver(subject, stepVal);
+            } catch {
+              break;
+            }
+            cost = fixedCharges[ins.rate];
+          }
+          break;
+        }
         case Op.Next: {
-          const it = stack.at(-1) as Iterator;
-          if (it.source?.kind !== 'map') {
+          const it = stack.at(-1) as Iterator | SteppedIterator;
+          if (it.k === 'stepped-iterator' || it.source?.kind !== 'map') {
             cost = fixedCharges[ins.rate];
           }
           break;
@@ -2933,8 +3022,21 @@ export class Run {
         case Op.Iterate:
           stack[stack.length - 1] = iterator!;
           break;
+        case Op.IterateBy:
+          stack.pop();
+          stack[stack.length - 1] = iterator!;
+          break;
         case Op.Next: {
-          const it = stack.at(-1) as Iterator;
+          const it = stack.at(-1) as Iterator | SteppedIterator;
+          if (it.k === 'stepped-iterator') {
+            const item = steppedNext(it);
+            if (!item) {
+              pc = a as number;
+              continue;
+            }
+            stack.push(item);
+            break;
+          }
           if (it.at >= it.count) {
             pc = a as number;
             continue;
@@ -6825,6 +6927,16 @@ export class Run {
         frame.stack.push(iterator);
         return next(frame);
       }
+      case Op.IterateBy: {
+        const stepVal = this.peek(0);
+        const subject = this.peek(1);
+        const iterator = steppedIteratorOver(subject, stepVal);
+        this.pay(rate);
+        this.pop();
+        this.pop();
+        frame.stack.push(iterator);
+        return next(frame);
+      }
       case Op.IterateTimes: {
         const v = this.peek();
         if (v.kind !== 'number' || !isKind(v, 'integer').asBool()) {
@@ -6848,7 +6960,16 @@ export class Run {
         return next(frame);
       }
       case Op.Next: {
-        const it = frame.stack.at(-1) as Iterator;
+        const it = frame.stack.at(-1) as Iterator | SteppedIterator;
+        if (it.k === 'stepped-iterator') {
+          this.pay(rate);
+          const item = steppedNext(it);
+          if (!item) {
+            return jump(frame, a as number);
+          }
+          frame.stack.push(item);
+          return next(frame);
+        }
         if (it.at >= it.count) {
           this.pay(rate);
           return jump(frame, a as number);

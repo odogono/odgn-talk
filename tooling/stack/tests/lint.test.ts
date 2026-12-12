@@ -2129,3 +2129,20 @@ describe('Recovery Offer Lints (#2473)', () => {
     ).toEqual([]);
   });
 });
+
+test('suggest-every-of ignores stepped repeat for each loops (ADR 0200)', () => {
+  const source = [
+    'on demo',
+    '  put [] into acc',
+    '  repeat for each i in 10..1 by -2',
+    '    if i > 4 then put i after acc',
+    '  end repeat',
+    '  return acc',
+    'end demo',
+  ].join('\n');
+  expect(
+    lint(source)
+      .lints.map(item => item.id)
+      .includes('suggest-every-of'),
+  ).toBe(false);
+});

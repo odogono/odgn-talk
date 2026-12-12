@@ -1488,7 +1488,13 @@ export class Parser {
       this.expectWord('each');
       const pat = this.pattern();
       this.expectWord('in', 'operator');
-      head = { k: 'ForEach', pat, src: this.expr() };
+      const src = this.expr();
+      let step: Node | null = null;
+      if (this.atOperatorWord('by')) {
+        this.next('operator');
+        step = this.expr();
+      }
+      head = { k: 'ForEach', pat, src, step };
     } else if (this.isWord(t, 'while', 'until')) {
       this.next();
       head = { k: t.v, cond: this.expr() };

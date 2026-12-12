@@ -199,3 +199,64 @@ test('a send to a Peer is charged at the capability rate, and its estimate cover
   expect(bound!.kind).toBe('bounded');
   expect(bound!.kind === 'bounded' && bound!.fuel).toBeGreaterThanOrEqual(fuel);
 });
+
+test('Fuel Bound estimates stepped range passes from ends and step, falling back to caps.times (ADR 0200)', () => {
+  const source = [
+    'on countdown',
+    '  repeat for each i in 100..1 by -1',
+    '    put i into x',
+    '  end repeat',
+    'end countdown',
+    'on misdirected',
+    '  repeat for each i in 0..1 by -1',
+    '    put i into x',
+    '  end repeat',
+    'end misdirected',
+    'on dynamic stride',
+    '  repeat for each i in 1..10 by stride',
+    '    put i into x',
+    '  end repeat',
+    'end dynamic',
+    'on badZero',
+    '  repeat for each i in 1..10 by 0',
+    '    put i into x',
+    '  end repeat',
+    'end badZero',
+  ].join('\n');
+  const code = loadScript(
+    compileSource(source, { name: 's' }).unit!,
+    {},
+    new Map(),
+  );
+  const smallCaps = { ...defaultFuelCaps, times: 5 };
+  const [countdown, misdirected, dynamic, badZero] = boundFuel(
+    code,
+    smallCaps,
+  ) as [
+    ReturnType<typeof boundFuel>[number],
+    ReturnType<typeof boundFuel>[number],
+    ReturnType<typeof boundFuel>[number],
+    ReturnType<typeof boundFuel>[number],
+  ];
+  expect(countdown.kind).toBe('bounded');
+  expect(misdirected.kind).toBe('bounded');
+  expect(dynamic.kind).toBe('bounded');
+  expect(badZero.kind).toBe('bounded');
+  // 100..1 by -1 visits 100 passes (not 0 from ordinary Range length, and not capped at 5).
+  expect(
+    countdown.kind === 'bounded' &&
+      misdirected.kind === 'bounded' &&
+      countdown.fuel > misdirected.fuel * 5,
+  ).toBe(true);
+  // Unknown or invalid static step falls back to caps.times (5).
+  expect(
+    dynamic.kind === 'bounded' &&
+      countdown.kind === 'bounded' &&
+      dynamic.fuel < countdown.fuel,
+  ).toBe(true);
+  expect(
+    badZero.kind === 'bounded' &&
+      misdirected.kind === 'bounded' &&
+      badZero.fuel > misdirected.fuel,
+  ).toBe(true);
+});

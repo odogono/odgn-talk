@@ -1753,6 +1753,20 @@ pub const machine: MachineTable = .{
             },
         },
         .{
+            .name = "iterate-by",
+            .group = "loops",
+            .operands = &.{},
+            .pops = .{ .int = 2 },
+            .pushes = .{ .int = 1 },
+            .suspends = false,
+            .cost = "iterate-by",
+            .does = "Pops a signed integer step and an integer range, and pushes a stepped iterator over it",
+            .errors = &.{
+                "wrong kind",
+                "out of domain",
+            },
+        },
+        .{
             .name = "iterate-times",
             .group = "loops",
             .operands = &.{},

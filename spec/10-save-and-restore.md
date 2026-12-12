@@ -369,6 +369,7 @@ An operand stack slot. An iterator, reader or replacement that several slots sha
 | 2 | reader | A Bytes reader. | shared: `ref`; reader: `reader` |
 | 3 | replacement | A Text Pattern replacement. | shared: `ref`; replacement: `replacement` |
 | 4 | deadline | A timeout block's deadline. | at: `sint`; us: `sint` |
+| 5 | stepped iterator | A stepped integer-range iterator ([ADR 0200](../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)). | shared: `ref`; stepped iterator: `stepped iterator` |
 
 #### control
 
@@ -974,6 +975,16 @@ An iteration in progress.
 | position | `uint` | Its position. |
 | left | `uint` | How many items are left. |
 
+#### stepped iterator
+
+A stepped integer-range iteration in progress ([ADR 0200](../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)).
+
+| Field | Type | Is |
+| --- | --- | --- |
+| subject | `value` | The integer range it walks, with its ends as written. |
+| step | `decimal` | The signed nonzero integer step, canonical with exponent 0. |
+| cursor | `optional decimal` | The next integer to yield, canonical with exponent 0, or none when exhausted. |
+
 #### reader
 
 A Bytes reader in progress.
@@ -1042,7 +1053,7 @@ A Map pair.
 
 `Core.Restore(save, options)` builds a new Group from a save. It hasn't been pumped, and it is ready for Host Inputs. Restoring takes these steps, in order, and if any step fails, nothing is made:
 
-1. **Reading:** every Core reads exactly the current [save format](#the-save-format) version, with no automatic snapshot migration, except that version 4 readers also read versions 1, 2 and 3. Version 2 adds only the `path` value tag (ADR 0184), so a version 1 save, which holds no Path, reads as it was written. Version 3 adds only an Operation's `ask for` field (ADR 0185), which an earlier save lacks and reads as false. Version 4 adds only a Join's `mode` field and the `join won` resume variant (ADR 0199), so an earlier save's Joins read with `mode` as `all`. A later save of the restored Group is version 4. Bytes that aren't a save, a body digest or section digest that doesn't match, an unknown required section, or bytes a section's fields don't account for, are the Host error `invalid save`; so is an older format, including each Core's own formats from before ADR 0144. A save written under nanosecond time resolution is such a format, and its Host starts a fresh Group ([ADR 0091](../docs/adr/0091-time-has-microsecond-resolution.md)).
+1. **Reading:** every Core reads exactly the current [save format](#the-save-format) version, with no automatic snapshot migration, except that version 5 readers also read versions 1 to 4. Version 2 adds only the `path` value tag (ADR 0184), so a version 1 save, which holds no Path, reads as it was written. Version 3 adds only an Operation's `ask for` field (ADR 0185), which an earlier save lacks and reads as false. Version 4 adds only a Join's `mode` field and the `join won` resume variant (ADR 0199), so an earlier save's Joins read with `mode` as `all`. Version 5 adds only the `stepped iterator` slot variant (ADR 0200), so an earlier save, which holds no stepped iterator, reads as it was written. A later save of the restored Group is version 5. Bytes that aren't a save, a body digest or section digest that doesn't match, an unknown required section, or bytes a section's fields don't account for, are the Host error `invalid save`; so is an older format, including each Core's own formats from before ADR 0144. A save written under nanosecond time resolution is such a format, and its Host starts a fresh Group ([ADR 0091](../docs/adr/0091-time-has-microsecond-resolution.md)).
 2. **Libraries:** the Host passes compiled Libraries for the saved identities. The Core matches them by identity, and a Library it needs that isn't given is a mismatch. A Host that has replaced a Library restores with what the Group's `Libraries` gives, not the Libraries it compiled itself, since the replacement recompiled every Library that imports it under a new identity ([chapter 9](09-embedding.md#threads-and-the-input-queue)).
 3. **Grants:** disabled status is preserved, including with variables-only policy, independently of rebinding. The Host's `Grants` function re-binds each Script's Grants, by the Script's name and the Grant's name. A Grant whose Capability, or kept Operations' declarations, differ from the saved ones is a mismatch, including declarations that differ only in their `labels` ([ADR 0115](../docs/adr/0115-operation-declarations-may-declare-argument-labels.md)) or their Ask Word ([ADR 0185](../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)). A declaration's `description` and `examples` are never saved or compared ([ADR 0076](../docs/adr/0076-operation-declarations-carry-documentation-that-only-tooling-reads.md)). Only the saved Operation set is retained; additional Operations the Host offers, and their declarations, are ignored. A Grant the Host doesn't return is restored as revoked, so a call through it raises `capability revoked`. It still binds its name, so the Script still loads, in a variables-only restore too. The Core reconstructs all saved source units before applying revocation state, so an existing extension may still call a revoked Grant. It keeps its saved Capability and declarations for step 4, so on its own it never makes a mismatch.
 4. **Versions:** the Core computes the Group Fingerprint from the saved Scripts, limits and `forbidSuspension`, the Libraries and Grants from steps 2 and 3, and its own language and Cost Model versions. If it equals the saved one, the restore is **full**. Otherwise it is a mismatch, and the Host's `Mismatch` policy decides: `RejectMismatch` fails with the Host error `save mismatch`, `VariablesOnly` does a [variables-only restore](#variables-only-restore), and `ReloadChanged` does a [Partial Restore](#partial-restore) when the only mismatch is Script code, and a variables-only restore otherwise.

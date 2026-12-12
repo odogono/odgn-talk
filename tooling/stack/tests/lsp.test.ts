@@ -3301,3 +3301,64 @@ describe('repeat counting target (ADR 0198)', () => {
     expect(published.diagnostics.map(d => d.code)).toContain("can't write");
   });
 });
+
+describe('repeat for each by (ADR 0200)', () => {
+  test('offers by completion after subject before counting/collecting and supports definition/references/rename/diagnostics on step', () => {
+    const completeLine =
+      'on demo\n  repeat for each i in 10..1 b\n  end repeat\nend demo\n';
+    const c1 = setup(completeLine);
+    const items = c1.request('textDocument/completion', at(1, 30)) as {
+      detail?: string;
+      label: string;
+    }[];
+    const byItem = items.find(i => i.label === 'by');
+    expect(byItem).toBeDefined();
+    expect(byItem?.detail).toContain('Range');
+
+    // No `by` completion after `counting`
+    const afterCounting = setup(
+      'on demo\n  repeat for each i in 10..1 counting k b\n  end repeat\nend demo\n',
+    );
+    const itemsAfter = afterCounting.request(
+      'textDocument/completion',
+      at(1, 41),
+    ) as { label: string }[];
+    expect(itemsAfter.some(i => i.label === 'by')).toBe(false);
+
+    // Definition, references, rename on the step expression
+    const source = [
+      'on demo stride',
+      '  repeat for each i in 10..1 by stride',
+      '    say i',
+      '  end repeat',
+      'end demo',
+      '',
+    ].join('\n');
+    const { request } = setup(source);
+    const def = request('textDocument/definition', at(1, 33)) as {
+      range: { start: { character: number; line: number } };
+    } | null;
+    expect(def?.range.start).toEqual({ line: 0, character: 8 });
+    const refs = request('textDocument/references', {
+      ...at(1, 33),
+      context: { includeDeclaration: true },
+    }) as { range: { start: { line: number } } }[];
+    expect(refs.map(r => r.range.start.line)).toEqual([0, 1]);
+    const rename = request('textDocument/rename', {
+      ...at(1, 33),
+      newName: 'step',
+    }) as { changes?: Record<string, { newText: string }[]> } | null;
+    const edits = Object.values(rename?.changes ?? {}).flat();
+    expect(edits).toHaveLength(2);
+    expect(edits.every(e => e.newText === 'step')).toBe(true);
+
+    // Unknown name diagnostic in step expression
+    const bad = setup(
+      'on demo\n  repeat for each i in 10..1 by missing\n  end repeat\nend demo\n',
+    );
+    const published = bad.sent
+      .filter(m => m.method === 'textDocument/publishDiagnostics')
+      .at(-1)!.params as Published;
+    expect(published.diagnostics.map(d => d.code)).toContain('unknown name');
+  });
+});

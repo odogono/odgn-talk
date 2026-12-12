@@ -1236,7 +1236,12 @@ const Frame = struct {
         switch (r.head) {
             .for_each => |fe| {
                 try f.expr(fe.source);
-                try f.emit(.iterate, &.{}, first, "");
+                if (fe.step) |step| {
+                    try f.expr(step);
+                    try f.emit(.iterate_by, &.{}, first, "");
+                } else {
+                    try f.emit(.iterate, &.{}, first, "");
+                }
                 iterator = true;
                 f.depth += 1;
                 try f.mark(top);

@@ -152,6 +152,10 @@ var Costs = CostsTable{
 			Issue:  "#2491",
 			Change: "Joins gain `wait for first of` and `wait for each of` (ADR 0199): `wait for first of` converts and charges only the winning answer, reserves `steps` only for the winner's Result Target, allocates 0 at `join-end`, and retains at most the earliest-started failure in Persistent State; `wait for each of` converts and charges every member's answer or failure `Data`, reserves `steps` for every reached target, and allocates `size(result)` covering the list and all outcome maps; Cost Model 0 remains provisional.",
 		},
+		CostsTableChangeEntry{
+			Issue:  "#2503",
+			Change: "Add `iterate-by` (ADR 0200) at 2 Fuel and 56 bytes allocation, with `stepped iterator` size `56 + size(v)` (ordinary `iterator` stays `24 + size(v)` and `next` stays 2 Fuel, 0 allocation for range iterators); Cost Model 0 remains provisional.",
+		},
 	},
 	Measure: CostsTableMeasure{
 		Size:       "the logical size of the value, as the [[size]] table gives it",
@@ -241,6 +245,10 @@ var Costs = CostsTable{
 		CostsTableSizeEntry{
 			Of:   "iterator",
 			Size: "24 + size(v)",
+		},
+		CostsTableSizeEntry{
+			Of:   "stepped iterator",
+			Size: "56 + size(v)",
 		},
 		CostsTableSizeEntry{
 			Of:   "replacement",
@@ -454,6 +462,12 @@ var Costs = CostsTable{
 			Fuel:  "2",
 			Alloc: "24",
 			Input: "an iterator shares its list, map, Path or range, so only the iterator itself is new",
+		},
+		CostsTableRateEntry{
+			Key:   "iterate-by",
+			Fuel:  "2",
+			Alloc: "56",
+			Input: "a stepped iterator shares its range and holds its step and cursor, so 56 bytes are new",
 		},
 		CostsTableRateEntry{
 			Key:   "next",
