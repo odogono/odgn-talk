@@ -424,6 +424,7 @@ sessions/mocks
 sessions/named-functions
 sessions/object-inspection
 sessions/observation
+sessions/per-name-use-aliases
 sessions/real-clock
 sessions/refusals
 sessions/save-restore
