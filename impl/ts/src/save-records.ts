@@ -124,7 +124,7 @@ export type DeliveryRecord<V> = {
 };
 export type Iterator<V> = {
   left: number;
-  position: number;
+  position: bigint;
   subject: V | undefined;
 };
 export type Reader<V> = { position: number; subject: V };
@@ -1169,7 +1169,7 @@ export class RecordReader<V> {
           }
           const it = {
             subject: this.optValue(),
-            position: r.uint(),
+            position: r.bigUint(),
             left: r.uint(),
           };
           this.iterators.push(it);
