@@ -322,6 +322,12 @@ fn sequence(gpa: Allocator, n: usize, index: Index, effect: *Effect, src: anytyp
     return model.list(gpa, out) catch error.OutOfMemory;
 }
 
+/// Return an integer Range end at full precision for iteration and restore.
+pub fn integerEnd(v: *const Value) ?i128 {
+    if (v.data != .number) return null;
+    return v.data.number.integer(i128) catch null;
+}
+
 pub fn integerRange(r: model.Range) bool {
     if (r.from.data != .number or r.to.data != .number) return false;
     _ = r.from.data.number.integer(i64) catch return false;

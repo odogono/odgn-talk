@@ -121,16 +121,11 @@ pub const Iterator = struct {
     position: u64 = 0,
     left: u64 = 0,
 
-    pub fn integerEnd(v: *const Value) ?i128 {
-        if (v.data != .number) return null;
-        return v.data.number.integer(i128) catch null;
-    }
-
     // Both 34-digit ends and the exhaustion probe fit in i128. Only
     // positions actually visited need to fit the Run's Fuel budget.
     fn rangeItem(it: *const Iterator, r: model.Range) ?i128 {
-        const p = integerEnd(r.from).? + it.position;
-        return if (p <= integerEnd(r.to).?) p else null;
+        const p = chunks.integerEnd(r.from).? + it.position;
+        return if (p <= chunks.integerEnd(r.to).?) p else null;
     }
 };
 
@@ -8872,7 +8867,7 @@ pub const Group = struct {
                     switch (v.data) {
                         .list, .map, .path => {},
                         .range => |r| for ([_]*Value{ r.from, r.to }) |end| {
-                            if (Iterator.integerEnd(end) != null) continue;
+                            if (chunks.integerEnd(end) != null) continue;
                             gpa.destroy(it);
                             defer v.release();
                             return g.wrongKind("integer", end);

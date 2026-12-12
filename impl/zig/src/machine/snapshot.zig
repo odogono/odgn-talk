@@ -16,6 +16,7 @@ const std = @import("std");
 const sorting = @import("../sort.zig");
 const Allocator = std.mem.Allocator;
 const Sha256 = std.crypto.hash.sha2.Sha256;
+const chunks = @import("chunks.zig");
 const machine = @import("machine.zig");
 const model = @import("../value.zig");
 const display = @import("../display.zig");
@@ -2054,8 +2055,8 @@ const Restoring = struct {
                         .list, .path => |items| if (it.position > items.len) return error.InvalidSave,
                         .map => |entries| if (it.position > entries.len) return error.InvalidSave,
                         .range => |range| {
-                            const from = machine.Iterator.integerEnd(range.from) orelse return error.InvalidSave;
-                            const to = machine.Iterator.integerEnd(range.to) orelse return error.InvalidSave;
+                            const from = chunks.integerEnd(range.from) orelse return error.InvalidSave;
+                            const to = chunks.integerEnd(range.to) orelse return error.InvalidSave;
                             const span = @max(0, to - from + 1);
                             if (it.position > span) return error.InvalidSave;
                         },
