@@ -35,8 +35,7 @@ The seven stdlib Libraries are written in NorthTalk itself, and every Group
 holds them. A Script imports the names it uses, and only those:
 
 ```talk
-use pad, split from text
-use trim from text as tidy                         -- renamed as it comes in
+use pad, split, trim as tidy from text             -- `as` renames an imported name
 
 on tidyUp line
   put split(tidy(line), ",") into parts

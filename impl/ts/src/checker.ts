@@ -2,7 +2,7 @@ import { checkConstructs } from './constructs';
 import { checkShapes } from './shapes';
 import { checkDecisions } from './decisions';
 import { declarationDocs } from './documentation';
-import { checkControl } from './control';
+import { checkControl, importClashMessage } from './control';
 import { checkEffects, resolveHostCommands, type GrantDecls } from './effects';
 import { checkSuspension } from './suspension';
 import { builtins, diagnosticCodes, libraryExports } from './generated/syntax';
@@ -668,17 +668,29 @@ const checkParsed = (
         const from = element.children.findIndex(
           child => child.kind === 'token' && child.v === 'from',
         );
-        const imported = element.children
+        const items = element.children
           .slice(0, from)
-          .filter((child): child is SyntaxNode => child.kind === 'node');
+          .filter(
+            (child): child is SyntaxNode =>
+              child.kind === 'node' && child.rule === 'UseItem',
+          );
         const after = element.children
           .slice(from + 1)
           .filter((child): child is SyntaxNode => child.kind === 'node');
         const library = context.get(after[0]!)!.first!;
         mark(library, 'library');
-        const rename = after[1] ? context.get(after[1])?.first : undefined;
-        for (const node of imported) {
-          const name = context.get(node)!.first!;
+        const knownLibrary =
+          (options.libraries && Object.hasOwn(options.libraries, library.v)) ||
+          (libraryExports.some(entry => entry.library === library.v) &&
+            (options.stdlib?.has(library.v) ?? true));
+        for (const item of items) {
+          const itemNames = item.children.filter(
+            (child): child is SyntaxNode => child.kind === 'node',
+          );
+          const name = context.get(itemNames[0]!)!.first!;
+          const rename = itemNames[1]
+            ? context.get(itemNames[1])?.first
+            : undefined;
           if (rename) {
             mark(name, 'import');
           }
@@ -693,11 +705,6 @@ const checkParsed = (
             );
           } else {
             mark(rename ?? name, 'import');
-            const knownLibrary =
-              (options.libraries &&
-                Object.hasOwn(options.libraries, library.v)) ||
-              (libraryExports.some(entry => entry.library === library.v) &&
-                (options.stdlib?.has(library.v) ?? true));
             report('unknown import', knownLibrary ? name : library);
           }
         }
@@ -922,7 +929,11 @@ const checkParsed = (
       base = next;
     }
   }
-  const clash = (site: Site, binding: Binding) => {
+  const clash = (
+    site: Site,
+    binding: Binding,
+    importedFrom?: { library: string; name: string },
+  ) => {
     // Imports always report their local name in the use line, regardless of order.
     const imported =
       site.name.role === 'import'
@@ -930,13 +941,18 @@ const checkParsed = (
         : binding.importedFrom && binding.span
           ? sites.get(firstTokenAt.get(binding.span.start)!)
           : undefined;
+    const ref =
+      site.name.role === 'import' ? importedFrom : binding.importedFrom;
     const previous = binding.span;
+    const target =
+      imported?.token ??
+      (previous && previous.start > site.token.pos
+        ? firstTokenAt.get(previous.start)!
+        : site.token);
     report(
       'name clash',
-      imported?.token ??
-        (previous && previous.start > site.token.pos
-          ? firstTokenAt.get(previous.start)!
-          : site.token),
+      target,
+      imported && ref ? importClashMessage(target.v, ref) : undefined,
     );
   };
   // Only a name clash needs it, so build it on first use.
@@ -970,7 +986,7 @@ const checkParsed = (
       previous => previous && !canShare(previous),
     );
     if (conflict) {
-      clash(site, conflict);
+      clash(site, conflict, importedFrom);
     }
     const previous = kind === 'handler' ? handler : old;
     const binding =
@@ -1441,8 +1457,16 @@ const checkParsed = (
     };
   }
   const root = ordered[0]!.converted as SemanticNode;
-  const reportAt = (code: DiagnosticCode, at: SemanticName | SemanticToken) =>
-    diagnostics.push({ code, span: at.span, message: `${code}: ${at.text}` });
+  const reportAt = (
+    code: DiagnosticCode,
+    at: SemanticName | SemanticToken,
+    message?: string,
+  ) =>
+    diagnostics.push({
+      code,
+      span: at.span,
+      message: message ?? `${code}: ${at.text}`,
+    });
   checkControl(
     root,
     options.unit ?? 'script',

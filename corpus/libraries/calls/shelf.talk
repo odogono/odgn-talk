@@ -2,7 +2,7 @@
 
 use label, shout, prefix, twice from fmt
 use framed, adder from deco
-use label from fmt as tag
+use label as tag from fmt
 
 script variable labels
 script variable shouts

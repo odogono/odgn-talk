@@ -328,7 +328,7 @@ test('a diamond checks each original call site once per use, keeping equivalent 
   for (const library of [base, left, right, top]) {
     g.addLibrary(library);
   }
-  const source = 'use run from top\nuse run from top as again';
+  const source = 'use run from top\nuse run as again from top';
   const missing = diagnostics(() => g.load({ name: 'missing', source }));
   expect(missing.map(d => [d.code, d.unit, d.line, d.col])).toEqual([
     ['missing grant', 'missing', 1, 1],

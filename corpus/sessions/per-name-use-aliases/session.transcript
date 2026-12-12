@@ -1,0 +1,17 @@
+# Unblessed: per-name use aliases (ADR 0201); first blessing awaits human review.
+# Multi-name `use` with per-item `as`, and partial-import rewrite preserving
+# remaining per-item aliases across both Session Hosts.
+> :clock virtual 2026-10-08T10:00:00Z
+> use pad, trim as tidy from text
+> pad("a", 3) & "|" & tidy("  hi  ")
+"a  |hi"
+> functionName(tidy)
+"trim"
+> use sum as pad from list
+> pad([1, 2, 3])
+6
+> tidy("  ok  ")
+"ok"
+> :export
+use trim as tidy from text
+use sum as pad from list

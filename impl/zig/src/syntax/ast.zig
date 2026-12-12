@@ -137,7 +137,16 @@ pub const ShapeField = struct { key: Tok, optional: bool, shape: *ShapeExpr };
 
 pub const ScriptVariable = struct { keyword: Tok, name: Tok, value: ?*Expr };
 
-pub const Use = struct { keyword: Tok, names: []const Tok, library: Tok, rename: ?Tok };
+pub const UseItem = struct {
+    name: Tok,
+    alias: ?Tok,
+
+    pub fn local(self: UseItem) Tok {
+        return self.alias orelse self.name;
+    }
+};
+
+pub const Use = struct { keyword: Tok, items: []const UseItem, library: Tok };
 
 pub const Block = []const *Stmt;
 

@@ -12,7 +12,7 @@ diag modes code="wrong argument" pos=8:8 end=8:9
 diag twice code="name clash" pos=5:3 end=5:8
 > load importer identity=a07155a99af713e9b194d3087c9411f6227ea404e7756c14d9cf843faa49f5b8
 diag importer code="name clash" pos=3:5 end=3:10
-> load alias identity=b1a0250abeaa01a93ba5d6a523c96cff40af60661db80904e079c2bfb1b2c600
-diag alias code="name clash" pos=3:25 end=3:30
+> load alias identity=49f1fad0f2e86892a18f94a2608916163435a7947a6071fa5e6847bfc63ba973
+diag alias code="name clash" pos=3:13 end=3:18
 
 > vars

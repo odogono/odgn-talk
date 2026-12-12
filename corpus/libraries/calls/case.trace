@@ -5,7 +5,7 @@
 
 > add-library fmt identity=86f88471bebe3a501c02cb7fa6c6b2f6c88058fbe4ae12b737d7dd4d96556386
 > add-library deco identity=51e28b66c18da67d28d3305b18e9344f7cbd25e293c90d58b2ece6754c91947f
-> load shelf identity=385697b66f0218eb061f4d1df132299f7d61901f09632496705924c0270967fc
+> load shelf identity=bf01ef6f6d11625536fefc19fcc7213642065bded120f91770e0436bf851e2ca
 > deliver d1 to=shelf message=go
 > pump clock=2026-09-30T09:00:00Z
 seg shelf/r1 start delivery=d1 handler=go clause=1 fuel=831 alloc=1562 state=477 end=return

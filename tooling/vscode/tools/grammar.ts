@@ -322,7 +322,7 @@ const tmLanguage = {
         },
       ],
     },
-    // `use a, b from library as alias`
+    // `use a, b as alias from library`
     use: {
       begin: String.raw`^[ \t]*(use)(?![A-Za-z0-9_])`,
       end: '$',

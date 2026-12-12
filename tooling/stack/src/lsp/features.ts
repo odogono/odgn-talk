@@ -131,15 +131,15 @@ const targetKey = (analysis: Analysis, name: SemanticName): string | null => {
     return null;
   }
   // In an aliased Import the remote name has no local binding.
-  const use = analysis.nodes.find(
+  const item = analysis.nodes.find(
     n =>
-      n.rule === 'Use' &&
+      n.rule === 'UseItem' &&
       n.span.start <= name.span.start &&
       n.span.end >= name.span.end,
   );
   const imported =
-    use &&
-    semanticElements(use).find(
+    item &&
+    semanticElements(item).find(
       (n): n is SemanticName => n.kind === 'name' && !!n.binding?.importedFrom,
     );
   return imported?.binding ? bindingKey(analysis, imported.binding) : null;
@@ -797,6 +797,9 @@ export const completion = (
           ),
         ),
       ].map(name => item(name, 9));
+    }
+    if (/\bas\s+[\p{L}\p{N}_]*$/u.test(line)) {
+      return [];
     }
     const library = /\bfrom\s+([\p{L}\p{N}_]+)/u.exec(
       source.slice(before.lastIndexOf('\n') + 1).split(/\r|\n/)[0] ?? '',
@@ -1648,11 +1651,100 @@ const askWordActions = (analysis: Analysis, requested: Range) => {
   });
 };
 
+const importClashActions = (analysis: Analysis, requested: Range) => {
+  const text = analysis.document.text;
+  return analysis.checked.diagnostics.flatMap(d => {
+    const range = rangeAt(text, d.span.start, d.span.end);
+    if (d.code !== 'name clash' || !overlaps(range, requested)) {
+      return [];
+    }
+    const useItem = analysis.nodes.find(
+      n =>
+        n.rule === 'UseItem' &&
+        n.span.start <= d.span.start &&
+        d.span.end <= n.span.end,
+    );
+    const useNode =
+      useItem &&
+      analysis.nodes.find(
+        n =>
+          n.rule === 'Use' &&
+          n.span.start <= useItem.span.start &&
+          useItem.span.end <= n.span.end,
+      );
+    if (!useItem || !useNode) {
+      return [];
+    }
+    const itemNames = semanticElements(useItem).filter(
+      (e): e is SemanticName => e.kind === 'name',
+    );
+    const remote = itemNames[0];
+    const alias = itemNames[1];
+    const local = alias ?? remote;
+    if (
+      !remote ||
+      !local ||
+      local.span.start !== d.span.start ||
+      local.span.end !== d.span.end
+    ) {
+      return [];
+    }
+    const library = semanticElements(useNode).find(
+      (e): e is SemanticName => e.kind === 'name' && e.role === 'library',
+    )?.text;
+    if (!library) {
+      return [];
+    }
+    const taken = new Set<string>([
+      ...grammar.reserved,
+      ...(analysis.checked.tree.scopes[0]?.bindings.map(b => b.name) ?? []),
+      ...analysis.names
+        .filter(n => n.role === 'import' || n.role === 'declaration')
+        .map(n => n.text),
+    ]);
+    const base = `${remote.text}${library[0]!.toUpperCase()}${library.slice(1)}`;
+    let suggested = base;
+    let suffix = 2;
+    while (taken.has(suggested)) {
+      suggested = `${base}${suffix}`;
+      suffix += 1;
+    }
+    const edit: TextEdit = alias
+      ? {
+          range: rangeAt(text, alias.span.start, alias.span.end),
+          newText: suggested,
+        }
+      : {
+          range: rangeAt(text, remote.span.end, remote.span.end),
+          newText: ` as ${suggested}`,
+        };
+    return [
+      {
+        title: "Rename import with 'as'",
+        kind: 'quickfix',
+        isPreferred: true,
+        diagnostics: analysis.diagnostics.filter(
+          l =>
+            l.code === d.code &&
+            l.range.start.line === range.start.line &&
+            l.range.start.character === range.start.character,
+        ),
+        edit: {
+          changes: {
+            [analysis.document.uri]: [edit],
+          },
+        },
+      },
+    ];
+  });
+};
+
 export const codeActions = (
   analysis: Analysis,
   requested: Range,
   manifest: HostManifest | null,
 ) => [
+  ...importClashActions(analysis, requested),
   ...askWordActions(analysis, requested),
   ...explicitEndActions(analysis, requested),
   ...idiomActions(analysis, requested),

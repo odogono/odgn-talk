@@ -14,6 +14,7 @@ type Results = {
   'northtalk/dictionary': string;
   'textDocument/codeAction': {
     edit: { changes: Record<string, TextEdit[]> };
+    title: string;
   }[];
   'textDocument/completion': {
     detail?: string;
@@ -299,7 +300,7 @@ describe('Manifest Object Collections', () => {
       ['on demo\n put thisPanel into alias', 'alias'],
       ['on demo\n put element 1 of thisPanel into member', 'member'],
       ['on demo', 'element 1 of thisPanel'],
-      ['use answer from maths as thisPanel\non demo', 'thisPanel'],
+      ['use answer as thisPanel from maths\non demo', 'thisPanel'],
     ]) {
       const source = `${head}\n return element 1 of ${receiver}\nend demo`;
       const line = head!.split('\n').length;
@@ -552,7 +553,7 @@ test('hover uses Core documentation for declarations and ordered Handler Clauses
 
 test('hover resolves aliases and remote Import names to updated Library documentation', () => {
   const { server, request } = setup(
-    'use twice from maths as double\non go\n say double(2)\nend go',
+    'use twice as double from maths\non go\n say double(2)\nend go',
   );
   const configure = (doc: string) =>
     server.configure({
@@ -569,7 +570,7 @@ test('hover resolves aliases and remote Import names to updated Library document
   configure('--| original');
   for (const [line, col] of [
     [0, 5],
-    [0, 25],
+    [0, 14],
     [2, 6],
   ]) {
     expect(
@@ -1119,7 +1120,7 @@ describe('language server', () => {
   });
   test('navigates and renames through imports while preserving aliases and lexical scopes', () => {
     const { request } = setup(
-      'use twice from maths as double\non demo x\n put double(x) into y\nend demo\n',
+      'use twice as double from maths\non demo x\n put double(x) into y\nend demo\n',
     );
     const definition = request('textDocument/definition', at(2, 7));
     expect(definition.uri).toContain('maths.talk');
@@ -1357,12 +1358,12 @@ test('malformed manifests report a diagnostic and retain grammar features', () =
 
 test('alias rename rejects a different alias for the same exported binding', () => {
   const { server, sent } = setup(
-    'use twice from maths as double\nuse twice from maths as other\non demo\n put double(1) into x\nend demo',
+    'use twice as double from maths\nuse twice as other from maths\non demo\n put double(1) into x\nend demo',
   );
   server.handle({
     id: 10,
     method: 'textDocument/rename',
-    params: { textDocument: { uri }, ...at(0, 25), newName: 'other' },
+    params: { textDocument: { uri }, ...at(0, 14), newName: 'other' },
   });
   expect(sent.at(-1)!.error?.code).toBe(-32_602);
 });
@@ -1403,7 +1404,7 @@ test('rename allows a parameter name used in an unrelated Handler', () => {
 });
 test('prepareRename supports the original name in an aliased Import', () => {
   const { server, sent } = setup(
-    'use twice from maths as double\non demo\nend demo',
+    'use twice as double from maths\non demo\nend demo',
   );
   server.handle({
     id: 10,
@@ -1439,7 +1440,7 @@ test('prepareRename does not offer a Library name as a rename target', () => {
 
 test('export rename rejects a retained alias that would duplicate an unaliased Import', () => {
   const { server, sent } = setup(
-    'use twice from maths\nuse twice from maths as double\non demo\n put twice(1) into x\nend demo',
+    'use twice from maths\nuse twice as double from maths\non demo\n put twice(1) into x\nend demo',
   );
   server.handle({
     id: 10,
@@ -1450,13 +1451,109 @@ test('export rename rejects a retained alias that would duplicate an unaliased I
 });
 test('export rename permits the same spelling as a retained alias when no local binding is renamed', () => {
   const { request } = setup(
-    'use twice from maths as double\non demo\n put double(1) into x\nend demo',
+    'use twice as double from maths\non demo\n put double(1) into x\nend demo',
   );
   expect(
     request('textDocument/rename', { ...at(0, 6), newName: 'double' }).changes[
       uri
     ],
   ).toHaveLength(1);
+});
+
+test('per-name use aliases resolve each item independently, suppress completion after as, and offer a name clash quick fix', () => {
+  // Multi-name `use` with per-item `as`: remote name `twice` resolves to `twice`,
+  // not to the earlier `answer` item.
+  const multi = setup(
+    'use answer, twice as double from maths\non demo x\n put answer + double(x) into y\nend demo\n',
+  );
+  const def = multi.request('textDocument/definition', at(0, 14));
+  expect(def.uri).toContain('maths.talk');
+  expect(def.range.start).toEqual({ line: 1, character: 9 });
+  expect(
+    multi.request('textDocument/references', {
+      ...at(0, 22),
+      context: { includeDeclaration: true },
+    }),
+  ).toHaveLength(5);
+  const aliasRename = multi.request('textDocument/rename', {
+    ...at(0, 22),
+    newName: 'doubled',
+  });
+  expect(aliasRename.changes[uri]).toEqual([
+    {
+      range: {
+        start: { line: 0, character: 21 },
+        end: { line: 0, character: 27 },
+      },
+      newText: 'doubled',
+    },
+    {
+      range: {
+        start: { line: 2, character: 14 },
+        end: { line: 2, character: 20 },
+      },
+      newText: 'doubled',
+    },
+  ]);
+
+  // Completion suppresses export names after `as `, then resumes after `, `.
+  expect(
+    setup('use twice as  from maths').request(
+      'textDocument/completion',
+      at(0, 13),
+    ),
+  ).toEqual([]);
+  expect(
+    setup('use twice as double,  from maths')
+      .request('textDocument/completion', at(0, 21))
+      .map(c => c.label),
+  ).toContain('answer');
+
+  // Quick fix on unaliased clashing item inserts ` as <export><PascalLibrary>`.
+  const clash = setup(
+    'use twice from maths\nuse answer, twice from maths\non demo\nend demo\n',
+  );
+  const actions = clash.request('textDocument/codeAction', {
+    range: {
+      start: { line: 1, character: 12 },
+      end: { line: 1, character: 17 },
+    },
+    context: { diagnostics: [] },
+  });
+  const renameFix = actions.find(a => a.title === "Rename import with 'as'");
+  expect(renameFix?.edit?.changes?.[uri]).toEqual([
+    {
+      range: {
+        start: { line: 1, character: 17 },
+        end: { line: 1, character: 17 },
+      },
+      newText: ' as twiceMaths',
+    },
+  ]);
+
+  // Quick fix on already-aliased clashing item replaces the alias and avoids taken names.
+  const aliasedClash = setup(
+    'constant twiceMaths = 1\nuse twice as dup from maths\nuse twice as dup from maths\non demo\nend demo\n',
+  );
+  const aliasedActions = aliasedClash.request('textDocument/codeAction', {
+    range: {
+      start: { line: 2, character: 13 },
+      end: { line: 2, character: 16 },
+    },
+    context: { diagnostics: [] },
+  });
+  const aliasedFix = aliasedActions.find(
+    a => a.title === "Rename import with 'as'",
+  );
+  expect(aliasedFix?.edit?.changes?.[uri]).toEqual([
+    {
+      range: {
+        start: { line: 2, character: 13 },
+        end: { line: 2, character: 16 },
+      },
+      newText: 'twiceMaths2',
+    },
+  ]);
 });
 
 test('LSP publishes recovery diagnostics and beginner advice without lexical offer lookup', () => {

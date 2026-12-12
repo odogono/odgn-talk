@@ -558,24 +558,29 @@ const convert = (node: SemanticNode, built: Map<SemanticNode, unknown>) => {
     case 'ShapeMap':
     case 'ShapeField':
       return null;
-    case 'Use': {
-      const from = children.findIndex(child => isToken(child, 'from'));
+    case 'UseItem': {
       const names = children
-        .slice(0, from)
         .filter(child => child.kind === 'node')
         .map(child => of<SemanticName>(child));
+      return {
+        name: names[0]!.text,
+        local: names[1] ?? names[0]!,
+      };
+    }
+    case 'Use': {
+      const from = children.findIndex(child => isToken(child, 'from'));
+      const imports = children
+        .slice(0, from)
+        .filter(child => child.kind === 'node' && child.rule === 'UseItem')
+        .map(child => of<{ local: SemanticName; name: string }>(child));
       const after = children
         .slice(from + 1)
         .filter(child => child.kind === 'node')
         .map(child => of<SemanticName>(child));
-      const rename = after[1];
       return {
         k: 'use',
         library: after[0]!.text,
-        imports: names.map(name => ({
-          name: name.text,
-          local: rename ?? name,
-        })),
+        imports,
       } satisfies Decl;
     }
     case 'Handler':

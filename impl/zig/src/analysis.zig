@@ -272,7 +272,7 @@ fn declarationsIn(arena: Allocator, tree: *const ast.Tree) Allocator.Error![]con
                 x.name = tree.text(u.library);
                 x.signature = source[start..head_end];
                 var imports: std.ArrayList(Import) = .empty;
-                for (u.names) |n| try imports.append(arena, .{ .name = tree.text(n), .local = if (u.rename) |r| tree.text(r) else tree.text(n) });
+                for (u.items) |item| try imports.append(arena, .{ .name = tree.text(item.name), .local = tree.text(item.local()) });
                 x.imports = imports.items;
             },
         }
@@ -374,7 +374,7 @@ test "a source's declarations" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const r = try declarations(a, "use upper from text as up\n\non greet who to x\n  say who\nend greet\nscript variable n = 1 + 2\n");
+    const r = try declarations(a, "use upper as up from text\n\non greet who to x\n  say who\nend greet\nscript variable n = 1 + 2\n");
     const ds = r.declarations;
     try std.testing.expectEqual(@as(usize, 3), ds.len);
     try std.testing.expectEqualStrings("text", ds[0].name);
@@ -398,7 +398,7 @@ test "declaration metadata preserves source spans, defaults, imports and documen
         "private function scale x, factor = 2\n return x * factor\nend scale\n" ++
         "\nconstant answer = 42\n" ++
         "script variable total =  1 + 2 -- keep the source\n" ++
-        "use upper from text as up\n" ++
+        "use upper as up from text\n" ++
         "on any message m\n return nothing\nend any message\n";
     const result = try declarations(arena.allocator(), source);
     try t.expect(result == .declarations);

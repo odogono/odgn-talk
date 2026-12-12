@@ -4,7 +4,7 @@
 # the TS Core blessed them.
 
 > add-library tools identity=c8b52d34da9d1a5fc35cee49a6589d77d63e414ff5b4152517dfa102ec52e3ca
-> load probe identity=aaad8213fa7691a67715280048ff293eb06cae16b9af93c3ae0d15e4cb88cce9
+> load probe identity=c73810f559bf589e1a97309499895916098b5d31a44d4fa98237040cb53c60c9
 > deliver d1 to=probe message=go
 > pump clock=2026-10-02T09:00:00Z
 raise probe/r1 code="wrong kind" at=probe:59 pos=24:9

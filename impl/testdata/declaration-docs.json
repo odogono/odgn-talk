@@ -433,7 +433,7 @@
           ]
         },
         {
-          "input": "use area from geo as size",
+          "input": "use area as size from geo",
           "output": []
         },
         {

@@ -644,24 +644,28 @@ const Parser = struct {
         return p.create(ast.ShapeExpr, .{ .first = open, .data = .{ .map = .{ .fields = try p.list(ast.ShapeField, &fields), .open = is_open } } });
     }
 
+    fn useItem(p: *Parser) Error!ast.UseItem {
+        const name_tok = try p.name(.operand);
+        var alias: ?Tok = null;
+        if (try p.atWord("as", .operator)) {
+            _ = try p.next(.operator);
+            alias = try p.name(.operand);
+        }
+        return .{ .name = name_tok, .alias = alias };
+    }
+
     fn use(p: *Parser) Error!ast.Use {
         const keyword = try p.next(.operand);
-        var names: std.ArrayList(Tok) = .empty;
-        try names.append(p.a, try p.name(.operand));
+        var items: std.ArrayList(ast.UseItem) = .empty;
+        try items.append(p.a, try p.useItem());
         while (try p.atKind(.comma, .operator)) {
             _ = try p.next(.operator);
-            try names.append(p.a, try p.name(.operand));
+            try items.append(p.a, try p.useItem());
         }
         _ = try p.expectWord("from", .operator);
         const library = try p.name(.operand);
-        var rename: ?Tok = null;
-        // `as` renames a single imported name only.
-        if (names.items.len == 1 and try p.atWord("as", .operator)) {
-            _ = try p.next(.operator);
-            rename = try p.name(.operand);
-        }
         try p.endOfStatement();
-        return .{ .keyword = keyword, .names = try p.list(Tok, &names), .library = library, .rename = rename };
+        return .{ .keyword = keyword, .items = try p.list(ast.UseItem, &items), .library = library };
     }
 
     fn atAnyMessage(p: *Parser) Allocator.Error!bool {
@@ -2860,8 +2864,8 @@ fn expectOutcome(source: []const u8, expected: []const u8) !void {
 
 test "declarations and statements parse losslessly" {
     try expectOutcome(
-        \\use pad, trim from text
-        \\use sum from list as total
+        \\use pad, trim as tidy from text
+        \\use sum as total from list
         \\script variable visits = 0
         \\constant welcome = "Hello" -- a comment
         \\

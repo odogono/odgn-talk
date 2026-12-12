@@ -280,14 +280,14 @@ describe('load checks', () => {
     try {
       g.load({
         name: 's',
-        source: 'use total from lib as count',
+        source: 'use total as count from lib',
         grants: all(),
       });
       throw new Error('loaded');
     } catch (error) {
       expect(
         (error as LoadError).diagnostics.map(d => [d.code, d.line, d.col]),
-      ).toEqual([['name clash', 1, 23]]);
+      ).toEqual([['name clash', 1, 14]]);
     }
   });
 

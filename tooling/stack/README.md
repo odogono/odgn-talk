@@ -241,7 +241,9 @@ the formatter, and `prefer-explicit-end` has an insertion quick fix.
 After an `ask`'s receiver, completion offers the Ask Words `to` and `for` that
 the typed prefix starts. Accepting an `ask`'s Operation also rewrites the Ask
 Word to the one the Operation declares, as an additional text edit, and a
-`wrong ask word` load diagnostic has a quick fix that swaps the word.
+`wrong ask word` load diagnostic has a quick fix that swaps the word. A
+`name clash` diagnostic on a `use` item has a `Rename import with 'as'` quick
+fix that inserts ` as <suggested>` or replaces an existing alias ([ADR 0201](../../docs/adr/0201-use-aliases-attach-to-each-imported-name.md)).
 
 With a Host Manifest, the LSP also offers "did you mean" quick fixes, titled
 "Change to …", for `unknown name`, `unknown operation`, `unknown-message` and

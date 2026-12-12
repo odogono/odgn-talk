@@ -9,7 +9,13 @@ import type {
 } from './semantic';
 
 type Leaf = SemanticName | SemanticToken;
-export type Report = (code: DiagnosticCode, at: Leaf) => void;
+export type Report = (code: DiagnosticCode, at: Leaf, message?: string) => void;
+
+export const importClashMessage = (
+  local: string,
+  ref: { library: string; name: string },
+): string =>
+  `name clash: ${local} (rename with \`as\`, e.g. \`use ${ref.name} as ... from ${ref.library}\`)`;
 type Context = {
   /** The loop depth at the innermost enclosing `finally` block, if any. */
   finally: number | null;

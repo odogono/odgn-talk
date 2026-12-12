@@ -302,11 +302,15 @@ describe('The Session Host', () => {
 
   test('moves a reused `use` name out of its earlier line', () => {
     const { host } = session();
-    host.input('use pad, trim from text');
-    host.input('use sum from list as pad');
-    expect(host.source).toBe('use trim from text\nuse sum from list as pad\n');
-    host.input('use trim from text');
-    expect(host.source).toBe('use sum from list as pad\nuse trim from text\n');
+    host.input('use pad, trim as tidy from text');
+    host.input('use sum as pad from list');
+    expect(host.source).toBe(
+      'use trim as tidy from text\nuse sum as pad from list\n',
+    );
+    host.input('use trim as tidy from text');
+    expect(host.source).toBe(
+      'use sum as pad from list\nuse trim as tidy from text\n',
+    );
   });
 
   test('leaves the source and the Script as they were when a Reload fails', () => {

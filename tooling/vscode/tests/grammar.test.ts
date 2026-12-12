@@ -185,15 +185,15 @@ describe('the TextMate grammar', () => {
   });
 
   test('scopes use declarations', () => {
-    expect(tokenize('use fetch, hold from helper as h')).toEqual([
+    expect(tokenize('use fetch, hold as h from helper')).toEqual([
       ['use', 'keyword.other.import.northtalk'],
       ['fetch', 'variable.other.northtalk'],
       [',', 'punctuation.separator.northtalk'],
       ['hold', 'variable.other.northtalk'],
-      ['from', 'keyword.other.import.northtalk'],
-      ['helper', 'entity.name.namespace.northtalk'],
       ['as', 'keyword.other.import.northtalk'],
       ['h', 'entity.name.namespace.northtalk'],
+      ['from', 'keyword.other.import.northtalk'],
+      ['helper', 'entity.name.namespace.northtalk'],
     ]);
   });
 });

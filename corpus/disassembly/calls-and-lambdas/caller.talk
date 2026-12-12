@@ -3,7 +3,7 @@
 
 use area, unit from shapes
 use map, sortBy from list
-use pad from text as widen
+use pad as widen from text
 
 constant scale = given x: x * 2
 

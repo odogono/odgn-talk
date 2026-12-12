@@ -78,7 +78,7 @@ This chapter writes every optional argument of a stdlib function or Built-in as 
 
 ### Imports
 
-- **`use a, b from lib`** imports the listed names from the Library `lib`, and they are used unqualified. `use pad from text as padLeft` renames a single import.
+- **`use a, b from lib`** imports the listed names from the Library `lib`, and they are used unqualified. Any imported name may be renamed with `as`, as in `use pad, trim as tidy from text` ([ADR 0201](../docs/adr/0201-use-aliases-attach-to-each-imported-name.md)).
 - **Only what is listed:** an Import brings in only the names it lists. A Library that later exports more can't break an importer.
 - **Where:** `use` is a top-level declaration, in a Script or a Library. Libraries may import Libraries.
 - **Missing and cyclic:** importing a name the Library doesn't export, a Library the Group doesn't hold, or a cycle of Libraries is a load error.
@@ -271,7 +271,7 @@ The Built-in properties are read with `the <name> of x`. Their names are listed 
 - **`objectKind(o)`** gives the name of the Object Kind `o` was made with, as the Host defined it ([chapter 9](09-embedding.md#host-objects)), so a Guard can route on it, as in `where objectKind(o) is "door"`. It takes a Host Object, and anything else raises `wrong kind`. The kind is the Core's, so it never calls the Host, and a disposed object still answers ([ADR 0044](../docs/adr/0044-a-host-objects-object-kind-is-read-with-a-built-in.md)).
 - **`kindOf(x)`** gives the kind name of any value, one of the names in [chapter 3's Kinds table](03-values.md#kinds), the same names an error's `got` field holds. It never raises. A whole number gives `"number"`, since `integer` is a test and not a kind, and a Host Object gives `"object"`, whatever its Object Kind ([ADR 0043](../docs/adr/0043-values-are-introspected-through-built-in-functions.md)).
 - **`functionArity(f)`** gives the range of argument counts `f` accepts, the range `wrong arity` checks: from a named function's required parameters to all of them ([ADR 0035](../docs/adr/0035-trailing-function-parameters-may-have-constant-defaults.md)), or `n..n` for a Lambda with `n` parameters. So a function with no parameters gives `0..0`, and `2 is in functionArity(f)` tests a call before it is made.
-- **`functionName(f)`** gives the name of the named function `f` was made from, as the code unit that defines it writes it, or Nothing for a Lambda, a Library's included. An Import renamed with `use … as` keeps its Library name, so after `use pad from text as padLeft`, `functionName(padLeft)` is `"pad"`.
+- **`functionName(f)`** gives the name of the named function `f` was made from, as the code unit that defines it writes it, or Nothing for a Lambda, a Library's included. An Import renamed with `use … as` keeps its Library name, so after `use pad as padLeft from text`, `functionName(padLeft)` is `"pad"`.
 - **`functionArity` and `functionName`** take a Function Value, and anything else raises `wrong kind`. They read data the value holds, so a stale Function Value still answers both, and only calling it raises `function gone` ([chapter 3](03-values.md#function-values)).
 
 ### Shape checks
