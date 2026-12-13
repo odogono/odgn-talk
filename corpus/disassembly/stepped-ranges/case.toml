@@ -1,4 +1,4 @@
-# Unblessed: stepped integer Range loops (ADR 0200, #2503); first blessing awaits human review.
+# Stepped integer Range loops (ADR 0200, #2503); first blessing approved by the maintainer on 2026-12-13.
 kind = "disassembly"
 
 [versions]
