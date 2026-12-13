@@ -536,11 +536,15 @@ const symbolComparison = (node: SyntaxNode) => {
 };
 
 // `put a into i`, then `repeat while i <= n` (or `i is at most n`) whose body
-// ends with `add 1 to i`, is `repeat for each i in a..n` when a is an integer
-// literal and n is one or `the length of xs`: both give integers, so the
-// range walks the same values. The body must not otherwise write i or xs, nor
-// `next repeat`, which in the while loop skips the `add`; and nothing else in
-// the declaration may name i, since the loops leave it holding different values.
+// ends with `add k to i`, is `repeat for each i in a..n by k` (ADR 0200), and
+// `repeat while i >= n` ending `subtract k from i` is `… by -k`; `by 1` goes
+// unsaid. A strict `<` or `>` against a literal n moves the end one step in.
+// a must be an integer literal or `the length of xs`, n one or the other, and
+// k a positive integer literal, so the walk visits the same integers and stops
+// where the while loop's test first fails. The body must not otherwise write
+// i, nor xs in the test, nor `next repeat`, which in the while loop skips the
+// step; and nothing else in the declaration may name i, since the loops leave
+// it holding different values.
 const intLiteral = (node: SyntaxNode | undefined) => {
   const all = node ? tokensIn(node) : [];
   return all.length === 1 && all[0]!.t === 'num' && /^\d+$/.test(all[0]!.v)
@@ -560,19 +564,38 @@ const lengthOf = (node: SyntaxNode) => {
 };
 const statementOf = (node: SyntaxNode | undefined) =>
   node?.rule === 'Statement' ? core(node) : node;
-const addOne = (node: SyntaxNode | undefined, name: string) => {
+// `add k to name` or `subtract k from name`, k a positive integer literal.
+const stepOf = (node: SyntaxNode | undefined, name: string) => {
   const statement = statementOf(node);
   const [by, container] = statement ? nodes(statement) : [];
+  const words = statement
+    ? tokens(statement)
+        .map(token => token.v)
+        .join(' ')
+    : '';
+  const sign = words === 'add to' ? 1 : words === 'subtract from' ? -1 : 0;
+  const size = intLiteral(by);
   return statement?.rule === 'SimpleStatement' &&
-    tokens(statement)
-      .map(token => token.v)
-      .join(' ') === 'add to' &&
+    sign &&
     nodes(statement).length === 2 &&
-    intLiteral(by)?.v === '1' &&
+    size &&
+    BigInt(size.v) > 0n &&
     container?.rule === 'Container' &&
     nameToken(container)?.v === name
-    ? statement
+    ? { statement, sign, size: BigInt(size.v) }
     : undefined;
+};
+// Each ordering test as the direction it counts in and how far a literal end
+// moves in: `i < 5` walks to 4, `i > 0` down to 1.
+const rangeTests: Record<string, { sign: 1 | -1; strict: boolean }> = {
+  '<=': { sign: 1, strict: false },
+  'is at most': { sign: 1, strict: false },
+  '<': { sign: 1, strict: true },
+  'is less than': { sign: 1, strict: true },
+  '>=': { sign: -1, strict: false },
+  'is at least': { sign: -1, strict: false },
+  '>': { sign: -1, strict: true },
+  'is greater than': { sign: -1, strict: true },
 };
 // Every Container root and pattern name under `node`: the names it writes.
 const written = (node: SyntaxNode) => {
@@ -600,7 +623,7 @@ const written = (node: SyntaxNode) => {
 };
 const rangeLoop = (start: SyntaxNode, loop: SyntaxNode) => {
   const put = putInto(start);
-  const from = put && intLiteral(put.value);
+  const from = put && (intLiteral(put.value) ?? lengthOf(put.value));
   const children = loop.children.filter(
     child => child.kind === 'node' || (child.t !== 'nl' && child.t !== 'eof'),
   );
@@ -617,9 +640,12 @@ const rangeLoop = (start: SyntaxNode, loop: SyntaxNode) => {
     return undefined;
   }
   const comparison = core(condition);
-  const operator = tokens(comparison)
-    .map(token => token.v)
-    .join(' ');
+  const test =
+    rangeTests[
+      tokens(comparison)
+        .map(token => token.v)
+        .join(' ')
+    ];
   const operands = nodes(comparison).filter(child => child.rule === 'Concat');
   const ignoring = nodes(comparison).some(
     child => child.rule === 'IgnoringCase' && tokens(child).length > 0,
@@ -627,7 +653,7 @@ const rangeLoop = (start: SyntaxNode, loop: SyntaxNode) => {
   const name = put.target;
   if (
     comparison.rule !== 'Comparison' ||
-    (operator !== '<=' && operator !== 'is at most') ||
+    !test ||
     operands.length !== 2 ||
     ignoring ||
     nameToken(operands[0]!)?.v !== name.v
@@ -636,13 +662,21 @@ const rangeLoop = (start: SyntaxNode, loop: SyntaxNode) => {
   }
   const bound = operands[1]!;
   const list = lengthOf(bound);
-  if (!intLiteral(bound) && !list) {
+  const literal = intLiteral(bound);
+  // A strict test ends one step in from a literal; `i < 0` would end at -1,
+  // and `i > 999…9` past the 34 digits a number holds.
+  const to =
+    literal && test.strict ? BigInt(literal.v) - BigInt(test.sign) : undefined;
+  if (
+    (!literal && !list) ||
+    (test.strict && (to === undefined || to < 0n || to >= 10n ** 34n))
+  ) {
     return undefined;
   }
   const body = nodes(loop).find(child => child.rule === 'Block');
   const statements = body ? nodes(body) : [];
-  const step = addOne(statements.at(-1), name.v);
-  if (!body || !step) {
+  const step = stepOf(statements.at(-1), name.v);
+  if (!body || !step || step.sign !== test.sign) {
     return undefined;
   }
   const others = statements.slice(0, -1);
@@ -654,7 +688,22 @@ const rangeLoop = (start: SyntaxNode, loop: SyntaxNode) => {
   ) {
     return undefined;
   }
-  return { put, from, name, bound, list, step, condition };
+  const by =
+    step.sign === 1 && step.size === 1n
+      ? ''
+      : ` by ${step.sign === 1 ? '' : '-'}${step.size}`;
+  return {
+    put,
+    from: from.t === 'num' ? from.raw : `the length of ${from.raw}`,
+    // Names whose value the rewrite reads at a different time.
+    reads: [from.t === 'num' ? [] : [from], list ? [list] : []].flat(),
+    name,
+    bound,
+    to: to === undefined ? undefined : String(to),
+    by,
+    step: step.statement,
+    condition,
+  };
 };
 // Each `put` directly before a `repeat` in a declaration's Blocks.
 const rangeLoops = (declaration: SyntaxNode) => {
@@ -962,8 +1011,8 @@ export const idiomAdvice = (node: SyntaxNode): IdiomAdvice[] => {
       out.push({
         id: 'suggest-range-loop',
         at: found.put.at,
-        locals: found.list ? [found.name, found.list] : [found.name],
-        params: { name: found.name.v, from: found.from.v },
+        locals: [found.name, ...found.reads],
+        params: { name: found.name.v, from: found.from, by: found.by },
       });
     }
   }
@@ -1276,10 +1325,9 @@ export const idiomEdit = (
     return {
       start: head.start,
       end: lineEnd + 1,
-      newText: `repeat for each ${found.name.raw} in ${found.from.raw}..${sourceOf(
-        source,
-        found.bound,
-      )}${between}`,
+      newText: `repeat for each ${found.name.raw} in ${found.from}..${
+        found.to ?? sourceOf(source, found.bound)
+      }${found.by}${between}`,
     };
   }
   if (id === 'suggest-word-operator') {
