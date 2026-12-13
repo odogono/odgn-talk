@@ -1640,6 +1640,7 @@ test('range loop advice also counts down and by a constant step', async () => {
     // A strict test against a length, or ending below zero.
     down.replace('i >= 1', 'i > the length of c'),
     counted('5', 'i < 0', 'add 1 to i'),
+    counted('1', `i > ${'9'.repeat(34)}`, 'subtract 1 from i'),
     // Steps that aren't positive integer literals.
     down.replace('subtract 1 from i', 'subtract 0 from i'),
     down.replace('subtract 1 from i', 'subtract 1.0 from i'),

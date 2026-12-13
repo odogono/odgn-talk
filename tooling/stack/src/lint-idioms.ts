@@ -663,10 +663,14 @@ const rangeLoop = (start: SyntaxNode, loop: SyntaxNode) => {
   const bound = operands[1]!;
   const list = lengthOf(bound);
   const literal = intLiteral(bound);
-  // A strict test ends one step in from a literal; `i < 0` would end at -1.
+  // A strict test ends one step in from a literal; `i < 0` would end at -1,
+  // and `i > 999…9` past the 34 digits a number holds.
   const to =
     literal && test.strict ? BigInt(literal.v) - BigInt(test.sign) : undefined;
-  if ((!literal && !list) || (test.strict && (to === undefined || to < 0n))) {
+  if (
+    (!literal && !list) ||
+    (test.strict && (to === undefined || to < 0n || to >= 10n ** 34n))
+  ) {
     return undefined;
   }
   const body = nodes(loop).find(child => child.rule === 'Block');
