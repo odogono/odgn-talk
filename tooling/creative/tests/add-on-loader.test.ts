@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import {
   AddOnLoader,
   compareVersions,
+  HASH_MISMATCH,
   NOT_TRUSTED,
 } from '../src/add-ons/loader';
 import { TrustStore } from '../src/add-ons/trust';
@@ -113,7 +114,12 @@ test('an Add-on Folio lacks, or a newer version, stays a placeholder with a reas
     await loader.load([
       { id: COUNTER_ADD_ON, version: '2.0.0' },
       { id: 'https://example.com/unknown', version: '1.0.0' },
-      { id: 'https://example.com/pads', version: '1.0.0', code: '', hash: '' },
+      {
+        id: 'https://example.com/pads',
+        version: '1.0.0',
+        code: '',
+        hash: await sha256Hex(new Uint8Array()),
+      },
     ]),
   ).toEqual([
     {
@@ -231,6 +237,42 @@ test('a Project Add-on must be the Add-on the Project names', async () => {
   expect((await loader.load([broken]))[0]!.message).toStartWith(
     'its code failed to load',
   );
+});
+
+test('a trusted hash runs no code that does not match it', async () => {
+  const ref = await padsRef();
+  const imported: string[] = [];
+  const loader = new AddOnLoader({
+    trusted: hash => hash === ref.hash,
+    codeImporter: code => {
+      imported.push(code);
+      return Promise.reject(new Error('should not import'));
+    },
+  });
+  expect(
+    await loader.load([{ ...ref, code: `${PADS_CODE}\n// swapped` }]),
+  ).toEqual([{ id: PADS, message: HASH_MISMATCH }]);
+  expect(await loader.load([{ ...ref, hash: undefined }])).toEqual([
+    { id: PADS, message: HASH_MISMATCH },
+  ]);
+  expect(await loader.load([{ ...ref, hash: '' }])).toEqual([
+    { id: PADS, message: HASH_MISMATCH },
+  ]);
+  expect(imported).toEqual([]);
+});
+
+test('a visit-only vouch trusts without writing to storage', () => {
+  const writes: string[] = [];
+  const storage = {
+    getItem: () => null,
+    setItem: (k: string) => writes.push(k),
+  } as unknown as Storage;
+  const store = new TrustStore(storage);
+  store.vouch(['abc']);
+  expect(store.has('abc')).toBe(true);
+  expect(store.all()).toEqual([]);
+  expect(writes).toEqual([]);
+  expect(new TrustStore(storage).has('abc')).toBe(false);
 });
 
 test('trust is remembered in browser storage, and survives storage failing', () => {

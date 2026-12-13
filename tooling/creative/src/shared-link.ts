@@ -11,6 +11,7 @@ import {
   migrateProjectJson,
   ProjectFileError,
   serializeProject,
+  sha256Hex,
   validateProjectJson,
 } from './project-file';
 import type { DeepReadonly } from './readonly';
@@ -126,6 +127,16 @@ export const readSharedLink = async (payload: string): Promise<Project> => {
       `The Project in this link is damaged at ${first!.path}: ${first!.message}.`,
       result.issues,
     );
+  }
+  for (const addOn of result.project.addOns ?? []) {
+    if (
+      addOn.code !== undefined &&
+      (await sha256Hex(new TextEncoder().encode(addOn.code))) !== addOn.hash
+    ) {
+      throw new ProjectFileError(
+        `The code for the Add-on ${addOn.id} in this link does not match its hash.`,
+      );
+    }
   }
   if (result.project.assets.length) {
     throw new ProjectFileError(

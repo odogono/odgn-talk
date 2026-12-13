@@ -25,6 +25,7 @@ import type {
 } from './api';
 import { registerLiteralEditor } from '../literal-editors';
 import { compareVersions } from './versions';
+import { sha256Hex } from '../project-file';
 import { addOnChunk, BUILT_IN_ADD_ONS, type CatalogueEntry } from './catalogue';
 
 const INSTRUMENT_API: AddOnInstrumentApi = {
@@ -60,6 +61,9 @@ export const blobImporter: CodeImporter = async code => {
 
 /** The message for a Project Add-on the reader hasn't trusted. */
 export const NOT_TRUSTED = "it carries code you haven't trusted";
+
+/** The message for a Project Add-on whose code isn't the code it names. */
+export const HASH_MISMATCH = 'its code does not match its hash';
 
 /** Why an Add-on a Project lists didn't load. */
 export type AddOnProblem = { id: string; message: string };
@@ -113,7 +117,7 @@ export class AddOnLoader {
 
   #loadOne(ref: AddOnRef): Promise<string | undefined> {
     if (ref.code !== undefined) {
-      return this.#loadCode(ref, ref.code, ref.hash!);
+      return this.#loadCode(ref, ref.code, ref.hash);
     }
     const entry = this.entry(ref.id);
     if (!entry) {
@@ -142,16 +146,24 @@ export class AddOnLoader {
     return load;
   }
 
-  /** A Project Add-on: its code runs only once the reader trusts it. */
-  #loadCode(
+  /**
+   * A Project Add-on: its code runs only once the reader trusts it. The
+   * loader hashes the code itself, so no way of reaching it, such as a
+   * Shared Link or a worker message, can run code under another's hash.
+   */
+  async #loadCode(
     ref: AddOnRef,
     code: string,
-    hash: string,
+    hash: string | undefined,
   ): Promise<string | undefined> {
-    if (!this.#trusted(hash)) {
-      return Promise.resolve(NOT_TRUSTED);
+    const actual = await sha256Hex(new TextEncoder().encode(code));
+    if (!hash || actual !== hash) {
+      return HASH_MISMATCH;
     }
-    let load = this.#loads.get(hash);
+    if (!this.#trusted(actual)) {
+      return NOT_TRUSTED;
+    }
+    let load = this.#loads.get(actual);
     if (!load) {
       load = this.#codeImporter(code).then(
         module =>
@@ -164,7 +176,7 @@ export class AddOnLoader {
         (error: unknown) =>
           `its code failed to load${error instanceof Error ? `: ${error.message}` : ''}`,
       );
-      this.#loads.set(hash, load);
+      this.#loads.set(actual, load);
     }
     return load;
   }

@@ -1,7 +1,7 @@
 // Shared Links: `#p1.<deflated base64url>` carrying a Project (#1678).
 import { expect, test } from 'bun:test';
 import { createElement, createProject } from '../src/model';
-import { serializeProject } from '../src/project-file';
+import { serializeProject, sha256Hex } from '../src/project-file';
 import {
   readSharedLink,
   sharedLinkFor,
@@ -56,4 +56,24 @@ test('a damaged or cut-short link says so', async () => {
     /damaged or cut short/u,
   );
   await expect(readSharedLink('!!!')).rejects.toThrow(/damaged/u);
+});
+
+test('refuses a Project Add-on whose code does not match its hash', async () => {
+  const code = 'export default {};';
+  const project = sample();
+  project.addOns = [
+    {
+      id: 'https://example.com/pads',
+      version: '0.1.0',
+      code,
+      hash: await sha256Hex(new TextEncoder().encode(code)),
+    },
+  ];
+  const payload = sharedLinkOf(await sharedLinkFor(project, PAGE))!;
+  expect((await readSharedLink(payload)).addOns?.[0]?.code).toBe(code);
+  project.addOns[0]!.code = `${code} // swapped`;
+  const swapped = sharedLinkOf(await sharedLinkFor(project, PAGE))!;
+  await expect(readSharedLink(swapped)).rejects.toThrow(
+    /does not match its hash/u,
+  );
 });
