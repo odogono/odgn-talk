@@ -279,6 +279,7 @@ test('Fuel Bound counts passes over constant integer Ranges, falling back to cap
     rangeLoop('negatedReversed', '5..-5'),
     rangeLoop('dynamic', '1..n'),
     rangeLoop('huge', '0..9007199254740992'),
+    rangeLoop('hugeEnds', '9007199254740992..9007199254740992'),
   ].join('\n');
   const code = loadScript(
     compileSource(source, { name: 's' }).unit!,
@@ -288,14 +289,29 @@ test('Fuel Bound counts passes over constant integer Ranges, falling back to cap
   const fuels = boundFuel(code, { ...defaultFuelCaps, collection: 5 }).map(b =>
     b.kind === 'bounded' ? b.fuel : Number.NaN,
   );
-  const [ten, eleven, reversed, one, negatedReversed, dynamic, huge] =
+  const [ten, eleven, reversed, one, negatedReversed, dynamic, huge, hugeEnds] =
     fuels as number[];
   const pass = one! - reversed!;
   expect(pass).toBeGreaterThan(0);
   expect(ten! - reversed!).toBe(10 * pass);
   // -5..5 visits 11 values; 5..-5 visits none.
   expect(eleven! - negatedReversed!).toBe(11 * pass);
-  // Unknown ends, or a count past Number.MAX_SAFE_INTEGER, assume 5 passes.
+  // Unknown ends, a count past Number.MAX_SAFE_INTEGER, or an end past it,
+  // assume 5 passes.
   expect(dynamic! - reversed!).toBe(5 * pass);
   expect(huge! - reversed!).toBe(5 * pass);
+  expect(hugeEnds! - reversed!).toBe(5 * pass);
+});
+
+test('Fuel Bound keeps the collection cap when a branch reaches a Range loop without its Range', () => {
+  // `n otherwise 10..1` jumps past the Range to `iterate` when `n` is a list.
+  const source = rangeLoop('fallback', '(n otherwise 10..1)');
+  const [bound] = boundFuel(
+    loadScript(compileSource(source, { name: 's' }).unit!, {}, new Map()),
+  );
+  const used = fuelOf(source, 'fallback', [
+    list(num(1), num(2), num(3), num(4), num(5)),
+  ]);
+  expect(bound!.kind).toBe('bounded');
+  expect(bound!.kind === 'bounded' && bound!.fuel).toBeGreaterThanOrEqual(used);
 });
