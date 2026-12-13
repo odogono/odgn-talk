@@ -386,32 +386,11 @@ class Estimator {
     }
     if (start.op === 'iterate-by') {
       const step = this.staticInt(unit, from - 2);
-      if (step && step.value !== 0n) {
-        const rangePc = step.startPc - 1;
-        if (rangePc >= 0 && unit.code[rangePc]?.op === 'range') {
-          const end = this.staticInt(unit, rangePc - 1);
-          const begin = end ? this.staticInt(unit, end.startPc - 1) : undefined;
-          if (begin && end) {
-            if (
-              step.value > 0n
-                ? begin.value > end.value
-                : begin.value < end.value
-            ) {
-              return 0;
-            }
-            const diff =
-              step.value > 0n
-                ? end.value - begin.value
-                : begin.value - end.value;
-            const absStep = step.value > 0n ? step.value : -step.value;
-            const passes = 1n + diff / absStep;
-            if (passes <= BigInt(Number.MAX_SAFE_INTEGER)) {
-              return Number(passes);
-            }
-          }
-        }
-      }
-      return this.caps.times;
+      return (
+        (step && step.value !== 0n
+          ? this.rangePasses(unit, step.startPc - 1, step.value)
+          : undefined) ?? this.caps.times
+      );
     }
     if (start.op !== 'iterate') {
       return undefined;
@@ -423,7 +402,34 @@ class Estimator {
         ? this.caps.bytes
         : Math.max(this.caps.text, this.caps.collection);
     }
-    return this.caps.collection;
+    return this.rangePasses(unit, from - 2, 1n) ?? this.caps.collection;
+  }
+
+  /**
+   * The passes over the Range built at `rangePc` when `step` walks it, if
+   * both ends are statically known integers and the count is a safe integer.
+   */
+  private rangePasses(
+    unit: Unit,
+    rangePc: number,
+    step: bigint,
+  ): number | undefined {
+    if (rangePc < 0 || unit.code[rangePc]?.op !== 'range') {
+      return undefined;
+    }
+    const end = this.staticInt(unit, rangePc - 1);
+    const begin = end ? this.staticInt(unit, end.startPc - 1) : undefined;
+    if (!begin || !end) {
+      return undefined;
+    }
+    const diff = step > 0n ? end.value - begin.value : begin.value - end.value;
+    if (diff < 0n) {
+      return 0;
+    }
+    const passes = 1n + diff / (step > 0n ? step : -step);
+    return passes <= BigInt(Number.MAX_SAFE_INTEGER)
+      ? Number(passes)
+      : undefined;
   }
 
   private limit(code: FuelCode, body: Body): FuelBound {

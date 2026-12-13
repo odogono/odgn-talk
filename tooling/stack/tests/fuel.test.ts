@@ -260,3 +260,42 @@ test('Fuel Bound estimates stepped range passes from ends and step, falling back
       badZero.fuel > misdirected.fuel,
   ).toBe(true);
 });
+
+const rangeLoop = (name: string, range: string) =>
+  [
+    `on ${name} n`,
+    `  repeat for each i in ${range}`,
+    '    put i into x',
+    '  end repeat',
+    `end ${name}`,
+  ].join('\n');
+
+test('Fuel Bound counts passes over constant integer Ranges, falling back to caps.collection', () => {
+  const source = [
+    rangeLoop('ten', '1..10'),
+    rangeLoop('eleven', '-5..5'),
+    rangeLoop('reversed', '10..1'),
+    rangeLoop('one', '7..7'),
+    rangeLoop('negatedReversed', '5..-5'),
+    rangeLoop('dynamic', '1..n'),
+    rangeLoop('huge', '0..9007199254740992'),
+  ].join('\n');
+  const code = loadScript(
+    compileSource(source, { name: 's' }).unit!,
+    {},
+    new Map(),
+  );
+  const fuels = boundFuel(code, { ...defaultFuelCaps, collection: 5 }).map(b =>
+    b.kind === 'bounded' ? b.fuel : Number.NaN,
+  );
+  const [ten, eleven, reversed, one, negatedReversed, dynamic, huge] =
+    fuels as number[];
+  const pass = one! - reversed!;
+  expect(pass).toBeGreaterThan(0);
+  expect(ten! - reversed!).toBe(10 * pass);
+  // -5..5 visits 11 values; 5..-5 visits none.
+  expect(eleven! - negatedReversed!).toBe(11 * pass);
+  // Unknown ends, or a count past Number.MAX_SAFE_INTEGER, assume 5 passes.
+  expect(dynamic! - reversed!).toBe(5 * pass);
+  expect(huge! - reversed!).toBe(5 * pass);
+});
