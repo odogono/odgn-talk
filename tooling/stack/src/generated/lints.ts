@@ -258,10 +258,10 @@ export const lintCatalogue = [
   },
   {
     "id": "suggest-range-loop",
-    "flags": "`put a into i` then `repeat while i <= n` ending `add 1 to i`, where a is an integer literal and n one or `the length of xs`, and the declaration reads i nowhere else",
+    "flags": "`put a into i` then `repeat while i <= n` ending `add k to i`, or `repeat while i >= n` ending `subtract k from i`, where a and n are integer literals or `the length of xs`, k is a positive integer literal, and the declaration reads i nowhere else; `<` and `>` need a literal n",
     "beginner": "hint",
     "standard": "off",
-    "message": "Consider `repeat for each {name} in {from}..…`, which counts {name} for you.",
+    "message": "Consider `repeat for each {name} in {from}..…{by}`, which counts {name} for you.",
     "status": "implemented"
   },
   {

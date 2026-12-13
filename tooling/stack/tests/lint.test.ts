@@ -1509,7 +1509,10 @@ test('range loop advice needs a counted while loop that nothing else reads', asy
     source.replace('put 1 into i', 'put 1.5 into i'),
     source.replace('<=', '<'),
     source.replace('the length of c', 'c'),
-    source.replace('add 1 to i', 'add 2 to i'),
+    source.replace('add 1 to i', 'add 1.5 to i'),
+    source.replace('add 1 to i', 'add 0 to i'),
+    source.replace('add 1 to i', 'add c to i'),
+    source.replace('add 1 to i', 'subtract 1 from i'),
     source.replace(
       '    put item i of c',
       '    put 0 into c\n    put item i of c',
@@ -1536,6 +1539,129 @@ test('range loop advice needs a counted while loop that nothing else reads', asy
   expect(
     rewrite(
       source.replace('add 1 to i', 'add 1 to i -- step'),
+      'suggest-range-loop',
+    ),
+  ).toBeUndefined();
+});
+
+// A loop counting i from `put` while `test`, ending with `step`.
+const counted = (put: string, test: string, step: string) =>
+  [
+    'on pick c',
+    '  put [] into out',
+    `  put ${put} into i`,
+    `  repeat while ${test}`,
+    '    put i * c after out',
+    `    ${step}`,
+    '  end repeat',
+    '  return out',
+    'end pick',
+  ].join('\n');
+
+test('range loop advice also counts down and by a constant step', async () => {
+  const down = [
+    'on pick c',
+    '  put [] into out',
+    '  put the length of c into i',
+    '  repeat while i >= 1',
+    '    put item i of c after out',
+    '    subtract 1 from i',
+    '  end repeat',
+    '  return out',
+    'end pick',
+  ].join('\n');
+  expect(idiomLints(down, 'suggest-range-loop')).toMatchObject([
+    {
+      level: 'hint',
+      span: { line: 3, col: 3 },
+      message:
+        'Consider `repeat for each i in the length of c..… by -1`, which counts i for you.',
+    },
+  ]);
+  const lists = [list(), list(num(5)), list(num(1), text('b'), num(3))];
+  expect(await answersMatch(down, 'suggest-range-loop', lists)).toBe(
+    [
+      'on pick c',
+      '  put [] into out',
+      '  repeat for each i in the length of c..1 by -1',
+      '    put item i of c after out',
+      '  end repeat',
+      '  return out',
+      'end pick',
+    ].join('\n'),
+  );
+  // A strict test ends one step in from its literal.
+  expect(
+    await answersMatch(
+      down.replace('i >= 1', 'i > 0'),
+      'suggest-range-loop',
+      lists,
+    ),
+  ).toContain('repeat for each i in the length of c..1 by -1\n');
+  expect(
+    await answersMatch(
+      down.replace('i >= 1', 'i is greater than 0'),
+      'suggest-range-loop',
+      lists,
+    ),
+  ).toContain('..1 by -1\n');
+  // Constant steps either way, from and to literals.
+  for (const [put, test, step, head] of [
+    ['1', 'i <= 10', 'add 3 to i', '1..10 by 3'],
+    ['1', 'i < 10', 'add 3 to i', '1..9 by 3'],
+    ['0', 'i is less than 9', 'add 3 to i', '0..8 by 3'],
+    ['20', 'i is at least 3', 'subtract 4 from i', '20..3 by -4'],
+    ['20', 'i > 3', 'subtract 4 from i', '20..4 by -4'],
+    ['0', 'i >= 5', 'subtract 1 from i', '0..5 by -1'],
+    ['0', 'i <= 0', 'add 1 to i', '0..0'],
+  ] as const) {
+    expect(
+      await answersMatch(counted(put, test, step), 'suggest-range-loop', [
+        num(2),
+      ]),
+    ).toContain(
+      `  repeat for each i in ${head}\n    put i * c after out\n  end repeat`,
+    );
+  }
+  const evens = down
+    .replace('the length of c into i', '2 into i')
+    .replace('i >= 1', 'i is at most the length of c')
+    .replace('subtract 1 from i', 'add 2 to i');
+  expect(
+    await answersMatch(evens, 'suggest-range-loop', [
+      ...lists,
+      list(num(1), num(2), num(3), num(4)),
+    ]),
+  ).toContain('repeat for each i in 2..the length of c by 2\n');
+  for (const negative of [
+    // The test and the step count in opposite directions.
+    counted('1', 'i <= 10', 'subtract 1 from i'),
+    counted('10', 'i >= 1', 'add 1 to i'),
+    // A strict test against a length, or ending below zero.
+    down.replace('i >= 1', 'i > the length of c'),
+    counted('5', 'i < 0', 'add 1 to i'),
+    // Steps that aren't positive integer literals.
+    down.replace('subtract 1 from i', 'subtract 0 from i'),
+    down.replace('subtract 1 from i', 'subtract 1.0 from i'),
+    down.replace('subtract 1 from i', 'subtract c from i'),
+    // The other soundness guards hold for countdowns too.
+    down.replace(
+      '    put item i of c',
+      '    if i = 2 then next repeat\n    put item i of c',
+    ),
+    down.replace(
+      '    put item i of c',
+      '    subtract 1 from i\n    put item i of c',
+    ),
+    down.replace('return out', 'return i'),
+    down.replace('i >= 1', 'i >= 1 ignoring case'),
+  ]) {
+    expect(idiomLints(negative, 'suggest-range-loop')).toEqual([]);
+  }
+  // A comment on the removed line withholds the fix.
+  expect(
+    rewrite(
+      down.replace('subtract 1 from i', 'subtract 1 from i -- step'),
       'suggest-range-loop',
     ),
   ).toBeUndefined();
