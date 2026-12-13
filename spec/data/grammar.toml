@@ -116,7 +116,7 @@ positions = ["after `does not`, before `with`"]
 
 [[contextual]]
 word = "by"
-positions = ["after the Container in `multiply` and `divide`", "after `delimited`"]
+positions = ["after the Container in `multiply` and `divide`", "after `delimited`", "after the subject in `repeat for each`"]
 
 [[contextual]]
 word = "can"

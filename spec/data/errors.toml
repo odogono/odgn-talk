@@ -78,7 +78,7 @@ code = "wrong kind"
 fields = ["expected", "got", "value"]
 optional = ["capability", "operation", "argument", "path"]
 raised_when = "An operand or argument has the wrong kind, e.g. `\"007\" + 1`, `if 0` or a Text Pattern search on a value that isn't text; for a Capability argument that breaks its Shape, the fields describe the first node that doesn't match, `argument` is its 1-based position and `path` is the Path that locates the node inside it"
-sources = ["ADR 0003", "ADR 0015", "ADR 0017", "ADR 0023", "ADR 0024", "ADR 0030", "ADR 0033"]
+sources = ["ADR 0003", "ADR 0015", "ADR 0017", "ADR 0023", "ADR 0024", "ADR 0030", "ADR 0033", "ADR 0200"]
 message = "Expected {expected}, but got {got}: {value}"
 
 [[error]]
@@ -164,8 +164,8 @@ message = "A {kind} can't be encoded as plain data"
 [[error]]
 code = "out of domain"
 fields = ["function", "value"]
-raised_when = "An argument is outside a function's domain, e.g. `sqrt(-1)`, a `format` key that's missing, a bad sort direction, a Standard Capability option word that isn't listed, an empty list of `user` `choose` items, an empty `peer` name or address, a Peer given to `wait from` or `when from` or sent to by a Script with no `peer` Grant, or an Object Element Reference or Element Count on a Host Object whose kind has no collection; `value` is the argument, the missing key, the word or the receiver, and `function` is the function's or Operation's name, `element`, `number of elements` or `elements`"
-sources = ["ADR 0002", "ADR 0021", "ADR 0025", "ADR 0033", "ADR 0077", "ADR 0153"]
+raised_when = "An argument is outside a function's domain, e.g. `sqrt(-1)`, a `format` key that's missing, a bad sort direction, a Standard Capability option word that isn't listed, an empty list of `user` `choose` items, an empty `peer` name or address, a Peer given to `wait from` or `when from` or sent to by a Script with no `peer` Grant, a zero step in `repeat for each … by`, or an Object Element Reference or Element Count on a Host Object whose kind has no collection; `value` is the argument, the missing key, the word, the evaluated step or the receiver, and `function` is the function's or Operation's name, `by`, `element`, `number of elements` or `elements`"
+sources = ["ADR 0002", "ADR 0021", "ADR 0025", "ADR 0033", "ADR 0077", "ADR 0153", "ADR 0200"]
 message = "{value} is outside the domain of {function}"
 
 [[error]]

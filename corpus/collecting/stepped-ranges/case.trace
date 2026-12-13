@@ -1,0 +1,28 @@
+# Unblessed: stepped integer Range loops (ADR 0200, #2503); first blessing awaits human review.
+> load walks identity=32ce2faed4331c7d19c3497cb132046f0c364481f5def0969977f70ee32ef6d2
+> request d1 to=walks message=runAll
+> pump clock=2026-10-06T12:00:00Z
+raise walks/r1 code="no match" at=walks:215 pos=47:5
+raise walks/r1 code="wrong kind" at=walks:233 pos=54:5
+raise walks/r1 code="wrong kind" at=walks:258 pos=61:5
+raise walks/r1 code="wrong kind" at=walks:283 pos=68:5
+raise walks/r1 code="out of domain" at=walks:308 pos=75:5
+raise walks/r1 code="out of domain" at=walks:335 pos=82:5
+raise walks/r1 code="division by zero" at=walks:359 pos=89:39
+seg walks/r1 start delivery=d1 handler=runAll clause=1 fuel=924 alloc=6306 state=9808 end=wait until=2026-10-06T12:00:01Z
+pumped state=idle fuel=924 next=2026-10-06T12:00:01Z
+> pump clock=2026-10-06T12:00:01Z
+seg walks/r1 resume fuel=36 alloc=152 state=9928 end=wait until=2026-10-06T12:00:02Z
+pumped state=idle fuel=36 next=2026-10-06T12:00:02Z
+> pump clock=2026-10-06T12:00:02Z
+seg walks/r1 resume fuel=36 alloc=152 state=10000 end=wait until=2026-10-06T12:00:03Z
+pumped state=idle fuel=36 next=2026-10-06T12:00:03Z
+> pump clock=2026-10-06T12:00:03Z
+seg walks/r1 resume fuel=36 alloc=152 state=10072 end=wait until=2026-10-06T12:00:04Z
+pumped state=idle fuel=36 next=2026-10-06T12:00:04Z
+> pump clock=2026-10-06T12:00:04Z
+seg walks/r1 resume fuel=207 alloc=3410 state=0 end=return
+run walks/r1 outcome=completed delivery=d1 handler=runAll value={descending: [[1, 10], [2, 7], [3, 4], [4, 1]], uneven: [1, 5, 9], equalNeg: [5], emptyNeg: [], decimals: ["1", "3", "5"], agree: true, huge: [9999999999999999999999999999999990, 9999999999999999999999999999999994, 9999999999999999999999999999999998], controlled: [10, 8, 4], nested: [[4, 1], [4, 3], [2, 1], [2, 3]], noMatchCode: "no match", nonRangeErr: ["wrong kind", "range", "list"], firstEndErr: ["wrong kind", "integer", 1.5], secondEndErr: ["wrong kind", "integer", 2.5], zeroStepErr: ["out of domain", "by", "0.0"], emptyRangeZeroErr: ["out of domain", "by", 0], stepEvalFirstErr: "division by zero", suspended: [[1, 10], [2, 7], [3, 4], [4, 1]], emptyReverse: [], emptyTrimEnd: "", unchangedLen: 0, unchangedStart: 10, unchangedEnd: 1} fuel=1239 alloc=10172
+pumped state=idle fuel=207
+> vars
+vars walks

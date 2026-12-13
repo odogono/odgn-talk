@@ -188,7 +188,7 @@ export type WaitBranch =
 export type Counting = { pos: Pos; target: SemanticName };
 export type Collecting = { pos: Pos; target: SemanticName; value: Expr };
 export type RepeatHead =
-  | { k: 'each'; pat: Pattern; src: Expr }
+  | { k: 'each'; pat: Pattern; src: Expr; step?: Expr }
   | { cond: Expr; k: 'while' | 'until' }
   | { k: 'forever' }
   | { count: Expr; k: 'times' };
@@ -1753,12 +1753,14 @@ const repeat = (node: SemanticNode, of: Of): Stmt => {
   let head: RepeatHead;
   let next: number;
   if (isToken(word, 'for')) {
+    const hasStep = isToken(children[6], 'by');
     head = {
       k: 'each',
       pat: of<Pattern>(children[3]),
       src: of<Expr>(children[5]),
+      ...(hasStep ? { step: of<Expr>(children[7]) } : {}),
     };
-    next = 6;
+    next = hasStep ? 8 : 6;
   } else if (isToken(word, 'while') || isToken(word, 'until')) {
     head = {
       k: (word as SemanticToken).text as 'while' | 'until',

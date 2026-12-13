@@ -533,3 +533,31 @@ test('formats per-name use aliases as written (ADR 0201)', () => {
   expect(formatSource(source)).toEqual({ source: formatted, error: null });
   expect(formatSource(formatted).source).toBe(formatted);
 });
+
+test('formats repeat for each by clauses, preserves explicit by 1 and lowering (ADR 0200)', () => {
+  const source = [
+    'on demo positions, stride',
+    'repeat   for each  i  in  positions   by   stride   counting  k   collecting  [ k , i ]  into  visited',
+    '  say  i',
+    'end repeat',
+    'repeat  for each  j  in  1..10   by   1',
+    '  say j',
+    'end repeat',
+    'end demo',
+    '',
+  ].join('\n');
+  const formatted = [
+    'on demo positions, stride',
+    '  repeat for each i in positions by stride counting k collecting [k, i] into visited',
+    '    say i',
+    '  end repeat',
+    '  repeat for each j in 1..10 by 1',
+    '    say j',
+    '  end repeat',
+    'end demo',
+    '',
+  ].join('\n');
+  expect(formatSource(source)).toEqual({ source: formatted, error: null });
+  expect(formatSource(formatted).source).toBe(formatted);
+  expect(code(formatted)).toBe(code(source));
+});

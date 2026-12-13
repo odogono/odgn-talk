@@ -54,7 +54,7 @@ A Reserved Word is never a Name, anywhere. Each one is reserved for a reason:
 | `before` | after the value in `put`; after a catch pattern, before `unwind`; after `comes` |
 | `begin` | after `does not`, before `with` |
 | `begins` | operator position, before `with` |
-| `by` | after the Container in `multiply` and `divide`; after `delimited` |
+| `by` | after the Container in `multiply` and `divide`; after `delimited`; after the subject in `repeat for each` |
 | `can` | operator position, before `be` |
 | `case` | after `ignoring` |
 | `choose` | at the start of a statement, before `offer` |
@@ -365,8 +365,9 @@ A Recovery Catch has no possible Suspension Point: direct suspension and statica
 If             ::= 'if' Expression 'then'
                    ( Inline ( 'else' Inline )?
                    | NL Block ( 'else' 'if' Expression 'then' NL Block )* ( 'else' NL Block )? 'end' 'if'? )
-Repeat         ::= 'repeat' ( 'for' 'each' Pattern 'in' Expression | 'while' Expression
-                            | 'until' Expression | 'forever' | Expression 'times' )
+Repeat         ::= 'repeat' ( 'for' 'each' Pattern 'in' Expression ( 'by' Expression )?
+                            | 'while' Expression | 'until' Expression | 'forever'
+                            | Expression 'times' )
                    Counting? Collecting? NL Block 'end' 'repeat'?
 Counting       ::= 'counting' Name
 Collecting     ::= 'collecting' Expression 'into' Name

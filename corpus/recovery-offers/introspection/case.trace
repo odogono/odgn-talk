@@ -1,5 +1,5 @@
 # Unblessed: arity-aware offerAvailable and availableOffers introspection (#2466); first blessing awaits human review.
-> load s identity=1e1ea055fd927f15a6781d25d47c0c61a1c01ffaea14afcd7c3679283c77fe75
+> load s identity=2f296d6c130a46f932739576322857558899c8ed96b6cba2b3d6fdae22b8419f
 > request d1 to=s message=go
 > pump clock=2026-09-30T09:00:00Z
 raise s/r1 code="out of domain" at=s:308 pos=46:23

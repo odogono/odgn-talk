@@ -843,6 +843,31 @@ export const completion = (
   if (/\S\s+other[a-z]*$/.test(line)) {
     return [item('otherwise', 14, 'Evaluate the fallback only for Nothing')];
   }
+  // Offer `by` after any `repeat for each` subject before `counting` or
+  // `collecting` (ADR 0200).
+  const forEachBy =
+    /^\s*repeat\s+for\s+each\s+.+\s+in\s+(?<subject>.+?)\s+(?<prefix>[\p{L}\p{N}_]*)$/u.exec(
+      line,
+    );
+  const forEachSubject = forEachBy?.groups?.subject;
+  const forEachPrefix = forEachBy?.groups?.prefix ?? '';
+  const forEachByItems =
+    forEachSubject !== undefined &&
+    'by'.startsWith(forEachPrefix) &&
+    !/\b(?:counting|collecting)\b/u.test(forEachSubject) &&
+    !/\bby\b/u.test(forEachSubject.replaceAll(/\bdelimited\s+by\b/gu, '')) &&
+    !/^\s*by\b/u.test(rest)
+      ? [
+          item(
+            'by',
+            14,
+            'Walk an integer Range by a signed nonzero integer step',
+          ),
+        ]
+      : [];
+  if (forEachByItems.length && forEachPrefix.length > 0) {
+    return forEachByItems;
+  }
   const ordinals = grammar.ordinals.join('|');
   if (
     new RegExp(String.raw`\b(?:the\s+)?(?:${ordinals}|[0-9]+)\s+[a-z]*$`).test(
@@ -929,6 +954,7 @@ export const completion = (
   // A Script's own Handler takes the call, so its item wins.
   const shadowed = (label: string) => bindings.some(b => b.label === label);
   return [
+    ...forEachByItems,
     ...bindings,
     ...commands.filter(c => !shadowed(c.label)),
     ...messages.filter(

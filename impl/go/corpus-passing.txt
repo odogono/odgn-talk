@@ -145,6 +145,7 @@ collecting/exit
 collecting/integer-ranges
 collecting/next-filter
 collecting/partial-error
+collecting/stepped-ranges
 collecting/waiting-body
 collecting/zero-passes
 computed-sends/bad-names

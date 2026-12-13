@@ -46,10 +46,8 @@ end trimStart
 function trimEnd t
   needText(t)
   put the characters of t into cs
-  put the length of cs into i
-  repeat while i > 0
+  repeat for each i in (the length of cs)..1 by -1
     if not (item i of cs matches <whitespace>) then return characters 1..i of t
-    subtract 1 from i
   end repeat
   return ""
 end trimEnd

@@ -1,8 +1,8 @@
-> load s identity=db3d2d788c36ec592da37c2ddddbe428db1bb1454ba45040b6704ecdcc5dd402
+> load s identity=b7901fc27b2477c1b42586c158772e797a2a16a98eec7132c550f2bedd34334a
 > deliver d1 to=s message=go
 > pump clock=2026-10-14T00:00:00Z
-seg s/r1 start delivery=d1 handler=go clause=1 fuel=32277 alloc=1663919 state=56 end=return
-run s/r1 outcome=completed delivery=d1 handler=go fuel=32277 alloc=1663919
-pumped state=idle fuel=32277
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=31233 alloc=1662519 state=56 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=31233 alloc=1662519
+pumped state=idle fuel=31233
 > vars
 vars s out=[true, 8]

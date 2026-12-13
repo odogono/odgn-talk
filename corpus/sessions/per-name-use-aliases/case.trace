@@ -1,32 +1,32 @@
 # Unblessed: per-name use aliases (ADR 0201); first blessing awaits human review.
 > load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="use pad, trim as tidy from text" identity=ff0bc23f4979c1860a858afdf3437af3fd2283cc3105fc392b610c4e059e0dee
-> extend session source="on entry1" & newline & "return pad(" & quote & "a" & quote & ", 3) & " & quote & "|" & quote & " & tidy(" & quote & "  hi  " & quote & ")" & newline & "end entry1" & newline identity=77e317e3923a345f8fed0df780901c4f6ea11f84c77fdfdbdabba050360c9f09
+> extend session source="use pad, trim as tidy from text" identity=153145c64eb252fc54017ecc265cce0e0e740577320799aa47b07a46f04d3cc9
+> extend session source="on entry1" & newline & "return pad(" & quote & "a" & quote & ", 3) & " & quote & "|" & quote & " & tidy(" & quote & "  hi  " & quote & ")" & newline & "end entry1" & newline identity=da8a1e3c26ad87f591f4a1ec6347380070f47c6dc160fed48404747c3f21212a
 > request d1 to=session message=entry1
 > pump clock=2026-10-08T10:00:00Z
-seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=628 alloc=1403 state=0 end=return
-run session/r1 outcome=completed delivery=d1 handler=entry1 value="a  |hi" fuel=628 alloc=1403
-pumped state=idle fuel=628
-> extend session source="on entry2" & newline & "return functionName(tidy)" & newline & "end entry2" & newline identity=da479dd2c2a3333eacd2e7baabaf8b51ba9d9f09cc06a242c213e4ca01ecd692
+seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=611 alloc=1491 state=0 end=return
+run session/r1 outcome=completed delivery=d1 handler=entry1 value="a  |hi" fuel=611 alloc=1491
+pumped state=idle fuel=611
+> extend session source="on entry2" & newline & "return functionName(tidy)" & newline & "end entry2" & newline identity=506f2671ae25b2cab4254046d4c5e49c693b56ae3ec2967cd041224f31003a7f
 > request d2 to=session message=entry2
 > pump clock=2026-10-08T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=12 alloc=52 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 value="trim" fuel=12 alloc=52
 pumped state=idle fuel=12
-> reload session carry=yes source="use trim as tidy from text" & newline & "use sum as pad from list" & newline identity=4c56e8072c19212f166dc1e2a16ec6a8050d0025ad38d3c8781d0b4e08341367
+> reload session carry=yes source="use trim as tidy from text" & newline & "use sum as pad from list" & newline identity=113dddba2d97c3f3a183b92a1e21dc014c0fa1f49256664d59cf00c0789f50cc
 stopped session reason="reload"
-> extend session source="on entry3" & newline & "return pad([1, 2, 3])" & newline & "end entry3" & newline identity=ff29f3705e9441caa79150704c7622bd455f4f9e2ddc6db6a5423f65546157d6
+> extend session source="on entry3" & newline & "return pad([1, 2, 3])" & newline & "end entry3" & newline identity=0604c463850a3f564c20e5bcda5eaceb96db7297ddc005fcad5fda98eb2c4aeb
 > request d3 to=session message=entry3
 > pump clock=2026-10-08T10:00:00Z
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=94 alloc=312 state=0 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 value=6 fuel=94 alloc=312
 pumped state=idle fuel=94
-> extend session source="on entry4" & newline & "return tidy(" & quote & "  ok  " & quote & ")" & newline & "end entry4" & newline identity=56eb2d7cda72339c923308434ac9c2a4dac21927dcb8107f91877f22aafb5140
+> extend session source="on entry4" & newline & "return tidy(" & quote & "  ok  " & quote & ")" & newline & "end entry4" & newline identity=204c2f14e1d01f657e87314d35ab4bd9158a3e081c43a05b4843378ec508e398
 > request d4 to=session message=entry4
 > pump clock=2026-10-08T10:00:00Z
-seg session/r4 start delivery=d4 handler=entry4 clause=1 fuel=291 alloc=766 state=0 end=return
-run session/r4 outcome=completed delivery=d4 handler=entry4 value="ok" fuel=291 alloc=766
-pumped state=idle fuel=291
+seg session/r4 start delivery=d4 handler=entry4 clause=1 fuel=274 alloc=854 state=0 end=return
+run session/r4 outcome=completed delivery=d4 handler=entry4 value="ok" fuel=274 alloc=854
+pumped state=idle fuel=274
 > vars
 vars session
 # Unblessed: per-name use aliases (ADR 0201); first blessing awaits human review.

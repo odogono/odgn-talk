@@ -1,5 +1,5 @@
 
-> load s identity=4b582783b8c94b2a74663586ec493474f97bf7469f671efab29c36e680b1e286
+> load s identity=b2120c86ce09f252eb992b13fe820798cfea8453f8bf8ff00ed419a435aa5b01
 > deliver d1 to=s message=go
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=20 alloc=192
@@ -253,15 +253,15 @@ pumped state=sliced fuel=20
 preempt s/r1 continue by=slice fuel=20 alloc=33
 pumped state=sliced fuel=20
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=88
-pumped state=sliced fuel=20
+preempt s/r1 continue by=slice fuel=21 alloc=208
+pumped state=sliced fuel=21
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-preempt s/r1 continue by=slice fuel=20 alloc=16
-pumped state=sliced fuel=20
+preempt s/r1 continue by=slice fuel=19 alloc=16
+pumped state=sliced fuel=19
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
-seg s/r1 continue fuel=15 alloc=184 state=200 end=return
-run s/r1 outcome=completed delivery=d1 handler=go fuel=1715 alloc=8151
-pumped state=idle fuel=15
+seg s/r1 continue fuel=16 alloc=184 state=200 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=1716 alloc=8271
+pumped state=idle fuel=16
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 pumped state=idle fuel=0
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20

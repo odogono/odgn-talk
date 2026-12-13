@@ -331,6 +331,43 @@ class Estimator {
       : Math.ceil((Number(parts[1] ?? 1) * measure) / Number(parts[3] ?? 1));
   }
 
+  /** Reads a statically known integer literal (with optional unary `negate`) ending at `endPc`. */
+  private staticInt(
+    unit: Unit,
+    endPc: number,
+  ): { startPc: number; value: bigint } | undefined {
+    if (endPc < 0) {
+      return undefined;
+    }
+    const ins = unit.code[endPc];
+    if (!ins) {
+      return undefined;
+    }
+    let negative = false;
+    let constPc = endPc;
+    if (ins.op === 'negate') {
+      negative = true;
+      constPc = endPc - 1;
+    }
+    if (constPc < 0) {
+      return undefined;
+    }
+    const c = unit.code[constPc];
+    if (c?.op !== 'const') {
+      return undefined;
+    }
+    const raw = unit.constants[Number(c.operands[0])];
+    if (typeof raw !== 'string') {
+      return undefined;
+    }
+    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(raw);
+    if (!match || (match[3] !== undefined && !/^0+$/.test(match[3]))) {
+      return undefined;
+    }
+    const value = BigInt(`${match[1]}${match[2]}`);
+    return { startPc: constPc, value: negative ? -value : value };
+  }
+
   /** How many times the loop whose header is `from` can run, if bounded. */
   private iterations(unit: Unit, from: number): number | undefined {
     if (unit.code[from]!.op !== 'next') {
@@ -346,6 +383,35 @@ class Estimator {
       return Number.isSafeInteger(constant)
         ? Math.max(constant, 0)
         : this.caps.times;
+    }
+    if (start.op === 'iterate-by') {
+      const step = this.staticInt(unit, from - 2);
+      if (step && step.value !== 0n) {
+        const rangePc = step.startPc - 1;
+        if (rangePc >= 0 && unit.code[rangePc]?.op === 'range') {
+          const end = this.staticInt(unit, rangePc - 1);
+          const begin = end ? this.staticInt(unit, end.startPc - 1) : undefined;
+          if (begin && end) {
+            if (
+              step.value > 0n
+                ? begin.value > end.value
+                : begin.value < end.value
+            ) {
+              return 0;
+            }
+            const diff =
+              step.value > 0n
+                ? end.value - begin.value
+                : begin.value - end.value;
+            const absStep = step.value > 0n ? step.value : -step.value;
+            const passes = 1n + diff / absStep;
+            if (passes <= BigInt(Number.MAX_SAFE_INTEGER)) {
+              return Number(passes);
+            }
+          }
+        }
+      }
+      return this.caps.times;
     }
     if (start.op !== 'iterate') {
       return undefined;

@@ -2,14 +2,14 @@
 # Text keys retain spaces/punctuation; inserted placeholders are not reparsed.
 # Bare braces, dollar doubling, widths, fractional seconds and NFC are pinned.
 # Invalid templates retain their error fields and caller source positions.
-> load templates identity=f91aacfb1ba0f8e1edeb13483da71fdb9bb718d71c69fc02e5018717db4fa186
+> load templates identity=594c7de9a19558496cff7c4b7c954b4a6f03079b6d363b8b6b67e990575fda0f
 > deliver d1 to=templates message=go
 > deliver d2 to=templates message=invalid
 > pump clock=2026-10-04T09:00:00Z
 seg templates/r1 start delivery=d1 handler=go clause=1 fuel=40575 alloc=90374 state=401 end=return
 run templates/r1 outcome=completed delivery=d1 handler=go fuel=40575 alloc=90374
-raise templates/r2 code="out of domain" at=text:1335 pos=354:3
-raise templates/r2 code="out of domain" at=text:1335 pos=354:3
+raise templates/r2 code="out of domain" at=text:1332 pos=352:3
+raise templates/r2 code="out of domain" at=text:1332 pos=352:3
 raise templates/r2 code="out of domain" at=date:1345 pos=324:3
 raise templates/r2 code="out of domain" at=date:1345 pos=324:3
 raise templates/r2 code="can't convert" at=date:1141 pos=263:3

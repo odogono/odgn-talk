@@ -136,6 +136,7 @@ var Errors = ErrorsTable{
 				"ADR 0024",
 				"ADR 0030",
 				"ADR 0033",
+				"ADR 0200",
 			},
 			Message: "Expected {expected}, but got {got}: {value}",
 			Optional: []string{
@@ -314,7 +315,7 @@ var Errors = ErrorsTable{
 				"function",
 				"value",
 			},
-			RaisedWhen: "An argument is outside a function's domain, e.g. `sqrt(-1)`, a `format` key that's missing, a bad sort direction, a Standard Capability option word that isn't listed, an empty list of `user` `choose` items, an empty `peer` name or address, a Peer given to `wait from` or `when from` or sent to by a Script with no `peer` Grant, or an Object Element Reference or Element Count on a Host Object whose kind has no collection; `value` is the argument, the missing key, the word or the receiver, and `function` is the function's or Operation's name, `element`, `number of elements` or `elements`",
+			RaisedWhen: "An argument is outside a function's domain, e.g. `sqrt(-1)`, a `format` key that's missing, a bad sort direction, a Standard Capability option word that isn't listed, an empty list of `user` `choose` items, an empty `peer` name or address, a Peer given to `wait from` or `when from` or sent to by a Script with no `peer` Grant, a zero step in `repeat for each … by`, or an Object Element Reference or Element Count on a Host Object whose kind has no collection; `value` is the argument, the missing key, the word, the evaluated step or the receiver, and `function` is the function's or Operation's name, `by`, `element`, `number of elements` or `elements`",
 			Sources: []string{
 				"ADR 0002",
 				"ADR 0021",
@@ -322,6 +323,7 @@ var Errors = ErrorsTable{
 				"ADR 0033",
 				"ADR 0077",
 				"ADR 0153",
+				"ADR 0200",
 			},
 			Message: "{value} is outside the domain of {function}",
 		},

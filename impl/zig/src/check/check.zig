@@ -1239,6 +1239,7 @@ const Checker = struct {
                 switch (r.head) {
                     .for_each => |fe| {
                         try c.collectExpr(s, fe.source);
+                        if (fe.step) |step| try c.collectExpr(s, step);
                         try c.collectPattern(s, fe.pattern, true);
                     },
                     .@"while", .until, .times => |e| try c.collectExpr(s, e),
@@ -1617,6 +1618,7 @@ const Checker = struct {
                 switch (r.head) {
                     .for_each => |fe| {
                         try c.expr(s, fe.source, .normal);
+                        if (fe.step) |step| try c.expr(s, step, .normal);
                         try c.pattern(s, fe.pattern);
                         try c.collectingBinds(s, fe.pattern, w);
                     },

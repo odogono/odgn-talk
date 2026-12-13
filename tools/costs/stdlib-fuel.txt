@@ -11,7 +11,7 @@ Fuel estimate: 206..645
 + 36..121 per pass of the loop at line 304
 + 48..49 per pass of the loop at line 293
 + 36..121 per pass of the loop at line 304
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 19..33 per pass of the loop at line 173
 + 16 per pass of the loop at line 185
 + more with larger values:
@@ -108,20 +108,20 @@ Fuel estimate: 206..645
     chunk-get (line 182)
     list (line 184)
     append (line 186)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 bytes.encodeText
 Fuel estimate: 81..244
@@ -347,13 +347,13 @@ Fuel estimate: 72..203
 
 bytes.toBase64
 Fuel estimate: 156..595
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 43 per pass of the loop at line 97
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 43 per pass of the loop at line 97
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 43 per pass of the loop at line 97
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 168..295 per pass of the loop at line 79
 + more with larger values:
     property (line 75)
@@ -369,18 +369,18 @@ Fuel estimate: 156..595
     arithmetic (line 99)
     chunk-get (line 99)
     append (line 99)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     append (line 81)
     arithmetic (line 82)
     arithmetic (line 84)
@@ -396,17 +396,17 @@ Fuel estimate: 156..595
     append (line 88)
     append (line 89)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 bytes.toBase64Url
 Fuel estimate: 156..595
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 43 per pass of the loop at line 97
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 43 per pass of the loop at line 97
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 43 per pass of the loop at line 97
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 168..295 per pass of the loop at line 79
 + more with larger values:
     property (line 75)
@@ -422,18 +422,18 @@ Fuel estimate: 156..595
     arithmetic (line 99)
     chunk-get (line 99)
     append (line 99)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     append (line 81)
     arithmetic (line 82)
     arithmetic (line 84)
@@ -449,11 +449,11 @@ Fuel estimate: 156..595
     append (line 88)
     append (line 89)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 bytes.toHex
 Fuel estimate: 113..279
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 40 per pass of the loop at line 13
 + more with larger values:
     list (line 12)
@@ -462,30 +462,30 @@ Fuel estimate: 113..279
     chunk-get (line 14)
     concat (line 14)
     append (line 14)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 date.atTime
 Fuel estimate: 1236..5950
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
 + more with larger values:
     compare (line 83)
     compare (line 87)
@@ -503,17 +503,17 @@ Fuel estimate: 1236..5950
     compare (text line 25)
     property (text line 26)
     arithmetic (text line 26)
-    compare (text line 99)
-    list (text line 100)
-    append (text line 102)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    compare (text line 97)
+    list (text line 98)
+    append (text line 100)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     concat (text line 26)
     concat (line 94)
     builtin.truncate (line 99)
@@ -526,13 +526,13 @@ Fuel estimate: 1236..5950
     append (line 33)
     convert (line 34)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 date.dateOnly
 Fuel estimate: 28..2592
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
 + more with larger values:
     compare (line 83)
     compare (line 87)
@@ -550,24 +550,24 @@ Fuel estimate: 28..2592
     compare (text line 25)
     property (text line 26)
     arithmetic (text line 26)
-    compare (text line 99)
-    list (text line 100)
-    append (text line 102)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    compare (text line 97)
+    list (text line 98)
+    append (text line 100)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     concat (text line 26)
     concat (line 94)
     builtin.truncate (line 99)
     convert (line 99)
     convert (line 18)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 date.daysInMonth
 Fuel estimate: 47..250
@@ -590,9 +590,9 @@ Fuel estimate: 214..479
 + 11..43 per pass of the loop at line 221
 + 11..59 per pass of the loop at line 224
 + 10..18 per pass of the loop at line 231
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 22..30 per pass of the loop at text line 88
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 22..30 per pass of the loop at text line 86
 + 17..709 per pass of the loop at line 111
 + more with larger values:
     property (line 181)
@@ -658,17 +658,17 @@ Fuel estimate: 214..479
     compare (text line 25)
     property (text line 26)
     arithmetic (text line 26)
-    compare (text line 99)
-    list (text line 100)
-    append (text line 102)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    compare (text line 97)
+    list (text line 98)
+    append (text line 100)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     concat (text line 26)
     chunk-get (line 115)
     append (line 115)
@@ -681,12 +681,12 @@ Fuel estimate: 214..479
     convert (line 117)
     compare (line 118)
     append (line 119)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 date.isLeapYear
 Fuel estimate: 37..135
@@ -696,9 +696,9 @@ Fuel estimate: 37..135
 
 date.makeDate
 Fuel estimate: 539..2506
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
 + more with larger values:
     compare (line 83)
     compare (line 87)
@@ -716,34 +716,34 @@ Fuel estimate: 539..2506
     compare (text line 25)
     property (text line 26)
     arithmetic (text line 26)
-    compare (text line 99)
-    list (text line 100)
-    append (text line 102)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    compare (text line 97)
+    list (text line 98)
+    append (text line 100)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     concat (text line 26)
     concat (line 94)
     builtin.truncate (line 99)
     convert (line 99)
     convert (line 18)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 date.makeDateTime
 Fuel estimate: 1111..5598
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
 + more with larger values:
     compare (line 83)
     compare (line 87)
@@ -761,17 +761,17 @@ Fuel estimate: 1111..5598
     compare (text line 25)
     property (text line 26)
     arithmetic (text line 26)
-    compare (text line 99)
-    list (text line 100)
-    append (text line 102)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    compare (text line 97)
+    list (text line 98)
+    append (text line 100)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     concat (text line 26)
     concat (line 94)
     builtin.truncate (line 99)
@@ -784,7 +784,7 @@ Fuel estimate: 1111..5598
     append (line 33)
     convert (line 34)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 date.monthsBetween
 Fuel estimate: 66..184
@@ -804,16 +804,16 @@ Fuel estimate: 709..5983
 + 38..514 per pass of the loop at line 187
 + 11..43 per pass of the loop at line 221
 + 11..59 per pass of the loop at line 224
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
 + 26..104 per pass of the loop at line 137
 + 38..60 per pass of the loop at line 145
 + 18..217 per pass of the loop at line 135
@@ -914,17 +914,17 @@ Fuel estimate: 709..5983
     compare (text line 25)
     property (text line 26)
     arithmetic (text line 26)
-    compare (text line 99)
-    list (text line 100)
-    append (text line 102)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    compare (text line 97)
+    list (text line 98)
+    append (text line 100)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     concat (text line 26)
     concat (line 94)
     builtin.truncate (line 99)
@@ -941,7 +941,7 @@ Fuel estimate: 709..5983
     convert (line 34)
     compare (line 172)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 date.splitDuration
 Fuel estimate: 88..141
@@ -969,11 +969,11 @@ Fuel estimate: 88..141
 
 json.applyPatch
 Fuel estimate: 30..69
-+ 22..30 per pass of the loop at text line 88
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
++ 22..30 per pass of the loop at text line 86
 + 41..246 per pass of the loop at line 399
-+ 22..30 per pass of the loop at text line 88
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
++ 22..30 per pass of the loop at text line 86
 + 41..246 per pass of the loop at line 399
 + 24 per pass of the loop at line 428
 + 48..142 per pass of the loop at line 542
@@ -1005,18 +1005,18 @@ Fuel estimate: 30..69
     compare (line 399)
     chunk-get (line 400)
     compare (line 401)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     append (line 402)
     list (line 403)
     compare (line 404)
@@ -1129,14 +1129,14 @@ Fuel estimate: 30..69
     compare (line 479)
     compare (line 481)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
     editAt (line 501)
 
 json.decodeJson
 Fuel estimate: 157..1636
 + 40 per pass of the loop at line 222
 + 40 per pass of the loop at line 222
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 46..174 per pass of the loop at line 121
 + 46..174 per pass of the loop at line 121
 + 46..726 per pass of the loop at line 82
@@ -1149,12 +1149,12 @@ Fuel estimate: 157..1636
 + 40 per pass of the loop at line 222
 + 40 per pass of the loop at line 222
 + 107..283 per pass of the loop at line 42
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 46..174 per pass of the loop at line 121
 + 46..174 per pass of the loop at line 121
 + 46..726 per pass of the loop at line 82
-+ 12 per pass of the loop at text line 101
-+ 12 per pass of the loop at text line 101
++ 12 per pass of the loop at text line 99
++ 12 per pass of the loop at text line 99
 + 13 per pass of the loop at line 190
 + 22..31 per pass of the loop at line 196
 + 28..50 per pass of the loop at line 156
@@ -1196,18 +1196,18 @@ Fuel estimate: 157..1636
     compare (line 82)
     chunk-get (line 83)
     compare (line 84)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     arithmetic (line 84)
     list (line 84)
     compare (line 85)
@@ -1346,9 +1346,9 @@ Fuel estimate: 157..1636
     arithmetic (line 210)
     compare (line 210)
     concat (line 211)
-    compare (text line 99)
-    list (text line 100)
-    append (text line 102)
+    compare (text line 97)
+    list (text line 98)
+    append (text line 100)
     convert (line 211)
     compare (line 213)
     property (line 215)
@@ -1381,34 +1381,34 @@ Fuel estimate: 157..1636
     property (line 18)
     compare (line 18)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
     readValue (line 67)
     readValue (line 42)
 
 json.encodeJson
 Fuel estimate: 21..280
 + 15 per pass of the loop at line 327
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 27..94 per pass of the loop at line 309
 + 15 per pass of the loop at line 327
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 27..94 per pass of the loop at line 309
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 15 per pass of the loop at line 327
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 27..94 per pass of the loop at line 309
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 15 per pass of the loop at line 327
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 27..94 per pass of the loop at line 309
 + 15 per pass of the loop at line 327
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 27..94 per pass of the loop at line 309
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 15 per pass of the loop at line 327
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 27..94 per pass of the loop at line 309
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
 + 34 per pass of the loop at line 291
 + 150..277 per pass of the loop at line 298
 + 35 per pass of the loop at line 254
@@ -1438,18 +1438,18 @@ Fuel estimate: 21..280
     concat (line 318)
     append (line 318)
     append (line 320)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     concat (line 323)
     convert (line 251)
     list (line 253)
@@ -1480,7 +1480,7 @@ Fuel estimate: 21..280
     concat (line 301)
     convert (line 304)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
     encodeValue (line 256)
     encodeValue (line 267)
     encodeStrict (line 292)
@@ -1488,8 +1488,8 @@ Fuel estimate: 21..280
 
 json.pointerPath
 Fuel estimate: 61..373
-+ 22..30 per pass of the loop at text line 88
-+ 22..30 per pass of the loop at text line 88
++ 22..30 per pass of the loop at text line 86
++ 22..30 per pass of the loop at text line 86
 + 41..246 per pass of the loop at line 399
 + 24 per pass of the loop at line 428
 + 30..89 per pass of the loop at line 379
@@ -1504,18 +1504,18 @@ Fuel estimate: 61..373
     compare (line 399)
     chunk-get (line 400)
     compare (line 401)
-    list (text line 87)
-    append (text line 89)
-    concat (text line 90)
-    append (text line 90)
-    property (text line 337)
-    compare (text line 338)
-    compare (text line 339)
+    list (text line 85)
+    append (text line 87)
+    concat (text line 88)
+    append (text line 88)
+    property (text line 335)
+    compare (text line 336)
+    compare (text line 337)
+    chunk-get (text line 337)
+    arithmetic (text line 338)
     chunk-get (text line 339)
-    arithmetic (text line 340)
-    chunk-get (text line 341)
-    arithmetic (text line 341)
-    concat (text line 341)
+    arithmetic (text line 339)
+    concat (text line 339)
     append (line 402)
     list (line 403)
     compare (line 404)
@@ -1542,19 +1542,19 @@ Fuel estimate: 61..373
     append (line 383)
     convert (line 386)
 + calls not counted:
-    joined (text line 341)
+    joined (text line 339)
 
 list.all
 Fuel estimate: 47..138
-+ 17 per pass of the loop at line 317
++ 17 per pass of the loop at line 313
 + calls not counted:
-    a Function Value (line 318)
+    a Function Value (line 314)
 
 list.any
 Fuel estimate: 47..136
-+ 15 per pass of the loop at line 307
++ 15 per pass of the loop at line 303
 + calls not counted:
-    a Function Value (line 308)
+    a Function Value (line 304)
 
 list.average
 Fuel estimate: 67..198
@@ -1568,208 +1568,205 @@ Fuel estimate: 67..198
 
 list.filter
 Fuel estimate: 50..128
-+ 0 per pass of the loop at line 196
-+ 16..24 per pass of the loop at line 196
++ 0 per pass of the loop at line 192
++ 16..24 per pass of the loop at line 192
 + more with larger values:
-    list (line 195)
+    list (line 191)
+    append (line 194)
     append (line 198)
-    append (line 202)
 + calls not counted:
-    a Function Value (line 198)
+    a Function Value (line 194)
 
 list.find
 Fuel estimate: 47..136
-+ 15 per pass of the loop at line 327
++ 15 per pass of the loop at line 323
 + calls not counted:
-    a Function Value (line 328)
+    a Function Value (line 324)
 
 list.flatten
 Fuel estimate: 31..70
-+ 16..17 per pass of the loop at line 65
++ 16..17 per pass of the loop at line 61
 + more with larger values:
-    list (line 64)
-    append (line 67)
-    append (line 69)
+    list (line 60)
+    append (line 63)
+    append (line 65)
 
 list.group
 Fuel estimate: 50..128
-+ 0 per pass of the loop at line 253
-+ 62..105 per pass of the loop at line 253
++ 0 per pass of the loop at line 249
++ 62..105 per pass of the loop at line 249
 + more with larger values:
-    compare (line 265)
-    list (line 266)
-    set-key (line 266)
-    append (line 268)
-    set-key (line 268)
+    compare (line 261)
+    list (line 262)
+    set-key (line 262)
+    append (line 264)
+    set-key (line 264)
 + calls not counted:
-    a Function Value (line 255)
+    a Function Value (line 251)
 
 list.indexOf
 Fuel estimate: 30..80
-+ 15 per pass of the loop at line 336
++ 15 per pass of the loop at line 332
 + more with larger values:
-    arithmetic (line 336)
-    compare (line 337)
+    arithmetic (line 332)
+    compare (line 333)
 
 list.map
 Fuel estimate: 50..128
-+ 0 per pass of the loop at line 215
-+ 22 per pass of the loop at line 215
++ 0 per pass of the loop at line 211
++ 22 per pass of the loop at line 211
 + more with larger values:
-    list (line 214)
+    list (line 210)
+    append (line 213)
     append (line 217)
-    append (line 221)
 + calls not counted:
-    a Function Value (line 217)
+    a Function Value (line 213)
 
 list.partition
 Fuel estimate: 58..136
-+ 0 per pass of the loop at line 280
-+ 24..25 per pass of the loop at line 280
++ 0 per pass of the loop at line 276
++ 24..25 per pass of the loop at line 276
 + more with larger values:
-    list (line 278)
-    list (line 279)
-    append (line 283)
-    append (line 285)
-    append (line 292)
-    append (line 294)
-    list (line 297)
-    list (line 300)
+    list (line 274)
+    list (line 275)
+    append (line 279)
+    append (line 281)
+    append (line 288)
+    append (line 290)
+    list (line 293)
+    list (line 296)
 + calls not counted:
-    a Function Value (line 282)
+    a Function Value (line 278)
 
 list.reduce
 Fuel estimate: 49..127
-+ 0 per pass of the loop at line 234
-+ 17 per pass of the loop at line 234
++ 0 per pass of the loop at line 230
++ 17 per pass of the loop at line 230
 + calls not counted:
-    a Function Value (line 236)
+    a Function Value (line 232)
 
 list.reverse
-Fuel estimate: 35..74
-+ 26 per pass of the loop at line 54
+Fuel estimate: 40..79
++ 13 per pass of the loop at line 52
 + more with larger values:
     list (line 52)
-    property (line 53)
-    compare (line 54)
-    chunk-get (line 55)
-    append (line 55)
-    arithmetic (line 56)
+    property (line 52)
+    chunk-get (line 52)
 
 list.sort
 Fuel estimate: 111..331
-+ 56..66 per pass of the loop at line 127
-+ 16 per pass of the loop at line 183
-+ 17 per pass of the loop at line 83
++ 56..66 per pass of the loop at line 123
++ 16 per pass of the loop at line 179
++ 17 per pass of the loop at line 79
 + more with larger values:
-    compare (line 112)
-    compare (line 113)
-    list (line 82)
-    list (line 84)
-    append (line 84)
-    property (line 119)
-    compare (line 120)
-    arithmetic (line 121)
-    chunk-get (line 122)
-    arithmetic (line 123)
-    chunk-get (line 123)
-    list (line 124)
-    property (line 127)
+    compare (line 108)
+    compare (line 109)
+    list (line 78)
+    list (line 80)
+    append (line 80)
+    property (line 115)
+    compare (line 116)
+    arithmetic (line 117)
+    chunk-get (line 118)
+    arithmetic (line 119)
+    chunk-get (line 119)
+    list (line 120)
+    property (line 123)
+    compare (line 123)
+    chunk-get (line 124)
+    chunk-get (line 125)
+    chunk-get (line 127)
     compare (line 127)
-    chunk-get (line 128)
     chunk-get (line 129)
-    chunk-get (line 131)
-    compare (line 131)
-    chunk-get (line 133)
-    compare (line 133)
-    append (line 136)
-    arithmetic (line 137)
+    compare (line 129)
+    append (line 132)
+    arithmetic (line 133)
+    append (line 135)
+    arithmetic (line 136)
+    chunk-get (line 139)
     append (line 139)
-    arithmetic (line 140)
-    chunk-get (line 143)
-    append (line 143)
-    chunk-get (line 144)
-    append (line 144)
-    list (line 182)
-    chunk-get (line 184)
-    append (line 184)
+    chunk-get (line 140)
+    append (line 140)
+    list (line 178)
+    chunk-get (line 180)
+    append (line 180)
 + calls not counted:
-    mergeByKey (line 122)
-    mergeByKey (line 123)
+    mergeByKey (line 118)
+    mergeByKey (line 119)
 
 list.sortBy
 Fuel estimate: 130..389
-+ 56..66 per pass of the loop at line 127
-+ 16 per pass of the loop at line 183
-+ 26 per pass of the loop at line 96
++ 56..66 per pass of the loop at line 123
++ 16 per pass of the loop at line 179
++ 26 per pass of the loop at line 92
 + more with larger values:
-    compare (line 112)
-    compare (line 113)
-    list (line 95)
-    list (line 97)
-    append (line 97)
-    property (line 119)
-    compare (line 120)
-    arithmetic (line 121)
-    chunk-get (line 122)
-    arithmetic (line 123)
-    chunk-get (line 123)
-    list (line 124)
-    property (line 127)
+    compare (line 108)
+    compare (line 109)
+    list (line 91)
+    list (line 93)
+    append (line 93)
+    property (line 115)
+    compare (line 116)
+    arithmetic (line 117)
+    chunk-get (line 118)
+    arithmetic (line 119)
+    chunk-get (line 119)
+    list (line 120)
+    property (line 123)
+    compare (line 123)
+    chunk-get (line 124)
+    chunk-get (line 125)
+    chunk-get (line 127)
     compare (line 127)
-    chunk-get (line 128)
     chunk-get (line 129)
-    chunk-get (line 131)
-    compare (line 131)
-    chunk-get (line 133)
-    compare (line 133)
-    append (line 136)
-    arithmetic (line 137)
+    compare (line 129)
+    append (line 132)
+    arithmetic (line 133)
+    append (line 135)
+    arithmetic (line 136)
+    chunk-get (line 139)
     append (line 139)
-    arithmetic (line 140)
-    chunk-get (line 143)
-    append (line 143)
-    chunk-get (line 144)
-    append (line 144)
-    list (line 182)
-    chunk-get (line 184)
-    append (line 184)
+    chunk-get (line 140)
+    append (line 140)
+    list (line 178)
+    chunk-get (line 180)
+    append (line 180)
 + calls not counted:
-    a Function Value (line 97)
-    mergeByKey (line 122)
-    mergeByKey (line 123)
+    a Function Value (line 93)
+    mergeByKey (line 118)
+    mergeByKey (line 119)
 
 list.sortWith
 Fuel estimate: 102..363
-+ 79..128 per pass of the loop at line 158
++ 79..128 per pass of the loop at line 154
 + more with larger values:
-    compare (line 112)
-    compare (line 113)
-    property (line 150)
-    compare (line 151)
-    arithmetic (line 152)
-    chunk-get (line 153)
-    arithmetic (line 154)
-    chunk-get (line 154)
-    list (line 155)
-    property (line 158)
-    compare (line 158)
-    chunk-get (line 159)
-    chunk-get (line 160)
-    compare (line 164)
-    compare (line 166)
-    append (line 169)
-    arithmetic (line 170)
+    compare (line 108)
+    compare (line 109)
+    property (line 146)
+    compare (line 147)
+    arithmetic (line 148)
+    chunk-get (line 149)
+    arithmetic (line 150)
+    chunk-get (line 150)
+    list (line 151)
+    property (line 154)
+    compare (line 154)
+    chunk-get (line 155)
+    chunk-get (line 156)
+    compare (line 160)
+    compare (line 162)
+    append (line 165)
+    arithmetic (line 166)
+    append (line 168)
+    arithmetic (line 169)
+    chunk-get (line 172)
     append (line 172)
-    arithmetic (line 173)
-    chunk-get (line 176)
-    append (line 176)
-    chunk-get (line 177)
-    append (line 177)
+    chunk-get (line 173)
+    append (line 173)
 + calls not counted:
-    mergeWith (line 153)
-    mergeWith (line 154)
-    a Function Value (line 161)
+    mergeWith (line 149)
+    mergeWith (line 150)
+    a Function Value (line 157)
 
 list.sum
 Fuel estimate: 26..86
@@ -1820,12 +1817,12 @@ Fuel estimate: 37..76
 
 map.hasPath
 Fuel estimate: 55..115
-+ 14..175 per pass of the loop at line 462
++ 14..175 per pass of the loop at line 460
 + 16..38 per pass of the loop at line 121
 + 16..38 per pass of the loop at line 121
 + 33..122 per pass of the loop at line 87
 + more with larger values:
-    convert (line 460)
+    convert (line 458)
     list (line 86)
     compare (line 88)
     list (line 120)
@@ -1836,16 +1833,16 @@ Fuel estimate: 55..115
     chunk-get (line 94)
     append (line 96)
     compare (line 98)
-    compare (line 454)
+    compare (line 452)
 
 map.lookup
 Fuel estimate: 40..100
-+ 14..175 per pass of the loop at line 462
++ 14..175 per pass of the loop at line 460
 + 16..38 per pass of the loop at line 121
 + 16..38 per pass of the loop at line 121
 + 33..122 per pass of the loop at line 87
 + more with larger values:
-    convert (line 460)
+    convert (line 458)
     list (line 86)
     compare (line 88)
     list (line 120)
@@ -1903,9 +1900,9 @@ Fuel estimate: 107..1011
 + 8 per pass of the loop at line 315
 + 8 per pass of the loop at line 315
 + 40..43 per pass of the loop at line 421
-+ 40 per pass of the loop at line 429
++ 30 per pass of the loop at line 428
 + 40..43 per pass of the loop at line 421
-+ 40 per pass of the loop at line 429
++ 30 per pass of the loop at line 428
 + 122..151 per pass of the loop at line 184
 + 95..129 per pass of the loop at line 184
 + 153..187 per pass of the loop at line 184
@@ -1915,7 +1912,7 @@ Fuel estimate: 107..1011
 + 47 per pass of the loop at line 222
 + 125..220 per pass of the loop at line 184
 + 113..224 per pass of the loop at line 184
-+ 89..161 per pass of the loop at line 180
++ 89..163 per pass of the loop at line 180
 + more with larger values:
     list (line 243)
     convert (line 304)
@@ -2031,44 +2028,42 @@ Fuel estimate: 107..1011
     arithmetic (line 425)
     chunk-get (line 427)
     set-key (line 427)
-    arithmetic (line 428)
-    compare (line 429)
+    property (line 428)
+    chunk-get (line 429)
     chunk-get (line 430)
-    chunk-get (line 431)
-    set-key (line 431)
-    arithmetic (line 433)
+    set-key (line 430)
     chunk-get (line 234)
     unwind (line 213)
 
 map.withPath
 Fuel estimate: 46..265
-+ 14..175 per pass of the loop at line 462
++ 14..175 per pass of the loop at line 460
 + 16..38 per pass of the loop at line 121
 + 16..38 per pass of the loop at line 121
 + more with larger values:
-    convert (line 460)
-    list (line 442)
-    property (line 472)
-    compare (line 472)
-    chunk-get (line 473)
-    append (line 475)
+    convert (line 458)
+    list (line 440)
+    property (line 470)
+    compare (line 470)
+    chunk-get (line 471)
+    append (line 473)
     list (line 120)
     compare (line 123)
     builtin.round (line 124)
     append (line 126)
     convert (line 128)
-    property (line 478)
-    compare (line 478)
-    arithmetic (line 478)
-    set-key (line 479)
-    property (line 482)
-    compare (line 482)
-    chunk-get (line 482)
-    arithmetic (line 482)
-    chunk-set (line 483)
+    property (line 476)
+    compare (line 476)
+    arithmetic (line 476)
+    set-key (line 477)
+    property (line 480)
+    compare (line 480)
+    chunk-get (line 480)
+    arithmetic (line 480)
+    chunk-set (line 481)
 + calls not counted:
-    placeAt (line 478)
-    placeAt (line 482)
+    placeAt (line 476)
+    placeAt (line 480)
 
 map.without
 Fuel estimate: 69..161
@@ -2080,195 +2075,195 @@ Fuel estimate: 69..161
 
 map.withoutPath
 Fuel estimate: 52..309
-+ 14..175 per pass of the loop at line 462
++ 14..175 per pass of the loop at line 460
 + 16..38 per pass of the loop at line 121
 + 16..38 per pass of the loop at line 121
 + more with larger values:
-    convert (line 460)
-    property (line 448)
-    compare (line 448)
-    list (line 449)
-    compare (line 491)
-    chunk-get (line 492)
-    append (line 494)
+    convert (line 458)
+    property (line 446)
+    compare (line 446)
+    list (line 447)
+    compare (line 489)
+    chunk-get (line 490)
+    append (line 492)
     list (line 120)
     compare (line 123)
     builtin.round (line 124)
     append (line 126)
     convert (line 128)
-    compare (line 497)
-    property (line 498)
-    compare (line 498)
+    compare (line 495)
+    property (line 496)
+    compare (line 496)
+    set-key (line 497)
+    arithmetic (line 499)
     set-key (line 499)
-    arithmetic (line 501)
-    set-key (line 501)
-    chunk-get (line 505)
-    compare (line 505)
-    property (line 506)
-    compare (line 506)
+    chunk-get (line 503)
+    compare (line 503)
+    property (line 504)
+    compare (line 504)
+    chunk-set (line 505)
+    chunk-get (line 507)
+    arithmetic (line 507)
     chunk-set (line 507)
-    chunk-get (line 509)
-    arithmetic (line 509)
-    chunk-set (line 509)
 + calls not counted:
-    removeAt (line 501)
-    removeAt (line 509)
+    removeAt (line 499)
+    removeAt (line 507)
 
 text.format
 Fuel estimate: 82..209
-+ 16..25 per pass of the loop at line 141
-+ 38..193 per pass of the loop at line 134
++ 16..25 per pass of the loop at line 139
++ 38..193 per pass of the loop at line 132
 + more with larger values:
-    property (line 130)
-    property (line 131)
-    list (line 132)
+    property (line 128)
+    property (line 129)
+    list (line 130)
+    compare (line 132)
+    chunk-get (line 133)
     compare (line 134)
-    chunk-get (line 135)
-    compare (line 136)
+    arithmetic (line 134)
+    chunk-get (line 134)
+    append (line 135)
     arithmetic (line 136)
-    chunk-get (line 136)
-    append (line 137)
+    compare (line 137)
+    arithmetic (line 137)
+    chunk-get (line 137)
     arithmetic (line 138)
     compare (line 139)
-    arithmetic (line 139)
     chunk-get (line 139)
     arithmetic (line 140)
-    compare (line 141)
-    chunk-get (line 141)
-    arithmetic (line 142)
-    compare (line 144)
-    arithmetic (line 145)
-    chunk-get (line 145)
-    property (line 146)
-    member (line 146)
+    compare (line 142)
+    arithmetic (line 143)
+    chunk-get (line 143)
+    property (line 144)
+    member (line 144)
+    concat (line 148)
+    append (line 148)
     concat (line 150)
     append (line 150)
-    concat (line 152)
-    append (line 152)
-    concat (line 155)
-    append (line 155)
-    arithmetic (line 157)
-    append (line 159)
-    arithmetic (line 160)
-    property (line 337)
-    compare (line 338)
-    compare (line 339)
+    concat (line 153)
+    append (line 153)
+    arithmetic (line 155)
+    append (line 157)
+    arithmetic (line 158)
+    property (line 335)
+    compare (line 336)
+    compare (line 337)
+    chunk-get (line 337)
+    arithmetic (line 338)
     chunk-get (line 339)
-    arithmetic (line 340)
-    chunk-get (line 341)
-    arithmetic (line 341)
-    concat (line 341)
+    arithmetic (line 339)
+    concat (line 339)
 + calls not counted:
-    joined (line 341)
+    joined (line 339)
 
 text.formatNumber
 Fuel estimate: 311..1095
-+ 18..54 per pass of the loop at line 240
-+ 12..48 per pass of the loop at line 246
-+ 23..93 per pass of the loop at line 249
-+ 13..62 per pass of the loop at line 72
-+ 22..30 per pass of the loop at line 88
-+ 37 per pass of the loop at line 264
-+ 21..37 per pass of the loop at line 275
-+ 21..37 per pass of the loop at line 275
++ 18..54 per pass of the loop at line 238
++ 12..48 per pass of the loop at line 244
++ 23..93 per pass of the loop at line 247
++ 13..62 per pass of the loop at line 70
++ 22..30 per pass of the loop at line 86
++ 37 per pass of the loop at line 262
++ 21..37 per pass of the loop at line 273
++ 21..37 per pass of the loop at line 273
 + more with larger values:
+    compare (line 170)
+    list (line 238)
+    property (line 243)
+    compare (line 243)
+    list (line 247)
+    compare (line 250)
     compare (line 172)
-    list (line 240)
-    property (line 245)
-    compare (line 245)
-    list (line 249)
-    compare (line 252)
-    compare (line 174)
-    compare (line 175)
-    builtin.round (line 175)
-    convert (line 176)
-    compare (line 178)
-    chunk-get (line 180)
-    make-pattern (line 64)
+    compare (line 173)
+    builtin.round (line 173)
+    convert (line 174)
+    compare (line 176)
+    chunk-get (line 178)
+    make-pattern (line 62)
+    match (line 62)
     match (line 64)
-    match (line 66)
-    list (line 70)
-    arithmetic (line 75)
-    chunk-get (line 75)
-    append (line 75)
-    property (line 76)
-    arithmetic (line 76)
-    chunk-get (line 79)
-    append (line 79)
-    chunk-get (line 183)
-    property (line 260)
+    list (line 68)
+    arithmetic (line 73)
+    chunk-get (line 73)
+    append (line 73)
+    property (line 74)
+    arithmetic (line 74)
+    chunk-get (line 77)
+    append (line 77)
+    chunk-get (line 181)
+    property (line 258)
+    arithmetic (line 259)
+    compare (line 259)
+    arithmetic (line 260)
+    chunk-get (line 260)
+    list (line 260)
     arithmetic (line 261)
-    compare (line 261)
-    arithmetic (line 262)
-    chunk-get (line 262)
-    list (line 262)
+    compare (line 262)
     arithmetic (line 263)
-    compare (line 264)
-    arithmetic (line 265)
-    chunk-get (line 265)
-    append (line 265)
-    arithmetic (line 266)
-    chunk-get (line 268)
-    append (line 268)
-    list (line 87)
-    append (line 89)
-    concat (line 90)
-    append (line 90)
-    property (line 337)
-    compare (line 338)
-    compare (line 339)
+    chunk-get (line 263)
+    append (line 263)
+    arithmetic (line 264)
+    chunk-get (line 266)
+    append (line 266)
+    list (line 85)
+    append (line 87)
+    concat (line 88)
+    append (line 88)
+    property (line 335)
+    compare (line 336)
+    compare (line 337)
+    chunk-get (line 337)
+    arithmetic (line 338)
     chunk-get (line 339)
-    arithmetic (line 340)
-    chunk-get (line 341)
-    arithmetic (line 341)
-    concat (line 341)
-    list (line 274)
-    property (line 275)
+    arithmetic (line 339)
+    concat (line 339)
+    list (line 272)
+    property (line 273)
+    compare (line 274)
+    append (line 275)
     compare (line 276)
     append (line 277)
-    compare (line 278)
+    convert (line 279)
+    arithmetic (line 279)
+    chunk-get (line 279)
     append (line 279)
-    convert (line 281)
-    arithmetic (line 281)
-    chunk-get (line 281)
-    append (line 281)
-    property (line 184)
-    compare (line 184)
-    concat (line 184)
-    concat (line 185)
-    chunk-get (line 185)
+    property (line 182)
+    compare (line 182)
+    concat (line 182)
+    concat (line 183)
+    chunk-get (line 183)
 + calls not counted:
-    joined (line 341)
+    joined (line 339)
 
 text.join
 Fuel estimate: 71..198
-+ 22..30 per pass of the loop at line 88
++ 22..30 per pass of the loop at line 86
 + more with larger values:
-    list (line 87)
-    append (line 89)
-    concat (line 90)
-    append (line 90)
-    property (line 337)
-    compare (line 338)
-    compare (line 339)
+    list (line 85)
+    append (line 87)
+    concat (line 88)
+    append (line 88)
+    property (line 335)
+    compare (line 336)
+    compare (line 337)
+    chunk-get (line 337)
+    arithmetic (line 338)
     chunk-get (line 339)
-    arithmetic (line 340)
-    chunk-get (line 341)
-    arithmetic (line 341)
-    concat (line 341)
+    arithmetic (line 339)
+    concat (line 339)
 + calls not counted:
-    joined (line 341)
+    joined (line 339)
 
 text.lastOffset
 Fuel estimate: 46..143
 + more with larger values:
-    make-pattern (line 112)
-    match (line 119)
-    chunk-get (line 121)
+    make-pattern (line 110)
+    match (line 117)
+    chunk-get (line 119)
 
 text.pad
 Fuel estimate: 87..607
-+ 12 per pass of the loop at line 101
++ 12 per pass of the loop at line 99
 + more with larger values:
     compare (line 12)
     property (line 13)
@@ -2277,24 +2272,24 @@ Fuel estimate: 87..607
     compare (line 14)
     property (line 15)
     arithmetic (line 15)
-    compare (line 99)
-    list (line 100)
-    append (line 102)
-    property (line 337)
-    compare (line 338)
-    compare (line 339)
+    compare (line 97)
+    list (line 98)
+    append (line 100)
+    property (line 335)
+    compare (line 336)
+    compare (line 337)
+    chunk-get (line 337)
+    arithmetic (line 338)
     chunk-get (line 339)
-    arithmetic (line 340)
-    chunk-get (line 341)
-    arithmetic (line 341)
-    concat (line 341)
+    arithmetic (line 339)
+    concat (line 339)
     concat (line 15)
 + calls not counted:
-    joined (line 341)
+    joined (line 339)
 
 text.padLeft
 Fuel estimate: 87..607
-+ 12 per pass of the loop at line 101
++ 12 per pass of the loop at line 99
 + more with larger values:
     compare (line 23)
     property (line 24)
@@ -2303,182 +2298,182 @@ Fuel estimate: 87..607
     compare (line 25)
     property (line 26)
     arithmetic (line 26)
-    compare (line 99)
-    list (line 100)
-    append (line 102)
-    property (line 337)
-    compare (line 338)
-    compare (line 339)
+    compare (line 97)
+    list (line 98)
+    append (line 100)
+    property (line 335)
+    compare (line 336)
+    compare (line 337)
+    chunk-get (line 337)
+    arithmetic (line 338)
     chunk-get (line 339)
-    arithmetic (line 340)
-    chunk-get (line 341)
-    arithmetic (line 341)
-    concat (line 341)
+    arithmetic (line 339)
+    concat (line 339)
     concat (line 26)
 + calls not counted:
-    joined (line 341)
+    joined (line 339)
 
 text.parseNumber
 Fuel estimate: 209..1351
-+ 18..54 per pass of the loop at line 240
-+ 12..48 per pass of the loop at line 246
-+ 23..93 per pass of the loop at line 249
-+ 46..56 per pass of the loop at line 289
-+ 22..30 per pass of the loop at line 88
-+ 37 per pass of the loop at line 264
-+ 13..62 per pass of the loop at line 72
-+ 23 per pass of the loop at line 301
-+ 59..231 per pass of the loop at line 306
-+ 46..56 per pass of the loop at line 289
-+ 70..193 per pass of the loop at line 204
-+ 61..129 per pass of the loop at line 223
++ 18..54 per pass of the loop at line 238
++ 12..48 per pass of the loop at line 244
++ 23..93 per pass of the loop at line 247
++ 46..56 per pass of the loop at line 287
++ 22..30 per pass of the loop at line 86
++ 37 per pass of the loop at line 262
++ 13..62 per pass of the loop at line 70
++ 23 per pass of the loop at line 299
++ 59..231 per pass of the loop at line 304
++ 46..56 per pass of the loop at line 287
++ 70..193 per pass of the loop at line 202
++ 61..129 per pass of the loop at line 221
 + more with larger values:
-    list (line 240)
-    property (line 245)
-    compare (line 245)
-    list (line 249)
-    compare (line 252)
-    property (line 193)
-    property (line 318)
-    arithmetic (line 318)
-    property (line 319)
-    compare (line 319)
-    chunk-get (line 320)
-    compare (line 320)
-    property (line 198)
-    arithmetic (line 198)
-    list (line 202)
-    list (line 203)
+    list (line 238)
+    property (line 243)
+    compare (line 243)
+    list (line 247)
+    compare (line 250)
+    property (line 191)
+    property (line 316)
+    arithmetic (line 316)
+    property (line 317)
+    compare (line 317)
+    chunk-get (line 318)
+    compare (line 318)
+    property (line 196)
+    arithmetic (line 196)
+    list (line 200)
+    list (line 201)
+    compare (line 202)
+    arithmetic (line 287)
+    arithmetic (line 288)
+    convert (line 288)
+    property (line 288)
+    list (line 288)
     compare (line 204)
-    arithmetic (line 289)
-    arithmetic (line 290)
-    convert (line 290)
-    property (line 290)
-    list (line 290)
-    compare (line 206)
+    chunk-get (line 205)
+    append (line 205)
+    append (line 206)
     chunk-get (line 207)
-    append (line 207)
-    append (line 208)
-    chunk-get (line 209)
-    arithmetic (line 209)
-    property (line 211)
-    list (line 211)
-    append (line 211)
-    property (line 212)
-    arithmetic (line 212)
-    list (line 299)
-    property (line 260)
+    arithmetic (line 207)
+    property (line 209)
+    list (line 209)
+    append (line 209)
+    property (line 210)
+    arithmetic (line 210)
+    list (line 297)
+    property (line 258)
+    arithmetic (line 259)
+    compare (line 259)
+    arithmetic (line 260)
+    chunk-get (line 260)
+    list (line 260)
     arithmetic (line 261)
-    compare (line 261)
-    arithmetic (line 262)
-    chunk-get (line 262)
-    list (line 262)
+    compare (line 262)
     arithmetic (line 263)
-    compare (line 264)
-    arithmetic (line 265)
-    chunk-get (line 265)
-    append (line 265)
-    arithmetic (line 266)
-    chunk-get (line 268)
-    append (line 268)
-    list (line 87)
-    append (line 89)
-    concat (line 90)
-    append (line 90)
-    property (line 337)
-    compare (line 338)
-    compare (line 339)
+    chunk-get (line 263)
+    append (line 263)
+    arithmetic (line 264)
+    chunk-get (line 266)
+    append (line 266)
+    list (line 85)
+    append (line 87)
+    concat (line 88)
+    append (line 88)
+    property (line 335)
+    compare (line 336)
+    compare (line 337)
+    chunk-get (line 337)
+    arithmetic (line 338)
     chunk-get (line 339)
-    arithmetic (line 340)
-    chunk-get (line 341)
-    arithmetic (line 341)
-    concat (line 341)
-    make-pattern (line 64)
+    arithmetic (line 339)
+    concat (line 339)
+    make-pattern (line 62)
+    match (line 62)
     match (line 64)
-    match (line 66)
-    list (line 70)
-    arithmetic (line 75)
-    chunk-get (line 75)
-    append (line 75)
-    property (line 76)
-    arithmetic (line 76)
-    chunk-get (line 79)
-    append (line 79)
-    chunk-get (line 301)
-    property (line 302)
-    arithmetic (line 302)
-    append (line 303)
-    property (line 306)
-    compare (line 306)
+    list (line 68)
+    arithmetic (line 73)
+    chunk-get (line 73)
+    append (line 73)
+    property (line 74)
+    arithmetic (line 74)
+    chunk-get (line 77)
+    append (line 77)
+    chunk-get (line 299)
+    property (line 300)
+    arithmetic (line 300)
+    append (line 301)
+    property (line 304)
+    compare (line 304)
+    chunk-get (line 305)
+    chunk-get (line 306)
+    compare (line 307)
+    arithmetic (line 307)
     chunk-get (line 307)
+    compare (line 308)
     chunk-get (line 308)
-    compare (line 309)
-    arithmetic (line 309)
     chunk-get (line 309)
-    compare (line 310)
+    compare (line 309)
     chunk-get (line 310)
-    chunk-get (line 311)
-    compare (line 311)
-    chunk-get (line 312)
-    compare (line 312)
-    arithmetic (line 312)
-    arithmetic (line 313)
+    compare (line 310)
+    arithmetic (line 310)
+    arithmetic (line 311)
+    compare (line 219)
+    property (line 220)
+    arithmetic (line 220)
     compare (line 221)
-    property (line 222)
-    arithmetic (line 222)
     compare (line 223)
-    compare (line 225)
-    chunk-get (line 226)
-    append (line 226)
-    chunk-get (line 227)
-    arithmetic (line 227)
-    compare (line 231)
-    concat (line 232)
-    concat (line 233)
-    append (line 233)
-    convert (line 234)
-    convert (line 235)
+    chunk-get (line 224)
+    append (line 224)
+    chunk-get (line 225)
+    arithmetic (line 225)
+    compare (line 229)
+    concat (line 230)
+    concat (line 231)
+    append (line 231)
+    convert (line 232)
+    convert (line 233)
 + calls not counted:
-    joined (line 341)
+    joined (line 339)
 
 text.repeated
 Fuel estimate: 82..280
-+ 12 per pass of the loop at line 101
++ 12 per pass of the loop at line 99
 + more with larger values:
-    compare (line 99)
-    list (line 100)
-    append (line 102)
-    property (line 337)
-    compare (line 338)
-    compare (line 339)
+    compare (line 97)
+    list (line 98)
+    append (line 100)
+    property (line 335)
+    compare (line 336)
+    compare (line 337)
+    chunk-get (line 337)
+    arithmetic (line 338)
     chunk-get (line 339)
-    arithmetic (line 340)
-    chunk-get (line 341)
-    arithmetic (line 341)
-    concat (line 341)
+    arithmetic (line 339)
+    concat (line 339)
 + calls not counted:
-    joined (line 341)
+    joined (line 339)
 
 text.split
 Fuel estimate: 68..159
-+ 13..62 per pass of the loop at line 72
++ 13..62 per pass of the loop at line 70
 + more with larger values:
-    make-pattern (line 64)
+    make-pattern (line 62)
+    match (line 62)
     match (line 64)
-    match (line 66)
-    list (line 70)
-    arithmetic (line 75)
-    chunk-get (line 75)
-    append (line 75)
-    property (line 76)
-    arithmetic (line 76)
-    chunk-get (line 79)
-    append (line 79)
+    list (line 68)
+    arithmetic (line 73)
+    chunk-get (line 73)
+    append (line 73)
+    property (line 74)
+    arithmetic (line 74)
+    chunk-get (line 77)
+    append (line 77)
 
 text.trim
-Fuel estimate: 114..273
+Fuel estimate: 119..278
 + 17 per pass of the loop at line 39
-+ 27 per pass of the loop at line 50
++ 17 per pass of the loop at line 49
 + more with larger values:
     property (line 38)
     property (line 39)
@@ -2486,21 +2481,17 @@ Fuel estimate: 114..273
     search (line 40)
     property (line 48)
     property (line 49)
-    compare (line 50)
-    chunk-get (line 51)
-    search (line 51)
-    arithmetic (line 52)
+    chunk-get (line 50)
+    search (line 50)
 
 text.trimEnd
-Fuel estimate: 37..96
-+ 27 per pass of the loop at line 50
+Fuel estimate: 42..101
++ 17 per pass of the loop at line 49
 + more with larger values:
     property (line 48)
     property (line 49)
-    compare (line 50)
-    chunk-get (line 51)
-    search (line 51)
-    arithmetic (line 52)
+    chunk-get (line 50)
+    search (line 50)
 
 text.trimStart
 Fuel estimate: 39..100

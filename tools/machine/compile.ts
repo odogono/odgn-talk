@@ -2282,8 +2282,14 @@ export class BodyCompiler {
     if (h.k === 'ForEach' || h.k === 'Times') {
       if (h.k === 'ForEach') {
         this.expr(h.src);
-        this.at(s);
-        this.emit('iterate');
+        if (h.step) {
+          this.expr(h.step);
+          this.at(s);
+          this.emit('iterate-by');
+        } else {
+          this.at(s);
+          this.emit('iterate');
+        }
       } else {
         this.expr(h.n);
         this.at(s);

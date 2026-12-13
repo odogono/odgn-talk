@@ -425,12 +425,10 @@ private function mappingWrite built, path, value
     add 1 to index
   end repeat
   put value into the (item index of path) of current
-  subtract 1 from index
-  repeat while index > 0
+  repeat for each index in (the length of parents)..1 by -1
     put item index of parents into parent
     put current into the (item index of path) of parent
     put parent into current
-    subtract 1 from index
   end repeat
   return current
 end mappingWrite

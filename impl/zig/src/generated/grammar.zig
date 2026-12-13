@@ -260,6 +260,7 @@ pub const grammar: GrammarTable = .{
             .positions = &.{
                 "after the Container in `multiply` and `divide`",
                 "after `delimited`",
+                "after the subject in `repeat for each`",
             },
         },
         .{

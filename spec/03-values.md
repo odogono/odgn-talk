@@ -205,7 +205,7 @@ Each operator's result is found in three steps:
 ### Integers
 
 - **No integer kind:** `x is an integer` is `true` for a number with no fractional part, whatever its exponent, so `3.0 is an integer`. It is `false` for every value that isn't a number.
-- **Where an integer is needed**, such as a chunk index, a `repeat` count, a range walked by `repeat for each` or a Binary Pattern build field, a number with a fractional part raises `wrong kind` with `expected` `"integer"`.
+- **Where an integer is needed**, such as a chunk index, a `repeat` count, a range or `by` step walked by `repeat for each` or a Binary Pattern build field, a number with a fractional part raises `wrong kind` with `expected` `"integer"`.
 
 ### The text of a number
 
@@ -418,7 +418,7 @@ A range is two ends made with `..`, both numbers, or both Quantities of one dime
 - **Membership:** `x is in a..b` means `a <= x and x <= b`, so an `x` that can't be ordered against the ends raises `can't compare`.
 - **Integer ranges:** a range whose ends are both integers also reads like the list of its integers, from the first end up to the second. `the length of (5..7)` is `3`, `item 1 of (5..7)` is `5`, and `the items of (5..7)` is `[5, 6, 7]`. The brackets are needed, since `..` binds looser than `of`. A reversed integer range has length `0`.
 - **Its ends:** the Built-ins `rangeStart(r)` and `rangeEnd(r)` read the two ends of any range as written, so `rangeStart(5..4)` is `5` even though `item 1 of (5..4)` is Nothing ([chapter 7](07-libraries-and-the-standard-library.md#values), [ADR 0036](../docs/adr/0036-a-ranges-ends-are-read-with-two-built-ins.md)).
-- **Walking and chunks:** `repeat for each` walks an integer range, and chunk indexes take one ([chapter 4](04-expressions-and-statements.md)).
+- **Walking and chunks:** `repeat for each` walks an integer range (optionally with a signed integer `by` step, [ADR 0200](../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)), and chunk indexes take one ([chapter 4](04-expressions-and-statements.md)).
 - **Comparison:** ranges are equal when both ends are, and they aren't ordered.
 - **At the Host,** a range is its own kind, `range` ([chapter 9](09-embedding.md)).
 

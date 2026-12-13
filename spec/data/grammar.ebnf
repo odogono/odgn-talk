@@ -153,8 +153,9 @@ SendList       ::= ListItem ( ',' ListItem )*
 If             ::= 'if' Expression 'then'
                    ( Inline ( 'else' Inline )?
                    | NL Block ( 'else' 'if' Expression 'then' NL Block )* ( 'else' NL Block )? 'end' 'if'? )
-Repeat         ::= 'repeat' ( 'for' 'each' Pattern 'in' Expression | 'while' Expression
-                            | 'until' Expression | 'forever' | Expression 'times' )
+Repeat         ::= 'repeat' ( 'for' 'each' Pattern 'in' Expression ( 'by' Expression )?
+                            | 'while' Expression | 'until' Expression | 'forever'
+                            | Expression 'times' )
                    Counting? Collecting? NL Block 'end' 'repeat'?
 Counting       ::= 'counting' Name
 Collecting     ::= 'collecting' Expression 'into' Name

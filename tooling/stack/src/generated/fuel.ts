@@ -224,6 +224,11 @@ export const fuelRates = [
     "open": []
   },
   {
+    "key": "iterate-by",
+    "fixed": 2,
+    "open": []
+  },
+  {
     "key": "next",
     "fixed": 2,
     "open": []

@@ -141,9 +141,9 @@ describe('primitives', () => {
 });
 
 describe('frames', () => {
-  // The fixture is a version 1 save, which a version 3 reader reads as it
-  // was written (ADR 0184, ADR 0185, ADR 0199); re-framing writes version 4.
-  test('a Zig version 1 save reads, and re-frames at version 4', () => {
+  // The fixture is a version 1 save, which a version 5 reader reads as it
+  // was written (ADR 0184, ADR 0185, ADR 0199, ADR 0200); re-framing writes version 5.
+  test('a Zig version 1 save reads, and re-frames at version 5', () => {
     const read = readSave(zigSave);
     expect(read.language).toBe('1.0-rc.3');
     expect(read.sections.map(s => s.tag)).toEqual([
@@ -152,7 +152,7 @@ describe('frames', () => {
     expect(read.body(saveSections.sources)).toBeDefined();
     expect(zigSave[4]).toBe(1);
     const reframed = writeSave(read, read.sections);
-    expect(reframed[4]).toBe(4);
+    expect(reframed[4]).toBe(5);
     expect(readSave(reframed).sections).toEqual(read.sections);
     expect(stateFingerprint(zigSave)).toEqual(read.stateFingerprint);
   });
@@ -255,7 +255,7 @@ describe('frames', () => {
   test('another format version is save mismatch', () => {
     const bytes = writeSave(header, required());
     const other = bytes.slice();
-    other[4] = 5;
+    other[4] = 6;
     rejects(() => readSave(other), 'save mismatch');
   });
 });

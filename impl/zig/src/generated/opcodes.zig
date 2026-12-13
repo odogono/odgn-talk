@@ -121,6 +121,7 @@ pub const Opcode = enum(u8) {
     bin_rest,
     bin_end,
     iterate,
+    iterate_by,
     iterate_times,
     next,
     throw,
