@@ -1,6 +1,13 @@
 ---
 import '../workshop/workshop.css';
-import { lessons } from '../workshop/lessons';
+import { loadLessons } from '../workshop/lessons';
+const files = import.meta.glob<string>('../../lessons/**/*.{md,talk,json}', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
+const lessons = loadLessons(path => files['../../lessons/' + path]);
+const first = '#' + lessons[0]!.id;
 ---
 <!doctype html>
 <html lang="en">
@@ -35,18 +42,18 @@ import { lessons } from '../workshop/lessons';
         <div class="spark"></div>
         <button class="pin" id="railway"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 10h14M8 17l-3 4m11-4 3 4M9 13v1m6-1v1"/></svg>Station</button>
         <button class="pin" id="harbour"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M12 8v13M8 10h8M2 14q2 7 10 7t10-7l-4 2M2 14l4 2"/></svg>Harbour</button>
-        <a href="#first-light" class="pin" id="beacon"><span class="dot"></span>The Lighthouse <span aria-hidden="true">→</span></a>
-        <a href="#first-light" class="hit" aria-label="Visit the lighthouse"></a>
+        <a href={first} class="pin" id="beacon"><span class="dot"></span>The Lighthouse <span aria-hidden="true">→</span></a>
+        <a href={first} class="hit" aria-label="Visit the lighthouse"></a>
       </div>
     </div>
     <section class="welcome">
       <div class="eyebrow"><i></i> Learn NorthTalk</div>
       <h1>Northhaven</h1>
       <p>Learn to code by bringing a coastal town to life. Your first stop is the lighthouse.</p>
-      <a id="begin" class="primary" href="#first-light">Start exploring <span aria-hidden="true">→</span></a>
+      <a id="begin" class="primary" href={first}>Start exploring <span aria-hidden="true">→</span></a>
     </section>
   </main>
-  <main hidden id="work">
+  <main hidden id="work" data-lessons={JSON.stringify(lessons)}>
     <div class="grid" id="layout">
       <section class="guide">
         <div class="eyebrow">The Lighthouse <span id="number"></span></div>
@@ -62,14 +69,17 @@ import { lessons } from '../workshop/lessons';
         <h2 id="exercise">Try it yourself</h2>
         <p id="tryIt"></p>
         <section id="challenge" hidden>
-          <button class="primary" id="check">Check my signal</button>
+          <button class="primary" id="check"></button>
           <p id="feedback" role="status"></p>
-          <details><summary>Give me a hint</summary><p>Look at the number before <code>s</code>. It controls how long the Run waits before hiding the beam.</p>
-            <details><summary>Show one solution</summary><p>Replace <code>wait 2 s</code> with <code>wait 3 s</code>. You can also try two waits that add up to three seconds.</p></details>
+          <details><summary>Give me a hint</summary><p id="hint"></p>
+            <details><summary>Show one solution</summary>
+              <p id="solutionNote"></p>
+              <pre id="solution" tabindex="0"></pre>
+            </details>
           </details>
         </section>
         <details id="notes"><summary>For programmers</summary><p id="note"></p></details>
-        <div class="pager"><a id="previous" href="#map">← Map</a><a id="next" class="primary" href="#colour">Next lesson →</a></div>
+        <div class="pager"><a id="previous" href="#map">← Map</a><a id="next" class="primary" href="#map">Next lesson →</a></div>
       </section>
       <div class="bench">
         <div class="scene" id="scene">
@@ -112,7 +122,7 @@ import { lessons } from '../workshop/lessons';
     <h2 id="dialogTitle">The Lighthouse</h2>
     <p id="description"></p>
     <div id="list">{lessons.map(lesson=>
-      <a href={'#'+lesson.id}><span>0{lesson.number}</span>{lesson.title}{lesson.number===6?' · Preview':''} <b>→</b></a>
+      <a href={'#'+lesson.id}><span>{String(lesson.number).padStart(2, '0')}</span>{lesson.title}{lesson.preview?' · Preview':''} <b>→</b></a>
     )}</div>
     <a href="/learn/tour/" class="tour">Read the language tour ↗</a>
   </dialog>

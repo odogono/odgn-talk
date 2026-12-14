@@ -1,9 +1,17 @@
 import { sharedLinkFor } from '../../../creative/src/shared-link';
-import { checkFlash, lighthouse, scene } from './scene';
+import type { BeamCheck, Lesson } from './lessons';
+import { scenes } from './scene';
 
 export type Command =
-  | { click: boolean; kind: 'start'; pair: boolean; source: string }
-  | { kind: 'check' | 'validate' | 'share'; source: string }
+  | {
+      click: boolean;
+      kind: 'start';
+      pair: boolean;
+      scene: Lesson['scene'];
+      source: string;
+    }
+  | { check: BeamCheck; kind: 'check'; source: string }
+  | { kind: 'validate' | 'share'; source: string }
   | { kind: 'click' | 'step' | 'pause' | 'resume' | 'tick' };
 export type Frame = {
   active: boolean;
@@ -20,7 +28,8 @@ export type Reply =
   Frame | { kind: 'check' | 'error' | 'validate' | 'share'; message: string };
 
 const post = (data: Reply) => self.postMessage(data);
-let current: ReturnType<typeof scene>;
+let binding: (typeof scenes)[Lesson['scene']];
+let current: ReturnType<typeof binding.open>;
 let now = 0n;
 let deadline: bigint | undefined;
 let secondClick = false;
@@ -34,7 +43,7 @@ const log = (text: string) =>
 const runName = (id: string) => 'Run ' + id.split('/r').at(-1);
 
 const start = (source: string, pair: boolean) => {
-  const next = scene(source);
+  const next = binding.open(source);
   const debug = next.play.debug;
   debug.breakAt(
     debug.sources().flatMap(({ script, unit }) => {
@@ -173,12 +182,15 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
   try {
     switch (data.kind) {
       case 'validate':
-        scene(data.source);
+        binding.open(data.source);
         post({ kind: 'validate', message: '' });
         return;
       case 'check':
         try {
-          post({ kind: 'check', message: checkFlash(data.source) });
+          post({
+            kind: 'check',
+            message: binding.check(data.source, data.check),
+          });
         } catch (error) {
           post({
             kind: 'check',
@@ -190,13 +202,14 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
         post({
           kind: 'share',
           message: await sharedLinkFor(
-            lighthouse(data.source),
+            binding.project(data.source),
             self.location.origin + '/folio/',
           ),
         });
         return;
       }
       case 'start':
+        binding = scenes[data.scene];
         start(data.source, data.pair);
         advance(data.click ? 'click' : 'start');
         return;

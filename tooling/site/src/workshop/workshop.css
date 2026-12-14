@@ -483,6 +483,15 @@ details p {
   font-size: 14px;
   font-weight: 600;
 }
+#solution {
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
 #feedback {
   margin: 12px 0;
   font-weight: 600;

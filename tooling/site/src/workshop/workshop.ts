@@ -2,11 +2,12 @@ import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, Decoration, keymap, lineNumbers } from '@codemirror/view';
 import { northtalk } from '@northtalk/editor';
-import { lessons } from './lessons';
+import type { Lesson } from './lessons';
 import type { Command, Frame, Reply } from './runtime.worker';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
+const lessons: Lesson[] = JSON.parse(byId('work').dataset.lessons!);
 const button = (id: string) => byId<HTMLButtonElement>(id);
 const watch = byId<HTMLDetailsElement>('watch');
 const dialog = byId<HTMLDialogElement>('dialog');
@@ -50,7 +51,7 @@ const catalogue = (title: string, description: string) => {
 button('contents').onclick = () =>
   catalogue(
     'The Lighthouse',
-    'Three lessons and a preview. Start anywhere. Your drafts stay in this browser.',
+    'Start anywhere. Your drafts stay in this browser.',
   );
 button('railway').onclick = () =>
   catalogue(
@@ -299,13 +300,11 @@ const run = (click: boolean, pair = false) => {
         break;
       }
       case 'check':
-        byId('feedback').textContent =
-          data.message ||
-          'Signal received! Three seconds of light, then darkness.';
+        byId('feedback').textContent = data.message;
         break;
     }
   };
-  send({ kind: 'start', source: loaded, click, pair });
+  send({ kind: 'start', scene: lesson.scene, source: loaded, click, pair });
 };
 button('run').onclick = () => run(true);
 button('tower').onclick = () => {
@@ -331,11 +330,14 @@ button('reset').onclick = () => {
   run(false);
 };
 button('check').onclick = () => {
+  if (!lesson.challenge) {
+    return;
+  }
   if (!worker) {
     run(false);
   }
   byId('feedback').textContent = 'Checking…';
-  send({ kind: 'check', source: source() });
+  send({ kind: 'check', check: lesson.challenge.check, source: source() });
 };
 button('pair').onclick = () => {
   watch.open = true;
@@ -428,32 +430,34 @@ const navigate = () => {
     prose(key, lesson[key]);
   }
   byId('number').textContent =
-    lesson.number === 6 ? 'Preview · 06' : 'Lesson 0' + lesson.number;
-  byId('colours').hidden = lesson.number !== 2;
-  button('pair').hidden = lesson.number !== 6;
-  byId('challenge').hidden = lesson.number !== 3;
-  byId('exercise').textContent =
-    lesson.number === 3
-      ? 'Challenge'
-      : lesson.number === 6
-        ? 'What happened?'
-        : 'Try it yourself';
+    (lesson.preview ? 'Preview · ' : 'Lesson ') +
+    String(lesson.number).padStart(2, '0');
+  byId('colours').hidden = lesson.control !== 'colours';
+  button('pair').hidden = lesson.control !== 'pair';
+  byId('exercise').textContent = lesson.exercise;
+  byId('challenge').hidden = !lesson.challenge;
+  if (lesson.challenge) {
+    button('check').textContent = lesson.challenge.check.label;
+    prose('hint', lesson.challenge.hint);
+    prose('solutionNote', lesson.challenge.solutionNote);
+    byId('solution').textContent = lesson.challenge.solution;
+  }
   byId('feedback').textContent = '';
   for (const details of document.querySelectorAll('details')) {
     details.open = false;
   }
-  watch.open = lesson.number === 6;
+  watch.open = lesson.control === 'pair';
   const prev = byId<HTMLAnchorElement>('previous');
   prev.href = '#' + (lessons[index - 1]?.id ?? 'map');
   prev.textContent = index ? '← Back' : '← Map';
   const next = byId<HTMLAnchorElement>('next');
-  next.href = '#' + (lessons[index + 1]?.id ?? 'map');
-  next.textContent =
-    index === 3
-      ? 'Town map →'
-      : index === 2
-        ? 'Preview lesson 6 →'
-        : 'Next lesson →';
+  const following = lessons[index + 1];
+  next.href = '#' + (following?.id ?? 'map');
+  next.textContent = !following
+    ? 'Town map →'
+    : following.preview
+      ? 'Preview lesson ' + following.number + ' →'
+      : 'Next lesson →';
   showCode(read(lesson.id) ?? lesson.source);
   run(false);
   byId('title').focus({ preventScroll: true });

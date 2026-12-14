@@ -1,0 +1,32 @@
+# Author a Lighthouse lesson
+
+Copy [Make it flash](flash/lesson.md) for a checked challenge or [Turn on the light](first-light/lesson.md) for an open exercise. A lesson that uses the existing scene needs only content files and a manifest entry.
+
+## Add a lesson
+
+1. Copy the example folder beside the original. Name the copy with a stable ID such as `short-flash`. Use lowercase letters, digits and single hyphens, starting with a letter. The names `map`, `theme` and `last` are reserved.
+2. Insert an entry in [manifest.json](manifest.json) where the lesson belongs in the list. For example, `{ "id": "short-flash", "number": 4, "scene": "lighthouse", "challenge": true }`. Give it a unique positive number. The array controls navigation. The ID controls the folder, link and saved draft. Keep it unchanged when reordering or renaming a lesson.
+3. Write `lesson.md` and `starter.talk`. For a challenge also write `solution.talk` and `check.json`. Omit `challenge` for an open exercise.
+4. Run `bun run --cwd tooling/site test` and `bun run --cwd tooling/site build` from the repository root. Start `bun run --cwd tooling/site dev` and open the lesson by its fragment, for example `/learn/#short-flash`. Check reset, reload and Open in Folio.
+
+The optional `control` is `colours` for the hex colour picker or `pair` for two clicks one second apart with the inspector open. Set `preview` to true to mark an entry as a preview.
+
+## Write the text
+
+Start with a single `# Title` and an introductory paragraph. Use the following second-level headings in order, each with one paragraph. The renderer supports inline code in single backticks. Other markup appears as text.
+
+- `## Action` tells the learner what to do first.
+- `## Explanation` connects the observed behaviour to the Script.
+- For a challenge use `## Challenge`, `## Hint` and `## Solution`. The solution paragraph accompanies the full worked Script. Opening the answer leaves the learner's draft intact.
+- For an open exercise use `## Try it yourself` or `## What happened?` in place of those three sections.
+- Finish with `## For programmers`.
+
+## Check a signal
+
+The lighthouse scene attaches the [starter](flash/starter.talk) to a button named `lighthouse`. A primary click sends a `click` message with `button: 0`. The ellipse named `beam` starts hidden. Its visibility and fill drive the illustration. The same objects form the editable Folio Project.
+
+In [check.json](flash/check.json), `label` names the check button and `success` gives the completion message. List one or more consecutive `intervals` beginning at the click. Each has an expected `visible` boolean, a positive whole `durationMs` and failure `feedback`. Use `{time}` for the first mismatch in seconds.
+
+For the flash challenge the beam must be visible from 0 up to 3000 ms and hidden from 3000 through 4000 ms. The next interval owns a shared boundary. The check samples the settled scene at every Script deadline and interval boundary, including the final instant. It runs in a fresh session with a controlled clock. Work after the final instant is outside the check. Split waits and other equivalent solutions work.
+
+The [site tests](../tests/workshop.test.ts) run in [tooling CI](../../../.woodpecker/tooling.yaml). The current starters light the beam on the first click. A challenge starter should miss the target and its [worked solution](flash/solution.talk) should pass. A different kind of observation, such as reading a counter, needs support in the [scene binding](../src/workshop/scene.ts).

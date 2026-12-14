@@ -1,69 +1,131 @@
-const signal = `on click {button: 0}
-  show beam
-  wait 2 s
-  hide beam
-end click`;
+// Build-time only. Astro supplies raw files and the site tests use the same loader.
+import { z } from 'astro/zod';
 
-export const lessons = [
-  {
-    id: 'first-light',
-    number: 1,
-    title: 'Turn on the light',
-    intro:
-      'Dusk is falling over Northhaven. A fishing boat is heading home and the keeper needs a hand.',
-    action: 'Click the lighthouse to light the way.',
-    explanation:
-      'Your click sends a message called `click` to the lighthouse. The lines between `on click` and `end click` are its instructions for answering that message. Together they form a Handler.',
-    tryIt:
-      'Press Run to start from darkness and send a click. Try changing `show` to `hide`. What happens on the next Run?',
-    note: 'The pattern {button: 0} matches a primary click. A tap or keyboard activation here sends that same message.',
-    source: `on click {button: 0}
-  show beam
-end click`,
-  },
-  {
-    id: 'colour',
-    number: 2,
-    title: 'Make it your own',
-    intro:
-      'The keeper wants a signal that stands out against the sunset. Give the light a colour of your own.',
-    action: 'Pick a colour, then watch the beam.',
-    explanation:
-      'The light is an object named `beam`. Its colour is a property called `fill`. The word `set` changes a property. Look for the new colour inside the quotation marks.',
-    tryIt:
-      'Try a green signal. Can you make it shine white by replacing the colour with `"#ffffff"` and pressing Run?',
-    note: 'The six digits after # describe red, green and blue in pairs. The quotes turn the colour code into a text value.',
-    source: `on click {button: 0}
-  set the fill of beam to "#ffcf68"
-  show beam
-end click`,
-  },
-  {
-    id: 'flash',
-    number: 3,
-    title: 'Make it flash',
-    intro:
-      'Sailors recognise a lighthouse by its rhythm. A steady light could be a window on shore. Give this one a short, unmistakable flash.',
-    action: 'Click the tower. Watch where the code pauses.',
-    explanation:
-      'The Handler shows the beam, waits for two seconds, then hides it. Each time the Handler starts, NorthTalk makes a Run. A waiting Run remembers where to continue.',
-    tryIt:
-      'Make the light shine for exactly three seconds after one click, then go dark. Check your answer whenever you like.',
-    note: 'The clock belongs to the application running the Script. A wait lets other Runs start while this one is suspended.',
-    source: signal,
-  },
-  {
-    id: 'two-clicks',
-    number: 6,
-    title: 'Two clicks, one light',
-    intro:
-      'The keeper presses the switch twice, one second apart. Does the second click buy the boat another second of light?',
-    action: 'Predict when it will go dark, then try two clicks.',
-    explanation:
-      'The first click starts a Run. While it waits, the second click starts another. Both control the same beam. Watch the Run numbers in the inspector.',
-    tryIt:
-      'With the original code the first Run hides the light at two seconds. The second hides it again at three. Change the wait and try another prediction.',
-    note: 'The default policy allows another Run during a wait. NorthTalk also has queued, dropping and replacing policies.',
-    source: signal,
-  },
-];
+const text = z.string().trim().min(1);
+const entry = z.strictObject({
+  id: z
+    .string()
+    .regex(/^[a-z][\da-z]*(?:-[\da-z]+)*$/)
+    .refine(
+      id => !['map', 'theme', 'last'].includes(id),
+      'Reserved navigation or storage key',
+    ),
+  number: z.int().positive(),
+  scene: z.literal('lighthouse'),
+  control: z.enum(['colours', 'pair']).optional(),
+  preview: z.boolean().optional(),
+  challenge: z.boolean().optional(),
+});
+const check = z.strictObject({
+  label: text,
+  success: text,
+  intervals: z
+    .array(
+      z.strictObject({
+        visible: z.boolean(),
+        durationMs: z.int().positive(),
+        feedback: text,
+      }),
+    )
+    .min(1),
+});
+export type BeamCheck = z.infer<typeof check>;
+
+type Read = (path: string) => string | undefined;
+
+const required = (read: Read, path: string) => {
+  const content = read(path)?.replaceAll('\r\n', '\n').trimEnd();
+  if (!content) {
+    throw new Error(`Missing or empty Workshop file: lessons/${path}`);
+  }
+  return content;
+};
+
+const json = <T>(read: Read, path: string, schema: z.ZodType<T>) => {
+  const content = required(read, path);
+  try {
+    return schema.parse(JSON.parse(content));
+  } catch (error) {
+    throw new Error(`Invalid lessons/${path}: ${String(error)}`);
+  }
+};
+
+// Only the headings below and inline code spans are part of the lesson format.
+// Keep authored prose as plain text all the way to the browser.
+const content = (read: Read, id: string, hasChallenge: boolean) => {
+  const path = `${id}/lesson.md`;
+  const [head, ...sections] = required(read, path).split(/^## /m);
+  const [title, ...intro] = head!.split('\n');
+  if (
+    !title?.startsWith('# ') ||
+    !title.slice(2).trim() ||
+    !intro.join('').trim()
+  ) {
+    throw new Error(`lessons/${path}: expected # Title and an introduction`);
+  }
+  const take = (...names: string[]) => {
+    const [name, ...lines] = (sections.shift() ?? '').split('\n');
+    const body = lines.join('\n').trim();
+    if (!names.includes(name!.trim()) || !body) {
+      throw new Error(
+        `lessons/${path}: expected ## ${names.join(' or ## ')} with text`,
+      );
+    }
+    return { heading: name!.trim(), body };
+  };
+  const action = take('Action').body;
+  const explanation = take('Explanation').body;
+  const exercise = hasChallenge
+    ? take('Challenge')
+    : take('Try it yourself', 'What happened?');
+  const challenge = hasChallenge
+    ? {
+        hint: take('Hint').body,
+        solutionNote: take('Solution').body,
+        check: json(read, `${id}/check.json`, check),
+        solution: required(read, `${id}/solution.talk`),
+      }
+    : undefined;
+  const note = take('For programmers').body;
+  if (sections.length) {
+    throw new Error(
+      `lessons/${path}: unexpected heading after For programmers`,
+    );
+  }
+  return {
+    title: title.slice(2).trim(),
+    intro: intro.join('\n').trim(),
+    action,
+    explanation,
+    exercise: exercise.heading,
+    tryIt: exercise.body,
+    challenge,
+    note,
+  };
+};
+
+export const loadLessons = (read: Read) => {
+  const manifest = json(read, 'manifest.json', z.array(entry).min(1));
+  const ids = new Set<string>();
+  const numbers = new Set<number>();
+  for (const { id, number } of manifest) {
+    if (ids.has(id)) {
+      throw new Error(`lessons/manifest.json: duplicate lesson ID "${id}"`);
+    }
+    if (numbers.has(number)) {
+      throw new Error(
+        `lessons/manifest.json: duplicate lesson number ${number} at "${id}"`,
+      );
+    }
+    ids.add(id);
+    numbers.add(number);
+  }
+  return manifest.map(({ id, challenge, ...meta }) => ({
+    ...meta,
+    id,
+    ...content(read, id, !!challenge),
+    source: required(read, `${id}/starter.talk`),
+  }));
+};
+
+export type Lesson = ReturnType<typeof loadLessons>[number];

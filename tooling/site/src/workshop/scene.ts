@@ -1,8 +1,9 @@
 import { createElement, createProject } from '../../../creative/src/model';
 import { PlaySession } from '../../../creative/src/play';
 import { harnessClick } from '../../../creative/src/pointer';
+import type { BeamCheck, Lesson } from './lessons';
 
-export const lighthouse = (source: string) => {
+const lighthouse = (source: string) => {
   const project = createProject('Northhaven Lighthouse');
   const tower = createElement('button', 'lighthouse');
   const beam = createElement('ellipse', 'beam');
@@ -15,7 +16,7 @@ export const lighthouse = (source: string) => {
   return project;
 };
 
-export const scene = (source: string) => {
+const scene = (source: string) => {
   const play = new PlaySession(lighthouse(source), 0, { seed: 0n });
   const [tower, beam] = play.page.elements;
   if (!tower || beam?.kind !== 'ellipse') {
@@ -41,42 +42,38 @@ export const scene = (source: string) => {
   };
 };
 
-// Check visible behaviour at every scheduler deadline, including intermediate
-// changes. Never advance or replace the learner's own session during a check.
-export const checkFlash = (source: string) => {
+// Observe the beam after each settled Pump. Stop at authored boundaries even
+// if the next Script deadline lies beyond them, and inspect earlier deadlines
+// too so a brief interruption between boundaries cannot pass.
+const checkBeam = (source: string, check: BeamCheck) => {
   const { play, beam, problem, click } = scene(source);
   click();
   let now = 0n;
+  let index = 0;
+  let boundary = BigInt(check.intervals[0]!.durationMs) * 1000n;
   for (let i = 0; i < 1000; i++) {
     const result = play.pump(now);
     problem();
     if (result.state === 'sliced') {
       continue;
     }
-    if (!beam.visible && now < 3_000_000n) {
-      return (
-        'The beam is dark at ' +
-        Number(now) / 1e6 +
-        ' s. Keep it on for three seconds.'
-      );
+    if (now === boundary && index + 1 < check.intervals.length) {
+      index++;
+      boundary += BigInt(check.intervals[index]!.durationMs) * 1000n;
     }
-    if (now >= 3_000_000n && beam.visible) {
-      return (
-        'The beam is still shining at ' +
-        Number(now) / 1e6 +
-        ' s. It should be dark by then.'
-      );
+    const expected = check.intervals[index]!;
+    if (beam.visible !== expected.visible) {
+      return expected.feedback.replaceAll('{time}', String(Number(now) / 1e6));
     }
-    if (now >= 4_000_000n) {
-      return '';
+    if (now === boundary) {
+      return check.success;
     }
-    const next = result.nextDeadline ?? 4_000_000n;
-    now =
-      now < 3_000_000n && next > 3_000_000n
-        ? 3_000_000n
-        : next > 4_000_000n
-          ? 4_000_000n
-          : next;
+    const next = result.nextDeadline;
+    now = next !== undefined && next < boundary ? next : boundary;
   }
   throw new Error('Too much work for this short check. Try a smaller signal.');
 };
+
+export const scenes = {
+  lighthouse: { project: lighthouse, open: scene, check: checkBeam },
+} satisfies Record<Lesson['scene'], unknown>;

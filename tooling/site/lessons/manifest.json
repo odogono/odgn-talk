@@ -1,0 +1,6 @@
+[
+  { "id": "first-light", "number": 1, "scene": "lighthouse" },
+  { "id": "colour", "number": 2, "scene": "lighthouse", "control": "colours" },
+  { "id": "flash", "number": 3, "scene": "lighthouse", "challenge": true },
+  { "id": "two-clicks", "number": 6, "scene": "lighthouse", "control": "pair", "preview": true }
+]
