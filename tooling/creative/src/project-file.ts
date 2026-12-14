@@ -67,6 +67,25 @@ export const sha256Hex = async (bytes: Uint8Array): Promise<string> => {
     .join('');
 };
 
+/** The SHA-256 of `text`'s UTF-8 bytes, as Project Add-on code is hashed. */
+export const sha256Text = (text: string): Promise<string> =>
+  sha256Hex(new TextEncoder().encode(text));
+
+/**
+ * The first Project Add-on whose code doesn't hash to the hash it names,
+ * whichever way the Project arrived.
+ */
+export const mismatchedAddOn = async (
+  refs: readonly AddOnRef[],
+): Promise<AddOnRef | undefined> => {
+  for (const ref of refs) {
+    if (ref.code !== undefined && (await sha256Text(ref.code)) !== ref.hash) {
+      return ref;
+    }
+  }
+  return undefined;
+};
+
 const EXTENSION_BY_MEDIA_TYPE: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -673,15 +692,11 @@ export const readProjectFile = async (
     throw damaged(result.issues);
   }
   const { project } = result;
-  for (const addOn of project.addOns ?? []) {
-    if (
-      addOn.code !== undefined &&
-      (await sha256Hex(new TextEncoder().encode(addOn.code))) !== addOn.hash
-    ) {
-      throw new ProjectFileError(
-        `The code for the Add-on ${addOn.id} does not match its hash.`,
-      );
-    }
+  const mismatched = await mismatchedAddOn(project.addOns ?? []);
+  if (mismatched) {
+    throw new ProjectFileError(
+      `The code for the Add-on ${mismatched.id} does not match its hash.`,
+    );
   }
   const filesByHash = new Map<string, Uint8Array>();
   for (const [name, data] of entries) {

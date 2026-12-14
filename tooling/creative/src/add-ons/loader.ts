@@ -25,7 +25,7 @@ import type {
 } from './api';
 import { registerLiteralEditor } from '../literal-editors';
 import { compareVersions } from './versions';
-import { sha256Hex } from '../project-file';
+import { sha256Text } from '../project-file';
 import { addOnChunk, BUILT_IN_ADD_ONS, type CatalogueEntry } from './catalogue';
 
 const INSTRUMENT_API: AddOnInstrumentApi = {
@@ -117,7 +117,7 @@ export class AddOnLoader {
 
   #loadOne(ref: AddOnRef): Promise<string | undefined> {
     if (ref.code !== undefined) {
-      return this.#loadCode(ref, ref.code, ref.hash);
+      return this.#loadCode(ref, ref.code);
     }
     const entry = this.entry(ref.id);
     if (!entry) {
@@ -151,13 +151,9 @@ export class AddOnLoader {
    * loader hashes the code itself, so no way of reaching it, such as a
    * Shared Link or a worker message, can run code under another's hash.
    */
-  async #loadCode(
-    ref: AddOnRef,
-    code: string,
-    hash: string | undefined,
-  ): Promise<string | undefined> {
-    const actual = await sha256Hex(new TextEncoder().encode(code));
-    if (!hash || actual !== hash) {
+  async #loadCode(ref: AddOnRef, code: string): Promise<string | undefined> {
+    const actual = await sha256Text(code);
+    if (!ref.hash || actual !== ref.hash) {
       return HASH_MISMATCH;
     }
     if (!this.#trusted(actual)) {
