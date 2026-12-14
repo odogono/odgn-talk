@@ -6,7 +6,10 @@ import { cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { build, dist as folioDist } from '../../creative/tools/build.ts';
 
-const target = join(import.meta.dirname, '../dist/folio');
+const target = join(
+  import.meta.dirname,
+  process.argv.includes('--dev') ? '../public/folio' : '../dist/folio',
+);
 
 await build();
 rmSync(target, { force: true, recursive: true });

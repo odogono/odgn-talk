@@ -98,6 +98,10 @@
       "name": "@northtalk/site",
       "dependencies": {
         "@astrojs/starlight": "^0.42.7",
+        "@codemirror/commands": "^6.11.1",
+        "@codemirror/state": "^6.7.6",
+        "@codemirror/view": "^6.43.13",
+        "@northtalk/editor": "workspace:*",
         "astro": "^7.4.2",
       },
       "devDependencies": {

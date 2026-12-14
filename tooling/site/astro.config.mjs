@@ -37,7 +37,15 @@ export default defineConfig({
         },
       },
       sidebar: [
-        { label: 'Learn', items: ['learn/tour', 'learn/idioms', 'learn/concepts'] },
+        {
+          label: 'Learn',
+          items: [
+            { label: 'NorthTalk Workshop', link: '/learn/' },
+            'learn/tour',
+            'learn/idioms',
+            'learn/concepts',
+          ],
+        },
         {
           label: 'Standard Library',
           items: [

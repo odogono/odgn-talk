@@ -1,0 +1,497 @@
+import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
+import { EditorState, StateEffect, StateField } from '@codemirror/state';
+import { EditorView, Decoration, keymap, lineNumbers } from '@codemirror/view';
+import { northtalk } from '@northtalk/editor';
+import { lessons } from './lessons';
+import type { Command, Frame, Reply } from './runtime.worker';
+
+const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
+const button = (id: string) => byId<HTMLButtonElement>(id);
+const watch = byId<HTMLDetailsElement>('watch');
+const dialog = byId<HTMLDialogElement>('dialog');
+const read = (key: string) => {
+  try {
+    return localStorage.getItem('workshop-prototype:' + key);
+  } catch {
+    return null;
+  }
+};
+const save = (key: string, value: string) => {
+  try {
+    localStorage.setItem('workshop-prototype:' + key, value);
+  } catch {
+    /* Storage is optional. */
+  }
+};
+const theme = button('theme');
+const setTheme = (dark: boolean) => {
+  document.documentElement.classList.toggle('dark', dark);
+  theme.setAttribute(
+    'aria-label',
+    dark ? 'Switch to light mode' : 'Switch to dark mode',
+  );
+  theme.innerHTML = dark
+    ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>';
+};
+setTheme(read('theme') === 'dark');
+theme.onclick = () => {
+  const dark = !document.documentElement.classList.contains('dark');
+  setTheme(dark);
+  save('theme', dark ? 'dark' : 'light');
+};
+
+const catalogue = (title: string, description: string) => {
+  byId('dialogTitle').textContent = title;
+  byId('description').textContent = description;
+  dialog.showModal();
+};
+button('contents').onclick = () =>
+  catalogue(
+    'The Lighthouse',
+    'Three lessons and a preview. Start anywhere. Your drafts stay in this browser.',
+  );
+button('railway').onclick = () =>
+  catalogue(
+    'Railway Station',
+    'A future stop for clocks and timetables. Try the lighthouse keeper’s timing experiment in Make it flash.',
+  );
+button('harbour').onclick = () =>
+  catalogue(
+    'The Harbour',
+    'The harbour crew will learn to send messages between ships. Start with a click message at the lighthouse.',
+  );
+dialog.onclick = e => {
+  if ((e.target as Element).closest('a')) {
+    dialog.close();
+  }
+};
+const pan = byId('pan');
+const centreMap = () => {
+  const width = pan.clientWidth;
+  // Keep the lighthouse marker fully in view on a portrait phone.
+  const target = Math.min(
+    width * 0.73,
+    width - byId('beacon').offsetWidth / 2 - 12,
+  );
+  pan.scrollLeft = Math.max(0, byId('beacon').offsetLeft - target);
+};
+window.addEventListener('resize', centreMap);
+
+let lesson = lessons[0]!;
+let view: EditorView;
+let worker: Worker | undefined;
+let frame: Frame | undefined;
+let slow = false;
+let dirty = false;
+let ready = false;
+let ticking = 0;
+let validation = 0;
+let watchdog = 0;
+let loaded = '';
+let events: string[] = [];
+const highlight = StateEffect.define<number>();
+const lineState = StateField.define({
+  create: () => Decoration.none,
+  update(decorations, tr) {
+    if (tr.docChanged) {
+      return Decoration.none;
+    }
+    for (const effect of tr.effects) {
+      if (effect.is(highlight)) {
+        const line = effect.value;
+        return line > 0 && line <= tr.state.doc.lines
+          ? Decoration.set([
+              Decoration.line({ class: 'executing' }).range(
+                tr.state.doc.line(line).from,
+              ),
+            ])
+          : Decoration.none;
+      }
+    }
+    return decorations;
+  },
+  provide: f => EditorView.decorations.from(f),
+});
+const source = () => view.state.doc.toString();
+const notice = (text: string, error = false) => {
+  const element = byId('message');
+  element.textContent = text;
+  element.hidden = !text;
+  element.classList.toggle('error', error);
+};
+const showCode = (text: string) => {
+  view?.destroy();
+  view = new EditorView({
+    parent: byId('code'),
+    state: EditorState.create({
+      doc: text,
+      extensions: [
+        northtalk(),
+        lineNumbers(),
+        history(),
+        lineState,
+        EditorView.lineWrapping,
+        EditorView.contentAttributes.of({
+          'aria-label': 'Lighthouse Script',
+          autocapitalize: 'off',
+          spellcheck: 'false',
+        }),
+        keymap.of([
+          {
+            key: 'Mod-Enter',
+            run: () => {
+              run(true);
+              return true;
+            },
+          },
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
+        EditorView.updateListener.of(update => {
+          if (!update.docChanged) {
+            return;
+          }
+          const draft = update.state.doc.toString();
+          save(lesson.id, draft);
+          dirty = draft !== loaded;
+          button('step').disabled = dirty;
+          clearTimeout(validation);
+          byId('feedback').textContent = '';
+          notice(dirty ? 'Draft changed. Run to try it.' : '');
+          if (dirty) {
+            validation = window.setTimeout(
+              () => send({ kind: 'validate', source: draft }),
+              350,
+            );
+          }
+        }),
+      ],
+    }),
+  });
+};
+
+const disconnect = () => {
+  clearTimeout(ticking);
+  clearTimeout(validation);
+  clearTimeout(watchdog);
+  watchdog = 0;
+  worker?.terminate();
+  worker = undefined;
+  ready = false;
+};
+const fail = (text: string) => {
+  disconnect();
+  notice(text, true);
+  byId('status').textContent = 'Stopped · edit and Run';
+  button('pause').disabled = button('step').disabled = true;
+};
+const send = (command: Command) => {
+  if (!worker) {
+    return;
+  }
+  if (!watchdog) {
+    watchdog = window.setTimeout(() => {
+      fail(
+        'The Script took too long. Edit it or reset the example, then press Run.',
+      );
+    }, 8000);
+  }
+  worker.postMessage(command);
+};
+
+const render = (data: Frame) => {
+  frame = data;
+  ready = true;
+  const light = byId('light');
+  light.hidden = !data.visible;
+  light.style.setProperty('--glow', data.fill);
+  byId('tower').classList.toggle('used', Boolean(data.line));
+  byId('status').textContent =
+    (data.visible ? 'Light on' : 'Light off') +
+    (data.paused
+      ? ' · paused'
+      : data.runs.length
+        ? ' · ' + data.runs.length + ' waiting'
+        : '');
+  byId('beamState').textContent =
+    'beam · ' + (data.visible ? 'visible' : 'hidden') + ' · ' + data.fill;
+  byId('runs').replaceChildren(
+    ...data.runs.map(run => {
+      const row = document.createElement('div');
+      row.textContent = run.label;
+      if (run.fraction !== undefined) {
+        row.style.setProperty('--left', run.fraction * 100 + '%');
+      }
+      return row;
+    }),
+  );
+  if (!data.runs.length) {
+    byId('runs').textContent = 'No active Runs';
+  }
+  byId('clock').textContent = data.time.toFixed(2) + ' s';
+  button('pause').textContent = data.paused ? 'Resume' : 'Pause';
+  button('pause').disabled = !data.active;
+  button('step').disabled = dirty;
+  button('step').textContent = data.active ? 'Step' : 'Step through';
+  if (!dirty) {
+    view.dispatch({ effects: highlight.of(data.line) });
+  }
+  if (data.events.length) {
+    events = events.concat(data.events).slice(-100);
+    byId('log').textContent = events.join('\n');
+    byId('log').scrollTop = byId('log').scrollHeight;
+  }
+  clearTimeout(ticking);
+  if (data.active && !data.paused) {
+    ticking = window.setTimeout(() => send({ kind: 'tick' }), slow ? 100 : 50);
+  }
+};
+
+const run = (click: boolean, pair = false) => {
+  disconnect();
+  frame = undefined;
+  dirty = false;
+  loaded = source();
+  save(lesson.id, loaded);
+  notice('');
+  byId('light').hidden = true;
+  byId('tower').classList.remove('used');
+  byId('status').textContent = 'Loading…';
+  byId('log').textContent = 'Waiting for a click';
+  events = [];
+  view.dispatch({ effects: highlight.of(0) });
+  byId('clock').textContent = '0.00 s';
+  byId('runs').textContent = byId('beamState').textContent = '';
+  button('step').disabled = button('pause').disabled = true;
+  const session = new Worker('/workshop/runtime.worker.js', { type: 'module' });
+  worker = session;
+  session.onerror = () =>
+    fail('The runtime could not start. Reload the page and try again.');
+  session.onmessage = ({ data }: MessageEvent<Reply>) => {
+    if (worker !== session) {
+      return;
+    }
+    clearTimeout(watchdog);
+    watchdog = 0;
+    switch (data.kind) {
+      case 'frame':
+        render(data);
+        break;
+      case 'validate':
+        if (dirty) {
+          notice(
+            data.message || 'Draft changed. Run to try it.',
+            !!data.message,
+          );
+        }
+        break;
+      case 'error':
+        fail(data.message);
+        break;
+      case 'share': {
+        const url = new URL(data.message);
+        if (import.meta.env.DEV) {
+          url.pathname = '/folio/index.html';
+        }
+        location.assign(url.href);
+        break;
+      }
+      case 'check':
+        byId('feedback').textContent =
+          data.message ||
+          'Signal received! Three seconds of light, then darkness.';
+        break;
+    }
+  };
+  send({ kind: 'start', source: loaded, click, pair });
+};
+button('run').onclick = () => run(true);
+button('tower').onclick = () => {
+  if (dirty) {
+    notice('Press Run to use your changes.');
+    return;
+  }
+  if (frame?.paused && ready) {
+    notice('Resume the Run before clicking the lighthouse.');
+    return;
+  }
+  if (!ready) {
+    run(true);
+    return;
+  }
+  notice('');
+  send({ kind: 'click' });
+};
+button('reset').onclick = () => {
+  view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert: lesson.source },
+  });
+  run(false);
+};
+button('check').onclick = () => {
+  if (!worker) {
+    run(false);
+  }
+  byId('feedback').textContent = 'Checking…';
+  send({ kind: 'check', source: source() });
+};
+button('pair').onclick = () => {
+  watch.open = true;
+  run(true, true);
+};
+button('pause').onclick = () => {
+  clearTimeout(ticking);
+  notice('');
+  send({ kind: frame?.paused ? 'resume' : 'pause' });
+};
+button('step').onclick = () => {
+  clearTimeout(ticking);
+  send({ kind: 'step' });
+};
+button('speed').onclick = () => {
+  slow = !slow;
+  button('speed').setAttribute('aria-pressed', String(slow));
+};
+button('share').onclick = () => {
+  if (!worker) {
+    run(false);
+  }
+  send({ kind: 'share', source: source() });
+};
+button('inspect').onclick = () => {
+  watch.open = true;
+  byId('scene').scrollIntoView({ block: 'start' });
+  watch.querySelector('summary')!.focus({ preventScroll: true });
+};
+watch.ontoggle = () => {
+  byId('log').scrollTop = byId('log').scrollHeight;
+};
+byId('colours').onclick = e => {
+  const colour = (e.target as HTMLElement).dataset.colour;
+  if (!colour) {
+    return;
+  }
+  const hex = /#([\da-f]{6})\b/i.exec(source());
+  if (!hex) {
+    notice('Put a six-digit colour like "#ffcf68" in the Script first.');
+    return;
+  }
+  view.dispatch({
+    changes: { from: hex.index, to: hex.index + hex[0].length, insert: colour },
+  });
+  run(true);
+};
+
+const prose = (id: string, text: string) => {
+  byId(id).replaceChildren(
+    ...text.split('`').map((part, index) => {
+      if (index % 2 === 0) {
+        return document.createTextNode(part);
+      }
+      const code = document.createElement('code');
+      code.textContent = part;
+      return code;
+    }),
+  );
+};
+const navigate = () => {
+  disconnect();
+  const index = lessons.findIndex(item => location.hash === '#' + item.id);
+  byId('map').hidden = index >= 0;
+  byId('work').hidden = index < 0;
+  byId('mapLink').classList.toggle('selected', index < 0);
+  button('contents').classList.toggle('selected', index >= 0);
+  window.scrollTo(0, 0);
+  if (index < 0) {
+    document.title = 'Northhaven · NorthTalk Workshop';
+    const last = lessons.find(item => item.id === read('last'));
+    if (last) {
+      byId<HTMLAnchorElement>('begin').href = '#' + last.id;
+      byId('begin').textContent = 'Continue lesson ' + last.number + ' →';
+    }
+    centreMap();
+    return;
+  }
+  lesson = lessons[index]!;
+  save('last', lesson.id);
+  document.title = lesson.title + ' · NorthTalk Workshop';
+  for (const key of [
+    'title',
+    'intro',
+    'action',
+    'explanation',
+    'tryIt',
+    'note',
+  ] as const) {
+    prose(key, lesson[key]);
+  }
+  byId('number').textContent =
+    lesson.number === 6 ? 'Preview · 06' : 'Lesson 0' + lesson.number;
+  byId('colours').hidden = lesson.number !== 2;
+  button('pair').hidden = lesson.number !== 6;
+  byId('challenge').hidden = lesson.number !== 3;
+  byId('exercise').textContent =
+    lesson.number === 3
+      ? 'Challenge'
+      : lesson.number === 6
+        ? 'What happened?'
+        : 'Try it yourself';
+  byId('feedback').textContent = '';
+  for (const details of document.querySelectorAll('details')) {
+    details.open = false;
+  }
+  watch.open = lesson.number === 6;
+  const prev = byId<HTMLAnchorElement>('previous');
+  prev.href = '#' + (lessons[index - 1]?.id ?? 'map');
+  prev.textContent = index ? '← Back' : '← Map';
+  const next = byId<HTMLAnchorElement>('next');
+  next.href = '#' + (lessons[index + 1]?.id ?? 'map');
+  next.textContent =
+    index === 3
+      ? 'Town map →'
+      : index === 2
+        ? 'Preview lesson 6 →'
+        : 'Next lesson →';
+  showCode(read(lesson.id) ?? lesson.source);
+  run(false);
+  byId('title').focus({ preventScroll: true });
+};
+window.addEventListener('hashchange', navigate);
+navigate();
+if (import.meta.env.DEV) {
+  const variants = ['Guide first', 'Stage first', 'Notebook'];
+  const url = new URL(location.href);
+  const bar = byId('variants');
+  let variant = 0;
+  const change = (delta: number) => {
+    variant = (variant + delta + variants.length) % variants.length;
+    const key = 'ABC'[variant]!;
+    byId('layout').dataset.variant = key;
+    bar.querySelector('span')!.textContent = key + ' · ' + variants[variant];
+    const current = new URL(location.href);
+    current.searchParams.set('variant', key);
+    window.history.replaceState(null, '', current);
+  };
+
+  change(Math.max(0, 'ABC'.indexOf(url.searchParams.get('variant') ?? 'A')));
+  bar
+    .querySelectorAll('button')
+    .forEach((item, index) => (item.onclick = () => change(index ? 1 : -1)));
+  document.addEventListener('keydown', event => {
+    if (
+      dialog.open ||
+      byId('work').hidden ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey ||
+      (event.target as Element).closest('input,textarea,[contenteditable]')
+    ) {
+      return;
+    }
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      change(event.key === 'ArrowLeft' ? -1 : 1);
+    }
+  });
+}
