@@ -1,0 +1,6 @@
+on signal
+  show beam
+  wait 2 s
+  hide beam
+  send received to boat
+end signal

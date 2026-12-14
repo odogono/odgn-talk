@@ -555,7 +555,17 @@ details p {
   height: 65%;
   border-radius: 45% 45% 15% 15%;
 }
-#tower span {
+#boat {
+  position: absolute;
+  left: 86%;
+  top: 63%;
+  translate: -50% -50%;
+  width: max(11%, 44px);
+  height: max(28%, 44px);
+  border-radius: 50%;
+}
+#tower span,
+#boat span {
   display: block;
   position: absolute;
   left: 50%;
@@ -570,10 +580,19 @@ details p {
     0 2px 8px #06262680;
   background: #145c53cb;
 }
-#tower.used:not(:hover):not(:focus-visible) span {
+#boat span {
+  top: 10%;
+}
+#tower[aria-pressed='true'] span,
+#boat[aria-pressed='true'] span {
+  background: #fdc860;
+  box-shadow: 0 0 0 6px #fdc86066;
+}
+#tower.used:not([aria-pressed]):not(:hover):not(:focus-visible) span {
   display: none;
 }
-#tower:hover span {
+#tower:hover span,
+#boat:hover span {
   background: #fdc860;
 }
 #light {
@@ -610,6 +629,7 @@ details p {
   );
   filter: drop-shadow(0 0 10px var(--glow));
 }
+#route,
 #inspect,
 #status {
   position: absolute;
@@ -623,6 +643,22 @@ details p {
   font-size: 13px;
   font-weight: 600;
 }
+#route,
+.scene:has(#boat:not([hidden])) #status {
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scene:has(#boat:not([hidden])) #status {
+  left: 12px;
+  right: auto;
+}
+#route {
+  top: 15px;
+  right: 125px;
+  max-width: calc(67% - 125px);
+}
 #inspect {
   top: 15px;
 }
@@ -631,6 +667,7 @@ details p {
   height: 16px;
 }
 #status {
+  max-width: calc(100% - 30px);
   bottom: 15px;
 }
 .editor {
@@ -647,6 +684,35 @@ details p {
   font:
     600 14px ui-monospace,
     monospace;
+}
+#objects {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--base);
+}
+#objects button {
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-weight: 600;
+  font-size: 14px;
+}
+#objects [aria-pressed='true'] {
+  background: var(--sea);
+  color: var(--paper);
+}
+#objectState {
+  display: block;
+  background: var(--tint);
+  padding: 8px 16px;
+  color: var(--sea);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.toolbar:has(#objects:not([hidden])) {
+  flex-wrap: wrap;
 }
 #run {
   padding: 7px 15px;
@@ -840,10 +906,11 @@ h3 {
     grid-row: 7;
   }
   #colours:not([hidden]),
-  #experiment:not([hidden]) {
+  #experiment:not([hidden]),
+  #request:not([hidden]) {
     grid-row: 6;
   }
-  .grid:has(#colours[hidden]):has(#experiment[hidden]) .editor {
+  .grid:has(#colours[hidden]):has(#experiment[hidden]):has(#request[hidden]) .editor {
     grid-row: 6;
   }
   #tower {
@@ -954,11 +1021,21 @@ h3 {
   .invitation {
     font-size: 15px;
   }
+  #route,
   #status,
   #inspect {
     padding: 5px 9px;
     font-size: 11px;
     right: 8px;
+  }
+  #route {
+    top: 8px;
+    right: 54px;
+    max-width: calc(68% - 54px);
+  }
+  .scene:has(#boat:not([hidden])) #inspect {
+    font-size: 0;
+    gap: 0;
   }
   #inspect {
     top: 8px;
@@ -1025,7 +1102,7 @@ h3 {
   .bench:has(#watch[open]) {
     gap: 10px;
   }
-  .bench:has(#watch[open]) .scene {
+  .bench:has(#watch[open]) .scene:has(#boat[hidden]) {
     max-height: 32vh;
     width: 100%;
   }

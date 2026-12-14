@@ -1,0 +1,8 @@
+on click {button: 0}
+  set the label of me to "Waiting"
+  send signal to lighthouse
+end click
+
+on received
+  set the label of me to "Signal received"
+end received

@@ -3,7 +3,7 @@ import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, Decoration, keymap, lineNumbers } from '@codemirror/view';
 import { northtalk } from '@northtalk/editor';
 import type { Lesson } from './lessons';
-import type { Command, Frame, Reply } from './runtime.worker';
+import type { Command, Frame, Reply, Scripts } from './runtime.worker';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -62,7 +62,7 @@ button('railway').onclick = () =>
 button('harbour').onclick = () =>
   catalogue(
     'The Harbour',
-    'The harbour crew will learn to send messages between ships. Start with a click message at the lighthouse.',
+    'In A ship approaches, the fishing boat sends a message to the lighthouse. Try asking the keeper for a signal.',
   );
 dialog.onclick = e => {
   if ((e.target as Element).closest('a')) {
@@ -83,6 +83,8 @@ window.addEventListener('resize', centreMap);
 
 let lesson = lessons[0]!;
 let view: EditorView;
+let boatView: EditorView | undefined;
+let selected: Frame['owner'] = 'lighthouse';
 let worker: Worker | undefined;
 let frame: Frame | undefined;
 let slow = false;
@@ -90,7 +92,7 @@ let dirty = false;
 let ticking = 0;
 let validation = 0;
 let watchdog = 0;
-let loaded = '';
+let loaded: Scripts = { source: '' };
 let events: string[] = [];
 const showOutcome = (text = '') => {
   byId('outcome').textContent = text;
@@ -123,17 +125,20 @@ const lineState = StateField.define({
   },
   provide: f => EditorView.decorations.from(f),
 });
-const source = () => view.state.doc.toString();
+const scripts = () => ({
+  source: view.state.doc.toString(),
+  boat: boatView?.state.doc.toString(),
+});
+const boatKey = () => lesson.id + ':boat';
 const notice = (text: string, error = false) => {
   const element = byId('message');
   element.textContent = text;
   element.hidden = !text;
   element.classList.toggle('error', error);
 };
-const showCode = (text: string) => {
-  view?.destroy();
-  view = new EditorView({
-    parent: byId('code'),
+const editor = (text: string, boat = false) =>
+  new EditorView({
+    parent: byId(boat ? 'boatCode' : 'towerCode'),
     state: EditorState.create({
       doc: text,
       extensions: [
@@ -143,7 +148,7 @@ const showCode = (text: string) => {
         lineState,
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({
-          'aria-label': 'Lighthouse Script',
+          'aria-label': boat ? 'Boat Script' : 'Lighthouse Script',
           autocapitalize: 'off',
           spellcheck: 'false',
         }),
@@ -162,19 +167,19 @@ const showCode = (text: string) => {
           if (!update.docChanged) {
             return;
           }
-          const draft = update.state.doc.toString();
-          save(lesson.id, draft);
+          const draft = scripts();
+          save(boat ? boatKey() : lesson.id, update.state.doc.toString());
           if (lesson.control === 'pair') {
             showOutcome();
           }
-          dirty = draft !== loaded;
+          dirty = draft.source !== loaded.source || draft.boat !== loaded.boat;
           button('step').disabled = dirty;
           clearTimeout(validation);
           byId('feedback').textContent = '';
           notice(dirty ? 'Draft changed. Run to try it.' : '');
           if (dirty) {
             validation = window.setTimeout(
-              () => send({ kind: 'validate', source: draft }),
+              () => send({ kind: 'validate', ...draft }),
               350,
             );
           }
@@ -182,7 +187,43 @@ const showCode = (text: string) => {
       ],
     }),
   });
+
+const showState = () => {
+  if (!boatView) {
+    return;
+  }
+  const state = !worker
+    ? (selected === 'boat' ? 'Boat' : 'Lighthouse') + ' · stopped'
+    : selected === 'boat'
+      ? 'Boat · ' + (frame?.boatLabel ?? 'Loading…')
+      : 'Lighthouse · ' + (frame?.visible ? 'Light on' : 'Light off');
+  if (byId('objectState').textContent !== state) {
+    byId('objectState').textContent = state;
+  }
 };
+
+const selectObject = (name: Frame['owner']) => {
+  selected = name;
+  const boat = name === 'boat';
+  byId('boatCode').hidden = !boat;
+  byId('towerCode').hidden = boat;
+  for (const id of ['boat', 'boatScript', 'tower', 'towerScript']) {
+    const element = button(id);
+    if (boatView) {
+      element.setAttribute(
+        'aria-pressed',
+        String(id.startsWith('boat') === boat),
+      );
+    } else {
+      element.removeAttribute('aria-pressed');
+    }
+  }
+  (boat ? boatView : view)?.requestMeasure();
+  showState();
+};
+button('boat').onclick = button('boatScript').onclick = () =>
+  selectObject('boat');
+button('towerScript').onclick = () => selectObject('lighthouse');
 
 const disconnect = () => {
   prediction.readOnly = false;
@@ -196,6 +237,11 @@ const disconnect = () => {
 };
 const fail = (text: string) => {
   disconnect();
+  if (boatView) {
+    showState();
+    byId('log').textContent = [...events, text].join('\n');
+    byId('log').scrollTop = byId('log').scrollHeight;
+  }
   byId('counter').hidden = true;
   notice(text, true);
   byId('status').textContent = 'Stopped · edit and Run';
@@ -217,6 +263,10 @@ const send = (command: Command) => {
 
 const render = (data: Frame, counter?: string) => {
   frame = data;
+  if (boatView && data.paused && data.owner !== selected && !dirty) {
+    selectObject(data.owner);
+  }
+  showState();
   if (counter) {
     const output = byId('count');
     const value = counter + ' = ' + (data.count ?? 'unavailable');
@@ -228,12 +278,17 @@ const render = (data: Frame, counter?: string) => {
   light.hidden = !data.visible;
   light.style.setProperty('--glow', data.fill);
   byId('tower').classList.toggle('used', Boolean(data.line));
+  if (data.route && byId('route').textContent !== data.route) {
+    byId('route').textContent = data.route;
+    byId('route').hidden = false;
+  }
   const status = byId('status');
   const description =
+    (data.boatLabel ? data.boatLabel + ' · ' : '') +
     (data.visible ? 'Light on' : 'Light off') +
     (data.paused
       ? ' · paused'
-      : data.runs.length
+      : !boatView && data.runs.length
         ? ' · ' + data.runs.length + ' waiting'
         : '');
   if (status.textContent !== description) {
@@ -260,7 +315,12 @@ const render = (data: Frame, counter?: string) => {
   button('step').disabled = dirty;
   button('step').textContent = data.active ? 'Step' : 'Step through';
   if (!dirty) {
-    view.dispatch({ effects: highlight.of(data.line) });
+    view.dispatch({
+      effects: highlight.of(data.owner === 'lighthouse' ? data.line : 0),
+    });
+    boatView?.dispatch({
+      effects: highlight.of(data.owner === 'boat' ? data.line : 0),
+    });
   }
   if (data.events.length) {
     events = events.concat(data.events).slice(-100);
@@ -280,15 +340,22 @@ const run = (click: boolean, pair = false) => {
   button('tower').disabled = pair;
   frame = undefined;
   dirty = false;
-  loaded = source();
-  save(lesson.id, loaded);
+  loaded = scripts();
+  save(lesson.id, loaded.source);
+  if (loaded.boat !== undefined) {
+    save(boatKey(), loaded.boat);
+  }
   notice('');
   byId('light').hidden = true;
   byId('tower').classList.remove('used');
   byId('status').textContent = 'Loading…';
-  byId('log').textContent = 'Waiting for a click';
+  byId('route').hidden = true;
+  byId('route').textContent = '';
+  byId('log').textContent =
+    loaded.boat === undefined ? 'Waiting for a click' : 'Waiting for a request';
   events = [];
   view.dispatch({ effects: highlight.of(0) });
+  boatView?.dispatch({ effects: highlight.of(0) });
   byId('clock').textContent = '0.00 s';
   byId('runs').textContent = byId('beamState').textContent = '';
   button('step').disabled = button('pause').disabled = true;
@@ -298,6 +365,7 @@ const run = (click: boolean, pair = false) => {
   byId('count').textContent = '';
   const session = new Worker('/workshop/runtime.worker.js', { type: 'module' });
   worker = session;
+  showState();
   session.onerror = () =>
     fail('The runtime could not start. Reload the page and try again.');
   session.onmessage = ({ data }: MessageEvent<Reply>) => {
@@ -353,14 +421,22 @@ const run = (click: boolean, pair = false) => {
   send({
     kind: 'start',
     scene: lesson.scene,
-    source: loaded,
+    ...loaded,
     click,
     pair,
     counter,
   });
 };
 button('run').onclick = () => run(true);
+button('request').onclick = () => {
+  watch.open = true;
+  run(true);
+};
 button('tower').onclick = () => {
+  if (boatView) {
+    selectObject('lighthouse');
+    return;
+  }
   if (dirty) {
     notice('Press Run to use your changes.');
     return;
@@ -382,6 +458,11 @@ button('reset').onclick = () => {
   view.dispatch({
     changes: { from: 0, to: view.state.doc.length, insert: lesson.source },
   });
+  if (boatView && lesson.boat !== undefined) {
+    boatView.dispatch({
+      changes: { from: 0, to: boatView.state.doc.length, insert: lesson.boat },
+    });
+  }
   run(false);
 };
 button('check').onclick = () => {
@@ -392,7 +473,7 @@ button('check').onclick = () => {
     run(false);
   }
   byId('feedback').textContent = 'Checking…';
-  send({ kind: 'check', check: lesson.challenge.check, source: source() });
+  send({ kind: 'check', check: lesson.challenge.check, ...scripts() });
 };
 byId<HTMLFormElement>('experiment').onsubmit = event => {
   event.preventDefault();
@@ -416,7 +497,7 @@ button('share').onclick = () => {
   if (!worker) {
     run(false);
   }
-  send({ kind: 'share', source: source() });
+  send({ kind: 'share', ...scripts() });
 };
 button('inspect').onclick = () => {
   watch.open = true;
@@ -432,7 +513,7 @@ byId('colours').onclick = e => {
     return;
   }
   const fill = /^(\s*set\s+the\s+fill\s+of\s+beam\s+to\s+")#[\da-f]{6}"/im.exec(
-    source(),
+    scripts().source,
   );
   if (!fill) {
     notice('Use a colour literal like set the fill of beam to "#ffcf68".');
@@ -506,7 +587,19 @@ const navigate = () => {
   for (const details of document.querySelectorAll('details')) {
     details.open = false;
   }
-  watch.open = lesson.control === 'pair';
+  const withBoat = lesson.boat !== undefined;
+  watch.open = lesson.control === 'pair' || withBoat;
+  for (const id of ['boat', 'objects', 'objectState', 'request']) {
+    byId(id).hidden = !withBoat;
+  }
+  byId('filename').hidden = withBoat;
+  button('tower').setAttribute(
+    'aria-label',
+    withBoat ? 'Select lighthouse' : 'Click the lighthouse',
+  );
+  byId('handlerTitle').textContent = withBoat
+    ? 'Boat and lighthouse'
+    : 'Lighthouse · click Handler';
   const prev = byId<HTMLAnchorElement>('previous');
   prev.href = '#' + (lessons[index - 1]?.id ?? 'map');
   prev.textContent = index ? '← Back' : '← Map';
@@ -518,7 +611,14 @@ const navigate = () => {
     : following.preview
       ? 'Preview lesson ' + following.number + ' →'
       : 'Next lesson →';
-  showCode(read(lesson.id) ?? lesson.source);
+  view?.destroy();
+  boatView?.destroy();
+  view = editor(read(lesson.id) ?? lesson.source);
+  boatView =
+    lesson.boat === undefined
+      ? undefined
+      : editor(read(boatKey()) ?? lesson.boat, true);
+  selectObject(withBoat ? 'boat' : 'lighthouse');
   run(false);
   byId('title').focus({ preventScroll: true });
 };

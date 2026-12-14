@@ -37,12 +37,13 @@ The [northtalk.org workflow](../../.github/workflows/site.yml) builds and deploy
 
 Run `bun run --cwd tooling/site dev` and visit `/learn/`. The [design brief](../../docs/design/northtalk-workshop.md) describes the longer course. This prototype asks whether seeing a click arrive, editing its Handler and watching two Runs overlap makes the execution model easier to learn.
 
-- Start at the lighthouse or open Lessons. The station and harbour introduce future topics. The illustrated map has a decorative beacon. The lesson scene uses a real Folio Play Session in a worker.
-- Try the first six lessons. In Send a signal (`/learn/#signal`), change `repeat 2 times` to `repeat 3 times` and check the signal.
+- Start at the lighthouse or open Lessons. The station introduces a future topic and the harbour points to the boat lesson. The illustrated map has a decorative beacon. The lesson scene uses a real Folio Play Session in a worker.
+- Try the first seven lessons. In Send a signal (`/learn/#signal`), change `repeat 2 times` to `repeat 3 times` and check the signal.
 - In Keep count (`/learn/#count`), click the tower twice to see `signals` reach 4. Run starts fresh and clicks once, giving 2. Reset restores the starter at 0. Change `add 2` to `add 1` and check the count. The check uses its own scene and leaves the visible count alone.
 - In Two clicks, one light (`/learn/#two-clicks`), enter a prediction in seconds or leave it blank. Try two clicks starts a fresh scene with your draft. At 1 s both Runs are waiting. At 2 s Run 1 hides the beam while Run 2 waits. At 3 s Run 2 finishes with the beam still dark. Try a longer wait or step through the experiment. Reset restores the two-second wait.
+- In A ship approaches (`/learn/#ship`), press Ask for a signal. The boat sends `signal` and the lighthouse replies with `received` after one second. Select either object in the scene or editor to see its Script and state. Change the lighthouse wait to two seconds and check the exchange. Try sending `lost` from the boat, press Run, then restore `signal` and Run again. Reset restores both Scripts.
 - Inspect opens the beam state, active Runs, countdowns and event log. Step through begins a click at the first executable line. Step advances to another source line or a wait deadline. The half-speed control slows the virtual clock. The inspector follows source lines, so several instructions on one line can share a stop.
-- Open in Folio transfers the Script, button and beam as an editable Project. The illustration stays in the Workshop. Start Play in Folio and click the button to try it.
+- Open in Folio transfers the objects and their Scripts as an editable Project. The illustration stays in the Workshop. Start Play in Folio and click the boat in lesson 7 or the lighthouse in earlier lessons.
 - The prototype saves the last lesson, theme and separate drafts in local browser storage when available. Reset restores the current starter. Full town customisation, other buildings, the Scratchpad, offline backups and replay are outside this walkthrough.
 - In development the bottom switcher compares `?variant=A` (guide on the left), `?variant=B` (stage on the left) and `?variant=C` (panorama above the text and editor). They share a narrow-screen layout. The static build uses A.
 

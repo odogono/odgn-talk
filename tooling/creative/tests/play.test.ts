@@ -216,6 +216,7 @@ test('Host messages ending unhandled are ignored; Script messages warn with thei
     {
       owner: project.pages[0]!.elements[0],
       message: 'Unhandled message: missing',
+      unhandled: { selector: 'missing', receiver: 'button1' },
     },
   ]);
 });
@@ -238,6 +239,7 @@ test('an unhandled Script message warns with why each clause passed it by', () =
   drain(play);
   expect(play.problems).toMatchObject([
     {
+      unhandled: { selector: 'move', receiver: 'button1' },
       message:
         "Unhandled message: move\n  clause 1: argument 1 is text, not number\n  clause 2: its Guard wasn't true",
     },

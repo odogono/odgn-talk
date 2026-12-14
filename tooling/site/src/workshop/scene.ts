@@ -3,7 +3,7 @@ import { PlaySession } from '../../../creative/src/play';
 import { harnessClick } from '../../../creative/src/pointer';
 import type { BeamCheck, CounterCheck, Lesson, LessonCheck } from './lessons';
 
-const lighthouse = (source: string) => {
+const lighthouse = (source: string, boatSource?: string) => {
   const project = createProject('Northhaven Lighthouse');
   const tower = createElement('button', 'lighthouse');
   const beam = createElement('ellipse', 'beam');
@@ -13,20 +13,60 @@ const lighthouse = (source: string) => {
   beam.fill = '#ffcf68';
   beam.visible = false;
   project.pages[0]!.elements.push(tower, beam);
+  if (boatSource !== undefined) {
+    const boat = createElement('button', 'boat');
+    boat.script = boatSource;
+    boat.label = 'Ask for a signal';
+    boat.left = 290;
+    project.pages[0]!.elements.push(boat);
+  }
   return project;
 };
 
-const scene = (source: string) => {
-  const play = new PlaySession(lighthouse(source), 0, { seed: 0n });
-  const [tower, beam] = play.page.elements;
-  if (!tower || beam?.kind !== 'ellipse') {
+export const runParts = (id: string) => {
+  const match = /^(.*)\/r(\d+)$/.exec(id);
+  return { script: match?.[1] ?? id, number: match?.[2] ?? id };
+};
+
+const scene = (source: string, boatSource?: string) => {
+  const play = new PlaySession(lighthouse(source, boatSource), 0, { seed: 0n });
+  const [tower, beam, boat] = play.page.elements;
+  if (!tower || beam?.kind !== 'ellipse' || (boat && boat.kind !== 'button')) {
     throw new Error('Missing lighthouse scene');
   }
+  const owner = (id: string) =>
+    boat && play.owners.get(runParts(id).script) === boat
+      ? 'boat'
+      : 'lighthouse';
+  const messagesStarted = (result: ReturnType<PlaySession['pump']>) =>
+    result.reports.flatMap(report =>
+      report.kind === 'run started' && report.selector
+        ? [
+            {
+              from: report.parentRun ? owner(report.parentRun) : 'You',
+              to: owner(report.script),
+              handler: report.selector,
+            },
+          ]
+        : [],
+    );
   const problem = () => {
     const issue = play.problems[0];
     if (issue) {
+      const sender = boat && 'name' in issue.owner ? issue.owner.name : '';
+      if (sender && issue.unhandled) {
+        const { selector, receiver } = issue.unhandled;
+        const target = receiver
+          ? 'on ' + receiver
+          : 'on the object named after “to”';
+        throw new Error(
+          `Unhandled message: ${selector} from ${sender}. Match the message after “send” with an “on ${selector}” Handler ${target}, then press Run.`,
+        );
+      }
       throw new Error(
-        (issue.line ? 'Line ' + issue.line + ' · ' : '') + issue.message,
+        (sender ? sender + ' · ' : '') +
+          (issue.line ? 'Line ' + issue.line + ' · ' : '') +
+          issue.message,
       );
     }
   };
@@ -35,7 +75,10 @@ const scene = (source: string) => {
   problem();
   return {
     play,
-    lines: source.split('\n'),
+    lines: { lighthouse: source.split('\n'), boat: boatSource?.split('\n') },
+    owner,
+    messagesStarted,
+    boat,
     beam,
     problem,
     readCount: (name: string, inspection = play.inspection()) => {
@@ -45,32 +88,72 @@ const scene = (source: string) => {
       const entry = script?.vars.find(([key]) => key === name);
       return entry?.[1].asDecimal()?.toString();
     },
-    click: () => play.send(tower, 'click', [harnessClick(tower)]),
+    click: () => {
+      if (boat && !play.handles(boat, 'click')) {
+        throw new Error(
+          'Add an “on click” Handler to the boat, then press Run.',
+        );
+      }
+      const target = boat ?? tower;
+      play.send(target, 'click', [harnessClick(target)]);
+    },
   };
 };
 
 // Observe the beam after each settled Pump. Stop at authored boundaries even
 // if the next Script deadline lies beyond them, and inspect earlier deadlines
 // too so a brief interruption between boundaries cannot pass.
-const checkBeam = (source: string, check: BeamCheck) => {
-  const { play, beam, problem, click } = scene(source);
+const checkBeam = (source: string, check: BeamCheck, boatSource?: string) => {
+  const { play, beam, problem, click, boat, messagesStarted } = scene(
+    source,
+    boatSource,
+  );
+  let started = 0;
+  let unexpected: string | undefined;
   click();
   let now = 0n;
   let index = 0;
   let boundary = BigInt(check.intervals[0]!.durationMs) * 1000n;
   for (let i = 0; i < 1000; i++) {
-    const result = play.pump(now);
-    problem();
-    if (result.state === 'sliced') {
-      continue;
-    }
     if (now === boundary && index + 1 < check.intervals.length) {
       index++;
+      started = 0;
       boundary += BigInt(check.intervals[index]!.durationMs) * 1000n;
     }
     const expected = check.intervals[index]!;
+    const result = play.pump(now);
+    problem();
+    if (expected.messages) {
+      for (const { from, to, handler } of messagesStarted(result)) {
+        const next = expected.messages[started++];
+        if (
+          !next ||
+          from !== next.from ||
+          to !== next.to ||
+          handler !== next.handler
+        ) {
+          unexpected ??= `Unexpected message: ${from} → ${to} · ${handler}. Check the message names and timing.`;
+        }
+      }
+    }
+    if (result.state === 'sliced') {
+      continue;
+    }
     if (beam.visible !== expected.visible) {
       return expected.feedback.replaceAll('{time}', String(Number(now) / 1e6));
+    }
+    if (
+      expected.boatLabel !== undefined &&
+      boat?.label !== expected.boatLabel
+    ) {
+      return `At ${Number(now) / 1e6} s the boat should show “${expected.boatLabel}”. Check when the reply arrives.`;
+    }
+    if (unexpected) {
+      return unexpected;
+    }
+    const missing = expected.messages?.[started];
+    if (missing) {
+      return `At ${Number(now) / 1e6} s, expect ${missing.from} → ${missing.to} · ${missing.handler}. Check when the message is sent.`;
     }
     const next = result.nextDeadline;
     if (now >= boundary) {
@@ -121,8 +204,14 @@ const checkCounter = (source: string, check: CounterCheck) => {
   throw new Error('Too much work for this short check. Try a smaller signal.');
 };
 
-const checkLesson = (source: string, check: LessonCheck) =>
-  'counter' in check ? checkCounter(source, check) : checkBeam(source, check);
+const checkLesson = (
+  source: string,
+  check: LessonCheck,
+  boatSource?: string,
+) =>
+  'counter' in check
+    ? checkCounter(source, check)
+    : checkBeam(source, check, boatSource);
 
 export const scenes = {
   lighthouse: { project: lighthouse, open: scene, check: checkLesson },
