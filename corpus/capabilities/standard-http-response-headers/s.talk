@@ -1,0 +1,56 @@
+script variable errors = []
+on name x
+  try
+    ask http to respond x, {headers: {"x a": "1"}}
+  catch {field: f}
+    put f after errors
+  end try
+end name
+on value x
+  try
+    ask http to respond x, {headers: {"x-a": `1\r\nx-b: 2`}}
+  catch {field: f}
+    put f after errors
+  end try
+end value
+on control x
+  try
+    ask http to respond x, {headers: {"x-a": `a\x00`}}
+  catch {field: f}
+    put f after errors
+  end try
+end control
+on padded x
+  try
+    ask http to respond x, {headers: {"x-a": " a"}}
+  catch {field: f}
+    put f after errors
+  end try
+end padded
+on listed x
+  try
+    ask http to respond x, {headers: {"set-cookie": ["a=1", `b=2\nx: y`]}}
+  catch {field: f}
+    put f after errors
+  end try
+end listed
+on framing x
+  try
+    ask http to respond x, {headers: {"Content-Length": "0"}}
+  catch {field: f}
+    put f after errors
+  end try
+  try
+    ask http to respond x, {headers: {"TRANSFER-ENCODING": "chunked"}}
+  catch {field: f}
+    put f after errors
+  end try
+  try
+    ask http to respond x, {headers: {"connection": "close"}}
+  catch {field: f}
+    put f after errors
+  end try
+end framing
+on valid x
+  ask http to respond x, {headers: {"X-Custom-1": `a\tb`, "set-cookie": ["a=1", "b=2"], "host": "x"}}
+end valid

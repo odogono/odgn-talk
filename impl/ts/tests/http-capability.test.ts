@@ -132,6 +132,55 @@ test('respond hears json as its JSON text, and invalid ones never reach the Host
   ]);
 });
 
+test('respond refuses header names that are not tokens, control characters in values and framing headers before the Host', () => {
+  const { heard, impl } = recording();
+  const g = newGroup({ name: 'g' });
+  const exchange = g.object(exchangeKind, 'e1', null).value;
+  let n = 0;
+  const respond = (headers: string) => {
+    const s = g.load({
+      name: `h${n++}`,
+      source: `script variable seen = "ok"\non go x\n  try\n    ask http to respond x, {headers: ${headers}}\n  catch {code: code, field: f}\n    put [code, f] into seen\n  end\nend`,
+      grants: { http: httpCapability(impl, costs).grant('all', undefined) },
+    });
+    s.deliver({ name: 'go', args: [exchange] });
+    g.pump(now);
+    return new Map(g.inspect().scripts.find(x => x.name === s.name)!.vars)
+      .get('seen')!
+      .toString();
+  };
+  const refused = '["invalid response", "headers"]';
+  for (const headers of [
+    '{"": "a"}',
+    '{"x a": "a"}',
+    '{"x:a": "a"}',
+    '{`x\\r\\nb`: "a"}',
+    '{"x-a": `1\\r\\nx-b: 2`}',
+    '{"x-a": `1\\n`}',
+    '{"x-a": `a\\r`}',
+    '{"x-a": `a\\x00`}',
+    '{"x-a": `a\\x7f`}',
+    '{"x-a": " a"}',
+    '{"x-a": `a\\t`}',
+    '{"set-cookie": ["a=1", `b=2\\r\\nx: y`]}',
+    '{"Content-Length": "0"}',
+    '{"transfer-encoding": "chunked"}',
+    '{"CONNECTION": "close"}',
+    '{"keep-alive": "timeout=5"}',
+    '{"trailer": "x"}',
+    '{"Upgrade": "websocket"}',
+  ]) {
+    expect([headers, respond(headers)]).toEqual([headers, refused]);
+  }
+  expect(heard).toEqual([]);
+  expect(
+    respond(
+      '{"Content-Type": "text/html", "X-Custom-1": `a\\tb`, "set-cookie": ["a=1", "b=2"], "host": "x"}',
+    ),
+  ).toBe('"ok"');
+  expect(heard).toHaveLength(1);
+});
+
 test('http declares the server Operations, fetch, or both, and refuses part of the server set', () => {
   const fetchOnly = { fetch: () => {} };
   const all = { ...costs, fetch: { fuel: 4 } };

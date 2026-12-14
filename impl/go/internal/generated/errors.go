@@ -805,7 +805,7 @@ var Errors = ErrorsTable{
 			Fields: []string{
 				"field",
 			},
-			RaisedWhen: "An `http` `respond` is given a `status` outside 100 to 599, a `headers` value that isn't text or a list of texts, two header names that differ only in case, or both `body` and `json`; `field` names the key, and the Core raises it before the Host function runs",
+			RaisedWhen: "An `http` `respond` is given a `status` outside 100 to 599, `headers` breaking chapter 7's header rules (a name that isn't an HTTP token or that the Host controls, two names that differ only in case, or a value that isn't text or a list of texts, or that has a control character other than tab or a space or tab at either end), or both `body` and `json`; `field` names the key, and the Core raises it before the Host function runs",
 			Sources: []string{
 				"ADR 0124",
 				"ADR 0151",

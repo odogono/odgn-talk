@@ -28,6 +28,19 @@ export const FETCH_HOST_HEADERS = new Set([
   'upgrade',
 ]);
 
+/**
+ * Header names the Host controls in `respond`'s answer: the ones that frame
+ * the message or the connection.
+ */
+export const RESPOND_HOST_HEADERS = new Set([
+  'content-length',
+  'transfer-encoding',
+  'connection',
+  'keep-alive',
+  'trailer',
+  'upgrade',
+]);
+
 const invalid = (code: string, field: string) =>
   new ScriptError(code, [['field', text(field)]], true);
 const badRequest = (field: string) => invalid('invalid request', field);
@@ -233,19 +246,35 @@ const headerValueOk = (s: string) =>
   !/[\u0000-\u0008\u000a-\u001f\u007f]/.test(s) && !/^[\t ]|[\t ]$/.test(s);
 
 /**
- * Whether a headers map names one header twice in different cases. Shared
- * with `respond`.
+ * Whether a headers map follows chapter 7's rules, shared by `fetch` and
+ * `respond`: each name an HTTP token that isn't in `hostControlled` and is
+ * given once whatever its case, and each value a text, or a list of texts,
+ * with no control character but tab and no space or tab at either end.
  */
-export const duplicateHeaderNames = (headers: Value): boolean => {
+export const headersOk = (
+  headers: Value,
+  hostControlled: ReadonlySet<string>,
+): boolean => {
   const seen = new Set<string>();
   for (const [name] of headers.entries()) {
     const lower = name.toLowerCase();
     if (seen.has(lower)) {
-      return true;
+      return false;
     }
     seen.add(lower);
   }
-  return false;
+  for (const [name, value] of headers.entries()) {
+    const values = texts(value);
+    if (
+      !TOKEN.test(name) ||
+      hostControlled.has(name.toLowerCase()) ||
+      !values ||
+      !values.every(headerValueOk)
+    ) {
+      return false;
+    }
+  }
+  return true;
 };
 
 const given = (m: Value, key: string): Value | undefined =>
@@ -277,21 +306,8 @@ export const checkFetch = (args: readonly Value[]): FetchRequest => {
     throw badRequest('url');
   }
   const headers = given(request, 'headers');
-  if (headers) {
-    if (duplicateHeaderNames(headers)) {
-      throw badRequest('headers');
-    }
-    for (const [name, value] of headers.entries()) {
-      const values = texts(value);
-      if (
-        !TOKEN.test(name) ||
-        FETCH_HOST_HEADERS.has(name.toLowerCase()) ||
-        !values ||
-        !values.every(headerValueOk)
-      ) {
-        throw badRequest('headers');
-      }
-    }
+  if (headers && !headersOk(headers, FETCH_HOST_HEADERS)) {
+    throw badRequest('headers');
   }
   const query = given(request, 'query');
   if (query) {
