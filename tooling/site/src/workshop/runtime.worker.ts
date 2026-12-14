@@ -17,6 +17,7 @@ export type Command =
 export type Frame = {
   active: boolean;
   count?: string;
+  darkAt?: number;
   events: string[];
   fill: string;
   kind: 'frame';
@@ -36,14 +37,24 @@ let counter: string | undefined;
 let now = 0n;
 let deadline: bigint | undefined;
 let secondClick = false;
+let darkAt: number | undefined;
 let paused = false;
 let line = 0;
 let steps = 0;
 const events: string[] = [];
+const runLines = new Map<string, number>();
 const waits = new Map<string, { start: bigint; until: bigint }>();
-const log = (text: string) =>
-  events.push((Number(now) / 1e6).toFixed(2) + ' s  ' + text);
+const seconds = (time: bigint) =>
+  (time % 10_000n === 0n
+    ? (Number(time) / 1e6).toFixed(2)
+    : String(Number(time) / 1e6)) + ' s';
+const log = (text: string) => events.push(seconds(now) + '  ' + text);
+const beamCommand = /^(?:show|hide)\s+beam\b/;
 const runName = (id: string) => 'Run ' + id.split('/r').at(-1);
+const locationOf = (id: string) => {
+  const at = runLines.get(id);
+  return runName(id) + (at ? ' · line ' + at : '');
+};
 
 const start = (source: string, pair: boolean) => {
   const next = binding.open(source);
@@ -65,13 +76,19 @@ const start = (source: string, pair: boolean) => {
   line = steps = 0;
   paused = false;
   secondClick = pair;
+  darkAt = undefined;
   deadline = undefined;
   events.length = 0;
+  runLines.clear();
   waits.clear();
 };
 
 const advance = (kind: Command['kind']) => {
   const { play, beam, problem, click } = current;
+  // A timer may already have posted its tick when the learner paused.
+  if (kind === 'tick' && paused) {
+    kind = 'pause';
+  }
   const single = kind === 'step';
   const firstStep =
     single && !play.debugPaused && deadline === undefined && !secondClick;
@@ -97,7 +114,6 @@ const advance = (kind: Command['kind']) => {
       secondClick = false;
     }
     click();
-    log('click → lighthouse');
   }
   if (kind !== 'pause') {
     for (let turns = 0; turns < 400; turns++) {
@@ -106,12 +122,30 @@ const advance = (kind: Command['kind']) => {
           'This Script took too many steps at once. Try a shorter loop.',
         );
       }
+      // Breakpoints stop before a line. Attribute its effect to the Run
+      // we resume, even if the next stop belongs to a different Run.
+      const before = play.debugPaused ? play.debug.current : null;
+      const wasVisible = beam.visible;
       const result = play.pump(
         now,
         false,
         play.debugPaused ? () => play.debug.resume() : undefined,
       );
       problem();
+      if (before) {
+        const changed = wasVisible !== beam.visible;
+        if (changed && !beam.visible) {
+          darkAt ??= Number(now) / 1e6;
+        }
+        const statement = current.lines[before.line - 1]?.trim() ?? '';
+        if (changed || beamCommand.test(statement)) {
+          log(
+            locationOf(before.run) +
+              (changed ? ' · light ' : ' · light stays ') +
+              (beam.visible ? 'on' : 'off'),
+          );
+        }
+      }
       const stop = play.debugPaused ? play.debug.current : null;
       if (stop) {
         if (++steps > 2000) {
@@ -119,14 +153,22 @@ const advance = (kind: Command['kind']) => {
             'This experiment reached its 2,000 line limit. Press Run to start again.',
           );
         }
-        // Keep the last action highlighted after a Handler returns.
-        if (
-          single ||
-          !/^end(?:\s|$)/i.test(current.lines[stop.line - 1]?.trim() ?? '')
-        ) {
-          line = stop.line;
+        const first = !runLines.has(stop.run);
+        runLines.set(stop.run, stop.line);
+        if (first) {
+          log(stop.handler + ' → ' + locationOf(stop.run));
         }
-        log(runName(stop.run) + ' · line ' + line);
+        // Keep the last action highlighted after a Handler returns.
+        const statement = current.lines[stop.line - 1]?.trim() ?? '';
+        if (single || !/^end(?:\s|$)/i.test(statement)) {
+          line = stop.line;
+          // Waits and beam commands get a more specific entry on execution.
+          const specific =
+            beamCommand.test(statement) || /^wait\b/.test(statement);
+          if (!first && (single || !specific)) {
+            log(locationOf(stop.run));
+          }
+        }
         if (single) {
           break;
         }
@@ -139,38 +181,54 @@ const advance = (kind: Command['kind']) => {
       for (const report of result.reports) {
         if (report.kind === 'run end' && report.run) {
           log(runName(report.run) + ' · ' + report.outcome);
+          runLines.delete(report.run);
+          waits.delete(report.run);
         }
       }
       break;
     }
   }
   const inspection = play.inspection();
-  const runs = inspection.scripts.flatMap(s =>
-    s.runs.map(run => {
-      const remaining =
-        run.until === undefined
-          ? ''
-          : ' · ' + (Number(run.until - now) / 1e6).toFixed(2) + ' s left';
-      const label = runName(run.id) + ' · ' + run.status + remaining;
-      if (run.until === undefined || run.until <= now) {
-        return { label };
-      }
-      if (waits.get(run.id)?.until !== run.until) {
-        waits.set(run.id, { start: now, until: run.until });
-      }
-      const wait = waits.get(run.id)!;
+  const activeRuns = inspection.scripts.flatMap(s => s.runs);
+  const runs = activeRuns.map(run => {
+    if (run.until === undefined || run.until <= now) {
       return {
-        label,
-        fraction: Number(wait.until - now) / Number(wait.until - wait.start),
+        label:
+          locationOf(run.id) +
+          ' · ' +
+          (run.status === 'preempted' ? 'paused' : run.status),
       };
-    }),
-  );
+    }
+    if (waits.get(run.id)?.until !== run.until) {
+      waits.set(run.id, { start: now, until: run.until });
+      log(locationOf(run.id) + ' · waits until ' + seconds(run.until));
+    }
+    const wait = waits.get(run.id)!;
+    return {
+      label: locationOf(run.id) + ' · ' + seconds(run.until - now) + ' left',
+      fraction: Number(wait.until - now) / Number(wait.until - wait.start),
+    };
+  });
+  if (!play.debugPaused && events.length) {
+    const state = activeRuns.map(
+      run =>
+        runName(run.id) +
+        ' ' +
+        (run.until === undefined ? run.status : 'waiting'),
+    );
+    log(
+      (beam.visible ? 'Light on' : 'Light off') +
+        ' · ' +
+        (state.join(', ') || 'No active Runs'),
+    );
+  }
   const active = secondClick || deadline !== undefined || play.debugPaused;
   if (!active) {
     paused = false;
   }
   post({
     kind: 'frame',
+    darkAt,
     count: counter && current.readCount(counter, inspection),
     line,
     time: Number(now) / 1e6,

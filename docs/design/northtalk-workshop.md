@@ -42,7 +42,7 @@ The Lighthouse release has eight stops. Each starts from a tested example and re
 3. **Make it flash** makes time visible with a wait and a challenge.
 4. **Send a signal** repeats a pattern.
 5. **Keep count** remembers clicks with a Script Variable.
-6. **What happens if I click twice?** investigates overlapping Runs.
+6. **Two clicks, one light** investigates overlapping Runs.
 7. **A ship approaches** exchanges messages between Scripts.
 8. **Your lighthouse** combines those ideas and previews a personal signal in town.
 
@@ -62,7 +62,7 @@ Author a chapter with Markdown, shared assets and one folder per lesson. A lesso
 
 ## Proposed first-release roadmap
 
-The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers lessons 1–5 and a preview of 6. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
+The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers the first six lessons. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
 
 ### 1. Send a signal
 
@@ -74,7 +74,7 @@ Lessons 3 and 4 share the [lesson format](../../tooling/site/lessons/README.md),
 
 In lesson 5 the keeper’s log counts each signal twice. The learner watches the Script Variable change beside the code, steps through the addition and fixes the count. Another click retains the running total. Run starts a fresh scene and sends one click.
 
-In lesson 6, collect a prediction before revealing the explanation. Link each Run to its source line, remaining wait and effect on the shared beam. Check that a reader can follow both Runs from the text log alone.
+In lesson 6 the learner can predict when the beam will first go dark. The two clicks arrive one second apart. The inspector links each Run to its source line and remaining wait. The text log records deliveries, deadlines and each Run’s effect on the shared beam. The explanation appears after the experiment.
 
 ### 3. Bring in the boat
 
