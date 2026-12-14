@@ -499,6 +499,12 @@ const Lowerer = struct {
         var f = try Frame.init(l, .init, "initialiser", cb);
         defer f.deinit();
         try f.finishSlots();
+        // The unit's own named Shapes come first, each after the Shapes it
+        // names, since a Shape may name one declared below it (ADR 0203).
+        const placed = try l.a.alloc(bool, l.tree.declarations.len);
+        defer l.a.free(placed);
+        @memset(placed, false);
+        for (l.tree.declarations, 0..) |d, i| if (d.data == .shape) try f.placeShape(i, placed);
         for (l.tree.declarations) |d| switch (d.data) {
             .script_variable => |v| if (v.value) |e| {
                 try f.expr(e);
@@ -506,10 +512,6 @@ const Lowerer = struct {
             },
             .constant => |k| {
                 try f.expr(k.value);
-                try f.emit(.store_definition, &.{.{ .text = l.text(k.name) }}, k.keyword, "");
-            },
-            .shape => |k| {
-                try f.shapeValue(k.body, k.keyword);
                 try f.emit(.store_definition, &.{.{ .text = l.text(k.name) }}, k.keyword, "");
             },
             else => {},
@@ -2507,9 +2509,39 @@ const Frame = struct {
         try f.emit(.load_definition, &.{.{ .text = try l.print("{s}:{s}", .{ im.library, im.name }) }}, at, "");
     }
 
+    /// Evaluates the Shape declared at `i` into its definition, after the
+    /// local Shapes it names: depth-first, so dependencies come first
+    /// (ADR 0203). The checker has refused cycles.
+    fn placeShape(f: *Frame, i: usize, placed: []bool) Allocator.Error!void {
+        const l = f.l;
+        if (placed[i]) return;
+        placed[i] = true;
+        const k = l.tree.declarations[i].data.shape;
+        try f.placeNamedIn(k.body, placed);
+        try f.shapeValue(k.body, k.keyword);
+        try f.emit(.store_definition, &.{.{ .text = l.text(k.name) }}, k.keyword, "");
+    }
+
+    /// Places each local Shape that `e` names.
+    fn placeNamedIn(f: *Frame, e: *const ast.ShapeExpr, placed: []bool) Allocator.Error!void {
+        const l = f.l;
+        switch (e.data) {
+            .name => |k| if (!k.civil_date) {
+                const name = l.text(k.name);
+                for (l.tree.declarations, 0..) |d, j| if (d.data == .shape and std.mem.eql(u8, l.text(d.data.shape.name), name)) {
+                    return f.placeShape(j, placed);
+                };
+            },
+            .list, .optional => |x| try f.placeNamedIn(x, placed),
+            .one_of => |xs| for (xs) |x| try f.placeNamedIn(x, placed),
+            .map => |m| for (m.fields) |field| try f.placeNamedIn(field.shape, placed),
+            .unit, .unit_kind, .object, .literal => {},
+        }
+    }
+
     /// Builds a Shape's data at `at`, in chapter 9's canonical order: a
-    /// field's `key`, `shape`, then `optional`, a map's `open` last. Local
-    /// named Shapes are inlined; imported ones are read (ADR 0168).
+    /// field's `key`, `shape`, then `optional`, a map's `open` last. Named
+    /// Shapes, local or imported, are read from their Constants (ADR 0203).
     fn shapeValue(f: *Frame, e: *const ast.ShapeExpr, at: Tok) Allocator.Error!void {
         const l = f.l;
         switch (e.data) {
@@ -2517,7 +2549,6 @@ const Frame = struct {
                 const name = try f.kindText(k);
                 if (k.civil_date or check.isScalarShape(name)) return f.constAt(try f.textConstant(name), at);
                 if (lexer.isUnitName(name)) return f.shapeWrapper("quantity", name, at);
-                if (l.localShape(name)) |s| return f.shapeValue(s.body, at);
                 try f.loadShape(name, at);
             },
             .unit => |t| try f.shapeWrapper("quantity", l.text(t), at),

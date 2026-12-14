@@ -14,8 +14,8 @@ import type {
 type Leaf = SemanticName | SemanticToken;
 
 /**
- * Shape data before it becomes a value: `ref` is a named Shape from another
- * unit, read from its Constant at load; a local one is inlined.
+ * Shape data before it becomes a value: `ref` is another named Shape, local
+ * or imported, read from its Constant at load (ADR 0203).
  */
 export type ShapeLiteral =
   | { k: 'text'; value: string }
@@ -314,11 +314,9 @@ export const checkShapes = (
         if (unitNames.has(t.name)) {
           return { quantity: t.name };
         }
-        const local = declared.get(t.name);
-        const binding = lookup(t.name)!;
-        return local && !binding.importedFrom
-          ? lower(local.term)
-          : { ref: binding };
+        // Another named Shape, local or imported, is read from its Constant
+        // rather than inlined, so data stays linear in the source (ADR 0203).
+        return { ref: lookup(t.name)! };
       }
       case 'literal':
         return { literal: t.literal };

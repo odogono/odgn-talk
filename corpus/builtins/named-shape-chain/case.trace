@@ -1,0 +1,6 @@
+# Unblessed: a reverse-declared chain of named Shapes loads in linear time (#2216); first blessing awaits human review.
+
+> load s
+> deliver d1 to=s message=go
+> pump clock=2026-12-14T09:00:00Z
+> vars

@@ -141,6 +141,49 @@ const isBits = (type: FieldType | null) =>
 const importName = (binding: Binding) =>
   `${binding.importedFrom!.library}:${binding.importedFrom!.name}`;
 
+type ShapeDecl = Extract<Decl, { k: 'constant' }>;
+
+/**
+ * The unit's named Shapes, each after the local Shapes it names: depth-first
+ * from each in source order (ADR 0203). The checker has refused cycles.
+ */
+const shapesInDependencyOrder = (decls: Decl[]): ShapeDecl[] => {
+  const shapes = new Map<Binding, ShapeDecl>();
+  for (const decl of decls) {
+    if (decl.k === 'constant' && decl.shape) {
+      shapes.set(decl.name.binding!, decl);
+    }
+  }
+  const order: ShapeDecl[] = [];
+  const placed = new Set<ShapeDecl>();
+  // Shape data builds only maps, lists and leaves; a named Shape is a Name.
+  const names = (e: Expr, out: Binding[]): Binding[] => {
+    if (e.k === 'name' && e.name.binding) {
+      out.push(e.name.binding);
+    } else if (e.k === 'map') {
+      e.entries.forEach(entry => names(entry.value, out));
+    } else if (e.k === 'list') {
+      e.items.forEach(item => names(item.e, out));
+    }
+    return out;
+  };
+  const place = (decl: ShapeDecl): void => {
+    if (placed.has(decl)) {
+      return;
+    }
+    placed.add(decl);
+    for (const binding of names(decl.value, [])) {
+      const named = shapes.get(binding);
+      if (named) {
+        place(named);
+      }
+    }
+    order.push(decl);
+  };
+  shapes.forEach(place);
+  return order;
+};
+
 /** The names a pattern binds, left to right. */
 const patternNames = (p: Pattern): SemanticName[] => {
   const out: SemanticName[] = [];
@@ -673,7 +716,20 @@ class BodyLowering {
   // ------------------------------------------------------------- bodies
 
   *initialiser(decls: Decl[]): Task {
+    // The unit's own named Shapes come first, each after the Shapes it names,
+    // since a Shape may name one declared below it (ADR 0203).
+    for (const decl of shapesInDependencyOrder(decls)) {
+      yield this.expr(decl.value);
+      this.emit(
+        decl.pos,
+        'store-definition',
+        this.u.definitionOf.get(decl.name.binding!)!,
+      );
+    }
     for (const decl of decls) {
+      if (decl.k === 'constant' && decl.shape) {
+        continue;
+      }
       if (decl.k === 'variable' && decl.init) {
         yield this.expr(decl.init);
         this.emit(

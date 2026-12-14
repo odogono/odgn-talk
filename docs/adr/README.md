@@ -193,3 +193,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0200: `repeat for each` can walk an integer Range by a signed step](0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)
 - [0201: `use` aliases attach to each imported name](0201-use-aliases-attach-to-each-imported-name.md)
 - [0202: Lints have one level, and the language has no layers](0202-lints-have-one-level-and-the-language-has-no-layers.md)
+- [0203: A named Shape reads the Shapes it names from their Constants](0203-a-named-shape-reads-the-shapes-it-names-from-their-constants.md)
