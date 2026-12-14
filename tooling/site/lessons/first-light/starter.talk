@@ -1,0 +1,3 @@
+on click {button: 0}
+  show beam
+end click

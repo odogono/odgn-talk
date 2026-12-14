@@ -1,0 +1,134 @@
+---
+import '../workshop/workshop.css';
+import { loadLessons } from '../workshop/lessons';
+const files = import.meta.glob<string>('../../lessons/**/*.{md,talk,json}', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
+const lessons = loadLessons(path => files['../../lessons/' + path]);
+const first = '#' + lessons[0]!.id;
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Northhaven · NorthTalk Workshop</title>
+  <link rel="icon" href="/favicon.svg" />
+</head>
+<body>
+  <header>
+    <a class="brand" href="/learn/" aria-label="NorthTalk Workshop home">
+      <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M20 0l3 16 17 4-17 3-3 17-3-17-17-3 17-4Z" fill="currentColor"/>
+        <path d="M9 31 17 17 31 9 23 23Z" fill="#df663f" stroke="var(--paper)" stroke-width="1.4"/>
+        <circle cx="20" cy="20" r="2" fill="var(--paper)"/>
+      </svg>
+      <span>NorthTalk <em>Workshop</em></span>
+    </a>
+    <nav aria-label="Workshop">
+      <a id="mapLink" href="#map"><svg viewBox="0 0 24 24"><path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></svg><span>Town map</span></a>
+      <button id="contents"><svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>Lessons</button>
+      <button id="theme" aria-label="Switch to dark mode" title="Switch colour theme"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button>
+    </nav>
+  </header>
+  <main id="map">
+    <div class="pan" id="pan">
+      <div class="atlas">
+        <img src="/workshop/northhaven.webp" alt="Northhaven from above. The railway winds past the harbour to a lighthouse on the rocky headland." fetchpriority="high" />
+        <div class="spark"></div>
+        <button class="pin" id="railway"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 10h14M8 17l-3 4m11-4 3 4M9 13v1m6-1v1"/></svg>Station</button>
+        <button class="pin" id="harbour"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M12 8v13M8 10h8M2 14q2 7 10 7t10-7l-4 2M2 14l4 2"/></svg>Harbour</button>
+        <a href={first} class="pin" id="beacon"><span class="dot"></span>The Lighthouse <span aria-hidden="true">→</span></a>
+        <a href={first} class="hit" aria-label="Visit the lighthouse"></a>
+      </div>
+    </div>
+    <section class="welcome">
+      <div class="eyebrow"><i></i> Learn NorthTalk</div>
+      <h1>Northhaven</h1>
+      <p>Learn to code by bringing a coastal town to life. Your first stop is the lighthouse.</p>
+      <a id="begin" class="primary" href={first}>Start exploring <span aria-hidden="true">→</span></a>
+    </section>
+  </main>
+  <main hidden id="work" data-lessons={JSON.stringify(lessons)}>
+    <div class="grid" id="layout">
+      <section class="guide">
+        <div class="eyebrow">The Lighthouse <span id="number"></span></div>
+        <h1 id="title" tabindex="-1"></h1>
+        <p id="intro"></p>
+        <div class="invitation" id="action"></div>
+        <div id="colours" hidden>
+          {['#ffcf68','#61fbaa','#77d6ff','#ff87ee','#ffffff'].map((hex,index)=>
+            <button style={'--swatch:'+hex} aria-label={'Choose '+['gold','green','blue','pink','white'][index]} data-colour={hex}></button>)}
+        </div>
+        <button class="primary" id="pair" hidden>Try two clicks <span>→</span></button>
+        <p id="explanation"></p>
+        <h2 id="exercise">Try it yourself</h2>
+        <p id="tryIt"></p>
+        <section id="challenge" hidden>
+          <button class="primary" id="check"></button>
+          <p id="feedback" role="status"></p>
+          <details><summary>Give me a hint</summary><p id="hint"></p>
+            <details><summary>Show one solution</summary>
+              <p id="solutionNote"></p>
+              <pre id="solution" tabindex="0"></pre>
+            </details>
+          </details>
+        </section>
+        <details id="notes"><summary>For programmers</summary><p id="note"></p></details>
+        <div class="pager"><a id="previous" href="#map">← Map</a><a id="next" class="primary" href="#map">Next lesson →</a></div>
+      </section>
+      <div class="bench">
+        <div class="scene" id="scene">
+          <img src="/workshop/lighthouse.webp" alt="The lighthouse at dusk, overlooking a fishing boat in the bay."/>
+          <div id="light" hidden></div>
+          <button id="tower" aria-label="Click the lighthouse"><span></span></button>
+          <button id="inspect"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Inspect</button>
+          <div id="status" role="status">Preparing lighthouse…</div>
+        </div>
+        <section class="editor">
+          <div class="toolbar"><strong>lighthouse.talk</strong>
+            <button id="reset" title="Restore the original example" aria-label="Reset code">↺</button>
+            <button id="run" class="primary"><svg viewBox="0 0 20 20"><path d="M5 3v14l12-7Z" fill="currentColor"/></svg>Run</button>
+          </div>
+          <div id="code"></div>
+          <div class="notice" id="message" role="status" hidden></div>
+          <details id="watch">
+            <summary>Watch how it works <span id="clock">0.00 s</span></summary>
+            <div class="monitor">
+              <div class="controls"><button id="pause">Pause</button><button id="step">Step</button>
+                <button id="speed" aria-pressed="false">½ speed</button>
+                <button id="share">Open in Folio ↗</button>
+              </div>
+              <h3>Lighthouse · click Handler</h3>
+              <div id="beamState"></div>
+              <div id="runs"></div>
+              <h3>Messages and execution</h3>
+              <pre id="log" tabindex="0"></pre>
+              <small>Folio opens an editable copy of the button and beam without the illustration.</small>
+            </div>
+          </details>
+        </section>
+      </div>
+    </div>
+    {import.meta.env.DEV && <div id="variants"><button aria-label="Previous layout">←</button><span></span><button aria-label="Next layout">→</button></div>}
+  </main>
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <div class="eyebrow">Northhaven</div>
+    <h2 id="dialogTitle">The Lighthouse</h2>
+    <p id="description"></p>
+    <div id="list">{lessons.map(lesson=>
+      <a href={'#'+lesson.id}><span>{String(lesson.number).padStart(2, '0')}</span>{lesson.title}{lesson.preview?' · Preview':''} <b>→</b></a>
+    )}</div>
+    <a href="/learn/tour/" class="tour">Read the language tour ↗</a>
+  </dialog>
+  <noscript>Enable JavaScript to run the Workshop or <a href="/learn/tour/">read the tour</a>.</noscript>
+  <script>
+    import '../workshop/workshop';
+  </script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "label": "Check my signal",
+  "success": "Signal received! Three seconds of light, then darkness.",
+  "intervals": [
+    {
+      "visible": true,
+      "durationMs": 3000,
+      "feedback": "The beam is dark at {time} s. Keep it on for three seconds."
+    },
+    {
+      "visible": false,
+      "durationMs": 1000,
+      "feedback": "The beam is still shining at {time} s. It should be dark by then."
+    }
+  ]
+}

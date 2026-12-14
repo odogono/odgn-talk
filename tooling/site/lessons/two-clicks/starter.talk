@@ -1,0 +1,5 @@
+on click {button: 0}
+  show beam
+  wait 2 s
+  hide beam
+end click

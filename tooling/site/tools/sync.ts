@@ -39,3 +39,12 @@ console.log(
     ? `site: benchmarks from the ${run.date} run on ${run.commit}`
     : 'site: no CI benchmark run to show yet',
 );
+
+// Bundle the Workshop's Folio Host with Bun, like Folio's Play worker.
+// The Core imports the Corpus TOML directly, which Vite cannot parse.
+await Bun.build({
+  entrypoints: [join(import.meta.dirname, '../src/workshop/runtime.worker.ts')],
+  target: 'browser',
+  minify: true,
+  outdir: join(import.meta.dirname, '../public/workshop'),
+});
