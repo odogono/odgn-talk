@@ -993,6 +993,14 @@ fn writeText(out: *std.Io.Writer, text: []const u8) void {
 
 /// The Fuel a Run may still spend: what its Fuel per Run leaves, or in a
 /// cancelled Run's cleanup, what its Cleanup Budget leaves.
+/// The `scanned` a Shape check may reach before it stops (#2523): the Fuel
+/// left, as its charge could not be paid past it. A Run's charges fault
+/// only when charged and at its base (see `execute`), so an initialiser's
+/// checks, and a nested Run's, run whole.
+pub fn shapeScanLimit(run: *const Run) ?u64 {
+    return if (run.charged and run.base == 0) fuelLeft(run) else null;
+}
+
 pub fn fuelLeft(run: *const Run) u64 {
     if (run.cleanup_from) |from| return run.limits.cleanup_budget -| (run.fuel - from);
     return run.limits.fuel_per_run -| run.fuel;
@@ -9174,9 +9182,7 @@ pub const Group = struct {
                 m.builtin = ops[0].text;
                 const shape_builtin = std.mem.eql(u8, ops[0].text, "conforms") or std.mem.eql(u8, ops[0].text, "check") or std.mem.eql(u8, ops[0].text, "explain");
                 const call = if (shape_builtin)
-                    // A Run's charges fault only when charged and at its base
-                    // (see `execute`); an initialiser's checks run whole.
-                    builtins.shapeCall(a, gpa, ops[0].text, args, &raised, m, &g.shape_cache, if (run.charged and run.base == 0) fuelLeft(run) else null)
+                    builtins.shapeCall(a, gpa, ops[0].text, args, &raised, m, &g.shape_cache, shapeScanLimit(run))
                 else
                     builtins.call(a, gpa, ops[0].text, args, &raised, m);
                 const r = call catch |e| switch (e) {

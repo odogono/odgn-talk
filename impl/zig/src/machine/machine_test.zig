@@ -436,66 +436,14 @@ test "availableOffers checks combined Fuel before allocation atomically (ADR 019
     try testing.expectEqual(fuel_before_avail, both_group.script("s").?.fuel_total);
 }
 
-test "an initialiser's Shape check runs whole past the default Fuel per Run (#2523)" {
+test "only a charged Run at its base limits its Shape checks (#2523)" {
     const testing = std.testing;
-    // 2^25 - 1 pairs, past Fuel per Run's 10,000,000: uncharged, it runs whole.
-    const compiled = try compileLibrary(testing.allocator, "shared", "1",
-        \\constant V0 = 1
-        \\constant V1 = [V0, V0]
-        \\constant V2 = [V1, V1]
-        \\constant V3 = [V2, V2]
-        \\constant V4 = [V3, V3]
-        \\constant V5 = [V4, V4]
-        \\constant V6 = [V5, V5]
-        \\constant V7 = [V6, V6]
-        \\constant V8 = [V7, V7]
-        \\constant V9 = [V8, V8]
-        \\constant V10 = [V9, V9]
-        \\constant V11 = [V10, V10]
-        \\constant V12 = [V11, V11]
-        \\constant V13 = [V12, V12]
-        \\constant V14 = [V13, V13]
-        \\constant V15 = [V14, V14]
-        \\constant V16 = [V15, V15]
-        \\constant V17 = [V16, V16]
-        \\constant V18 = [V17, V17]
-        \\constant V19 = [V18, V18]
-        \\constant V20 = [V19, V19]
-        \\constant V21 = [V20, V20]
-        \\constant V22 = [V21, V21]
-        \\constant V23 = [V22, V22]
-        \\constant V24 = [V23, V23]
-        \\constant L0 = "number"
-        \\constant L1 = {list: L0}
-        \\constant L2 = {list: L1}
-        \\constant L3 = {list: L2}
-        \\constant L4 = {list: L3}
-        \\constant L5 = {list: L4}
-        \\constant L6 = {list: L5}
-        \\constant L7 = {list: L6}
-        \\constant L8 = {list: L7}
-        \\constant L9 = {list: L8}
-        \\constant L10 = {list: L9}
-        \\constant L11 = {list: L10}
-        \\constant L12 = {list: L11}
-        \\constant L13 = {list: L12}
-        \\constant L14 = {list: L13}
-        \\constant L15 = {list: L14}
-        \\constant L16 = {list: L15}
-        \\constant L17 = {list: L16}
-        \\constant L18 = {list: L17}
-        \\constant L19 = {list: L18}
-        \\constant L20 = {list: L19}
-        \\constant L21 = {list: L20}
-        \\constant L22 = {list: L21}
-        \\constant L23 = {list: L22}
-        \\constant L24 = {list: L23}
-        \\constant fits = conforms(V24, L24)
-        \\
-    , &.{}, null);
-    try testing.expect(compiled == .library);
-    const library = compiled.library;
-    defer library.destroy();
-    const fits = library.definitions[definitionIndex(&library.unit, "fits")];
-    try testing.expect(fits.data == .bool and fits.data.bool);
+    // An initialiser's Run is uncharged: its checks run whole, past any Fuel.
+    var run: Run = .{ .id = "", .script = undefined, .delivery = .{ .id = 0, .message = "", .args = &.{}, .request = false }, .limits = .{ .fuel_per_run = 100 }, .fuel = 40 };
+    try testing.expectEqual(@as(?u64, 60), machine.shapeScanLimit(&run));
+    run.charged = false;
+    try testing.expectEqual(@as(?u64, null), machine.shapeScanLimit(&run));
+    run.charged = true;
+    run.base = 1;
+    try testing.expectEqual(@as(?u64, null), machine.shapeScanLimit(&run));
 }
