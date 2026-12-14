@@ -152,8 +152,7 @@ key, and quote the key `of`: `the optional "of" of m`.
 binary precedence, left-associative, in FOLLOW and among the excluded
 Argument Labels. `optional` is contextual only after `the`, with the
 registered `optional-key` two-token decision. Neither word is a Reserved
-Word, and neither feature is an Advanced Construct; both belong to the
-ordinary expression surface.
+Word; both belong to the ordinary expression surface.
 
 A trailing `otherwise` in operator position continues the line, including
 across a trailing comment. An operand named `otherwise` does not. Starting

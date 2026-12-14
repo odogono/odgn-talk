@@ -17,7 +17,7 @@ import {
   type CompiledScript,
 } from '@northtalk/ts';
 import { settleLibraryExports, type LibraryExports } from '../library-exports';
-import { lintSyntax, type Lint, type LintProfile } from '../lint';
+import { lintSyntax, type Lint } from '../lint';
 import { addSendLints } from './interface';
 import { addOfferLints } from './offers';
 import { grantDeclarations, type HostManifest } from './manifest';
@@ -335,8 +335,7 @@ const summaryKey = (imports: readonly string[], libraries: LibraryExports) =>
 export const analyzeWorkspace = (
   documents: readonly Document[],
   manifest: HostManifest | null,
-  profile: LintProfile,
-): WorkspaceSnapshot => analyze(documents, manifest, profile, new Map());
+): WorkspaceSnapshot => analyze(documents, manifest, new Map());
 
 /**
  * An LSP workspace that keeps each document's analysis between calls and
@@ -344,19 +343,18 @@ export const analyzeWorkspace = (
  */
 export const createWorkspace = () => {
   let memo: Memo = new Map();
-  let last: { manifest: HostManifest | null; profile: LintProfile } | undefined;
+  let lastManifest: HostManifest | null = null;
   return {
     analyze: (
       documents: readonly Document[],
       manifest: HostManifest | null,
-      profile: LintProfile,
     ): WorkspaceSnapshot => {
-      if (last?.manifest !== manifest || last.profile !== profile) {
+      if (lastManifest !== manifest) {
         memo = new Map();
       }
-      last = { manifest, profile };
+      lastManifest = manifest;
       const next: Memo = new Map();
-      const out = analyze(documents, manifest, profile, memo, next);
+      const out = analyze(documents, manifest, memo, next);
       memo = next;
       return out;
     },
@@ -366,12 +364,11 @@ export const createWorkspace = () => {
 const analyze = (
   documents: readonly Document[],
   manifest: HostManifest | null,
-  profile: LintProfile,
   memo: Memo,
   next: Memo = new Map(),
 ): WorkspaceSnapshot => {
   if (!standardWorkspace && (documents.length || manifest)) {
-    standardWorkspace = analyzeWorkspace([], null, 'standard');
+    standardWorkspace = analyzeWorkspace([], null);
   }
   const sources = new Map<string, Document>();
   for (const [name, text] of Object.entries(stdlibSources)) {
@@ -590,7 +587,6 @@ const analyze = (
       );
     }
     const lints = lintSyntax(p.tree, {
-      profile,
       manifest,
       bindings: result.tree,
       checkOptions: { unit: document.library ? 'library' : 'script' },
@@ -810,8 +806,8 @@ const analyze = (
     }
   }
   const snapshot = new WorkspaceSnapshot(out, manifest, exports);
-  addSendLints(snapshot, manifest, profile);
-  addOfferLints(snapshot, profile);
+  addSendLints(snapshot, manifest);
+  addOfferLints(snapshot);
   return snapshot;
 };
 export const bindingKey = (analysis: Analysis, binding: Binding): string => {

@@ -211,18 +211,7 @@ export const lsp = async (): Promise<number> => {
   let settings: Record<string, unknown> = {};
   let clientCapabilities: Record<string, unknown> = {};
   const reload = () => {
-    const profile = settings.profile;
-    if (
-      profile !== undefined &&
-      profile !== 'beginner' &&
-      profile !== 'standard'
-    ) {
-      throw new Error('northtalk.profile must be beginner or standard');
-    }
-    server.configure({
-      ...workspace(roots, settings.manifest, materialize),
-      ...(profile ? { profile } : {}),
-    });
+    server.configure(workspace(roots, settings.manifest, materialize));
   };
   const handle = (message: RpcMessage) => {
     const params = object(message.params);

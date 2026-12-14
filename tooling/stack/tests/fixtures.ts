@@ -211,81 +211,11 @@ export const fixtures: readonly {
     options: { manifest: fixtureManifest },
   },
   {
-    id: 'advanced-construct',
-    positive: script('try\noffer skip\nend try'),
-    negative: script('try\ncatch e\nend try'),
-  },
-  {
-    id: 'advanced-construct',
-    positive: script('try\ncatch e before unwind\nend try'),
-    negative: script('try\ncatch e\nend try'),
-  },
-  {
-    id: 'advanced-construct',
-    positive: script('choose offer skip'),
-    negative: script('choose 1'),
-  },
-  {
-    id: 'advanced-construct',
-    positive: 'on demo {order: ^orderId}\nend demo',
-    negative: 'on demo {order: o} where o = orderId\nend demo',
-  },
-  {
-    id: 'advanced-construct',
-    positive: 'on demo <<data: ^n bytes>>\nend demo',
-    negative: 'on demo <<data: 4 bytes>>\nend demo',
-  },
-  {
-    id: 'advanced-construct',
-    positive: 'on demo <<data: (^n + 1) bytes>>\nend demo',
-    negative: 'on demo <<data: (n + 1) bytes>>\nend demo',
-  },
-  {
-    id: 'advanced-construct',
-    positive: script('put code point 1 of s into x'),
-    negative: script('put character 1 of s into x'),
-  },
-  {
-    id: 'advanced-construct',
-    positive: script('put the first code point of s into x'),
-    negative: script('put the first character of s into x'),
-  },
-  {
-    id: 'advanced-construct',
-    positive: script("put s's code points into x"),
-    negative: script('put the characters of s into x'),
-  },
-  {
-    id: 'advanced-construct',
-    positive: script('put the code points of s into x'),
-    negative: script('put the "code points" of s into x'),
-  },
-  {
-    id: 'advanced-construct',
-    positive: 'on demo <text lazily>\nend demo',
-    negative: 'on demo <text>\nend demo',
-  },
-  {
-    id: 'advanced-construct',
-    positive: script('send ("ping") to me'),
-    negative: script('send ping to me'),
-  },
-  {
-    id: 'advanced-construct',
-    positive: script('send ping with ...[1] to me'),
-    negative: script('send ping with 1 to me'),
-  },
-  {
     id: 'fallback-routes-known',
     positive:
       'on ping\nend ping\non any message m where the name of m is "ping"\nend any message',
     negative:
       'on ping\nend ping\non any message m where the name of m is "pong"\nend any message',
-  },
-  {
-    id: 'prefer-explicit-end',
-    positive: 'on demo\nif true then\nsay 1\nend\nend',
-    negative: 'on demo\nif true then\nsay 1\nend if\nend demo',
   },
   {
     id: 'suggest-ignoring-case',

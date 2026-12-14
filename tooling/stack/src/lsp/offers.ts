@@ -10,7 +10,7 @@ import {
   type Reach,
   type ReachedOffer,
 } from '../offers';
-import { lintOfferSyntax, type LintProfile } from '../lint';
+import { lintOfferSyntax } from '../lint';
 import { rangeAt } from './protocol';
 import { libraryUri, type Analysis, type WorkspaceSnapshot } from './workspace';
 
@@ -30,7 +30,7 @@ export const offerIndex = (all: WorkspaceSnapshot): OfferIndex => {
  * They read the bodies of the Libraries a document calls, which may change
  * while its check, keyed by their exports, is reused, so they run each time.
  */
-export const addOfferLints = (all: WorkspaceSnapshot, profile: LintProfile) => {
+export const addOfferLints = (all: WorkspaceSnapshot) => {
   for (const analysis of all.values()) {
     const { document } = analysis;
     // A Standard Library or manifest copy, which nobody edits.
@@ -40,7 +40,6 @@ export const addOfferLints = (all: WorkspaceSnapshot, profile: LintProfile) => {
     const lints = lintOfferSyntax(
       analysis.syntax,
       analysis.checked.tree,
-      profile,
       offerIndex(all),
     );
     if (!lints.length) {

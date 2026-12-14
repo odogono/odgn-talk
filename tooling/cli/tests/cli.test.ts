@@ -271,20 +271,14 @@ test('fmt validates its command line and reports unreadable files', () => {
   expect(run(['fmt', '/nonexistent/northtalk.talk']).code).toBe(1);
 });
 
-test('lint prints advice without rejecting a valid Script, and selects either profile', () => {
+test('lint prints advice without rejecting a valid Script', () => {
   const dir = mkdtempSync(join(tmpdir(), 'northtalk-'));
   const file = join(dir, 'demo.talk');
   writeFileSync(file, 'on demo\nput {length: 1} into x\nend');
-  const standard = run(['lint', file]);
-  expect(standard.code).toBe(0);
-  expect(standard.stdout).toContain(
+  const result = run(['lint', file]);
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain(
     `${file}:2:6: warning [key-shadows-property]`,
-  );
-  expect(standard.stdout).not.toContain('prefer-explicit-end');
-  const beginner = run(['lint', '--profile', 'beginner', file]);
-  expect(beginner.code).toBe(0);
-  expect(beginner.stdout).toContain(
-    `${file}:3:1: warning [prefer-explicit-end]`,
   );
 });
 
@@ -301,31 +295,26 @@ test('lint recovers after syntax errors and returns a syntax failure separately 
   expect(result.stdout).toContain('[key-shadows-property]');
 });
 
-test('lint suggests list splicing only in beginner and never rejects nesting', () => {
+test('lint suggests list splicing and never rejects nesting', () => {
   const dir = mkdtempSync(join(tmpdir(), 'northtalk-'));
   const file = join(dir, 'demo.talk');
   writeFileSync(
     file,
     'on demo\nput [] into acc\nput [1, 2] after acc\nend demo',
   );
-  const beginner = run(['lint', '--profile', 'beginner', file]);
-  expect(beginner.code).toBe(0);
-  expect(beginner.stdout).toContain(`${file}:3:1: hint [suggest-list-splice]`);
-  expect(beginner.stdout).toContain('append its items instead');
-  expect(beginner.stderr).toBe('');
-  const standard = run(['lint', file]);
-  expect(standard.code).toBe(0);
-  expect(standard.stdout).toBe('');
+  const result = run(['lint', file]);
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain(`${file}:3:1: hint [suggest-list-splice]`);
+  expect(result.stdout).toContain('append its items instead');
+  expect(result.stderr).toBe('');
 });
 
-test('lint accepts multiple files and rejects invalid profile names and missing files', () => {
+test('lint accepts multiple files and rejects the removed profile option and missing files', () => {
   const dir = mkdtempSync(join(tmpdir(), 'northtalk-'));
   const file = join(dir, 'demo.talk');
   writeFileSync(file, 'on demo\nend demo');
   expect(run(['lint', file, file]).code).toBe(0);
-  const invalid = run(['lint', '--profile', 'expert', file]);
-  expect(invalid.code).toBe(2);
-  expect(invalid.stderr).toContain('beginner or standard');
+  expect(run(['lint', '--profile', 'beginner', file]).code).toBe(2);
   expect(run(['lint']).code).toBe(2);
   expect(run(['lint', join(dir, 'missing.talk')]).code).toBe(2);
 });

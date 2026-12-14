@@ -942,7 +942,7 @@ const everyOf = (
   return outside.length ? undefined : acc;
 };
 
-// List nesting is valid, so this is optional beginner advice, not a bug claim.
+// List nesting is valid, so this is an optional hint, not a bug claim.
 // Track only straight-line local values. Each body starts afresh; branches,
 // recovery and loop back edges do not inherit facts from another body.
 const lintListAppend = (

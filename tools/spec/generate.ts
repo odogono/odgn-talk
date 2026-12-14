@@ -1097,12 +1097,6 @@ const VIEWS: Record<string, View> = {
       d.grammar.decision.map((x: any) => [code(x.name), x.rule]),
     ),
 
-  'grammar.advanced': d =>
-    table(
-      ['Advanced Construct', 'Written', 'Beginner Surface form'],
-      d.grammar.advanced.map((a: any) => [a.construct, a.written, a.beginner]),
-    ),
-
   'grammar.syntax-errors': d =>
     table(
       ['Code', 'Raised when'],

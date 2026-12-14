@@ -9,7 +9,7 @@ import {
   type SemanticNode,
   type ShapeData,
 } from '@northtalk/ts';
-import { lintCatalogue, type Lint, type LintProfile } from '../lint';
+import { lintCatalogue, type Lint } from '../lint';
 import type { HostManifest } from './manifest';
 import { rangeAt } from './protocol';
 import { homeOf, type Analysis, type WorkspaceSnapshot } from './workspace';
@@ -367,13 +367,9 @@ export const sendArguments = (send: SemanticNode) => {
 export const addSendLints = (
   all: WorkspaceSnapshot,
   manifest: HostManifest | null,
-  profile: LintProfile,
 ) => {
   const entry = lintCatalogue.find(l => l.id === 'send-fits-no-clause')!;
-  const level: string = entry[profile];
-  if (level !== 'warning' && level !== 'hint') {
-    return;
-  }
+  const { level } = entry;
   for (const analysis of all.values()) {
     const { text } = analysis.document;
     const lines = text.split('\n');

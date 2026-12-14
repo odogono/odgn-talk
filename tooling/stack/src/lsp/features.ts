@@ -1587,60 +1587,6 @@ const idiomActions = (analysis: Analysis, requested: Range) =>
           ]
         : [];
     });
-const explicitEndActions = (analysis: Analysis, requested: Range) =>
-  analysis.lints
-    .filter(
-      l =>
-        l.id === 'prefer-explicit-end' &&
-        overlaps(
-          rangeAt(analysis.document.text, l.span.start, l.span.end),
-          requested,
-        ),
-    )
-    .flatMap(l => {
-      const node = elements<SyntaxElement>(analysis.syntax).find(
-        e =>
-          e.kind === 'node' &&
-          e.children.some(c => c.kind === 'token' && c.pos === l.span.start),
-      );
-      if (!node || node.kind !== 'node') {
-        return [];
-      }
-      const tokens = elements<SyntaxElement>(node).filter(
-        (e): e is Token => e.kind === 'token',
-      );
-      const head = tokens.find(t => t.t === 'word');
-      if (!head) {
-        return [];
-      }
-      const suffix =
-        head.v === 'on' || head.v === 'function'
-          ? tokens[tokens.indexOf(head) + 1]?.raw
-          : head.v;
-      return suffix
-        ? [
-            {
-              title: `Write end ${suffix}`,
-              kind: 'quickfix',
-              isPreferred: true,
-              diagnostics: analysis.diagnostics.filter(
-                d => d.code === l.id && d.range.start.line === l.span.line - 1,
-              ),
-              edit: {
-                changes: {
-                  [analysis.document.uri]: [
-                    {
-                      range: rangeAt(analysis.document.text, l.span.end),
-                      newText: ` ${suffix}`,
-                    },
-                  ],
-                },
-              },
-            },
-          ]
-        : [];
-    });
-
 // `wrong ask word` is reported only where the Operation declares the other
 // word, so its fix swaps `to` and `for` (ADR 0185).
 const askWordActions = (analysis: Analysis, requested: Range) => {
@@ -1772,7 +1718,6 @@ export const codeActions = (
 ) => [
   ...importClashActions(analysis, requested),
   ...askWordActions(analysis, requested),
-  ...explicitEndActions(analysis, requested),
   ...idiomActions(analysis, requested),
   ...suggestionActions(analysis, manifest, requested),
 ];

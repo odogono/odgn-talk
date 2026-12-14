@@ -7,7 +7,7 @@ export const verifyLintFixtures = (): number => {
       [positive, true],
       [negative, false],
     ] as const) {
-      const result = lint(source, { ...options, profile: 'beginner' });
+      const result = lint(source, options);
       if (
         result.diagnostics.length ||
         result.lints.some(item => item.id === id) !== expected

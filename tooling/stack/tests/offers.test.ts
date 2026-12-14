@@ -20,10 +20,12 @@ const workspace = (text: string, libraries: Record<string, string> = {}) => {
       })),
     ],
     null,
-    'standard',
   );
   const analysis = all.get(main)!;
-  expect(analysis.diagnostics.map(d => d.message)).toEqual([]);
+  // Hints are advice the fixtures may draw; anything stronger is a mistake.
+  expect(
+    analysis.diagnostics.filter(d => d.severity !== 4).map(d => d.message),
+  ).toEqual([]);
   const index = new OfferIndex(name => all.library(name)?.checked.tree.root);
   return { root: analysis.checked.tree.root, index, analysis };
 };

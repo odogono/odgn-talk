@@ -416,7 +416,7 @@ A Text Pattern is a readable alternative to regular expressions, run on a linear
 - **Typed Elements:** `a number` is the only one ([ADR 0034](../docs/adr/0034-numbers-never-have-a-positive-exponent-and-ranges-are-a-value-kind.md)). `a` or `an` before any other kind is a load error.
 - **`as number`** after an element converts its matched text to a number. It is allowed only after an element that can match nothing but ASCII digits, or after `a number`, so the text always has the number syntax. Anywhere else, `as` is a load error. Digits past the [number limits](03-values.md#reading-numbers) raise `can't convert`, as `a number` does.
 - **`ignoring case`** after an element makes its text literals match by simple case folding. Classes keep their meaning.
-- **`lazily`** after an element makes it prefer fewer Characters. It is an Advanced Construct ([chapter 2](02-grammar.md#advanced-constructs)).
+- **`lazily`** after an element makes it prefer fewer Characters.
 - **Captures:** `name: e` records what `e` matched: its text, or its number with `a number` or `as number`. A Capture inside a repetition is a load error, and so are two Captures with one name.
 
 ### Matching
@@ -478,7 +478,7 @@ A pattern tests the shape of a value and binds its parts ([chapter 2](02-grammar
 - **Text Patterns** match a text as a whole-text match, and bind its Captures. After `when contains`, they search instead.
 - **Path Patterns:** `/a/b is p` matches when the value has a value at the Path `/a/b`, and that value matches `p`, binding `p`'s names. Without `is`, `/a/b` matches when the Path exists, and binds nothing. Each step is taken as [Path Access](#path-access) takes it, but strictly: a missing key or a position out of range fails the match, as a map pattern's missing key does, so `/a is nothing` matches only a key `a` that holds Nothing, and a step through Nothing or a value of the wrong kind fails too. A Path Pattern nested inside another pattern starts from that part of the value. Holes are evaluated when the pattern is tested, as a pin is, and never bind. `as` after the inner pattern binds the inner value: `/a is x as y` binds both to the value at `/a`.
 - **Binary Patterns** match Bytes ([below](#binary-patterns)).
-- **The pin** `^name` matches a value `=` to the variable `name` as it stands. It is an Advanced Construct.
+- **The pin** `^name` matches a value `=` to the variable `name` as it stands.
 - **`p as name`** binds the whole value that `p` matched.
 - **The wrong kind** never raises: a list pattern given text, a list pattern given a Path, a Text Pattern given a number, or a Path Pattern stepping into text, simply fails.
 - **Errors while testing,** such as a splice that isn't a pattern or a matched number too large to convert, are treated like an error in a Guard: a clause or branch is skipped, and in `let`, a Lambda parameter or `repeat for each` the error is raised.
@@ -766,7 +766,7 @@ on parseInput
 end parseInput
 ```
 
-The function may live in a Library while the policies live in the calling Script and are passed as Function Values. Each policy must be non-suspending and callable in this Run, with its Home Script the caller's Script. This is a useful beginner alternative, but every API between caller and parser must explicitly forward the policy when the parser is deeper in the call chain.
+The function may live in a Library while the policies live in the calling Script and are passed as Function Values. Each policy must be non-suspending and callable in this Run, with its Home Script the caller's Script. This is a simpler alternative, but every API between caller and parser must explicitly forward the policy when the parser is deeper in the call chain.
 
 ### `return`
 

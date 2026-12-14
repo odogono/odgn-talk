@@ -10,7 +10,7 @@ northtalk [repl] [--transcript <file>]
 northtalk replay <transcript> [--trace <file>]
 northtalk fmt [--check] <file>…
 northtalk fmt [--check] -
-northtalk lint [--profile beginner|standard] [--manifest <file>] <file>...
+northtalk lint [--manifest <file>] <file>...
 northtalk lsp
 northtalk debug <script> [--trace <file>]
 northtalk test [--manifest <file>] [--only <text>] [<path>…]
@@ -65,14 +65,14 @@ From a clean checkout, run `bun install`, then:
 
 ```sh
 bun run northtalk lint example.talk
-bun run northtalk lint --profile beginner example.talk another.talk
+bun run northtalk lint example.talk another.talk
 bun run --cwd tooling/cli build
-node tooling/cli/dist/main.js lint --profile beginner example.talk
+node tooling/cli/dist/main.js lint example.talk
 ```
 
-The shared [Lint engine](../stack/) supplies advice in `standard` by default. It prints `file:line:column: level [id] message` on stdout, with the Core's original source positions. Both shipped profiles contain only hints and warnings; Lints never reject a Script or make the command fail. Syntax errors are separate, printed on stderr; recovery lets advice after an error appear too. Exit codes are 0 for advice alone, 1 for syntax errors, and 2 for invalid arguments or file errors. The command implements all twenty-five catalogue entries using the Core parser and checker without loading or executing the Script. Add `--manifest host.talk-manifest.json` to supply chapter 9's Host Manifest, including Library and well-known Object bindings. `unknown-message` and `message-argument-count` are silent without a manifest. Checker load diagnostics do not become Lints or change the lint command's exit status; an invalid or unreadable manifest is a file/argument error (exit 2).
+The shared [Lint engine](../stack/) supplies the advice. It prints `file:line:column: level [id] message` on stdout, with the Core's original source positions. Every Lint is a hint or a warning; Lints never reject a Script or make the command fail. Syntax errors are separate, printed on stderr; recovery lets advice after an error appear too. Exit codes are 0 for advice alone, 1 for syntax errors, and 2 for invalid arguments or file errors. The command implements every catalogue entry using the Core parser and checker without loading or executing the Script. Add `--manifest host.talk-manifest.json` to supply chapter 9's Host Manifest, including Library and well-known Object bindings. `unknown-message` and `message-argument-count` are silent without a manifest. Checker load diagnostics do not become Lints or change the lint command's exit status; an invalid or unreadable manifest is a file/argument error (exit 2).
 
-A standalone `-- lint: ignore <id>` comment suppresses that id on the next physical line. Blank lines break adjacency. The [catalogue](../stack/lints.toml) records wording, profile levels and the Join threshold. The linter leaves source files unchanged. The REPL remains Bun-only.
+A standalone `-- lint: ignore <id>` comment suppresses that id on the next physical line. Blank lines break adjacency. The [catalogue](../stack/lints.toml) records wording, levels and the Join threshold. The linter leaves source files unchanged. The REPL remains Bun-only.
 
 ## Testing Scripts
 
@@ -165,7 +165,6 @@ the editor's working directory. For any generic LSP client, use:
   "args": ["/absolute/path/odgn-talk/tooling/cli/dist/main.js", "lsp"],
   "initializationOptions": {
     "northtalk": {
-      "profile": "beginner",
       "manifest": "demo.talk-manifest.json"
     }
   }
@@ -174,8 +173,7 @@ the editor's working directory. For any generic LSP client, use:
 
 Map these fields to your client's process, file-type and initialization settings.
 For Bun, set `command` to `bun` and the first argument to the absolute
-`tooling/cli/src/main.ts` path. `northtalk.profile` accepts `beginner` or
-`standard`; omit it for `standard`. `northtalk.manifest` is optional: a relative
+`tooling/cli/src/main.ts` path. `northtalk.manifest` is optional: a relative
 path is resolved against the first workspace root, and an absolute path is used
 as supplied. Without this setting the server selects the single
 `*.talk-manifest.json` file in the workspace roots. Several matches produce a
@@ -191,7 +189,6 @@ vim.lsp.config('northtalk', {
   cmd = { 'node', '/absolute/path/odgn-talk/tooling/cli/dist/main.js', 'lsp' },
   filetypes = { 'northtalk' },
   root_markers = { '.git' },
-  init_options = { northtalk = { profile = 'beginner' } },
 })
 vim.lsp.enable('northtalk')
 -- Enable suspension marks in the attached buffer:
@@ -204,7 +201,6 @@ For [Helix](https://docs.helix-editor.com/languages.html), add to `languages.tom
 [language-server.northtalk]
 command = "node"
 args = ["/absolute/path/odgn-talk/tooling/cli/dist/main.js", "lsp"]
-config = { profile = "beginner" }
 
 [[language]]
 name = "northtalk"

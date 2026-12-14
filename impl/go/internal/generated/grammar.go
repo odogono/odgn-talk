@@ -14,7 +14,6 @@ type GrammarTable struct {
 	Operator       []GrammarTableOperatorEntry
 	Modifier       []GrammarTableModifierEntry
 	Decision       []GrammarTableDecisionEntry
-	Advanced       []GrammarTableAdvancedEntry
 	SyntaxError    []GrammarTableSyntaxErrorEntry
 	Units          GrammarTableUnits
 }
@@ -61,12 +60,6 @@ type GrammarTableModifierEntry struct {
 type GrammarTableDecisionEntry struct {
 	Name string
 	Rule string
-}
-
-type GrammarTableAdvancedEntry struct {
-	Construct string
-	Written   string
-	Beginner  string
 }
 
 type GrammarTableSyntaxErrorEntry struct {
@@ -996,58 +989,6 @@ var Grammar = GrammarTable{
 		GrammarTableDecisionEntry{
 			Name: "with-timeout",
 			Rule: "at the start of a statement, `with` followed by `timeout` opens a Timeout Block; otherwise `with` starts a Command Call",
-		},
-	},
-	Advanced: []GrammarTableAdvancedEntry{
-		GrammarTableAdvancedEntry{
-			Construct: "The pin",
-			Written:   "`^name` in a pattern, e.g. `{order: ^orderId}`",
-			Beginner:  "`{order: o} where o = orderId`",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "A pinned Binary Pattern size",
-			Written:   "`^n bytes`, or `^` inside a parenthesised size",
-			Beginner:  "a Guard on the length the pattern read, or `...rest` and then `bytes 1..n of rest`",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "The `code point` chunk",
-			Written:   "`code point 1 of s`, `code points 2..3 of s`",
-			Beginner:  "Characters",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "The `code points` property",
-			Written:   "`the code points of s`",
-			Beginner:  "Characters",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "`lazily`",
-			Written:   "after a Text Pattern element, e.g. `text lazily`",
-			Beginner:  "a narrower element",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "A computed message name",
-			Written:   "`send (e) with a to r`, e.g. `send (next) with order to me`",
-			Beginner:  "a `match` or `if` that picks between `send`s that name their message",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "A Recovery Offer",
-			Written:   "`offer name` with optional plain parameters and a recovery block",
-			Beginner:  "a local catch that calls an explicitly supplied policy callback",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "A Recovery Catch",
-			Written:   "`catch pattern before unwind` with an optional Guard",
-			Beginner:  "an ordinary local catch with an explicitly supplied policy callback",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "An offer choice",
-			Written:   "`choose offer name` with optional call arguments",
-			Beginner:  "a policy callback that returns a decision to a local catch",
-		},
-		GrammarTableAdvancedEntry{
-			Construct: "A spread in `send … with`",
-			Written:   "`...e` in a receiver-last `send`'s `with` list, e.g. `send (the name of m) with ...(the args of m) to other`",
-			Beginner:  "the arguments listed one by one in `with`",
 		},
 	},
 	SyntaxError: []GrammarTableSyntaxErrorEntry{

@@ -285,34 +285,6 @@
       "minItems": 1,
       "uniqueItems": true
     },
-    "advanced": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "construct": {
-            "type": "string",
-            "minLength": 1
-          },
-          "written": {
-            "type": "string",
-            "minLength": 1
-          },
-          "beginner": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "construct",
-          "written",
-          "beginner"
-        ],
-        "additionalProperties": false
-      },
-      "minItems": 1,
-      "uniqueItems": true
-    },
     "syntax_error": {
       "type": "array",
       "items": {
@@ -363,7 +335,6 @@
     "operator",
     "modifier",
     "decision",
-    "advanced",
     "syntax_error",
     "units"
   ]

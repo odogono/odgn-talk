@@ -19,7 +19,6 @@ let client: LanguageClient | undefined;
 const settings = () => {
   const config = workspace.getConfiguration('northtalk');
   return {
-    profile: config.get<string>('profile') || undefined,
     manifest: config.get<string>('manifest') || undefined,
   };
 };
