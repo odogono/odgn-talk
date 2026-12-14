@@ -3898,7 +3898,7 @@ pub const Group = struct {
         else
             try model.text(g.gpa, t.kind.?);
         defer data.release();
-        const outcome = try shape_check.run(g.gpa, g.gpa, failed.locals[t.arg + 1], data, false, &g.shape_cache);
+        const outcome = try shape_check.run(g.gpa, g.gpa, failed.locals[t.arg + 1], data, false, &g.shape_cache, std.math.maxInt(u64));
         defer outcome.release();
         var records: std.ArrayList(*Value) = .empty;
         defer records.deinit(g.gpa);
@@ -9170,7 +9170,8 @@ pub const Group = struct {
                 m.builtin = ops[0].text;
                 const shape_builtin = std.mem.eql(u8, ops[0].text, "conforms") or std.mem.eql(u8, ops[0].text, "check") or std.mem.eql(u8, ops[0].text, "explain");
                 const call = if (shape_builtin)
-                    builtins.shapeCall(a, gpa, ops[0].text, args, &raised, m, &g.shape_cache)
+                    // A Run's charges fault only at its base (see `execute`).
+                    builtins.shapeCall(a, gpa, ops[0].text, args, &raised, m, &g.shape_cache, if (run.base == 0) fuelLeft(run) else std.math.maxInt(u64))
                 else
                     builtins.call(a, gpa, ops[0].text, args, &raised, m);
                 const r = call catch |e| switch (e) {

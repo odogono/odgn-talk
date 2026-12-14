@@ -351,6 +351,10 @@ const deepFunction = (v: Value, path: (string | number)[]): Mismatch | null => {
 // Script Shape checks (chapter 7): Shapes as data, decoded and checked
 // iteratively so depth is bounded by the budgets, not the native stack.
 // `scanned` counts what the Built-in rates measure, failed work included.
+// Shared parts count at each occurrence, so a small value can stand for
+// exponentially much work: given a `limit`, decoding and matching stop
+// once `scanned` passes it and report `over`, and the caller's charge,
+// which can't be covered, faults instead (#2523).
 // ---------------------------------------------------------------------------
 
 export type Path = readonly (string | number)[];
@@ -407,31 +411,41 @@ type DecodeFrame =
     }
   | { acc: FieldAcc; key: string; optional: boolean; t: 'fieldDone' };
 
-const decodedShapes = new WeakMap<
-  Value,
-  { error?: ShapeDefinitionError; scanned: number; shape?: Shape }
->();
+export type DecodedShape = {
+  error?: ShapeDefinitionError;
+  /** Decoding stopped once `scanned` passed the limit. */
+  over?: true;
+  scanned: number;
+  shape?: Shape;
+};
+
+const decodedShapes = new WeakMap<Value, DecodedShape>();
 
 /**
  * `decodeShape`, kept per Shape data value: values are immutable, and a
  * Constant's Shape data is decoded once per load rather than per test.
- * The scanned count is kept too, so the Fuel charged is unchanged.
+ * The scanned count is kept too, so the Fuel charged is unchanged. A
+ * decoding stopped at its limit is not kept.
  */
 export const decodeShapeCached = (
   data: Value,
-): { error?: ShapeDefinitionError; scanned: number; shape?: Shape } => {
+  limit = Infinity,
+): DecodedShape => {
   let decoded = decodedShapes.get(data);
   if (!decoded) {
-    decoded = decodeShape(data);
-    decodedShapes.set(data, decoded);
+    decoded = decodeShape(data, limit);
+    if (!decoded.over) {
+      decodedShapes.set(data, decoded);
+    }
   }
   return decoded;
 };
 
-/** Reads Shape data into a Shape, or gives the first definition error. */
-export const decodeShape = (
-  data: Value,
-): { error?: ShapeDefinitionError; scanned: number; shape?: Shape } => {
+/**
+ * Reads Shape data into a Shape, or gives the first definition error, or
+ * stops once `scanned` passes `limit`.
+ */
+export const decodeShape = (data: Value, limit = Infinity): DecodedShape => {
   let scanned = 0;
   const results: Shape[] = [];
   const stack: DecodeFrame[] = [{ data, path: [], t: 'enter' }];
@@ -444,6 +458,9 @@ export const decodeShape = (
     scanned,
   });
   while (stack.length) {
+    if (scanned > limit) {
+      return { over: true, scanned };
+    }
     const frame = stack.pop()!;
     switch (frame.t) {
       case 'wrap':
@@ -689,13 +706,15 @@ type CheckFrame =
 /**
  * Every mismatch of `v` against `s`, or only the first when `first`:
  * the traversal of chapter 7, with failed union alternatives grouped.
+ * Stops, `over`, once `scanned` passes `limit`.
  */
 export const shapeDiagnostics = (
   v: Value,
   s: Shape,
   first: boolean,
   scanned: number,
-): { diags: ShapeDiagnostic[]; scanned: number } => {
+  limit = Infinity,
+): { diags: ShapeDiagnostic[]; over?: true; scanned: number } => {
   const root: Sink = { diags: [] };
   const discarded = new Set<number>();
   let trials = 0;
@@ -778,6 +797,9 @@ export const shapeDiagnostics = (
       value,
     });
   while (stack.length) {
+    if (scanned > limit) {
+      return { diags: root.diags, over: true, scanned };
+    }
     const frame = stack.pop()!;
     if (discarded.has(frame.trial)) {
       continue;

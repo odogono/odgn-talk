@@ -1,0 +1,17 @@
+# shared-shape-checks: Shape data and values built from shared Constants
+# have exponentially many logical nodes but are cheap to build. A Shape
+# check charges every node as if unshared, so against such data it ends
+# in a Fuel Limit Fault at the check's instruction, before it does
+# anything. A Core stops its walk once the charge can't be covered rather
+# than finishing it first, which a Trace can't show; each Core's unit
+# tests time that on deeper chains (spec chapter 7, Shape checks; #2523).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "shapes"
+source = "shapes.talk"

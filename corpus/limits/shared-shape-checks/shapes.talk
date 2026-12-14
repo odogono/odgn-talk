@@ -1,0 +1,71 @@
+-- shapes.talk: the shared-shape-checks case. Each chain of Constants
+-- shares its previous link twice, so link n has about 2^n logical nodes
+-- through n + 1 distinct ones; a Shape check charges every logical node
+-- (chapter 7). Saves write Constants unshared, so the chains stop at 12.
+
+-- Shape data: C12 is a closed map of two fields, each C11.
+constant C0 = "number"
+constant C1 = {map: [{key: "a", shape: C0}, {key: "b", shape: C0}]}
+constant C2 = {map: [{key: "a", shape: C1}, {key: "b", shape: C1}]}
+constant C3 = {map: [{key: "a", shape: C2}, {key: "b", shape: C2}]}
+constant C4 = {map: [{key: "a", shape: C3}, {key: "b", shape: C3}]}
+constant C5 = {map: [{key: "a", shape: C4}, {key: "b", shape: C4}]}
+constant C6 = {map: [{key: "a", shape: C5}, {key: "b", shape: C5}]}
+constant C7 = {map: [{key: "a", shape: C6}, {key: "b", shape: C6}]}
+constant C8 = {map: [{key: "a", shape: C7}, {key: "b", shape: C7}]}
+constant C9 = {map: [{key: "a", shape: C8}, {key: "b", shape: C8}]}
+constant C10 = {map: [{key: "a", shape: C9}, {key: "b", shape: C9}]}
+constant C11 = {map: [{key: "a", shape: C10}, {key: "b", shape: C10}]}
+constant C12 = {map: [{key: "a", shape: C11}, {key: "b", shape: C11}]}
+
+-- A value: V12 is a list of two V11s.
+constant V0 = 1
+constant V1 = [V0, V0]
+constant V2 = [V1, V1]
+constant V3 = [V2, V2]
+constant V4 = [V3, V3]
+constant V5 = [V4, V4]
+constant V6 = [V5, V5]
+constant V7 = [V6, V6]
+constant V8 = [V7, V7]
+constant V9 = [V8, V8]
+constant V10 = [V9, V9]
+constant V11 = [V10, V10]
+constant V12 = [V11, V11]
+
+-- A Shape for V12: lists of lists, 12 deep, of numbers.
+constant L0 = "number"
+constant L1 = {list: L0}
+constant L2 = {list: L1}
+constant L3 = {list: L2}
+constant L4 = {list: L3}
+constant L5 = {list: L4}
+constant L6 = {list: L5}
+constant L7 = {list: L6}
+constant L8 = {list: L7}
+constant L9 = {list: L8}
+constant L10 = {list: L9}
+constant L11 = {list: L10}
+constant L12 = {list: L11}
+
+script variable out
+
+-- Within budget: an existing charge, unchanged.
+on small
+  put conforms(5, C3) into out
+end small
+
+-- Validating the definition: 5 never reaches matching.
+on definition
+  put conforms(5, C12) into out
+end definition
+
+-- Matching: every leaf is a number, so no mismatch stops it.
+on matching
+  put conforms(V12, L12) into out
+end matching
+
+-- A data scan of a shared value under `any`.
+on scan
+  put explain(V12, "any") into out
+end scan

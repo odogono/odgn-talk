@@ -1,6 +1,10 @@
 //! Script Shape checks (chapter 7): Shapes as data, decoded and checked
 //! iteratively so depth is bounded by the budgets, not the call stack. The
 //! scanned count is what the Built-in rates measure, failed work included.
+//! Shared parts count at each occurrence, so a small value can stand for
+//! exponentially much work: decoding and matching stop once the count
+//! passes the caller's limit, the Fuel its Run has left, and report
+//! `over`, so the charge faults without doing the rest (#2523).
 //! Acceptance and diagnostics follow chapter 7 as the TS and Go Cores read
 //! it: a Function Value is `not encodable` only where a data scan (`any`,
 //! or an open map's extra field) meets it, and `wrong kind` elsewhere.
@@ -30,6 +34,8 @@ pub const Diagnostic = struct {
 
 pub const Outcome = struct {
     scanned: u64 = 0,
+    /// The check stopped once `scanned` passed its limit; nothing else is set.
+    over: bool = false,
     definition_error: ?DefinitionError = null,
     diagnostics: []Diagnostic = &.{},
     /// Values created for paths and missing fields; release after use.
@@ -65,8 +71,13 @@ const Ctx = struct {
     a: Allocator,
     gpa: Allocator,
     scanned: u64 = 0,
+    limit: u64 = std.math.maxInt(u64),
     kept: std.ArrayList(*Value) = .empty,
     definition_error: ?DefinitionError = null,
+
+    fn checkLimit(c: *const Ctx) error{OverLimit}!void {
+        if (c.scanned > c.limit) return error.OverLimit;
+    }
 
     fn invalid(c: *Ctx, reason: []const u8, path: []*Value, value: *Value) error{InvalidShape} {
         c.definition_error = .{ .reason = reason, .path = path, .value = value };
@@ -160,6 +171,7 @@ fn decode(c: *Ctx, data: *Value) !*Shape {
         for (stack.items) |frame| if (frame == .field_done) c.gpa.free(frame.field_done.key);
     }
     while (stack.items.len > 0) {
+        try c.checkLimit();
         const frame = stack.orderedRemove(stack.items.len - 1);
         switch (frame) {
             .wrap => |k| {
@@ -379,6 +391,7 @@ fn diagnostics(c: *Ctx, v: *Value, s: *const Shape, first: bool) ![]Diagnostic {
     var m: Matcher = .{ .c = c, .first = first };
     try m.push(.{ .node = .{ .v = v, .s = s, .path = &.{}, .out = root, .trial = 0 } });
     while (m.stack.items.len > 0) {
+        try c.checkLimit();
         const frame = m.stack.orderedRemove(m.stack.items.len - 1);
         if (m.discarded.contains(frame.trialOf())) continue;
         switch (frame) {
@@ -626,10 +639,10 @@ fn releaseEntry(e: Cache.Entry) void {
 }
 
 /// Decodes `data` as a Shape, or reads it from `cache`, and checks `v`
-/// against it, first mismatch only when `first`. The caller releases the
-/// outcome after use.
-pub fn run(a: Allocator, gpa: Allocator, v: *Value, data: *Value, first: bool, cache: ?*Cache) !Outcome {
-    var c: Ctx = .{ .a = a, .gpa = gpa };
+/// against it, first mismatch only when `first`, stopping `over` once
+/// `scanned` passes `limit`. The caller releases the outcome after use.
+pub fn run(a: Allocator, gpa: Allocator, v: *Value, data: *Value, first: bool, cache: ?*Cache, limit: u64) !Outcome {
+    var c: Ctx = .{ .a = a, .gpa = gpa, .limit = limit };
     const shape = if (cache) |k| if (k.find(data)) |hit| blk: {
         c.scanned = hit.scanned;
         break :blk hit.shape.retain();
@@ -641,13 +654,20 @@ pub fn run(a: Allocator, gpa: Allocator, v: *Value, data: *Value, first: bool, c
                 .definition_error = c.definition_error.?,
                 .kept = c.kept.items,
             },
+            error.OverLimit => return .{ .scanned = c.scanned, .over = true, .kept = c.kept.items },
             else => return e,
         };
         if (cache) |k| k.put(data, s, c.scanned);
         break :blk s;
     };
     errdefer decoded.release();
-    const diags = try diagnostics(&c, v, decoded, first);
+    const diags = diagnostics(&c, v, decoded, first) catch |e| switch (e) {
+        error.OverLimit => {
+            decoded.release();
+            return .{ .scanned = c.scanned, .over = true, .kept = c.kept.items };
+        },
+        else => return e,
+    };
     return .{
         .scanned = c.scanned,
         .diagnostics = diags,
@@ -660,7 +680,10 @@ pub fn run(a: Allocator, gpa: Allocator, v: *Value, data: *Value, first: bool, c
 /// definition error. The caller releases the outcome, not the Shape.
 pub fn check(a: Allocator, gpa: Allocator, v: *Value, s: *const Shape, first: bool) !Outcome {
     var c: Ctx = .{ .a = a, .gpa = gpa };
-    const diags = try diagnostics(&c, v, s, first);
+    const diags = diagnostics(&c, v, s, first) catch |e| switch (e) {
+        error.OverLimit => unreachable, // no limit
+        else => |other| return other,
+    };
     return .{ .scanned = c.scanned, .diagnostics = diags, .kept = c.kept.items };
 }
 
@@ -730,7 +753,7 @@ fn runCase(a: Allocator, gpa: Allocator, value_text: []const u8, shape_text: []c
     // Built-in's arguments are alive for the call.
     const v = try display.parse(a, value_text, .{});
     const data = try display.parse(a, shape_text, .{});
-    return run(a, gpa, v, data, first, null);
+    return run(a, gpa, v, data, first, null, std.math.maxInt(u64));
 }
 
 test "Script Shape checks decode, match and group union alternatives" {
@@ -807,16 +830,66 @@ test "Script Shape checks read a kept Shape with the same scanned count" {
     const data = try display.parse(gpa, "{map: [{key: \"x\", shape: \"number\"}]}", .{});
     defer data.release();
     const v = try display.parse(a, "{x: 1}", .{});
-    const first = try run(a, gpa, v, data, true, &cache);
+    const first = try run(a, gpa, v, data, true, &cache, std.math.maxInt(u64));
     defer first.release();
     try testing.expect(cache.find(data) != null);
-    const again = try run(a, gpa, v, data, true, &cache);
+    const again = try run(a, gpa, v, data, true, &cache, std.math.maxInt(u64));
     defer again.release();
     try testing.expectEqual(first.scanned, again.scanned);
     try testing.expectEqual(first.shape.?, again.shape.?);
     const bad = try display.parse(a, "\"bogus\"", .{});
-    const failed = try run(a, gpa, v, bad, true, &cache);
+    const failed = try run(a, gpa, v, bad, true, &cache, std.math.maxInt(u64));
     defer failed.release();
     try testing.expect(failed.definition_error != null);
     try testing.expect(cache.find(bad) == null);
+}
+
+test "Script Shape checks stop once scanned passes the limit (#2523)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const gpa = testing.allocator;
+    // Shape data sharing one part at every level: 2^60 logical nodes.
+    var data = try model.text(gpa, "number");
+    defer data.release();
+    var value = try model.scalar(gpa, .{ .number = model.Decimal.fromInt(@as(i64, 1)) });
+    defer value.release();
+    for (0..60) |_| {
+        const key_a = try model.text(gpa, "a");
+        defer key_a.release();
+        const key_b = try model.text(gpa, "b");
+        defer key_b.release();
+        const fa = try model.map(gpa, &.{ .{ .key = "key", .value = key_a }, .{ .key = "shape", .value = data } });
+        defer fa.release();
+        const fb = try model.map(gpa, &.{ .{ .key = "key", .value = key_b }, .{ .key = "shape", .value = data } });
+        defer fb.release();
+        const fields = try model.list(gpa, &.{ fa, fb });
+        defer fields.release();
+        const next = try model.map(gpa, &.{.{ .key = "map", .value = fields }});
+        data.release();
+        data = next;
+        const pair = try model.list(gpa, &.{ value, value });
+        value.release();
+        value = pair;
+    }
+    var cache: Cache = .{};
+    defer cache.deinit();
+    const five = try display.parse(a, "5", .{});
+    const decoding = try run(a, gpa, five, data, true, &cache, 1000);
+    defer decoding.release();
+    try testing.expect(decoding.over);
+    try testing.expect(decoding.scanned > 1000 and decoding.scanned < 1100);
+    try testing.expect(cache.find(data) == null);
+    // Matching a value sharing one part at every level.
+    var list_shape = try model.text(gpa, "number");
+    defer list_shape.release();
+    for (0..60) |_| {
+        const next = try model.map(gpa, &.{.{ .key = "list", .value = list_shape }});
+        list_shape.release();
+        list_shape = next;
+    }
+    const matching = try run(a, gpa, value, list_shape, false, null, 5000);
+    defer matching.release();
+    try testing.expect(matching.over);
+    try testing.expect(matching.scanned > 5000 and matching.scanned < 5100);
 }
