@@ -40,7 +40,7 @@ export default defineConfig({
         {
           label: 'Learn',
           items: [
-            { label: 'NorthTalk Workshop', link: '/learn/' },
+            { label: 'NorthTalk Workshop (preview)', link: '/learn/' },
             'learn/tour',
             'learn/idioms',
             'learn/concepts',

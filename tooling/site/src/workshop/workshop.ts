@@ -86,7 +86,6 @@ let worker: Worker | undefined;
 let frame: Frame | undefined;
 let slow = false;
 let dirty = false;
-let ready = false;
 let ticking = 0;
 let validation = 0;
 let watchdog = 0;
@@ -180,7 +179,6 @@ const disconnect = () => {
   watchdog = 0;
   worker?.terminate();
   worker = undefined;
-  ready = false;
 };
 const fail = (text: string) => {
   disconnect();
@@ -204,18 +202,21 @@ const send = (command: Command) => {
 
 const render = (data: Frame) => {
   frame = data;
-  ready = true;
   const light = byId('light');
   light.hidden = !data.visible;
   light.style.setProperty('--glow', data.fill);
   byId('tower').classList.toggle('used', Boolean(data.line));
-  byId('status').textContent =
+  const status = byId('status');
+  const description =
     (data.visible ? 'Light on' : 'Light off') +
     (data.paused
       ? ' · paused'
       : data.runs.length
         ? ' · ' + data.runs.length + ' waiting'
         : '');
+  if (status.textContent !== description) {
+    status.textContent = description;
+  }
   byId('beamState').textContent =
     'beam · ' + (data.visible ? 'visible' : 'hidden') + ' · ' + data.fill;
   byId('runs').replaceChildren(
@@ -312,15 +313,16 @@ button('tower').onclick = () => {
     notice('Press Run to use your changes.');
     return;
   }
-  if (frame?.paused && ready) {
-    notice('Resume the Run before clicking the lighthouse.');
-    return;
-  }
-  if (!ready) {
+  if (!worker) {
     run(true);
     return;
   }
+  if (frame?.paused) {
+    notice('Resume the Run before clicking the lighthouse.');
+    return;
+  }
   notice('');
+  // Early clicks queue behind start, even before the first frame arrives.
   send({ kind: 'click' });
 };
 button('reset').onclick = () => {
@@ -375,13 +377,16 @@ byId('colours').onclick = e => {
   if (!colour) {
     return;
   }
-  const hex = /#([\da-f]{6})\b/i.exec(source());
-  if (!hex) {
-    notice('Put a six-digit colour like "#ffcf68" in the Script first.');
+  const fill = /^(\s*set\s+the\s+fill\s+of\s+beam\s+to\s+")#[\da-f]{6}"/im.exec(
+    source(),
+  );
+  if (!fill) {
+    notice('Use a colour literal like set the fill of beam to "#ffcf68".');
     return;
   }
+  const from = fill.index + fill[1]!.length;
   view.dispatch({
-    changes: { from: hex.index, to: hex.index + hex[0].length, insert: colour },
+    changes: { from, to: from + 7, insert: colour },
   });
   run(true);
 };

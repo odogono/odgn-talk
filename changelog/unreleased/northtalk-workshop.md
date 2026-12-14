@@ -3,4 +3,4 @@ type: feat
 scope: tools
 ---
 
-Try the NorthTalk Workshop prototype on the language site to edit a lighthouse Script and watch two clicks start overlapping Runs.
+Try three interactive Lighthouse lessons in the NorthTalk Workshop preview, check the timing of your signal and watch two clicks start overlapping Runs.
