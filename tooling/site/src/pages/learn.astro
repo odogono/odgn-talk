@@ -94,6 +94,7 @@ const first = '#' + lessons[0]!.id;
             <button id="reset" title="Restore the original example" aria-label="Reset code">↺</button>
             <button id="run" class="primary"><svg viewBox="0 0 20 20"><path d="M5 3v14l12-7Z" fill="currentColor"/></svg>Run</button>
           </div>
+          <output id="counter" aria-atomic="true" hidden>Script Variable <code id="count"></code></output>
           <div id="code"></div>
           <div class="notice" id="message" role="status" hidden></div>
           <details id="watch">

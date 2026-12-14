@@ -629,6 +629,20 @@ details p {
   color: var(--muted);
   padding: 0 4px;
 }
+#counter {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 14px;
+}
+#counter code {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
 #code {
   font-size: clamp(15px, 1.2vw, 19px);
   line-height: 1.65;

@@ -3,5 +3,6 @@
   { "id": "colour", "number": 2, "scene": "lighthouse", "control": "colours" },
   { "id": "flash", "number": 3, "scene": "lighthouse", "challenge": true },
   { "id": "signal", "number": 4, "scene": "lighthouse", "challenge": true },
+  { "id": "count", "number": 5, "scene": "lighthouse", "challenge": true },
   { "id": "two-clicks", "number": 6, "scene": "lighthouse", "control": "pair", "preview": true }
 ]

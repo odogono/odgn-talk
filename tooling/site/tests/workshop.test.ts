@@ -7,6 +7,7 @@ import {
   sharedLinkOf,
 } from '../../creative/src/shared-link';
 import { loadLessons } from '../src/workshop/lessons';
+import type { Command, Reply } from '../src/workshop/runtime.worker';
 import { scenes } from '../src/workshop/scene';
 
 const read = (path: string) =>
@@ -50,6 +51,12 @@ test('points authors to invalid prose, scene names and timings', () => {
   expect(() =>
     changed('flash/check.json', read('flash/check.json').replace('3000', '-1')),
   ).toThrow(/check.json.*durationMs/s);
+  expect(() =>
+    changed(
+      'count/check.json',
+      read('count/check.json').replace('[0, 1, 2, 3]', '[0]'),
+    ),
+  ).toThrow(/check.json.*counts/s);
 });
 
 for (const lesson of lessons) {
@@ -153,6 +160,67 @@ test('Send a signal follows late deadlines even after the last gap', () => {
     observe('  wait 1 s\n  wait 2 s\n  show beam\n  wait 1 ms\n  hide beam'),
   ).toContain('6 s');
   expect(observe('  wait 5 s\n  hide beam')).toBe(check.success);
+});
+
+const count = lessons.find(item => item.id === 'count')!;
+
+test('Keep count shows the running total while stepping and starts fresh on Run', async () => {
+  expect(lessons[lessons.indexOf(signal) + 1]).toBe(count);
+  expect(count.number).toBe(5);
+  const worker = new Worker(
+    new URL('../src/workshop/runtime.worker.ts', import.meta.url).href,
+  );
+  const send = (command: Command) =>
+    new Promise<Reply>((resolve, reject) => {
+      worker.onmessage = event => resolve(event.data);
+      worker.onerror = event => reject(new Error(event.message));
+      worker.postMessage(command);
+    });
+  const start = (click: boolean) =>
+    send({
+      kind: 'start',
+      scene: count.scene,
+      source: count.source,
+      counter: 'signals',
+      click,
+      pair: false,
+    });
+  try {
+    expect(await start(false)).toMatchObject({ count: '0' });
+    expect(await send({ kind: 'step' })).toMatchObject({
+      paused: true,
+      count: '0',
+    });
+    expect(await send({ kind: 'step' })).toMatchObject({ line: 4, count: '0' });
+    expect(await send({ kind: 'step' })).toMatchObject({ line: 5, count: '2' });
+    await send({ kind: 'resume' });
+    expect(await send({ kind: 'click' })).toMatchObject({ count: '4' });
+    expect(await start(true)).toMatchObject({ count: '2' });
+    expect(await start(false)).toMatchObject({ count: '0' });
+  } finally {
+    worker.terminate();
+  }
+});
+
+test('Keep count checks the starting value and each click after waits', () => {
+  const { check, solution } = count.challenge!;
+  const observe = (source: string) => scenes[count.scene].check(source, check);
+  expect(observe(count.source)).toContain('click 1');
+  expect(observe(solution.replace('= 0', '= 0.0'))).toBe(check.success);
+  expect(observe(solution.replace('= 0', '= "0"'))).toContain(
+    'numeric Script Variable',
+  );
+  expect(observe(solution.replace('= 0', '= 1'))).toContain('Before');
+  expect(observe(solution.replace('add 1 to', 'put 1 into'))).toContain(
+    'click 2',
+  );
+  expect(
+    observe(solution.replace('hide beam', 'hide beam\n  put 0 into signals')),
+  ).toContain('click 1');
+  expect(observe(solution.replace('add 1 to', 'put signals + 1 into'))).toBe(
+    check.success,
+  );
+  expect(observe(solution.replaceAll('signals', 'other'))).toContain('signals');
 });
 
 test('Folio receives the edited Script from the same scene', async () => {

@@ -16,7 +16,7 @@ const entry = z.strictObject({
   preview: z.boolean().optional(),
   challenge: z.boolean().optional(),
 });
-const check = z.strictObject({
+const beamCheck = z.strictObject({
   label: text,
   success: text,
   followDeadlines: z.boolean().optional(),
@@ -30,7 +30,16 @@ const check = z.strictObject({
     )
     .min(1),
 });
-export type BeamCheck = z.infer<typeof check>;
+const counterCheck = z.strictObject({
+  label: text,
+  success: text,
+  counter: text.regex(/^[A-Z_a-z]\w*$/),
+  counts: z.array(z.int()).min(2),
+});
+const check = z.union([beamCheck, counterCheck]);
+export type LessonCheck = z.infer<typeof check>;
+export type BeamCheck = z.infer<typeof beamCheck>;
+export type CounterCheck = z.infer<typeof counterCheck>;
 
 type Read = (path: string) => string | undefined;
 

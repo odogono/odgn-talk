@@ -5,7 +5,7 @@ Copy [Make it flash](flash/lesson.md) for a checked challenge or [Turn on the li
 ## Add a lesson
 
 1. Copy the example folder beside the original. Name the copy with a stable ID such as `short-flash`. Use lowercase letters, digits and single hyphens, starting with a letter. The names `map`, `theme` and `last` are reserved.
-2. Insert an entry in [manifest.json](manifest.json) where the lesson belongs in the list. For example, `{ "id": "short-flash", "number": 5, "scene": "lighthouse", "challenge": true }`. Give it a unique positive number. The array controls navigation. The ID controls the folder, link and saved draft. Keep it unchanged when reordering or renaming a lesson.
+2. Insert an entry in [manifest.json](manifest.json) where the lesson belongs in the list. For example, `{ "id": "short-flash", "number": 7, "scene": "lighthouse", "challenge": true }`. Give it a unique positive number. The array controls navigation. The ID controls the folder, link and saved draft. Keep it unchanged when reordering or renaming a lesson.
 3. Write `lesson.md` and `starter.talk`. For a challenge also write `solution.talk` and `check.json`. Omit `challenge` for an open exercise.
 4. Run `bun run --cwd tooling/site test` and `bun run --cwd tooling/site build` from the repository root. Start `bun run --cwd tooling/site dev` and open the lesson by its fragment, for example `/learn/#short-flash`. Check reset, reload and Open in Folio.
 
@@ -31,4 +31,10 @@ For the flash challenge the beam must be visible from 0 up to 3000 ms and hidden
 
 By default the check stops at the last boundary. Set `followDeadlines` to `true` to require the final visibility at every remaining Script deadline. [Send a signal](signal/check.json) alternates six half-second intervals and uses this option to catch a fourth flash even if it starts after three seconds. The same 1,000 Pump limit applies to the whole check.
 
-The [site tests](../tests/workshop.test.ts) run in [tooling CI](../../../.woodpecker/tooling.yaml). The current starters light the beam on the first click. A challenge starter should miss the target and its [worked solution](flash/solution.talk) should pass. A different kind of observation, such as reading a counter, needs support in the [scene binding](../src/workshop/scene.ts).
+## Check a counter
+
+[Keep count](count/check.json) uses `counter` and `counts` in place of `intervals`. Name a numeric Script Variable on the lighthouse button. The editor shows its live value, including at a debugger stop. The first integer in `counts` is the starting value. Each following integer is the expected value after one more click. For example, `[0, 1, 2, 3]` checks the initial zero and three clicks in a single fresh scene. The checker advances the clock through scheduled waits before each reading, with the same 1,000 Pump limit.
+
+## Test a lesson
+
+The [site tests](../tests/workshop.test.ts) run in [tooling CI](../../../.woodpecker/tooling.yaml). The current starters light the beam on the first click. A challenge starter should miss the target and its [worked solution](flash/solution.talk) should pass. A new kind of observation needs support in the [scene binding](../src/workshop/scene.ts).

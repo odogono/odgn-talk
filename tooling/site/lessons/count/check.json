@@ -1,0 +1,6 @@
+{
+  "label": "Check my count",
+  "success": "Log correct! Starting at zero, three clicks gave 1, 2, 3.",
+  "counter": "signals",
+  "counts": [0, 1, 2, 3]
+}

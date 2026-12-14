@@ -1,0 +1,8 @@
+script variable signals = 0
+
+on click {button: 0}
+  add 1 to signals
+  show beam
+  wait 500 ms
+  hide beam
+end click
