@@ -1,20 +1,22 @@
 import { sharedLinkFor } from '../../../creative/src/shared-link';
-import type { BeamCheck, Lesson } from './lessons';
+import type { Lesson, LessonCheck } from './lessons';
 import { scenes } from './scene';
 
 export type Command =
   | {
       click: boolean;
+      counter?: string;
       kind: 'start';
       pair: boolean;
       scene: Lesson['scene'];
       source: string;
     }
-  | { check: BeamCheck; kind: 'check'; source: string }
+  | { check: LessonCheck; kind: 'check'; source: string }
   | { kind: 'validate' | 'share'; source: string }
   | { kind: 'click' | 'step' | 'pause' | 'resume' | 'tick' };
 export type Frame = {
   active: boolean;
+  count?: string;
   events: string[];
   fill: string;
   kind: 'frame';
@@ -30,6 +32,7 @@ export type Reply =
 const post = (data: Reply) => self.postMessage(data);
 let binding: (typeof scenes)[Lesson['scene']];
 let current: ReturnType<typeof binding.open>;
+let counter: string | undefined;
 let now = 0n;
 let deadline: bigint | undefined;
 let secondClick = false;
@@ -141,7 +144,8 @@ const advance = (kind: Command['kind']) => {
       break;
     }
   }
-  const runs = play.inspection().scripts.flatMap(s =>
+  const inspection = play.inspection();
+  const runs = inspection.scripts.flatMap(s =>
     s.runs.map(run => {
       const remaining =
         run.until === undefined
@@ -167,6 +171,7 @@ const advance = (kind: Command['kind']) => {
   }
   post({
     kind: 'frame',
+    count: counter && current.readCount(counter, inspection),
     line,
     time: Number(now) / 1e6,
     events: events.splice(0),
@@ -210,6 +215,7 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
       }
       case 'start':
         binding = scenes[data.scene];
+        counter = data.counter;
         start(data.source, data.pair);
         advance(data.click ? 'click' : 'start');
         return;

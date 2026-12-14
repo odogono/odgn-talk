@@ -182,6 +182,7 @@ const disconnect = () => {
 };
 const fail = (text: string) => {
   disconnect();
+  byId('counter').hidden = true;
   notice(text, true);
   byId('status').textContent = 'Stopped · edit and Run';
   button('pause').disabled = button('step').disabled = true;
@@ -200,8 +201,15 @@ const send = (command: Command) => {
   worker.postMessage(command);
 };
 
-const render = (data: Frame) => {
+const render = (data: Frame, counter?: string) => {
   frame = data;
+  if (counter) {
+    const output = byId('count');
+    const value = counter + ' = ' + (data.count ?? 'unavailable');
+    if (output.textContent !== value) {
+      output.textContent = value;
+    }
+  }
   const light = byId('light');
   light.hidden = !data.visible;
   light.style.setProperty('--glow', data.fill);
@@ -267,6 +275,10 @@ const run = (click: boolean, pair = false) => {
   byId('clock').textContent = '0.00 s';
   byId('runs').textContent = byId('beamState').textContent = '';
   button('step').disabled = button('pause').disabled = true;
+  const check = lesson.challenge?.check;
+  const counter = check && 'counter' in check ? check.counter : undefined;
+  byId('counter').hidden = !counter;
+  byId('count').textContent = '';
   const session = new Worker('/workshop/runtime.worker.js', { type: 'module' });
   worker = session;
   session.onerror = () =>
@@ -279,7 +291,7 @@ const run = (click: boolean, pair = false) => {
     watchdog = 0;
     switch (data.kind) {
       case 'frame':
-        render(data);
+        render(data, counter);
         break;
       case 'validate':
         if (dirty) {
@@ -305,7 +317,14 @@ const run = (click: boolean, pair = false) => {
         break;
     }
   };
-  send({ kind: 'start', scene: lesson.scene, source: loaded, click, pair });
+  send({
+    kind: 'start',
+    scene: lesson.scene,
+    source: loaded,
+    click,
+    pair,
+    counter,
+  });
 };
 button('run').onclick = () => run(true);
 button('tower').onclick = () => {

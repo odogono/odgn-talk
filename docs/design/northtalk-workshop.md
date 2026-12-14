@@ -62,7 +62,7 @@ Author a chapter with Markdown, shared assets and one folder per lesson. A lesso
 
 ## Proposed first-release roadmap
 
-The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers lessons 1–4 and a preview of 6. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
+The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers lessons 1–5 and a preview of 6. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
 
 ### 1. Send a signal
 
@@ -72,7 +72,9 @@ Lessons 3 and 4 share the [lesson format](../../tooling/site/lessons/README.md),
 
 ### 2. Keep count and finish the two-click lesson
 
-Introduce a Script Variable in lesson 5 and show its value after each click. Let the learner distinguish a new click from a fresh start. In lesson 6, collect a prediction before revealing the explanation. Link each Run to its source line, remaining wait and effect on the shared beam. Check that a reader can follow both Runs from the text log alone.
+In lesson 5 the keeper’s log counts each signal twice. The learner watches the Script Variable change beside the code, steps through the addition and fixes the count. Another click retains the running total. Run starts a fresh scene and sends one click.
+
+In lesson 6, collect a prediction before revealing the explanation. Link each Run to its source line, remaining wait and effect on the shared beam. Check that a reader can follow both Runs from the text log alone.
 
 ### 3. Bring in the boat
 
