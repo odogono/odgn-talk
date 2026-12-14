@@ -1,0 +1,37 @@
+{
+  "label": "Check my signal",
+  "success": "The boat spotted Northhaven! Three short flashes, then darkness.",
+  "followDeadlines": true,
+  "intervals": [
+    {
+      "visible": true,
+      "durationMs": 500,
+      "feedback": "The beam is dark at {time} s. Start the first flash on the click and keep it lit for half a second."
+    },
+    {
+      "visible": false,
+      "durationMs": 500,
+      "feedback": "The boat sees a steady light instead of a gap at {time} s. Hide the beam after half a second, then wait half a second before showing it again."
+    },
+    {
+      "visible": true,
+      "durationMs": 500,
+      "feedback": "One flash came through, but the beam is dark during the second flash at {time} s. Check the repeat count and keep each flash lit for half a second."
+    },
+    {
+      "visible": false,
+      "durationMs": 500,
+      "feedback": "The beam is shining through the second gap at {time} s. Keep it dark until the third flash starts at 2 s."
+    },
+    {
+      "visible": true,
+      "durationMs": 500,
+      "feedback": "Two flashes came through, but the beam is dark during the third flash at {time} s. Check the repeat count and the length of each flash."
+    },
+    {
+      "visible": false,
+      "durationMs": 500,
+      "feedback": "The beam is on at {time} s. Leave it dark after the third flash."
+    }
+  ]
+}

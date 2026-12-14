@@ -62,13 +62,13 @@ Author a chapter with Markdown, shared assets and one folder per lesson. A lesso
 
 ## Proposed first-release roadmap
 
-The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers lessons 1–3 and a preview of 6. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
+The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers lessons 1–4 and a preview of 6. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
 
 ### 1. Send a signal
 
-Build lesson 4 around the keeper's request for three short flashes from one click. Let the learner predict the pattern, change the repetition count and see the result. Check the beam's actual on and off transitions on a controlled clock. A steady light and two flashes should each get useful, different feedback. Accept equivalent solutions.
+In lesson 4 the keeper asks for three short flashes from one click. The learner predicts the pattern, changes the repetition count and watches the beam. A controlled clock checks each flash and gap, including any later change that lights the beam again. A steady light and too few flashes get different feedback.
 
-Use this lesson to establish the smallest reusable authoring format. Move lesson 3's starter, prose, hints, solution and challenge into lesson files, then add lesson 4 using the same format. Keep existing links and saved drafts. The milestone is complete when both lessons run through the same interface, CI verifies both solutions, and the interface contains no special case for lesson 4.
+Lessons 3 and 4 share the [lesson format](../../tooling/site/lessons/README.md), renderer and Lighthouse scene. CI runs both starters and worked solutions, including equivalent signals written with different code.
 
 ### 2. Keep count and finish the two-click lesson
 

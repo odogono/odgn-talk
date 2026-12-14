@@ -89,35 +89,70 @@ test('two clicks overlap while the first waits', () => {
 
 test('Make it flash checks the whole signal and accepts equivalent solutions', () => {
   const { check } = flash.challenge!;
-  const signal = (wait: string) =>
+  const observe = (wait: string) =>
     scenes[flash.scene].check(flash.source.replace('wait 2 s', wait), check);
-  expect(signal('wait 2 s')).toContain('dark at 2 s');
-  expect(signal('wait 3001 ms')).toContain('still shining at 3 s');
-  expect(signal('wait 1 s\n  wait 2 s')).toBe(check.success);
+  expect(observe('wait 2 s')).toContain('dark at 2 s');
+  expect(observe('wait 3001 ms')).toContain('still shining at 3 s');
+  expect(observe('wait 1 s\n  wait 2 s')).toBe(check.success);
   expect(
-    signal('wait 1 s\n  hide beam\n  wait 1 ms\n  show beam\n  wait 1999 ms'),
+    observe('wait 1 s\n  hide beam\n  wait 1 ms\n  show beam\n  wait 1999 ms'),
   ).toContain('dark at 1 s');
   expect(
-    signal('wait 3 s\n  hide beam\n  wait 500 ms\n  show beam\n  wait 1 ms'),
+    observe('wait 3 s\n  hide beam\n  wait 500 ms\n  show beam\n  wait 1 ms'),
   ).toContain('still shining at 3.5 s');
+  // This lesson checks only the first four seconds.
+  expect(
+    observe('wait 3 s\n  hide beam\n  wait 2 s\n  show beam\n  wait 1 ms'),
+  ).toBe(check.success);
 });
 
-test('a second authored timing pattern uses the same binding', () => {
-  const { check } = flash.challenge!;
-  const [on, off] = check.intervals;
-  const pattern = { ...check, intervals: [on!, off!, on!, off!] };
-  const repeat = `on click {button: 0}
-  repeat 2 times
-    show beam
-    wait 3 s
-    hide beam
-    wait 1 s
-  end repeat
-end click`;
-  expect(scenes[flash.scene].check(repeat, pattern)).toBe(check.success);
+const signal = lessons.find(item => item.id === 'signal')!;
+
+test('Send a signal follows Make it flash and counts distinct flashes', () => {
+  expect(lessons[lessons.indexOf(flash) + 1]).toBe(signal);
+  expect(signal.number).toBe(4);
+  const { check } = signal.challenge!;
+  const observe = (source: string) => scenes[signal.scene].check(source, check);
+  expect(observe(signal.source.replace('2 times', '1 times'))).toContain(
+    'One flash',
+  );
+  expect(observe(signal.source)).toContain('third flash at 2 s');
+  expect(observe('on click {button: 0}\n  show beam\nend click')).toContain(
+    'steady light',
+  );
+  expect(observe(signal.source.replace('2 times', '3 times'))).toBe(
+    check.success,
+  );
+  expect(observe(signal.source.replace('2 times', '4 times'))).toContain(
+    'dark after the third flash',
+  );
+});
+
+test('Send a signal accepts unrolled flashes and checks the final darkness', () => {
+  const { check } = signal.challenge!;
+  const pulse = '  show beam\n  wait 500 ms\n  hide beam\n';
+  const three = [pulse, pulse, pulse].join('  wait 500 ms\n');
+  const observe = (tail: string) =>
+    scenes[signal.scene].check(
+      'on click {button: 0}\n' + three + tail + 'end click',
+      check,
+    );
+  expect(observe('')).toBe(check.success);
+  expect(observe('  wait 250 ms\n  show beam\n')).toContain('2.75 s');
+});
+
+test('Send a signal follows late deadlines even after the last gap', () => {
+  const { check, solution } = signal.challenge!;
+  const observe = (tail: string) =>
+    scenes[signal.scene].check(
+      solution.replace('end click', tail + '\nend click'),
+      check,
+    );
+  expect(observe('  wait 1 ms\n  show beam')).toContain('3.001 s');
   expect(
-    scenes[flash.scene].check(flash.challenge!.solution, pattern),
-  ).toContain('dark at 4 s');
+    observe('  wait 1 s\n  wait 2 s\n  show beam\n  wait 1 ms\n  hide beam'),
+  ).toContain('6 s');
+  expect(observe('  wait 5 s\n  hide beam')).toBe(check.success);
 });
 
 test('Folio receives the edited Script from the same scene', async () => {

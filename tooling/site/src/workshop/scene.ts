@@ -65,11 +65,16 @@ const checkBeam = (source: string, check: BeamCheck) => {
     if (beam.visible !== expected.visible) {
       return expected.feedback.replaceAll('{time}', String(Number(now) / 1e6));
     }
-    if (now === boundary) {
-      return check.success;
-    }
     const next = result.nextDeadline;
-    now = next !== undefined && next < boundary ? next : boundary;
+    if (now >= boundary) {
+      // A complete signal must keep its final state at every later deadline.
+      if (!check.followDeadlines || next === undefined) {
+        return check.success;
+      }
+      now = next;
+    } else {
+      now = next !== undefined && next < boundary ? next : boundary;
+    }
   }
   throw new Error('Too much work for this short check. Try a smaller signal.');
 };
