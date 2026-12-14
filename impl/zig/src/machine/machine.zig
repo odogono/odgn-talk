@@ -441,6 +441,9 @@ pub const Run = struct {
     /// The frame count at which running stops: 0, or while a pending
     /// `wait for`'s test body runs, the frames below it.
     base: usize = 0,
+    /// Whether `execute` charges its instructions: false for an
+    /// initialiser's Run.
+    charged: bool = true,
     /// Its occupied Capability Scope slots, in opening order.
     scopes: std.ArrayList(OpenScope) = .empty,
     /// The Segments it has ended, so its current one is `.s<segments + 1>`.
@@ -3898,7 +3901,7 @@ pub const Group = struct {
         else
             try model.text(g.gpa, t.kind.?);
         defer data.release();
-        const outcome = try shape_check.run(g.gpa, g.gpa, failed.locals[t.arg + 1], data, false, &g.shape_cache, std.math.maxInt(u64));
+        const outcome = try shape_check.run(g.gpa, g.gpa, failed.locals[t.arg + 1], data, false, &g.shape_cache, null);
         defer outcome.release();
         var records: std.ArrayList(*Value) = .empty;
         defer records.deinit(g.gpa);
@@ -7378,6 +7381,7 @@ pub const Group = struct {
     /// Runs until the bottom frame returns. `charged` is false for the
     /// initialiser, which costs nothing.
     fn execute(g: *Group, run: *Run, charged: bool) !Outcome {
+        run.charged = charged;
         // Reuse the inline storage within this execution. The per-instruction
         // defer releases its owners and clears its metadata on every path.
         var held: Operands = .{};
@@ -9170,8 +9174,9 @@ pub const Group = struct {
                 m.builtin = ops[0].text;
                 const shape_builtin = std.mem.eql(u8, ops[0].text, "conforms") or std.mem.eql(u8, ops[0].text, "check") or std.mem.eql(u8, ops[0].text, "explain");
                 const call = if (shape_builtin)
-                    // A Run's charges fault only at its base (see `execute`).
-                    builtins.shapeCall(a, gpa, ops[0].text, args, &raised, m, &g.shape_cache, if (run.base == 0) fuelLeft(run) else std.math.maxInt(u64))
+                    // A Run's charges fault only when charged and at its base
+                    // (see `execute`); an initialiser's checks run whole.
+                    builtins.shapeCall(a, gpa, ops[0].text, args, &raised, m, &g.shape_cache, if (run.charged and run.base == 0) fuelLeft(run) else null)
                 else
                     builtins.call(a, gpa, ops[0].text, args, &raised, m);
                 const r = call catch |e| switch (e) {

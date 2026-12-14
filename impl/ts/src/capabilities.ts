@@ -353,7 +353,7 @@ const deepFunction = (v: Value, path: (string | number)[]): Mismatch | null => {
 // `scanned` counts what the Built-in rates measure, failed work included.
 // Shared parts count at each occurrence, so a small value can stand for
 // exponentially much work: given a `limit`, decoding and matching stop
-// once `scanned` passes it and report `over`, and the caller's charge,
+// once `scanned` passes it and report `overLimit`, and the caller's charge,
 // which can't be covered, faults instead (#2523).
 // ---------------------------------------------------------------------------
 
@@ -414,7 +414,7 @@ type DecodeFrame =
 export type DecodedShape = {
   error?: ShapeDefinitionError;
   /** Decoding stopped once `scanned` passed the limit. */
-  over?: true;
+  overLimit?: true;
   scanned: number;
   shape?: Shape;
 };
@@ -434,7 +434,7 @@ export const decodeShapeCached = (
   let decoded = decodedShapes.get(data);
   if (!decoded) {
     decoded = decodeShape(data, limit);
-    if (!decoded.over) {
+    if (!decoded.overLimit) {
       decodedShapes.set(data, decoded);
     }
   }
@@ -459,7 +459,7 @@ export const decodeShape = (data: Value, limit = Infinity): DecodedShape => {
   });
   while (stack.length) {
     if (scanned > limit) {
-      return { over: true, scanned };
+      return { overLimit: true, scanned };
     }
     const frame = stack.pop()!;
     switch (frame.t) {
@@ -648,7 +648,10 @@ export const decodeShape = (data: Value, limit = Infinity): DecodedShape => {
       }
     }
   }
-  return { scanned, shape: results[0]! };
+  // A last step may pass the limit, as a scan's shared nodes do at once.
+  return scanned > limit
+    ? { overLimit: true, scanned }
+    : { scanned, shape: results[0]! };
 };
 
 type Sink = { diags: ShapeDiagnostic[] };
@@ -706,7 +709,7 @@ type CheckFrame =
 /**
  * Every mismatch of `v` against `s`, or only the first when `first`:
  * the traversal of chapter 7, with failed union alternatives grouped.
- * Stops, `over`, once `scanned` passes `limit`.
+ * Stops, `overLimit`, once `scanned` passes `limit`.
  */
 export const shapeDiagnostics = (
   v: Value,
@@ -714,7 +717,7 @@ export const shapeDiagnostics = (
   first: boolean,
   scanned: number,
   limit = Infinity,
-): { diags: ShapeDiagnostic[]; over?: true; scanned: number } => {
+): { diags: ShapeDiagnostic[]; overLimit?: true; scanned: number } => {
   const root: Sink = { diags: [] };
   const discarded = new Set<number>();
   let trials = 0;
@@ -798,7 +801,7 @@ export const shapeDiagnostics = (
     });
   while (stack.length) {
     if (scanned > limit) {
-      return { diags: root.diags, over: true, scanned };
+      return { diags: root.diags, overLimit: true, scanned };
     }
     const frame = stack.pop()!;
     if (discarded.has(frame.trial)) {
@@ -1079,7 +1082,9 @@ export const shapeDiagnostics = (
       }
     }
   }
-  return { diags: root.diags, scanned };
+  return scanned > limit
+    ? { diags: root.diags, overLimit: true, scanned }
+    : { diags: root.diags, scanned };
 };
 
 /** One `explain` record: the error's fields as a plain map, without `message` or `at`. */

@@ -448,7 +448,7 @@ describe('a check over shared data stops at the Fuel budget', () => {
       listShape = map([['list', listShape]]);
     }
     const decoded = decodeShape(data, 1000);
-    expect(decoded).toMatchObject({ over: true });
+    expect(decoded).toMatchObject({ overLimit: true });
     expect(decoded.scanned).toBeGreaterThan(1000);
     expect(decoded.scanned).toBeLessThan(1100);
     const matched = shapeDiagnostics(
@@ -458,7 +458,7 @@ describe('a check over shared data stops at the Fuel budget', () => {
       0,
       5000,
     );
-    expect(matched).toMatchObject({ over: true });
+    expect(matched).toMatchObject({ overLimit: true });
     expect(matched.scanned).toBeLessThan(5100);
   });
 });

@@ -2790,7 +2790,7 @@ export const builtin = (
     case 'explain': {
       const decoded = decodeShapeCached(y!, scanLimit);
       measure.scanned = decoded.scanned;
-      if (decoded.over) {
+      if (decoded.overLimit) {
         // The charge can't be covered: the result is never seen.
         return { result: nothing, scanned: decoded.scanned };
       }
@@ -2801,7 +2801,7 @@ export const builtin = (
           ['value', decoded.error.value],
         ]);
       }
-      const { diags, over, scanned } = shapeDiagnostics(
+      const { diags, overLimit, scanned } = shapeDiagnostics(
         x!,
         decoded.shape!,
         name !== 'explain',
@@ -2809,7 +2809,7 @@ export const builtin = (
         scanLimit,
       );
       measure.scanned = scanned;
-      if (over) {
+      if (overLimit) {
         return { result: nothing, scanned };
       }
       if (name === 'conforms') {

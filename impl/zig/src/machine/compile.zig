@@ -727,7 +727,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                         if (!machine.isKind(val, want)) return dc.at;
                     } else if (dc.shape_definition) |sdef| {
                         const shape_val = definitionByName(unit, definitions, sdef);
-                        const outcome = try shape_check.run(a, gpa, val, shape_val, true, null, std.math.maxInt(u64));
+                        const outcome = try shape_check.run(a, gpa, val, shape_val, true, null, null);
                         defer outcome.release();
                         if (outcome.definition_error != null or outcome.diagnostics.len > 0) return dc.at;
                     }
