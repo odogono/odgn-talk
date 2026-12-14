@@ -435,3 +435,15 @@ test "availableOffers checks combined Fuel before allocation atomically (ADR 019
     try testing.expect(std.mem.indexOf(u8, both_trace.written(), "fault s/r1 limit=fuel") != null);
     try testing.expectEqual(fuel_before_avail, both_group.script("s").?.fuel_total);
 }
+
+test "only a charged Run at its base limits its Shape checks (#2523)" {
+    const testing = std.testing;
+    // An initialiser's Run is uncharged: its checks run whole, past any Fuel.
+    var run: Run = .{ .id = "", .script = undefined, .delivery = .{ .id = 0, .message = "", .args = &.{}, .request = false }, .limits = .{ .fuel_per_run = 100 }, .fuel = 40 };
+    try testing.expectEqual(@as(?u64, 60), machine.shapeScanLimit(&run));
+    run.charged = false;
+    try testing.expectEqual(@as(?u64, null), machine.shapeScanLimit(&run));
+    run.charged = true;
+    run.base = 1;
+    try testing.expectEqual(@as(?u64, null), machine.shapeScanLimit(&run));
+}

@@ -385,3 +385,80 @@ describe('the Shape check Built-ins', () => {
     expect(bad.diags[0]).toMatchObject({ expected: 'list', path: [] });
   });
 });
+
+// A chain of 41 Constants, `name0` to `name40`, each made from the last.
+const chain = (
+  name: string,
+  base: string,
+  step: (p: string) => string,
+): string[] =>
+  Array.from({ length: 40 }, (_, i) => i + 1).reduce(
+    (lines, i) => [
+      ...lines,
+      `constant ${name}${i} = ${step(`${name}${i - 1}`)}`,
+    ],
+    [`constant ${name}0 = ${base}`],
+  );
+// A Shape field declaration.
+const fieldShape = (key: string, shape: Value): Value =>
+  map([
+    ['key', text(key)],
+    ['shape', shape],
+  ]);
+
+// Shared Constants (#2523): link n of each chain shares link n - 1 twice,
+// so its logical size is about 2^n. A check stops once its `scanned`
+// passes the Fuel left, rather than walking 2^40 nodes first.
+describe('a check over shared data stops at the Fuel budget', () => {
+  const constants = [
+    ...chain(
+      'C',
+      '"number"',
+      p => `{map: [{key: "a", shape: ${p}}, {key: "b", shape: ${p}}]}`,
+    ),
+    ...chain('V', '1', p => `[${p}, ${p}]`),
+    ...chain('L', '"number"', p => `{list: ${p}}`),
+  ].join('\n');
+  test.each([
+    ['validating Shape data', 'conforms(5, C40)'],
+    ['explaining against Shape data', 'explain(5, C40)'],
+    ['matching a value', 'conforms(V40, L40)'],
+    ['checking a value', 'check(V40, L40)'],
+    ['scanning a value under any', 'explain(V40, "any")'],
+  ])('%s', (_, expr) => {
+    const lines: string[] = [];
+    const g = newGroup({ name: 'g', trace: line => lines.push(line) });
+    g.load({
+      name: 's',
+      source: `${constants}\nscript variable out\non go\n  put ${expr} into out\nend go`,
+      limits: { fuelPerRun: 5000 },
+    }).deliver({ name: 'go' });
+    g.pump(parseInstant('2026-09-30T09:00:00Z'));
+    expect(lines.find(line => line.startsWith('fault '))).toMatch(
+      /^fault s\/r1 limit=fuel at=s:\d+ pos=126:7$/,
+    );
+  });
+  test('decoding and matching report the stop', () => {
+    let data: Value = text('number');
+    let value: Value = num(1);
+    let listShape: Value = text('number');
+    for (let i = 0; i < 40; i++) {
+      data = map([['map', list(fieldShape('a', data), fieldShape('b', data))]]);
+      value = list(value, value);
+      listShape = map([['list', listShape]]);
+    }
+    const decoded = decodeShape(data, 1000);
+    expect(decoded).toMatchObject({ overLimit: true });
+    expect(decoded.scanned).toBeGreaterThan(1000);
+    expect(decoded.scanned).toBeLessThan(1100);
+    const matched = shapeDiagnostics(
+      value,
+      decodeShape(listShape).shape!,
+      true,
+      0,
+      5000,
+    );
+    expect(matched).toMatchObject({ overLimit: true });
+    expect(matched.scanned).toBeLessThan(5100);
+  });
+});

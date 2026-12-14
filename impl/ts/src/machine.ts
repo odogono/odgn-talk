@@ -6730,7 +6730,13 @@ export class Run {
           draw.commit();
           return;
         }
-        const out = builtin(a as string, args, m);
+        // A Shape check's `scanned` can't pass the Fuel left and be paid.
+        const out = builtin(
+          a as string,
+          args,
+          m,
+          this.charging ? this.fuelLeft() : Infinity,
+        );
         m.result = out.result;
         m.scanned = out.scanned;
         m.steps = out.steps;

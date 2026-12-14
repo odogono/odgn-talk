@@ -2701,11 +2701,14 @@ const bitBuiltin = (
 };
 export type BuiltinResult = { result: Value; scanned?: number; steps?: number };
 /** A Built-in call, with its defaults filled in. `measure` holds what it has
- * scanned so far, so a call that raises is still charged for it. */
+ * scanned so far, so a call that raises is still charged for it. A Shape
+ * check stops once its `scanned` passes `scanLimit`, the Fuel the Run has
+ * left, so its charge faults without doing the rest (#2523). */
 export const builtin = (
   name: string,
   args: readonly Value[],
   measure: { scanned?: number } = {},
+  scanLimit = Infinity,
 ): BuiltinResult => {
   const bits = bitBuiltin(name, args);
   if (bits) {
@@ -2785,8 +2788,12 @@ export const builtin = (
     case 'conforms':
     case 'check':
     case 'explain': {
-      const decoded = decodeShapeCached(y!);
+      const decoded = decodeShapeCached(y!, scanLimit);
       measure.scanned = decoded.scanned;
+      if (decoded.overLimit) {
+        // The charge can't be covered: the result is never seen.
+        return { result: nothing, scanned: decoded.scanned };
+      }
       if (decoded.error) {
         throw new ScriptError('invalid shape', [
           ['reason', text(decoded.error.reason)],
@@ -2794,13 +2801,17 @@ export const builtin = (
           ['value', decoded.error.value],
         ]);
       }
-      const { diags, scanned } = shapeDiagnostics(
+      const { diags, overLimit, scanned } = shapeDiagnostics(
         x!,
         decoded.shape!,
         name !== 'explain',
         decoded.scanned,
+        scanLimit,
       );
       measure.scanned = scanned;
+      if (overLimit) {
+        return { result: nothing, scanned };
+      }
       if (name === 'conforms') {
         return { result: bool(diags.length === 0), scanned };
       }

@@ -441,6 +441,9 @@ pub const Run = struct {
     /// The frame count at which running stops: 0, or while a pending
     /// `wait for`'s test body runs, the frames below it.
     base: usize = 0,
+    /// Whether `execute` charges its instructions: false for an
+    /// initialiser's Run.
+    charged: bool = true,
     /// Its occupied Capability Scope slots, in opening order.
     scopes: std.ArrayList(OpenScope) = .empty,
     /// The Segments it has ended, so its current one is `.s<segments + 1>`.
@@ -990,6 +993,14 @@ fn writeText(out: *std.Io.Writer, text: []const u8) void {
 
 /// The Fuel a Run may still spend: what its Fuel per Run leaves, or in a
 /// cancelled Run's cleanup, what its Cleanup Budget leaves.
+/// The `scanned` a Shape check may reach before it stops (#2523): the Fuel
+/// left, as its charge could not be paid past it. A Run's charges fault
+/// only when charged and at its base (see `execute`), so an initialiser's
+/// checks, and a nested Run's, run whole.
+pub fn shapeScanLimit(run: *const Run) ?u64 {
+    return if (run.charged and run.base == 0) fuelLeft(run) else null;
+}
+
 pub fn fuelLeft(run: *const Run) u64 {
     if (run.cleanup_from) |from| return run.limits.cleanup_budget -| (run.fuel - from);
     return run.limits.fuel_per_run -| run.fuel;
@@ -3898,7 +3909,7 @@ pub const Group = struct {
         else
             try model.text(g.gpa, t.kind.?);
         defer data.release();
-        const outcome = try shape_check.run(g.gpa, g.gpa, failed.locals[t.arg + 1], data, false, &g.shape_cache);
+        const outcome = try shape_check.run(g.gpa, g.gpa, failed.locals[t.arg + 1], data, false, &g.shape_cache, null);
         defer outcome.release();
         var records: std.ArrayList(*Value) = .empty;
         defer records.deinit(g.gpa);
@@ -7378,6 +7389,7 @@ pub const Group = struct {
     /// Runs until the bottom frame returns. `charged` is false for the
     /// initialiser, which costs nothing.
     fn execute(g: *Group, run: *Run, charged: bool) !Outcome {
+        run.charged = charged;
         // Reuse the inline storage within this execution. The per-instruction
         // defer releases its owners and clears its metadata on every path.
         var held: Operands = .{};
@@ -9170,7 +9182,7 @@ pub const Group = struct {
                 m.builtin = ops[0].text;
                 const shape_builtin = std.mem.eql(u8, ops[0].text, "conforms") or std.mem.eql(u8, ops[0].text, "check") or std.mem.eql(u8, ops[0].text, "explain");
                 const call = if (shape_builtin)
-                    builtins.shapeCall(a, gpa, ops[0].text, args, &raised, m, &g.shape_cache)
+                    builtins.shapeCall(a, gpa, ops[0].text, args, &raised, m, &g.shape_cache, shapeScanLimit(run))
                 else
                     builtins.call(a, gpa, ops[0].text, args, &raised, m);
                 const r = call catch |e| switch (e) {
