@@ -515,6 +515,17 @@ test('Your lighthouse runs the saved colour and rhythm on a fresh clock', () => 
   expect(signalFrames(read('first-light/starter.talk')).frames).toHaveLength(1);
 });
 
+test('a short initial delay is not a change, but a short dark gap is', () => {
+  const delayed = yours.source.replace('  repeat', '  wait 100 ms\n  repeat');
+  expect(signalFrames(delayed).frames.slice(0, 2)).toMatchObject([
+    { at: 0, visible: false },
+    { at: 100, visible: true },
+  ]);
+  expect(() => signalFrames(delayed.replace('400 ms', '100 ms'))).toThrow(
+    '200 ms',
+  );
+});
+
 test('a map preview checks the entire click before offering Apply', () => {
   expect(() => signalFrames('on click {')).toThrow();
   expect(() =>
@@ -539,6 +550,9 @@ test('the map saves source separately and keeps one previous version across relo
   const reloaded = readVersions(JSON.stringify(applied));
   expect(reloaded).toEqual({ current: draft, previous: first });
   expect(replaceSignal(reloaded, draft)).toEqual(reloaded);
+  const restored = replaceSignal(reloaded, reloaded.previous!);
+  expect(restored).toEqual({ current: first, previous: draft });
+  expect(replaceSignal(restored, restored.previous!)).toEqual(reloaded);
   expect(signalFrames(reloaded.previous!)).toEqual(signalFrames(first));
   const original = replaceSignal(reloaded, null);
   expect(original).toEqual({ current: null, previous: draft });

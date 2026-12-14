@@ -237,7 +237,8 @@ export const signalFrames = (source: string) => {
       (beam.visible && last.fill !== beam.fill)
     ) {
       const at = Number(now) / 1000;
-      if (last && at - last.at < 200) {
+      // An initial dark frame records the delay before the first change.
+      if (last && (last.visible || frames.length > 1) && at - last.at < 200) {
         throw new Error(
           'Leave at least 200 ms between light changes on the map.',
         );

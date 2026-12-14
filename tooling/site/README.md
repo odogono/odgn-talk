@@ -10,8 +10,11 @@ From the repository root, after `bun install`:
 bun run --cwd tooling/site dev     # sync the published files and serve with live reload
 bun run --cwd tooling/site build   # write dist/, then fail on any broken site link or anchor
 bun run --cwd tooling/site preview # serve dist/ through the Worker with wrangler dev
-bun run --cwd tooling/site test    # the link-rewriting tests
+bun run --cwd tooling/site test    # site and Workshop tests
+bun run --cwd tooling/site test:beacon # after build, exercise the map controls in Playwright Chromium
 ```
+
+The [beacon browser test](tests/beacon.browser.ts) serves the built files inside Playwright. If Chromium is missing, run `bunx playwright install chromium` from `tooling/site`.
 
 ## Published files
 

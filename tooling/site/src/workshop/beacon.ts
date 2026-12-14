@@ -46,10 +46,57 @@ export const showBeacon = (original: string, preview?: string) => {
   let worker: Worker | undefined;
   let versions: Versions = { current: null };
   let saved: string | null = null;
-  const stop = () => {
-    clearTimeout(timer);
+  let watchdog = 0;
+  const stopWorker = () => {
+    clearTimeout(watchdog);
     worker?.terminate();
     worker = undefined;
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    stopWorker();
+  };
+  const evaluate = (
+    source: string,
+    success: (
+      signal: Extract<SignalReply, { kind: 'signal' }>['signal'],
+    ) => void,
+    failure: (message: string) => void,
+  ) => {
+    const finish = (data: SignalReply) => {
+      stopWorker();
+      if (data.kind === 'error') {
+        failure(data.message);
+      } else {
+        success(data.signal);
+      }
+    };
+    const unavailable = () =>
+      finish({
+        kind: 'error',
+        message:
+          'The signal could not run. Try a shorter Script or restore the original.',
+      });
+    try {
+      const session = new Worker('/workshop/runtime.worker.js', {
+        type: 'module',
+      });
+      worker = session;
+      watchdog = window.setTimeout(unavailable, 8000);
+      session.onerror = () => {
+        if (worker === session) {
+          unavailable();
+        }
+      };
+      session.onmessage = ({ data }: MessageEvent<SignalReply>) => {
+        if (worker === session) {
+          finish(data);
+        }
+      };
+      session.postMessage({ kind: 'signal', source } satisfies Command);
+    } catch {
+      unavailable();
+    }
   };
   const save = (next: Versions) => {
     try {
@@ -103,7 +150,7 @@ export const showBeacon = (original: string, preview?: string) => {
         : 'Your signal';
     state.textContent = name + ' · Preparing…';
     const fail = (message: string) => {
-      stop();
+      previous.disabled = reset.disabled = false;
       if (!previewing) {
         // Restoring the original must not promote a failed Script to backup.
         versions = { current: null, previous: versions.previous };
@@ -111,31 +158,12 @@ export const showBeacon = (original: string, preview?: string) => {
       state.textContent = name + ' · Stopped';
       note.textContent = message;
     };
-    const unavailable = () =>
-      fail(
-        'The signal could not run. Try a shorter Script or restore the original.',
-      );
-    try {
-      const session = new Worker('/workshop/runtime.worker.js', {
-        type: 'module',
-      });
-      worker = session;
-      timer = window.setTimeout(unavailable, 8000);
-      session.onerror = () => {
-        if (worker === session) {
-          unavailable();
-        }
-      };
-      session.onmessage = ({ data }: MessageEvent<SignalReply>) => {
-        if (worker !== session) {
-          return;
-        }
-        if (data.kind === 'error') {
-          fail(data.message);
-          return;
-        }
-        stop();
-        const { frames, duration } = data.signal;
+    previous.disabled = reset.disabled = true;
+    evaluate(
+      preview ?? versions.current ?? original,
+      signal => {
+        previous.disabled = reset.disabled = false;
+        const { frames, duration } = signal;
         let index = 0;
         let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
         let due = 0;
@@ -171,20 +199,34 @@ export const showBeacon = (original: string, preview?: string) => {
         draw();
         if (preview !== undefined && canApply) {
           apply.disabled = false;
-          apply.onclick = () => save(replaceSignal(versions, preview));
+          apply.onclick = () => {
+            const current = versions.current;
+            if (current === null || current === preview) {
+              save(replaceSignal(versions, preview));
+              return;
+            }
+            // A saved Script can fail under a newer runtime. Only promote
+            // it to backup after checking it in a separate worker.
+            apply.disabled = true;
+            note.textContent = 'Checking the previous signal…';
+            const commit = (history: Versions) => {
+              apply.disabled = false;
+              save(replaceSignal(history, preview));
+            };
+            evaluate(
+              current,
+              () => commit(versions),
+              () => commit({ current: null, previous: versions.previous }),
+            );
+          };
         }
-      };
-      session.postMessage({
-        kind: 'signal',
-        source: preview ?? versions.current ?? original,
-      } satisfies Command);
-    } catch {
-      unavailable();
-    }
+      },
+      fail,
+    );
   };
   previous.onclick = () => {
     if (versions.previous !== undefined) {
-      save({ current: versions.previous });
+      save(replaceSignal(versions, versions.previous));
     }
   };
   reset.onclick = () => save(replaceSignal(versions, null));
