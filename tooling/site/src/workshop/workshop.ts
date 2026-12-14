@@ -2,6 +2,7 @@ import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, Decoration, keymap, lineNumbers } from '@codemirror/view';
 import { northtalk } from '@northtalk/editor';
+import { showBeacon } from './beacon';
 import type { Lesson } from './lessons';
 import type { Command, Frame, Reply, Scripts } from './runtime.worker';
 
@@ -12,7 +13,12 @@ const button = (id: string) => byId<HTMLButtonElement>(id);
 const watch = byId<HTMLDetailsElement>('watch');
 const prediction = byId<HTMLInputElement>('prediction');
 const dialog = byId<HTMLDialogElement>('dialog');
+// Keep edits across a trip to the map even when storage is blocked or full.
+const unsaved = new Map<string, string>();
 const read = (key: string) => {
+  if (unsaved.has(key)) {
+    return unsaved.get(key)!;
+  }
   try {
     return localStorage.getItem('workshop-prototype:' + key);
   } catch {
@@ -22,8 +28,9 @@ const read = (key: string) => {
 const save = (key: string, value: string) => {
   try {
     localStorage.setItem('workshop-prototype:' + key, value);
+    unsaved.delete(key);
   } catch {
-    /* Storage is optional. */
+    unsaved.set(key, value);
   }
 };
 const theme = button('theme');
@@ -538,7 +545,17 @@ const prose = (id: string, text: string) => {
     }),
   );
 };
+let stopBeacon: (() => void) | undefined;
+let previewSource: string | undefined;
+button('previewSignal').onclick = () => {
+  previewSource = scripts().source;
+  location.hash = 'map-preview';
+};
 const navigate = () => {
+  stopBeacon?.();
+  stopBeacon = undefined;
+  const preview = location.hash === '#map-preview' ? previewSource : undefined;
+  previewSource = undefined;
   disconnect();
   const index = lessons.findIndex(item => location.hash === '#' + item.id);
   byId('map').hidden = index >= 0;
@@ -554,6 +571,11 @@ const navigate = () => {
       byId('begin').textContent = 'Continue lesson ' + last.number + ' →';
     }
     centreMap();
+    const project = lessons.find(item => item.control === 'beacon')!;
+    stopBeacon = showBeacon(project.source, preview);
+    if (preview !== undefined) {
+      byId('previewTitle').focus({ preventScroll: true });
+    }
     return;
   }
   lesson = lessons[index]!;
@@ -572,7 +594,9 @@ const navigate = () => {
   byId('number').textContent =
     (lesson.preview ? 'Preview · ' : 'Lesson ') +
     String(lesson.number).padStart(2, '0');
-  byId('colours').hidden = lesson.control !== 'colours';
+  byId('previewSignal').hidden = lesson.control !== 'beacon';
+  byId('colours').hidden =
+    lesson.control !== 'colours' && lesson.control !== 'beacon';
   byId('experiment').hidden = lesson.control !== 'pair';
   prediction.value = '';
   byId('exercise').textContent = lesson.exercise;

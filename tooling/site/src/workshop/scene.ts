@@ -216,3 +216,46 @@ const checkLesson = (
 export const scenes = {
   lighthouse: { project: lighthouse, open: scene, check: checkLesson },
 } satisfies Record<Lesson['scene'], unknown>;
+
+// Finish one click before offering Apply. Only settled beam changes cross
+// the worker boundary. A reload evaluates the saved source again.
+export const signalFrames = (source: string) => {
+  const { play, beam, click, problem } = scene(source);
+  const frames: { at: number; fill: string; visible: boolean }[] = [];
+  let now = 0n;
+  click();
+  for (let i = 0; i < 1000; i++) {
+    const result = play.pump(now);
+    problem();
+    if (result.state === 'sliced') {
+      continue;
+    }
+    const last = frames.at(-1);
+    if (
+      !last ||
+      last.visible !== beam.visible ||
+      (beam.visible && last.fill !== beam.fill)
+    ) {
+      const at = Number(now) / 1000;
+      if (last && at - last.at < 200) {
+        throw new Error(
+          'Leave at least 200 ms between light changes on the map.',
+        );
+      }
+      frames.push({ at, visible: beam.visible, fill: beam.fill });
+    }
+    if (result.nextDeadline === undefined) {
+      if (!frames.some(frame => frame.visible)) {
+        throw new Error(
+          'The beacon stayed dark. Show the beam and wait before hiding it.',
+        );
+      }
+      return { frames, duration: Number(now) / 1000 };
+    }
+    now = result.nextDeadline;
+    if (now > 30_000_000n) {
+      throw new Error('Finish the map signal within 30 seconds.');
+    }
+  }
+  throw new Error('This signal took too many steps. Try a shorter loop.');
+};

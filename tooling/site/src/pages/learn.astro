@@ -39,18 +39,40 @@ const first = '#' + lessons[0]!.id;
     <div class="pan" id="pan">
       <div class="atlas">
         <img src="/workshop/northhaven.webp" alt="Northhaven from above. The railway winds past the harbour to a lighthouse on the rocky headland." fetchpriority="high" />
-        <div class="spark"></div>
+        <div class="spark" id="spark" hidden></div>
         <button class="pin" id="railway"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 10h14M8 17l-3 4m11-4 3 4M9 13v1m6-1v1"/></svg>Station</button>
         <button class="pin" id="harbour"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M12 8v13M8 10h8M2 14q2 7 10 7t10-7l-4 2M2 14l4 2"/></svg>Harbour</button>
-        <a href={first} class="pin" id="beacon"><span class="dot"></span>The Lighthouse <span aria-hidden="true">→</span></a>
-        <a href={first} class="hit" aria-label="Visit the lighthouse"></a>
+        <a href={first} class="pin" id="beacon" aria-describedby="beaconState"><span class="dot"></span>The Lighthouse <span aria-hidden="true">→</span></a>
+        <a href={first} class="hit" aria-label="Visit the lighthouse" aria-describedby="beaconState"></a>
       </div>
     </div>
     <section class="welcome">
-      <div class="eyebrow"><i></i> Learn NorthTalk</div>
-      <h1>Northhaven</h1>
-      <p>Learn to code by bringing a coastal town to life. Your first stop is the lighthouse.</p>
-      <a id="begin" class="primary" href={first}>Start exploring <span aria-hidden="true">→</span></a>
+      <div id="townIntro">
+        <div class="eyebrow"><i></i> Learn NorthTalk</div>
+        <h1>Northhaven</h1>
+        <p>Learn to code by bringing a coastal town to life. Your first stop is the lighthouse.</p>
+        <a id="begin" class="primary" href={first}>Start exploring <span aria-hidden="true">→</span></a>
+      </div>
+      <div id="previewIntro" hidden>
+        <div class="eyebrow"><i></i> Signal preview</div>
+        <h1 id="previewTitle" tabindex="-1">Your lighthouse</h1>
+        <p>Watch the headland. Your town stays as it was until you apply this signal.</p>
+      </div>
+      <div id="beaconPanel">
+        <div class="beaconRow">
+          <span id="beaconState"></span>
+          <button id="pauseBeacon" hidden>Pause</button>
+        </div>
+        <div role="status" id="beaconNote"></div>
+        <div class="beaconRow" id="previewActions" hidden>
+          <button class="primary" id="applySignal" disabled>Apply to map</button>
+          <a href="#yours">Cancel</a>
+        </div>
+        <div class="beaconRow" id="restoreActions" hidden>
+          <button id="previousSignal" hidden>Restore previous</button>
+          <button id="originalSignal" hidden>Restore original</button>
+        </div>
+      </div>
     </section>
   </main>
   <main hidden id="work" data-lessons={JSON.stringify(lessons)}>
@@ -77,6 +99,7 @@ const first = '#' + lessons[0]!.id;
         <p id="explanation"></p>
         <h2 id="exercise">Try it yourself</h2>
         <p id="tryIt"></p>
+        <button class="primary" id="previewSignal" hidden>Preview on map <span>→</span></button>
         <section id="challenge" hidden>
           <button class="primary" id="check"></button>
           <p id="feedback" role="status"></p>

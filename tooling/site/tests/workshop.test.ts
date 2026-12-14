@@ -6,9 +6,10 @@ import {
   sharedLinkFor,
   sharedLinkOf,
 } from '../../creative/src/shared-link';
+import { readVersions, replaceSignal } from '../src/workshop/beacon';
 import { loadLessons } from '../src/workshop/lessons';
 import type { Command, Frame, Reply } from '../src/workshop/runtime.worker';
-import { scenes } from '../src/workshop/scene';
+import { scenes, signalFrames } from '../src/workshop/scene';
 
 const read = (path: string) =>
   readFileSync(join(import.meta.dirname, '../lessons', path), 'utf8');
@@ -493,4 +494,53 @@ test('Folio receives the two edited Scripts together', async () => {
     { name: 'beam', visible: false },
     { name: 'boat', script: boat },
   ]);
+});
+
+const yours = lessons.find(item => item.id === 'yours')!;
+
+test('Your lighthouse runs the saved colour and rhythm on a fresh clock', () => {
+  const source = yours.source
+    .replace('#ffcf68', '#61fbaa')
+    .replace('600 ms', '750 ms');
+  const signal = signalFrames(source);
+  expect(signal.duration).toBe(2300);
+  expect(signal.frames.map(({ at, visible }) => [at, visible])).toEqual([
+    [0, true],
+    [750, false],
+    [1150, true],
+    [1900, false],
+  ]);
+  expect(signal.frames[0]!.fill).toBe('#61fbaa');
+  expect(signalFrames(source)).toEqual(signal);
+  expect(signalFrames(read('first-light/starter.talk')).frames).toHaveLength(1);
+});
+
+test('a map preview checks the entire click before offering Apply', () => {
+  expect(() => signalFrames('on click {')).toThrow();
+  expect(() =>
+    signalFrames(yours.source.replace('hide beam', 'send lost to me')),
+  ).toThrow('Unhandled message');
+  expect(() =>
+    signalFrames(yours.source.replace('show beam', 'hide beam')),
+  ).toThrow('stayed dark');
+  expect(() => signalFrames(yours.source.replace('600 ms', '100 ms'))).toThrow(
+    '200 ms',
+  );
+  expect(() => signalFrames(yours.source.replace('600 ms', '31 s'))).toThrow(
+    '30 seconds',
+  );
+});
+
+test('the map saves source separately and keeps one previous version across reloads', () => {
+  const first = yours.source.replace('600 ms', '1 s');
+  const saved = replaceSignal(readVersions(null), first);
+  const draft = yours.source.replace('600 ms', '2 s');
+  const applied = replaceSignal(saved, draft);
+  const reloaded = readVersions(JSON.stringify(applied));
+  expect(reloaded).toEqual({ current: draft, previous: first });
+  expect(replaceSignal(reloaded, draft)).toEqual(reloaded);
+  expect(signalFrames(reloaded.previous!)).toEqual(signalFrames(first));
+  const original = replaceSignal(reloaded, null);
+  expect(original).toEqual({ current: null, previous: draft });
+  expect(() => readVersions('{"current":42}')).toThrow('Invalid beacon');
 });

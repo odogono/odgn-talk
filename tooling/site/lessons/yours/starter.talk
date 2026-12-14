@@ -1,0 +1,9 @@
+on click {button: 0}
+  set the fill of beam to "#ffcf68"
+  repeat 2 times
+    show beam
+    wait 600 ms
+    hide beam
+    wait 400 ms
+  end repeat
+end click

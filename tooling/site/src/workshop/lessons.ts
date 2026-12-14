@@ -7,12 +7,12 @@ const entry = z.strictObject({
     .string()
     .regex(/^[a-z][\da-z]*(?:-[\da-z]+)*$/)
     .refine(
-      id => !['map', 'theme', 'last'].includes(id),
+      id => !['map', 'map-preview', 'theme', 'last'].includes(id),
       'Reserved navigation or storage key',
     ),
   number: z.int().positive(),
   scene: z.literal('lighthouse'),
-  control: z.enum(['colours', 'pair', 'boat']).optional(),
+  control: z.enum(['colours', 'pair', 'boat', 'beacon']).optional(),
   preview: z.boolean().optional(),
   challenge: z.boolean().optional(),
 });

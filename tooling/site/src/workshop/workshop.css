@@ -259,24 +259,58 @@ nav > *:hover,
   width: 10%;
   aspect-ratio: 1;
   translate: -50% -50%;
-  animation: beacon 4s ease infinite;
-  background: radial-gradient(
-    closest-side,
-    #fffde5 2%,
-    #ffda67b8 19%,
-    transparent
-  );
+  background: radial-gradient(closest-side, #fffde5 2%, var(--glow) 18%, transparent);
+  pointer-events: none;
 }
-@keyframes beacon {
-  0%,
-  50%,
-  100% {
-    opacity: 0;
-  }
-  65%,
-  75% {
-    opacity: 1;
-  }
+#beaconPanel {
+  margin-top: 16px;
+  width: 310px;
+  max-width: 100%;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  background: #082f38e6;
+  border: 1px solid #ffffff42;
+  border-radius: 14px;
+}
+.beaconRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+}
+.beaconRow button,
+.beaconRow a {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  color: #ffe3a2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#beaconState {
+  padding: 6px 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#beaconNote:not(:empty) {
+  margin: 4px 0 8px;
+  max-height: 6em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#applySignal {
+  margin: 4px 0 8px;
+  background: var(--accent);
+  color: #173836;
+  text-decoration: none;
+}
+#applySignal:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#previewTitle {
+  font-size: clamp(40px, 5vw, 78px);
 }
 .welcome {
   position: absolute;
@@ -1069,9 +1103,6 @@ h3 {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spark {
-    animation: none;
-  }
   .pin,
   .primary {
     transition: none;
