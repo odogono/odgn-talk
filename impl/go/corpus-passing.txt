@@ -281,6 +281,7 @@ load-diagnostics/no-item-chunk
 load-diagnostics/not-a-property
 load-diagnostics/not-a-value
 load-diagnostics/not-constant
+load-diagnostics/not-constant-shape
 load-diagnostics/not-in-a-guard
 load-diagnostics/not-in-a-join
 load-diagnostics/not-in-a-join-try

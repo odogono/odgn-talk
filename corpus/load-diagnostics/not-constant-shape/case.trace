@@ -1,6 +1,10 @@
 # Unblessed: `not constant` for `is a` naming a Shape declared below (#2216); first blessing awaits human review.
-> load constant
-> load variable
-> load default
-> load above
+> load constant identity=a76411a38e4e94d15f5dfdd74298b467135982287b6bc5babe5296d5ad677b96
+diag constant code="not constant" pos=1:21 end=1:22
+> load variable identity=2f8b0fb4a7ee5519bfe3f81b602b085e3f1de0925f18713db9ac0d37d409632c
+diag variable code="not constant" pos=1:32 end=1:33
+> load default identity=59a7c198f9c11efb490d9807c5730e4e3b98d958880ff795b665e90829878dc6
+diag default code="not constant" pos=1:23 end=1:24
+> load above identity=8bd9f4e95c7f5976c73b2fa0c4c4c009ddaeadcd962de9662fcb8918721be412
 > vars
+vars above v=true
