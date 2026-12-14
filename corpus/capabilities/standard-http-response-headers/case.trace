@@ -1,0 +1,45 @@
+# Unblessed: respond header checks (#2428); first blessing awaits human review.
+> load s identity=0850d540c796501e625e53a09a4ab21c930d0ef4101f3b936044616078de5d90
+> deliver d1 to=s message=name args=[<object httpExchange "e1">]
+> deliver d2 to=s message=value args=[<object httpExchange "e1">]
+> deliver d3 to=s message=control args=[<object httpExchange "e1">]
+> deliver d4 to=s message=padded args=[<object httpExchange "e1">]
+> deliver d5 to=s message=listed args=[<object httpExchange "e1">]
+> deliver d6 to=s message=framing args=[<object httpExchange "e1">]
+> pump clock=2026-10-22T12:00:00Z
+raise s/r1 code="invalid response" at=s:8 pos=4:5
+raise s/r1 code="invalid response" at=s:31 pos=9:5
+raise s/r1 code="invalid response" at=s:54 pos=14:5
+raise s/r1 code="invalid response" at=s:77 pos=19:5
+seg s/r1 start delivery=d1 handler=name clause=1 fuel=119 alloc=788 state=380 end=return
+run s/r1 outcome=completed delivery=d1 handler=name fuel=119 alloc=788
+raise s/r2 code="invalid response" at=s:103 pos=26:5
+seg s/r2 start delivery=d2 handler=value clause=1 fuel=35 alloc=214 state=363 end=return
+run s/r2 outcome=completed delivery=d2 handler=value fuel=35 alloc=214
+raise s/r3 code="invalid response" at=s:129 pos=33:5
+seg s/r3 start delivery=d3 handler=control clause=1 fuel=35 alloc=200 state=346 end=return
+run s/r3 outcome=completed delivery=d3 handler=control fuel=35 alloc=200
+raise s/r4 code="invalid response" at=s:155 pos=40:5
+seg s/r4 start delivery=d4 handler=padded clause=1 fuel=35 alloc=200 state=329 end=return
+run s/r4 outcome=completed delivery=d4 handler=padded fuel=35 alloc=200
+raise s/r5 code="invalid response" at=s:183 pos=47:5
+seg s/r5 start delivery=d5 handler=listed clause=1 fuel=41 alloc=403 state=312 end=return
+run s/r5 outcome=completed delivery=d5 handler=listed fuel=41 alloc=403
+raise s/r6 code="invalid response" at=s:209 pos=54:5
+raise s/r6 code="invalid response" at=s:232 pos=59:5
+raise s/r6 code="invalid response" at=s:255 pos=64:5
+raise s/r6 code="invalid response" at=s:278 pos=69:5
+raise s/r6 code="invalid response" at=s:301 pos=74:5
+raise s/r6 code="invalid response" at=s:324 pos=79:5
+seg s/r6 start delivery=d6 handler=framing clause=1 fuel=175 alloc=1338 state=450 end=return
+run s/r6 outcome=completed delivery=d6 handler=framing fuel=175 alloc=1338
+pumped state=idle fuel=440
+> stub http.respond value=nothing
+> deliver d7 to=s message=valid args=[<object httpExchange "e1">]
+> pump clock=2026-10-22T12:00:01Z
+call s/r7.c1 op=http.respond args=[<object httpExchange "e1">, {headers: {"X-Custom-1": "a" & tab & "b", "set-cookie": ["a=1", "b=2"], host: "x"}}] result=nothing
+seg s/r7 start delivery=d7 handler=valid clause=1 fuel=44 alloc=561 state=450 end=return
+run s/r7 outcome=completed delivery=d7 handler=valid fuel=44 alloc=561
+pumped state=idle fuel=44
+> vars
+vars s errors=["headers", "headers", "headers", "headers", "headers", "headers", "headers", "headers", "headers", "headers", "headers", "headers", "headers", "headers"]

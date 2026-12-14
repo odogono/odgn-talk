@@ -13,7 +13,12 @@ import {
 import { decimalParts } from './values';
 import { isInteger, integerOf } from './decimal';
 import { HostError } from './errors';
-import { checkFetch, duplicateHeaderNames, fetchAnswerOk } from './http-fetch';
+import {
+  checkFetch,
+  fetchAnswerOk,
+  headersOk,
+  RESPOND_HOST_HEADERS,
+} from './http-fetch';
 import { encodeJson } from './json';
 import type { HostObject } from './objects';
 import { ScriptError } from './operations';
@@ -131,22 +136,8 @@ const checkResponse = (response: Value) => {
     }
   }
   const headers = given(response, 'headers');
-  if (headers?.kind === 'map') {
-    if (duplicateHeaderNames(headers)) {
-      throw invalid('invalid response', 'headers');
-    }
-    for (const [, value] of headers.entries()) {
-      const ok =
-        value.kind === 'text' ||
-        (value.kind === 'list' &&
-          Array.from(
-            { length: value.length },
-            (_, i) => value.index(i + 1).kind,
-          ).every(kind => kind === 'text'));
-      if (!ok) {
-        throw invalid('invalid response', 'headers');
-      }
-    }
+  if (headers?.kind === 'map' && !headersOk(headers, RESPOND_HOST_HEADERS)) {
+    throw invalid('invalid response', 'headers');
   }
   const json = given(response, 'json');
   if (json) {

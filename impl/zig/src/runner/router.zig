@@ -682,6 +682,11 @@ pub const Router = struct {
     /// won't go on.
     fn reply(r: *Router, conn: *Connection, status: u16, headers: []const request.Header, body: []const u8) void {
         if (conn.gone) return;
+        for (headers) |h| if (!request.answerHeaderOk(h)) {
+            r.log("http: answer refused: a header can't be written as given", .{});
+            conn.keep_alive = false;
+            return r.plain(conn, 500);
+        };
         if (r.stopping) conn.keep_alive = false;
         const w = &conn.out;
         const a = r.gpa;

@@ -650,18 +650,7 @@ fn beforeHttp(a: Allocator, op: *const caps.Operation, args: []const *Value, bin
         if (n < 100 or n > 599) return response("status");
     }
     if (r.get("headers")) |headers| {
-        if (http_fetch.duplicateHeaderNames(headers)) return response("headers");
-        for (0..headers.data.map.len) |i| {
-            const v = headers.data.map.at(i).value;
-            const ok = switch (v.data) {
-                .text => true,
-                .list => |xs| for (xs) |x| {
-                    if (x.data != .text) break false;
-                } else true,
-                else => false,
-            };
-            if (!ok) return response("headers");
-        }
+        if (!http_fetch.headersOk(headers, &http_fetch.respond_host_headers)) return response("headers");
     }
     if (r.get("json")) |json| {
         if (r.get("body") != null) return response("json");

@@ -1,0 +1,25 @@
+# standard-http-response-headers: before charging or calling the Host,
+# `respond` raises `invalid response` with `field: "headers"` for a header
+# name that isn't an HTTP token, a value with a control character but tab
+# or a space or tab at either end, in a text or a list, and a framing header
+# the Host controls in any case; a valid name and value, a list and `host`
+# reach the Host (chapter 7, #2428).
+
+kind = "trace"
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+[[standard]]
+capability = "http"
+costs = { serve = { fuel = 5 }, unserve = { fuel = 2 }, respond = { fuel = 3 } }
+[[objectKinds]]
+name = "httpExchange"
+props = [{ name = "closed", shape = "boolean", readOnly = true }]
+[[objects]]
+kind = "httpExchange"
+id = "e1"
+props = { closed = "false" }
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { http = { ops = "all" } }

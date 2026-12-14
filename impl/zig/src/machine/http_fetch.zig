@@ -13,6 +13,10 @@ pub const methods = [_][]const u8{ "GET", "HEAD", "POST", "PUT", "PATCH", "DELET
 /// Header names the Host controls, which a Script can't set.
 pub const host_headers = [_][]const u8{ "host", "content-length", "transfer-encoding", "connection", "keep-alive", "proxy-connection", "te", "trailer", "upgrade" };
 
+/// Header names the Host controls in `respond`'s answer: the ones that
+/// frame the message or the connection.
+pub const respond_host_headers = [_][]const u8{ "content-length", "transfer-encoding", "connection", "keep-alive", "trailer", "upgrade" };
+
 /// A URL in chapter 7's strict profile, split and normalized. Its texts
 /// borrow from the URL, except the host, which `buf` holds lowercased. The
 /// host is a length, not a slice of `buf`, since a Url is returned by value
@@ -209,19 +213,24 @@ fn headerValueOk(s: []const u8) bool {
     return true;
 }
 
-/// Whether a headers map names one header twice in different cases. Shared
-/// with `respond`.
-pub fn duplicateHeaderNames(headers: *const Value) bool {
+/// Whether a headers map follows chapter 7's rules, shared by `fetch` and
+/// `respond`: each name an HTTP token that isn't in `host_controlled` and is
+/// given once whatever its case, and each value a text, or a list of texts,
+/// with no control character but tab and no space or tab at either end.
+pub fn headersOk(headers: *const Value, host_controlled: []const []const u8) bool {
     const m = headers.data.map;
     for (0..m.len) |i| for (0..i) |j| {
-        if (std.ascii.eqlIgnoreCase(m.at(i).key, m.at(j).key)) return true;
+        if (std.ascii.eqlIgnoreCase(m.at(i).key, m.at(j).key)) return false;
     };
-    return false;
-}
-
-fn hostControlled(name: []const u8) bool {
-    for (host_headers) |h| if (std.ascii.eqlIgnoreCase(h, name)) return true;
-    return false;
+    var one: [1]*Value = undefined;
+    for (0..m.len) |i| {
+        const p = m.at(i);
+        if (!tokenOk(p.key)) return false;
+        for (host_controlled) |h| if (std.ascii.eqlIgnoreCase(h, p.key)) return false;
+        const values = texts(p.value, &one) orelse return false;
+        for (values) |v| if (!headerValueOk(v.data.text)) return false;
+    }
+    return true;
 }
 
 fn request(args: []const *Value) ?*Value {
@@ -246,14 +255,7 @@ pub fn check(a: Allocator, args: []const *Value) Allocator.Error!?caps.Problem {
     const req = r orelse return null;
     var one: [1]*Value = undefined;
     if (req.get("headers")) |headers| {
-        if (duplicateHeaderNames(headers)) return invalid("headers");
-        const m = headers.data.map;
-        for (0..m.len) |i| {
-            const p = m.at(i);
-            if (!tokenOk(p.key) or hostControlled(p.key)) return invalid("headers");
-            const values = texts(p.value, &one) orelse return invalid("headers");
-            for (values) |v| if (!headerValueOk(v.data.text)) return invalid("headers");
-        }
+        if (!headersOk(headers, &host_headers)) return invalid("headers");
     }
     if (req.get("query")) |query| {
         const m = query.data.map;

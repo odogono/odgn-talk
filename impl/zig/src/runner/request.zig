@@ -10,6 +10,21 @@ const Allocator = std.mem.Allocator;
 /// A header as it came, its name as written.
 pub const Header = struct { name: []const u8, value: []const u8 };
 
+/// Whether the router may write a header of an answer as it is: a token name
+/// that isn't one the router writes itself, and a value with no control
+/// character but tab, so the line can't end early or frame the message. The
+/// Core has already refused worse in `respond` (chapter 7); this keeps a
+/// Host bug off the socket.
+pub fn answerHeaderOk(h: Header) bool {
+    if (h.name.len == 0) return false;
+    for (h.name) |ch| if (!(std.ascii.isAlphanumeric(ch) or std.mem.indexOfScalar(u8, "!#$%&'*+-.^_`|~", ch) != null)) return false;
+    for ([_][]const u8{ "content-length", "transfer-encoding", "connection", "keep-alive", "trailer", "upgrade" }) |framing| {
+        if (std.ascii.eqlIgnoreCase(h.name, framing)) return false;
+    }
+    for (h.value) |ch| if ((ch < 0x20 and ch != '\t') or ch == 0x7f) return false;
+    return true;
+}
+
 /// A request head: the request line and the headers, borrowed from the
 /// buffer it was parsed from.
 pub const Head = struct {
@@ -253,6 +268,22 @@ pub fn reason(status: u16) []const u8 {
 }
 
 const testing = std.testing;
+
+test "an answer header with a line break, a control byte, a bad name or a framing name is refused" {
+    try std.testing.expect(answerHeaderOk(.{ .name = "X-Custom-1", .value = "a\tb c" }));
+    try std.testing.expect(answerHeaderOk(.{ .name = "set-cookie", .value = "" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "x-a", .value = "1\r\nx-b: 2" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "x-a", .value = "1\n" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "x-a", .value = "a\x00" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "x-a", .value = "a\x7f" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "", .value = "a" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "x a", .value = "a" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "x:a", .value = "a" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "x\r\nb", .value = "a" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "Content-Length", .value = "0" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "TRANSFER-ENCODING", .value = "chunked" }));
+    try std.testing.expect(!answerHeaderOk(.{ .name = "connection", .value = "close" }));
+}
 
 test "a head parses, with its headers as written" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
