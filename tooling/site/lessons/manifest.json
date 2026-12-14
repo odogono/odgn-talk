@@ -4,5 +4,6 @@
   { "id": "flash", "number": 3, "scene": "lighthouse", "challenge": true },
   { "id": "signal", "number": 4, "scene": "lighthouse", "challenge": true },
   { "id": "count", "number": 5, "scene": "lighthouse", "challenge": true },
-  { "id": "two-clicks", "number": 6, "scene": "lighthouse", "control": "pair" }
+  { "id": "two-clicks", "number": 6, "scene": "lighthouse", "control": "pair" },
+  { "id": "ship", "number": 7, "scene": "lighthouse", "control": "boat", "challenge": true }
 ]

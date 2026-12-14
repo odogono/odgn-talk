@@ -62,7 +62,10 @@ test('points authors to invalid prose, scene names and timings', () => {
 for (const lesson of lessons) {
   const binding = scenes[lesson.scene];
   test('The Lighthouse · ' + lesson.title, () => {
-    const { play, beam, click, problem } = binding.open(lesson.source);
+    const { play, beam, click, problem } = binding.open(
+      lesson.source,
+      lesson.boat,
+    );
     expect(beam.visible).toBe(false);
     click();
     play.pump(0n);
@@ -72,8 +75,10 @@ for (const lesson of lessons) {
   if (lesson.challenge) {
     const { check, solution } = lesson.challenge;
     test('starter and worked solution · ' + lesson.title, () => {
-      expect(binding.check(lesson.source, check)).not.toBe(check.success);
-      expect(binding.check(solution, check)).toBe(check.success);
+      expect(binding.check(lesson.source, check, lesson.boat)).not.toBe(
+        check.success,
+      );
+      expect(binding.check(solution, check, lesson.boat)).toBe(check.success);
     });
   }
 }
@@ -351,5 +356,121 @@ test('Folio receives the edited Script from the same scene', async () => {
   expect(copy.pages[0]!.elements).toMatchObject([
     { name: 'lighthouse', script: draft },
     { name: 'beam', visible: false },
+  ]);
+});
+
+const ship = lessons.find(item => item.id === 'ship')!;
+
+test('A ship approaches requires both Scripts and checks deliveries as well as visible effects', () => {
+  expect(() => changed('ship/boat.talk')).toThrow('lessons/ship/boat.talk');
+  const { check, solution } = ship.challenge!;
+  const boat = ship.boat!;
+  const observe = (source: string, request = boat) =>
+    scenes[ship.scene].check(source, check, request);
+  expect(observe(solution.replace('wait 2 s', 'wait 1 s\n  wait 1 s'))).toBe(
+    check.success,
+  );
+  expect(
+    observe(
+      solution.replaceAll('signal', 'guideHome'),
+      boat.replace('send signal', 'send guideHome'),
+    ),
+  ).toContain('Unexpected message');
+  expect(observe(solution, boat.replace('Waiting', 'Ready'))).toContain(
+    'Waiting',
+  );
+  expect(observe(solution.replace('  send received to boat', ''))).toContain(
+    'Signal received',
+  );
+  expect(
+    observe(
+      solution.replace('  wait', '  send received to boat\n  wait'),
+      boat.replace(
+        '  set the label of me to "Signal received"',
+        '  wait 2 s\n  set the label of me to "Signal received"',
+      ),
+    ),
+  ).toContain('reply when the light goes out');
+  expect(() => observe(solution, '')).toThrow('on click');
+});
+
+test('the boat can recover from an unhandled request and follow the reply while stepping', async () => {
+  const { send, worker } = workshopWorker();
+  const start = (boat: string, click: boolean) =>
+    send({
+      kind: 'start',
+      source: ship.source,
+      boat,
+      scene: ship.scene,
+      click,
+      pair: false,
+    });
+  try {
+    const boat = ship.boat!;
+    expect(
+      await start(boat.replace('send signal', 'send lost'), true),
+    ).toMatchObject({
+      kind: 'error',
+      message: expect.stringMatching(
+        /Unhandled message: lost from boat.*on lost.*lighthouse.*Run/,
+      ),
+    });
+    expect(await start(boat, false)).toMatchObject({
+      boatLabel: 'Ask for a signal',
+      visible: false,
+    });
+    const frames: Frame[] = [];
+    for (let i = 0; i < 20; i++) {
+      const frame = await send({ kind: 'step' });
+      if (frame.kind !== 'frame') {
+        throw new Error(frame.message);
+      }
+      frames.push(frame);
+      if (!frame.active) {
+        break;
+      }
+    }
+    expect(frames[0]).toMatchObject({ owner: 'boat', line: 2 });
+    expect(frames).toContainEqual(
+      expect.objectContaining({
+        owner: 'lighthouse',
+        line: 3,
+        visible: true,
+        boatLabel: 'Waiting',
+      }),
+    );
+    expect(frames.at(-1)).toMatchObject({
+      owner: 'boat',
+      active: false,
+      visible: false,
+      boatLabel: 'Signal received',
+      time: 1,
+    });
+    expect(
+      frames
+        .flatMap(frame => frame.events)
+        .filter(event => !event.includes('waits until')),
+    ).toEqual([
+      '0.00 s  You → boat · on click',
+      '0.00 s  boat → lighthouse · on signal',
+      '0.00 s  Boat · Waiting · Light on',
+      '1.00 s  lighthouse → boat · on received',
+      '1.00 s  Boat · Signal received · Light off',
+    ]);
+  } finally {
+    worker.terminate();
+  }
+});
+
+test('Folio receives the two edited Scripts together', async () => {
+  const tower = ship.challenge!.solution;
+  const boat = ship.boat!.replace('Waiting', 'At sea');
+  const project = scenes[ship.scene].project(tower, boat);
+  const url = await sharedLinkFor(project, 'https://northtalk.org/folio/');
+  const copy = await readSharedLink(sharedLinkOf(url)!);
+  expect(copy.pages[0]!.elements).toMatchObject([
+    { name: 'lighthouse', script: tower },
+    { name: 'beam', visible: false },
+    { name: 'boat', script: boat },
   ]);
 });

@@ -2,27 +2,30 @@ import { sharedLinkFor } from '../../../creative/src/shared-link';
 import type { Lesson, LessonCheck } from './lessons';
 import { scenes } from './scene';
 
+export type Scripts = { boat?: string; source: string };
 export type Command =
-  | {
+  | (Scripts & {
       click: boolean;
       counter?: string;
       kind: 'start';
       pair: boolean;
       scene: Lesson['scene'];
-      source: string;
-    }
-  | { check: LessonCheck; kind: 'check'; source: string }
-  | { kind: 'validate' | 'share'; source: string }
+    })
+  | (Scripts & { check: LessonCheck; kind: 'check' })
+  | (Scripts & { kind: 'validate' | 'share' })
   | { kind: 'click' | 'step' | 'pause' | 'resume' | 'tick' };
 export type Frame = {
   active: boolean;
+  boatLabel?: string;
   count?: string;
   darkAt?: number;
   events: string[];
   fill: string;
   kind: 'frame';
   line: number;
+  owner: 'boat' | 'lighthouse';
   paused: boolean;
+  route?: string;
   runs: { fraction?: number; label: string }[];
   time: number;
   visible: boolean;
@@ -39,6 +42,9 @@ let deadline: bigint | undefined;
 let secondClick = false;
 let darkAt: number | undefined;
 let paused = false;
+let owner: Frame['owner'] = 'lighthouse';
+let route: string | undefined;
+let boatState = '';
 let line = 0;
 let steps = 0;
 const events: string[] = [];
@@ -50,14 +56,17 @@ const seconds = (time: bigint) =>
     : String(Number(time) / 1e6)) + ' s';
 const log = (text: string) => events.push(seconds(now) + '  ' + text);
 const beamCommand = /^(?:show|hide)\s+beam\b/;
-const runName = (id: string) => 'Run ' + id.split('/r').at(-1);
+const runName = (id: string) =>
+  (current.boat ? current.owner(id) + ' · ' : '') +
+  'Run ' +
+  id.split('/r').at(-1);
 const locationOf = (id: string) => {
   const at = runLines.get(id);
   return runName(id) + (at ? ' · line ' + at : '');
 };
 
-const start = (source: string, pair: boolean) => {
-  const next = binding.open(source);
+const start = ({ source, boat, pair }: Extract<Command, { kind: 'start' }>) => {
+  const next = binding.open(source, boat);
   const debug = next.play.debug;
   debug.breakAt(
     debug.sources().flatMap(({ script, unit }) => {
@@ -73,6 +82,9 @@ const start = (source: string, pair: boolean) => {
   );
   current = next;
   now = 0n;
+  owner = 'lighthouse';
+  route = undefined;
+  boatState = '';
   line = steps = 0;
   paused = false;
   secondClick = pair;
@@ -84,7 +96,7 @@ const start = (source: string, pair: boolean) => {
 };
 
 const advance = (kind: Command['kind']) => {
-  const { play, beam, problem, click } = current;
+  const { play, beam, boat, problem, click } = current;
   // A timer may already have posted its tick when the learner paused.
   if (kind === 'tick' && paused) {
     kind = 'pause';
@@ -131,14 +143,23 @@ const advance = (kind: Command['kind']) => {
         false,
         play.debugPaused ? () => play.debug.resume() : undefined,
       );
-      problem();
+      problem(result);
+      if (boat) {
+        for (const delivery of current.deliveries(result)) {
+          route = `${delivery.from} → ${delivery.to} · on ${delivery.handler}`;
+          log(route);
+        }
+      }
       if (before) {
         const changed = wasVisible !== beam.visible;
         if (changed && !beam.visible) {
           darkAt ??= Number(now) / 1e6;
         }
-        const statement = current.lines[before.line - 1]?.trim() ?? '';
-        if (changed || beamCommand.test(statement)) {
+        const statement =
+          current.lines[current.owner(before.script)]?.[
+            before.line - 1
+          ]?.trim() ?? '';
+        if (!boat && (changed || beamCommand.test(statement))) {
           log(
             locationOf(before.run) +
               (changed ? ' · light ' : ' · light stays ') +
@@ -155,17 +176,20 @@ const advance = (kind: Command['kind']) => {
         }
         const first = !runLines.has(stop.run);
         runLines.set(stop.run, stop.line);
-        if (first) {
+        if (first && !boat) {
           log(stop.handler + ' → ' + locationOf(stop.run));
         }
         // Keep the last action highlighted after a Handler returns.
-        const statement = current.lines[stop.line - 1]?.trim() ?? '';
+        const statement =
+          current.lines[current.owner(stop.script)]?.[stop.line - 1]?.trim() ??
+          '';
         if (single || !/^end(?:\s|$)/i.test(statement)) {
           line = stop.line;
+          owner = current.owner(stop.script);
           // Waits and beam commands get a more specific entry on execution.
           const specific =
             beamCommand.test(statement) || /^wait\b/.test(statement);
-          if (!first && (single || !specific)) {
+          if (!boat && !first && (single || !specific)) {
             log(locationOf(stop.run));
           }
         }
@@ -180,12 +204,23 @@ const advance = (kind: Command['kind']) => {
       deadline = result.nextDeadline;
       for (const report of result.reports) {
         if (report.kind === 'run end' && report.run) {
-          log(runName(report.run) + ' · ' + report.outcome);
+          if (!boat) {
+            log(runName(report.run) + ' · ' + report.outcome);
+          }
           runLines.delete(report.run);
           waits.delete(report.run);
         }
       }
       break;
+    }
+  }
+  // The runtime publishes delivery reports when the Pump settles. Keep the
+  // matching state after those reports, including when stepping line by line.
+  if (boat && !play.debugPaused && route) {
+    const state = `Boat · ${boat.label} · Light ${beam.visible ? 'on' : 'off'}`;
+    if (state !== boatState) {
+      boatState = state;
+      log(state);
     }
   }
   const inspection = play.inspection();
@@ -209,7 +244,7 @@ const advance = (kind: Command['kind']) => {
       fraction: Number(wait.until - now) / Number(wait.until - wait.start),
     };
   });
-  if (!play.debugPaused && events.length) {
+  if (!boat && !play.debugPaused && events.length) {
     const state = activeRuns.map(
       run =>
         runName(run.id) +
@@ -228,6 +263,9 @@ const advance = (kind: Command['kind']) => {
   }
   post({
     kind: 'frame',
+    boatLabel: boat?.label,
+    owner,
+    route,
     darkAt,
     count: counter && current.readCount(counter, inspection),
     line,
@@ -245,14 +283,14 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
   try {
     switch (data.kind) {
       case 'validate':
-        binding.open(data.source);
+        binding.open(data.source, data.boat);
         post({ kind: 'validate', message: '' });
         return;
       case 'check':
         try {
           post({
             kind: 'check',
-            message: binding.check(data.source, data.check),
+            message: binding.check(data.source, data.check, data.boat),
           });
         } catch (error) {
           post({
@@ -265,7 +303,7 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
         post({
           kind: 'share',
           message: await sharedLinkFor(
-            binding.project(data.source),
+            binding.project(data.source, data.boat),
             self.location.origin + '/folio/',
           ),
         });
@@ -274,7 +312,7 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
       case 'start':
         binding = scenes[data.scene];
         counter = data.counter;
-        start(data.source, data.pair);
+        start(data);
         advance(data.click ? 'click' : 'start');
         return;
       default:

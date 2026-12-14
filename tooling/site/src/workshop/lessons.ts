@@ -12,7 +12,7 @@ const entry = z.strictObject({
     ),
   number: z.int().positive(),
   scene: z.literal('lighthouse'),
-  control: z.enum(['colours', 'pair']).optional(),
+  control: z.enum(['colours', 'pair', 'boat']).optional(),
   preview: z.boolean().optional(),
   challenge: z.boolean().optional(),
 });
@@ -20,10 +20,12 @@ const beamCheck = z.strictObject({
   label: text,
   success: text,
   followDeadlines: z.boolean().optional(),
+  exchange: z.strictObject({ request: text, reply: text }).optional(),
   intervals: z
     .array(
       z.strictObject({
         visible: z.boolean(),
+        boatLabel: text.optional(),
         durationMs: z.int().positive(),
         feedback: text,
       }),
@@ -134,6 +136,8 @@ export const loadLessons = (read: Read) => {
     ...meta,
     id,
     ...content(read, id, !!challenge),
+    boat:
+      meta.control === 'boat' ? required(read, `${id}/boat.talk`) : undefined,
     source: required(read, `${id}/starter.talk`),
   }));
 };

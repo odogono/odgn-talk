@@ -73,6 +73,7 @@ const first = '#' + lessons[0]!.id;
           </div>
           <p id="outcome" role="status"></p>
         </form>
+        <button class="primary" id="request" hidden>Ask for a signal <span>→</span></button>
         <p id="explanation"></p>
         <h2 id="exercise">Try it yourself</h2>
         <p id="tryIt"></p>
@@ -94,16 +95,23 @@ const first = '#' + lessons[0]!.id;
           <img src="/workshop/lighthouse.webp" alt="The lighthouse at dusk, overlooking a fishing boat in the bay."/>
           <div id="light" hidden></div>
           <button id="tower" aria-label="Click the lighthouse"><span></span></button>
+          <button id="boat" aria-label="Select boat" hidden><span></span></button>
           <button id="inspect"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Inspect</button>
+          <div id="route" hidden></div>
           <div id="status" role="status">Preparing lighthouse…</div>
         </div>
         <section class="editor">
-          <div class="toolbar"><strong>lighthouse.talk</strong>
+          <div class="toolbar"><strong id="filename">lighthouse.talk</strong>
+            <div id="objects" role="group" aria-label="Choose a Script" hidden>
+              <button id="boatScript">Boat</button>
+              <button id="towerScript">Lighthouse</button>
+            </div>
             <button id="reset" title="Restore the original example" aria-label="Reset code">↺</button>
             <button id="run" class="primary"><svg viewBox="0 0 20 20"><path d="M5 3v14l12-7Z" fill="currentColor"/></svg>Run</button>
           </div>
           <output id="counter" aria-atomic="true" hidden>Script Variable <code id="count"></code></output>
-          <div id="code"></div>
+          <output id="objectState" hidden></output>
+          <div id="code"><div id="towerCode"></div><div id="boatCode" hidden></div></div>
           <div class="notice" id="message" role="status" hidden></div>
           <details id="watch">
             <summary>Watch how it works <span id="clock">0.00 s</span></summary>
@@ -112,12 +120,12 @@ const first = '#' + lessons[0]!.id;
                 <button id="speed" aria-pressed="false">½ speed</button>
                 <button id="share">Open in Folio ↗</button>
               </div>
-              <h3>Lighthouse · click Handler</h3>
+              <h3 id="handlerTitle">Lighthouse · click Handler</h3>
               <div id="beamState"></div>
               <div id="runs"></div>
               <h3>Messages and execution</h3>
               <pre id="log" tabindex="0"></pre>
-              <small>Folio opens an editable copy of the button and beam without the illustration.</small>
+              <small>Folio opens the editable objects and Scripts without the illustration.</small>
             </div>
           </details>
         </section>

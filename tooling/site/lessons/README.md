@@ -5,11 +5,11 @@ Copy [Make it flash](flash/lesson.md) for a checked challenge or [Turn on the li
 ## Add a lesson
 
 1. Copy the example folder beside the original. Name the copy with a stable ID such as `short-flash`. Use lowercase letters, digits and single hyphens, starting with a letter. The names `map`, `theme` and `last` are reserved.
-2. Insert an entry in [manifest.json](manifest.json) where the lesson belongs in the list. For example, `{ "id": "short-flash", "number": 7, "scene": "lighthouse", "challenge": true }`. Give it a unique positive number. The array controls navigation. The ID controls the folder, link and saved draft. Keep it unchanged when reordering or renaming a lesson.
+2. Insert an entry in [manifest.json](manifest.json) where the lesson belongs in the list. For example, `{ "id": "short-flash", "number": 9, "scene": "lighthouse", "challenge": true }`. Give it a unique positive number. The array controls navigation. The ID controls the folder, link and saved draft. Keep it unchanged when reordering or renaming a lesson.
 3. Write `lesson.md` and `starter.talk`. For a challenge also write `solution.talk` and `check.json`. Omit `challenge` for an open exercise.
 4. Run `bun run --cwd tooling/site test` and `bun run --cwd tooling/site build` from the repository root. Start `bun run --cwd tooling/site dev` and open the lesson by its fragment, for example `/learn/#short-flash`. Check reset, reload and Open in Folio.
 
-The optional `control` is `colours` for the hex colour picker or `pair` for two clicks one second apart with the inspector open. With `pair`, the reader can predict the first transition from light to dark in seconds. The explanation, exercise and programmer note appear once the experiment finishes. Describe the original timing explicitly so the reader can distinguish it from the result of an edited Script. Set `preview` to true to mark an entry as a preview.
+Set the optional `control` to `colours` for the hex colour picker, `boat` for a second Script or `pair` for two clicks one second apart with the inspector open. With `pair`, the reader can predict the first transition from light to dark in seconds. The explanation, exercise and programmer note appear once the experiment finishes. Describe the original timing explicitly so the reader can distinguish it from the result of an edited Script. Set `preview` to true to mark an entry as a preview.
 
 ## Write the text
 
@@ -30,6 +30,12 @@ In [check.json](flash/check.json), `label` names the check button and `success` 
 For the flash challenge the beam must be visible from 0 up to 3000 ms and hidden from 3000 through 4000 ms. The next interval owns a shared boundary. The check samples the settled scene at every Script deadline and interval boundary, including the final instant. It runs in a fresh session with a controlled clock. Split waits and other equivalent solutions work.
 
 By default the check stops at the last boundary. Set `followDeadlines` to `true` to require the final visibility at every remaining Script deadline. [Send a signal](signal/check.json) alternates six half-second intervals and uses this option to catch a fourth flash even if it starts after three seconds. The same 1,000 Pump limit applies to the whole check.
+
+## Check a request and reply
+
+With `control` set to `boat`, add [boat.talk](ship/boat.talk). The primary click goes to the boat. The starter and solution still belong to the lighthouse. Each object has a separate editable draft.
+
+In [A ship approaches](ship/check.json), `exchange.request` names the message from the boat to the lighthouse at the click. The lighthouse must send `exchange.reply` back to the boat at the end of the first interval. The check rejects extra deliveries. Set `boatLabel` on each interval to check the boat alongside the beam.
 
 ## Check a counter
 

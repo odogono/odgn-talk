@@ -62,7 +62,7 @@ Author a chapter with Markdown, shared assets and one folder per lesson. A lesso
 
 ## Proposed first-release roadmap
 
-The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers the first six lessons. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
+The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers the first seven lessons. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
 
 ### 1. Send a signal
 
@@ -78,7 +78,7 @@ In lesson 6 the learner can predict when the beam will first go dark. The two cl
 
 ### 3. Bring in the boat
 
-Give the boat its own Script in lesson 7. Let it ask for a signal and show the message moving to the lighthouse. Selecting either object should show its own source, state and message history. Verify the exchange with a repeatable input sequence. Two Scripts in the lesson scene are enough to teach this before tackling separate town buildings.
+In [A ship approaches](../../tooling/site/lessons/ship/lesson.md), the fishing boat asks the lighthouse for a signal. Select either object to edit its Script and inspect its state. A shared log shows both sides of the exchange. The challenge checks message order, the beam and the boat’s label on a controlled clock. Both Scripts run in one Group.
 
 ### 4. Make the lighthouse yours
 

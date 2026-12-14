@@ -1,0 +1,20 @@
+{
+  "label": "Check the exchange",
+  "success": "Signal received! The boat waited through two seconds of light and got the reply.",
+  "followDeadlines": true,
+  "exchange": { "request": "signal", "reply": "received" },
+  "intervals": [
+    {
+      "visible": true,
+      "boatLabel": "Waiting",
+      "durationMs": 2000,
+      "feedback": "The light is off at {time} s. Keep it on for two seconds from the request."
+    },
+    {
+      "visible": false,
+      "boatLabel": "Signal received",
+      "durationMs": 1000,
+      "feedback": "The light is still on at {time} s. Hide the beam after two seconds."
+    }
+  ]
+}
