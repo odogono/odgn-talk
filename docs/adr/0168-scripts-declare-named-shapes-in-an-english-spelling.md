@@ -40,7 +40,7 @@ end file
 
 - `or` binds loosest, and brackets group: `list of (text or number)`.
 - `optional` straight after a map field's `:` marks the field optional, rather than wrapping its Shape; `(optional S)` wraps it.
-- A Shape may name another, declared above or below it, or imported. The loader inlines the data. Data can't be recursive, so a cycle is an error.
+- A Shape may name another, declared above or below it, or imported. The loader inlines the data. Data can't be recursive, so a cycle is an error. [ADR 0203](0203-a-named-shape-reads-the-shapes-it-names-from-their-constants.md) keeps that value but reads a named Shape from its Constant instead of writing its data out again.
 - `list` and `object` without `of` are kind names, and `a` before anything but `quantity of` is a Name.
 - Literal-value Shapes ([#861](https://github.com/odogono/odgn-talk/issues/861)) were deferred here and are now specified in [ADR 0191](0191-shapes-accept-scalar-literal-values.md).
 

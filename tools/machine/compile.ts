@@ -371,7 +371,8 @@ export class UnitCompiler {
   }
 
   // A Shape declaration is a Constant whose value is its Shape data (ADR
-  // 0168): local named Shapes are inlined, imported ones read at load.
+  // 0168). Another named Shape, local or imported, is read from its
+  // Constant (ADR 0203); `names` lists the local ones, for the initialiser.
   shapeConstant(d: Node): Node {
     if (d.k !== 'ShapeDecl') {
       return d;
@@ -411,6 +412,7 @@ export class UnitCompiler {
       'any',
       'value',
     ]);
+    const names: string[] = [];
     const lower = (n: Node): Node => {
       switch (n.k) {
         case 'ShapeName':
@@ -418,7 +420,8 @@ export class UnitCompiler {
             return text(n.name);
           }
           if (local.has(n.name)) {
-            return lower(local.get(n.name)!);
+            names.push(n.name);
+            return { k: 'Name', name: n.name, ...at };
           }
           if (
             this.opts.libraries &&
@@ -495,6 +498,7 @@ export class UnitCompiler {
       k: 'Constant',
       name: d.name,
       value: lower(d.shape),
+      shape: names,
       ...(d.private ? { private: true } : {}),
       ...at,
     };
@@ -1240,16 +1244,33 @@ export class BodyCompiler {
   // ------------------------------------------------------------- bodies
 
   initialiser(decls: Node[]) {
+    // The unit's named Shapes first, each after the local Shapes it names,
+    // depth-first from each in source order (ADR 0203).
+    const shapes = new Map<string, Node>(
+      decls.filter(d => d.k === 'Constant' && d.shape).map(d => [d.name, d]),
+    );
+    const placed = new Set<string>();
+    const place = (d: Node) => {
+      if (placed.has(d.name)) {
+        return;
+      }
+      placed.add(d.name);
+      for (const name of d.shape as string[]) {
+        place(shapes.get(name)!);
+      }
+      this.storeConstant(d);
+    };
+    shapes.forEach(place);
     for (const d of decls) {
+      if (d.k === 'Constant' && d.shape) {
+        continue;
+      }
       if (d.k === 'ScriptVariable' && d.init) {
         this.at(d.init);
         this.expr(d.init);
         this.emit('store-var', [this.u.variableIndex.get(d.name)!], [d.name]);
       } else if (d.k === 'Constant') {
-        this.at(d.value);
-        this.expr(d.value);
-        const i = this.u.definitionIndex.get(d.name)!;
-        this.emit('store-definition', [i], [d.name]);
+        this.storeConstant(d);
       } else if (d.k === 'Function') {
         for (const p of d.params) {
           if (!p.default) {
@@ -1266,6 +1287,13 @@ export class BodyCompiler {
     this.col = 1;
     this.returnNothing();
     this.finish();
+  }
+
+  storeConstant(d: Node) {
+    this.at(d.value);
+    this.expr(d.value);
+    const i = this.u.definitionIndex.get(d.name)!;
+    this.emit('store-definition', [i], [d.name]);
   }
 
   func(d: Node) {

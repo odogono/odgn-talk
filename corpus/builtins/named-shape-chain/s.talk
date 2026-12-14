@@ -1,0 +1,50 @@
+-- s.talk: 41 named Shapes, each naming the one after it twice, declared in
+-- reverse. Its lowering grows with the source, not the data (ADR 0203).
+
+shape S40 is {a: S39, b: S39}
+shape S39 is {a: S38, b: S38}
+shape S38 is {a: S37, b: S37}
+shape S37 is {a: S36, b: S36}
+shape S36 is {a: S35, b: S35}
+shape S35 is {a: S34, b: S34}
+shape S34 is {a: S33, b: S33}
+shape S33 is {a: S32, b: S32}
+shape S32 is {a: S31, b: S31}
+shape S31 is {a: S30, b: S30}
+shape S30 is {a: S29, b: S29}
+shape S29 is {a: S28, b: S28}
+shape S28 is {a: S27, b: S27}
+shape S27 is {a: S26, b: S26}
+shape S26 is {a: S25, b: S25}
+shape S25 is {a: S24, b: S24}
+shape S24 is {a: S23, b: S23}
+shape S23 is {a: S22, b: S22}
+shape S22 is {a: S21, b: S21}
+shape S21 is {a: S20, b: S20}
+shape S20 is {a: S19, b: S19}
+shape S19 is {a: S18, b: S18}
+shape S18 is {a: S17, b: S17}
+shape S17 is {a: S16, b: S16}
+shape S16 is {a: S15, b: S15}
+shape S15 is {a: S14, b: S14}
+shape S14 is {a: S13, b: S13}
+shape S13 is {a: S12, b: S12}
+shape S12 is {a: S11, b: S11}
+shape S11 is {a: S10, b: S10}
+shape S10 is {a: S9, b: S9}
+shape S9 is {a: S8, b: S8}
+shape S8 is {a: S7, b: S7}
+shape S7 is {a: S6, b: S6}
+shape S6 is {a: S5, b: S5}
+shape S5 is {a: S4, b: S4}
+shape S4 is {a: S3, b: S3}
+shape S3 is {a: S2, b: S2}
+shape S2 is {a: S1, b: S1}
+shape S1 is {a: S0, b: S0}
+shape S0 is number
+
+script variable log
+
+on go
+  put [{a: 1, b: 2} is an S1, {a: {a: 1, b: 2}, b: {a: 3, b: 4}} is an S2, {a: 1} is an S1, {a: 1, b: "x"} is an S1, S1] into log
+end go

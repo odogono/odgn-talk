@@ -1,0 +1,14 @@
+# named-shape-chain: a chain of 41 named Shapes, each naming the next twice and
+# declared in reverse, lowers to an initialiser linear in its source, since a
+# named Shape reads the Shapes it names from their Constants and the initialiser
+# evaluates Shapes dependencies first (ADR 0203, #2216). Inlined data would be
+# 2^41 nodes.
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "s"
+source = "s.talk"

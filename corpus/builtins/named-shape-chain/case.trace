@@ -1,0 +1,10 @@
+# Unblessed: a reverse-declared chain of named Shapes lowers to a linear initialiser (#2216); first blessing awaits human review.
+
+> load s identity=e1ebf9c46e4e3d02c81e358f5295cf893e674a95752b18ef8d67dc7d1dc2deea
+> deliver d1 to=s message=go
+> pump clock=2026-12-14T09:00:00Z
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=203 alloc=1097 state=385 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=203 alloc=1097
+pumped state=idle fuel=203
+> vars
+vars s log=[true, true, false, false, {map: [{key: "a", shape: "number"}, {key: "b", shape: "number"}]}]

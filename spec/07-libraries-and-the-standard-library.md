@@ -332,11 +332,11 @@ shape Invoice is {type: text, amount: GBP, ref: optional text, lines: list of Li
 | `optional S` | `{optional: S}` |
 | `S or T …` | `{oneOf: [S, T, …]}`, in written order |
 | `{k: S, …}` | `{map: [{key: "k", shape: S}, …]}`, fields in written order; a field written `k: optional S` adds `optional: true` and lowers `S` alone; a trailing `...` adds `open: true` |
-| a named Shape | its data |
+| a named Shape | its data, read from its Constant |
 
 Brackets add nothing. So `Invoice` above is `{map: [{key: "type", shape: "text"}, {key: "amount", shape: {quantity: "GBP"}}, {key: "ref", shape: "text", optional: true}, {key: "lines", shape: {list: {map: [{key: "sku", shape: "text"}, {key: "qty", shape: "number"}]}}}]}`.
 
-**Names in a Shape.** A Name in a Shape Term is read as a kind name, `any` or `value` first, then as a Unit, then as a named Shape in scope: one declared in the unit, above or below, or imported. A named Shape may name others, and the loader inlines their data. A Shape that reaches itself is an error, since Shape data can't be recursive.
+**Names in a Shape.** A Name in a Shape Term is read as a kind name, `any` or `value` first, then as a Unit, then as a named Shape in scope: one declared in the unit, above or below, or imported. A named Shape may name others, and its data holds theirs: the initialiser reads each from its Constant rather than writing its data out again, so a Shape's lowering grows with its source, not with its data ([chapter 8](08-the-abstract-machine-and-the-cost-model.md#bodies), [ADR 0203](../docs/adr/0203-a-named-shape-reads-the-shapes-it-names-from-their-constants.md)). A Shape that reaches itself is an error, since Shape data can't be recursive.
 
 **Load errors.** A malformed declaration is the load diagnostic `bad shape`, at the offending token. It is a load diagnostic, not the run-time error `invalid shape` the Shape check Built-ins raise:
 

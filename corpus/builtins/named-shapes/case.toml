@@ -1,7 +1,8 @@
 # named-shapes: `shape Name is …` declares a Constant holding Shape data, and
 # `is a` / `is an` with a named Shape is `conforms` (spec chapter 7, Shape
 # declarations; ADR 0168). A Library exports a Shape built on a private one,
-# a Script inlines its own named Shapes, and a Guard tests one.
+# a Script reads its own named Shapes from their Constants (ADR 0203), and a
+# Guard tests one.
 kind = "trace"
 
 [versions]
