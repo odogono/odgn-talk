@@ -1247,6 +1247,12 @@ test('kind advice rewrites kindOf comparisons and flags names kindOf never gives
   expect(
     rewrite(kinded('kindOf(c) = "string"'), 'impossible-kind'),
   ).toBeUndefined();
+  // A kind comparison gets kind advice, not case advice. Other comparisons of
+  // `kindOf` still get case advice.
+  const caseAdvice = (test: string) =>
+    lint(kinded(test)).lints.filter(l => l.id === 'suggest-ignoring-case');
+  expect(caseAdvice('kindOf(c) = "Number"')).toEqual([]);
+  expect(caseAdvice('kindOf(c) contains "Num"')).toHaveLength(1);
 });
 
 test('return advice needs a boolean condition choosing between true and false', async () => {
@@ -1713,20 +1719,19 @@ test('redundant guard advice finds tests the pattern already makes', async () =>
 test('unmatched-labelled-command warns on unmatched labelled calls sharing a known base word (ADR 0190)', () => {
   // `say` with `at` suggests Path Access parentheses.
   const sayAt = 'on demo product\n  say product at /reviews/2/by\nend demo';
-  {
-    const items = lint(sayAt).lints.filter(
-      item => item.id === 'unmatched-labelled-command',
-    );
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({
-      id: 'unmatched-labelled-command',
-      level: 'warning',
-      span: { line: 2, col: 3 },
-    });
-    expect(items[0]!.message).toContain('say at');
-    expect(items[0]!.message).toContain('Path Access');
-    expect(items[0]!.message).toContain('parentheses');
-  }
+  const items = lint(sayAt).lints.filter(
+    item => item.id === 'unmatched-labelled-command',
+  );
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({
+    id: 'unmatched-labelled-command',
+    level: 'warning',
+    span: { line: 2, col: 3 },
+  });
+  expect(items[0]!.message).toContain('say at');
+  expect(items[0]!.message).toContain('Path Access');
+  expect(items[0]!.message).toContain('parentheses');
+
   expect(
     lint('on demo product\n  say (product at /reviews/2/by)\nend demo').lints,
   ).toEqual([]);
@@ -1844,17 +1849,17 @@ test('unmatched-labelled-command warns on unmatched labelled calls sharing a kno
 
 test('label-matches-unit flags Handler Argument Labels matching units.toml (ADR 0190)', () => {
   const source = 'on clamp x min lo max hi\nend clamp';
-  const standard = lint(source).lints.filter(
+  const items = lint(source).lints.filter(
     item => item.id === 'label-matches-unit',
   );
-  expect(standard).toHaveLength(1);
-  expect(standard[0]).toMatchObject({
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({
     id: 'label-matches-unit',
     level: 'hint',
     span: { line: 1, col: 12 },
   });
-  expect(standard[0]!.message).toContain('min');
-  expect(standard[0]!.message).toContain('parentheses');
+  expect(items[0]!.message).toContain('min');
+  expect(items[0]!.message).toContain('parentheses');
 
   // Plurals and exact case match units.toml; multiple Unit labels each emit once.
   const multi = 'on move x m y days z L w M q\nend move';

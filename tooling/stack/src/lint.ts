@@ -26,6 +26,7 @@ import { lintOffers } from './lint-offers';
 import type { OfferIndex } from './offers';
 import {
   idiomAdvice,
+  kindComparison,
   nodes,
   tokens,
   tokensIn,
@@ -383,12 +384,12 @@ export const lintSyntax = (
     ) {
       // Two operands exclude emptiness/kind tests. Only a literal operand
       // establishes text intent; text nested within a call need not be text
-      // that the comparison itself sees. `kindOf` gives lowercase kind names,
-      // which `kindof-comparison` covers.
+      // that the comparison itself sees. A `kindOf` comparison gets
+      // `kindof-comparison` or `impossible-kind` instead.
       const operands = children.filter(child => child.rule === 'Concat');
       if (
         operands.length === 2 &&
-        !operands.some(operand => tokensIn(operand)[0]?.v === 'kindOf') &&
+        !kindComparison(node) &&
         operands.some(operand => {
           const literal = literalText(operand);
           return literal && /\p{L}/u.test(literal.v);

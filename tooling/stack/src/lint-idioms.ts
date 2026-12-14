@@ -381,7 +381,7 @@ const nothingDefault = (node: SyntaxNode) => {
 // `kindOf(e) = "k"`, or `"k" = kindOf(e)`, or with `is`, `is not` or `<>`.
 // `x is a k` is true exactly when `kindOf(x)` gives `k` (chapter 3), and
 // `kindOf` gives only chapter 3's kind names, so any other text never equals it.
-const kindComparison = (node: SyntaxNode) => {
+export const kindComparison = (node: SyntaxNode) => {
   const operator = tokens(node)
     .map(token => token.v)
     .join(' ');
