@@ -16,7 +16,7 @@ code
   0000 3:9 const 0 ; "text"
   0001 3:9 store-definition Sku
   0002 4:1 const 1 ; "sku"
-  0003 4:1 const 0 ; "text"
+  0003 4:1 load-definition Sku
   0004 4:1 map 2 2 ; ["key", "shape"]
   0005 4:1 const 3 ; "qty"
   0006 4:1 const 4 ; "number"
