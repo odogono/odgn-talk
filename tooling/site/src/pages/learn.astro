@@ -64,7 +64,15 @@ const first = '#' + lessons[0]!.id;
           {['#ffcf68','#61fbaa','#77d6ff','#ff87ee','#ffffff'].map((hex,index)=>
             <button style={'--swatch:'+hex} aria-label={'Choose '+['gold','green','blue','pink','white'][index]} data-colour={hex}></button>)}
         </div>
-        <button class="primary" id="pair" hidden>Try two clicks <span>→</span></button>
+        <form id="experiment" hidden>
+          <label for="prediction">My prediction (optional)</label>
+          <div>
+            <input id="prediction" type="number" min="0" step="any" inputmode="decimal" aria-describedby="units" autocomplete="off" />
+            <span id="units">seconds</span>
+            <button class="primary" id="pair">Try two clicks <span>→</span></button>
+          </div>
+          <p id="outcome" role="status"></p>
+        </form>
         <p id="explanation"></p>
         <h2 id="exercise">Try it yourself</h2>
         <p id="tryIt"></p>

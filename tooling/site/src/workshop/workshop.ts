@@ -10,6 +10,7 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
 const lessons: Lesson[] = JSON.parse(byId('work').dataset.lessons!);
 const button = (id: string) => byId<HTMLButtonElement>(id);
 const watch = byId<HTMLDetailsElement>('watch');
+const prediction = byId<HTMLInputElement>('prediction');
 const dialog = byId<HTMLDialogElement>('dialog');
 const read = (key: string) => {
   try {
@@ -91,6 +92,14 @@ let validation = 0;
 let watchdog = 0;
 let loaded = '';
 let events: string[] = [];
+const showOutcome = (text = '') => {
+  byId('outcome').textContent = text;
+  for (const id of ['explanation', 'exercise', 'tryIt', 'notes']) {
+    byId(id).hidden = lesson.control === 'pair' && !text;
+  }
+};
+prediction.oninput = () => showOutcome();
+
 const highlight = StateEffect.define<number>();
 const lineState = StateField.define({
   create: () => Decoration.none,
@@ -155,6 +164,9 @@ const showCode = (text: string) => {
           }
           const draft = update.state.doc.toString();
           save(lesson.id, draft);
+          if (lesson.control === 'pair') {
+            showOutcome();
+          }
           dirty = draft !== loaded;
           button('step').disabled = dirty;
           clearTimeout(validation);
@@ -173,6 +185,8 @@ const showCode = (text: string) => {
 };
 
 const disconnect = () => {
+  prediction.readOnly = false;
+  button('tower').disabled = false;
   clearTimeout(ticking);
   clearTimeout(validation);
   clearTimeout(watchdog);
@@ -261,6 +275,9 @@ const render = (data: Frame, counter?: string) => {
 
 const run = (click: boolean, pair = false) => {
   disconnect();
+  showOutcome();
+  prediction.readOnly = pair;
+  button('tower').disabled = pair;
   frame = undefined;
   dirty = false;
   loaded = source();
@@ -292,6 +309,22 @@ const run = (click: boolean, pair = false) => {
     switch (data.kind) {
       case 'frame':
         render(data, counter);
+        if (pair && !data.active) {
+          pair = false;
+          prediction.readOnly = false;
+          button('tower').disabled = false;
+          if (!dirty) {
+            const guess = prediction.value
+              ? `You predicted ${prediction.value} s. `
+              : '';
+            showOutcome(
+              guess +
+                (data.darkAt === undefined
+                  ? 'The beam never went from light to dark.'
+                  : `The light first went out at ${data.darkAt} s.`),
+            );
+          }
+        }
         break;
       case 'validate':
         if (dirty) {
@@ -345,6 +378,7 @@ button('tower').onclick = () => {
   send({ kind: 'click' });
 };
 button('reset').onclick = () => {
+  prediction.value = '';
   view.dispatch({
     changes: { from: 0, to: view.state.doc.length, insert: lesson.source },
   });
@@ -360,7 +394,8 @@ button('check').onclick = () => {
   byId('feedback').textContent = 'Checking…';
   send({ kind: 'check', check: lesson.challenge.check, source: source() });
 };
-button('pair').onclick = () => {
+byId<HTMLFormElement>('experiment').onsubmit = event => {
+  event.preventDefault();
   watch.open = true;
   run(true, true);
 };
@@ -457,7 +492,8 @@ const navigate = () => {
     (lesson.preview ? 'Preview · ' : 'Lesson ') +
     String(lesson.number).padStart(2, '0');
   byId('colours').hidden = lesson.control !== 'colours';
-  button('pair').hidden = lesson.control !== 'pair';
+  byId('experiment').hidden = lesson.control !== 'pair';
+  prediction.value = '';
   byId('exercise').textContent = lesson.exercise;
   byId('challenge').hidden = !lesson.challenge;
   if (lesson.challenge) {

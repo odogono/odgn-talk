@@ -449,6 +449,38 @@ code {
   color: var(--sea);
   font-weight: 600;
 }
+#experiment label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#experiment > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#prediction {
+  width: 5em;
+  padding: 9px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  font: inherit;
+}
+#units {
+  color: var(--muted);
+  margin-right: 6px;
+  font-size: 14px;
+}
+#outcome:not(:empty) {
+  overflow-wrap: anywhere;
+  margin-top: 14px;
+  color: var(--sea);
+  font-weight: 600;
+}
 #colours {
   display: flex;
   gap: 12px;
@@ -730,7 +762,8 @@ h3 {
   background: var(--base);
   padding: 8px 12px;
   border-radius: 8px;
-  max-height: 104px;
+  max-height: 12em;
+  overflow-wrap: anywhere;
   overflow: auto;
   margin-bottom: 8px;
 }
@@ -807,10 +840,10 @@ h3 {
     grid-row: 7;
   }
   #colours:not([hidden]),
-  #pair:not([hidden]) {
+  #experiment:not([hidden]) {
     grid-row: 6;
   }
-  .grid:has(#colours[hidden]):has(#pair[hidden]) .editor {
+  .grid:has(#colours[hidden]):has(#experiment[hidden]) .editor {
     grid-row: 6;
   }
   #tower {
@@ -1002,7 +1035,7 @@ h3 {
   }
   .monitor {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 16px;
   }
   .controls,

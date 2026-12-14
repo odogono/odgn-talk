@@ -7,7 +7,7 @@ import {
   sharedLinkOf,
 } from '../../creative/src/shared-link';
 import { loadLessons } from '../src/workshop/lessons';
-import type { Command, Reply } from '../src/workshop/runtime.worker';
+import type { Command, Frame, Reply } from '../src/workshop/runtime.worker';
 import { scenes } from '../src/workshop/scene';
 
 const read = (path: string) =>
@@ -78,9 +78,24 @@ for (const lesson of lessons) {
   }
 }
 
+const workshopWorker = () => {
+  const worker = new Worker(
+    new URL('../src/workshop/runtime.worker.ts', import.meta.url).href,
+  );
+  const send = (command: Command) =>
+    new Promise<Reply>((resolve, reject) => {
+      worker.onmessage = event => resolve(event.data);
+      worker.onerror = event => reject(new Error(event.message));
+      worker.postMessage(command);
+    });
+  return { send, worker };
+};
+
+const pair = lessons.find(item => item.id === 'two-clicks')!;
+
 test('two clicks overlap while the first waits', () => {
-  const preview = lessons.find(item => item.id === 'two-clicks')!;
-  const { play, beam, click } = scenes[preview.scene].open(preview.source);
+  expect(pair.preview).toBeFalsy();
+  const { play, beam, click } = scenes[pair.scene].open(pair.source);
   const runs = () => play.inspection().scripts.flatMap(script => script.runs);
   click();
   play.pump(0n);
@@ -92,6 +107,119 @@ test('two clicks overlap while the first waits', () => {
   expect(runs()).toHaveLength(1);
   play.pump(3_000_000n);
   expect(runs()).toHaveLength(0);
+});
+
+const pairSession = () => {
+  const { worker, send } = workshopWorker();
+  const frames: Frame[] = [];
+  const advance = async (command: Command) => {
+    const frame = await send(command);
+    if (frame.kind !== 'frame') {
+      throw new Error(frame.message);
+    }
+    frames.push(frame);
+    return frame;
+  };
+  const start = (source: string) =>
+    advance({
+      kind: 'start',
+      source,
+      scene: pair.scene,
+      pair: true,
+      click: true,
+    });
+  const finish = async () => {
+    for (let i = 0; i < 100 && frames.at(-1)?.active; i++) {
+      await advance({ kind: 'tick' });
+    }
+    expect(frames.at(-1)?.active).toBe(false);
+    return frames.flatMap(frame => frame.events).join('\n');
+  };
+  return { worker, frames, start, advance, finish };
+};
+
+test('the two-click log ties both deliveries, waits and beam changes to Runs', async () => {
+  const { worker, start, frames, finish } = pairSession();
+  try {
+    await start(pair.source);
+    const log = await finish();
+    const at = (time: number) => frames.find(frame => frame.time === time)!;
+    expect(at(1).runs.map(run => run.label)).toEqual([
+      'Run 1 · line 3 · 1.00 s left',
+      'Run 2 · line 3 · 2.00 s left',
+    ]);
+    expect(at(2).visible).toBe(false);
+    expect(at(2).runs.map(run => run.label)).toEqual([
+      'Run 2 · line 3 · 1.00 s left',
+    ]);
+    expect(at(3).runs).toHaveLength(0);
+    expect(at(3).darkAt).toBe(2);
+    expect(log).toContain('0.00 s  click → Run 1 · line 2');
+    expect(log).toContain('1.00 s  click → Run 2 · line 2');
+    expect(log).toContain('Run 1 · line 3 · waits until 2.00 s');
+    expect(log).toContain('Run 2 · line 3 · waits until 3.00 s');
+    expect(log).toContain('2.00 s  Run 1 · line 4 · light off');
+    expect(log).toContain('2.00 s  Light off · Run 2 waiting');
+    expect(log).toContain('3.00 s  Run 2 · line 4 · light stays off');
+    expect(log).toContain('3.00 s  Light off · No active Runs');
+  } finally {
+    worker.terminate();
+  }
+});
+
+test('a short wait keeps the first blackout even when the second click relights the beam', async () => {
+  const { worker, start, frames, finish } = pairSession();
+  try {
+    await start(pair.source.replace('2 s', '500 ms'));
+    await finish();
+    expect(frames.find(frame => frame.time === 1)).toMatchObject({
+      visible: true,
+      darkAt: 0.5,
+    });
+    expect(frames.at(-1)).toMatchObject({ time: 1.5, darkAt: 0.5 });
+  } finally {
+    worker.terminate();
+  }
+});
+
+test('pause, step and resume follow the edited wait and its source line', async () => {
+  const { worker, start, advance, finish } = pairSession();
+  try {
+    await start(pair.source.replace('wait 2 s', '\n  wait 1500 ms'));
+    expect(await advance({ kind: 'pause' })).toMatchObject({
+      paused: true,
+      time: 0,
+    });
+    expect(await advance({ kind: 'tick' })).toMatchObject({
+      paused: true,
+      time: 0,
+    });
+    expect(await advance({ kind: 'step' })).toMatchObject({
+      paused: true,
+      time: 1,
+      line: 2,
+    });
+    expect(await advance({ kind: 'step' })).toMatchObject({ time: 1, line: 4 });
+    const waiting = await advance({ kind: 'step' });
+    expect(waiting.runs).toHaveLength(2);
+    expect(await advance({ kind: 'step' })).toMatchObject({
+      time: 1.5,
+      visible: true,
+      line: 5,
+    });
+    expect(await advance({ kind: 'step' })).toMatchObject({
+      time: 1.5,
+      visible: false,
+      darkAt: 1.5,
+    });
+    await advance({ kind: 'resume' });
+    const log = await finish();
+    expect(log).toContain('Run 2 · line 4 · waits until 2.50 s');
+    expect(log).toContain('1.50 s  Run 1 · line 5 · light off');
+    expect(log).toContain('2.50 s  Light off · No active Runs');
+  } finally {
+    worker.terminate();
+  }
 });
 
 test('Make it flash checks the whole signal and accepts equivalent solutions', () => {
@@ -167,15 +295,7 @@ const count = lessons.find(item => item.id === 'count')!;
 test('Keep count shows the running total while stepping and starts fresh on Run', async () => {
   expect(lessons[lessons.indexOf(signal) + 1]).toBe(count);
   expect(count.number).toBe(5);
-  const worker = new Worker(
-    new URL('../src/workshop/runtime.worker.ts', import.meta.url).href,
-  );
-  const send = (command: Command) =>
-    new Promise<Reply>((resolve, reject) => {
-      worker.onmessage = event => resolve(event.data);
-      worker.onerror = event => reject(new Error(event.message));
-      worker.postMessage(command);
-    });
+  const { send, worker } = workshopWorker();
   const start = (click: boolean) =>
     send({
       kind: 'start',

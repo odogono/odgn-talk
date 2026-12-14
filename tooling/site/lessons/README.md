@@ -9,7 +9,7 @@ Copy [Make it flash](flash/lesson.md) for a checked challenge or [Turn on the li
 3. Write `lesson.md` and `starter.talk`. For a challenge also write `solution.talk` and `check.json`. Omit `challenge` for an open exercise.
 4. Run `bun run --cwd tooling/site test` and `bun run --cwd tooling/site build` from the repository root. Start `bun run --cwd tooling/site dev` and open the lesson by its fragment, for example `/learn/#short-flash`. Check reset, reload and Open in Folio.
 
-The optional `control` is `colours` for the hex colour picker or `pair` for two clicks one second apart with the inspector open. Set `preview` to true to mark an entry as a preview.
+The optional `control` is `colours` for the hex colour picker or `pair` for two clicks one second apart with the inspector open. With `pair`, the reader can predict the first transition from light to dark in seconds. The explanation, exercise and programmer note appear once the experiment finishes. Describe the original timing explicitly so the reader can distinguish it from the result of an edited Script. Set `preview` to true to mark an entry as a preview.
 
 ## Write the text
 

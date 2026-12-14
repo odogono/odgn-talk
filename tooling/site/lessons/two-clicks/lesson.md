@@ -1,19 +1,19 @@
 # Two clicks, one light
 
-The keeper presses the switch twice, one second apart. Does the second click buy the boat another second of light?
+The keeper clicks once, then again one second later. Will the second click give the boat another second of light?
 
 ## Action
 
-Predict when it will go dark, then try two clicks.
+When will the light first go out? Count from the first click. Try two clicks and follow the Runs in the log.
 
 ## Explanation
 
-The first click starts a Run. While it waits, the second click starts another. Both control the same beam. Watch the Run numbers in the inspector.
+Each click starts a Run. Both share one beam. With the original two-second wait, Run 1 hides the beam at 2 s while Run 2 is still waiting. At 3 s Run 2 hides it again, but the light is already off.
 
-## What happened?
+## Try it yourself
 
-With the original code the first Run hides the light at two seconds. The second hides it again at three. Change the wait and try another prediction.
+Change `wait 2 s` to `wait 3 s` and try two clicks again. Pause while both Runs are waiting. Step forward to see which Run reaches `hide beam` first. Reset restores the original Script.
 
 ## For programmers
 
-The default policy allows another Run during a wait. NorthTalk also has queued, dropping and replacing policies.
+Each click delivers a separate message. The default policy lets another Run start while the first waits. Each Run keeps its own deadline. Both control the same beam.
