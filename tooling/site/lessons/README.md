@@ -35,7 +35,7 @@ By default the check stops at the last boundary. Set `followDeadlines` to `true`
 
 With `control` set to `boat`, add [boat.talk](ship/boat.talk). The primary click goes to the boat. The starter and solution still belong to the lighthouse. Each object has a separate editable draft.
 
-In [A ship approaches](ship/check.json), `exchange.request` names the message from the boat to the lighthouse at the click. The lighthouse must send `exchange.reply` back to the boat at the end of the first interval. The check rejects extra deliveries. Set `boatLabel` on each interval to check the boat alongside the beam.
+In [A ship approaches](ship/check.json), each interval lists the `messages` that must start in order at its first instant. Each entry gives the sender (`from`), receiver (`to`) and `handler`. An empty list requires silence throughout that interval. Omit the list to skip the message check. Set `boatLabel` to check the boat alongside the beam.
 
 ## Check a counter
 

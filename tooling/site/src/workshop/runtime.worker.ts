@@ -1,6 +1,6 @@
 import { sharedLinkFor } from '../../../creative/src/shared-link';
 import type { Lesson, LessonCheck } from './lessons';
-import { scenes } from './scene';
+import { runParts, scenes } from './scene';
 
 export type Scripts = { boat?: string; source: string };
 export type Command =
@@ -59,7 +59,7 @@ const beamCommand = /^(?:show|hide)\s+beam\b/;
 const runName = (id: string) =>
   (current.boat ? current.owner(id) + ' · ' : '') +
   'Run ' +
-  id.split('/r').at(-1);
+  runParts(id).number;
 const locationOf = (id: string) => {
   const at = runLines.get(id);
   return runName(id) + (at ? ' · line ' + at : '');
@@ -143,10 +143,10 @@ const advance = (kind: Command['kind']) => {
         false,
         play.debugPaused ? () => play.debug.resume() : undefined,
       );
-      problem(result);
+      problem();
       if (boat) {
-        for (const delivery of current.deliveries(result)) {
-          route = `${delivery.from} → ${delivery.to} · on ${delivery.handler}`;
+        for (const message of current.messagesStarted(result)) {
+          route = `${message.from} → ${message.to} · on ${message.handler}`;
           log(route);
         }
       }
@@ -214,7 +214,7 @@ const advance = (kind: Command['kind']) => {
       break;
     }
   }
-  // The runtime publishes delivery reports when the Pump settles. Keep the
+  // The runtime publishes Run reports when the Pump settles. Keep the
   // matching state after those reports, including when stepping line by line.
   if (boat && !play.debugPaused && route) {
     const state = `Boat · ${boat.label} · Light ${beam.visible ? 'on' : 'off'}`;

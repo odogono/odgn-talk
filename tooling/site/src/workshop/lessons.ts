@@ -20,12 +20,20 @@ const beamCheck = z.strictObject({
   label: text,
   success: text,
   followDeadlines: z.boolean().optional(),
-  exchange: z.strictObject({ request: text, reply: text }).optional(),
   intervals: z
     .array(
       z.strictObject({
         visible: z.boolean(),
         boatLabel: text.optional(),
+        messages: z
+          .array(
+            z.strictObject({
+              from: z.enum(['You', 'boat', 'lighthouse']),
+              to: z.enum(['boat', 'lighthouse']),
+              handler: text,
+            }),
+          )
+          .optional(),
         durationMs: z.int().positive(),
         feedback: text,
       }),
@@ -132,14 +140,28 @@ export const loadLessons = (read: Read) => {
     ids.add(id);
     numbers.add(number);
   }
-  return manifest.map(({ id, challenge, ...meta }) => ({
-    ...meta,
-    id,
-    ...content(read, id, !!challenge),
-    boat:
-      meta.control === 'boat' ? required(read, `${id}/boat.talk`) : undefined,
-    source: required(read, `${id}/starter.talk`),
-  }));
+  return manifest.map(({ id, challenge, ...meta }) => {
+    const lesson = content(read, id, !!challenge);
+    const check = lesson.challenge?.check;
+    if (
+      check &&
+      'intervals' in check &&
+      meta.control !== 'boat' &&
+      check.intervals.some(interval => interval.messages || interval.boatLabel)
+    ) {
+      throw new Error(
+        `lessons/${id}/check.json: messages and boatLabel require the boat control`,
+      );
+    }
+    return {
+      ...meta,
+      id,
+      ...lesson,
+      boat:
+        meta.control === 'boat' ? required(read, `${id}/boat.talk`) : undefined,
+      source: required(read, `${id}/starter.talk`),
+    };
+  });
 };
 
 export type Lesson = ReturnType<typeof loadLessons>[number];

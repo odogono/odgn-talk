@@ -78,7 +78,9 @@ In lesson 6 the learner can predict when the beam will first go dark. The two cl
 
 ### 3. Bring in the boat
 
-In [A ship approaches](../../tooling/site/lessons/ship/lesson.md), the fishing boat asks the lighthouse for a signal. Select either object to edit its Script and inspect its state. A shared log shows both sides of the exchange. The challenge checks message order, the beam and the boat’s label on a controlled clock. Both Scripts run in one Group.
+Give the boat its own Script in lesson 7. Let it ask for a signal and show the message moving to the lighthouse. Selecting either object should show its own source, state and message history. Verify the exchange with a repeatable input sequence. Two Scripts in the lesson scene are enough to teach this before tackling separate town buildings.
+
+Lesson 7 currently shows the latest message above the scene and keeps a shared chronological log. Two follow-ups remain for this milestone. Show the message travelling between the objects and let the reader filter the history by the selected object.
 
 ### 4. Make the lighthouse yours
 

@@ -23,6 +23,11 @@ const lighthouse = (source: string, boatSource?: string) => {
   return project;
 };
 
+export const runParts = (id: string) => {
+  const match = /^(.*)\/r(\d+)$/.exec(id);
+  return { script: match?.[1] ?? id, number: match?.[2] ?? id };
+};
+
 const scene = (source: string, boatSource?: string) => {
   const play = new PlaySession(lighthouse(source, boatSource), 0, { seed: 0n });
   const [tower, beam, boat] = play.page.elements;
@@ -30,10 +35,10 @@ const scene = (source: string, boatSource?: string) => {
     throw new Error('Missing lighthouse scene');
   }
   const owner = (id: string) =>
-    boat && play.owners.get(id.replace(/\/r\d+$/, '')) === boat
+    boat && play.owners.get(runParts(id).script) === boat
       ? 'boat'
       : 'lighthouse';
-  const deliveries = (result: ReturnType<PlaySession['pump']>) =>
+  const messagesStarted = (result: ReturnType<PlaySession['pump']>) =>
     result.reports.flatMap(report =>
       report.kind === 'run started' && report.selector
         ? [
@@ -45,21 +50,17 @@ const scene = (source: string, boatSource?: string) => {
           ]
         : [],
     );
-  const problem = (result?: ReturnType<PlaySession['pump']>) => {
+  const problem = () => {
     const issue = play.problems[0];
     if (issue) {
       const sender = boat && 'name' in issue.owner ? issue.owner.name : '';
-      if (sender && issue.message.startsWith('Unhandled message: ')) {
-        const name = issue.message
-          .slice('Unhandled message: '.length)
-          .split('\n')[0];
-        const failed = result?.reports.find(
-          r => r.kind === 'run end' && r.outcome === 'unhandled',
-        );
-        const receiver =
-          failed?.kind === 'run end' ? owner(failed.script) : 'the receiver';
+      if (sender && issue.unhandled) {
+        const { selector, receiver } = issue.unhandled;
+        const target = receiver
+          ? 'on ' + receiver
+          : 'on the object named after “to”';
         throw new Error(
-          `Unhandled message: ${name} from ${sender}. Match the message after “send” with an “on ${name}” Handler on ${receiver}, then press Run.`,
+          `Unhandled message: ${selector} from ${sender}. Match the message after “send” with an “on ${selector}” Handler ${target}, then press Run.`,
         );
       }
       throw new Error(
@@ -76,7 +77,7 @@ const scene = (source: string, boatSource?: string) => {
     play,
     lines: { lighthouse: source.split('\n'), boat: boatSource?.split('\n') },
     owner,
-    deliveries,
+    messagesStarted,
     boat,
     beam,
     problem,
@@ -103,44 +104,41 @@ const scene = (source: string, boatSource?: string) => {
 // if the next Script deadline lies beyond them, and inspect earlier deadlines
 // too so a brief interruption between boundaries cannot pass.
 const checkBeam = (source: string, check: BeamCheck, boatSource?: string) => {
-  const { play, beam, problem, click, boat, deliveries } = scene(
+  const { play, beam, problem, click, boat, messagesStarted } = scene(
     source,
     boatSource,
   );
-  const route = check.exchange && [
-    { from: 'You', to: 'boat', handler: 'click' },
-    { from: 'boat', to: 'lighthouse', handler: check.exchange.request },
-    { from: 'lighthouse', to: 'boat', handler: check.exchange.reply },
-  ];
-  let delivered = 0;
+  let started = 0;
+  let unexpected: string | undefined;
   click();
   let now = 0n;
   let index = 0;
   let boundary = BigInt(check.intervals[0]!.durationMs) * 1000n;
   for (let i = 0; i < 1000; i++) {
+    if (now === boundary && index + 1 < check.intervals.length) {
+      index++;
+      started = 0;
+      boundary += BigInt(check.intervals[index]!.durationMs) * 1000n;
+    }
+    const expected = check.intervals[index]!;
     const result = play.pump(now);
-    problem(result);
-    if (route) {
-      for (const { from, to, handler } of deliveries(result)) {
-        const next = route[delivered++];
+    problem();
+    if (expected.messages) {
+      for (const { from, to, handler } of messagesStarted(result)) {
+        const next = expected.messages[started++];
         if (
           !next ||
           from !== next.from ||
           to !== next.to ||
           handler !== next.handler
         ) {
-          return `Unexpected message: ${from} → ${to} · ${handler}. Check the request and reply names.`;
+          unexpected ??= `Unexpected message: ${from} → ${to} · ${handler}. Check the message names and timing.`;
         }
       }
     }
     if (result.state === 'sliced') {
       continue;
     }
-    if (now === boundary && index + 1 < check.intervals.length) {
-      index++;
-      boundary += BigInt(check.intervals[index]!.durationMs) * 1000n;
-    }
-    const expected = check.intervals[index]!;
     if (beam.visible !== expected.visible) {
       return expected.feedback.replaceAll('{time}', String(Number(now) / 1e6));
     }
@@ -150,12 +148,12 @@ const checkBeam = (source: string, check: BeamCheck, boatSource?: string) => {
     ) {
       return `At ${Number(now) / 1e6} s the boat should show “${expected.boatLabel}”. Check when the reply arrives.`;
     }
-    // The first interval starts with the request. The reply ends it.
-    if (
-      route &&
-      delivered !== (index === 0 ? route.length - 1 : route.length)
-    ) {
-      return 'Send the request when the boat is clicked and reply when the light goes out.';
+    if (unexpected) {
+      return unexpected;
+    }
+    const missing = expected.messages?.[started];
+    if (missing) {
+      return `At ${Number(now) / 1e6} s, expect ${missing.from} → ${missing.to} · ${missing.handler}. Check when the message is sent.`;
     }
     const next = result.nextDeadline;
     if (now >= boundary) {

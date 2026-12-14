@@ -361,12 +361,16 @@ test('Folio receives the edited Script from the same scene', async () => {
 
 const ship = lessons.find(item => item.id === 'ship')!;
 
-test('A ship approaches requires both Scripts and checks deliveries as well as visible effects', () => {
+test('A ship approaches requires both Scripts and checks messages as well as visible effects', () => {
+  expect(() => changed('flash/check.json', read('ship/check.json'))).toThrow(
+    'require the boat control',
+  );
   expect(() => changed('ship/boat.talk')).toThrow('lessons/ship/boat.talk');
   const { check, solution } = ship.challenge!;
   const boat = ship.boat!;
   const observe = (source: string, request = boat) =>
     scenes[ship.scene].check(source, check, request);
+  expect(observe(ship.source)).toContain('off at 1 s');
   expect(observe(solution.replace('wait 2 s', 'wait 1 s\n  wait 1 s'))).toBe(
     check.success,
   );
@@ -390,8 +394,24 @@ test('A ship approaches requires both Scripts and checks deliveries as well as v
         '  wait 2 s\n  set the label of me to "Signal received"',
       ),
     ),
-  ).toContain('reply when the light goes out');
+  ).toContain('Unexpected message');
   expect(() => observe(solution, '')).toThrow('on click');
+});
+
+test('an exchange can include a quiet interval before the reply', () => {
+  const { check, solution } = ship.challenge!;
+  if (!('intervals' in check)) {
+    throw new Error('Missing beam check');
+  }
+  const first = check.intervals[0]!;
+  const intervals = [
+    { ...first, durationMs: 1000 },
+    { ...first, durationMs: 1000, messages: [] },
+    ...check.intervals.slice(1),
+  ];
+  expect(
+    scenes[ship.scene].check(solution, { ...check, intervals }, ship.boat),
+  ).toBe(check.success);
 });
 
 test('the boat can recover from an unhandled request and follow the reply while stepping', async () => {

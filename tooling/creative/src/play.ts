@@ -123,6 +123,7 @@ export type PlayProblem = {
   owner: AuthoredOwner;
   /** Absent for legacy Script-only callers. */
   target?: SourceTarget;
+  unhandled?: { receiver?: string; selector: string };
 };
 export type PlayMessage =
   | 'startPlay'
@@ -302,9 +303,9 @@ export class PlaySession {
   readonly sounds: SoundBoard;
   readonly group: TsGroup;
   readonly performance: PerformanceCapture;
-  #pendingWarnings: string[] = [];
+  #pendingWarnings: { message: string; selector: string }[] = [];
   #senders = new Map<string, string>();
-  #unhandledSender: string | undefined;
+  #unhandledRun: { receiver: string; sender: string } | undefined;
   #mismatches: string[] = [];
   readonly problems: PlayProblem[] = [];
   readonly #objects = new Map<ScriptOwner, HostObject<ScriptOwner>>();
@@ -1769,13 +1770,15 @@ export class PlaySession {
         this.#warn(run, message);
       }
       this.#pendingWarnings = [];
-      this.#unhandledSender = undefined;
+      this.#unhandledRun = undefined;
     }
     const ended = /^run (\S+) outcome=(\S+)/u.exec(line);
     if (ended) {
-      this.#unhandledSender =
-        ended[2] === 'unhandled' ? this.#senders.get(ended[1]!) : undefined;
-      this.#senders.delete(ended[1]!);
+      const receiver = ended[1]!;
+      const sender = this.#senders.get(receiver);
+      this.#unhandledRun =
+        ended[2] === 'unhandled' && sender ? { receiver, sender } : undefined;
+      this.#senders.delete(receiver);
       // Why the receiver's clauses passed it by (ADR 0172).
       this.#mismatches =
         ended[2] === 'unhandled'
@@ -1784,24 +1787,45 @@ export class PlaySession {
     }
     const unhandled = /^unhandled message=(\S+)/u.exec(line);
     if (unhandled) {
-      const message = [unhandled[1]!, ...this.#mismatches].join('\n  ');
+      const selector = unhandled[1]!;
+      const message = {
+        selector,
+        message: [selector, ...this.#mismatches].join('\n  '),
+      };
       this.#mismatches = [];
-      if (this.#unhandledSender) {
-        this.#warn(this.#unhandledSender, message);
+      if (this.#unhandledRun) {
+        this.#warn(
+          this.#unhandledRun.sender,
+          message,
+          this.#unhandledRun.receiver,
+        );
       } else {
         this.#pendingWarnings.push(message);
       }
-      this.#unhandledSender = undefined;
+      this.#unhandledRun = undefined;
     }
   }
 
-  #warn(run: string, message: string): void {
-    const owner = this.#owners.get(run.replace(/\/r\d+.*$/u, ''));
+  #runOwner(run: string) {
+    return this.#owners.get(run.replace(/\/r\d+.*$/u, ''));
+  }
+
+  #warn(
+    run: string,
+    { selector, message }: { message: string; selector: string },
+    failedRun?: string,
+  ): void {
+    const owner = this.#runOwner(run);
+    const receiver = failedRun && this.#runOwner(failedRun);
     if (owner) {
       this.problems.push({
         owner: this.#authored.get(owner)!,
         line: 1,
         message: `Unhandled message: ${message}`,
+        unhandled: {
+          selector,
+          receiver: receiver && 'name' in receiver ? receiver.name : undefined,
+        },
       });
     }
   }
