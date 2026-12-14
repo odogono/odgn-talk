@@ -20,7 +20,7 @@ Look at `repeat 2 times`. Each trip through the loop gives the boat one flash. L
 
 ## Solution
 
-Use `repeat 3 times`. Try moving the last wait outside the loop. Can you still tell the flashes apart?
+Use `repeat 3 times`. Keeping the second wait inside the loop gives the crew time to see darkness between flashes.
 
 ## For programmers
 

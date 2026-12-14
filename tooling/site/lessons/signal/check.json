@@ -1,6 +1,7 @@
 {
   "label": "Check my signal",
   "success": "The boat spotted Northhaven! Three short flashes, then darkness.",
+  "followDeadlines": true,
   "intervals": [
     {
       "visible": true,
@@ -15,7 +16,7 @@
     {
       "visible": true,
       "durationMs": 500,
-      "feedback": "The beam is dark during the second flash at {time} s. Repeat the pattern once every second."
+      "feedback": "One flash came through, but the beam is dark during the second flash at {time} s. Check the repeat count and keep each flash lit for half a second."
     },
     {
       "visible": false,

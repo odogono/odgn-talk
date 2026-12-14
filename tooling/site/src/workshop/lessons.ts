@@ -19,6 +19,7 @@ const entry = z.strictObject({
 const check = z.strictObject({
   label: text,
   success: text,
+  followDeadlines: z.boolean().optional(),
   intervals: z
     .array(
       z.strictObject({
