@@ -102,22 +102,36 @@ test('Make it flash checks the whole signal and accepts equivalent solutions', (
   ).toContain('still shining at 3.5 s');
 });
 
-test('a second authored timing pattern uses the same binding', () => {
-  const { check } = flash.challenge!;
-  const [on, off] = check.intervals;
-  const pattern = { ...check, intervals: [on!, off!, on!, off!] };
-  const repeat = `on click {button: 0}
-  repeat 2 times
-    show beam
-    wait 3 s
-    hide beam
-    wait 1 s
-  end repeat
-end click`;
-  expect(scenes[flash.scene].check(repeat, pattern)).toBe(check.success);
-  expect(
-    scenes[flash.scene].check(flash.challenge!.solution, pattern),
-  ).toContain('dark at 4 s');
+const signal = lessons.find(item => item.id === 'signal')!;
+
+test('Send a signal follows Make it flash and counts distinct flashes', () => {
+  expect(lessons[lessons.indexOf(flash) + 1]).toBe(signal);
+  expect(signal.number).toBe(4);
+  const { check } = signal.challenge!;
+  const observe = (source: string) => scenes[signal.scene].check(source, check);
+  expect(observe(signal.source)).toContain('third flash at 2 s');
+  expect(observe('on click {button: 0}\n  show beam\nend click')).toContain(
+    'steady light',
+  );
+  expect(observe(signal.source.replace('2 times', '3 times'))).toBe(
+    check.success,
+  );
+  expect(observe(signal.source.replace('2 times', '4 times'))).toContain(
+    'dark after the third flash',
+  );
+});
+
+test('Send a signal accepts unrolled flashes and checks the final darkness', () => {
+  const { check } = signal.challenge!;
+  const pulse = '  show beam\n  wait 500 ms\n  hide beam\n';
+  const three = [pulse, pulse, pulse].join('  wait 500 ms\n');
+  const observe = (tail: string) =>
+    scenes[signal.scene].check(
+      'on click {button: 0}\n' + three + tail + 'end click',
+      check,
+    );
+  expect(observe('')).toBe(check.success);
+  expect(observe('  wait 250 ms\n  show beam\n')).toContain('2.75 s');
 });
 
 test('Folio receives the edited Script from the same scene', async () => {

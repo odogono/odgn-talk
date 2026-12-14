@@ -5,7 +5,7 @@ Copy [Make it flash](flash/lesson.md) for a checked challenge or [Turn on the li
 ## Add a lesson
 
 1. Copy the example folder beside the original. Name the copy with a stable ID such as `short-flash`. Use lowercase letters, digits and single hyphens, starting with a letter. The names `map`, `theme` and `last` are reserved.
-2. Insert an entry in [manifest.json](manifest.json) where the lesson belongs in the list. For example, `{ "id": "short-flash", "number": 4, "scene": "lighthouse", "challenge": true }`. Give it a unique positive number. The array controls navigation. The ID controls the folder, link and saved draft. Keep it unchanged when reordering or renaming a lesson.
+2. Insert an entry in [manifest.json](manifest.json) where the lesson belongs in the list. For example, `{ "id": "short-flash", "number": 5, "scene": "lighthouse", "challenge": true }`. Give it a unique positive number. The array controls navigation. The ID controls the folder, link and saved draft. Keep it unchanged when reordering or renaming a lesson.
 3. Write `lesson.md` and `starter.talk`. For a challenge also write `solution.talk` and `check.json`. Omit `challenge` for an open exercise.
 4. Run `bun run --cwd tooling/site test` and `bun run --cwd tooling/site build` from the repository root. Start `bun run --cwd tooling/site dev` and open the lesson by its fragment, for example `/learn/#short-flash`. Check reset, reload and Open in Folio.
 
@@ -27,6 +27,6 @@ The lighthouse scene attaches the [starter](flash/starter.talk) to a button name
 
 In [check.json](flash/check.json), `label` names the check button and `success` gives the completion message. List one or more consecutive `intervals` beginning at the click. Each has an expected `visible` boolean, a positive whole `durationMs` and failure `feedback`. Use `{time}` for the first mismatch in seconds.
 
-For the flash challenge the beam must be visible from 0 up to 3000 ms and hidden from 3000 through 4000 ms. The next interval owns a shared boundary. The check samples the settled scene at every Script deadline and interval boundary, including the final instant. It runs in a fresh session with a controlled clock. Work after the final instant is outside the check. Split waits and other equivalent solutions work.
+For the flash challenge the beam must be visible from 0 up to 3000 ms and hidden from 3000 through 4000 ms. The next interval owns a shared boundary. The check samples the settled scene at every Script deadline and interval boundary, including the final instant. It runs in a fresh session with a controlled clock. Work after the final instant is outside the check. Split waits and other equivalent solutions work. [Send a signal](signal/check.json) alternates six half-second intervals. Its last dark interval includes the three-second mark so a fourth flash fails the check.
 
 The [site tests](../tests/workshop.test.ts) run in [tooling CI](../../../.woodpecker/tooling.yaml). The current starters light the beam on the first click. A challenge starter should miss the target and its [worked solution](flash/solution.talk) should pass. A different kind of observation, such as reading a counter, needs support in the [scene binding](../src/workshop/scene.ts).
