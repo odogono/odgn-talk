@@ -880,8 +880,9 @@ export class ProjectWorkspace {
       return false;
     }
     const { project } = content;
-    // A Base Project ships with Folio, so the Add-ons it brings are trusted.
-    this.#trust.trust(
+    // A Base Project ships with Folio, so the Add-ons it brings are trusted,
+    // for this visit only, as signed ones are: a later Folio may drop one.
+    this.#trust.vouch(
       (project.addOns ?? []).flatMap(ref => (ref.hash ? [ref.hash] : [])),
     );
     const accepted = [];

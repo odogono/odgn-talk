@@ -9,6 +9,7 @@
 import type { Project } from './model';
 import {
   migrateProjectJson,
+  mismatchedAddOn,
   ProjectFileError,
   serializeProject,
   validateProjectJson,
@@ -125,6 +126,12 @@ export const readSharedLink = async (payload: string): Promise<Project> => {
     throw new ProjectFileError(
       `The Project in this link is damaged at ${first!.path}: ${first!.message}.`,
       result.issues,
+    );
+  }
+  const mismatched = await mismatchedAddOn(result.project.addOns ?? []);
+  if (mismatched) {
+    throw new ProjectFileError(
+      `The code for the Add-on ${mismatched.id} in this link does not match its hash.`,
     );
   }
   if (result.project.assets.length) {

@@ -2,6 +2,7 @@
 // and rewriting it, and which Add-ons provide them.
 import { expect, test } from 'bun:test';
 import { AddOnLoader } from '../src/add-ons/loader';
+import { sha256Hex } from '../src/project-file';
 import { defineAddOn } from '../src/add-ons/api';
 import {
   followLiteral,
@@ -206,7 +207,12 @@ test('a Project Add-on cannot bring a Literal Editor yet', async () => {
     codeImporter: () => Promise.resolve(echo),
   });
   const problems = await loader.load([
-    { id: ADD_ON, version: '1.0.0', code: 'x', hash: 'h' },
+    {
+      id: ADD_ON,
+      version: '1.0.0',
+      code: 'x',
+      hash: await sha256Hex(new TextEncoder().encode('x')),
+    },
   ]);
   expect(problems[0]?.message).toContain('Literal Editors');
 });

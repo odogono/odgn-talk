@@ -7,8 +7,9 @@ const KEY = 'folio-trusted-add-ons';
 
 export class TrustStore {
   readonly #hashes = new Set<string>();
-  // NorthTalk-signed Add-ons (#1967), trusted for this visit only, so a
-  // rotated key stops vouching for them at the next Folio release.
+  // Add-ons trusted for this visit only: NorthTalk-signed ones (#1967), so a
+  // rotated key stops vouching for them at the next Folio release, and those
+  // a Base Project brings, which a later Folio may drop.
   readonly #signed = new Set<string>();
   readonly #storage: Storage | undefined;
 
@@ -32,7 +33,10 @@ export class TrustStore {
     return this.#hashes.has(hash) || this.#signed.has(hash);
   }
 
-  /** Trusts Add-ons whose NorthTalk signature verified, without saving. */
+  /**
+   * Trusts Add-ons for this visit, without saving: those whose NorthTalk
+   * signature verified, and those a Base Project brings.
+   */
   vouch(hashes: readonly string[]): void {
     for (const hash of hashes) {
       this.#signed.add(hash);
