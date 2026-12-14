@@ -354,43 +354,37 @@ The flags come before the file, as `--port` does. Each Runner has a key: an ECDS
 - **Tooling freedom:** the formatter's output, the LSP's features, Lints and the debugger. None of them adds a case kind to the Corpus, and changing one is never a language change.
 - **One parser:** the TS Core's parser gives a lossless syntax tree, comments and blank lines included, and goes on after the first error. The tooling uses that tree, and the Core compiles from the same parse, so the first error the tooling reports is the Core's.
 
-### Layers and Lints
+### Lints
 
-The Beginner Surface and the Advanced Constructs are a tooling view over one language ([ADR 0027](../docs/adr/0027-layers-are-a-tooling-view-over-one-language.md)).
+Lints are advice from tooling about one language. Every Core accepts every construct, and a Lint never changes what loads, what the Corpus covers or how a Script runs ([ADR 0202](../docs/adr/0202-lints-have-one-level-and-the-language-has-no-layers.md)).
 
-- **Every Core accepts everything,** whatever the Host or profile. A layer never changes what loads, what the Corpus covers or how a Script runs, and a beginner's Script can import any Library.
-- **The tags:** an Advanced Construct is one [`grammar.toml`](data/grammar.toml) tags `advanced` ([chapter 2](02-grammar.md#advanced-constructs)). A construct is tagged only if a Beginner Surface form does the same ordinary job and a beginner reading it couldn't guess what it means, and its tag names that form. Moving a construct between layers changes only `grammar.toml`.
-- **A Lint** is advice about a Script that loads, and never rejects it. Each has a stable kebab-case id, and a level in each Lint Profile: `off`, `hint` or `warning`. There is no `error` level.
-- **Lint Profiles:** `beginner` and `standard`. The Host sets the default, such as a beginner Host, and a user may override it.
-- **Explicit endings:** `prefer-explicit-end` flags each bare block-ending `end` at that token, suggesting the matching `end <name>` or `end <keyword>`. It is a warning in `beginner` and off in `standard`, using the existing suppression convention. It never prevents loading or execution. Bare endings are a style choice, not Advanced Constructs; beginner examples use explicit endings.
-- **List splicing:** `suggest-list-splice` hints in `beginner` and is off in `standard`. For `put xs after acc` with clear list evidence, it explains that `xs` becomes one element and suggests `put ...xs after acc` to append its items instead. Nesting is valid, so there is no automatic rewrite. The [tooling guide](../tooling/stack/README.md#lints) describes its conservative evidence and limits (#381).
+- **A Lint** is advice about a Script that loads, and never rejects it. Each has a stable kebab-case id and one level, `hint` or `warning`, the same for every user. There is no `error` level and no per-user profile.
+- **List splicing:** `suggest-list-splice` is a hint. For `put xs after acc` with clear list evidence, it explains that `xs` becomes one element and suggests `put ...xs after acc` to append its items instead. Nesting is valid, so there is no automatic rewrite. The [tooling guide](../tooling/stack/README.md#lints) describes its conservative evidence and limits (#381).
 - **Suppressing:** `-- lint: ignore <id>` on the line before suppresses one Lint there. It is a comment, not syntax.
 - **The catalogue** is the tooling's `lints.toml`, with a wording template per Lint. It is published, but adding, removing or re-levelling a Lint is never a language change.
 
-> **Note.** The first Lint catalogue, with levels as `beginner` / `standard`: a likely bug is a warning in both, a trap only beginners fall into is a warning and then a hint, and a style suggestion is a hint in both.
+> **Note.** The first Lint catalogue: a likely bug is a warning, and a trap or a style suggestion is a hint.
 >
-> | Id | Flags | Levels |
+> | Id | Flags | Level |
 > | --- | --- | --- |
-> | `advanced-construct` | an Advanced Construct | warning / off |
-> | `prefer-explicit-end` | a bare block-ending `end`, suggesting its matching explicit ending | warning / off |
-> | `suggest-ignoring-case` | a text comparison that probably wants `ignoring case` | hint / off |
-> | `unreachable-clause` | a Handler Clause that an earlier clause always wins over | warning / warning |
-> | `pin-trap` | a pattern name that shadows a Script Variable, and so binds rather than compares | warning / hint |
-> | `is-empty-on-missing-key` | `is empty` on a key the map may lack | warning / hint |
-> | `whole-value-when` | a whole-value `when <"WARN">` probably meant as `when contains` | warning / hint |
-> | `try-write-before-fail` | a Script Variable written inside `try` before a statement that can fail, since a caught error rolls nothing back | warning / warning |
-> | `inline-block-lambda` | a block Lambda written inline as an argument, rather than named first | hint / hint |
-> | `long-join-body` | a Join body whose head scrolls out of view | hint / hint |
-> | `plain-send-in-join` | a plain `send` inside a Join, probably a forgotten `and wait` | warning / warning |
-> | `conditional-join-member` | a Join Member inside an `if`, which makes the length of `it` depend on the data | warning / hint |
-> | `serialised-self-join` | a Join that sends to `me` for a message whose clauses all opt out of concurrency | warning / warning |
-> | `key-shadows-property` | a map literal key that shadows a Built-in property | warning / warning |
-> | `unknown-message` | a Handler for a message the Host Manifest doesn't declare | hint / hint |
-> | `message-argument-count` | a command no Handler in the Script answers, giving a different number of arguments than the Host Manifest declares for its message | warning / warning |
-> | `fallback-routes-known` | a Fallback Handler clause that compares the message's name with a Selector the Script has named clauses for, which runs only when those clauses fail | hint / hint |
-> | `ambiguous-ignoring-case` | a trailing `ignoring case` after an `and` or `or` chain, which binds only to the nearest comparison | warning / hint |
-> | `shadows-builtin` | a Script name that shadows a Built-in Constant or function | warning / hint |
-> | `unconvertible-literal` | a literal text given to `as civil date` or `as instant` that can't convert | warning / warning |
+> | `suggest-ignoring-case` | a text comparison that probably wants `ignoring case` | hint |
+> | `unreachable-clause` | a Handler Clause that an earlier clause always wins over | warning |
+> | `pin-trap` | a pattern name that shadows a Script Variable, and so binds rather than compares | hint |
+> | `is-empty-on-missing-key` | `is empty` on a key the map may lack | hint |
+> | `whole-value-when` | a whole-value `when <"WARN">` probably meant as `when contains` | hint |
+> | `try-write-before-fail` | a Script Variable written inside `try` before a statement that can fail, since a caught error rolls nothing back | warning |
+> | `inline-block-lambda` | a block Lambda written inline as an argument, rather than named first | hint |
+> | `long-join-body` | a Join body whose head scrolls out of view | hint |
+> | `plain-send-in-join` | a plain `send` inside a Join, probably a forgotten `and wait` | warning |
+> | `conditional-join-member` | a Join Member inside an `if`, which makes the length of `it` depend on the data | hint |
+> | `serialised-self-join` | a Join that sends to `me` for a message whose clauses all opt out of concurrency | warning |
+> | `key-shadows-property` | a map literal key that shadows a Built-in property | warning |
+> | `unknown-message` | a Handler for a message the Host Manifest doesn't declare | hint |
+> | `message-argument-count` | a command no Handler in the Script answers, giving a different number of arguments than the Host Manifest declares for its message | warning |
+> | `fallback-routes-known` | a Fallback Handler clause that compares the message's name with a Selector the Script has named clauses for, which runs only when those clauses fail | hint |
+> | `ambiguous-ignoring-case` | a trailing `ignoring case` after an `and` or `or` chain, which binds only to the nearest comparison | hint |
+> | `shadows-builtin` | a Script name that shadows a Built-in Constant or function | hint |
+> | `unconvertible-literal` | a literal text given to `as civil date` or `as instant` that can't convert | warning |
 
 ### The formatter
 
@@ -406,7 +400,7 @@ The Beginner Surface and the Advanced Constructs are a tooling view over one lan
 - **Completion:** Operations from the Grants, `catch` patterns from declared error codes, names from imports, message names from the Host Manifest, Units and chunk words where the grammar allows them, and Recovery Offer Names after `choose offer` and in `offerAvailable("…")`.
 - **Hover:** the declaration's [Declaration Documentation](session-observation.md#declaration-documentation), plus a Constant's value in the display form, an Operation's Declaration with its `description` and `examples`, a Function Value's Home Script, the Recovery Offers a function or Handler makes, its own and those of the functions and Handlers it calls by name, and the offers a catch-all hides from callers.
 - **Navigation:** go to definition and find references across imports, and rename.
-- **Recovery diagnostics:** use the grammar/checker rules and Advanced tags for offers, Recovery Catches and choices. A choice need not have a statically visible offer, so dynamic availability alone is never a load error. The Lints `offer-arity` and `unknown-offer` are advice, not that rule: they warn about a choice that no visible offer matches when every call can be followed, and may be wrong about an offer a calling frame makes ([their limits](../tooling/stack/README.md#lints)). Beginner wording suggests a local catch with an explicitly supplied policy callback.
+- **Recovery diagnostics:** use the grammar and checker rules for offers, Recovery Catches and choices. A choice need not have a statically visible offer, so dynamic availability alone is never a load error. The Lints `offer-arity` and `unknown-offer` are advice, not that rule: they warn about a choice that no visible offer matches when every call can be followed, and may be wrong about an offer a calling frame makes ([their limits](../tooling/stack/README.md#lints)).
 - **Suspension marks:** a mark on every Suspension Point and every Handler or Lambda that may suspend. They add to the `wait` the source must already have, including a Join's `wait for all` head, and never replace it.
 - **Formatting,** through the formatter.
 - Everything else, such as semantic highlighting and code actions beyond quick fixes for Lints, is the implementation's.
@@ -444,7 +438,7 @@ The formatter preserves literal values, including all trailing whitespace and ad
 
 ## Outside parity
 
-- **The tooling:** the formatter's output, the LSP's features, the debugger, the Lint catalogue and its wording, and the Advanced tags ([ADR 0027](../docs/adr/0027-layers-are-a-tooling-view-over-one-language.md), [ADR 0028](../docs/adr/0028-tooling-is-one-ts-stack-and-nothing-it-produces-is-normative.md)).
+- **The tooling:** the formatter's output, the LSP's features, the debugger, the Lint catalogue and its wording ([ADR 0202](../docs/adr/0202-lints-have-one-level-and-the-language-has-no-layers.md), [ADR 0028](../docs/adr/0028-tooling-is-one-ts-stack-and-nothing-it-produces-is-normative.md)).
 - **The REPL's own interface:** its prompt, line editing, colours, `:help` and `:quit`, and how it is told where to write a Transcript.
 - **Built-in Capabilities:** which ones a REPL offers to `:grant`, and their answers, which a Transcript records.
 - **The TS Core's tooling hooks,** for pausing and for landing an early `Stop`, `CancelRun` or `RewindRun` in replay ([TS implementation guide](../impl/ts/README.md#tooling-debug-hooks)).

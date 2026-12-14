@@ -5,361 +5,302 @@
 long_join_body_lines = 20
 
 [[lint]]
-id = "advanced-construct"
-flags = "an Advanced Construct"
-beginner = "warning"
-standard = "off"
-message = "{construct} is an Advanced Construct. Try {beginner}."
-status = "implemented"
-
-[[lint]]
-id = "prefer-explicit-end"
-flags = "a bare block-ending `end`, suggesting its matching explicit ending"
-beginner = "warning"
-standard = "off"
-message = "Write end {ending} to show which block ends here."
-status = "implemented"
-
-[[lint]]
 id = "suggest-ignoring-case"
 flags = "a text comparison that probably wants `ignoring case`"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "This comparison is case-sensitive. Consider ignoring case when comparing names or words."
 status = "implemented"
 
 [[lint]]
 id = "unreachable-clause"
 flags = "a Handler Clause that an earlier clause always wins over"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "An earlier clause for {message} always matches first."
 status = "implemented"
 
 [[lint]]
 id = "pin-trap"
 flags = "a pattern name that shadows a Script Variable, and so binds rather than compares"
-beginner = "warning"
-standard = "hint"
+level = "hint"
 message = "{name} binds a new pattern name here. Use ^{name} to compare the Script Variable."
 status = "implemented"
 
 [[lint]]
 id = "is-empty-on-missing-key"
 flags = "`is empty` on a key the map may lack"
-beginner = "warning"
-standard = "hint"
+level = "hint"
 message = "A missing key gives nothing, which is not empty. Check whether {key} exists first."
 status = "implemented"
 
 [[lint]]
 id = "whole-value-when"
 flags = "a whole-value `when <\"WARN\">` probably meant as `when contains`"
-beginner = "warning"
-standard = "hint"
+level = "hint"
 message = "This Text Pattern must match the whole value. Consider when contains to find it within the text."
 status = "implemented"
 
 [[lint]]
 id = "try-write-before-fail"
 flags = "a Script Variable written inside `try` before a statement that can fail, since a caught error rolls nothing back"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "{name} is written before a statement that may fail. A caught error does not roll this write back."
 status = "implemented"
 
 [[lint]]
 id = "inline-block-lambda"
 flags = "a block Lambda written inline as an argument, rather than named first"
-beginner = "hint"
-standard = "hint"
+level = "hint"
 message = "Give this block Lambda a name before passing it as an argument."
 status = "implemented"
 
 [[lint]]
 id = "long-join-body"
 flags = "a Join body whose head scrolls out of view"
-beginner = "hint"
-standard = "hint"
+level = "hint"
 message = "This Join body spans {lines} source lines. Consider keeping it within {threshold} lines."
 status = "implemented"
 
 [[lint]]
 id = "plain-send-in-join"
 flags = "a plain `send` inside a Join, probably a forgotten `and wait`"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "This send is not a Join Member. Add and wait if the Join should wait for its answer."
 status = "implemented"
 
 [[lint]]
 id = "conditional-join-member"
 flags = "a Join Member inside an `if`, which makes the length of `it` depend on the data"
-beginner = "warning"
-standard = "hint"
+level = "hint"
 message = "This conditional Join Member makes the length of it depend on the data."
 status = "implemented"
 
 [[lint]]
 id = "serialised-self-join"
 flags = "a Join that sends to `me` for a message whose clauses all opt out of concurrency"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "All clauses for {message} opt out of concurrency. This Join sends to its own Script."
 status = "implemented"
 
 [[lint]]
 id = "key-shadows-property"
 flags = "a map literal key that shadows a Built-in property"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "{key} is also a Built-in property. Use a quoted key to read this map entry."
 status = "implemented"
 
 [[lint]]
 id = "unknown-message"
 flags = "a Handler for a message the Host Manifest doesn't declare"
-beginner = "hint"
-standard = "hint"
+level = "hint"
 message = "The Host Manifest does not declare the message {message}."
 status = "implemented"
 
 [[lint]]
 id = "send-fits-no-clause"
 flags = "a `send` whose literal arguments fit no Clause Shape of any workspace Script answering its message"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "No Handler Clause for {message} in the workspace accepts these arguments."
 status = "implemented"
 
 [[lint]]
 id = "message-argument-count"
 flags = "a command no Handler in the Script answers, giving a different number of arguments than the Host Manifest declares for its message"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "The Host Manifest declares {message} with {expected}, but this command gives {count}."
 status = "implemented"
 
 [[lint]]
 id = "unknown-property"
 flags = "a literal property of `me` or a well-known object that the Host Manifest's Object Kind for it doesn't declare"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "The Host Manifest's {kind} has no property {property}."
 status = "implemented"
 
 [[lint]]
 id = "read-only-property"
 flags = "a `set` of a literal property of `me` or a well-known object that the Host Manifest declares read-only"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "The Host Manifest declares {kind}'s {property} read-only, so this set fails."
 status = "implemented"
 
 [[lint]]
 id = "fallback-routes-known"
 flags = "a Fallback Handler clause that compares the message's name with a Selector the Script has named clauses for, which runs only when those clauses fail"
-beginner = "hint"
-standard = "hint"
+level = "hint"
 message = "{message} has its own Handler, so this Fallback clause runs only when that Handler's clauses don't match."
 status = "implemented"
 
 [[lint]]
 id = "ambiguous-ignoring-case"
 flags = "a trailing `ignoring case` after an `and` or `or` chain, which binds only to the nearest comparison"
-beginner = "warning"
-standard = "hint"
+level = "hint"
 message = "ignoring case applies only to the nearest comparison. Add it to each comparison or use parentheses to make this clear."
 status = "implemented"
 
 [[lint]]
 id = "shadows-builtin"
 flags = "a Script name that shadows a Built-in Constant or function"
-beginner = "warning"
-standard = "hint"
+level = "hint"
 message = "{name} shadows a Built-in {kind}. Choose another name to keep the Built-in available."
 status = "implemented"
 
 [[lint]]
 id = "unconvertible-literal"
 flags = "a literal text given to `as civil date` or `as instant` that can't convert"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "This literal text cannot convert to {kind}. Check its date, time and zone."
 status = "implemented"
 
 [[lint]]
 id = "suggest-collecting"
 flags = "a loop immediately after `put [] into acc` whose body appends to acc"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Consider collecting each value into {name} in the repeat head."
 status = "implemented"
 
 [[lint]]
 id = "suggest-match"
 flags = "an `if` chain of three or more branches whose conditions each compare the same name with a literal using `=` or `is`"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Each branch compares {name} with a value. Consider `match {name}` with a `when` for each value."
 status = "implemented"
 
 [[lint]]
 id = "suggest-otherwise"
 flags = "an `if` that tests a name for Nothing only to put a default or the name itself into one Container"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Consider `put {name} otherwise … into {target}`, which uses the default only when {name} is Nothing."
 status = "implemented"
 
 [[lint]]
 id = "suggest-arithmetic-command"
 flags = "`put name + e into name`, or with `-`, `*` or `/`, where the name is a variable on the left of one operator"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Consider `{command}`, which changes {name} in place."
 status = "implemented"
 
 [[lint]]
 id = "suggest-is-in"
 flags = "an `or` of three or more comparisons of the same name with a literal using `=` or `is`"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Consider `{name} is in […]`, listing the values, in place of comparing {name} with each one."
 status = "implemented"
 
 [[lint]]
 id = "kindof-comparison"
 flags = "`kindOf(e)` compared with a kind name using `=`, `is`, `is not` or `<>`"
-beginner = "hint"
-standard = "hint"
+level = "hint"
 message = "Consider `… {test}`, which tests the kind directly."
 status = "implemented"
 
 [[lint]]
 id = "impossible-kind"
 flags = "`kindOf(e)` compared with text that isn't one of chapter 3's kind names, such as \"integer\" or \"string\""
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "kindOf never gives \"{kind}\", so this comparison always has the same answer. Kinds are named as in chapter 3, such as \"number\" or \"text\"."
 status = "implemented"
 
 [[lint]]
 id = "if-then-return-bool"
 flags = "an `if` on a comparison, `and`, `or` or `not` whose branches only `return true` and `return false`, by `else` or by the statement after it"
-beginner = "hint"
-standard = "hint"
+level = "hint"
 message = "Consider `return {value}`, since the condition is already true or false."
 status = "implemented"
 
 [[lint]]
 id = "suggest-every-of"
 flags = "`put [] into acc` then a `repeat for each x in xs`, over a known list, whose body is only `if c then put x after acc`, where c would be a valid Whose Clause condition"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Consider `put every item of … whose … into {name}`, which keeps the items for which the condition holds."
 status = "implemented"
 
 [[lint]]
 id = "suggest-range-loop"
 flags = "`put a into i` then `repeat while i <= n` ending `add k to i`, or `repeat while i >= n` ending `subtract k from i`, where a and n are integer literals or `the length of xs`, k is a positive integer literal, and the declaration reads i nowhere else; `<` and `>` need a literal n"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Consider `repeat for each {name} in {from}..…{by}`, which counts {name} for you."
 status = "implemented"
 
 [[lint]]
 id = "suggest-word-operator"
 flags = "a comparison by `>=`, `<=` or `<>`"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Consider `{words}`, which reads the same as `{operator}`."
 status = "implemented"
 
 [[lint]]
 id = "redundant-guard"
 flags = "a Guard, or one `and` of it, that tests what its pattern already guarantees of its `as` name or the `match` subject: its kind, a list pattern's length, or a literal's value"
-beginner = "hint"
-standard = "hint"
+level = "hint"
 message = "The pattern already ensures this value {test}, so this test is always true."
 status = "implemented"
 
 [[lint]]
 id = "suggest-whose"
 flags = "a `filter` call whose Lambda has one plain parameter and a body that would be a valid Whose Clause condition"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "Consider `every item of … whose …`, with `it` for {name}, in place of `filter` and a Lambda."
 status = "implemented"
 
 [[lint]]
 id = "store-race"
 flags = "a `store` `set` of a key whose value came from a `get` of that key through the same Grant in one Handler"
-beginner = "hint"
-standard = "warning"
+level = "warning"
 message = "Another Script can change {key} between this get and set. Use increment or swap to update it in one call."
 status = "implemented"
 
 [[lint]]
 id = "interpolated-sql"
 flags = "Interpolated Text, or text built with `&` from a non-Constant, passed as the SQL of `sqlite`'s `query` or `change`"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "Values joined into SQL text can change the statement. Bind them as parameters, with ? or :name placeholders."
 status = "implemented"
 
 [[lint]]
 id = "suggest-list-splice"
 flags = "`put xs after acc` when xs has clear list evidence, suggesting a splice"
-beginner = "hint"
-standard = "off"
+level = "hint"
 message = "This adds a list as one element. Consider ... before the list expression to append its items instead."
 status = "implemented"
 
 [[lint]]
 id = "shadowed-host-command"
 flags = "a Script's Handler whose Selector names a Host Command that one of its Grants in the Host Manifest offers, so the Script's own calls never reach the Operation"
-beginner = "warning"
-standard = "hint"
+level = "hint"
 message = "This Handler answers this Script's {name} calls, so they never call the Host Command {name} of {grant}."
 status = "implemented"
 
 [[lint]]
 id = "unmatched-labelled-command"
 flags = "a labelled Command Call matching no local or imported Handler, Host Command or Host Manifest message for its full Selector when `say`, a local or imported Handler, or a Host Command shares its first word"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "No Handler or Host Command matches {selector}. {hint}"
 status = "implemented"
 
 [[lint]]
 id = "label-matches-unit"
 flags = "a Handler head whose Argument Label matches a Unit in `units.toml`, so a number literal before it lexes as a Quantity"
-beginner = "warning"
-standard = "hint"
+level = "hint"
 message = "The Argument Label {label} is also a Unit. A number literal before it lexes as a Quantity unless wrapped in parentheses."
 status = "implemented"
 
 [[lint]]
 id = "offer-arity"
 flags = "a `choose offer` or literal `offerAvailable` in a Recovery Catch whose offer Name is reachable there, but with no offer of that many arguments"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "No reachable {name} offer takes {arity}. It is offered with {expected}."
 status = "implemented"
 
 [[lint]]
 id = "unknown-offer"
 flags = "a `choose offer` or literal `offerAvailable` in a Recovery Catch naming an offer that nothing its `try` protects makes, when every call there can be followed"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "No offer {name} is reachable from this Recovery Catch.{hint}"
 status = "implemented"
 
 [[lint]]
 id = "unreachable-catch"
 flags = "a catch in a `try` that an earlier ordinary catch-all always accepts first"
-beginner = "warning"
-standard = "warning"
+level = "warning"
 message = "An earlier catch-all {pattern} always accepts first."
 status = "implemented"

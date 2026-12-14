@@ -32,40 +32,23 @@ for (const { id, positive, negative, options } of fixtures) {
   describe(`${id}: ${positive.split('\n')[1] ?? positive}`, () => {
     test('flags the positive fixture', () => {
       expect(parseSourceRecovering(positive).diagnostics).toEqual([]);
-      expect(
-        lint(positive, { ...options, profile: 'beginner' }).lints.some(
-          item => item.id === id,
-        ),
-      ).toBe(true);
+      expect(lint(positive, options).lints.some(item => item.id === id)).toBe(
+        true,
+      );
     });
     test('leaves the negative fixture alone', () => {
       expect(parseSourceRecovering(negative).diagnostics).toEqual([]);
-      expect(
-        lint(negative, { ...options, profile: 'beginner' }).lints.some(
-          item => item.id === id,
-        ),
-      ).toBe(false);
+      expect(lint(negative, options).lints.some(item => item.id === id)).toBe(
+        false,
+      );
     });
   });
 }
 
-test('ships forty-five implemented catalogue entries', () => {
-  expect(lintCatalogue).toHaveLength(45);
+test('ships forty-three implemented catalogue entries', () => {
+  expect(lintCatalogue).toHaveLength(43);
   expect(lintCatalogue.every(item => item.status === 'implemented')).toBe(true);
-  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(45);
-});
-
-test('the Host or user selects the profile; default is standard', () => {
-  const source = 'on demo\nend';
-  expect(lint(source).lints).toEqual([]);
-  expect(lint(source, { profile: 'standard' }).lints).toEqual([]);
-  expect(lint(source, { profile: 'beginner' }).lints).toMatchObject([
-    {
-      id: 'prefer-explicit-end',
-      level: 'warning',
-      span: { start: 8, end: 11, line: 2, col: 1 },
-    },
-  ]);
+  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(43);
 });
 
 test('a standalone comment suppresses only its id on the next physical line', () => {
@@ -88,7 +71,7 @@ test('a standalone comment suppresses only its id on the next physical line', ()
   ).toHaveLength(2);
   expect(
     lint(
-      source.replace('plain-send-in-join\nsend', 'advanced-construct\nsend'),
+      source.replace('plain-send-in-join\nsend', 'unreachable-clause\nsend'),
     ).lints.filter(item => item.id === 'plain-send-in-join'),
   ).toHaveLength(2);
 });
@@ -106,18 +89,6 @@ test('Join context stops at Lambda bodies and conditional context starts inside 
   const source =
     'on demo\nwait for all\nput given\nsend ping to me\nend given into fn\nif true then\nwait for all\nsend ping to me and wait\nend wait\nend if\nend wait\nend demo';
   expect(lint(source).lints).toEqual([]);
-});
-
-test('bare endings suggest the matching names and keywords', () => {
-  const source =
-    'on demo\nput given x\nreturn x\nend into fn\nwait for all\nend\nend';
-  expect(
-    lint(source, { profile: 'beginner' }).lints.map(item => item.message),
-  ).toEqual([
-    'Write end given to show which block ends here.',
-    'Write end wait to show which block ends here.',
-    'Write end demo to show which block ends here.',
-  ]);
 });
 
 test('lints do not alter Core acceptance', () => {
@@ -141,14 +112,14 @@ test('lints do not alter Core acceptance', () => {
 test('case advice requires a literal operand and does not apply to emptiness or kind tests', () => {
   const source =
     'on demo\nif length("Ann") = 3 then say 1\nif "Ann" is empty then say 1\nif "Ann" is a text then say 1\nend demo';
-  expect(lint(source, { profile: 'beginner' }).lints).toEqual([]);
+  expect(lint(source).lints).toEqual([]);
 });
 
 test('case advice covers ordering', () => {
   expect(
-    lint('on demo\nif name < "Ann" then say 1\nend demo', {
-      profile: 'beginner',
-    }).lints.map(item => item.id),
+    lint('on demo\nif name < "Ann" then say 1\nend demo').lints.map(
+      item => item.id,
+    ),
   ).toEqual(['suggest-ignoring-case']);
 });
 
@@ -162,9 +133,7 @@ test('case advice covers the English comparison words, except `does not match`',
     'end demo',
   ].join('\n');
   expect(
-    lint(source, { profile: 'beginner' }).lints.map(
-      item => `${item.id} ${item.span.start}`,
-    ),
+    lint(source).lints.map(item => `${item.id} ${item.span.start}`),
   ).toEqual([
     `suggest-ignoring-case ${source.indexOf('does')}`,
     `suggest-ignoring-case ${source.indexOf('comes')}`,
@@ -172,30 +141,29 @@ test('case advice covers the English comparison words, except `does not match`',
   ]);
 });
 
-test('binary exponentiation is not a pin, and Binary builds are Beginner Surface', () => {
+test('binary exponentiation and Binary builds draw no advice', () => {
   const source =
     'on demo <<data: (2 ^ 3) bytes>>\nput <<n as uint16>> into x\nend demo';
-  expect(lint(source, { profile: 'beginner' }).lints).toEqual([]);
+  expect(lint(source).lints).toEqual([]);
 });
 
-test('profile levels, rendered wording and spans match the catalogue for every emitted Lint', () => {
+test('levels, rendered wording and spans match the catalogue for every emitted Lint', () => {
   for (const { positive } of fixtures) {
-    for (const profile of ['beginner', 'standard'] as const) {
-      for (const item of lint(positive, { profile }).lints) {
-        const entry = lintCatalogue.find(entry => entry.id === item.id)!;
-        expect(entry[profile]).toBe(item.level);
-        expect(item.message).not.toMatch(/{[a-z]+}/);
-        expect(
-          positive.slice(item.span.start, item.span.end).length,
-        ).toBeGreaterThan(0);
-      }
+    for (const item of lint(positive).lints) {
+      const entry = lintCatalogue.find(entry => entry.id === item.id)!;
+      expect(entry.level).toBe(item.level);
+      expect(item.message).not.toMatch(/{[a-z]+}/);
+      expect(
+        positive.slice(item.span.start, item.span.end).length,
+      ).toBeGreaterThan(0);
     }
   }
 });
 
 test('suppression works with CRLF, indentation and the last line of a file', () => {
-  const source = 'on demo\r\n  -- lint: ignore prefer-explicit-end\r\nend';
-  expect(lint(source, { profile: 'beginner' }).lints).toEqual([]);
+  const source =
+    'on demo\r\n  -- lint: ignore key-shadows-property\r\nput {length: 1} into x';
+  expect(lint(source).lints).toEqual([]);
 });
 
 test('comments and blank lines use the physical Join line threshold', () => {
@@ -211,66 +179,12 @@ test('comments and blank lines use the physical Join line threshold', () => {
   ]);
 });
 
-test('every grammar Advanced tag is exercised and supplies its beginner wording', async () => {
-  const { advancedTags } = await import('../src/generated/lints');
-  const advice = fixtures.flatMap(
-    ({ positive }) => lint(positive, { profile: 'beginner' }).lints,
-  );
-  for (const tag of advancedTags) {
-    expect(
-      advice.some(
-        item =>
-          item.id === 'advanced-construct' &&
-          item.message.includes(tag.construct) &&
-          item.message.includes(tag.beginner),
-      ),
-    ).toBe(true);
-  }
-});
-
-test("a tell block's bare ending is advised, and its waiting line in a conditional Join", () => {
-  const block = 'on demo\ntell canvas\nfill "red"\nend\nend demo';
-  expect(lint(block, { profile: 'beginner' }).lints).toMatchObject([
-    { id: 'prefer-explicit-end', span: { line: 4, col: 1 } },
-  ]);
-  expect(
-    lint(block.replace('\nend\nend demo', '\nend tell\nend demo'), {
-      profile: 'beginner',
-    }).lints,
-  ).toEqual([]);
+test("a tell block's waiting line in a conditional Join is advised", () => {
   expect(
     lint(
       'on demo\nwait for all\nif ready then\ntell feed\nfetch "a" and wait\nend tell\nend if\nend wait\nend demo',
     ).lints.map(item => [item.id, item.span.line]),
   ).toContainEqual(['conditional-join-member', 5]);
-});
-
-test("a Timeout Block's bare ending is advised as `end timeout`", () => {
-  const block = 'on demo\nwith timeout of 1 s\nwait 1 s\nend\nend demo';
-  expect(lint(block, { profile: 'beginner' }).lints).toMatchObject([
-    {
-      id: 'prefer-explicit-end',
-      span: { line: 4, col: 1 },
-      message: expect.stringContaining('end timeout'),
-    },
-  ]);
-  expect(
-    lint(block.replace('\nend\nend demo', '\nend timeout\nend demo'), {
-      profile: 'beginner',
-    }).lints,
-  ).toEqual([]);
-});
-
-test('recovering nodes retain bare endings and advice in later blocks', () => {
-  const source =
-    'on demo\nif true then\nput + into x\nend\nput {length: 3} into x\nend';
-  expect(
-    lint(source, { profile: 'beginner' }).lints.map(item => item.id),
-  ).toEqual([
-    'prefer-explicit-end',
-    'key-shadows-property',
-    'prefer-explicit-end',
-  ]);
 });
 
 test('suppression uses comments, not directive-looking text', () => {
@@ -470,7 +384,7 @@ test('self-Join advice requires waiting members and every receiving clause to op
   ).toEqual([]);
 });
 
-test('binding advice keeps original spans, profiles, adjacency and recovery', () => {
+test('binding advice keeps original spans, adjacency and recovery', () => {
   const source =
     'constant min = 1\r\non demo\r\nput + into x\r\n-- lint: ignore shadows-builtin\r\nput 1 into y\r\nend demo';
   const result = lint(source);
@@ -483,7 +397,6 @@ test('binding advice keeps original spans, profiles, adjacency and recovery', ()
     },
   ]);
   expect(lint('-- lint: ignore shadows-builtin\n' + source).lints).toEqual([]);
-  expect(lint(source, { profile: 'beginner' }).lints[0]!.level).toBe('warning');
 });
 
 test('unknown-message is manifest-only and respects suppression and Library context', () => {
@@ -505,12 +418,9 @@ test('unknown-message is manifest-only and respects suppression and Library cont
   ).toEqual([]);
 });
 
-test('a Fallback Handler is no message for unknown-message, and names its own end', () => {
+test('a Fallback Handler is no message for unknown-message', () => {
   const source = 'on any message m\nend';
   expect(lint(source, { manifest: fixtureManifest }).lints).toEqual([]);
-  expect(
-    lint(source, { profile: 'beginner' }).lints.map(l => l.message),
-  ).toEqual([expect.stringContaining('any message')]);
 });
 
 test('fallback-routes-known reads the head pattern and either side of `is`', () => {
@@ -634,16 +544,11 @@ test('key presence guards outside loops expire on a mutating back edge', () => {
   ).toEqual([]);
 });
 
-test('collecting advice respects profiles, suppression, splices and shadowing', () => {
+test('collecting advice respects suppression, splices and shadowing', () => {
   const source =
     'on demo\nput [] into acc\nrepeat 2 times\nput 1 after acc\nend repeat\nend demo';
-  expect(lint(source).lints.filter(l => l.id === 'suggest-collecting')).toEqual(
-    [],
-  );
   expect(
-    lint(source, { profile: 'beginner' }).lints.filter(
-      l => l.id === 'suggest-collecting',
-    ),
+    lint(source).lints.filter(l => l.id === 'suggest-collecting'),
   ).toMatchObject([{ level: 'hint', span: { line: 3, col: 1 } }]);
   for (const negative of [
     source.replace('repeat 2', '-- lint: ignore suggest-collecting\nrepeat 2'),
@@ -657,23 +562,18 @@ test('collecting advice respects profiles, suppression, splices and shadowing', 
     'script variable acc = []\n' + source,
   ]) {
     expect(
-      lint(negative, { profile: 'beginner' }).lints.filter(
-        l => l.id === 'suggest-collecting',
-      ),
+      lint(negative).lints.filter(l => l.id === 'suggest-collecting'),
     ).toEqual([]);
   }
 });
 
-const whose = (text: string, profile?: 'beginner') =>
-  lint(text, profile ? { profile } : {}).lints.filter(
-    l => l.id === 'suggest-whose',
-  );
+const whose = (text: string) =>
+  lint(text).lints.filter(l => l.id === 'suggest-whose');
 
 test('whose advice needs list filter, one plain parameter and a valid condition', () => {
   const source =
     'use filter from list\non demo orders\nput filter(orders, given o: the amount of o > 1) into big\nend demo';
-  expect(whose(source)).toEqual([]);
-  expect(whose(source, 'beginner')).toMatchObject([
+  expect(whose(source)).toMatchObject([
     {
       level: 'hint',
       span: { line: 3, col: 5 },
@@ -694,14 +594,12 @@ test('whose advice needs list filter, one plain parameter and a valid condition'
     ),
     source.replace('use filter from list', 'use filter from mine'),
   ]) {
-    expect(whose(negative, 'beginner')).toEqual([]);
+    expect(whose(negative)).toEqual([]);
   }
 });
 
 const spliceAdvice = (source: string) =>
-  lint(source, { profile: 'beginner' }).lints.filter(
-    l => l.id === 'suggest-list-splice',
-  );
+  lint(source).lints.filter(l => l.id === 'suggest-list-splice');
 const appendScript = (body: string) =>
   `on demo xs, f\nput [] into acc\n${body}\nend demo`;
 
@@ -772,13 +670,11 @@ test('list-splice advice uses the imported list export identity and return kind'
   expect(spliceAdvice(source)).toHaveLength(1);
   expect(
     lint(source, {
-      profile: 'beginner',
       checkOptions: { libraries: { list: { reverse: 'function' } } },
     }).lints.filter(l => l.id === 'suggest-list-splice'),
   ).toEqual([]);
   expect(
     lint(source, {
-      profile: 'beginner',
       manifest: {
         ...fixtureManifest,
         libraries: [
@@ -835,11 +731,8 @@ test('list-splice advice drops uncertain values and respects control flow and La
   }
 });
 
-test('list-splice advice keeps positions, profiles, suppression and error recovery', () => {
+test('list-splice advice keeps positions, suppression and error recovery', () => {
   const source = appendScript('  put [1, 2] after acc');
-  expect(
-    lint(source).lints.filter(l => l.id === 'suggest-list-splice'),
-  ).toEqual([]);
   expect(spliceAdvice(source)).toMatchObject([
     {
       level: 'hint',
@@ -862,8 +755,8 @@ test('list-splice advice keeps positions, profiles, suppression and error recove
   expect(spliceAdvice(broken)).toMatchObject([{ span: { line: 4, col: 1 } }]);
 });
 
-const race = (body: string, profile: 'beginner' | 'standard' = 'standard') =>
-  lint(`on demo k, n\n${body}\nend demo`, { profile }).lints.filter(
+const race = (body: string) =>
+  lint(`on demo k, n\n${body}\nend demo`).lints.filter(
     l => l.id === 'store-race',
   );
 
@@ -881,8 +774,8 @@ test('store-race follows a read through locals to a set of the same key and Gran
     },
   ]);
   expect(
-    race('ask s to get "best"\nask s to set "best", it + 1', 'beginner'),
-  ).toMatchObject([{ level: 'hint' }]);
+    race('ask s to get "best"\nask s to set "best", it + 1'),
+  ).toMatchObject([{ level: 'warning' }]);
   // The same binding as the key, unchanged in between.
   expect(race('ask s to get k\nask s to set k, it')).toHaveLength(1);
   for (const safe of [
@@ -916,14 +809,11 @@ test('store-race follows a read through locals to a set of the same key and Gran
   ).toHaveLength(1);
 });
 
-const sql = (
-  body: string,
-  options: { manifest?: HostManifest; profile?: 'beginner' | 'standard' } = {},
-) =>
-  lint(`constant TABLE = "users"\non demo k, n\n${body}\nend demo`, {
-    profile: 'standard',
-    ...options,
-  }).lints.filter(l => l.id === 'interpolated-sql');
+const sql = (body: string, options: { manifest?: HostManifest } = {}) =>
+  lint(
+    `constant TABLE = "users"\non demo k, n\n${body}\nend demo`,
+    options,
+  ).lints.filter(l => l.id === 'interpolated-sql');
 const grantOf = (capability: string) => ({
   ...fixtureManifest,
   capabilities: new Map([['db', capability]]),
@@ -939,9 +829,7 @@ test('interpolated-sql flags Interpolated Text and & from a non-Constant as SQL'
       span: { line: 3, col: 17 },
     },
   ]);
-  expect(sql(source, { profile: 'beginner' })).toMatchObject([
-    { level: 'warning' },
-  ]);
+  expect(sql(source)).toMatchObject([{ level: 'warning' }]);
   for (const flagged of [
     // A hole flags whatever it holds, a Constant included.
     'ask db to change `DELETE FROM ${TABLE}`, []',
@@ -1018,10 +906,8 @@ test('property Lints read the Owner Kind and well-known objects from the manifes
   ).toEqual([]);
 });
 
-const suggestMatch = (text: string, profile?: 'beginner') =>
-  lint(text, profile ? { profile } : {}).lints.filter(
-    l => l.id === 'suggest-match',
-  );
+const suggestMatch = (text: string) =>
+  lint(text).lints.filter(l => l.id === 'suggest-match');
 
 test('match advice needs three branches comparing one name with literals', () => {
   const source = [
@@ -1037,8 +923,7 @@ test('match advice needs three branches comparing one name with literals', () =>
     'end if',
     'end paint',
   ].join('\n');
-  expect(suggestMatch(source)).toEqual([]);
-  expect(suggestMatch(source, 'beginner')).toMatchObject([
+  expect(suggestMatch(source)).toMatchObject([
     {
       level: 'hint',
       span: { line: 2, col: 1 },
@@ -1060,7 +945,7 @@ test('match advice needs three branches comparing one name with literals', () =>
     source.replace('c = 3', 'c = 3 or c = 4'),
     source.replace('c = 3', 'the length of c = 3'),
   ]) {
-    expect(suggestMatch(negative, 'beginner')).toEqual([]);
+    expect(suggestMatch(negative)).toEqual([]);
   }
 });
 
@@ -1084,21 +969,19 @@ test('match advice needs a subject the Script holds a value in', () => {
     `on demo\nput 2 into n\n${chain('n')}\nend demo`,
     `script variable n = 0\n${handler('n')}`,
   ]) {
-    expect(suggestMatch(variable, 'beginner')).toHaveLength(1);
+    expect(suggestMatch(variable)).toHaveLength(1);
   }
   for (const constant of [
     `constant size = 2\n${handler('size')}`,
     handler('pi'),
   ]) {
-    expect(suggestMatch(constant, 'beginner')).toEqual([]);
+    expect(suggestMatch(constant)).toEqual([]);
   }
 });
 
 // The source after applying the first `id` Lint's rewrite, if it has one.
 const rewrite = (source: string, id: string) => {
-  const advice = lint(source, { profile: 'beginner' }).lints.find(
-    l => l.id === id,
-  );
+  const advice = lint(source).lints.find(l => l.id === id);
   const edit =
     advice &&
     idiomEdit(
@@ -1156,7 +1039,7 @@ test('the match rewrite formats cleanly and answers as the if chain did', async 
     ].join('\n'),
   );
   expect(formatSource(rewritten)).toMatchObject({ source: rewritten });
-  expect(suggestMatch(rewritten, 'beginner')).toEqual([]);
+  expect(suggestMatch(rewritten)).toEqual([]);
   const answers = [text('red'), text('green'), num(3), text('blue')].map(
     async arg => [await answer(source, arg), await answer(rewritten, arg)],
   );
@@ -1179,7 +1062,7 @@ test('the match rewrite formats cleanly and answers as the if chain did', async 
 });
 
 const idiomLints = (source: string, id: string) =>
-  lint(source, { profile: 'beginner' }).lints.filter(l => l.id === id);
+  lint(source).lints.filter(l => l.id === id);
 const pickHandler = (body: string) => `on pick c\n${body}\nend pick`;
 // Each rewrite must answer `pick` as the original did, for every argument.
 const answersMatch = async (source: string, id: string, args: Value[]) => {
@@ -1199,9 +1082,6 @@ const answersMatch = async (source: string, id: string, args: Value[]) => {
 
 test('arithmetic advice needs a variable on the left of one operator', async () => {
   const source = pickHandler('put c + 2 into c\nreturn c');
-  expect(lint(source).lints.map(l => l.id)).not.toContain(
-    'suggest-arithmetic-command',
-  );
   expect(idiomLints(source, 'suggest-arithmetic-command')).toMatchObject([
     {
       level: 'hint',
@@ -1325,7 +1205,9 @@ const kinded = (test: string) =>
 test('kind advice rewrites kindOf comparisons and flags names kindOf never gives', async () => {
   const args = [num(1), text('a'), text(''), num(0)];
   const source = kinded('kindOf(c) = "number"');
-  expect(lint(source).lints).toMatchObject([
+  expect(
+    lint(source).lints.filter(l => l.id === 'kindof-comparison'),
+  ).toMatchObject([
     {
       id: 'kindof-comparison',
       level: 'hint',
@@ -1424,9 +1306,6 @@ test('return advice needs a boolean condition choosing between true and false', 
 
 test('word operator advice spells >=, <= and <> in words', async () => {
   const source = pickHandler('if c >= 3 then return "big"\nreturn "small"');
-  expect(lint(source).lints.map(l => l.id)).not.toContain(
-    'suggest-word-operator',
-  );
   expect(idiomLints(source, 'suggest-word-operator')).toMatchObject([
     {
       level: 'hint',
@@ -1474,7 +1353,6 @@ test('range loop advice needs a counted while loop that nothing else reads', asy
     '  return out',
     'end pick',
   ].join('\n');
-  expect(lint(source).lints.map(l => l.id)).not.toContain('suggest-range-loop');
   expect(idiomLints(source, 'suggest-range-loop')).toMatchObject([
     {
       level: 'hint',
@@ -1679,7 +1557,6 @@ test('every-of advice needs a loop over a known list that only filters', async (
     '  return big',
     'end pick',
   ].join('\n');
-  expect(lint(source).lints.map(l => l.id)).not.toContain('suggest-every-of');
   expect(idiomLints(source, 'suggest-every-of')).toMatchObject([
     {
       level: 'hint',
@@ -1754,7 +1631,7 @@ test('redundant guard advice finds tests the pattern already makes', async () =>
     'end pick',
   ].join('\n');
   expect(
-    lint(source, { profile: 'standard' })
+    lint(source)
       .lints.filter(l => l.id === 'redundant-guard')
       .map(l => [l.span.line, l.message]),
   ).toEqual([
@@ -1834,10 +1711,10 @@ test('redundant guard advice finds tests the pattern already makes', async () =>
 });
 
 test('unmatched-labelled-command warns on unmatched labelled calls sharing a known base word (ADR 0190)', () => {
-  // `say` with `at` suggests Path Access parentheses in both profiles.
+  // `say` with `at` suggests Path Access parentheses.
   const sayAt = 'on demo product\n  say product at /reviews/2/by\nend demo';
-  for (const profile of ['standard', 'beginner'] as const) {
-    const items = lint(sayAt, { profile }).lints.filter(
+  {
+    const items = lint(sayAt).lints.filter(
       item => item.id === 'unmatched-labelled-command',
     );
     expect(items).toHaveLength(1);
@@ -1967,7 +1844,7 @@ test('unmatched-labelled-command warns on unmatched labelled calls sharing a kno
 
 test('label-matches-unit flags Handler Argument Labels matching units.toml (ADR 0190)', () => {
   const source = 'on clamp x min lo max hi\nend clamp';
-  const standard = lint(source, { profile: 'standard' }).lints.filter(
+  const standard = lint(source).lints.filter(
     item => item.id === 'label-matches-unit',
   );
   expect(standard).toHaveLength(1);
@@ -1978,12 +1855,6 @@ test('label-matches-unit flags Handler Argument Labels matching units.toml (ADR 
   });
   expect(standard[0]!.message).toContain('min');
   expect(standard[0]!.message).toContain('parentheses');
-
-  const beginner = lint(source, { profile: 'beginner' }).lints.filter(
-    item => item.id === 'label-matches-unit',
-  );
-  expect(beginner).toHaveLength(1);
-  expect(beginner[0]!.level).toBe('warning');
 
   // Plurals and exact case match units.toml; multiple Unit labels each emit once.
   const multi = 'on move x m y days z L w M q\nend move';
@@ -2217,7 +2088,6 @@ describe('Recovery Offer Lints (#2473)', () => {
             },
           ],
           null,
-          'standard',
         )
         .get(main)!
         .diagnostics.filter(d => d.source === 'northtalk lint')

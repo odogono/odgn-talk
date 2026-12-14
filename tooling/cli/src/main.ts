@@ -20,8 +20,8 @@ const usage = `Usage:
                                           replay a Session Transcript
   northtalk fmt [--check] <file>…          format in place, or check layout
   northtalk fmt [--check] -                read source from stdin
-  northtalk lint [--profile beginner|standard] [--manifest <file>] <file>...
-                                          print Lints (default: standard)
+  northtalk lint [--manifest <file>] <file>...
+                                          print Lints
   northtalk test [--manifest <file>] [--only <text>] [<path>…]
                                           run Test Scripts and Transcripts
   northtalk diff-save [--first] [--json] <a> <b>
@@ -103,13 +103,7 @@ const main = async (args: string[]): Promise<number> => {
     const value = rest[i + 1];
     if (value === undefined || value.startsWith('--')) {
       throw new Error(
-        `${name} needs ${
-          name === '--profile'
-            ? 'a profile'
-            : name === '--only'
-              ? 'some text'
-              : 'a file'
-        }`,
+        `${name} needs ${name === '--only' ? 'some text' : 'a file'}`,
       );
     }
     rest.splice(i, 2);
@@ -159,14 +153,10 @@ const main = async (args: string[]): Promise<number> => {
   }
   if (command === 'lint') {
     const manifest = option('--manifest');
-    const profile = option('--profile') ?? 'standard';
-    if (profile !== 'beginner' && profile !== 'standard') {
-      throw new Error('--profile must be beginner or standard');
-    }
     if (!rest.length || rest.some(arg => arg.startsWith('--'))) {
       throw new Error(usage);
     }
-    return lintFiles(rest, profile, manifest);
+    return lintFiles(rest, manifest);
   }
   if (command === 'replay') {
     const trace = option('--trace');

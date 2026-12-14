@@ -16,9 +16,8 @@ The examples below are independent teaching snippets, not one loadable Script. N
 -- (the application embedding the language) loads and runs. It is made of
 -- top-level declarations: Script Variables, Constants, Imports, functions
 -- and Handlers (`on name … end name` blocks that run when a message arrives).
--- Every block also accepts a bare `end`. This tour uses explicit endings;
--- the beginner lint profile recommends them with a warning, while standard
--- leaves that advice off. Both forms run in either profile.
+-- Every block also accepts a bare `end`, with the same meaning. This tour
+-- uses explicit endings.
 -- Statements live inside Handlers, so every section below wraps its
 -- examples in one.
 
@@ -772,11 +771,10 @@ on httpRequest request                           -- the default message name
   ask http to respond the exchange of request, {status: 200, json: {hello: who}}
 end httpRequest
 
--- 17. Advanced Constructs (ADR 0007, 0011, 0013, 0027, 0060, 0064) ------------
+-- 17. Less common constructs (ADR 0007, 0011, 0013, 0060, 0064) --------------
 
--- Every Core accepts these, but tooling warns beginners about them. Each one
--- has a form on the Beginner Surface (the rest of the language, everything
--- above) that does the same job. Computed message names and send spreads above are also advanced.
+-- Each of these has a plainer form, using only what came above, that does
+-- the same job. Computed message names and send spreads above are like this too.
 
 script variable pending = 0
 
@@ -784,19 +782,19 @@ script variable pending = 0
 on answered {id: ^pending, answer: a}
   say a
 end answered
--- Beginner Surface form: on answered {id: i, answer: a} where i = pending
+-- Plainer form: on answered {id: i, answer: a} where i = pending
 
-on advancedTour s
+on rareTour s
   put code point 1 of s into cp     -- instead: work in Characters
   put <"<", body: text lazily, ">"> into angled   -- instead: a narrower element
-end advancedTour
+end rareTour
 -- A pinned outer variable can also size a Binary Pattern field:
 on firstBytes data, n
   match data
     when << head: ^n bytes, ... >> then return head
   end match
 end firstBytes
--- Beginner Surface form: `when << ...rest >>`, then `bytes 1..n of rest`.
+-- Plainer form: `when << ...rest >>`, then `bytes 1..n of rest`.
 
 -- A Recovery Offer lets a caller choose an action before failed frames unwind.
 function parseRows lines
@@ -820,7 +818,7 @@ on recoveryTour
 end recoveryTour
 -- Policy selection cannot suspend. The chosen action continues after its
 -- offering try; it does not retry the failed expression or roll back effects.
--- Beginner Surface alternative: pass an explicit policy callback to the parser.
+-- Plainer alternative: pass an explicit policy callback to the parser.
 ```
 
 For more, including an action that waits before the caller tries again, see [the Recovery Offer idioms](idioms.md#let-a-caller-choose-how-your-function-recovers), and [the contact import Example Host](../impl/ts/examples/imports/README.md) for a whole Host built on them.

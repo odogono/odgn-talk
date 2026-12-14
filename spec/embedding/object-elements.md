@@ -121,8 +121,7 @@ decision also recognizes singular `element`. After `the number of`, recognize
 the count form only for `elements of`; otherwise preserve the ordinary key
 read `the number of x`. No general `the number of words` form is added.
 
-These words are not Reserved Words. Both lookup and count are Beginner
-Surface forms; no Advanced tag is added. The reference binds like existing
+These words are not Reserved Words. The reference binds like existing
 chunk `of`; the count is an operand like a Built-in property. Parentheses
 around a concatenated selector are required as in the first example.
 `delimited by` never applies to an Object Element Reference; a chain still

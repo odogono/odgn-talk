@@ -1,10 +1,9 @@
 // Every I/O concern stays here; the shared Lint engine is browser-safe.
 import { readFileSync } from 'node:fs';
-import { lint, readManifest, type LintProfile } from '@northtalk/tooling/lint';
+import { lint, readManifest } from '@northtalk/tooling/lint';
 
 export const lintFiles = (
   files: readonly string[],
-  profile: LintProfile,
   manifestFile?: string,
 ): number => {
   const manifest = manifestFile
@@ -12,7 +11,7 @@ export const lintFiles = (
     : null;
   let code = 0;
   for (const file of files) {
-    const result = lint(readFileSync(file, 'utf8'), { profile, manifest });
+    const result = lint(readFileSync(file, 'utf8'), { manifest });
     for (const { error } of result.diagnostics) {
       console.error(
         `${file}:${error.tok.line}:${error.tok.col}: ${error.code}: ${error.message}`,

@@ -64,13 +64,10 @@ test('incremental reanalysis matches a fresh analysis through a series of edits'
   const step = (
     docs: { library?: string; text: string; uri: string }[],
     m: typeof manifest | null = manifest,
-    profile: 'standard' | 'beginner' = 'standard',
   ) => {
     const documents: Document[] = docs.map(d => ({ ...d, version: ++version }));
-    const incremental = workspace.analyze(documents, m, profile);
-    expect(view(incremental)).toEqual(
-      view(analyzeWorkspace(documents, m, profile)),
-    );
+    const incremental = workspace.analyze(documents, m);
+    expect(view(incremental)).toEqual(view(analyzeWorkspace(documents, m)));
     return incremental;
   };
   const first = step([base, mid, app, other]);
@@ -126,9 +123,8 @@ test('incremental reanalysis matches a fresh analysis through a series of edits'
   step([maths, other]);
   step([other]);
 
-  // Manifest and Lint profile changes.
+  // Manifest changes.
   step([base, mid, app, other], null);
   step([base, mid, app, other], readManifest(manifestData));
-  step([base, mid, app, other], manifest, 'beginner');
   step([base, mid, { ...app, text: 'on run\n  return 1 +\nend run\n' }]);
 });

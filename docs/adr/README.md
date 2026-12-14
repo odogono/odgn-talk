@@ -192,3 +192,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0199: Joins support racing with `wait for first of` and settling with `wait for each of`](0199-joins-support-racing-with-first-and-settling-with-each.md)
 - [0200: `repeat for each` can walk an integer Range by a signed step](0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)
 - [0201: `use` aliases attach to each imported name](0201-use-aliases-attach-to-each-imported-name.md)
+- [0202: Lints have one level, and the language has no layers](0202-lints-have-one-level-and-the-language-has-no-layers.md)

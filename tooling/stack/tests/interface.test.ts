@@ -57,11 +57,9 @@ test('a send-fits-no-clause warning means the Core rejects the argument', async 
         'end t',
       ].join('\n');
       const uri = 'file:///workspace/s.talk';
-      const analysis = analyzeWorkspace(
-        [{ uri, text: source }],
-        null,
-        'standard',
-      ).get(uri)!;
+      const analysis = analyzeWorkspace([{ uri, text: source }], null).get(
+        uri,
+      )!;
       const warned = analysis.lints.some(l => l.id === 'send-fits-no-clause');
       await using group = createGroup({ name: 'g' });
       const script = group.load({ name: 's', source });

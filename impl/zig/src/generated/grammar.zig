@@ -13,7 +13,6 @@ pub const GrammarTable = struct {
     operator: []const GrammarTableOperatorEntry,
     modifier: []const GrammarTableModifierEntry,
     decision: []const GrammarTableDecisionEntry,
-    advanced: []const GrammarTableAdvancedEntry,
     syntax_error: []const GrammarTableSyntaxErrorEntry,
     units: GrammarTableUnits,
 };
@@ -60,12 +59,6 @@ pub const GrammarTableModifierEntry = struct {
 pub const GrammarTableDecisionEntry = struct {
     name: []const u8,
     rule: []const u8,
-};
-
-pub const GrammarTableAdvancedEntry = struct {
-    construct: []const u8,
-    written: []const u8,
-    beginner: []const u8,
 };
 
 pub const GrammarTableSyntaxErrorEntry = struct {
@@ -995,58 +988,6 @@ pub const grammar: GrammarTable = .{
         .{
             .name = "with-timeout",
             .rule = "at the start of a statement, `with` followed by `timeout` opens a Timeout Block; otherwise `with` starts a Command Call",
-        },
-    },
-    .advanced = &.{
-        .{
-            .construct = "The pin",
-            .written = "`^name` in a pattern, e.g. `{order: ^orderId}`",
-            .beginner = "`{order: o} where o = orderId`",
-        },
-        .{
-            .construct = "A pinned Binary Pattern size",
-            .written = "`^n bytes`, or `^` inside a parenthesised size",
-            .beginner = "a Guard on the length the pattern read, or `...rest` and then `bytes 1..n of rest`",
-        },
-        .{
-            .construct = "The `code point` chunk",
-            .written = "`code point 1 of s`, `code points 2..3 of s`",
-            .beginner = "Characters",
-        },
-        .{
-            .construct = "The `code points` property",
-            .written = "`the code points of s`",
-            .beginner = "Characters",
-        },
-        .{
-            .construct = "`lazily`",
-            .written = "after a Text Pattern element, e.g. `text lazily`",
-            .beginner = "a narrower element",
-        },
-        .{
-            .construct = "A computed message name",
-            .written = "`send (e) with a to r`, e.g. `send (next) with order to me`",
-            .beginner = "a `match` or `if` that picks between `send`s that name their message",
-        },
-        .{
-            .construct = "A Recovery Offer",
-            .written = "`offer name` with optional plain parameters and a recovery block",
-            .beginner = "a local catch that calls an explicitly supplied policy callback",
-        },
-        .{
-            .construct = "A Recovery Catch",
-            .written = "`catch pattern before unwind` with an optional Guard",
-            .beginner = "an ordinary local catch with an explicitly supplied policy callback",
-        },
-        .{
-            .construct = "An offer choice",
-            .written = "`choose offer name` with optional call arguments",
-            .beginner = "a policy callback that returns a decision to a local catch",
-        },
-        .{
-            .construct = "A spread in `send … with`",
-            .written = "`...e` in a receiver-last `send`'s `with` list, e.g. `send (the name of m) with ...(the args of m) to other`",
-            .beginner = "the arguments listed one by one in `with`",
         },
     },
     .syntax_error = &.{

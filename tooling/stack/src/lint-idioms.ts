@@ -1,4 +1,4 @@
-// Chapter 12: advice toward the Beginner Surface's idioms, and the rewrites
+// Chapter 12: advice toward the language's simpler idioms, and the rewrites
 // the LSP offers for it. Each rewrite means the same as the code it replaces.
 import { kindNames, type SyntaxNode, type Token } from '@northtalk/ts';
 

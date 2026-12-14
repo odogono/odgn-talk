@@ -114,6 +114,7 @@ export const verifyLspStdio = async (
     const result = await request('initialize', {
       rootUri: pathToFileURL(directory).href,
       capabilities: {},
+      // A leftover Lint profile setting is ignored (ADR 0202).
       initializationOptions: { northtalk: { profile: 'beginner' } },
     });
     assert.equal(
@@ -133,7 +134,7 @@ export const verifyLspStdio = async (
     };
     assert.deepEqual(
       diagnostics.diagnostics.map(d => d.code),
-      ['prefer-explicit-end'],
+      ['key-shadows-property'],
     );
     const hover = (await request('textDocument/hover', {
       textDocument: { uri },
@@ -220,7 +221,6 @@ export const verifyLspStdio = async (
         settings: {
           northtalk: {
             manifest: 'demo.talk-manifest.json',
-            profile: 'standard',
           },
         },
       },
@@ -257,7 +257,7 @@ export const verifyLspInvalidConfiguration = async (
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { initializationOptions: { northtalk: { profile: 'typo' } } },
+        params: { initializationOptions: { northtalk: { fuelCaps: 'typo' } } },
       }),
       frame({ jsonrpc: '2.0', method: 'exit' }),
     ]),

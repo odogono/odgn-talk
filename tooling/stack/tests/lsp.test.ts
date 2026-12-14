@@ -84,7 +84,7 @@ test('LSP publishes binding advice separately from load errors and updates manif
       expect.objectContaining({
         code: 'shadows-builtin',
         source: 'northtalk lint',
-        severity: 2,
+        severity: 4,
       }),
       expect.objectContaining({
         code: 'unknown-message',
@@ -113,6 +113,7 @@ const setup = (
     method: 'initialize',
     params: {
       capabilities,
+      // A leftover Lint profile setting is ignored (ADR 0202).
       initializationOptions: { northtalk: { profile: 'beginner' } },
     },
   });
@@ -714,8 +715,8 @@ describe('language server', () => {
       },
     ]);
   });
-  test('publishes list-splice hints in beginner without an automatic rewrite', () => {
-    const { sent, server, request } = setup(
+  test('publishes list-splice hints without an automatic rewrite', () => {
+    const { sent, request } = setup(
       'on demo\nput [] into acc\nput [1, 2] after acc\nend demo',
     );
     expect((sent.at(-1)!.params as Published).diagnostics).toMatchObject([
@@ -734,17 +735,17 @@ describe('language server', () => {
         context: { diagnostics: [] },
       }),
     ).toEqual([]);
-    server.configure({ profile: 'standard' });
-    expect((sent.at(-1)!.params as Published).diagnostics).toEqual([]);
   });
   test('publishes the first syntax error, retained load diagnostics and configured Lints', () => {
-    const { sent } = setup('on demo\n put + into x\n put absent into y\nend\n');
+    const { sent } = setup(
+      'on demo\n put + into x\n put absent into y\n put {length: 1} into z\nend\n',
+    );
     const diagnostics = (sent.at(-1)!.params as Published).diagnostics;
     expect(
       diagnostics.filter(d => d.source === 'northtalk syntax'),
     ).toHaveLength(1);
     expect(diagnostics.map(d => d.code)).toContain('unknown name');
-    expect(diagnostics.map(d => d.code)).toContain('prefer-explicit-end');
+    expect(diagnostics.map(d => d.code)).toContain('key-shadows-property');
   });
   test('completes Operations, error patterns, imports, messages, Units and chunks in context', () => {
     for (const [source, line, character, label] of [
@@ -1156,19 +1157,11 @@ describe('language server', () => {
       0, 1, 3, 4, 5, 6, 8, 9,
     ]);
   });
-  test('formats and supplies an applicable explicit-end quick fix', () => {
+  test('formats a document', () => {
     const { request } = setup('on demo\nput 1 into x\nend\n');
     expect(request('textDocument/formatting')[0]!.newText).toBe(
       'on demo\n  put 1 into x\nend\n',
     );
-    const fixes = request('textDocument/codeAction', {
-      range: {
-        start: { line: 2, character: 0 },
-        end: { line: 2, character: 3 },
-      },
-      context: { diagnostics: [] },
-    });
-    expect(fixes[0]!.edit.changes[uri]![0]!.newText).toBe(' demo');
   });
   test('uses UTF-16 positions and ignores stale incremental edit versions', () => {
     const { server, request, sent } = setup(
@@ -1556,7 +1549,7 @@ test('per-name use aliases resolve each item independently, suppress completion 
   ]);
 });
 
-test('LSP publishes recovery diagnostics and beginner advice without lexical offer lookup', () => {
+test('LSP publishes recovery diagnostics without lexical offer lookup', () => {
   const source =
     'on demo\nchoose offer missing\ntry\noffer skip\noffer skip\ncatch e before unwind\nwait 1 s\nreturn 1\nchoose offer remote(1)\nend try\nend demo';
   const { sent } = setup(source);
@@ -1569,9 +1562,6 @@ test('LSP publishes recovery diagnostics and beginner advice without lexical off
     "can't suspend here",
     'leaves recovery catch',
   ]);
-  expect(diagnostics.filter(d => d.code === 'advanced-construct')).toHaveLength(
-    5,
-  );
   expect(diagnostics.some(d => d.code === 'unknown name')).toBe(false);
 });
 

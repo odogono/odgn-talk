@@ -46,15 +46,6 @@
     "configuration": {
       "title": "NorthTalk",
       "properties": {
-        "northtalk.profile": {
-          "type": "string",
-          "enum": [
-            "standard",
-            "beginner"
-          ],
-          "default": "standard",
-          "description": "The Lint profile the language server reports advice from."
-        },
         "northtalk.manifest": {
           "type": "string",
           "default": "",

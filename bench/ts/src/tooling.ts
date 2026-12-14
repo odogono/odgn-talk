@@ -43,7 +43,7 @@ const lspReanalyse = () => {
       { ...first!, text: edits[version % 2]!, version },
       { ...second!, version: 1 },
     ];
-    return workspace.analyze(documents, null, 'standard');
+    return workspace.analyze(documents, null);
   };
 };
 

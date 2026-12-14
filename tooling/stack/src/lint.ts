@@ -15,7 +15,6 @@ import {
   type Token,
 } from '@northtalk/ts';
 import {
-  advancedTags,
   lintCatalogue,
   longJoinBodyLines,
   properties,
@@ -37,12 +36,11 @@ import { grantDeclarations, type HostManifest } from './lsp/manifest';
 export { lintCatalogue } from './generated/lints';
 export { readManifest, type HostManifest } from './lsp/manifest';
 
-export type LintProfile = 'beginner' | 'standard';
-export type LintLevel = 'off' | 'hint' | 'warning';
+export type LintLevel = 'hint' | 'warning';
 export type LintId = (typeof lintCatalogue)[number]['id'];
 export type Lint = {
   id: LintId;
-  level: Exclude<LintLevel, 'off'>;
+  level: LintLevel;
   message: string;
   span: SourceSpan;
 };
@@ -57,7 +55,6 @@ export type LintOptions = {
    * manifest's Libraries' (#2473).
    */
   offers?: OfferIndex | false;
-  profile?: LintProfile;
 };
 
 const standardRoots = new Map<string, SemanticNode>();
@@ -217,8 +214,8 @@ type Context = {
   map: boolean;
 };
 
-// Collects `tree`'s Lints at `profile`'s levels, minus suppressed ones.
-const emitter = (tree: SyntaxNode, profile: LintProfile) => {
+// Collects `tree`'s Lints at their catalogue levels, minus suppressed ones.
+const emitter = (tree: SyntaxNode) => {
   const lints: Lint[] = [];
   const emitted = new Set<string>();
   const tokensInLine = new Set<number>();
@@ -246,19 +243,14 @@ const emitter = (tree: SyntaxNode, profile: LintProfile) => {
     params: Record<string, string | number> = {},
   ) => {
     const entry = catalogue.get(id)!;
-    const level = entry[profile];
     const key = `${id}:${span.start}`;
-    if (
-      level === 'off' ||
-      suppressed.get(span.line)?.has(id) ||
-      emitted.has(key)
-    ) {
+    if (suppressed.get(span.line)?.has(id) || emitted.has(key)) {
       return;
     }
     emitted.add(key);
     lints.push({
       id,
-      level,
+      level: entry.level,
       message: entry.message.replaceAll(/{([a-z]+)}/g, (_, key: string) =>
         String(params[key] ?? `{${key}}`),
       ),
@@ -273,9 +265,8 @@ export const lintSyntax = (
   tree: SyntaxNode,
   options: LintOptions = {},
 ): Lint[] => {
-  const { profile = 'standard' } = options;
   const summaries = index(tree);
-  const { lints, emitAt } = emitter(tree, profile);
+  const { lints, emitAt } = emitter(tree);
   const emit = (
     id: LintId,
     at: Token,
@@ -286,17 +277,6 @@ export const lintSyntax = (
       { start: at.pos, end: at.end, line: at.line, col: at.col },
       params,
     );
-  const advanced = (construct: string, at: Token) => {
-    // This is a syntax-to-tag lookup, not a classification list. Only tags
-    // generated from grammar.toml enable advice or supply its replacement.
-    const tag = advancedTags.find(tag => tag.construct === construct);
-    if (tag) {
-      emit('advanced-construct', at, {
-        construct: tag.construct,
-        beginner: tag.beginner,
-      });
-    }
-  };
   const idioms: IdiomAdvice[] = [];
   const work: { context: Context; node: SyntaxNode }[] = [
     {
@@ -332,36 +312,6 @@ export const lintSyntax = (
     const isJoin =
       node.rule === 'Wait' && isJoinHead(direct.slice(0, 4).map(t => t.v));
 
-    if (
-      ending &&
-      [
-        'Handler',
-        'Function',
-        'Lambda',
-        'If',
-        'Repeat',
-        'Match',
-        'Try',
-        'Wait',
-        'TellBlock',
-        'TimeoutBlock',
-      ].includes(node.rule) &&
-      (!direct[endIndex + 1] || direct[endIndex + 1]!.line !== ending.line)
-    ) {
-      // A Timeout Block opens with `with` and closes with `end timeout`.
-      let suffix = node.rule === 'TimeoutBlock' ? 'timeout' : first.v;
-      if (node.rule === 'Handler' || node.rule === 'Function') {
-        const name = children.find(
-          child => child.rule === 'MessageName' || child.rule === 'Name',
-        );
-        suffix = name ? summaries.get(name)!.first!.v : suffix;
-        // A Fallback Handler closes with `end any message` (ADR 0064).
-        if (!name && direct[1]?.v === 'any' && direct[2]?.v === 'message') {
-          suffix = 'any message';
-        }
-      }
-      emit('prefer-explicit-end', ending, { ending: suffix });
-    }
     if (node.rule === 'Handler') {
       for (const child of children) {
         if (child.rule === 'Label' && !summaries.get(child)?.malformed) {
@@ -433,10 +383,12 @@ export const lintSyntax = (
     ) {
       // Two operands exclude emptiness/kind tests. Only a literal operand
       // establishes text intent; text nested within a call need not be text
-      // that the comparison itself sees.
+      // that the comparison itself sees. `kindOf` gives lowercase kind names,
+      // which `kindof-comparison` covers.
       const operands = children.filter(child => child.rule === 'Concat');
       if (
         operands.length === 2 &&
+        !operands.some(operand => tokensIn(operand)[0]?.v === 'kindOf') &&
         operands.some(operand => {
           const literal = literalText(operand);
           return literal && /\p{L}/u.test(literal.v);
@@ -532,61 +484,6 @@ export const lintSyntax = (
         }
       }
     }
-    if (node.rule === 'PatternPrimary' && first.v === '^') {
-      advanced('The pin', first);
-    }
-    if (
-      node.rule === 'FieldType' ||
-      (context.binarySize && node.rule === 'Primary')
-    ) {
-      for (const token of direct) {
-        if (token.t === 'op' && token.v === '^') {
-          advanced('A pinned Binary Pattern size', token);
-        }
-      }
-    }
-    if (node.rule === 'Chunk' && first.v === 'code') {
-      advanced('The `code point` chunk', first);
-    }
-    if (node.rule === 'The' && direct.some(token => token.v === 'point')) {
-      advanced(
-        'The `code point` chunk',
-        direct.find(token => token.v === 'code')!,
-      );
-    }
-    if (
-      node.rule === 'Key' &&
-      direct.map(token => token.v).join(' ') === 'code points'
-    ) {
-      advanced('The `code points` property', first);
-    }
-    if (node.rule === 'OfferClause') {
-      advanced('A Recovery Offer', first);
-    }
-    if (node.rule === 'RecoveryMarker') {
-      advanced('A Recovery Catch', first);
-    }
-    if (node.rule === 'ChooseOffer') {
-      advanced('An offer choice', first);
-    }
-    if (node.rule === 'Send' && direct[1]?.v === '(') {
-      advanced('A computed message name', direct[1]);
-    }
-    if (node.rule === 'Send') {
-      const list = children.find(child => child.rule === 'ExpressionList');
-      const spread = list && tokens(list).find(token => token.v === '...');
-      if (spread) {
-        advanced('A spread in `send … with`', spread);
-      }
-    }
-    if (node.rule === 'Element') {
-      for (const token of direct) {
-        if (token.v === 'lazily') {
-          advanced('`lazily`', token);
-        }
-      }
-    }
-
     const boundary =
       node.rule === 'Lambda' ||
       node.rule === 'Handler' ||
@@ -681,10 +578,9 @@ const sorted = (lints: Lint[]) =>
 export const lintOfferSyntax = (
   tree: SyntaxNode,
   bindings: SemanticTree,
-  profile: LintProfile,
   offers: OfferIndex,
 ): Lint[] => {
-  const { lints, emitAt } = emitter(tree, profile);
+  const { lints, emitAt } = emitter(tree);
   lintOffers(bindings.root, offers, emitAt);
   return sorted(lints);
 };

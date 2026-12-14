@@ -42,7 +42,6 @@ import {
   RpcError,
   type RpcMessage,
 } from './lsp/protocol';
-import type { LintProfile } from './lint';
 export type {
   RpcMessage,
   Position,
@@ -61,7 +60,6 @@ export type WorkspaceConfiguration = {
   fuelFrame?: number | null;
   manifest?: unknown;
   manifestError?: string | null;
-  profile?: LintProfile;
   sources?: readonly WorkspaceSource[];
 };
 // Optional client capabilities are read leniently: anything malformed is off.
@@ -107,7 +105,6 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
   let exitCode: number | undefined;
   let manifest: HostManifest | null = null;
   let manifestError: string | null = null;
-  let profile: LintProfile = 'standard';
   let fuel: FuelSettings = { caps: defaultFuelCaps };
   let sources: readonly WorkspaceSource[] = [];
   let client: ClientFeatures = { markdown: false, snippets: false };
@@ -120,7 +117,7 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
     for (const [uri, doc] of open) {
       documents.set(uri, { ...documents.get(uri), ...doc });
     }
-    analyses = workspace.analyze([...documents.values()], manifest, profile);
+    analyses = workspace.analyze([...documents.values()], manifest);
     const replayed: ExampleCache = new Map();
     for (const [uri, doc] of open) {
       const diagnostics = [
@@ -163,9 +160,6 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
     if ('manifestError' in configuration) {
       manifestError = configuration.manifestError ?? null;
     }
-    if (configuration.profile) {
-      profile = configuration.profile;
-    }
     if (configuration.fuelCaps) {
       fuel = { ...fuel, caps: fuelCaps(configuration.fuelCaps) };
     }
@@ -185,15 +179,6 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
     }
     const data = record(value);
     const config = data.northtalk ? record(data.northtalk) : data;
-    if (config.profile !== undefined) {
-      if (config.profile !== 'beginner' && config.profile !== 'standard') {
-        throw new RpcError(
-          -32_602,
-          'northtalk.profile must be beginner or standard',
-        );
-      }
-      profile = config.profile;
-    }
     if (config.fuelCaps !== undefined) {
       fuel = { ...fuel, caps: fuelCaps(config.fuelCaps) };
     }

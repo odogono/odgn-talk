@@ -22,7 +22,7 @@ const source =
   'on move piece\n return piece\nend move\non move piece to square\n return square\nend move\non demo\n move 1\n move 1 to 2\n send to me: move 3 to 4\nend demo\n';
 const analyze = (text = source, withManifest = true) => {
   const manifest = withManifest ? readManifest(manifestData) : null;
-  const all = analyzeWorkspace([{ uri, text }], manifest, 'standard');
+  const all = analyzeWorkspace([{ uri, text }], manifest);
   return { all, analysis: all.get(uri)!, manifest };
 };
 

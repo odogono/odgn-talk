@@ -22,7 +22,6 @@ the language server, so it needs no checkout, Bun or Node once installed.
 
 ## Settings
 
-- `northtalk.profile`: the Lint profile, `standard` (default) or `beginner`.
 - `northtalk.manifest`: a Host Manifest path, relative to the first workspace
   folder. Empty selects the single `*.talk-manifest.json` in the workspace roots.
 - `northtalk.server.runtime`: the runtime that runs the server, such as `node`
@@ -48,7 +47,7 @@ suspension marks.
   coloured as keywords wherever they stand; Argument
   Labels are not distinguished.
 - **The client** is [`src/extension.ts`](src/extension.ts). It launches
-  `northtalk lsp` over stdio and passes `profile` and `manifest` as
+  `northtalk lsp` over stdio and passes `manifest` as
   initialization options and configuration.
 - **Build:** `bun run --cwd tooling/vscode build` bundles the client and the CLI
   into `dist/`. To debug, open this directory in VS Code and run the Extension
