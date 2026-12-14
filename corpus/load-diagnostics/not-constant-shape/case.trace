@@ -1,0 +1,6 @@
+# Unblessed: `not constant` for `is a` naming a Shape declared below (#2216); first blessing awaits human review.
+> load constant
+> load variable
+> load default
+> load above
+> vars

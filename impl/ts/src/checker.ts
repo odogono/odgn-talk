@@ -1334,6 +1334,18 @@ const checkParsed = (
     }
   }
 
+  const inKind = (token: SyntaxElement) => {
+    for (let n = context.get(token)?.parent; n; n = context.get(n)?.parent) {
+      if (n.rule === 'Kind') {
+        return true;
+      }
+      if (n.rule === 'Expression') {
+        return false;
+      }
+    }
+    return false;
+  };
+
   const checkConstant = (expression: SyntaxNode, before: number) => {
     const pending: SyntaxElement[] = [expression];
     while (pending.length) {
@@ -1371,6 +1383,20 @@ const checkParsed = (
       ) {
         report('not constant', element);
         return;
+      }
+      // `is a S` reads the named Shape S, so S is a Constant used here and
+      // must be declared above, as `conforms(x, S)` requires (ADR 0203).
+      if (element.t === 'word' && inKind(element)) {
+        const named = unit.bindings.get(element.v);
+        if (
+          named?.shape &&
+          !named.importedFrom &&
+          named.span &&
+          named.span.start >= before
+        ) {
+          report('not constant', element);
+          return;
+        }
       }
       if (!site || !['value', 'call', 'binary size'].includes(site.name.role)) {
         continue;

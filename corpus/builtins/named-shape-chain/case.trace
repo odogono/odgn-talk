@@ -1,4 +1,4 @@
-# Unblessed: a reverse-declared chain of named Shapes loads in linear time (#2216); first blessing awaits human review.
+# Unblessed: a reverse-declared chain of named Shapes lowers to a linear initialiser (#2216); first blessing awaits human review.
 
 > load s identity=e1ebf9c46e4e3d02c81e358f5295cf893e674a95752b18ef8d67dc7d1dc2deea
 > deliver d1 to=s message=go

@@ -1,0 +1,25 @@
+# Pins `not constant` for `is a` naming a named Shape declared below the
+# initialiser, in a Constant, a Script Variable and a parameter default: the
+# Shape is a Constant, so it must be declared above, as `conforms(x, S)`
+# requires (chapter 2; ADR 0203). A Shape declared above is allowed.
+kind = "trace"
+
+[versions]
+language = "1.0-rc.5"
+costModel = "0"
+
+[[scripts]]
+name = "constant"
+source = "constant.talk"
+
+[[scripts]]
+name = "variable"
+source = "variable.talk"
+
+[[scripts]]
+name = "default"
+source = "default.talk"
+
+[[scripts]]
+name = "above"
+source = "above.talk"

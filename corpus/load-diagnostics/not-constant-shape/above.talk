@@ -1,0 +1,3 @@
+shape N is number
+constant c = 1 is a N
+script variable v = c

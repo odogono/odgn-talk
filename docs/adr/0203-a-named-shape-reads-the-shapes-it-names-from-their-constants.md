@@ -23,6 +23,6 @@ This lowers `S0`, then `S1` with two `load-definition S0`, then `S2` with two `l
 ## Consequences
 
 - A named Shape's value is unchanged: it is still the Shape's canonical data, equal to the inlined data. `is a`, the Shape check Built-ins, `explain`, the Variables window and Save see the same values.
-- The lowering changes, so code identities, the Group Fingerprint and Disassembly Cases that declare a Shape naming another change. The change rides the next language version.
-- Evaluating Shapes first can't change behaviour: a Shape names only kinds, Units, literals and other Shapes, and building its data never raises an error. A Constant that names a Shape declared below it is still `not constant`.
+- The lowering changes, so Disassembly Cases that declare a Shape naming another change. The Group Fingerprint hashes source and versions, not code, so a Save made under the old lowering is told apart only by the language version: the change must not ship under `1.0-rc.5`, and rides the next language version.
+- Evaluating Shapes first can't change behaviour: a Shape names only kinds, Units, literals and other Shapes, and building its data never raises an error. An initialiser may still use only Constants declared above it, so `constant c = 1 is a S` with `S` declared below is `not constant`, as `conforms(1, S)` is.
 - A Shape value can still be exponentially large when counted without sharing, as a Constant built from Constants always could be. Shape checks charge every node as if unshared, so such a check ends in a Limit Fault; bounding the work done before that fault is [#2523](https://github.com/odogono/odgn-talk/issues/2523), and bounding how tools display such values is [#2522](https://github.com/odogono/odgn-talk/issues/2522).

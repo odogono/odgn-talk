@@ -31,19 +31,64 @@ const tokens = (node: SemanticNode): string[] =>
 const isToken = (e: SemanticElement | undefined, text: string) =>
   e?.kind === 'token' && e.text === text;
 
+// A local Shape's data with each local Shape it names followed (ADR 0203).
+// Each Shape is resolved once and shared, so data stays linear in the source.
+const localShape = (
+  all: WorkspaceSnapshot,
+  analysis: Analysis,
+  name: string,
+  memo: Map<string, ShapeData | null>,
+): ShapeData | null => {
+  if (memo.has(name)) {
+    return memo.get(name)!;
+  }
+  memo.set(name, null);
+  const found = all.resolveShape(homeOf(analysis), name);
+  const data =
+    found && !found.binding.importedFrom && shapeData.get(found.shape);
+  const follow = (d: ShapeData): ShapeData => {
+    if (typeof d === 'string') {
+      return d;
+    }
+    if ('ref' in d) {
+      return d.ref.importedFrom
+        ? d
+        : (localShape(all, analysis, d.ref.name, memo) ?? d);
+    }
+    if ('list' in d) {
+      return { list: follow(d.list) };
+    }
+    if ('optional' in d) {
+      return { optional: follow(d.optional) };
+    }
+    if ('oneOf' in d) {
+      return { oneOf: d.oneOf.map(follow) };
+    }
+    if ('map' in d) {
+      return {
+        map: d.map.map(f => ({ ...f, shape: follow(f.shape) })),
+        open: d.open,
+      };
+    }
+    return d;
+  };
+  const resolved = data ? follow(data) : null;
+  memo.set(name, resolved);
+  return resolved;
+};
+
 // The Shape data a head's Kind names: a kind, a local Shape's data, or a
 // reference the tooling doesn't follow (an imported Shape).
 const kindShape = (
   all: WorkspaceSnapshot,
   analysis: Analysis,
   kind: string,
+  memo: Map<string, ShapeData | null>,
 ): ShapeData | null => {
   if (kind === 'civil date' || kindNames.has(kind)) {
     return kind;
   }
-  const found = all.resolveShape(homeOf(analysis), kind);
-  const data =
-    found && !found.binding.importedFrom && shapeData.get(found.shape);
+  const data = localShape(all, analysis, kind, memo);
   if (data) {
     return data;
   }
@@ -69,6 +114,7 @@ const headOf = (analysis: Analysis, handler: SemanticNode) => {
 
 const clausesOf = (all: WorkspaceSnapshot, analysis: Analysis) => {
   const out = new Map<string, Clause[]>();
+  const memo = new Map<string, ShapeData | null>();
   let fallback = false;
   for (const handler of analysis.nodes) {
     if (handler.rule !== 'Handler') {
@@ -96,7 +142,7 @@ const clausesOf = (all: WorkspaceSnapshot, analysis: Analysis) => {
         written.push(null);
       } else if (child.rule === 'Kind' && shapes.length) {
         const kind = tokens(child).join(' ');
-        shapes[shapes.length - 1] = kindShape(all, analysis, kind);
+        shapes[shapes.length - 1] = kindShape(all, analysis, kind, memo);
         written[written.length - 1] = kind;
       }
     }
@@ -298,26 +344,50 @@ export const literalOf = (expression: SemanticNode, text: string): Literal => {
   return unknown;
 };
 
-/** False only when the literal can't conform to the Shape. */
-export const mayConform = (value: Literal, shape: ShapeData): boolean => {
+/**
+ * False only when the literal can't conform to the Shape. Shared Shape data
+ * is answered once per literal, so a chain of local Shapes stays linear.
+ */
+export const mayConform = (
+  value: Literal,
+  shape: ShapeData,
+  memo = new Map<object, Map<Literal, boolean>>(),
+): boolean => {
   if (value.k === 'unknown') {
     return true;
   }
   if (typeof shape === 'string') {
     return shape === 'any' || shape === 'value' || shape === value.k;
   }
+  const seen = memo.get(shape) ?? new Map<Literal, boolean>();
+  memo.set(shape, seen);
+  const known = seen.get(value);
+  if (known !== undefined) {
+    return known;
+  }
+  const answer = conforms(value, shape, memo);
+  seen.set(value, answer);
+  return answer;
+};
+
+const conforms = (
+  value: Literal,
+  shape: Exclude<ShapeData, string>,
+  memo: Map<object, Map<Literal, boolean>>,
+): boolean => {
   if ('ref' in shape) {
     return true;
   }
   if ('optional' in shape) {
-    return value.k === 'nothing' || mayConform(value, shape.optional);
+    return value.k === 'nothing' || mayConform(value, shape.optional, memo);
   }
   if ('oneOf' in shape) {
-    return shape.oneOf.some(s => mayConform(value, s));
+    return shape.oneOf.some(s => mayConform(value, s, memo));
   }
   if ('list' in shape) {
     return (
-      value.k === 'list' && value.items.every(i => mayConform(i, shape.list))
+      value.k === 'list' &&
+      value.items.every(i => mayConform(i, shape.list, memo))
     );
   }
   if ('map' in shape) {
@@ -334,6 +404,7 @@ export const mayConform = (value: Literal, shape: ShapeData): boolean => {
         ? mayConform(
             got,
             field.optional ? { optional: field.shape } : field.shape,
+            memo,
           )
         : field.optional;
     });

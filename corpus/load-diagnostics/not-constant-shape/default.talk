@@ -1,0 +1,4 @@
+function f x = 1 is a N
+  return x
+end f
+shape N is number

@@ -2557,6 +2557,11 @@ const Checker = struct {
             .is_kind => |k| {
                 try c.expr(s, k.value, in);
                 try c.kindTest(k.kind);
+                // `is a S` reads the named Shape S, a Constant, so in an
+                // initialiser S must be declared above (ADR 0203).
+                if (in == .initialiser and !k.kind.civil_date) if (c.localShape(c.text(k.kind.name))) |d| {
+                    if (d >= c.constants_above) c.notConstant(k.kind.name);
+                };
                 if (k.ignoring) |ig| try c.report(.nothing_to_fold, ig);
             },
             .is_empty => |k| {
