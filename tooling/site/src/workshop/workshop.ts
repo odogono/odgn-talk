@@ -232,7 +232,16 @@ button('boat').onclick = button('boatScript').onclick = () =>
   selectObject('boat');
 button('towerScript').onclick = () => selectObject('lighthouse');
 
+// Open Folio's tab during the click, before the worker builds the link, so
+// a popup blocker sees the gesture. A new tab keeps this lesson and its draft
+// open, even when storage is blocked and the draft lives only in this page.
+let folioTab: Window | null | undefined;
+const dropFolioTab = () => {
+  folioTab?.close();
+  folioTab = undefined;
+};
 const disconnect = () => {
+  dropFolioTab();
   prediction.readOnly = false;
   button('tower').disabled = false;
   clearTimeout(ticking);
@@ -417,12 +426,11 @@ const run = (click: boolean, pair = false) => {
         if (import.meta.env.DEV) {
           url.pathname = '/folio/index.html';
         }
-        // A new tab keeps this lesson and its draft open, even when storage
-        // is blocked and the draft lives only in this page.
-        const tab = window.open(url.href, '_blank');
-        if (tab) {
-          tab.opener = null;
-        } else {
+        const tab = folioTab;
+        folioTab = undefined;
+        if (tab && !tab.closed) {
+          tab.location.href = url.href;
+        } else if (tab === null) {
           location.assign(url.href);
         }
         break;
@@ -510,6 +518,11 @@ button('speed').onclick = () => {
 const share = () => {
   if (!worker) {
     run(false);
+  }
+  dropFolioTab();
+  folioTab = window.open('', '_blank');
+  if (folioTab) {
+    folioTab.opener = null;
   }
   send({ kind: 'share', ...scripts() });
 };

@@ -12,6 +12,10 @@ const starter = readFileSync(
   'utf8',
 );
 
+// Beam changes, recorded in Folio's page against the click's time.
+type BeamLog = { at: number; fill: string; lit: boolean }[];
+type BeamWindow = Window & { beamLog?: BeamLog };
+
 // Folio's own records, keyed by id, as JSON so any change shows.
 const folioProjects = (page: Page) =>
   page.evaluate(
@@ -92,13 +96,12 @@ try {
   await copy.locator('[data-play]').click();
   const tower = copy.locator('#reader [data-element="lighthouse"]');
   await tower.waitFor();
-  // Record each change to the beam against the click's time.
   await copy.evaluate(() => {
     const beam = document.querySelector<HTMLElement>(
       '#reader [data-element="beam"]',
     )!;
-    const log: { at: number; fill: string; lit: boolean }[] = [];
-    (window as unknown as { beamLog: typeof log }).beamLog = log;
+    const log: BeamLog = [];
+    (window as BeamWindow).beamLog = log;
     const start = performance.now();
     new MutationObserver(() => {
       const lit = !beam.classList.contains('hidden');
@@ -112,19 +115,8 @@ try {
     }).observe(beam, { attributes: true });
   });
   await tower.click();
-  await copy.waitForFunction(
-    () =>
-      (window as unknown as { beamLog: { lit: boolean }[] }).beamLog.length >=
-      2,
-  );
-  const [on, off] = await copy.evaluate(
-    () =>
-      (
-        window as unknown as {
-          beamLog: { at: number; fill: string; lit: boolean }[];
-        }
-      ).beamLog,
-  );
+  await copy.waitForFunction(() => (window as BeamWindow).beamLog!.length >= 2);
+  const [on, off] = await copy.evaluate(() => (window as BeamWindow).beamLog!);
   assert.ok(on?.lit && on.at < 500, `Beam lit late: ${JSON.stringify(on)}`);
   assert.equal(on.fill, 'rgb(97, 251, 170)');
   // The starter would go dark at 600 ms.
