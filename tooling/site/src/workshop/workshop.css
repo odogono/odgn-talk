@@ -92,8 +92,7 @@ nav > *,
 .pager,
 .toolbar,
 .controls,
-#inspect,
-#variants {
+#inspect {
   display: flex;
   align-items: center;
 }
@@ -884,44 +883,6 @@ h3 {
   overflow: auto;
   margin-bottom: 8px;
 }
-#variants {
-  position: fixed;
-  z-index: 5;
-  bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  gap: 8px;
-  background: #122f31;
-  color: white;
-  font-size: 13px;
-  white-space: nowrap;
-  border-radius: 32px;
-  box-shadow: 0 4px 18px #0002;
-}
-#variants button {
-  padding: 10px 16px;
-  font-size: 17px;
-  line-height: 1.1;
-}
-@media (min-width: 901px) {
-  [data-variant='B'] {
-    grid-template-columns: minmax(0, 1.8fr) minmax(320px, 0.85fr);
-  }
-  [data-variant='B'] .bench {
-    grid-area: 1/1;
-  }
-  [data-variant='C'] {
-    grid-template-columns: 1fr 1.3fr;
-    max-width: 1240px;
-  }
-  [data-variant='C'] .bench {
-    display: contents;
-  }
-  [data-variant='C'] .scene {
-    grid-row: 1;
-    grid-column: 1/-1;
-  }
-}
 @media (min-aspect-ratio: 2/1) {
   .atlas {
     top: 0;
@@ -1190,10 +1151,6 @@ h3 {
   }
 }
 
-/* The dev toolbar and the prototype layout switcher occupy the same spot. */
-body:has(#variants) astro-dev-toolbar {
-  display: none !important;
-}
 #update {
   position: fixed;
   z-index: 3;

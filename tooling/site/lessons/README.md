@@ -13,7 +13,7 @@ Set the optional `control` to `colours` for the hex colour picker, `boat` for a 
 
 ## Preview the map beacon
 
-[Your lighthouse](yours/lesson.md) uses `control: "beacon"`. Its starter is also the original map Script. Keep a primary click Handler and a hex fill assignment for the colour picker. The map runs one click to completion in a worker, sampling the beam at each settled deadline. A valid signal lights the beam, leaves at least 200 ms between changes and finishes within 30 seconds and 1,000 Pumps. A signal ending dark repeats after two seconds. One ending lit stays lit. The lesson also shows Take it to Folio, which says what travels before opening the copy. Keep that list true when the scene gains objects, artwork or Host behaviour. Open in Folio uses a Shared Link, which refuses a Project with assets. Such a lesson would need an importable `.folio` file instead.
+[Your lighthouse](yours/lesson.md) uses `control: "beacon"`. Its starter is also the original map Script. Keep a primary click Handler and a hex fill assignment for the colour picker. The map runs one click to completion in a worker, sampling the beam at each settled deadline. A valid signal lights the beam, leaves at least 200 ms between changes and finishes within 30 seconds and 1,000 Pumps. A signal ending dark repeats after two seconds. One ending lit stays lit. Its `## Take it to Folio` section says what travels before opening the copy. Keep that list true when the scene gains objects, artwork or Host behaviour. Open in Folio uses a Shared Link, which refuses a Project with assets. Such a lesson would need an importable `.folio` file instead.
 
 Only Apply to map saves the preview source. The map keeps the current and previous Scripts in one local storage entry separate from the lesson draft. It recreates the sequence when the map opens. Previewing, cancelling and resetting the editor never write this entry.
 
@@ -25,6 +25,7 @@ Start with a single `# Title` and an introductory paragraph. Use the following s
 - `## Explanation` connects the observed behaviour to the Script.
 - For a challenge use `## Challenge`, `## Hint` and `## Solution`. The solution paragraph accompanies the full worked Script. Opening the answer leaves the learner's draft intact.
 - For an open exercise use `## Try it yourself` or `## What happened?` in place of those three sections.
+- Optionally add `## Take it to Folio` to show what Open in Folio carries, beside an Open in Folio button. It is the only section that may have several paragraphs.
 - Finish with `## For programmers`.
 
 ## Check a signal

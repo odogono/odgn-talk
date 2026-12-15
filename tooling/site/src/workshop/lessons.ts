@@ -106,6 +106,10 @@ const content = (read: Read, id: string, hasChallenge: boolean) => {
         solution: required(read, `${id}/solution.talk`),
       }
     : undefined;
+  // Optional, and the only section that may hold several paragraphs.
+  const transfer = sections[0]?.startsWith('Take it to Folio\n')
+    ? take('Take it to Folio').body.split(/\n{2,}/)
+    : undefined;
   const note = take('For programmers').body;
   if (sections.length) {
     throw new Error(
@@ -120,6 +124,7 @@ const content = (read: Read, id: string, hasChallenge: boolean) => {
     exercise: exercise.heading,
     tryIt: exercise.body,
     challenge,
+    transfer,
     note,
   };
 };

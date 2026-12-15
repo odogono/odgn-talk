@@ -1,22 +1,13 @@
 // Exercise the built Workshop in a fresh browser context, including the worker.
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { serveDist } from './serve-dist';
 
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   page.setDefaultTimeout(5000);
-  await page.route('https://workshop.test/**', async route => {
-    const path = new URL(route.request().url()).pathname;
-    await route.fulfill({
-      path: join(
-        import.meta.dirname,
-        '../dist',
-        path === '/learn/' ? 'learn/index.html' : path,
-      ),
-    });
-  });
+  await serveDist(page);
 
   const key = 'workshop:map:beacon';
   const saved = () => page.evaluate(k => localStorage.getItem(k), key);

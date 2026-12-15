@@ -251,7 +251,7 @@ describe('service worker', () => {
     expect(
       await request(
         fake,
-        'https://site.test/learn/?variant=B#flash',
+        'https://site.test/learn/?from=tour#flash',
         'navigate',
       ),
     ).toContain('page.js');

@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
+import { serveDist } from './serve-dist';
 
-const dist = join(import.meta.dirname, '../dist');
 const starter = readFileSync(
   join(import.meta.dirname, '../lessons/yours/starter.talk'),
   'utf8',
@@ -45,12 +45,7 @@ const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   context.setDefaultTimeout(10_000);
-  await context.route('https://workshop.test/**', async route => {
-    const path = new URL(route.request().url()).pathname;
-    await route.fulfill({
-      path: join(dist, path.endsWith('/') ? path + 'index.html' : path),
-    });
-  });
+  await serveDist(context);
 
   // A learner who already has a Folio Project.
   const folio = await context.newPage();

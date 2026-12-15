@@ -15,7 +15,6 @@ const first = '#' + lessons[0]!.id;
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="robots" content="noindex" />
   <title>Northhaven · NorthTalk Workshop</title>
   <link rel="icon" href="/favicon.svg" />
 </head>
@@ -104,9 +103,7 @@ const first = '#' + lessons[0]!.id;
         <button class="primary" id="previewSignal" hidden>Preview on map <span>→</span></button>
         <section id="transfer" aria-labelledby="transferTitle" hidden>
           <h2 id="transferTitle">Take it to Folio</h2>
-          <p>Folio gets an editable copy of the Script in the editor, with the Lighthouse button and the beam.</p>
-          <p>The town and lighthouse artwork, the map’s automatic click and replay, and the signals saved on the map stay in the Workshop.</p>
-          <p>In Folio, press Play and click Lighthouse. The copy opens in a new tab as a new Project. Your other Folio Projects and this draft stay as they are.</p>
+          <div id="transferText"></div>
           <button id="transferOpen">Open in Folio <span aria-hidden="true">↗</span></button>
         </section>
         <section id="challenge" hidden>
@@ -164,7 +161,6 @@ const first = '#' + lessons[0]!.id;
         </section>
       </div>
     </div>
-    {import.meta.env.DEV && <div id="variants"><button aria-label="Previous layout">←</button><span></span><button aria-label="Next layout">→</button></div>}
   </main>
   <dialog id="dialog" aria-labelledby="dialogTitle">
     <form method="dialog"><button aria-label="Close">×</button></form>
