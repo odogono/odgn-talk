@@ -4,7 +4,7 @@
 # (ADR 0068). The new source drops n and adds total and seen; d1 runs again on
 # the new code as s/r2, against the new variables.
 
-> load s identity=abaf051871f3792b29882ac269ccbb24345b48753255fc4b7af7e44f6a9a103a
+> load s identity=fcc9c24666eb3337b69aca3d73b9876d6c221492201ec13e94f8d1ee24c0cff7
 > stub api.ping value=1
 > stub api.ping value=2
 > deliver d1 to=s message=go
@@ -15,7 +15,7 @@ seg s/r1 start delivery=d1 handler=go clause=1 fuel=17 alloc=0 state=48 end=rewi
 pumped state=rewound fuel=17
 > vars
 vars s n=0
-> reload s carry=yes mailbox=keep source="script variable total = 10" & newline & "script variable seen = false" & newline & "on go" & newline & "ask api to ping" & newline & "put total + it into total" & newline & "put true into seen" & newline & "end go" identity=2ce93fe694fc26192e5723c86a5e9d0bf7fc007697002bafcf4bbf520f296b08
+> reload s carry=yes mailbox=keep source="script variable total = 10" & newline & "script variable seen = false" & newline & "on go" & newline & "ask api to ping" & newline & "put total + it into total" & newline & "put true into seen" & newline & "end go" identity=4454b3d9d7e86770352d09066fd3f9a9a92cb7aa443620afffbec50f544fcfe6
 stopped s reason="reload"
 > pump clock=2026-10-01T09:00:01Z
 call s/r2.c1 op=api.ping args=[] result=2

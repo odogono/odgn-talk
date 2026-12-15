@@ -1,3 +1,3 @@
-> load bad identity=15df30fd9eb61ebc55c42462ab95245fcebe867ae4a3bac922560b0dadc109d6
+> load bad identity=44902c50be163b669979d5200ffbf19538af1d6bb5542fd3bc02de6bc092b410
 diag bad code="invalid text delimiter" pos=1:22 end=1:23
 > vars

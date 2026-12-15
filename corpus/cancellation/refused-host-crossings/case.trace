@@ -1,5 +1,5 @@
 # Unblessed: refusals from property and Capability crossings (#492); first blessing awaits human review.
-> load s identity=c33f238b33e2dbd46e45581249500f233d11d9480797ae93d2f9734c68bfe518
+> load s identity=9aa8d49ba247f83862d7dc33a9499d397802440c27f168b98721809983a0f8f1
 > stub api.check value=1
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T00:00:00Z

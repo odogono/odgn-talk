@@ -8,8 +8,8 @@
 # no closing colon are `bad message name`. `with` is a contextual word, not
 # a Reserved Word, so it names a message and reaches `object gone`. A
 # waiting send and a Join Member check the name the same way.
-> load a identity=600a767ea53f622c7fb9a7c9cad9602b41a0f98f1cb5a5d348309776fa943e56
-> load sink identity=5cde672fe35753aaf91bcebdcb97d272c899e42357bfb578bddeba9d30776f4d
+> load a identity=0ba874cefb23c99feabfd56a5d11421b218fc58f763134947cc84d67f8a2a461
+> load sink identity=c79adc29e5419910898bd0fbce3a79099fd3d70bb009d88270a8a6e30d1811e1
 > deliver d1 to=a message=go
 > pump clock=2026-10-05T09:00:00Z
 send a/r1 to=sink message=note args=[1]

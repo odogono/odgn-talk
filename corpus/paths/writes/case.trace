@@ -1,5 +1,5 @@
 # Unblessed: writes through a Path (#2366); first blessing awaits human review.
-> load s identity=179f82fc998507ed44246186fb59b2ceebe7cc18d584e18571ebfff62d6a2971
+> load s identity=9869dbda38b63c1102a7f04ed9c89d6c0d81c214fecd4f5cc0ea77980ba31343
 > deliver d1 to=s message=go
 > pump clock=2026-11-29T09:00:00Z
 raise s/r1 code="wrong kind" at=s:249 pos=32:21

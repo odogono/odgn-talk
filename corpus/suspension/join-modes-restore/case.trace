@@ -1,6 +1,6 @@
 # Unblessed: first expectation review pending for #2491.
 
-> load s identity=d4373331d1fb284f7426cd69ac8db9d95a186e12624baf04fef96e6d17c857cd
+> load s identity=b501eb19f631366eb3fa36eab5a222316398a38f2d111602082611838f32599f
 > deliver d1 to=s message=raceTimedOutThenRestore
 > deliver d2 to=s message=settlePartialRestore
 > pump clock=2026-09-30T10:00:00Z
@@ -21,7 +21,7 @@ abandon s/r1.c1
 pumped state=idle fuel=0 next=2026-09-30T10:00:05Z
 
 > save s1
-> restore from=s1 fingerprint=ac687919330782fee1b5712b23aa01f7afb23bccc70595b42670ae86e6c47e11 mode=full pending=[s/r1.c2, s/r2.c3]
+> restore from=s1 fingerprint=aa781074c615e36244385791ca41233aad8e1db1284e4246bd124b1bc4e41f3f mode=full pending=[s/r1.c2, s/r2.c3]
 
 # After restore: d1's member 2 fails (earliest-started timeout at index=1 raised, no second abandon for s/r1.c1); d2's member 3 answers.
 > settle s/r1.c2 how=fail error={code: "no feed"}

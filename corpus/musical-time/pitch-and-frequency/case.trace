@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-11-05 for #2064: Musical Units and the musical clock.
 # pitch-and-frequency: `go` completes; each other Run errors at its operator.
 
-> load tones identity=0e3214d091c634b2e35712d3388615a6c93ff3b307b8ac302ca23d124f922d86
+> load tones identity=2706319984b6765b4df46b485caa1894d76204c25ddc37948f95faa94ec40952
 > deliver d1 to=tones message=go
 > deliver d2 to=tones message=interval
 > deliver d3 to=tones message=beats

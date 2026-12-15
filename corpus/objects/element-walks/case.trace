@@ -1,6 +1,6 @@
 # First blessing approved for #1627 on 2026-10-28; see docs/reviews/element-walks/README.md.
 
-> load game identity=760566491a208c35f12772144c462ff01d6ade1966c95666a69ba8d0708e9b75
+> load game identity=805557288e105016df0153abb213a5e6b65a2a72d23702a7caed5a76904dae57
 > deliver d1 to=game message=walk
 > pump clock=2026-10-28T09:00:00Z
 prop game/r1 object=<object room "hall"> name=elements op=count value=3

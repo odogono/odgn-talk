@@ -1,8 +1,8 @@
 # The child's pass spends 24 Fuel. At the cap, its climb is still in the old mailbox.
 # Moving the child then resumes from its current parent, without a second child Run.
-> load child identity=b592e3a02cd07d0ac759bf23af63e8a9b53b0982d83f180520c1658bad3c3b55
-> load old identity=25fbc7cfc24496529492c67b17376e4399032c308ed3c24d4e9107d63c122cea
-> load next identity=21ebb3915be41129eadcf374ec6435394adaf14f70787949ec0960ae2a2b9a97
+> load child identity=ecc2438700644605733bed9f8b27f7358da3a8e8f5e0052d1c5a3e4bbbd91608
+> load old identity=ecda13024e3d8c25dba448e6064aa5359b19ef88d227bc7e96664327997c7fd8
+> load next identity=01f54a1c9c8261fda8d3442e11c55b0caed85f774876379923d7b693874eaff9
 > set-parent object=<object room "child"> parent=<object room "old">
 > request d1 to=child message=ping
 > pump clock=2026-09-30T09:00:00Z fuel-cap=24

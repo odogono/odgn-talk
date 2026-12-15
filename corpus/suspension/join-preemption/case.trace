@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134.
 # A reply arriving while the Join body is preempted survives the next Pump and TS save/restore.
-> load a identity=685048b5a6d4b7ca573592dcfa0d5921cec6a62d7bdfbbc728f8f71212429e95
-> load b identity=dcb49df1139856ad595b188d70e22506fc6386f4f2298d03e24fc99f766c84a0
+> load a identity=9fd9a99f6d6b046c99eaedaecbd652e538224e41d05cebb0ec57a42159a7bd8e
+> load b identity=6ddbe11acf17498a6da5f3f2b2b6f3db9ae4a9d166140840004b3739ae125254
 > deliver d1 to=a message=go
 > pump clock=2026-10-04T12:00:00Z fuel-slice=38
 send a/r1.c1 to=b message=ping args=[7] wait=join

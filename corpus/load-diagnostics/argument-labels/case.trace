@@ -1,18 +1,18 @@
 # First blessing approved by the maintainer on 2026-10-07 for #141.
 # Labelled pass checks, syntax traps, suspension and selector clashes.
-> load bad identity=2f269ada5db145b879c634139d92516fb9ef36ca2774161f41419810945a7a82
+> load bad identity=3913752ed1d9237c0b5c6b0007f4251a2fe7b95f6fdde65577b81bf9e3335ba6
 diag bad code="wrong message" pos=2:8 end=2:12
-> load wrong-label identity=6be647d435bfd451ac50767ac36605054bfc9950fff9fe19ed9bf0c046e2e642
+> load wrong-label identity=565bbdbac3ebbb397d3537ef3cc4bfaff9084c7d6339d8d328c0e00a9a9a5e04
 diag wrong-label code="wrong message" pos=2:8 end=2:12
-> load head identity=4f565a2abd61862e342eca694835dbaaf57d6aa635814c140d8850bbbc92bcae
+> load head identity=969dc016e9aa1b6fb8be149e3ebd85d5a3f50cdc1ecc501d34df14d2b6684ece
 diag head code="unexpected token" pos=1:18 end=1:23
-> load chunk identity=e1c26e63213384f2ba8730ba978ef87f53bd6d42b49cb0bb56bdaf57b2977d30
+> load chunk identity=ffd33ebe6232bebcacf31515bc55beb99f86dd1c2057ab07d6bbb67eafc01c71
 diag chunk code="unexpected token" pos=2:20 end=2:21
-> load unit identity=62eabb696aade5f65eba9b9d8c6f05833d1188059194ce5a0aee79be5b68532e
+> load unit identity=ed0847f40a18d4c298ab4d93981add8e57cae76ed544824030deff0d28063cc8
 diag unit code="unexpected token" pos=2:13 end=2:14
-> load suspend identity=d5d101013f5b920ba3c25d4167f35a0fe2f670b2473e6fa77242cf51cd7f0275
+> load suspend identity=e847e0fc47e2b047d405ba604f6e45129a15b6d1c87a9c88049319edbe755970
 diag suspend code="missing and wait" pos=5:3 end=5:7
-> load clash identity=86100fc46d430a007f243ea0819174d5b9a576269b3ca0bb4771411c0b09a050
+> load clash identity=40eb35d5b4bdbffa31a6a314846f38c27d547d5063e26445dc75d754d6cf155f
 > deliver d1 to=clash message=go
 > pump clock=2026-09-30T09:00:00Z
 seg clash/r1 start delivery=d1 handler=go clause=1 fuel=25 alloc=0 state=0 end=return

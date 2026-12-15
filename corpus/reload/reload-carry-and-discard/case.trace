@@ -1,6 +1,6 @@
 # reload-carry-and-discard: Reload discards suspended and preempted Runs without finally, carries by name and preserves counters. Reset uses the new initialiser.
 
-> load s identity=a3aba2f0ec5571ed09324c12b446ece0c235d2c1b3199a1ebc7cfc35a72e6ff2
+> load s identity=5e336648b0538b0c02e61c03d6c5628b3a73c36b1ed56752c85fccb349f63a39
 > request d1 to=s message=go
 > pump clock=1970-01-01T00:00:00Z
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=23 alloc=16 state=192 end=wait until=1970-01-01T00:00:01Z
@@ -9,14 +9,14 @@ pumped state=idle fuel=23 next=1970-01-01T00:00:01Z
 > pump clock=1970-01-01T00:00:00Z fuel-cap=1
 preempt s/r2 start delivery=d2 handler=go clause=1 by=cap fuel=5 alloc=0
 pumped state=sliced fuel=5 next=1970-01-01T00:00:01Z
-> reload s carry=yes source="script variable n = 9" & newline & "script variable fresh = 4" & newline & "on go" & newline & "  return n + fresh" & newline & "end go" identity=3b797bd3054aef3ef7ad654a3ba3bb67fa8f722de51e0e73c40c03c1bdf72765
+> reload s carry=yes source="script variable n = 9" & newline & "script variable fresh = 4" & newline & "on go" & newline & "  return n + fresh" & newline & "end go" identity=9c3628fe362e498700627fecc375c6b7d7a5071d86679ba5d8756be0e2768bd7
 stopped s reason="reload" discarded=[s/r1, s/r2]
 > deliver d3 to=s message=go
 > pump clock=1970-01-01T00:00:00Z
 seg s/r3 start delivery=d3 handler=go clause=1 fuel=12 alloc=16 state=32 end=return
 run s/r3 outcome=completed delivery=d3 handler=go value=6 fuel=12 alloc=16
 pumped state=idle fuel=12
-> reload s carry=no source="script variable n = 9" identity=87f1f69e52a5e6c8c45967b29a9da1baa5a4fba8b6e232144793e5e912c89d1a
+> reload s carry=no source="script variable n = 9" identity=e7bb2764b2f4ed0ae954ad1290608aaa33230c53aa35d4577bf61c8f8cd94056
 stopped s reason="reload"
 > vars
 vars s n=9

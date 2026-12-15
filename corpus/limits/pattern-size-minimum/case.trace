@@ -16,7 +16,7 @@
 # and is never charged (chapter 8, Charging). Its figures are Cost Model
 # 0's, as the TS Core blessed them.
 
-> load patterns identity=6cdff5a88439c3140f82ea49a26db32090b6bb98e0edec14205269ed4cfd2014
+> load patterns identity=49f040f822778e2de4de8d899f94921a688a3c5d821b0c8bf2d765c9785f75a2
 
 > deliver d1 to=patterns message=build args=[false]
 > pump clock=2026-09-28T09:00:00Z

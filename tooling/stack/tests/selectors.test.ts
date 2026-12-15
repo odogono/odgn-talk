@@ -9,7 +9,7 @@ const uri = 'file:///labels.talk';
 const manifestData = {
   kind: 'board',
   version: '1',
-  language: '1.0-rc.5',
+  language: '1.0-rc.6',
   grants: [],
   libraries: [],
   objects: [],

@@ -1,16 +1,16 @@
 # Unblessed: function Parameter Shapes, defaults, Library calls, Function Values and restricted callbacks (#2445); first blessing awaits human review.
 
-> add-library helpers identity=c7b8a37d746be5a183f3ef14d8238e01866522b7ca0c25498b302d5590bad17e
-> load s identity=76577f58d7ad43d94f9fe5a3b0dcbafb6c4d38c89792cdd4203eb9beffe4b299
-> load bad-default identity=db30b55a92ad6a01d734843d44ab422fcb7b87e5cc57a49ccfee8ebe743054a5
+> add-library helpers identity=c60043c0c08b6b2aac43b2f4a96ba24e79483f89b39bfec126f4d3f05fa66dd2
+> load s identity=fc01df111a45c3807b82f8e828f3a658256c56c53dbbc4b09e3ee9937e4b15a1
+> load bad-default identity=75e53f2766345de053cf32f7c878f6cf7ca49b530aba5f505ba0e777dcaa0e73
 diag bad-default code="bad default" pos=3:30 end=3:33
-> load bad-shape-default identity=317a414cbeecd9fbeba43255e47645eae6f65ff215df48805e5d6b82e3133704
+> load bad-shape-default identity=75c168070c6bce93744bff8f1d90c912b8f4929fa8c63d77636f63ad8069cfa8
 diag bad-shape-default code="bad default" pos=4:31 end=4:41
-> load bad-init identity=75cf36dcb20a5a114956e396521693d6fb204735bd900d0fd05324c02fc1f9fc
+> load bad-init identity=04887ff4121b8161724eb83a7442830af5bd5ba7039d9562152d72ade191d95b
 diag bad-init code="initialiser failed" pos=3:30 end=3:31
-> load bad-negated identity=db291b88f681904cb2eb30c8f7994c4337b15fa7da580763f146568dd31eea50
+> load bad-negated identity=3f65503037bcdc37bcccf1dd26467d46daa29458c3e8c768f03c6e240173532b
 diag bad-negated code="negated shape" pos=3:17 end=3:20
-> load bad-unit identity=36c22d069c284ea100e8a22e6c7ad386f41198c01e8316ea5c9992e8666b048c
+> load bad-unit identity=5bf2b2f713be3500f27dbb148f1634559b20914708e797753f8b80fcda93fd5b
 diag bad-unit code="unknown kind" pos=3:19 end=3:22
 > deliver d1 to=s message=go
 > pump clock=2026-12-08T09:00:00Z

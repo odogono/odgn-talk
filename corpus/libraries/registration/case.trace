@@ -3,15 +3,15 @@
 # the second top is added. Its Fuel, allocation and state figures are Cost
 # Model 0's, as the TS Core blessed them.
 
-> add-library top identity=875cd35a940ff7765e63310026261dea5975b0f20192b984de97a3913d18b53c
+> add-library top identity=75ec4c90203dd53ad4e88bd4eb49208470ef7ae50875c9d7e2db7dced5126f2a
 refused code="library mismatch"
-> add-library base identity=33fc624dde529d06c38b48cb7325c25f2ee5eca4d1af3a6725cb0636038f0ca5
-> add-library base identity=33fc624dde529d06c38b48cb7325c25f2ee5eca4d1af3a6725cb0636038f0ca5
+> add-library base identity=df5fa1617eb14cc9af23ae63b8fd145a55dfd71ebdcedecb2a21c30a1d2b9c8b
+> add-library base identity=df5fa1617eb14cc9af23ae63b8fd145a55dfd71ebdcedecb2a21c30a1d2b9c8b
 refused code="name reused"
-> add-library text identity=a22845e2365781d5a72f9958f7d2cb43c550f9a7df57bfd3aa6bf4ca9e90d517
+> add-library text identity=1b5532db3b1855fcbb7d1836f74d8dc206136c6602a33cc9aa6ea30dad1b9f9d
 refused code="reserved name"
-> add-library top identity=875cd35a940ff7765e63310026261dea5975b0f20192b984de97a3913d18b53c
-> load fine identity=9334a5b1c1b3f995802505611530dc2b29f03081d278f404dd817b94ba51dc2d
+> add-library top identity=75ec4c90203dd53ad4e88bd4eb49208470ef7ae50875c9d7e2db7dced5126f2a
+> load fine identity=30810bcf1940dbfd2b443d6b8d5bace53164a1fd42b39edc1d5f187d640c522f
 > deliver d1 to=fine message=go
 > pump clock=2026-09-30T09:00:00Z
 seg fine/r1 start delivery=d1 handler=go clause=1 fuel=45 alloc=16 state=16 end=return

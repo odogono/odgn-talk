@@ -1,6 +1,6 @@
 # Transfer uses the destination tail, preserves admission and charges no old dispatch.
-> load old identity=14d391ff04aba1485edcadbacc68fc8559e3bb97ad22fdc89abd813d4027903f
-> load next identity=20098c98271c5ac457e7139eec5417959e32804f9d1d221f71974939d60e8922
+> load old identity=d572fbe4edf76dfddf1bb799f0d65f465ebcdbb5242daa5d5ac4a8a318a6b5eb
+> load next identity=6640d6ef1b32bd6c7557e9038cc341043b4f8a6a2e920e196c760621d470f788
 > set-parent object=<object room "leaf"> parent=<object room "old">
 > deliver d1 to=<object room "leaf"> message=ping args=[1]
 > deliver d2 to=next message=ping args=[9]

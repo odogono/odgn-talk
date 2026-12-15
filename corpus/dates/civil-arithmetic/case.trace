@@ -2,7 +2,7 @@
 # a date-only value never equals a date-time. Its Fuel, allocation and state
 # figures are Cost Model 0's, as the TS Core blessed them.
 
-> load calendar identity=e21ba592165dfd34948faa02d83e70c7c59d15c87d715e9402f988474b8f6fdf
+> load calendar identity=d1e8037a28065f760b40e4f5d379f03a83ec91aa2248762f6083f60c4b3fa765
 > deliver d1 to=calendar message=go
 > pump clock=2026-09-30T09:00:00Z
 seg calendar/r1 start delivery=d1 handler=go clause=1 fuel=201 alloc=536 state=408 end=return

@@ -1,6 +1,6 @@
 # Host Inputs inside a Pump are replayed from their crossing functions.
-> load s identity=4320b7ac75cd04278da17453fa8353fa24061958ef52208cec7061ea0df8dc48
-> load t identity=5dcdaa6df7d5b187e4e2e9f849798ff4287b86facdcfc9a460c82a074af02c2c
+> load s identity=f4b9d27624a604d03d9868b136f069f28048203f9bffec08d6b6230a6aa994ef
+> load t identity=d5f6bcfa4dcbae753c0ad132d0d0fff41588affc3a7a49c528c9f5df4a9a50e9
 > stub api.cancel value=1
 > deliver d1 to=s message=go
 > decide d2 to=t message=go

@@ -3,7 +3,7 @@
 # A query on another database never enrolls, but a change there raises
 # `segment participant conflict` before the call, and the Segment commits the
 # first database's changes.
-> load s identity=5025cbc3a0877fb983b4c0cf67e1dc594987718b745c18e6cf029d42ec0531a6
+> load s identity=f7d0ac3be9968184838aa9171a5da42028a657d4ec38294d153598e2dcdf666b
 > stub-effect s.db phase=begin status=ok
 > stub sqlite.change value={columns: [], rows: [], changes: 1}
 > stub sqlite.change value={columns: [], rows: [], changes: 1}

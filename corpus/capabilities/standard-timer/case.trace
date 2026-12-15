@@ -2,8 +2,8 @@
 # the Host, including the caller's Script and Operation costs. A Stub
 # supplies extra Fuel. The due timer's Delivery is an ordinary Host Input,
 # not a Core-owned timer; the runner replays it explicitly.
-> add-library helper identity=59aa49d154b557b31dda6195ba64b385cd791f6faf0fae00a809acb04719b121
-> load s identity=39cb5ac8432574975f42567834449c8aadd7535921648e7c9255993783d5893c
+> add-library helper identity=55b5dbcedad787f152fce91d9aa2c6f4a0e19e2e771f237c4187372fe67e923f
+> load s identity=b4ef162c9feba6df4ba63a9bb191c83150f632fec8fd55b68b256dbe418a917e
 > stub timer.schedule charge=5
 > deliver d1 to=s message=go args=[2026-10-02T10:00:02Z]
 > pump clock=2026-10-02T10:00:00Z

@@ -5,7 +5,7 @@
 # between Pumps, lands at the next drain on the ended Run and is noted too.
 # Neither took effect, so neither Pump returns `rewound`.
 
-> load s identity=68f9cd0cba327cedbaf676375c0ec08b7100fa4fe17de7d9f20c37fe863b56b8
+> load s identity=483140d5322ab9cf0c232d1b5ebdae2c3398bb0f4ead4d43d3b994b839b4b962
 > stub api.ping value=1
 > deliver d1 to=s message=go
 > pump clock=2026-10-01T09:00:00Z

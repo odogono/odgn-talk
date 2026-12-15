@@ -1,6 +1,6 @@
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="on pull" & newline & "  ask feed to fetch and wait" & newline & "  say " & quote & "got " & quote & " & it" & newline & "end pull" identity=62e8024d2ebb38e1f9f52df6bcd8f6950b5285280cf1b1a2b83353a631f7e11c
-> extend session source="on entry1" & newline & "send pull to session" & newline & "end entry1" & newline identity=51f6796cd9f0bb981185aaec9c14beb7664c41de69dae250adb945453b3ed74f
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="on pull" & newline & "  ask feed to fetch and wait" & newline & "  say " & quote & "got " & quote & " & it" & newline & "end pull" identity=2c02d4fb4f5eefbebf7fa0dd0f289eb074cd493b698f29f5640fbe264b291033
+> extend session source="on entry1" & newline & "send pull to session" & newline & "end entry1" & newline identity=4cfd6b5d0fefb259ff63bbf72fea6ab5f069a7dcdf022cb3b948c817440f42f2
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 send session/r1 to=session message=pull
@@ -19,7 +19,7 @@ call session/r2.c2 op=console.write args=["got news"]
 seg session/r2 resume fuel=21 alloc=44 state=0 end=return
 run session/r2 outcome=completed handler=pull fuel=40 alloc=44
 pumped state=idle fuel=21
-> extend session source="on entry2" & newline & "send pull to session" & newline & "end entry2" & newline identity=0e0d95914a2f251fbf160296eb8d6eb8aacb1cfaff16e4540e6aed4420fee3ae
+> extend session source="on entry2" & newline & "send pull to session" & newline & "end entry2" & newline identity=ecd37fe9ca56c2dd2eafd71cbd56778a6116711eb707d1d7b89464822bcb6c39
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 send session/r3 to=session message=pull
@@ -35,8 +35,8 @@ fault session/r4 limit=fuel at=session+1:2 pos=2:3
 abandon session/r4.c1
 run session/r4 outcome=limit-fault handler=pull limit=fuel fuel=14 alloc=0
 pumped state=idle fuel=0
-> extend session source="on plain" & newline & "  ask feed to plain and wait" & newline & "end plain" identity=befe05d5c8a98dddde84af1bc2eec2e9b31490919fa7c712d9426ec3c28b37cb
-> extend session source="on entry3" & newline & "send plain to session" & newline & "end entry3" & newline identity=78dd30bb3d29347ee3af4dede9a68703f403881741495e0e07dc832206bcbb18
+> extend session source="on plain" & newline & "  ask feed to plain and wait" & newline & "end plain" identity=4652b931670fb58917e062977d98bbe35ea55522ec2389ccefb8e526e1d32172
+> extend session source="on entry3" & newline & "send plain to session" & newline & "end entry3" & newline identity=b0763d9e5a58a2e887aaa0764cd7b7ebbffb628ac4d9cfb1edd2fb13d91fb564
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 send session/r5 to=session message=plain

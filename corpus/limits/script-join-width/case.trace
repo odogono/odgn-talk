@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-05 for #135.
 # A tightened MaxJoin faults before the second send charge, rolls back variables and preserves the first receiver.
-> load a identity=58a9c03ff67b4cead9c95c35d350f79e64257ebee888bdb0bb7dc4689c872fa9
-> load b identity=dcb49df1139856ad595b188d70e22506fc6386f4f2298d03e24fc99f766c84a0
+> load a identity=49d907e488b5f3a2f3196dd386618b9855a0babd976c109548d5382f2acbb305
+> load b identity=6ddbe11acf17498a6da5f3f2b2b6f3db9ae4a9d166140840004b3739ae125254
 > deliver d1 to=a message=go limits={fuelPerRun: 44, maxJoin: 1}
 > pump clock=2026-10-04T12:00:00Z
 send a/r1.c1 to=b message=ping args=[7] wait=join

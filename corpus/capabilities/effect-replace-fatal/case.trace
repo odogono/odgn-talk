@@ -1,8 +1,8 @@
 # effect-replace-fatal: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> add-library user identity=e41b9a3cd3e58827786c8d94f2597eec69e1b581bbde60ede90ab2beccbce4e3
-> load s identity=3c68683fc2f721f7662d4a5f5e81885c6085f3f1a5e59db3973cde719a5fec50
+> add-library user identity=ce25b09bbcb3c660039f2733f91ce6dcc1133a1f8107fb02403bf3073b559d61
+> load s identity=a129e73dd43011dbaaf43a215f07d1cd5a6c001ca8cde1b3110b720a5cef60d8
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > stub-effect s.r phase=begin status=ok
@@ -14,7 +14,7 @@ call s/r1.c1 op=r.open args=[] result=nothing
 scope s/r1.c1 grant=r name=file action=opened
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=40 alloc=8
 pumped state=sliced fuel=40
-> replace-library user carry=yes source="function one" & newline & "return 2" & newline & "end one" identity=1fb74670a51a1e5cc017deeec58b7d3cc9c3f311098c4c28e0d3c71ecbf179c7
+> replace-library user carry=yes source="function one" & newline & "return 2" & newline & "end one" identity=03060cfb8680b8530c1fc049d5df40c3eaa0a7e10c1ee9b6be81acbbc2851d64
 call s/r1.c2 op=r.close args=[] result=nothing automatic=yes
 scope s/r1.c2 grant=r name=file action=abandoned
 effect s/r1.s1 grant=r phase=rollback status=failed

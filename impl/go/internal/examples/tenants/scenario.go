@@ -188,7 +188,7 @@ func caseFiles(t *Tenant) map[string]string {
 kind = "trace"
 
 [versions]
-language = "1.0-rc.5"
+language = "1.0-rc.6"
 costModel = "0"
 
 [[operations]]

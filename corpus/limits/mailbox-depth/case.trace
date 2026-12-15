@@ -14,8 +14,8 @@
 # blessed them. `sink` names a Script loaded after `sender`, as a `send`'s
 # receiver may.
 
-> load sender identity=9bff018868bfedfc8f400a0f57af1546b33ead373c900673accc20cccee77700
-> load sink identity=097a3caffd611f74649327d454ec221a012ed31aaad531993b997973c155c363
+> load sender identity=01b55eb57d5340831da8720869ff132ec480b0874fc42f940b872c12717db673
+> load sink identity=a366830cf64d8ef3f198672cb925a815d324cbe9b1832a7673b15aba26f78e06
 
 > deliver d1 to=sender message=flood
 > pump clock=2026-09-28T09:00:00Z

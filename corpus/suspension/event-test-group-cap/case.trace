@@ -1,8 +1,8 @@
 # Both tests complete despite cap=1. The incoming Handler stays ahead of
 # both ready watchers, which resume in wait order. The other Script runs
 # only in the next Pump, and observations are never charged twice.
-> load s identity=375ffb2228fdf85dd1eb03b15c50aa7d19250b246502e204c374bbd117de2b14
-> load other identity=3d14b66e2f9e1006ab13a3b04b312d58e37674d14ff4602841d2be04170b13e9
+> load s identity=bff35f6a3ab51bc9882db14c6aa81302064bf7b87686a6d98be051ec0c09ad2e
+> load other identity=c22127346f4987038a3a3e7b581b2d315f08aea664599b86722f545d3344da4d
 > deliver d1 to=s message=watch args=[1]
 > deliver d2 to=s message=watch args=[2]
 > pump clock=2026-09-30T10:00:00Z

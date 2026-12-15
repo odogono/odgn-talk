@@ -1,4 +1,4 @@
 # Pins `unknown import` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=fd7c658c82e9c04c029202fab1603701c9a73daeebbc2065167f6c0c366d6723
+> load bad identity=9e1ae7e8d48d3cfa8074b2a710d0c05d764209fbecd64310609215f32a3d0cb5
 diag bad code="unknown import" pos=1:12 end=1:18
 > vars

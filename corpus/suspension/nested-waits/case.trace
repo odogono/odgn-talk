@@ -4,8 +4,8 @@
 # back. Its Fuel, allocation and state figures are Cost Model 0's, as the TS
 # Core blessed them.
 
-> load napper identity=859242b00f16e30c7e03c0153693e3beb2e3d9b7bf3899de0031d0e9c5a96d75
-> load hoarder identity=c240e01eb36e1c4c96db0ca3df5a8c272f4b2e4ee641422f9bdae674bbada05d
+> load napper identity=aa78ddbf64292461fd8d021ccbfc7df17e83ab5703aacf4d815388a8713464a8
+> load hoarder identity=1ed734da89a44ba4736a8fe206e9f11895c553aa936108f04b4bd6973e26224b
 > deliver d1 to=napper message=go
 > deliver d2 to=napper message=each
 > deliver d3 to=napper message=month

@@ -6,5 +6,5 @@ type VersionTable struct {
 }
 
 var Version = VersionTable{
-	Language: "1.0-rc.5",
+	Language: "1.0-rc.6",
 }

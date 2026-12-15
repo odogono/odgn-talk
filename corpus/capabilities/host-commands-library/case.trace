@@ -1,9 +1,9 @@
 # Unblessed: Host Commands (#1019); first blessing awaits human review.
 # host-commands-library: s rings "tea" through the Library; bare doesn't load.
 
-> add-library register identity=b12cd18cc70dc4120bf6d906550cd79dfaba4769e555220262e7fe2fba510988
-> load s identity=a157fcde416ade72da8f1d580b159f029ff226e1f263c2434719fe95322864c9
-> load bare identity=ca2a94ba9b9976eeb84fce1ac23dd28cf1fab58d5d8ac6b4b7c3d2dfc3f8266c
+> add-library register identity=ebab834012da739316a35c8b5789bbb0b0ef205267e2909d99fbb2f58be358ad
+> load s identity=ec9aba2312610b1334613c3cad647821c51c490af1618bc2389c072efe4ceee6
+> load bare identity=3aa8b63bbfdd787def45a514b06cfaa718858f1be589732a0d8b15b53f861d5a
 diag bare code="missing grant" pos=3:1 end=3:4
 diag bare code="missing grant" pos=3:1 end=3:4
 > stub till.price value=2

@@ -2,9 +2,9 @@
 # argument-labels-library: s routes once through the Library; other doesn't
 # load.
 
-> add-library router identity=2ea3966c315219efe4f82ac663349281883a8cf520fc5387bbecdd58e1014120
-> load s identity=149cd4c7a9d2bba89293719891ae7556ea86d49bd2034c687738e956a5b311c2
-> load other identity=4b0f928d527bbcf9074e8e893f7552dc630e8b3f9288a411118eeb708ec30c23
+> add-library router identity=ab984aeeb866171737026ad252d8a627097ee41824ce7bf475aced88543154d6
+> load s identity=98009f3a2013310a010b70bc792612a8fa064a9d4696aeaf082e4f22152ce59a
+> load other identity=8a9d491930258618f5844e6ff3fce46b1678df5086aeb0e08efd3e97360ff779
 diag other code="wrong labels" pos=3:1 end=3:4
 > stub world.move value="red hangar"
 > deliver d1 to=s message=go args=["pass", "red hangar"]

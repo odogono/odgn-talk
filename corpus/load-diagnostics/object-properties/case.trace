@@ -1,12 +1,12 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134.
-> load bad identity=22023df59911f09e64f1f9d45a8c492b9afb58b8ff1fc08e127ca5c8a9944d23
+> load bad identity=4d4a58905c266dd71829399644efe2dfe8fac4d586cac5d187729d398bfe5fd0
 diag bad code="can't write" pos=2:3 end=2:6
 diag bad code="can't write" pos=3:3 end=3:6
 diag bad code="can't write" pos=4:3 end=4:6
 diag bad code="can't write" pos=5:3 end=5:6
 diag bad code="can't write" pos=6:3 end=6:6
 diag bad code="can't write" pos=7:3 end=7:6
-> load guard identity=713c76ac06f3856d8ce02b186f1564161200617dd06ba1dd2e1126524d835541
+> load guard identity=4f714cd6cf2385dab903d432dce1db1c4417f7c043b942b0c0907c7c54194820
 diag guard code="not in a guard" pos=1:15 end=1:18
 diag guard code="not in a guard" pos=3:17 end=3:20
 diag guard code="not in a guard" pos=5:16 end=5:19

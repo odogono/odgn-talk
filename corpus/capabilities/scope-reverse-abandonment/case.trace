@@ -1,7 +1,7 @@
 # scope-reverse-abandonment: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=a4201b1a10f4730f30b3335c97597626bd2087f795adffa3d4ac6682845167f8
+> load s identity=1b3a2f6f440a9175da11d6140635db98b8499909355651455a18be4faab32a55
 > stub resource.open value=nothing
 > stub resource.open value=nothing
 > stub resource.openlock value=nothing

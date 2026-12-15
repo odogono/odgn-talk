@@ -3,7 +3,7 @@
 # A read-only Grant never enlists. A second writable Store in one Segment
 # shares the first's participant, so one commit covers both (ADR 0069), and a
 # Limit Fault rolls the Store writes back.
-> load s identity=516b54b39054b31f91dc7720732561a0317b1aa2d848d98152f67cde47589a32
+> load s identity=2f3b4ba40f54c4ce1da491ef3f74497d95d0e8a1cbf38515993ab206f250d879
 > stub store.get value=nothing
 > stub-effect s.st phase=begin status=ok
 > stub store.set value=nothing

@@ -4,7 +4,7 @@
 # `rewound` at once. The Request's asker keeps waiting on d1: the next Pump
 # dispatches d1 again, as s/r2, which answers it. n counts one Run, not two.
 
-> load s identity=4e3bbf5269baccf36b18eca94e83a386e69f38c4e9930f77f37f659ae164c25f
+> load s identity=696f4bd05e9e82a779558f1d0db7e4b3864c30492112af8ef8aee1c12443f39f
 > request d1 to=s message=work args=[21]
 > pump clock=2026-10-01T09:00:00Z fuel-slice=10
 preempt s/r1 start delivery=d1 handler=work clause=1 by=slice fuel=12 alloc=16

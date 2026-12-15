@@ -1,6 +1,6 @@
 # Unblessed: map literal shorthand and spread (#2444); first blessing awaits human review.
-> load maps identity=f32097c4fd8f39c5d675c8f846ed2a55740268b1df32870755370352823428d3
-> load bad identity=58a0bdcafa5179a14e68d77f53abe825ad7f9b72f483030978937a6886c0941a
+> load maps identity=4f181f5d49cac011bfdcd476e119704d540960dcb7c855bd9b91b7cdb7ff3bf3
+> load bad identity=2bcd641c91429dcf1c6c811bb18a135c2239aba055091809976a0731ba57d453
 diag bad code="duplicate key" pos=2:14 end=2:15
 diag bad code="duplicate key" pos=6:17 end=6:18
 diag bad code="duplicate key" pos=10:26 end=10:27

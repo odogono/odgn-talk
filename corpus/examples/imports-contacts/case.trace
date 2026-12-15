@@ -2,8 +2,8 @@
 # (impl/ts/examples/imports), recorded by `bun impl/ts/examples/imports/main.ts record`.
 # Its Fuel, allocation and state figures are Cost Model 0's.
 
-> add-library importer identity=a287742fbe5b46f6719562fdd147cafb5752584691f5e56357d7b29d7f2f0b12
-> load import identity=d80f2b85fb160d1b540f03e05bdf2607aebc033f8600cd280774fead2e93fa8d
+> add-library importer identity=ace788767cf8905109d71922a6b389eeafe3db1bc413cac1a03d6dd5d509f85e
+> load import identity=564bdea4dcf7b8b6ff86d12e8cb37d249cd2ba3464b21a3281736ba7d294cbb6
 
 # Five rows. Ada saves. Bo has no tier, so the Script chooses useValue with
 # tier "standard" and the Library saves that row instead. Cy's email has no

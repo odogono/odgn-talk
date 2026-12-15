@@ -3,8 +3,8 @@
 # answered with 3. d3 and d4 ring "cake", whose price fails, so each Run
 # raises `no price` at its call: `ask` in oneline, `price` in block.
 
-> load oneline identity=d97781faf077c67b0e763dc667dbc836f24d827d2ebcb4ec54672c1ddf408124
-> load block identity=cb7c10742acffad2c60b74230864ded0ae4482f6e381a8e93e38c0907867badf
+> load oneline identity=8d82bde9e6f1b39a49ab7a2c39009a36c1b46a8e6928be4e3bda457c9d55336c
+> load block identity=36f5a52d6ea5d411d6315f43eff55acd078be63a23fc28e04c5f338289470903
 > stub till.price value=2
 > stub till.price value=2
 > stub till.price error={code: "no price"}

@@ -4,8 +4,8 @@
 # reaches `b`'s Fallback, whose Runs carry `fallback=yes` and the message's
 # Selector as `handler`. Nothing is reported `unhandled`. A Host Request to
 # `b` for a message it has no Handler for is answered by the Fallback too.
-> load a identity=92f8c52c7ca1181d583f8620699d6b96a9e20a2e34639c73cb4faa7e7faca43a
-> load b identity=2a6d80f5a210e2559a4c0f35e3cc65ab12cb46b8f723b28a69c8f9a469281220
+> load a identity=05f2d625c1d1b32ccaee4623ec7ad996af862eceb688fbb83c76d00a568f7505
+> load b identity=69a3d8e409e68544ad1d217508564c5c6a55b60853fac6a895a71268ce5107b3
 > deliver d1 to=a message=go
 > pump clock=2026-10-07T09:00:00Z
 send a/r1 to=b message=missing args=[1]

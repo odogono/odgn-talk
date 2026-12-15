@@ -4,7 +4,7 @@
 # `charge-refused=yes` and no result; d3's first increment is refused, so
 # its record has no `charged`. Each fault rolls `found` back.
 
-> load search identity=55964152ecde15d703410129fb92602e854aeed00071b6dc43d2b87425c02c6b
+> load search identity=4dfcaa8247918e25cc9705e0bc6dc1f77b890d728fe6b0cabb69d410fb02c607
 > stub index.scan value=7
 > stub index.scan charge=30 charge-refused=yes
 > stub index.scan charge-refused=yes

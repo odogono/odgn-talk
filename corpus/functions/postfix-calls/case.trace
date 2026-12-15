@@ -1,15 +1,15 @@
-> load worker identity=0e56f47c66101eb56b020dfe07e8cdc1f3edb2f7c1ae017e882f3cc6d96f74eb
-> load s identity=75b02864bc0eaa3e73871b27c3e4576cadd08110f331bc4011da4c2c05290e30
-> load bad-guard identity=bd9003650926e9e70cb45fe6bbd7c4697c6b8a3cee0a093ffbf0790dea51799a
+> load worker identity=76001b2fbc0dbd7a0c15b11378c9458a16d4dde3efe0b31eb59df0df135c66ce
+> load s identity=4e9bfa4b7278c2ba766c23cb300b4d9f0780408fb9227403d650d8ffe04eb7f0
+> load bad-guard identity=cac50f23dd2cfb9daadc9316640c52fc5bda3f82afe048ec22d065ca912f7f02
 diag bad-guard code="not in a guard" pos=5:22 end=5:23
 diag bad-guard code="not in a guard" pos=9:16 end=9:17
 diag bad-guard code="not in a guard" pos=9:20 end=9:21
-> load bad-whose identity=aed21be2a2c586abf6d7ba32b7ed70796e48fc679674cc7c44c632b7d5844625
+> load bad-whose identity=21b18c32c6831b2f3184b5da8397512d5099ac59639152f51eeb76dcd3c6ed90
 diag bad-whose code="not in a whose" pos=2:40 end=2:41
-> load bad-const identity=9f18393200c4f1b60a685bd97ec371fc7d845f299b465894f5a54d481b7b6b8a
+> load bad-const identity=1b431d5b6296df069300d4b0b94327e5a8a3cc42a3f273a21a21729f9d1d63d7
 diag bad-const code="not constant" pos=5:31 end=5:32
 diag bad-const code="not constant" pos=6:15 end=6:16
-> load bad-bin-pat identity=60a9b9a94245cd630f4b34d360d26e522a483f22c4d78e64c3e7e3f1d313546a
+> load bad-bin-pat identity=afc08a6334206bda0a9bec032316d2a47083ae2fc7fedf420ca2426e878f1e48
 diag bad-bin-pat code="not in a guard" pos=3:27 end=3:28
 > deliver d1 to=s message=go
 > pump clock=2026-12-11T09:00:00Z

@@ -4,9 +4,9 @@
 # that rate cannot be paid. Replacement leaves earlier Runs intact unless it
 # can pay the complete first instruction charge (clause 4 + const 1).
 # A dropped Run also checks ending state, including accepted later messages.
-> load q identity=2b5cfbcdf14b11811c4080cb61d5b72973f03a283753cdbc247b4558942052e7
-> load d identity=db4bd4086738717b9b0f311e6c94eb5d7c9a11317d7c73971ce9bcaa160a7471
-> load r identity=361aa1ced66b66ac64a36d6611a2a812900e2d4b9e2514c92f77256742b545b8
+> load q identity=9c5cd5cba185ad9ad82988cfb6de2d18b357a06b093bc2b1707f93bafdc85bf4
+> load d identity=094d58064f6cd92d624949371728f8087350a924cd92c1947586f73ed0a7f0e5
+> load r identity=cc2c39660f117fa62ffead16ba4da00c80eb333516b1ba83aa4560c6e0dfdcfe
 > deliver d1 to=q message=work args=[1]
 > deliver d2 to=q message=work args=[2]
 > deliver d3 to=d message=work

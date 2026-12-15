@@ -1,10 +1,10 @@
 # Unblessed: the Ask Word (#2387); first blessing awaits human review.
 # ask-word-needs: drift doesn't load; s does, and runs the Library's call.
 
-> add-library news identity=c716daac02411bf8bf1abf5ebea386e4159c78607212139153c64baed6882830
-> load drift identity=f843b4e2d47a06761e4dc5c5df41670397b79bbab8f3cd483bd5068a1ab04335
+> add-library news identity=13361a2821a8a8a284c9ba4686d093a2f83aa5edc3fd63e83051f3c30e7c726c
+> load drift identity=241e2ff8b4a7799fff7d570856a983a42c8467055250d1aae37ef5c6716cac9e
 diag drift code="wrong ask word" pos=1:1 end=1:4
-> load s identity=a71af87c67c2b84fada8df0f987cff5c53233c608d296f9e76918ff65cd77119
+> load s identity=b1da427217cde85d5fa235058abf7de0cc88ed12e629b5e13f896bac241a8061
 > stub feed.latest value="new"
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T09:00:00Z

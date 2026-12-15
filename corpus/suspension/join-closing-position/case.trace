@@ -1,7 +1,7 @@
 # First blessing reviewed by the maintainer in #286. Go and TS agree.
 # Both ending spellings, local Handler frames, failed replies and timeouts.
-> load a identity=117363bc2c67d2061d0fa27a07311cf17651d1304c6f275513630991ca91e8a1
-> load b identity=b9967018722605027e21ee893c4fb060aacbe500b61015d58cc86de1bc599867
+> load a identity=3b722022e65434e3a33aaddc8f235b485594dc7bb36d201c3984c3d766fdf810
+> load b identity=ae183f44f797cc3006c252eabbaae575c2bb25eb6f4ec4c9181f771543a58306
 > deliver d1 to=a message=direct args=[2]
 > deliver d2 to=a message=local args=[2]
 > pump clock=2026-10-04T12:00:00Z

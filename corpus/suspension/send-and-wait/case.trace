@@ -3,8 +3,8 @@
 # Its Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load front identity=5fa30126d4f2987ec00380db352d2f64e5c20d3afb8641dae098fec2a883a05e
-> load back identity=d6039c14a547c01ab80fb37cf5d0fcfaf388692f10d7dec9b849b805d58a40ca
+> load front identity=5c9a80e31a2674edef2c92a6c9f2b694fe9b995b6d84649ea689bf3ccc8b5e4d
+> load back identity=32b2d36a6a0baa551cd84e05bdc99717052083a2ab38303467a8595e59639a24
 > deliver d1 to=front message=query args=["ok"]
 > deliver d2 to=front message=query args=["bad"]
 > deliver d3 to=front message=query args=["other"]

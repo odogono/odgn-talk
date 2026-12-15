@@ -1,6 +1,6 @@
 # Unblessed: stdlib Recovery Offers (#2465); first blessing awaits human review.
 
-> load recover identity=b43b4c08736c9bb51f3342cf3eb837dacd7e3ebc1735d0968d60303811063fb2
+> load recover identity=0fc4e5f33dc829f6a9d6d04f8bcf0a447dd4a82bcbb5600d985c96907460049f
 > deliver d1 to=recover message=runList
 > deliver d2 to=recover message=runMap
 > deliver d3 to=recover message=runPatch

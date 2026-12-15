@@ -1,4 +1,4 @@
 # Pins `not a value` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=32c747ceee0a4fe9530a68645dc3d4b3f1a08ee250d63fdf2cf428e302dc909f
+> load bad identity=e42944c2fc9b751c1ce81df9de6c4e46517c05c6c412d477ae25609779500e4f
 diag bad code="not a value" pos=2:8 end=2:11
 > vars

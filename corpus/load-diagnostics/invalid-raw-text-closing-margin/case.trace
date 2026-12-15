@@ -1,5 +1,5 @@
 # First blessing approved by the maintainer on 2026-10-05 for #275.
 # Both Cores report the first non-whitespace source scalar.
-> load bad identity=03ac20e7b1948916f9acd5969c96f48c959f1d3ce2bb49db8c0adbf09c3fc5f3
+> load bad identity=390f4d9873da01d50b5b908e287bcbea51097d45e994e8fc59da0cc5b1231eb1
 diag bad code="invalid text indentation" pos=3:3 end=3:4
 > vars

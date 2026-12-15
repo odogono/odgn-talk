@@ -2,9 +2,9 @@
 #
 # - b keeps f, but f is stale: the call fails with `function gone`.
 
-> add-library fmt identity=9b8311509ee22e5fd0e2215fcab58cb175904867eae686b7ee1be2873b99916a
-> load a identity=d7d2ba41582c5e11194fa1304c7e53cef07f67e414256e05cdecf9d142e5c4f5
-> load b identity=d248c650c1a62ee650592fcfe2b09476b634dccacd0bca0a26f20a97d4038ae6
+> add-library fmt identity=ae8fabf6a17943c0a97996257d23d84b23764864093d0124681db18d80cdc462
+> load a identity=37641c6770a04b73c4457eda268949a26fd01721372519b85cedc5b75f46e562
+> load b identity=46a8d541952c8ec0a94244f9369f54084340be6083e2d0ea66eeb3e247a6d049
 
 > deliver d1 to=a message=make
 > pump clock=2026-10-28T10:00:00Z
@@ -18,10 +18,10 @@ pumped state=idle fuel=44
 > save s1
 
 # The Host now holds only the new fmt.
-> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=d733d6b82d1131285271a3267215ecc95b200406e644ab8bd4c7b038e0338dcb
+> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=67d726b2e095856a6e5b088db0a47c951bfa90223ce641d77b9cdc2bb9ba9981
 stopped a reason="reload"
 
-> restore from=s1 mismatch=reload-changed fingerprint=37efe18ad6cdd98f4e9e41601e7f2fd0bece3bcad4ff56a0d04878573fd567b3 mode=partial reloaded=[a]
+> restore from=s1 mismatch=reload-changed fingerprint=f2ddbb38070eb864b16c39af50222e01d812a4522238a16174710b349bde1812 mode=partial reloaded=[a]
 
 > deliver d2 to=b message=useit
 > pump clock=2026-10-28T10:00:01Z

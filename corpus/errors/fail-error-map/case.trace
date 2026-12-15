@@ -14,7 +14,7 @@
 # Its Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load shop identity=a993a5cc03f702c4204e47a74c3e2c1684e54a3bcd85b1ab1e8aa9aae333b8f5
+> load shop identity=fa69c93172ae43354378094668103ff2c059271bdbfb9c50d7f6ab878fe4f511
 
 > deliver d1 to=shop message=check args=["A1"]
 > pump clock=2026-09-30T10:00:00Z

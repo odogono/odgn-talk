@@ -9,7 +9,7 @@
 #   10 s on, so they fire b, d, c, a. They are all one Script's, so they run
 #   in the order they became ready, and `fired` records it.
 
-> load sleeper identity=d53bd9d555de14b189b7fc4a26b0f0a4de2f929d0740dcec2c2bf7e49a6e33ad
+> load sleeper identity=b1d3756db737a48e6f2e1e67cd3b69e9ab78aae0ddd5a0c59c39f9cbca414260
 
 > deliver d1 to=sleeper message=nap args=["a", 30 s]
 > deliver d2 to=sleeper message=nap args=["b", 10 s]
@@ -23,7 +23,7 @@ seg sleeper/r4 start delivery=d4 handler=nap clause=1 fuel=15 alloc=0 state=1012
 pumped state=idle fuel=60 next=2026-09-30T10:00:10Z
 
 > save s1
-> restore from=s1 fingerprint=11d119a3e8c70827fd1a0ee5a15337c4145db5c1402bbb7e7b8a5c73c69dcc99 mode=full
+> restore from=s1 fingerprint=3aa26ef491ff53d00d8ab7ca2301bed70d3468d63a32c64c3e1025e93444dcda mode=full
 
 # Earlier than the saved reading: refused, and the Group is unchanged.
 > pump clock=2026-09-30T09:59:59Z

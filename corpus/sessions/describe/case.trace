@@ -1,5 +1,5 @@
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="script variable x" & newline & "on entry1" & newline & "--| A blank line detaches this block." & newline & newline & "put 1 into x" & newline & "end entry1" & newline identity=137057b3c8d2c0e6264890ffc3738490e658f12bfb9413b413fc1cb66068fe09
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="script variable x" & newline & "on entry1" & newline & "--| A blank line detaches this block." & newline & newline & "put 1 into x" & newline & "end entry1" & newline identity=9df21623128c17203ed9c3ef8dfad3d537892a5edc40952d8fa80262440dcd69
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=10 alloc=0 state=16 end=return
@@ -7,15 +7,15 @@ run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=10 alloc=0
 pumped state=idle fuel=10
 > vars
 vars session x=1
-> extend session source="--| Doubles." & newline & "--|   Twice, or `by` times." & newline & "function double n, by = 2 -- not documentation" & newline & "  return n * by" & newline & "end double" identity=2af01efa55c56f244480c9c74f50255dbd38e113b58076bdec16b6440e49195f
+> extend session source="--| Doubles." & newline & "--|   Twice, or `by` times." & newline & "function double n, by = 2 -- not documentation" & newline & "  return n * by" & newline & "end double" identity=9e5a792e485b2d06b9e097d4d28c80255497016ae9a689e8f3efb46d6c81f2d8
 > save s1
-> reload session carry=yes source="script variable x" & newline & "function double n" & newline & "  return n + n" & newline & "end double" & newline identity=bcb8e051f94f7882f2438ab88dfbab8be6f36ddbe2ebe905fdc3ba7c537d0d94
+> reload session carry=yes source="script variable x" & newline & "function double n" & newline & "  return n + n" & newline & "end double" & newline identity=8b8110247e3b9da4e218570548c0634821e39b1097cac026f4b0cb0bee2e43e2
 stopped session reason="reload"
-> restore from=s1 fingerprint=1f77dc12496d3cb9ef9e353ebb73fc320502e182517282f26e2b3e325bdc6e93 mode=full
-> extend session source="--| Count = items." & newline & "script variable n = 1" identity=2f9cec91d020c387930b7fd25bbe99af8fcef0c0b1122dd77487d24a0ddd9ac4
+> restore from=s1 fingerprint=09221682704ff8ef7fd0538beadc1114dd82f6648990d61ad4a3031cc624e540 mode=full
+> extend session source="--| Count = items." & newline & "script variable n = 1" identity=e0fd3901abfce03fc0d9ff43dedf99def76559209e135779362c19cf3894d5c7
 > vars
 vars session x=1 n=1
-> extend session source="on entry2" & newline & "put  2 into n" & newline & "end entry2" & newline identity=e0525e2b63aab66c2827e0bb9c21243c75a3946e95e8629741934504f0b070b5
+> extend session source="on entry2" & newline & "put  2 into n" & newline & "end entry2" & newline identity=09802affbdd4154553d0a0ce4d7f947ddaa37ba654a2a054dd6121e5ed70f7c2
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=10 alloc=0 state=32 end=return
@@ -23,7 +23,7 @@ run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=10 alloc=0
 pumped state=idle fuel=10
 > vars
 vars session x=1 n=2
-> extend session source="on entry3" & newline & "put  3 into n" & newline & "end entry3" & newline identity=087d3299d0895f3e3ddbc3dbae6b655eecea15315f3190fa84ba3e203a4c5973
+> extend session source="on entry3" & newline & "put  3 into n" & newline & "end entry3" & newline identity=aa8b3cf78bcbed81d9e490574b305d90fea14fc291ed9e4c12144ebd8b16f59a
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=10 alloc=0 state=32 end=return
@@ -31,10 +31,10 @@ run session/r3 outcome=completed delivery=d3 handler=entry3 fuel=10 alloc=0
 pumped state=idle fuel=10
 > vars
 vars session x=1 n=3
-> extend session source="--| Greets." & newline & "on hello" & newline & "  say " & quote & "hi" & quote & newline & "end hello" identity=b0d6c724b35aa4fd89677af83176cbfacc93c5df9c982a9a2f5a2ecc4485aced
-> extend session source="--| Moves when `a` is positive." & newline & "on move a to b where a > 0 -- not documentation" & newline & "  say a + b" & newline & "end move" identity=26fc2d562badc776c68c0968682013b9adf3f827789919e82d8b89cc14d2d54e
-> extend session source="--| Three, exactly." & newline & "constant three = 3" identity=88efb3a4acdb690eb2273f7da9cef043e54303bc1ceb72a1e325f79ea9d9ca42
-> extend session source="script variable m" & newline & "on entry4" & newline & "put {b: [1, 2], a: " & quote & "👍🏽!" & quote & ", c: <<0x0a>>} into m" & newline & "end entry4" & newline identity=b80cca60bf6fa556ce705a041926f34fe95f321a68e9c7db98e9375346097164
+> extend session source="--| Greets." & newline & "on hello" & newline & "  say " & quote & "hi" & quote & newline & "end hello" identity=8ee11dad0025f100238a807ddeaf0d3b132b8cd24a3220333d5f7030b8967fbf
+> extend session source="--| Moves when `a` is positive." & newline & "on move a to b where a > 0 -- not documentation" & newline & "  say a + b" & newline & "end move" identity=9d28873dd30c8328cd7749d950a01a7d2d82c6e49f32ee7029adbe6df5ea074a
+> extend session source="--| Three, exactly." & newline & "constant three = 3" identity=61e025776e76a8bf2257fcdbb3a867fd46c79ff04259e979683fdc54714ff08d
+> extend session source="script variable m" & newline & "on entry4" & newline & "put {b: [1, 2], a: " & quote & "👍🏽!" & quote & ", c: <<0x0a>>} into m" & newline & "end entry4" & newline identity=09b5cdfde7df6e0f1ff15578ebe6ab731c7c413fa0eaa764679cb8dcc29c0900
 > request d4 to=session message=entry4
 > pump clock=2026-09-30T10:00:00Z
 seg session/r4 start delivery=d4 handler=entry4 clause=1 fuel=30 alloc=278 state=229 end=return
@@ -42,7 +42,7 @@ run session/r4 outcome=completed delivery=d4 handler=entry4 fuel=30 alloc=278
 pumped state=idle fuel=30
 > vars
 vars session x=1 n=3 m={b: [1, 2], a: "👍🏽!", c: <<0x0A>>}
-> extend session source="script variable twice" & newline & "on entry5" & newline & "put given y: y * 2 into twice" & newline & "end entry5" & newline identity=0e8fe5ecad7d38ce0f7428a012f270e0454b965def03840b0730c5e35c4e6c07
+> extend session source="script variable twice" & newline & "on entry5" & newline & "put given y: y * 2 into twice" & newline & "end entry5" & newline identity=2cea7e3aa76874e54a890cad60e1b6a8ce5c675d1ad09b1ecc94b09fbaed51f1
 > request d5 to=session message=entry5
 > pump clock=2026-09-30T10:00:00Z
 seg session/r5 start delivery=d5 handler=entry5 clause=1 fuel=13 alloc=32 state=261 end=return
@@ -50,7 +50,7 @@ run session/r5 outcome=completed delivery=d5 handler=entry5 fuel=13 alloc=32
 pumped state=idle fuel=13
 > vars
 vars session x=1 n=3 m={b: [1, 2], a: "👍🏽!", c: <<0x0A>>} twice=<function session+10:3:5>
-> extend session source="script variable min" & newline & "on entry6" & newline & "put 0 into min" & newline & "end entry6" & newline identity=4987d9d1a968952fc06889b48215b718e0e08a1d230057e15cfa33d22b7559c9
+> extend session source="script variable min" & newline & "on entry6" & newline & "put 0 into min" & newline & "end entry6" & newline identity=89190488e1f836db90104359f0f89b6020fa57c1637c8027c7acc6a1a7059382
 > request d6 to=session message=entry6
 > pump clock=2026-09-30T10:00:00Z
 seg session/r6 start delivery=d6 handler=entry6 clause=1 fuel=10 alloc=0 state=277 end=return

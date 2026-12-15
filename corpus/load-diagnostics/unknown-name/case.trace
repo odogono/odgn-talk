@@ -1,4 +1,4 @@
 # Pins `unknown name` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=7b98d7ac5c3e6b4fe792549a9beeadf369d69fdba9eda826fbf0ade3895a4d4d
+> load bad identity=009327f1b5405643a82e30c601a3ccae3455077b56a7c71182912aca65744af2
 diag bad code="unknown name" pos=2:8 end=2:14
 > vars

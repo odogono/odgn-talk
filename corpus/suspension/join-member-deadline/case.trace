@@ -1,5 +1,5 @@
 # First blessing approved for #854 on 2026-10-14; see docs/reviews/zig-fuzzing-regressions/README.md.
-> load s identity=961846b14811c3f765a2e23a6fbe79fc28e80ff9381ebf4f139b05150c26fe74
+> load s identity=868b2caf7514aea26f4bdc4a5a3abe98ecf192c830f63f541259be8b66bdec01
 > deliver d1 to=s message=gather
 > pump clock=2026-10-02T00:00:00Z fuel-slice=25
 call s/r1.c1 op=api.fetch args=[]

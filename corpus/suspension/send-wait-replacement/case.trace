@@ -1,8 +1,8 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134.
 # Replacing a sender abandons its reply and runs cleanup; the receiver keeps
 # running. Only the second sender receives its answer when both receivers end.
-> load a identity=91b802cf6066061fea5aa9bf32a97d33e42eee4f82fe58a2d4e5a5cdf63145e4
-> load b identity=60f13f816e50cde5282eb9f96fa242d443dbcb5f1ccc140c0f593bd1f120c9a4
+> load a identity=ae039a4cda94112081b113eef9151bae657cb95367a1e16c49efa711a153a82e
+> load b identity=bf704778ae058c4deef1d0c0dc04ffabbdc15ba86aa006908fbb3ea9ebb7481c
 > deliver d1 to=a message=go args=[1]
 > deliver d2 to=a message=go args=[2]
 > pump clock=2026-10-04T12:00:00Z

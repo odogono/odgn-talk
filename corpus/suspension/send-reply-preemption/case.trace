@@ -1,8 +1,8 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134; correction approved on 2026-10-07 for #392.
 # A receiver failure resumes through a local Handler frame. Its unwind spends
 # the Pump cap atomically before the caller's catch instructions can run.
-> load a identity=b273f273cf47f5bbb24420e5be0ec1617d020969f67286ba6f0a2b6104bd2ce6
-> load b identity=4dfdb0455036141c8cd1acab16a065b54766d5d26a54649eb0b37062f0c1909b
+> load a identity=97a039f309d65e4dd77ccd31287960b43c1774b481e879fa0fd3bde53c98e501
+> load b identity=8399003b012d9125a4caaed6399da549121e721081ad8085bcd3018b21f9ff4c
 > deliver d1 to=a message=go
 > pump clock=2026-10-04T12:00:00Z
 send a/r1.c1 to=b message=ping wait=yes

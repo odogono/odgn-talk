@@ -1,4 +1,4 @@
 # Pins `not in a script` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=a4649976513a5a5d0700ee4bb55c26626defc198dcdb30554b4e11d6113b3e78
+> load bad identity=2a045b88952093bb70b47baf06302657f4036dcf80f8d4a5ba1a48d32a9d9fe8
 diag bad code="not in a script" pos=1:1 end=1:8
 > vars

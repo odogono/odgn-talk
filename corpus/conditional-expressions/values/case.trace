@@ -1,5 +1,5 @@
-> load cond identity=47833b5287117bf4191be59577ab18e5a0ad6d2053a75a1c1da82eb2a089e3d0
-> load bad identity=5179cbbbd478dc57ca9094fd8581f69e95f649771b6e97bf3cc5a7b4e9aceef8
+> load cond identity=a0f75ee9ad123372f6dae6f3a72d07477d700e0a65398cfe3b954033b9680439
+> load bad identity=fa84f28df37847633f9f627041734858d99d515777f23c6449371c4fdbceb902
 diag bad code="unknown name" pos=1:41 end=1:52
 diag bad code="not constant" pos=1:41 end=1:52
 diag bad code="not in a guard" pos=7:43 end=7:49

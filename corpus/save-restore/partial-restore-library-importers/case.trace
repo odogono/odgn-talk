@@ -2,11 +2,11 @@
 #
 # - Reloaded are a and c, in load order; only b/r1 completes.
 
-> add-library fmt identity=37b9a7c129c332c3f09a7fc3f48ec783eeccf4b8ddad3ae603151d35ec9a77a4
-> add-library wrap identity=8ea0d6719d39470a6ff82c44ceb30c4c439e274301d71d67e15b6f4d82991587
-> load a identity=dfae131c4c6cfd37bc96dd960f86ae3bc0e4fa31c64f0e27679d82dd6f6fd0b0
-> load b identity=a8df30e02187470e963e9781e2276da563dbdf72a99c60059fbc262ed2dbf516
-> load c identity=cc60df1799557b6f5b171af1dcf9d8c464f6b985e3b278744585825af39040b0
+> add-library fmt identity=69db619ab0f3e26095f0cc7581e7f8ad4f859dafe38c514217bed534d97b6b63
+> add-library wrap identity=44633766ce4f9d5e5904688abf8d4a0bc18f067a643bb65b5d6f9b32833dc32e
+> load a identity=875471cda922cbc44a732e17cd0358e15ee9aadacbfcf70d7db6104124ee67ec
+> load b identity=49078b3b07ff18d86861d8b3402de1b20ac22b785c072ddd0756a2e449afba87
+> load c identity=c39c4478df270736cf7ee0efe2deb1d3327b3cb37dc1509d9fd851c36801e0da
 
 > deliver d1 to=a message=go
 > deliver d2 to=b message=go
@@ -20,11 +20,11 @@ pumped state=idle fuel=45 next=2026-10-28T10:00:10Z
 > save s1
 
 # The Host now holds only the new fmt.
-> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=d733d6b82d1131285271a3267215ecc95b200406e644ab8bd4c7b038e0338dcb
+> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=67d726b2e095856a6e5b088db0a47c951bfa90223ce641d77b9cdc2bb9ba9981
 stopped a reason="reload" discarded=[a/r1]
 stopped c reason="reload" discarded=[c/r1]
 
-> restore from=s1 mismatch=reload-changed fingerprint=fec8ce004bc70c54e7de05cb8bcb0bae7d06d5e30e0e9c8adeba81df4a28e19e mode=partial reloaded=[a, c] discarded=[a/r1, c/r1]
+> restore from=s1 mismatch=reload-changed fingerprint=01d0af981c2f328bb89982283ef4606b8a85b2853485cc6a77210e990031565e mode=partial reloaded=[a, c] discarded=[a/r1, c/r1]
 
 > pump clock=2026-10-28T10:00:11Z
 seg b/r1 resume fuel=3 alloc=0 state=0 end=return

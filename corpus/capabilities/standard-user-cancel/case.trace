@@ -1,5 +1,5 @@
 # Unblessed: user cancels (#527); first blessing awaits human review.
-> load s identity=3bfd32c98a5d3a24949c2a8a699ebbbaba081b8069a4288e1920a6c72aa3fc3a
+> load s identity=78b666b4b6af2a0a8d99a5dc01645275833501f1267ef4450941809602aa8a8e
 > deliver d1 to=s message=confirmIt
 > deliver d2 to=s message=chooseOne
 > deliver d3 to=s message=enterName

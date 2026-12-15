@@ -1,6 +1,6 @@
 # Unblessed: Clause mismatches (#2149); first blessing awaits human review.
-> load board identity=83a8e5230d49be76fcb9831ede4c942e3939cc48ff163695867d6b6a3f4ed9e7
-> load piece identity=5b44d04cc52ee059fe9906ef33dc7d61b99c56ad16d4c2afff6b0ced1f0a35e8
+> load board identity=76b7c1cb1e0cb5c0334cd57f7c6d4cf1a6c8d9e79dfae46a96792652209034cb
+> load piece identity=6aaa61ca3d0a895f6c1d06a73e7d09807d3faee30f6a4bc5cc45c3f400940297
 > set-parent object=<object piece "knight"> parent=<object board "board">
 > deliver d1 to=<object piece "knight"> message=move args=["e4"]
 > pump clock=2026-11-06T09:00:00Z

@@ -1,8 +1,8 @@
 # Unblessed: owner disposal drops a queued object-addressed Request (#1023); first blessing awaits human review.
 # Disposing an owner stops its Script within the same Host Input and drops
 # its mailbox, object-addressed messages too: they don't climb on.
-> load child identity=a083019f3f09749e5e1a3e722e26f41118aa71bf6c63221568c62530da062aa9
-> load parent identity=6b7eba9bf6afe80447ff923add2d9b744616e49901827b993bdd2c607e311ab7
+> load child identity=c8aa3b0d03e2c2cb94b4de7e39fda747f9e59864467d31579c40b77eaf732b7d
+> load parent identity=10ebdc05e292321c2c9f6e17adbf473f46bc036c886db033c7045c7390bfaff9
 > set-parent object=<object room "a"> parent=<object room "b">
 > deliver d1 to=<object room "a"> message=hold
 > pump clock=2026-10-16T09:00:00Z

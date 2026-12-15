@@ -1,6 +1,6 @@
 # Unblessed: a reverse-declared chain of named Shapes lowers to a linear initialiser (#2216); first blessing awaits human review.
 
-> load s identity=e1ebf9c46e4e3d02c81e358f5295cf893e674a95752b18ef8d67dc7d1dc2deea
+> load s identity=a376bff3f1bccfd67412a0b0646b244cb17ddfd4a32c3e96a641f5a4c8f41db6
 > deliver d1 to=s message=go
 > pump clock=2026-12-14T09:00:00Z
 seg s/r1 start delivery=d1 handler=go clause=1 fuel=203 alloc=1097 state=385 end=return

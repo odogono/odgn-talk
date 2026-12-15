@@ -5,7 +5,7 @@
 # column order. A query never enrolls. An omitted or Nothing max is the
 # binding's row cap, and each call charges perStep, 2, after its cost for
 # each row up to max and for the completion check.
-> load s identity=4334719c97d3517776124b1523edc39335c6e08124b2385a34030adbc2cc2db0
+> load s identity=ce7a5728712e1d4f4ae0e7595ae5d6fa762ffcff07c092c05397ea311cce8dad
 > stub sqlite.query value={columns: ["id", "name", "score", "ratio", "photo", "active"], rows: [[1, "Zoë", nothing, 0.5, <<0x01, 0xFF>>, 1], [9223372036854775807, "", -12, {real: "0.1"}, <<>>, 1], [-9223372036854775808, "x", 2.50, {real: "-0"}, nothing, 0]]}
 > deliver d1 to=s message=list
 > pump clock=2026-10-09T12:00:00Z

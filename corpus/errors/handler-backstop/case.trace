@@ -6,9 +6,9 @@
 # reports unhandled, and an uncaught error still does not chain.
 # A limit fault and an unhandled ordinary message also send no error message.
 
-> load absent identity=30311561fa8dda2f8043850b1811d76ea736c60abb9bd998806a5dbb8eadb225
-> load unmatched identity=85e79cbfbcdf5e8dc35abb16096056f6751d09e4427c72ab054c25b1ef875dbb
-> load recursive identity=fbdf2dcac612b6d361bcd52d10de2ad066c6e31a6316fccbaacf9f91c8d33d88
+> load absent identity=d10c81f88caed22b9c8d59dff441805f5fadc54cd17116b9daaf66b43bd6e339
+> load unmatched identity=504e803a9d36181a98aff6bcf5ff6080b71c8b21eadfb2ca9355b1b64a04d2c8
+> load recursive identity=a0441bedb5cc861a77ef7b39472b5734999a355dd364bf3ca7dc06682f762678
 > deliver d1 to=absent message=fail
 > deliver d2 to=unmatched message=fail
 > deliver d3 to=recursive message=fail

@@ -1,4 +1,4 @@
 # Pins `duplicate name` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=66d38cc5ca76c927469d5681a94f831a6f1ff127f38c35f1875adced601ede92
+> load bad identity=c1898bb6224baaa4bd84f92ae00365a23a8b8304d10f5f078e5bf3e9aa3aa6bf
 diag bad code="duplicate name" pos=2:9 end=2:10
 > vars

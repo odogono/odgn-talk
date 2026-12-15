@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-10-07 for #141.
-> load a identity=7be7a9e872b5f7b8cf50c44c6fa22ff5902dab4ecdeba8aad50a1f06b1935b52
-> load b identity=25ae86bd292876f37be910984121f890c508cc8905c3372f8758c222dd1334a7
+> load a identity=316c0db4d453699e5b21472f9c1641da3cf6a709a9093d5bde96ab23f305458c
+> load b identity=5cedf12701d0e63c973747da3b353b2f6f3312e46500c5900b7c2b35b6cbd53b
 > deliver d1 to=a message=go
 > deliver d2 to=b message=go
 > pump clock=2026-09-30T09:00:00Z

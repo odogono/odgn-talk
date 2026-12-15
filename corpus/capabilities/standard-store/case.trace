@@ -1,7 +1,7 @@
 # The store Standard Capability (#226). First blessing approved by the maintainer on 2026-10-07; see docs/reviews/store-blessings.
 # All six Operations through Stubs, with the first write enlisting the Grant.
 # The Store's answers belong to the Host and are replayed as Stubs.
-> load s identity=d4f5537bd823c917d98880af5bc15999b4bb6a8405d80be787c29cd589adca77
+> load s identity=e38d87d9c9ab6f672b6189a24cf921e520327864a7a8d7cdc7650d28e6f005c6
 > stub store.get value=7
 > stub-effect s.st phase=begin status=ok
 > stub store.set value=nothing

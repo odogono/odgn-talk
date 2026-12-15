@@ -6,7 +6,7 @@
 # follows the Run's `run` record. Fuel, allocation and state figures are
 # Cost Model 0's.
 
-> load board identity=d1425d4c2b07e6b165cacaa09f5aa9bbc63eaf3d22a95d2f721b619b0462afcc
+> load board identity=f9c1a10d64ae4d28cd6c8eeb342ea4e6193e222575eaf40765467d7cd7a31a47
 
 > decide d1 to=board message=beforeMove args=[{from: "a2", to: "a3"}]
 > decide d2 to=board message=beforeMove args=[{from: "b2", to: "b3"}]

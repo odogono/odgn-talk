@@ -1,5 +1,5 @@
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="on entry1" & newline & "ask console to read and wait" & newline & "end entry1" & newline identity=5533d9d9b174cdfe06c8393e007218647f8b2b71dd8b943c8f8eeeebd480c272
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="on entry1" & newline & "ask console to read and wait" & newline & "end entry1" & newline identity=30173ac72be33c9465e84a1827b8a49303dea39e88f0e8941133038503173a51
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 call session/r1.c1 op=console.read args=[]

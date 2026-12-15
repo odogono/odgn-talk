@@ -1,6 +1,6 @@
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="on nap" & newline & "  wait 60 s" & newline & "  say " & quote & "woke" & quote & newline & "end nap" identity=1eb0d021222e2be201b388a019a1e8c3271ecd61cfbf24bb4595234cca63103e
-> extend session source="on entry1" & newline & "nap and wait" & newline & "end entry1" & newline identity=8f298f0fc0150a3bd542a385f552c03c8cf010772ec265ba4dd2ebc9e1b2f932
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="on nap" & newline & "  wait 60 s" & newline & "  say " & quote & "woke" & quote & newline & "end nap" identity=c3676db4fa2f5d909ca58bb791ce7d798eb470a13930f582515c321ef008e88d
+> extend session source="on entry1" & newline & "nap and wait" & newline & "end entry1" & newline identity=da311de56874b60cf120cc8257d8f31ca1fb549f230de89cf492f3b96b347804
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=27 alloc=0 state=256 end=wait until=2026-09-30T10:01:00Z
@@ -10,7 +10,7 @@ pumped state=idle fuel=27 next=2026-09-30T10:01:00Z
 seg session/r1 resume fuel=0 alloc=0 state=0 end=cancel
 run session/r1 outcome=cancelled delivery=d1 handler=entry1 fuel=27 alloc=0
 pumped state=idle fuel=0
-> extend session source="on entry2" & newline & "send nap to session" & newline & "end entry2" & newline identity=f1a16a15fab3dd5cd1da66a8c6fe486f983e5f116cd9d3fa3ffc626cfc8f0b9b
+> extend session source="on entry2" & newline & "send nap to session" & newline & "end entry2" & newline identity=2f115269d9108c6d0d48539a1879d82d1733061da5b6ca0e28f4278bb514b614
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 send session/r2 to=session message=nap
@@ -18,7 +18,7 @@ seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=29 alloc=32 state=
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=29 alloc=32
 seg session/r3 start from=session/r2 handler=nap clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-09-30T10:01:00Z
 pumped state=idle fuel=44 next=2026-09-30T10:01:00Z
-> extend session source="on entry3" & newline & "send nap to session" & newline & "end entry3" & newline identity=0d9cf4fc9b088d222b0a025ff614b5f51464142540cf91bc78eee76699548744
+> extend session source="on entry3" & newline & "send nap to session" & newline & "end entry3" & newline identity=84ff2531e43eccc3501cac52f716b92e45a4cf0da0525587e3f0fc6817650743
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 send session/r4 to=session message=nap

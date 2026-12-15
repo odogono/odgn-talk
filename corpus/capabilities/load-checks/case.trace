@@ -1,14 +1,14 @@
 # load-checks: bad gets one diagnostic for each of its six calls, and
 # good, granted only `stamp`, loads.
 
-> load bad identity=4008927021845eb02ad7a597212ff9c3e2f7cce00b1f06ceca624d89243f5f89
+> load bad identity=ea0b8b0683562f14e0c7a32ac2e3d37fa3de64c82926bead051f3805a9eb3470
 diag bad code="unknown operation" pos=4:7 end=4:13
 diag bad code="unknown operation" pos=5:16 end=5:21
 diag bad code="wrong mode" pos=6:3 end=6:7
 diag bad code="wrong argument count" pos=7:16 end=7:19
 diag bad code="wrong argument" pos=8:22 end=8:23
 diag bad code="unknown operation" pos=9:3 end=9:6
-> load good identity=875e46de00d0cbe3e8a0832e6116acc1e5a39a2906dde4a6a5f2bf3bbb08d0c5
+> load good identity=1a0ffef7cb29eac14474a61638e2da62c2d7dc24db3cb1c3fb6a467cebccfdef
 > stub clock.stamp value="x!"
 > deliver d1 to=good message=go
 > pump clock=2026-09-30T09:00:00Z

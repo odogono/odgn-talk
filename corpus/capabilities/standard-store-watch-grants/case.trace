@@ -1,6 +1,6 @@
 # Unblessed: Store watch Operations (#620); first blessing awaits human review.
 # Expected behavior derived from Store Notifications, Core scenarios; see docs/reviews/store-watch-blessings.
-> load s identity=84f2fb3365719a6fb68757aab7aa02fb2bc222be1a3c56ab078942df96235ce2
+> load s identity=f18601778057222ae1941e4af7e67569242a3ee483aa5dbe319cd1feeccb88ca
 > stub store.watch value=nothing
 > deliver d1 to=s message=go
 > pump clock=2026-10-11T12:00:00Z

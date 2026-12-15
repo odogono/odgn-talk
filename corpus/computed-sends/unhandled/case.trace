@@ -1,8 +1,8 @@
 # `b` has no Handler for `missing` or `move:to:`, so each message climbs
 # and ends `unhandled` in `b`, as a static name would. The waiting send
 # raises `send failed` with `reason` `"unhandled"`.
-> load a identity=61d1f4285a25ef87c939fc3e49677711d3695d60b135e4cd41f937206b8a5776
-> load b identity=70f6861a7eabbe70b7ba2b8aea99766575050b9f0fe45192f30ec6584d4dfc9c
+> load a identity=7686c5e4236dec989fb57890d6677a7af534db296a5a772e4f899004e4a369ff
+> load b identity=b33ce0e0307c2e81e53f6b8198ad965f14c2c152df50f1a27ffdd103d59ca557
 > deliver d1 to=a message=go
 > pump clock=2026-10-05T09:00:00Z
 send a/r1 to=b message=missing args=[1]

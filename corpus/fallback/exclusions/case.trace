@@ -4,8 +4,8 @@
 # The Decision `beforeOpen` skips `s`'s Fallback, reaches the end of its
 # path, and is allowed. `fail` errors, and the `error` message it sends is
 # dropped without reaching the Fallback. Only `hello` reaches it.
-> load s identity=774222ee92f631c81dd876c6ec6855454775318d92c0879fed10bfa5b0ef055f
-> load t identity=ed4a45912dd5127043a97980e27b725fdd85903d24970901e0d6648d67d1dd2c
+> load s identity=1a064a512708efb3801c3196b8e25e13658ea4a7c9a4515933746a4783947d46
+> load t identity=348f546eaa310e8bbcc617ee3a4e44e878aed254f84ce18a0ee11470a8e97d58
 > broadcast b1 message=ping args=[1] recipients=[s:d1]
 > broadcast b2 message=zap recipients=[t:d2]
 > pump clock=2026-10-07T09:00:00Z

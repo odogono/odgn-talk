@@ -1,6 +1,6 @@
 # Unblessed: Clause Shape load diagnostics (#2136); first blessing awaits human review.
-> load negated identity=bb6a8364e5c50c60cf34416e47db46da6c7232d9bb03502fcbec1966bf979752
+> load negated identity=1537bbbeaf48b53dceffea11beae0266d9e313ae57f3194d60aa04e64ddd4f3a
 diag negated code="negated shape" pos=1:16 end=1:19
-> load unknown identity=8ba57ebd9234cadeda612c46e10ca03e498589dbb6de7d104f6d5d26c2f67467
+> load unknown identity=26048eb0b8d035e09b8a85defdcec4053cef497fc1255b8467f69211e486ed29
 diag unknown code="unknown kind" pos=1:19 end=1:26
 > vars

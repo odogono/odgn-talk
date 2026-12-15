@@ -1,9 +1,9 @@
 # First blessing approved by the maintainer on 2026-10-07 for #141.
 # Programs contain 1, 4 and 4 instructions, including the trailing match.
 # Their logical sizes are 24, 48 and 48 bytes; loading is uncharged.
-> load zero identity=7138c14cb750080f90af1f5bb25624c7f7d5ca866207e58a337a3d251d27743e
-> load upper identity=c2fafe8064ede42361173ee7dbc9294ac2982ce4c1f59acc47648cb86c8d9f81
-> load lower identity=155ed5a3c6cc36227dd6829b156d8001f184c00db013f610b323caa821cff04c
+> load zero identity=56e323b847a9ef30accaddb068c642aba2a7b202c40495c54de02868a3bbcaea
+> load upper identity=282f4fe7f3e7ee8d3cab7fbd21086e2a255438bd25f913cbea5c1758e6d97c7c
+> load lower identity=50685c7c8c99aae19e0ebc95b1024088ce4f90a41cbf9dfb2beb34b7a94006b9
 > vars
 vars zero result=<0 words>
 vars upper result=<3 uppercase letters>

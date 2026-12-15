@@ -1,5 +1,5 @@
 # Unblessed: stdlib Paths and error `path` fields (#2366); first blessing awaits human review.
-> load s identity=0fcdb84be863dc353aff0e9cbd09164b1d9e244670783bad63e8a813d4220c27
+> load s identity=72c7ad18b5a17375d614fb922e31bdca533eb68a79cd7fcc12a93d077f3d72f0
 > deliver d1 to=s message=go
 > pump clock=2026-11-29T09:00:00Z
 raise s/r1 code="wrong kind" at=map:374 pos=113:3

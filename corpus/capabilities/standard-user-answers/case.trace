@@ -1,5 +1,5 @@
 # Unblessed: user answer checks (#527); first blessing awaits human review.
-> load s identity=4c785e13e16f11222a3d51eb18bcc1ec68ee4f16dff104c7288e844fa59e8dfc
+> load s identity=cdb47c56368ddf5e5ba9de8e3125407d3845f98bbe36cd0541e67e600533591d
 > deliver d1 to=s message=pick args=[[], nothing]
 > deliver d2 to=s message=pick args=[["S", "M"], nothing]
 > deliver d3 to=s message=pick args=[["S", "M"], {multiple: true}]

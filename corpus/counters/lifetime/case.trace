@@ -1,5 +1,5 @@
 # Live work carries across full restore, Stop, Reload and Extend.
-> load s identity=063b4d8ceb374b33ed6797605bb3c8d53bf6998f87dd8acf49741ad85e643e3d
+> load s identity=3fec7867e570185b7215c4c2bc9c3997758bb15b290a417cb2a0bd7a263cb726
 > counters s
 counters s fuel=0 alloc=0 runs=0 faults=0 state=0 mailbox=0
 > deliver d1 to=s message=go
@@ -14,7 +14,7 @@ pumped state=idle fuel=10 next=2026-10-02T09:00:01Z
 > counters s
 counters s fuel=15 alloc=0 runs=1 faults=0 state=176 mailbox=0
 > save s1
-> restore from=s1 fingerprint=f98afb61859d6e1b1ee48849e8cc186ad09baf1a952c3541b38185ac92ef79bd mode=full
+> restore from=s1 fingerprint=eaee9e64807133aa541d56b66a096f922247a10be7c03029047a9232b27959d4 mode=full
 > counters s
 counters s fuel=15 alloc=0 runs=1 faults=0 state=176 mailbox=0
 > pump clock=2026-10-02T09:00:01Z
@@ -35,10 +35,10 @@ stopped s reason="done" discarded=[s/r2]
 pumped state=stopped fuel=0
 > counters s
 counters s fuel=39 alloc=64 runs=2 faults=0 state=0 mailbox=0
-> reload s carry=no source="script variable n = 1" identity=ef804bb341c6869d4120cfb1cd03a3a70b82128ab0460008ce67e682db385f01
+> reload s carry=no source="script variable n = 1" identity=a115cb3307d880c4619a3a661a62b9e939f6b9e4029d9f5e799afecf8354c525
 > counters s
 counters s fuel=39 alloc=64 runs=2 faults=0 state=16 mailbox=0
-> extend s source="script variable xs = [1, 2]" identity=8143693e2ef7835a83be6f7ebee1be3915efc4ca5d58bf262e1453a077386384
+> extend s source="script variable xs = [1, 2]" identity=349cf8bb28a4c946fa6cc9f07be65fdfb7c6a8171ef5d6979c5da3051cc99a4b
 > counters s
 counters s fuel=39 alloc=64 runs=2 faults=0 state=80 mailbox=0
 > vars

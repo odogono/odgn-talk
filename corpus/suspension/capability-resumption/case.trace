@@ -1,5 +1,5 @@
 # First blessing approved by the maintainer on 2026-10-05 for #134; correction approved on 2026-10-07 for #392.
-> load s identity=0cb102889f0b92af50035b67b881f415ab4dea2d8afdac60c84898d00dc4a79a
+> load s identity=358b327b1e1272168101fde2970103a3dd5306ea8ca508e51b87a46faa603a23
 > deliver d1 to=s message=gather
 > pump clock=2026-09-30T09:00:00Z fuel-cap=41
 call s/r1.c1 op=api.fetch args=[1]
@@ -73,7 +73,7 @@ vars s seen=77 stage=4
 call s/r5.c1 op=api.fetch args=[5]
 seg s/r5 start delivery=d5 handler=cancel clause=1 fuel=15 alloc=0 state=288 end=ask-wait
 pumped state=sliced fuel=15 next=2026-09-30T09:00:03Z
-> reload s carry=yes source="script variable stage=0" & newline & "on go" & newline & "return stage" & newline & "end go" identity=67d1de926ea72581c01ddb7e949ec6dfbb8fe9b5ff7cba45338dba3dfa104f1e
+> reload s carry=yes source="script variable stage=0" & newline & "on go" & newline & "return stage" & newline & "end go" identity=d05436fb9176d28008091c83e29d75f68cde8fc12b455d42086581b54aa56ce1
 stopped s reason="reload" discarded=[s/r5] dropped=[d6] abandoned=[s/r5.c1]
 > answer s/r5.c1 value=6
 > deliver d7 to=s message=go

@@ -2,7 +2,7 @@
 # timeout-block-waits: every block starts at 09:00:00; the 1 s deadlines fire
 # at 09:00:01, then `inner`'s 3 s wait would have ended at 09:00:03.
 
-> load poll identity=6a550d89dec737cc7e0b0fe6062ba1776612f6cbba2b61f31deb672d5552d540
+> load poll identity=a4c8d7727237d678533eb80a3c04f236903a940e34ad460012c82a1cf6f4b52e
 > deliver d1 to=poll message=nested
 > deliver d2 to=poll message=tie
 > deliver d3 to=poll message=again
