@@ -156,7 +156,15 @@ defmodule NorthTalk.CapabilityTest do
 
     refute Map.has_key?(hd(Capability.declarations(unlabelled)), "labels")
 
-    for labels <- [["to", "by"], ["from"], ["otherwise"]] do
+    # `from` is an Argument Label since ADR 0190, so a declaration may use it.
+    from =
+      Capability.from_functions("sender", %{
+        "move" => {[args: ["text", "text"], labels: ["from"]], fn _, _ -> {:ok, nil} end}
+      })
+
+    assert :ok = NorthTalk.define_capability(owner, from)
+
+    for labels <- [["to", "by"], ["otherwise"]] do
       bad =
         Capability.from_functions("bad", %{
           "move" => {[args: ["text", "text"], labels: labels], fn _, _ -> {:ok, nil} end}
