@@ -139,6 +139,12 @@ Commands run from `impl/elixir/` unless they say otherwise.
 - Steps: pushing a `reactor-v*` tag publishes the reactor. Then set `@release` to the tag and `@sha256` to the published file's digest. `mix compile` refuses a download whose digest differs.
 - Check: from `examples/shop/`, run `mix deps.get && mix test`. It fetches the pinned release, because nothing overrides the reactor there.
 
+## The Hex package and its release
+
+- When: changing what the `north_talk` Hex package holds or its metadata, or releasing it.
+- Files: `package/0` and `docs/0` in [`mix.exs`](mix.exs), [`CHANGELOG.md`](CHANGELOG.md), [`LICENSE`](LICENSE) (a copy of the repository's, which [`check-license.sh`](scripts/check-license.sh) compares), [the publish workflow](../../.github/workflows/elixir-publish.yml), and [Releasing in the README](README.md#releasing)
+- Check: `mix hex.build --unpack` holds `lib/` with the compile step, and no `priv/talk.wasm` or `test/`. From a scratch project depending on the unpacked directory with `path:`, `mix compile` fetches and verifies the reactor.
+
 ## The OTP example
 
 - Files: [`examples/shop/`](examples/shop/) and its [README](examples/shop/README.md); [`shop.ex`](examples/shop/lib/shop.ex) holds its Script

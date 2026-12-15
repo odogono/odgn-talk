@@ -4,6 +4,22 @@ An Elixir embedding of NorthTalk, backed by the Zig Core's `wasm32-wasi` reactor
 
 It supports Elixir 1.17 or later on OTP 27 or later, with Wasmex 0.15.1. To change this package, start with the [task map](NAVIGATION.md).
 
+## Installing
+
+The package is [`north_talk` on Hex](https://hex.pm/packages/north_talk). Add it to `mix.exs`:
+
+```elixir
+def deps do
+  [{:north_talk, "~> 0.1"}]
+end
+```
+
+The package ships no reactor. `mix compile` downloads the reactor release it pins and checks its SHA-256 ([The reactor](#the-reactor)), so the first compile needs network access to GitHub. Before 1.0, a minor release may break the API; write `~> 0.1.0` to take only patch releases.
+
+To try an unreleased commit, depend on this directory with Git instead: `{:north_talk, github: "odogono/odgn-talk", sparse: "impl/elixir", ref: "<sha>"}`.
+
+## Developing
+
 ```sh
 cd impl/zig && zig build -Dtarget=wasm32-wasi --prefix ../../.cache/zig-wasi
 cd ../elixir
@@ -169,5 +185,17 @@ Each owner holds about 2.1 MiB of guest linear memory and 0.2 MiB of process hea
 | [`lib/north_talk/transport/wasi.ex`](lib/north_talk/transport/wasi.ex) | The reactor in Wasmex: compiling, instantiating, guest linear memory and `talk_buffer`/`talk_send`. |
 | [`lib/north_talk/artifact.ex`](lib/north_talk/artifact.ex) | The pinned reactor release, where the reactor is found, and what this Host requires of it. |
 | [`lib/mix/tasks/compile.north_talk_reactor.ex`](lib/mix/tasks/compile.north_talk_reactor.ex) | The compile step that fetches and verifies the pinned reactor. |
+| [`CHANGELOG.md`](CHANGELOG.md) | The package's releases. |
+| [`scripts/check-license.sh`](scripts/check-license.sh) | Checks that the package's `LICENSE` copy matches the repository's. |
 
 The [Elixir benchmark Host](../../bench/message-layer/elixir/) measures this transport.
+
+## Releasing
+
+The package is published to Hex as `north_talk`, from tags named `elixir-v*`.
+
+1. Run `bun run release-notes:elixir 0.1.1` from the repository root. It writes a dated `## [0.1.1]` section into [`CHANGELOG.md`](CHANGELOG.md) from the fragments added since the latest `elixir-v*` tag whose scope is `elixir` or `spec`, or that are breaking and not another package's. `--dry-run` prints the section instead.
+2. Set `@version` in [`mix.exs`](mix.exs) to `0.1.1`, and merge both.
+3. Push an `elixir-v0.1.1` tag from `main`. The [Elixir publish workflow](../../.github/workflows/elixir-publish.yml) checks the tag matches `@version`, builds the package and publishes it and its docs with the `HEX_API_KEY` secret. Its `verify` job then builds a new project against the released version and runs a Script; a failure there means the release is broken.
+
+`mix hex.build --unpack` shows what the package holds: `lib/`, `mix.exs`, this README, the changelog and `LICENSE`, but no `priv/talk.wasm` and no tests.

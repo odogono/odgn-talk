@@ -1,0 +1,16 @@
+# Changelog
+
+Notable changes to the `north_talk` Hex package are recorded here. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with an
+Unreleased section for work awaiting a release. `bun run changelog` lists the
+unreleased fragments, and `bun run release-notes:elixir 0.1.1` writes a
+release's section from them. Language and Cost Model versions are tracked
+separately in the Spec's Data Files.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-15
+
+### Added
+
+- **elixir:** The first release on Hex. The Elixir Host runs Scripts on the Zig Core's `wasm32-wasi` reactor in Wasmex, and its compile step fetches the pinned reactor release and checks its SHA-256, so a consumer needs neither Go nor Zig.

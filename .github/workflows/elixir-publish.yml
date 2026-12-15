@@ -1,0 +1,85 @@
+name: Elixir publish
+
+# Publishes the north_talk Hex package from impl/elixir, with its docs, using
+# the HEX_API_KEY secret. Write the release notes, bump `@version` in
+# impl/elixir/mix.exs, merge, then push a matching `elixir-v*` tag. The package
+# ships no reactor: its compile step fetches the pinned release.
+on:
+  push:
+    tags: ['elixir-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: impl/elixir
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '28'
+          elixir-version: '1.19'
+      - name: Check the tag matches the package version
+        run: |
+          version=$(sed -n 's/^  @version "\(.*\)"$/\1/p' mix.exs)
+          if [ "elixir-v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package version $version"
+            exit 1
+          fi
+      - run: scripts/check-license.sh
+      - run: mix deps.get
+      - run: mix compile --warnings-as-errors
+      - run: mix hex.build
+      - run: mix hex.publish --yes
+        env:
+          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+
+  # A new Mix project depends on the version just published, from hex.pm: its
+  # compile step must fetch and verify the pinned reactor, and a Script must
+  # answer a Request. A failure marks the release broken.
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '28'
+          elixir-version: '1.19'
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#elixir-v}" >> "$GITHUB_OUTPUT"
+      - name: Wait for the version on hex.pm
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf "https://hex.pm/api/packages/north_talk/releases/$VERSION" > /dev/null && exit 0
+            sleep 10
+          done
+          echo "::error::north_talk $VERSION is not on hex.pm"
+          exit 1
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+      - name: Build a consumer and run a Script
+        run: |
+          mix new probe
+          cd probe
+          cat > mix.exs <<EOF
+          defmodule Probe.MixProject do
+            use Mix.Project
+            def project, do: [app: :probe, version: "0.1.0", deps: [{:north_talk, "== $VERSION"}]]
+            def application, do: [extra_applications: [:logger]]
+          end
+          EOF
+          cat > run.exs <<'EOF'
+          {:ok, _} = NorthTalk.start_link(name: Probe.Talk)
+          group = NorthTalk.new_group!(Probe.Talk, "probe", [])
+          "sum" = NorthTalk.load!(group, "sum", "on total a, b\n  return a + b\nend total\n", [])
+          {:ok, %NorthTalk.Result{value: 3}} = NorthTalk.request(group, "sum", "total", [1, 2])
+          EOF
+          mix deps.get
+          mix compile
+          mix run run.exs
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
