@@ -1,10 +1,10 @@
 # Learn NorthTalk in Y minutes
 
-> This tour is an informative introduction to NorthTalk. The TS and Zig Cores run Scripts today, and Go and Elixir Hosts embed the Zig Core; see the [TS](../impl/ts/README.md), [Zig](../impl/zig/README.md), [Go](../impl/go/README.md) and [Elixir](../impl/elixir/README.md) guides for current support and limitations. The rules are in [the spec](../spec/), and where the two disagree, the spec wins. Section headings name the [ADRs](adr/) behind them. Capitalised terms (Script, Handler, Run, …) are defined in the glossary, [`GLOSSARY.md`](../GLOSSARY.md). [How NorthTalk runs](concepts.md) explains how they fit together. Anything still undecided is left out. For short task-first answers while you write, such as reading a key that may be missing, see [Common idioms](idioms.md).
+> This tour is an informative introduction to NorthTalk. The TS and Zig Cores run Scripts today, and Go and Elixir Hosts embed the Zig Core; see the [TS](../impl/ts/README.md), [Zig](../impl/zig/README.md), [Go](../impl/go/README.md) and [Elixir](../impl/elixir/README.md) guides for current support and limitations. The rules are in [the spec](../spec/), and where the two disagree, the spec wins. Section headings name the [ADRs](adr/) behind them. Capitalised terms (Script, Handler, Run, …) are defined in the glossary, [`GLOSSARY.md`](../GLOSSARY.md). [How NorthTalk runs](concepts.md) explains how they fit together. Anything still undecided is left out. For short task-first answers while you write, see [Common idioms](idioms.md); for deeper topic guides, see [Further reading](#further-reading) below.
 
 NorthTalk is a HyperTalk-descended scripting language for untrusted end-user Scripts, run in a sandbox inside Go, Bun, Node and Elixir servers and browsers. It reads like English (`put word 2 of line 3 of report into w`). Values are strict, with one exact decimal number type. Each Script is an actor with its own mailbox, and every effect goes through a Capability the Host grants.
 
-Script files end in `.talk`. Try NorthTalk in [Folio](https://northtalk.org/folio/), or run `bun run repl` from this repository after `bun install`. `bun run northtalk app.talk` runs a whole Script file: it grants the Standard Capabilities, sends the Script `start` with the command-line arguments, and exits when nothing is left to happen (section 16 has a small server).
+Script files end in `.talk`. Try the interactive [Workshop](https://northtalk.org/learn/), explore [Folio](https://northtalk.org/folio/), or run `bun run repl` from this repository after `bun install`. `bun run northtalk app.talk` runs a whole Script file: it grants the Standard Capabilities, sends the Script `start` with the command-line arguments, and exits when nothing is left to happen (section 16 has a small server).
 
 The examples below are independent teaching snippets, not one loadable Script. Names such as `approvals`, `storage` and `door` stand for Scripts, Grants or Host Objects supplied by an embedding application; they are not all available in the default REPL.
 
@@ -14,14 +14,15 @@ The examples below are independent teaching snippets, not one loadable Script. N
 
 -- A Script is a unit of source code, written by an end user, that a Host
 -- (the application embedding the language) loads and runs. It is made of
--- top-level declarations: Script Variables, Constants, Imports, functions
--- and Handlers (`on name … end name` blocks that run when a message arrives).
+-- top-level declarations: Script Variables, Constants, Named Shapes, Imports,
+-- functions and Handlers (`on name … end name` blocks that run when a message
+-- arrives).
 -- Every block also accepts a bare `end`, with the same meaning. This tour
 -- uses explicit endings.
 -- Statements live inside Handlers, so every section below wraps its
 -- examples in one.
 
--- 1. Values (ADR 0001, 0002, 0003, 0011, 0029, 0053) --------------------------------
+-- 1. Values (ADR 0001, 0002, 0003, 0011, 0029, 0053, 0184, 0189) --------------------
 
 on valuesTour
   -- One number type: an exact 34-digit decimal. No floats, NaN or Infinity.
@@ -140,7 +141,7 @@ on containersTour person
   put ...ys after xs                -- [1, 2, [3, 4], 3, 4]: `...` splices
 end containersTour
 
--- 3. Operators and conversion (ADR 0003, 0019) --------------------------------
+-- 3. Operators and conversion (ADR 0003, 0019, 0197) --------------------------
 
 on operatorsTour row
   put "Total: " & 42 into label     -- `&` joins text, showing any value as text
@@ -152,12 +153,14 @@ on operatorsTour row
   -- `"lots" as number` raises {code: "can't convert", to: "number", …}.
   put 7 mod 3 into r                -- 1
   put 2 ^ 10 into big               -- 1024
+  put -2 ^ 2 into negSq             -- -4: unary `-` binds looser than `^`; `(-2) ^ 2` is 4
 
   -- `as` binds tighter than every binary operator, and looser than `of`:
   put item 2 of row as number * 2 into doubled
 
   -- means ((item 2 of row) as number) * 2
-  -- `name(` with no space is a function call. With a space, `(` groups.
+  -- `(` with no space after an expression calls it (e.g. `max(…)`, `f(x)(y)`,
+  -- `ops's double(21)`). With a space, `(` groups.
   put max(3, 9, 4) into top         -- 9
   say (1 + 2) & "!"                 -- "3!"
 
@@ -167,7 +170,7 @@ on operatorsTour row
        3] into listed
 end operatorsTour
 
--- 4. Comparison and kinds (ADR 0003, 0011, 0043, 0075) ------------------------------------
+-- 4. Comparison and kinds (ADR 0003, 0011, 0043, 0075, 0198) ------------------------------
 
 on comparisonTour input
   -- Text compares exactly, so case matters unless you say otherwise.
@@ -185,6 +188,8 @@ on comparisonTour input
   if 3.0 is an integer then say "whole"   -- a test on the value, not a kind
   if "banana" contains "nan" then say "contains"   -- also: begins with, ends with
   if 3 is in [1, 2, 3] then say "found it"
+  if 3 is in 1..10 then say "in range"
+  if "name" is in {name: "Ann"} then say "has key"  -- `is in` tests map keys too
   if 12 is at least 10 then say "enough"        -- >=, in words
   if "cat" comes before "dog" then say "earlier" -- the same ordering as <
   if "banana" does not contain "z" then say "no z"
@@ -192,11 +197,14 @@ on comparisonTour input
   -- objectKind(o) names a Host Object's kind; isDisposed(o) tests its lifetime.
 end comparisonTour
 
--- 5. Control flow (ADR 0003, 0019, 0059) --------------------------------------------
+-- 5. Control flow (ADR 0003, 0019, 0059, 0186, 0198, 0200) --------------------------
 
 on controlTour fruit
   -- One-line `if`. Its `else` must be on the same line.
   if the length of fruit > 3 then say "lots" else say "a few"
+  -- `if … then … else …` also works as an expression (`else` is required;
+  -- wrap it in parentheses inside another operator):
+  put if the length of fruit > 3 then "lots" else "a few" into size
   if fruit is empty then
     say "no fruit"
   else if the length of fruit = 1 then
@@ -207,8 +215,14 @@ on controlTour fruit
   repeat for each f in fruit        -- loops walk a snapshot of the list
     say f
   end repeat
+  repeat for each {key, value} in {a: 1, b: 2}   -- maps walk in insertion order
+    say key & "=" & value
+  end repeat
   repeat for each i in 1..3         -- `..` makes a range
     say i & ": " & item i of fruit
+  end repeat
+  repeat for each i in 10..1 by -2  -- `by` steps an integer range up or down
+    say i                           -- 10, 8, 6, 4, 2
   end repeat
   repeat 3 times
     say "hip hip"
@@ -232,6 +246,12 @@ on controlTour fruit
   end repeat
   -- squares is [1, 9]; an empty loop gives [].
 
+  -- `counting` tracks the 1-based pass count on any `repeat` (read-only inside
+  -- the body), before any `collecting`:
+  repeat for each n in [10, 20, 30] counting idx collecting [idx, n] into numbered
+  end repeat
+  -- numbered is [[1, 10], [2, 20], [3, 30]]; `idx` is 3 (0 on an empty loop).
+
   -- `match` tries each `when` in order: Destructuring, plus an optional Guard.
   match fruit
     when [] then put "none" into shape
@@ -241,7 +261,7 @@ on controlTour fruit
   end match
 end controlTour
 
--- 6. Chunk Expressions (ADR 0011, 0019, 0074) ---------------------------------------
+-- 6. Chunk Expressions (ADR 0011, 0019, 0074, 0188) ---------------------------------
 
 -- A Chunk Expression names part of a text or list by ordinal and kind.
 on chunksTour
@@ -251,6 +271,7 @@ on chunksTour
   put characters 2..4 of w into mid -- "uic"
   put the last word of s into tail  -- "fox"
   put word -1 of s into tail2       -- "fox": negative counts from the end
+  -- Spacing decides `-` after a chunk word: `word -1 of s` indexes, `word - 1` subtracts.
   put the length of s into len      -- 19 Characters
   put the words of s into ws        -- ["The", "quick", "brown", "fox"]
   put the length of the words of s into wordCount   -- 4
@@ -274,7 +295,7 @@ on chunksTour
   -- lines, and is an error for characters and words.
 end chunksTour
 
--- 7. Units and Quantities (ADR 0022, 0091) ------------------------------------
+-- 7. Units and Quantities (ADR 0022, 0091, 0166) ------------------------------
 
 -- A numeric literal directly followed by a Unit makes a Quantity.
 -- The Unit is part of the value: `5 kg` and `5` are different values.
@@ -297,9 +318,16 @@ on unitsTour
   put 90 min + 1 day into wait1     -- converts into the left Unit: 1530 min
 
   -- `1 month + 1 day` is an error: a month has no fixed length.
+
+  -- Frequency (Hz, kHz) and pitch intervals (cent, semitone, octave):
+  put 440 Hz into concertA
+  put 1 octave + 7 semitones into fifthAbove
+  -- Musical Units (`bar`, `beat`) are counted on a Host's Transport, so
+  -- `wait 4 bars` or `wait 2 beats` ends on a bar or beat line; they never
+  -- convert to exact time or to each other.
 end unitsTour
 
--- 8. Handlers and functions (ADR 0004, 0016, 0019, 0020, 0021, 0035, 0055, 0171)
+-- 8. Handlers and functions (ADR 0004, 0016, 0019, 0020, 0021, 0035, 0055, 0171, 0190, 0191, 0192)
 
 -- A Handler runs when its message reaches the Script. Its Run lasts from
 -- that message to its end.
@@ -328,7 +356,7 @@ end handle
 -- `is a` after a parameter is a Clause Shape: the clause is skipped unless
 -- the argument fits the kind or named Shape, as `where inv is an Invoice`
 -- would.
-shape Invoice is {type: text, amount: GBP, ...}
+shape Invoice is {type: "invoice", amount: GBP, ...}
 
 on pay inv is an Invoice where the amount of inv > 1000 GBP
   send review with inv to approvals
@@ -351,7 +379,9 @@ on score {player: p, points: pts} where max(pts) >= 100
 end score
 
 -- A function is called `f(x)` and returns a value. It can never suspend.
-function tax amount, rate = 0.2
+-- A Parameter Shape (`is a S`) enforces the Shape on entry and raises
+-- `wrong kind` on mismatch; constant defaults are checked against it at load.
+function tax amount is a number, rate is a number = 0.2
   return amount * rate
 end tax
 
@@ -361,17 +391,20 @@ end checkout
 -- Trailing function parameters may have defaults fixed at load, using the
 -- same expressions as Constants. Handlers and Lambdas do not have defaults.
 
--- Argument Labels make a Handler's call read like a sentence.
-on move piece to square
-  say piece & " to " & square
+-- Argument Labels make a Handler's call read like a sentence. `from`, `on`
+-- and `to` are reserved for labels; any other non-operator word works too.
+on move piece from startSquare to endSquare
+  say piece & " from " & startSquare & " to " & endSquare
 end move
 on labelsTour
-  move "knight" to "e4"             -- local call; result goes into `it`
-  send to board: move "knight" to "e4" -- message Selector is "move:to:"
+  move "knight" from "g1" to "f3"                -- local call; result goes into `it`
+  send to board: move "knight" from "g1" to "f3" -- Selector is "move:from:to:"
 end labelsTour
 -- Labels are part of the message name, not names for optional arguments.
+-- Directly in a call's arguments, `at` is always a label (`dock ship at bay`);
+-- wrap Path Access in parentheses there (`say (product at spot)`).
 
--- 9. Messages and waiting (ADR 0004, 0016, 0019, 0026, 0031, 0057, 0064, 0109, 0114)
+-- 9. Messages and waiting (ADR 0004, 0016, 0019, 0026, 0031, 0057, 0064, 0109, 0114, 0190)
 
 -- Every Script is an actor with one FIFO mailbox. It never executes two Runs
 -- at the same instant, but a new Run may start while another is suspended.
@@ -436,7 +469,7 @@ on awaitPayment order
   put the id of order into orderId
   send pay with order to payments
   wait for                          -- wait for one of several messages
-    when paid {order: o} where o = orderId then
+    when from payments: paid {order: o} where o = orderId then
       ship order
     when failed {order: o, reason: r} where o = orderId then
       send refused with r to customer
@@ -465,14 +498,14 @@ on beforeMove m, deciding           -- in the board's Script
   ask replay to record m and wait   -- the move is allowed from here on
 end beforeMove
 
--- 10. Libraries (ADR 0020, 0021, 0022, 0023, 0080, 0096, 0099, 0113, 0136, 0168)
+-- 10. Libraries (ADR 0020, 0021, 0022, 0023, 0080, 0096, 0099, 0113, 0136, 0168, 0179, 0191, 0201)
 
 -- A Library is shared code the Host supplies, with no state of its own. Its
 -- code runs inside the caller's Run. An Import names exactly what it brings in.
 -- The Standard Library is seven Libraries written in the language itself:
 use pad, split, join, format, trim as tidy from text   -- also: padLeft, repeated, …
 use average, filter, map, reduce, sortBy, any, partition from list
-use merge, lookup from map
+use merge, lookup, withPath, withoutPath, hasPath from map
 use toHex from bytes
 use decodeJson from json
 use makeDate, formatDate from date
@@ -481,7 +514,9 @@ use celsiusToFahrenheit from units
 
 -- A named Shape describes data in words. It is a Constant holding the
 -- Shape's data, so a Library may export one and `use` can bring it in.
-shape Person is {name: text, age: number, email: optional text}
+-- Shapes also accept exact scalar literals and `nothing`:
+shape Direction is "ascending" or "descending"
+shape Person is {name: text, age: number, email: optional text, note: text or nothing}
 shape Roster is list of Person or {people: list of Person, ...}  -- `...`: other keys allowed
 
 on librariesTour body
@@ -510,6 +545,8 @@ on librariesTour body
 
   -- Built-ins are always there, without an Import:
   put weekday(launch) into wd       -- 7: Sunday (Monday is 1)
+  -- `toCivil(instant, offsetOrRules)` and `toInstant(civil, offsetOrRules)`
+  -- also accept Host-supplied Zone Rules for pure named-timezone conversion.
   put round(2.5) into three         -- 3: half away from zero by default
   put round(2.345, 2, "half even") into cents      -- 2.34
   put upper("straße") into shout    -- "STRASSE"
@@ -579,7 +616,7 @@ end error
 -- of memory) is never an Error: no `catch` sees it, and the failing
 -- Segment (the Run since its last Suspension Point) is rolled back.
 
--- 12. Text Patterns (ADR 0007, 0011, 0019) ------------------------------------
+-- 12. Text Patterns (ADR 0007, 0011, 0019, 0187) ------------------------------
 
 -- A Text Pattern is a readable alternative to regular expressions, written
 -- in <…>. It is a value, so it can be stored and spliced.
@@ -617,7 +654,7 @@ on patternsTour msg
   -- repetition is greedy.
 end patternsTour
 
--- 13. Lambdas and Function Values (ADR 0025) ----------------------------------
+-- 13. Lambdas and Function Values (ADR 0025, 0197) ----------------------------
 
 -- A Lambda, `given <params>: <expr>`, makes a Function Value: a value you can
 -- call, store and pass around.
@@ -639,6 +676,8 @@ on lambdasTour readings
   let [gusty, calm] be partition(readings, isWindy)
   put given k: given x: x * k into multiplier
   put multiplier(3)(14) into fortyTwo
+  put {double} into ops
+  put ops's double(21) into alsoFortyTwo            -- postfix call on any expression
 
   -- A Lambda captures the locals it uses by value, and can't change them.
   -- It reads and writes Script Variables live.
@@ -650,7 +689,7 @@ on lambdasTour readings
   statusOf("health") into status and wait   -- the result: in `it` and `status`
 end lambdasTour
 
--- 14. Joins and timeouts (ADR 0026, 0073) --------------------------------------------------------
+-- 14. Joins and timeouts (ADR 0026, 0073, 0199) ---------------------------------------
 
 -- A Join starts several requests at once and suspends once, at its closing
 -- `end`. Each `… and wait` it reaches is a Join Member.
@@ -665,6 +704,30 @@ end compare
 -- The first member to fail raises its own Error at the closing `end`, with
 -- `index` (its start position) added, so `catch {code: "timeout", index: i}`
 -- works around the whole Join.
+
+-- `wait for first of` races members: the first to succeed wins (`it`) and the
+-- rest are abandoned. If every member fails, the earliest-started Error is
+-- raised (or `"no winner"` if none started).
+on fetchFast url
+  wait for first of
+    ask primary to get url and wait
+    ask mirror to get url and wait
+  end wait
+  return it
+end fetchFast
+
+-- `wait for each of` waits for every member without failing fast. `it` holds
+-- `{ok: true, value}` or `{ok: false, error}` per member in start order.
+-- Members may also keep answers in `into name` Result Targets (winner-only
+-- in `first of`; outcome maps in `each of`).
+on pollAll stations
+  wait for each of
+    repeat for each s in stations
+      send allReadings with s to me and wait
+    end repeat
+  end wait
+  return it
+end pollAll
 
 -- A Timeout Block shares one deadline among the waits written inside it.
 on timedReview order
@@ -698,7 +761,7 @@ on encodeMove id, x, y
 end encodeMove
 -- `byte 1 of b` and `bytes 2..5 of b` are chunks. `b as text` decodes UTF-8.
 
--- 16. Capabilities (ADR 0012, 0019, 0023, 0024, 0047, 0050, 0063, 0094, 0100, 0112, 0115, 0124, 0135, 0138)
+-- 16. Capabilities (ADR 0012, 0019, 0023, 0024, 0047, 0050, 0063, 0094, 0100, 0112, 0115, 0124, 0135, 0138, 0185)
 
 -- Scripts have no ambient I/O. Every effect is an Operation on a Capability
 -- the Host has granted, and the loader checks every call against the Grants.
@@ -709,6 +772,9 @@ on capabilitiesTour key
   ask calendar for today            -- a Civil Date, in the Grant's time zone
   put it into thisDay
   ask storage to load key into saved and wait   -- suspending: says `and wait`
+  -- Operations named for what they give (`now`, `today`, `keys`) use `ask … for`;
+  -- action verbs (`load`, `get`, `fetch`) use `ask … to`. The loader checks this
+  -- Ask Word alongside the mode.
   ask locale to compare "a", "B", {sensitivity: "base"}, "de"
   say "hi"                          -- short for: tell console to write "hi"
   set the state of door to "open"   -- `set` writes a Host Object's property
@@ -771,7 +837,7 @@ on httpRequest request                           -- the default message name
   ask http to respond the exchange of request, {status: 200, json: {hello: who}}
 end httpRequest
 
--- 17. Less common constructs (ADR 0007, 0011, 0013, 0060, 0064) --------------
+-- 17. Less common constructs (ADR 0007, 0011, 0013, 0060, 0064, 0194, 0195, 0196)
 
 -- Each of these has a plainer form, using only what came above, that does
 -- the same job. Computed message names and send spreads above are like this too.
@@ -818,17 +884,24 @@ on recoveryTour
 end recoveryTour
 -- Policy selection cannot suspend. The chosen action continues after its
 -- offering try; it does not retry the failed expression or roll back effects.
+-- `offerAvailable("useValue", 1)` checks name and optional arity; `availableOffers()`
+-- lists active `{name, arity}` offers. Standard Library loops (`list.map`,
+-- `filter`, `reduce`, etc.) offer canonical `skip`, `useValue(value)` and `stop`.
+-- The debugger and Folio can also pause at an uncaught Error so a person can
+-- `:choose` an offer or `:unwind`.
 -- Plainer alternative: pass an explicit policy callback to the parser.
 ```
 
-For more, including an action that waits before the caller tries again, see [the Recovery Offer idioms](idioms.md#let-a-caller-choose-how-your-function-recovers), and [the contact import Example Host](../impl/ts/examples/imports/README.md) for a whole Host built on them.
+For more, including declaring your own offers and a waiting back-off policy, see [Errors and Recovery Offers](guides/errors-and-recovery.md), and [the contact import Example Host](../impl/ts/examples/imports/README.md) for a whole Host built on them.
 
 ## Further reading
 
-- [Common idioms](idioms.md): the shortest way to do everyday tasks, such as defaults, computed keys, template fills and [letting a caller choose how a function recovers](idioms.md#let-a-caller-choose-how-your-function-recovers).
+- [NorthTalk Workshop](https://northtalk.org/learn/): interactive Lighthouse lessons in the browser.
+- **Language guides:** [Shapes](guides/shapes.md), [Messages, waiting and Joins](guides/messages-and-joins.md), [Errors and Recovery Offers](guides/errors-and-recovery.md), [Text, Chunks and Patterns](guides/text-and-patterns.md), [Paths and nested data](guides/paths-and-data.md) and [Units, Quantities and Time](guides/units-and-time.md).
+- [Common idioms](idioms.md): the shortest way to do everyday tasks, such as defaults, computed keys, template fills and skipping failing items in Standard Library loops.
 - [How NorthTalk runs](concepts.md): Hosts, Script Groups, Pumps, Fuel, Traces and saves.
 - [The REPL](../README.md#the-repl) and [Folio](https://northtalk.org/folio/): run and explore Scripts.
-- Example Projects in Folio: [The Lighthouse Mystery](https://northtalk.org/folio/lighthouse), [Tetris](https://northtalk.org/folio/tetris), [Canvas Tetris](https://northtalk.org/folio/canvas-tetris) [Sonar](https://northtalk.org/folio/sonar) and [First Sounds](https://northtalk.org/folio/first-sounds), each opened as your own editable copy.
+- Example Projects in Folio: [The Lighthouse Mystery](https://northtalk.org/folio/lighthouse), [Tetris](https://northtalk.org/folio/tetris), [Canvas Tetris](https://northtalk.org/folio/canvas-tetris), [Sonar](https://northtalk.org/folio/sonar) and [First Sounds](https://northtalk.org/folio/first-sounds), each opened as your own editable copy.
 - [Testing Scripts](../tooling/cli/README.md#testing-scripts): black-box Test Scripts and Transcripts.
 - [Standard Capabilities](../spec/07-libraries-and-the-standard-library.md): Store notifications, SQLite, HTTP and user interaction.
 - [`GLOSSARY.md`](../GLOSSARY.md): the glossary.

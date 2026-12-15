@@ -26,8 +26,8 @@ end bitsAndNumbers
 A Script's own variable or function may take a Built-in's name, and then the
 Script's name wins inside it.
 
-Reference: [Built-ins](stdlib/built-ins.md), grouped as values, numbers, bits,
-floats, dates and constants, with the Built-in properties.
+Reference: [Built-ins](stdlib/built-ins.md), grouped as values (including Shape checks and `offerAvailable`/`availableOffers`), numbers, bits,
+floats, dates (including Zone Rules for pure named-timezone conversion) and constants, with the Built-in properties.
 
 ## Libraries
 
@@ -44,6 +44,10 @@ end tidyUp
 ```
 
 Their names are reserved, so a Host can't register a Library called `text`.
+Loop-based exports (`list.map`, `filter`, `reduce`, `group`, `partition`,
+`map.mapValues`, `json.encodeJson`, `json.applyPatch` and `text.format`) declare
+[canonical Recovery Offers](../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)
+so callers can choose `skip`, `useValue(value)` or `stop` without unwinding.
 
 Reference: [`text`](stdlib/libraries/text.md), [`list`](stdlib/libraries/list.md),
 [`map`](stdlib/libraries/map.md), [`bytes`](stdlib/libraries/bytes.md),
@@ -54,8 +58,11 @@ Reference: [`text`](stdlib/libraries/text.md), [`list`](stdlib/libraries/list.md
 
 A Script has no ambient I/O. The time, the calendar, a Store and the console
 are Standard Capabilities: the Host grants them, and the Script calls their
-Operations with `ask` for an answer or `tell` for none. A suspending Operation
-says `and wait`.
+Operations with `ask` for an answer or `tell` for none. Operations named for
+what they give (such as `clock.now`, `calendar.today` and `store.keys`) are
+asked with `ask … for`; action verbs (such as `store.get` and `console.read`)
+use `ask … to`. A suspending Operation says `and wait`, and the loader checks
+both the Ask Word and the mode.
 
 ```talk
 on note key

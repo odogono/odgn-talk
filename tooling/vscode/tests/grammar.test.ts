@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { loadWASM, OnigScanner, OnigString } from 'vscode-oniguruma';
 import { INITIAL, Registry, type IGrammar } from 'vscode-textmate';
@@ -271,8 +271,18 @@ describe('Path Literals (ADR 0184)', () => {
     expect(scopeOf('put /a/\nsay 2', '2')).toBe(scopeOf('say 2', '2'));
   });
 
-  test('scope every Path Literal in the tour and the idioms', () => {
-    for (const doc of ['docs/tour.md', 'docs/idioms.md']) {
+  test('scope every Path Literal in the tour, idioms and guides', () => {
+    const guidesDir = new URL('../../../docs/guides/', import.meta.url);
+    const guideDocs = readdirSync(guidesDir)
+      .filter(name => name.endsWith('.md'))
+      .sort()
+      .map(name => `docs/guides/${name}`);
+    const mustHavePaths = new Set([
+      'docs/tour.md',
+      'docs/idioms.md',
+      'docs/guides/paths-and-data.md',
+    ]);
+    for (const doc of ['docs/tour.md', 'docs/idioms.md', ...guideDocs]) {
       const text = readFileSync(
         new URL(`../../../${doc}`, import.meta.url),
         'utf8',
@@ -280,7 +290,9 @@ describe('Path Literals (ADR 0184)', () => {
       const lines = [...text.matchAll(/```talk\n([\S\s]*?)```/g)]
         .flatMap(block => block[1]!.split('\n'))
         .filter(line => /(?:at|put|when) \/\w/.test(line));
-      expect(lines.length).toBeGreaterThan(0);
+      if (mustHavePaths.has(doc)) {
+        expect(lines.length).toBeGreaterThan(0);
+      }
       for (const line of lines) {
         expect(scopeOf(line, '/')).toBe('punctuation.separator.path.northtalk');
       }

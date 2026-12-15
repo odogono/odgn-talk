@@ -94,7 +94,7 @@ There is no open-ended `2..` form. `2..-1` already says it, and every Core runs 
 
 ## Count with a range
 
-There is no HyperTalk `repeat with i from 1 to n`. Count over a range with `repeat for each`. Both ends are included.
+There is no HyperTalk `repeat with i from 1 to n`. Count over a range with `repeat for each`. Both ends are included. Add `by` with a signed integer step to walk by a stride or count down, and `counting` to track the 1-based pass number on any `repeat`.
 
 ```talk
 put ["a", "b", "c"] into parts
@@ -103,9 +103,80 @@ repeat for each i in 2..the length of parts
 end repeat
 --> 2: b
 --> 3: c
+repeat for each i in the length of parts..1 by -1
+  say item i of parts
+end repeat
+--> c
+--> b
+--> a
 ```
 
 `repeat with i …` is the syntax error `repeat with`, reported at `with` ([#2097](https://github.com/odogono/odgn-talk/issues/2097)). See [`repeat`](../spec/04-expressions-and-statements.md#repeat).
+
+## Walk or test a map's keys
+
+`k is in m` tests whether `m` has key `k`, and `repeat for each` walks a map's entries in insertion order as `{key, value}` maps. Add `counting` when you also want the 1-based pass number.
+
+```talk
+put {apples: 3, pears: 2} into stock
+say "apples" is in stock
+--> true
+repeat for each {key, value} in stock counting n
+  say n & ". " & key & ": " & value
+end repeat
+--> 1. apples: 3
+--> 2. pears: 2
+```
+
+See [Lists and maps](../spec/04-expressions-and-statements.md#lists-and-maps) and [`repeat`](../spec/04-expressions-and-statements.md#repeat).
+
+## Pick a value inline
+
+`if … then … else …` works as an expression as well as a statement. `else` is required; wrap the expression in parentheses when it sits inside another operator.
+
+```talk
+put 4 into count
+put if count = 1 then "1 item" else count & " items" into label
+say label
+--> 4 items
+say "Status: " & (if count > 0 then "ready" else "empty")
+--> Status: ready
+```
+
+See [Conditional expressions](../spec/04-expressions-and-statements.md#conditional-expressions).
+
+## Race or settle concurrent calls
+
+`wait for all` fails as soon as one Join Member fails. Use `wait for first of` to take the first member that succeeds and abandon the rest, or `wait for each of` to wait for every member and inspect `{ok: true, value}` / `{ok: false, error}` outcomes in start order.
+
+```talk
+on slowReply
+  wait 50 ms
+  return "slow"
+end slowReply
+
+on fastReply
+  wait 5 ms
+  return "fast"
+end fastReply
+
+on start args
+  wait for first of
+    send slowReply to me and wait
+    send fastReply to me and wait
+  end wait
+  say it
+  --> fast
+  wait for each of
+    send slowReply to me and wait
+    send fastReply to me and wait
+  end wait
+  say the value of item 1 of it & ", " & the value of item 2 of it
+  --> slow, fast
+end start
+```
+
+If a `wait for each of` member errors, its entry is `{ok: false, error}` with the failure map (including `index`) instead of failing the whole Join. See [Joins](../spec/05-handlers-messages-and-scheduling.md#joins).
 
 ## Keep an answer
 
@@ -147,94 +218,4 @@ on start args
 end start
 ```
 
-Each export's offers are listed in [the Standard Library tables](../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers). See [Recovery Offers](../spec/04-expressions-and-statements.md#recovery-offers).
-
-## Let a caller choose how your function recovers
-
-Declare `offer` blocks after a `try`'s body. A caller's `catch … before unwind` chooses one, and the action runs in your function, with its locals intact. Use the canonical names `skip`, `useValue(value)`, `stop` and `retry`, so one caller's policy works across Libraries. A function may declare an offer of its own when none of them fits ([canonical Recovery Offers](../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)).
-
-```talk
-function parseRows lines
-  put [] into rows
-  repeat for each line in lines
-    try
-      put line as number after rows
-    offer skip
-      next repeat
-    offer useValue value
-      put value after rows
-    offer stop
-      exit repeat
-    end try
-  end repeat
-  return rows
-end parseRows
-
-on start args
-  try
-    put parseRows(["5", "bad", "7"]) into parsed
-  catch {code: "can't convert"} before unwind
-    choose offer stop
-  end try
-  say parsed
-  --> [5]
-end start
-```
-
-The caller doesn't pass a policy in, and the function doesn't know which one was chosen. A fallback value is the caller choosing `useValue(…)`. See [Recovery Offers](../spec/04-expressions-and-statements.md#recovery-offers).
-
-## Back off and try again, with the caller holding the budget
-
-Choosing an offer can't suspend, but the chosen action can, where its Handler already may. So the Handler that does the work owns how to try again, here by waiting longer each time, and its caller owns how many times. Call a Handler that suspends with `and wait`; its offers still reach the caller's catch.
-
-```talk
-script variable calls = 0
-
--- Stands in for `ask http to get url and wait`: it fails twice, then answers.
-on fetchOnce url
-  add 1 to calls
-  if calls < 3 then put "down" as number into failed
-  return "page from " & url
-end fetchOnce
-
-on fetchWithBackoff url
-  put 10 ms into delay
-  repeat forever
-    try
-      fetchOnce url
-      return it
-    offer retry
-      wait delay
-      put delay * 2 into delay
-    end try
-  end repeat
-end fetchWithBackoff
-
-on start args
-  put 0 into retries
-  try
-    fetchWithBackoff "example.org" and wait
-    say it
-    --> page from example.org
-  catch e before unwind where retries < 5
-    add 1 to retries
-    choose offer retry
-  catch e
-    say "gave up after " & retries & " retries"
-  end try
-  say retries
-  --> 2
-end start
-```
-
-The action doesn't resume the failed call: it finishes, and the loop calls again. Once the Guard rejects, the ordinary `catch e` gives up. See [action boundaries](../spec/04-expressions-and-statements.md#recovery-offers).
-
-The [contact import Example Host](../impl/ts/examples/imports/README.md) does this for real: a Library offers `retry`, `skip`, `useValue` and `stop` around a suspending `save`, and the Script that holds the policy is three calls above `saveRow`, whose `retry` waits.
-
-## Choose between a Recovery Offer, a policy callback and a result list
-
-- **A Recovery Offer** suits a function whose callers want different policies and shouldn't have to pass one through every call between them, such as a Library loop or a fetch several layers down.
-- **A policy callback**, a Function Value passed in, suits a policy the caller must supply on every call, or one that needs to see more than the Error.
-- **Returning `{values: …, errors: …}`** suits a caller that wants every failure at once, to report or retry later, rather than deciding one at a time.
-
-The spec shows [the same parser written with a callback](../spec/04-expressions-and-statements.md#recovery-offers).
+Each export's offers are listed in [the Standard Library tables](../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers). Inside a Recovery Catch, `offerAvailable("useValue", 1)` checks whether an offer of that name and arity is active, and `availableOffers()` lists every active `{name, arity}` offer ([Offer availability](../spec/07-libraries-and-the-standard-library.md#offer-availability)). For declaring your own offers, waiting back-off with a caller-held retry budget, and choosing between Recovery Offers, callbacks and result lists, see [Errors and Recovery Offers](guides/errors-and-recovery.md).
