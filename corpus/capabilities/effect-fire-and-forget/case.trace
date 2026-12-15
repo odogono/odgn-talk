@@ -1,4 +1,4 @@
-# Unblessed: Segment-bound fire-and-forget Operations (#2556); first blessing awaits human review.
+# Segment-bound fire-and-forget Operations (#2556); first blessing approved by the maintainer on 2026-12-15.
 # A fire-and-forget post shares the coordinator ecs with the immediate change.
 # Whichever comes first enrolls w and runs begin before the Host sees it
 # (postFirst, changeFirst), including alone. A Limit Fault rolls back both

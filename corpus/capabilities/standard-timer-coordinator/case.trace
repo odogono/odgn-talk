@@ -1,4 +1,4 @@
-# Unblessed: a standard timer on a Segment Coordinator (#2556); first blessing awaits human review.
+# A standard timer on a Segment Coordinator (#2556); first blessing approved by the maintainer on 2026-12-15.
 # The Grant timer names the coordinator ecs, so schedule and cancel are
 # Segment-bound and share world's participant. In d1 schedule comes first,
 # enrolls timer and runs begin, and the Limit Fault rolls back both Grants
