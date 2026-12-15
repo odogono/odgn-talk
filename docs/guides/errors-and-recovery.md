@@ -58,7 +58,7 @@ A **Recovery Offer** flips that order. The inner function declares named `offer`
 
 ### Using canonical offers in Standard Library loops
 
-Nine Standard Library exports — `list.map`, `list.filter`, `list.reduce`, `list.group`, `list.partition`, `map.mapValues`, `json.encodeJson`, `json.applyPatch` and `text.format` — already declare canonical Recovery Offers (`skip`, `useValue(value)` and `stop`; `text.format` offers `useValue(value)` and `keepPlaceholder`):
+Nine Standard Library exports already declare Recovery Offers: `list.map`, `list.filter`, `list.reduce`, `list.group`, `list.partition` and `map.mapValues` offer `skip`, `useValue(value)` and `stop`; `json.encodeJson` offers `skip` and `useValue(value)`; `json.applyPatch` offers `skip` and `stop`; and `text.format` offers `useValue(value)` and `keepPlaceholder`:
 
 ```talk
 use map from list

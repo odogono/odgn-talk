@@ -24,7 +24,7 @@ end start
 
 Use a **Command Call** (`double 21`) when calling one of your own Handlers synchronously in the same Run, and `send … to me and wait` when you want a separate Run (for example inside a Join or a Timeout Block, or to isolate errors).
 
-If the receiver's Handler ends with an uncaught error, is stopped or its mailbox is full, `send … and wait` raises `{code: "send failed", reason: …}` at the sender.
+If the receiver's Handler ends with an uncaught error or is stopped, `send … and wait` raises `{code: "send failed", reason: …}` at the sender. A full local mailbox raises `mailbox full` directly at the `send` (even without `and wait`); Remote Sends report a full mailbox as a `send failed` reason.
 
 ## Queueing Policies
 

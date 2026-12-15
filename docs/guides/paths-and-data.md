@@ -74,7 +74,7 @@ say (product at /${...base}/-1/by)
 
 ### Writing and deleting through a Path
 
-`x at p` rooted in a variable is a **Container** for `put`, arithmetic commands and `delete`. Writing never creates missing parent maps or lists (a missing parent raises `wrong kind`); only the final step may add a new map key:
+`x at p` rooted in a variable is a **Container** for `put`, arithmetic commands and `delete`. Writing never creates missing parent maps or lists (a missing parent raises `wrong kind`); only the last step may add a new map key, or write past a list's end, padding with `nothing`:
 
 ```talk
 put {reviews: [{by: "Ann"}, {by: "Bo"}], stock: 4} into product

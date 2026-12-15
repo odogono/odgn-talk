@@ -42,7 +42,7 @@ The Shape spelling supports:
 
 Notice the difference between `note: optional text` and `note: text or nothing` inside a map Shape:
 
-- `note: optional text` allows the key `note` to be **omitted** (or present with `text` or `nothing`).
+- `note: optional text` allows the key `note` to be **omitted**; when present it must hold `text`.
 - `note: text or nothing` requires the key `note` to be **present**, holding either text or `nothing`.
 
 A Named Shape may reference other Named Shapes declared above or below it in the same unit, or imported with `use` from a Library. Recursive Shapes (a Shape that reaches itself) are a load error (`bad shape`).

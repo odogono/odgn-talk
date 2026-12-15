@@ -60,37 +60,31 @@ export const sources = (): Source[] => [
     path: 'docs/guides/shapes.md',
     slug: 'guides/shapes',
     title: 'Shapes',
-    order: 0,
   },
   {
     path: 'docs/guides/messages-and-joins.md',
     slug: 'guides/messages-and-joins',
     title: 'Messages, waiting and Joins',
-    order: 1,
   },
   {
     path: 'docs/guides/errors-and-recovery.md',
     slug: 'guides/errors-and-recovery',
     title: 'Errors and Recovery Offers',
-    order: 2,
   },
   {
     path: 'docs/guides/text-and-patterns.md',
     slug: 'guides/text-and-patterns',
     title: 'Text, Chunks and Patterns',
-    order: 3,
   },
   {
     path: 'docs/guides/paths-and-data.md',
     slug: 'guides/paths-and-data',
     title: 'Paths and nested data',
-    order: 4,
   },
   {
     path: 'docs/guides/units-and-time.md',
     slug: 'guides/units-and-time',
     title: 'Units, Quantities and Time',
-    order: 5,
   },
   {
     path: 'docs/standard-library.md',

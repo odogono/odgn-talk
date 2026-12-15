@@ -44,10 +44,11 @@ end tidyUp
 ```
 
 Their names are reserved, so a Host can't register a Library called `text`.
-Loop-based exports (`list.map`, `filter`, `reduce`, `group`, `partition`,
+Several exports (`list.map`, `filter`, `reduce`, `group`, `partition`,
 `map.mapValues`, `json.encodeJson`, `json.applyPatch` and `text.format`) declare
 [canonical Recovery Offers](../spec/07-libraries-and-the-standard-library.md#canonical-recovery-offers)
-so callers can choose `skip`, `useValue(value)` or `stop` without unwinding.
+such as `skip`, `useValue(value)` or `stop` so callers can recover without
+unwinding; each Library's reference page lists the exact offers per export.
 
 Reference: [`text`](stdlib/libraries/text.md), [`list`](stdlib/libraries/list.md),
 [`map`](stdlib/libraries/map.md), [`bytes`](stdlib/libraries/bytes.md),
