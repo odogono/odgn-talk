@@ -8,7 +8,8 @@
     "build": "bun tools/sync.ts && bun --bun astro build && bun tools/folio.ts && bun tools/check-links.ts",
     "preview": "wrangler dev",
     "typecheck": "bun --bun astro sync >/dev/null && tsc",
-    "test": "bun test tests"
+    "test": "bun test tests",
+    "test:beacon": "bun tests/beacon.browser.ts"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.7",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261028.1",
+    "playwright": "^1.64.1",
     "wrangler": "^4.154.0"
   }
 }

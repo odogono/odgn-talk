@@ -62,7 +62,7 @@ Author a chapter with Markdown, shared assets and one folder per lesson. A lesso
 
 ## Proposed first-release roadmap
 
-The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers the first seven lessons. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
+The [prototype walkthrough](../../tooling/site/README.md#northtalk-workshop-prototype) covers the first eight lessons. The teaching goal for the first release is a learner who can design a signal, explain what happens when two messages overlap and recognise their work on the town map.
 
 ### 1. Send a signal
 

@@ -1,6 +1,6 @@
 import { sharedLinkFor } from '../../../creative/src/shared-link';
 import type { Lesson, LessonCheck } from './lessons';
-import { runParts, scenes } from './scene';
+import { runParts, scenes, signalFrames } from './scene';
 
 export type Scripts = { boat?: string; source: string };
 export type Command =
@@ -11,6 +11,7 @@ export type Command =
       pair: boolean;
       scene: Lesson['scene'];
     })
+  | { kind: 'signal'; source: string }
   | (Scripts & { check: LessonCheck; kind: 'check' })
   | (Scripts & { kind: 'validate' | 'share' })
   | { kind: 'click' | 'step' | 'pause' | 'resume' | 'tick' };
@@ -33,7 +34,10 @@ export type Frame = {
 export type Reply =
   Frame | { kind: 'check' | 'error' | 'validate' | 'share'; message: string };
 
-const post = (data: Reply) => self.postMessage(data);
+export type SignalReply =
+  | { kind: 'signal'; signal: ReturnType<typeof signalFrames> }
+  | { kind: 'error'; message: string };
+const post = (data: Reply | SignalReply) => self.postMessage(data);
 let binding: (typeof scenes)[Lesson['scene']];
 let current: ReturnType<typeof binding.open>;
 let counter: string | undefined;
@@ -282,6 +286,9 @@ const advance = (kind: Command['kind']) => {
 self.onmessage = async ({ data }: MessageEvent<Command>) => {
   try {
     switch (data.kind) {
+      case 'signal':
+        post({ kind: 'signal', signal: signalFrames(data.source) });
+        return;
       case 'validate':
         binding.open(data.source, data.boat);
         post({ kind: 'validate', message: '' });
