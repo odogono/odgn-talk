@@ -23,6 +23,7 @@ export const SCOPES = [
   'zig',
   'cli',
   'editor',
+  'elixir',
   'tools',
   'corpus',
   'repo',

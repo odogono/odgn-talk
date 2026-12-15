@@ -243,3 +243,52 @@ test('collects editor and unscoped breaking fragments, not spec ones, since the 
     'Editor.',
   );
 });
+
+test('collects elixir, spec and unscoped breaking fragments since the latest elixir-v* tag', () => {
+  const { commit, root, tag } = repo();
+  commit({ 'impl/elixir/CHANGELOG.md': CHANGELOG });
+  tag('elixir-v0.1.0');
+  tag('ts-v0.9.0');
+  commit({
+    'changelog/unreleased/elixir.md': fragment(
+      'type: feat\nscope: elixir',
+      'Elixir.',
+    ),
+    'changelog/unreleased/go.md': fragment('type: feat\nscope: go', 'Go.'),
+    'changelog/unreleased/go-break.md': fragment(
+      'type: feat\nscope: go\nbreaking: true',
+      'Go only.',
+    ),
+    'changelog/unreleased/repo-break.md': fragment(
+      'type: fix\nscope: repo\nbreaking: true',
+      'Break.',
+    ),
+    'changelog/unreleased/spec.md': fragment('type: fix\nscope: spec', 'Spec.'),
+  });
+
+  const notes = releaseNotes(root, 'elixir', '0.1.1', '2026-12-15');
+  expect(notes.tag).toBe('elixir-v0.1.0');
+  expect(notes.section).toBe(
+    [
+      '## [0.1.1] - 2026-12-15',
+      '',
+      '### Breaking',
+      '',
+      '- **repo:** Break.',
+      '',
+      '### Added',
+      '',
+      '- **elixir:** Elixir.',
+      '',
+      '### Fixed',
+      '',
+      '- **spec:** Spec.',
+    ].join('\n'),
+  );
+  expect(notes.changelog).toContain(
+    `- Pending.\n\n${notes.section}\n\n## [0.1.0]`,
+  );
+  expect(releaseNotes(root, 'ts', '0.9.1', '2026-12-15').section).not.toContain(
+    'Elixir.',
+  );
+});

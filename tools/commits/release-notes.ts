@@ -8,6 +8,7 @@
 //   bun tools/commits/release-notes.ts ts 0.1.1 [--dry-run]
 //   bun tools/commits/release-notes.ts go 0.1.0 [--dry-run]
 //   bun tools/commits/release-notes.ts editor 0.1.1 [--dry-run]
+//   bun tools/commits/release-notes.ts elixir 0.1.1 [--dry-run]
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -25,6 +26,11 @@ export const PACKAGES = {
     changelog: 'tooling/editor/CHANGELOG.md',
     spec: false,
     tagPrefix: 'editor-v',
+  },
+  elixir: {
+    changelog: 'impl/elixir/CHANGELOG.md',
+    spec: true,
+    tagPrefix: 'elixir-v',
   },
   go: { changelog: 'impl/go/CHANGELOG.md', spec: true, tagPrefix: 'impl/go/v' },
   ts: { changelog: 'impl/ts/CHANGELOG.md', spec: true, tagPrefix: 'ts-v' },

@@ -2,3 +2,5 @@
 /deps/
 /priv/talk.wasm
 erl_crash.dump
+/doc/
+/north_talk-*.tar

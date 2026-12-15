@@ -15,6 +15,7 @@
     "release-notes:ts": "bun run --cwd tools release-notes:ts",
     "release-notes:go": "bun run --cwd tools release-notes:go",
     "release-notes:editor": "bun run --cwd tools release-notes:editor",
+    "release-notes:elixir": "bun run --cwd tools release-notes:elixir",
     "check": "bun run --cwd tools check",
     "spec:gen": "bun run --cwd tools spec:gen",
     "spec:check": "bun run --cwd tools spec:check",
