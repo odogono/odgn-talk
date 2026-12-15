@@ -7,6 +7,51 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-15
+
+### Breaking
+
+- **spec:** Unify Text Pattern splicing on `${expr}` and make non-empty `(…)` the sole grouping syntax inside `<…>`, removing nested `<…>` grouping and the `< <` leading-group rule (ADR 0187, #2442).
+- **spec:** A `-` after a chunk word, `element` or `elements` starts a negative index only when written as a minus sign, with a space before and none after, so `line - 1` and `element - 1` subtract from a variable while `line -1 of report` is still a chunk (#2443).
+- **spec:** Make unary minus bind looser than exponentiation so `-2 ^ 2` evaluates to `-4` while negative exponents such as `2 ^ -3` remain valid (#2447).
+- **spec:** Reserve `from` as an Argument Label across Handlers, Operations and `wait` events, move `wait`/`when` event senders to prefix `wait from <sender> for <event>` and `when from <sender>: <event>`, and make `at` always yield to Argument Labels directly in Command Call and Operation call arguments (ADR 0190).
+- **spec:** Activate language 1.0-rc.6 for the syntax changes since rc.5, keeping provisional Cost Model 0 (#2548). Code identities and Group Fingerprints change, so recompile Libraries and regenerate pinned identities; Text Pattern groups, chunk-index minus spacing, unary minus with `^`, `from` and `at` in call arguments, `counting` chunk indices and trailing `use … as` aliases must be rewritten as chapter 0 describes, and a 1.0-rc.5 save is a mismatch.
+- Implement ADR 0188 in the TS and Zig Cores and the Go embedded reactor: a `-` after a chunk word, `element` or `elements` starts an index only with a space before and none after, so `line - 1` subtracts (#2443).
+- **spec:** Specify map membership with `is in`, map iteration with `repeat for each` yielding `{key, value}` entries, and `repeat … counting i` pass counters (ADR 0198). Adding `counting` to the FOLLOW set means unparenthesized chunk indices named `counting` (`item counting of xs`) now require parentheses (`item (counting) of xs`).
+- **spec:** Allow per-name `as` aliases in `use` lists (`use pad, trim as tidy from text`) and remove the trailing `use x from lib as y` spelling (ADR 0201).
+- **tools:** Remove the `beginner` and `standard` Lint Profiles, the Advanced Construct tags and the `advanced-construct` and `prefer-explicit-end` Lints: each Lint now has one level for everyone, so the suggestion hints such as `suggest-range-loop` show by default, and `northtalk lint --profile` and the `northtalk.profile` setting are gone (ADR 0202, #2519).
+
+### Added
+
+- **ts:** Add non-normative parser error hints for labels at end of line, chunk words before labels, Unit-named labels after numbers, and trailing `wait for … from` (ADR 0190).
+- **spec:** The Standard Library documents a canonical Recovery Offer vocabulary (`skip`, `useValue(value)`, `stop`, and `retry`), declares each export's offers in `stdlib.toml`, and adopts Recovery Offers across `list.{filter, map, reduce, group, partition}`, `map.mapValues`, `json.{encodeJson, applyPatch}`, and `text.format`, with `encodeJson` adding optional `value` to `not encodable` errors (ADR 0194).
+- **spec:** Add an optional `arity` parameter to `offerAvailable(textName, arity = nothing)` and a new `availableOffers()` Built-in returning active Recovery Offers in the current recovery's bounded failure chain as `[{name, arity}]` maps, across the Spec and both Cores (ADR 0195).
+- **spec:** Specify parenthesised immediate `ask` expressions (`(ask g to/for op args)`) as a `Primary` that leaves `it` unchanged and reuses the existing `ask` instruction (ADR 0193).
+- **spec:** Specify prefix conditional expressions (`if <Expression> then <Expression> else <Expression>`) with whole-expression precedence, mandatory `else` and existing branch/jump lowering (ADR 0186).
+- **ts:** The TS debugger can stop at a Recovery Pause when an Error is about to end a Run while Recovery Offers are still eligible, and lets you choose an offer with arguments or unwind, recorded as a replayable `debug-choice` Host Input (#2480).
+- **ts:** Add `declaresOffers()` to the TS Core's Group, which says whether loaded code or a Library it links declares a Recovery Offer, so a debugging Host can wait to make its debug controller until a Recovery Pause could come (#2482).
+- **spec:** Specify scalar literal-value Shapes (`{literal: v}`, ADR 0191) and `function` Parameter Shapes (`is a S` with `bad default` checking, ADR 0192).
+- **ts:** Implement scalar literal-value Shapes (`shape.literal`, `{literal: v}`, ADR 0191) and `function` Parameter Shapes (`check-kind`, `bad default`, ADR 0192) in the TS Core.
+- **spec:** Map literals take the shorthand `{name}` and the spread `{...m}`, a new `map-extend` instruction joins a spread, and `offer` is a bare map key, displayed bare, like every other Reserved Word (ADR 0189).
+- **ts:** Implement map literal shorthand, spread and bare `offer` keys (ADR 0189) in the TS Core.
+- **spec:** Specify postfix calls on any Function Value expression (ADR 0197), including chained calls (`multiplier(3)(14)`), parenthesised callees (`(the transform of rule)(v)`), possessive callees (`rule's transform(v)`), and `Name`-rooted `Postfix` call statements.
+- **spec:** Add racing (`wait for first of`) and settled (`wait for each of`) Joins with `{ok: true, value}` / `{ok: false, error}` outcome maps, member Result Targets, and the `no winner` error code across the Spec, TS Core, Zig Core, and tooling, bumping the save format to version 4 while keeping v1–v3 saves readable (ADR 0199).
+- **ts:** The Session REPL lists the eligible Recovery Offers at a Recovery Pause and takes a Debugger Choice with `:choose <offer>(<arg>, …)` or declines with `:unwind`, and `northtalk debug` gains the same commands with `:recovery on|off` (#2481).
+- **spec:** Allow `repeat for each` to walk an integer Range by a signed nonzero integer `by` step (ADR 0200), advancing the save format to version 5.
+- **ts:** Implement prefix conditional expressions (`if … then … else …`, ADR 0186) in the TS Core.
+- **ts:** Implement map membership with `is in`, map iteration with `repeat for each` yielding `{key, value}` maps, and `repeat … counting i` pass counters in the TS Core and tooling (ADR 0198).
+- **ts:** Implement postfix calls on Function Value expressions (ADR 0197) in the TS Core, formatter, and LSP, including chained calls (`multiplier(3)(14)`), parenthesised and possessive callees, and `Name`-rooted `Postfix` call statements.
+
+### Fixed
+
+- **spec:** A named Shape now reads the Shapes it names from their Constants instead of copying their data, so a Script whose Shapes repeatedly name earlier ones lowers to a number of instructions linear in its source rather than exponential (#2216).
+- **ts:** TypeScript now iterates integer Ranges exactly beyond 2^53 positions, even when the full length exceeds 34 digits.
+- **ts:** Defer a cancelled Run's cleanup start until its next turn and save pending cancellations under `cancelled`, so saving and restoring a Run cancelled before its cleanup turn no longer fails with `invalid save`.
+- **ts:** Stop a `conforms`, `check` or `explain` call, and so a Clause or Parameter Shape test, once its Fuel charge can no longer be covered, so Shape data or values built from shared Constants fault quickly instead of walking every shared copy first; charges and the Trace are unchanged (#2523).
+- **spec:** `http.respond` now refuses a header name that isn't an HTTP token, a header value with a control character or padding, and the framing headers the Host writes (`content-length`, `transfer-encoding`, `connection`, `keep-alive`, `trailer`, `upgrade`) with `invalid response`, and the native Runner never writes such a header to the socket.
+- **ts:** Reject non-string `detail` values returned by Segment lifecycle hooks in `@northtalk/ts/wasm`, matching the TS Core.
+- **spec:** A call that breaks its Operation's mode is still checked for its argument count, labels and argument Shapes, and a `use` line reports every diagnostic an imported Library's call would get, each naming its call site, on both the TS and Zig Cores.
+
 ## [0.13.0] - 2026-12-01
 
 ### Breaking
