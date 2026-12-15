@@ -68,14 +68,19 @@ const setTheme = (dark: boolean) => {
     ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></svg>'
     : '<svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>';
 };
-// Follow the reader's colour scheme until they choose one here.
-setTheme(
-  (read('theme') ??
-    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) ===
-    'dark',
-);
+// Follow the reader's colour scheme, even as it changes, until they choose
+// one here. The choice holds for this page even when storage is blocked.
+const scheme = matchMedia('(prefers-color-scheme: dark)');
+let chosen = read('theme');
+setTheme((chosen ?? (scheme.matches ? 'dark' : 'light')) === 'dark');
+scheme.addEventListener('change', () => {
+  if (chosen === null) {
+    setTheme(scheme.matches);
+  }
+});
 theme.onclick = () => {
   const dark = !document.documentElement.classList.contains('dark');
+  chosen = dark ? 'dark' : 'light';
   setTheme(dark);
   save('theme', dark ? 'dark' : 'light');
 };

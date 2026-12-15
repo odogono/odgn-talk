@@ -1,16 +1,18 @@
 // Release checks for the built Lighthouse chapter (#2534): every lesson by
-// its stable link, keyboard use, narrow screens, themes, reduced motion and
-// recovery from a broken, runaway or unresponsive worker.
+// its stable link, keyboard use, narrow screens, themes, reduced motion,
+// challenge checks, Pause and recovery from a broken, runaway or unresponsive
+// worker.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
+import { origin, serveDist, type Override } from './serve-dist';
 
-const dist = join(import.meta.dirname, '../dist');
-const manifest: { id: string }[] = JSON.parse(
-  readFileSync(join(import.meta.dirname, '../lessons/manifest.json'), 'utf8'),
+const lessonsDir = join(import.meta.dirname, '../lessons');
+const manifest: { challenge?: boolean; id: string }[] = JSON.parse(
+  readFileSync(join(lessonsDir, 'manifest.json'), 'utf8'),
 );
-const origin = 'https://workshop.test';
+const challenges = manifest.filter(item => item.challenge).map(item => item.id);
 const learn = origin + '/learn/';
 
 const status = async (page: Page, text: string | RegExp) => {
@@ -52,22 +54,8 @@ try {
   });
   context.setDefaultTimeout(10_000);
   // Tests can swap the worker for a broken one.
-  let worker: ((path: string) => string | undefined) | undefined;
-  await context.route(origin + '/**', async route => {
-    const path = new URL(route.request().url()).pathname;
-    const replaced = worker?.(path);
-    if (replaced !== undefined) {
-      await route.fulfill({
-        contentType: 'text/javascript',
-        status: replaced ? 200 : 404,
-        body: replaced,
-      });
-      return;
-    }
-    await route.fulfill({
-      path: join(dist, path.endsWith('/') ? path + 'index.html' : path),
-    });
-  });
+  let worker: Override | undefined;
+  await serveDist(context, path => worker?.(path));
   const page = await context.newPage();
 
   // A first visit follows the reader's dark preference and the map, starting
@@ -77,6 +65,15 @@ try {
     await page.evaluate(() =>
       document.documentElement.classList.contains('dark'),
     ),
+  );
+  // It keeps following the preference while the page is open.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForFunction(
+    () => !document.documentElement.classList.contains('dark'),
+  );
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForFunction(() =>
+    document.documentElement.classList.contains('dark'),
   );
   await page.locator('#pauseBeacon', { hasText: 'Play' }).waitFor();
   assert.match(
@@ -90,14 +87,33 @@ try {
   );
   assert.equal(await page.locator('#variants').count(), 0);
 
-  // Keyboard only: the start link opens lesson 1 with its title focused, and
-  // the lighthouse answers Enter with a visible focus ring.
-  await page.locator('#begin').focus();
+  // Keyboard only: Tab reaches the start link, which opens lesson 1 with its
+  // title focused. From there Tab reaches the lighthouse, which shows a focus
+  // ring and answers Enter, then the editor, and Tab leaves the editor again.
+  const tabTo = async (selector: string, limit = 40) => {
+    for (let i = 0; i < limit; i++) {
+      await page.keyboard.press('Tab');
+      if (
+        await page
+          .locator(selector)
+          .evaluate(
+            e =>
+              e === document.activeElement ||
+              e.contains(document.activeElement),
+          )
+      ) {
+        return;
+      }
+    }
+    assert.fail(`Tab never reached ${selector}`);
+  };
+  await page.locator('body').focus();
+  await tabTo('#begin');
   await page.keyboard.press('Enter');
   await page
     .locator('#title:focus', { hasText: 'Turn on the light' })
     .waitFor();
-  await page.locator('#tower').focus();
+  await tabTo('#tower');
   assert.notEqual(
     await page
       .locator('#tower')
@@ -106,6 +122,15 @@ try {
   );
   await page.keyboard.press('Enter');
   await status(page, 'Light on');
+  await tabTo('#towerCode .cm-content');
+  await page.keyboard.press('Tab');
+  assert.equal(
+    await page.evaluate(() =>
+      Boolean(document.activeElement?.closest('.cm-content')),
+    ),
+    false,
+    'Tab leaves the editor',
+  );
 
   // Lessons lists every lesson in manifest order. Each stable link opens its
   // lesson, and Next walks the chapter back to the map.
@@ -141,6 +166,50 @@ try {
   await noSidewaysScroll(page, 'the map at 360 px');
   assert.ok(await page.locator('#beacon').isVisible());
   await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Each optional challenge: the starter fails its check, the worked solution
+  // passes, and the learner's draft is what gets checked.
+  for (const id of challenges) {
+    await page.goto(learn + '#' + id);
+    await status(page, /Light|Signal|Waiting/);
+    const check = page.locator('#check');
+    const feedback = page.locator('#feedback');
+    const { success } = JSON.parse(
+      readFileSync(join(lessonsDir, id, 'check.json'), 'utf8'),
+    );
+    await check.click();
+    await feedback
+      .filter({ hasNotText: 'Checking…' })
+      .filter({ hasText: /./ })
+      .waitFor();
+    assert.notEqual(await feedback.innerText(), success, `${id} starter`);
+    if (await page.locator('#towerScript').isVisible()) {
+      await page.locator('#towerScript').click();
+    }
+    await replaceDraft(
+      page,
+      readFileSync(join(lessonsDir, id, 'solution.talk'), 'utf8'),
+    );
+    await check.click();
+    await feedback.filter({ hasText: success }).waitFor();
+    await page.locator('#reset').click();
+  }
+
+  // Pause holds an active Run, refuses another click, and Resume lets it
+  // finish where it left off.
+  await page.goto(learn + '#flash');
+  await status(page, 'Light off');
+  await page.locator('#tower').click();
+  await status(page, /Light on · 1 waiting/);
+  await page.locator('#watch summary').click();
+  await page.locator('#pause').click();
+  await status(page, 'Light on · paused');
+  await page.locator('#tower').click();
+  await page.locator('#message', { hasText: 'Resume the Run' }).waitFor();
+  await page.waitForTimeout(2500);
+  await status(page, 'Light on · paused');
+  await page.locator('#pause', { hasText: 'Resume' }).click();
+  await status(page, /^Light off$/);
 
   // A syntax error stops the scene with an explanation. Reset recovers.
   await page.goto(learn + '#signal');
