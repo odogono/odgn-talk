@@ -15,8 +15,8 @@ defmodule NorthTalk.Artifact do
   """
 
   # The release CI's `Elixir reactor` workflow published, and its digest.
-  @release "reactor-v0.38.0"
-  @sha256 "d1902602f5172231b857767bcf3260416ac89f966762343287a1a7ae5d9e03be"
+  @release "reactor-v0.39.0"
+  @sha256 "2ffa39f6526c45446bcd42751ac2f5e95e223bf259670ce900d500a0f226c98a"
   @repository "odogono/odgn-talk"
 
   # What this Host reads: the save format it was written against, and the
