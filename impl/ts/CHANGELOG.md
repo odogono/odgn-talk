@@ -7,6 +7,12 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
+### Added
+
+- **spec:** A fire-and-forget Operation may now be declared Segment-bound, and the standard `timer` factory takes an optional Segment Coordinator, so a timer scheduled in a Segment that rolls back is discarded with it whichever call came first (#2556).
+
 ## [0.14.0] - 2026-12-15
 
 ### Breaking
