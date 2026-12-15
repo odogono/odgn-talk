@@ -164,7 +164,7 @@ try {
   await status(page, 'Stopped · edit and Run');
   assert.match(
     await page.locator('#message').innerText(),
-    /too many steps|line limit|Fuel/i,
+    /too many steps|line limit|fuel/i,
   );
   await page.locator('#reset').click();
   await page.locator('#tower').click();
