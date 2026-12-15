@@ -224,8 +224,8 @@ func (c *Core) defineCapabilityAs(name string, lifecycle *SegmentLifecycle, coor
 		if op.Cost.Fuel < 0 || op.Cost.Alloc < 0 || op.Cost.Fuel > 9007199254740991 || op.Cost.Alloc > 9007199254740991 {
 			return invalid("invalid Operation cost")
 		}
-		if op.SegmentBound && (op.Mode != Immediate || lifecycle == nil && coordinate == nil) {
-			return invalid("Segment-bound Operations require immediate mode and lifecycle hooks")
+		if op.SegmentBound && (op.Mode == Suspending || lifecycle == nil && coordinate == nil) {
+			return invalid("Segment-bound Operations require immediate or fire-and-forget mode and lifecycle hooks")
 		}
 		switch op.Metering {
 		case "":

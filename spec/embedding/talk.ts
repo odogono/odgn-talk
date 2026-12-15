@@ -352,6 +352,7 @@ export interface SuspendingOp<B, A extends readonly Shape[] = Shape[], R = Shape
 }
 export interface FireOp<B, A extends readonly Shape[] = Shape[], R = Shape> extends OpBase<A, R> {
   mode: "fire-and-forget";
+  segmentBound?: boolean; // absent/false: final at the call (ADR 0205)
   fire(call: Call<B, PlainResult<R>>, ...args: PlainArgs<A>): void;
 }
 export type Operation<B, A extends readonly Shape[] = Shape[], R = Shape> =
@@ -725,7 +726,8 @@ export interface Core {
   clockCapability(costs: Costs): CapabilityDef<void>;
   calendarCapability(impl: CalendarImpl, costs: Costs): CapabilityDef<string>; // binding: default zone
   localeCapability(impl: LocaleImpl, costs: Costs): CapabilityDef<string>;     // binding: default tag
-  timerCapability(impl: TimerImpl, costs: Costs): CapabilityDef<unknown>;
+  /** With a lifecycle or coordinator, schedule and cancel are Segment-bound (ADR 0205). */
+  timerCapability(impl: TimerImpl, costs: Costs, segment?: SegmentLifecycle<unknown> | CoordinatedLifecycle<unknown>): CapabilityDef<unknown>;
   consoleCapability(impl: ConsoleImpl, costs: Costs): CapabilityDef<unknown>;
   storeCapability(impl: StoreImpl, costs: Costs): CapabilityDef<string>;      // binding: the Store's name; impl coordinates every binding
   /** Optional for Hosts. perStep is whole Fuel charged before each SQLite step; a bad one throws "invalid value". */

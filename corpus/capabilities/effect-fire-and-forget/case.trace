@@ -1,0 +1,160 @@
+# Segment-bound fire-and-forget Operations (#2556); first blessing approved by the maintainer on 2026-12-15.
+# A fire-and-forget post shares the coordinator ecs with the immediate change.
+# Whichever comes first enrolls w and runs begin before the Host sees it
+# (postFirst, changeFirst), including alone. A Limit Fault rolls back both
+# orders; a suspension commits the first Segment and the resumed post begins
+# a second. A notify through m, on its own coordinator, conflicts before the
+# Host; a failed begin runs no Fire. A Segment-bound tell leaves it as an
+# earlier ask left it (keepsIt); a failed Fire leaves w enrolled, so the
+# later change joins it and one commit covers both (fireFails); a call the
+# Run can't pay for faults before begin (tooCostly); and an unknown begin
+# stops the Group (beginUnknown).
+
+> load s identity=b1559684a445d5a5ba28e9f6df72a7333ea2044c18df1342c40c99206ea8d894
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=commit status=ok
+> stub world.change value=nothing
+> deliver d1 to=s message=postFirst
+> pump clock=2026-12-15T00:00:00Z
+effect s/r1.s1 grant=w phase=begin status=ok
+call s/r1.c1 op=w.post args=["a"]
+call s/r1.c2 op=w.change args=[] result=nothing
+effect s/r1.s1 grant=w phase=commit status=ok
+seg s/r1 start delivery=d1 handler=postFirst clause=1 fuel=35 alloc=8 state=16 end=return
+run s/r1 outcome=completed delivery=d1 handler=postFirst fuel=35 alloc=8
+pumped state=idle fuel=35
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=commit status=ok
+> stub world.change value=nothing
+> deliver d2 to=s message=changeFirst
+> pump clock=2026-12-15T00:00:00Z
+effect s/r2.s1 grant=w phase=begin status=ok
+call s/r2.c1 op=w.change args=[] result=nothing
+call s/r2.c2 op=w.post args=["b"]
+effect s/r2.s1 grant=w phase=commit status=ok
+seg s/r2 start delivery=d2 handler=changeFirst clause=1 fuel=35 alloc=8 state=16 end=return
+run s/r2 outcome=completed delivery=d2 handler=changeFirst fuel=35 alloc=8
+pumped state=idle fuel=35
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=commit status=ok
+> deliver d3 to=s message=alone
+> pump clock=2026-12-15T00:00:00Z
+effect s/r3.s1 grant=w phase=begin status=ok
+call s/r3.c1 op=w.post args=["c"]
+effect s/r3.s1 grant=w phase=commit status=ok
+seg s/r3 start delivery=d3 handler=alone clause=1 fuel=22 alloc=0 state=16 end=return
+run s/r3 outcome=completed delivery=d3 handler=alone fuel=22 alloc=0
+pumped state=idle fuel=22
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=rollback status=ok
+> stub world.change value=nothing
+> deliver d4 to=s message=postThenFault
+> pump clock=2026-12-15T00:00:00Z
+effect s/r4.s1 grant=w phase=begin status=ok
+call s/r4.c1 op=w.post args=["d"]
+call s/r4.c2 op=w.change args=[] result=nothing
+fault s/r4 limit=fuel at=s:35 pos=23:3 rollback=[count]
+effect s/r4.s1 grant=w phase=rollback status=ok
+seg s/r4 start delivery=d4 handler=postThenFault clause=1 fuel=120 alloc=8 state=16 end=fault
+run s/r4 outcome=limit-fault delivery=d4 handler=postThenFault limit=fuel fuel=120 alloc=8
+pumped state=idle fuel=120
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=rollback status=ok
+> stub world.change value=nothing
+> deliver d5 to=s message=changeThenFault
+> pump clock=2026-12-15T00:00:00Z
+effect s/r5.s1 grant=w phase=begin status=ok
+call s/r5.c1 op=w.change args=[] result=nothing
+call s/r5.c2 op=w.post args=["e"]
+fault s/r5 limit=fuel at=s:45 pos=31:3 rollback=[count]
+effect s/r5.s1 grant=w phase=rollback status=ok
+seg s/r5 start delivery=d5 handler=changeThenFault clause=1 fuel=120 alloc=8 state=16 end=fault
+run s/r5 outcome=limit-fault delivery=d5 handler=changeThenFault limit=fuel fuel=120 alloc=8
+pumped state=idle fuel=120
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=commit status=ok
+> deliver d6 to=s message=suspend
+> pump clock=2026-12-15T00:00:00Z
+effect s/r6.s1 grant=w phase=begin status=ok
+call s/r6.c1 op=w.post args=["f"]
+call s/r6.c2 op=w.later args=[]
+effect s/r6.s1 grant=w phase=commit status=ok
+seg s/r6 start delivery=d6 handler=suspend clause=1 fuel=26 alloc=0 state=240 end=ask-wait
+pumped state=idle fuel=26 next=2026-12-15T00:00:30Z
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=commit status=ok
+> answer s/r6.c2 value=nothing
+> pump clock=2026-12-15T00:00:01Z
+effect s/r6.s2 grant=w phase=begin status=ok
+call s/r6.c3 op=w.post args=["g"]
+effect s/r6.s2 grant=w phase=commit status=ok
+seg s/r6 resume fuel=20 alloc=8 state=16 end=return
+run s/r6 outcome=completed delivery=d6 handler=suspend fuel=46 alloc=8
+pumped state=idle fuel=20
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=commit status=ok
+> deliver d7 to=s message=conflict
+> pump clock=2026-12-15T00:00:01Z
+effect s/r7.s1 grant=w phase=begin status=ok
+call s/r7.c1 op=w.post args=["h"]
+raise s/r7 code="segment participant conflict" at=s:63 pos=46:5
+effect s/r7.s1 grant=w phase=commit status=ok
+seg s/r7 start delivery=d7 handler=conflict clause=1 fuel=32 alloc=0 state=44 end=return
+run s/r7 outcome=completed delivery=d7 handler=conflict fuel=32 alloc=0
+pumped state=idle fuel=32
+> stub-effect s.w phase=begin status=failed
+> deliver d8 to=s message=beginFailed
+> pump clock=2026-12-15T00:00:01Z
+effect s/r8.s1 grant=w phase=begin status=failed
+effect-failure s/r8 grant=w segment=s/r8.s1 phase=begin status=failed
+raise s/r8 code="host error" at=s:79 pos=54:5
+seg s/r8 start delivery=d8 handler=beginFailed clause=1 fuel=31 alloc=0 state=26 end=return
+run s/r8 outcome=completed delivery=d8 handler=beginFailed fuel=31 alloc=0
+pumped state=idle fuel=31
+> stub world.read value=7
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=commit status=ok
+> deliver d9 to=s message=keepsIt
+> pump clock=2026-12-15T00:00:01Z
+call s/r9.c1 op=w.read args=[] result=7
+effect s/r9.s1 grant=w phase=begin status=ok
+call s/r9.c2 op=w.post args=["j"]
+effect s/r9.s1 grant=w phase=commit status=ok
+seg s/r9 start delivery=d9 handler=keepsIt clause=1 fuel=35 alloc=16 state=16 end=return
+run s/r9 outcome=completed delivery=d9 handler=keepsIt fuel=35 alloc=16
+pumped state=idle fuel=35
+> vars
+vars s count=7
+> stub world.post error={}
+> stub world.change value=nothing
+> stub-effect s.w phase=begin status=ok
+> stub-effect s.w phase=commit status=ok
+> deliver d10 to=s message=fireFails
+> pump clock=2026-12-15T00:00:01Z
+effect s/r10.s1 grant=w phase=begin status=ok
+call s/r10.c1 op=w.post args=["k"] error={}
+call-failed s/r10.c1 op=w.post
+raise s/r10 code="host error" at=s:104 pos=68:5
+call s/r10.c2 op=w.change args=[] result=nothing
+effect s/r10.s1 grant=w phase=commit status=ok
+seg s/r10 start delivery=d10 handler=fireFails clause=1 fuel=44 alloc=8 state=26 end=return
+run s/r10 outcome=completed delivery=d10 handler=fireFails fuel=44 alloc=8
+pumped state=idle fuel=44
+> deliver d11 to=s message=tooCostly
+> pump clock=2026-12-15T00:00:01Z
+fault s/r11 limit=fuel at=s:121 pos=76:3
+seg s/r11 start delivery=d11 handler=tooCostly clause=1 fuel=0 alloc=0 state=26 end=fault
+run s/r11 outcome=limit-fault delivery=d11 handler=tooCostly limit=fuel fuel=0 alloc=0
+pumped state=idle fuel=0
+> stub-effect s.w phase=begin status=unknown
+> stub-effect s.w phase=rollback status=ok
+> deliver d12 to=s message=beginUnknown
+> pump clock=2026-12-15T00:00:01Z
+effect s/r12.s1 grant=w phase=begin status=unknown
+effect-failure s/r12 grant=w segment=s/r12.s1 phase=begin status=unknown
+effect s/r12.s1 grant=w phase=rollback status=ok
+seg s/r12 start delivery=d12 handler=beginUnknown clause=1 fuel=16 alloc=0 state=26 end=stop
+stopped s reason="effect state unknown" discarded=[s/r12]
+pumped state=stopped fuel=16
+> vars
+vars s count="host error"

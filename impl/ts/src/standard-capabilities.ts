@@ -4,8 +4,10 @@ import {
   defineValueCapability,
   type Call,
   type CapabilityDef,
+  type CoordinatedLifecycle,
   type Cost,
   type ReleaseHook,
+  type SegmentLifecycle,
   type ValueOperation,
   type Shape,
 } from './capabilities';
@@ -94,6 +96,11 @@ export const clockCapability = (costs: Costs): CapabilityDef<void> =>
 export const timerCapability = (
   impl: TimerImpl,
   costs: Costs,
+  /**
+   * A lifecycle or coordinator makes `schedule` and `cancel` Segment-bound,
+   * so the implementation stages timers until the Segment commits (ADR 0205).
+   */
+  segment?: SegmentLifecycle<unknown> | CoordinatedLifecycle<unknown>,
 ): CapabilityDef<unknown> => {
   if (
     !impl ||
@@ -103,23 +110,35 @@ export const timerCapability = (
     throw new HostError('invalid value', 'Timer needs Schedule and Cancel');
   }
   return fixed(
-    defineValueCapability<unknown>('timer', {
-      schedule: {
-        mode: 'fire-and-forget',
-        args: [textShape, instantShape, textShape, dataListShape],
-        errors: [],
-        cost: costOf(costs, 'schedule'),
-        fire: (call, name, at, message, args) =>
-          impl.schedule(call, name!.asText()!, at!, message!.asText()!, args!),
+    defineValueCapability<unknown>(
+      'timer',
+      {
+        schedule: {
+          mode: 'fire-and-forget',
+          args: [textShape, instantShape, textShape, dataListShape],
+          errors: [],
+          cost: costOf(costs, 'schedule'),
+          ...(segment ? { segmentBound: true } : {}),
+          fire: (call, name, at, message, args) =>
+            impl.schedule(
+              call,
+              name!.asText()!,
+              at!,
+              message!.asText()!,
+              args!,
+            ),
+        },
+        cancel: {
+          mode: 'fire-and-forget',
+          args: [textShape],
+          errors: [],
+          cost: costOf(costs, 'cancel'),
+          ...(segment ? { segmentBound: true } : {}),
+          fire: (call, name) => impl.cancel(call, name!.asText()!),
+        },
       },
-      cancel: {
-        mode: 'fire-and-forget',
-        args: [textShape],
-        errors: [],
-        cost: costOf(costs, 'cancel'),
-        fire: (call, name) => impl.cancel(call, name!.asText()!),
-      },
-    }),
+      segment,
+    ),
   );
 };
 

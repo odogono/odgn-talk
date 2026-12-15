@@ -103,7 +103,9 @@ export const operationData = (name: string, op: ValueOperation<unknown>) => ({
             : { closes: op.scope.closes },
       }
     : {}),
-  ...(op.mode === 'immediate' && op.segmentBound ? { segmentBound: true } : {}),
+  ...(op.mode !== 'suspending' && op.segmentBound
+    ? { segmentBound: true }
+    : {}),
   ...(op.command ? { command: true } : {}),
   ...(op.mode !== 'fire-and-forget' && op.metering
     ? { metering: op.metering }

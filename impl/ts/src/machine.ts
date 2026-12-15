@@ -5258,7 +5258,7 @@ export class Run {
         throw new ScriptError('scope not open', fields, true);
       }
     }
-    const segmentBound = op.mode === 'immediate' && op.segmentBound;
+    const segmentBound = op.mode !== 'suspending' && op.segmentBound;
     const conflict =
       segmentBound && this.participant.conflict(grantName, grant);
     if (conflict) {

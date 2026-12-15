@@ -1281,6 +1281,8 @@ export type FireOp<B, A extends readonly Shape[] = Shape[], R = Shape> = OpBase<
 > & {
   fire(call: Call<B, PlainResult<R>>, ...args: PlainArgs<A>): void;
   mode: 'fire-and-forget';
+  /** Enrolls in the calling Segment's participant (ADR 0205). */
+  segmentBound?: boolean;
 };
 /** An Operation whose Host function takes the JS forms of its Shapes (#1420). */
 export type Operation<B, A extends readonly Shape[] = Shape[], R = Shape> =
@@ -1306,6 +1308,7 @@ export type ValueSuspendingOp<B> = OpBase & {
 export type ValueFireOp<B> = OpBase & {
   fire(call: Call<B>, ...args: Value[]): void;
   mode: 'fire-and-forget';
+  segmentBound?: boolean;
 };
 export type ValueOperation<B> =
   ValueImmediateOp<B> | ValueSuspendingOp<B> | ValueFireOp<B>;
@@ -1506,9 +1509,9 @@ export const defineValueCapability = <B = void>(
     ) {
       invalidValue('segmentBound must be Boolean');
     }
-    if (metadata.segmentBound && (op.mode !== 'immediate' || !lifecycle)) {
+    if (metadata.segmentBound && (op.mode === 'suspending' || !lifecycle)) {
       invalidValue(
-        'Segment-bound Operations require immediate mode and lifecycle hooks',
+        'Segment-bound Operations require immediate or fire-and-forget mode and lifecycle hooks',
       );
     }
     const scope = metadata.scope;

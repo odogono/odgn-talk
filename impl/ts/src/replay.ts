@@ -424,6 +424,8 @@ const capabilitiesOf = (
               ),
           },
           costs,
+          // A Grant naming a coordinator gets the Segment-bound form (ADR 0205).
+          coordinated.has('timer') ? { coordinator } : undefined,
         ),
       );
     } else if (capability === 'calendar') {

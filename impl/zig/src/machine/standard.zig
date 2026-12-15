@@ -442,8 +442,9 @@ pub fn declare(gpa: Allocator, which: Which, name: []const u8) !caps.Operation {
 /// `http` declares only the Operations given one; the
 /// contexts the Operations need are appended to `contexts`, which the
 /// caller frees with the definition.
-/// A Capability with Segment-bound Operations, `store`, also takes how its
-/// Grants map to Segment Coordinators.
+/// A Capability with Segment-bound Operations, `store`, `sqlite` or a
+/// coordinated `timer`, also takes how its Grants map to Segment
+/// Coordinators.
 pub fn define(gpa: Allocator, which: Which, impl: []const ?caps.HostFn, costs: []const caps.Cost, contexts: *std.ArrayList(*Context), coordinator_of: ?caps.CoordinatorOf) !*caps.Capability {
     const ops = operations(which);
     // `http` leaves out each Operation without a Host function.
@@ -457,6 +458,8 @@ pub fn define(gpa: Allocator, which: Which, impl: []const ?caps.HostFn, costs: [
         at += 1;
         op.* = try declare(gpa, which, name);
         op.cost = costs[i];
+        // A timer given a coordinator stages its timers with the Segment (ADR 0205).
+        if (which == .timer and coordinator_of != null) op.segment_bound = true;
         const context = try gpa.create(Context);
         context.* = .{ .gpa = gpa, .which = which, .name = op.name, .impl = impl[i] orelse .{ .call = refuse } };
         try contexts.append(gpa, context);

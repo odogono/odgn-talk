@@ -1807,7 +1807,7 @@ kinds = ["trace", "disassembly"]
 [[setup]]
 table = "operations"
 key = "segmentBound"
-is = "optional boolean, false by default; true enrolls this named Grant in its Segment's participant and requires immediate mode; the case runner supplies all three lifecycle hooks"
+is = "optional boolean, false by default; true enrolls this named Grant in its Segment's participant and requires immediate or fire-and-forget mode; the case runner supplies all three lifecycle hooks"
 kinds = ["trace", "disassembly"]
 
 [[setup]]

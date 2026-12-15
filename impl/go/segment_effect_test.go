@@ -22,18 +22,18 @@ func TestSegmentCapabilityDefinitions(t *testing.T) {
 			t.Fatal("incomplete lifecycle accepted")
 		}
 	}
-	for _, mode := range []Mode{Suspending, FireAndForget} {
-		bad := op
-		bad.Mode = mode
-		bad.Do = nil
-		if mode == Suspending {
-			bad.Start = func(*Call, []Value) error { return nil }
-		} else {
-			bad.Fire = func(*Call, []Value) error { return nil }
-		}
-		if _, err := c.DefineSegmentCapability("r", hooks, bad); err == nil {
-			t.Fatal("non-immediate participant accepted")
-		}
+	// A fire-and-forget Operation may be Segment-bound, a suspending one never (ADR 0205).
+	suspending := op
+	suspending.Mode, suspending.Do, suspending.Result = Suspending, nil, NothingShape
+	suspending.Start = func(*Call, []Value) error { return nil }
+	if _, err := c.DefineSegmentCapability("r", hooks, suspending); err == nil {
+		t.Fatal("suspending participant accepted")
+	}
+	fire := op
+	fire.Mode, fire.Do, fire.Result = FireAndForget, nil, Shape{}
+	fire.Fire = func(*Call, []Value) error { return nil }
+	if _, err := c.DefineSegmentCapability("f", hooks, fire); err != nil {
+		t.Fatal("fire-and-forget participant refused:", err)
 	}
 	open := op
 	open.Name = "open"
@@ -350,5 +350,87 @@ func TestOwnerDisposalRollsBackParticipantWithoutScriptFinally(t *testing.T) {
 	_, failed := p.Result()
 	if err != nil || r.State != Stopped || staged != 0 || rollbacks != 1 || cleanup != 0 || failed == nil || !g.Inspect().Scripts[0].Vars[0].Val.Equal(Int(0)) {
 		t.Fatal(r, err, failed, staged, rollbacks, cleanup, g.Inspect())
+	}
+}
+
+type stagedTimers struct{ events *[]string }
+
+func (s stagedTimers) Schedule(_ *Call, name string, _ Value, _ string, _ Value) error {
+	*s.events = append(*s.events, "schedule "+name)
+	return nil
+}
+
+func (s stagedTimers) Cancel(_ *Call, name string) error {
+	*s.events = append(*s.events, "cancel "+name)
+	return nil
+}
+
+// A timer scheduled before a World change on one coordinator rolls back with
+// it on a Limit Fault, as one scheduled after it does (ADR 0205).
+func TestCoordinatedTimerRollsBackWithItsCoordinator(t *testing.T) {
+	for _, order := range []string{"timer", "world"} {
+		c := New()
+		var events []string
+		grants := func(ctx SegmentContext) string {
+			names := make([]string, len(ctx.Grants))
+			for i, g := range ctx.Grants {
+				names[i] = g.GrantName
+			}
+			return strings.Join(names, ",")
+		}
+		coordinator := &SegmentLifecycle{
+			Begin: func(ctx SegmentContext) EffectResult {
+				events = append(events, "begin "+ctx.GrantName)
+				return effectOK(ctx)
+			},
+			Commit: func(ctx SegmentContext) EffectResult {
+				events = append(events, "commit "+grants(ctx))
+				return effectOK(ctx)
+			},
+			Rollback: func(ctx SegmentContext) EffectResult {
+				events = append(events, "rollback "+grants(ctx))
+				return effectOK(ctx)
+			},
+		}
+		mapping := func(any) *SegmentLifecycle { return coordinator }
+		world, err := c.DefineCoordinatedCapability("world", mapping, Operation{Name: "change", Mode: Immediate, SegmentBound: true, Result: NothingShape, Do: func(*Call, []Value) (Value, error) {
+			events = append(events, "change")
+			return Nothing, nil
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.CoordinatedTimerCapability(stagedTimers{&events}, Costs{"schedule": {Fuel: 1}, "cancel": {Fuel: 1}}, nil); err == nil {
+			t.Fatal("nil coordinator mapping accepted")
+		}
+		timer, err := c.CoordinatedTimerCapability(stagedTimers{&events}, Costs{"schedule": {Fuel: 1}, "cancel": {Fuel: 1}}, mapping)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := "tell timer to schedule \"wake\", at, \"tick\", []\nask world to change\n"
+		if order == "world" {
+			body = "ask world to change\ntell timer to schedule \"wake\", at, \"tick\", []\n"
+		}
+		g := c.NewGroup(GroupOptions{})
+		s, err := g.Load(LoadOptions{Name: "s", Limits: Limits{FuelPerRun: 100}, Grants: map[string]*Grant{"world": world.GrantAll(nil), "timer": timer.GrantAll(nil)}, Source: "on go at\n" + body + "repeat forever\nend repeat\nend go\n"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at, _ := Instant(100, 0)
+		if _, err := s.Deliver(Message{Name: "go", Args: []Value{at}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.Pump(time.Unix(100, 0).UTC(), PumpOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		other := map[string]string{"timer": "world", "world": "timer"}[order]
+		first, second := "schedule wake", "change"
+		if order == "world" {
+			first, second = second, first
+		}
+		want := []string{"begin " + order, first, second, "rollback " + order + "," + other}
+		if !slices.Equal(events, want) {
+			t.Fatal(order, events)
+		}
 	}
 }
