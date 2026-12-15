@@ -9,6 +9,16 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
+### Added
+
+- **spec:** A fire-and-forget Operation may now be declared Segment-bound, and the standard `timer` factory takes an optional Segment Coordinator, so a timer scheduled in a Segment that rolls back is discarded with it whichever call came first (#2556).
+
+### Fixed
+
+- **go:** Embed the released `reactor-v0.39.0`, which lets fire-and-forget Operations and the standard `timer` be Segment-bound, so `CoreVersions()` reports `zig/0.39.0` (#2556).
+
 ## [0.8.0] - 2026-12-15
 
 ### Breaking
