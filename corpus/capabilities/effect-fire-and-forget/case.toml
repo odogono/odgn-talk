@@ -23,6 +23,22 @@ segmentBound = true
 
 [[operations]]
 capability = "world"
+name = "read"
+mode = "immediate"
+args = []
+result = "any"
+cost = { fuel = 1 }
+
+[[operations]]
+capability = "world"
+name = "big"
+mode = "fire-and-forget"
+args = []
+cost = { fuel = 1000 }
+segmentBound = true
+
+[[operations]]
+capability = "world"
 name = "later"
 mode = "suspending"
 args = []

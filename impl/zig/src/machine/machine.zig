@@ -9741,6 +9741,9 @@ pub const Group = struct {
             // A failed begin leaves the call's declared cost spent.
             m.declared = decl.cost.fuel;
             m.alloc_extra = decl.cost.alloc;
+            // A call the Run can't pay for faults before begin, as the
+            // lifecycle contract orders it: checks and charges first.
+            try g.coverCharge(run, costs.chargeInstruction(ins.op, m));
             g.enroll(run, granted, try where.pairs()) catch |err| {
                 if (err != error.Deferred) return err;
                 // The instruction is made again once the Host answers.

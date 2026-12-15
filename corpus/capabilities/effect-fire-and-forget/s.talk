@@ -56,3 +56,26 @@ on beginFailed
     put the code of e into count
   end try
 end beginFailed
+
+on keepsIt
+  ask w to read
+  tell w to post "j"
+  put it into count
+end keepsIt
+
+on fireFails
+  try
+    tell w to post "k"
+  catch e
+    put the code of e into count
+  end try
+  ask w to change
+end fireFails
+
+on tooCostly
+  tell w to big
+end tooCostly
+
+on beginUnknown
+  tell w to post "l"
+end beginUnknown

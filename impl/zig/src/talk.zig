@@ -3144,15 +3144,18 @@ export fn talk_define_segment_capability(c: *Core, name: ?[*]const u8, len: usiz
     return defineCapability(c, name, len, ops, ops_len, options, options_len, .{ .call = ownCoordinator, .context = @constCast(l) }, false, out);
 }
 
+/// A Host's binding-to-coordinator mapping, which the Core owns.
+fn addMapping(c: *Core, f: CoordinatorFn, context: ?*anyopaque) error{OutOfMemory}!*Mapping {
+    const m = try c.gpa.create(Mapping);
+    errdefer c.gpa.destroy(m);
+    m.* = .{ .call = f, .context = context };
+    try c.mappings.append(c.gpa, m);
+    return m;
+}
+
 export fn talk_define_coordinated_capability(c: *Core, name: ?[*]const u8, len: usize, ops: ?[*]const Operation, ops_len: usize, coordinator: ?CoordinatorFn, context: ?*anyopaque, options: ?[*]const CapabilityOption, options_len: usize, out: *?*caps.Capability) HostErrorCode {
     out.* = null;
-    const f = coordinator orelse return .invalid_value;
-    const m = c.gpa.create(Mapping) catch return .out_of_memory;
-    m.* = .{ .call = f, .context = context };
-    c.mappings.append(c.gpa, m) catch {
-        c.gpa.destroy(m);
-        return .out_of_memory;
-    };
+    const m = addMapping(c, coordinator orelse return .invalid_value, context) catch |err| return status(err);
     return defineCapability(c, name, len, ops, ops_len, options, options_len, .{ .call = mappedCoordinator, .context = m }, false, out);
 }
 
@@ -3575,13 +3578,7 @@ export fn talk_timer_capability(c: *Core, impl: *const TimerImpl, costs: ?*const
 /// (ADR 0205).
 export fn talk_coordinated_timer_capability(c: *Core, impl: *const TimerImpl, costs: ?*const Costs, coordinator: ?CoordinatorFn, context: ?*anyopaque, out: *?*caps.Capability) HostErrorCode {
     out.* = null;
-    const f = coordinator orelse return .invalid_value;
-    const m = c.gpa.create(Mapping) catch return .out_of_memory;
-    m.* = .{ .call = f, .context = context };
-    c.mappings.append(c.gpa, m) catch {
-        c.gpa.destroy(m);
-        return .out_of_memory;
-    };
+    const m = addMapping(c, coordinator orelse return .invalid_value, context) catch |err| return status(err);
     return defineStandardWith(c, .timer, &.{ impl.cancel, impl.schedule }, &.{}, impl.context, costs, .{ .call = mappedCoordinator, .context = m }, out);
 }
 

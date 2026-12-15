@@ -13,7 +13,7 @@ ADR 0048 let only immediate Operations be Segment-bound, so a fire-and-forget ef
 ## Consequences
 
 - **The rule:** `segmentBound` may be true on an immediate or fire-and-forget Operation, never a suspending one. Capability Scopes and every form of metering stay immediate-only. A Segment-bound `tell` enrols its Grant and invokes `begin` after checks and charges and before `Fire`, raises `segment participant conflict` before it is charged, and leaves `it` unchanged.
-- **`timer`:** its factory takes an optional coordinator, as `defineCapability` takes a lifecycle. With one, `schedule` and `cancel` are declared Segment-bound; without one, its declarations are unchanged. The two forms have different Group Fingerprints. A Message Layer Host sends either form, and a `case.toml` `timer` Grant that names a `coordinator` gets the Segment-bound one.
+- **`timer`:** its factory takes an optional coordinator, as `defineCapability` takes a lifecycle. With one, `schedule` and `cancel` are declared Segment-bound; without one, its declarations are unchanged. The two forms have different Group Fingerprints. A Message Layer Host sends either form, and a case whose `timer` Grant names a `coordinator` gets the Segment-bound one.
 - **`console` and `say`** are unchanged.
 - **Still final:** messages, property writes and fire-and-forget calls that are not Segment-bound. The Host still decides what it can stage; sending an external message at the call is irreversible whatever it declares.
 - No Script syntax or language version changes.
