@@ -515,6 +515,23 @@ code {
   color: var(--sea);
   font-weight: 600;
 }
+#transfer {
+  border-top: 1px solid var(--line);
+  padding-top: 19px;
+}
+#transfer > * + * {
+  margin-top: 10px;
+}
+#transfer h2 {
+  margin-bottom: 0;
+}
+#transferOpen {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-weight: 600;
+}
 #colours {
   display: flex;
   gap: 12px;

@@ -9,7 +9,8 @@
     "preview": "wrangler dev",
     "typecheck": "bun --bun astro sync >/dev/null && tsc",
     "test": "bun test tests",
-    "test:beacon": "bun tests/beacon.browser.ts"
+    "test:beacon": "bun tests/beacon.browser.ts",
+    "test:folio": "bun tests/folio.browser.ts"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.7",

@@ -12,9 +12,10 @@ bun run --cwd tooling/site build   # write dist/, then fail on any broken site l
 bun run --cwd tooling/site preview # serve dist/ through the Worker with wrangler dev
 bun run --cwd tooling/site test    # site and Workshop tests
 bun run --cwd tooling/site test:beacon # after build, exercise the map controls in Playwright Chromium
+bun run --cwd tooling/site test:folio # after build, open lesson 8 in the built Folio and play it
 ```
 
-The [beacon browser test](tests/beacon.browser.ts) serves the built files inside Playwright. If Chromium is missing, run `bunx playwright install chromium` from `tooling/site`.
+The [beacon](tests/beacon.browser.ts) and [Folio handoff](tests/folio.browser.ts) browser tests serve the built files inside Playwright. If Chromium is missing, run `bunx playwright install chromium` from `tooling/site`.
 
 ## Published files
 
@@ -48,7 +49,7 @@ Run `bun run --cwd tooling/site dev` and visit `/learn/`. The [design brief](../
 - In Your lighthouse (`/learn/#yours`), choose a colour and press Preview on map. Cancel returns to the draft. Apply to map saves a separate copy of the Script locally. Reload, try a second colour and apply again to see Restore previous. Restore original brings back the gold double flash. Reset in the lesson leaves the map alone.
 - Try a syntax error or a wait longer than 30 seconds. The preview explains the problem and disables Apply. The saved signal stays intact. The map reports light and colour in text, offers Pause and starts paused for reduced motion.
 - Inspect opens the beam state, active Runs, countdowns and event log. Step through begins a click at the first executable line. Step advances to another source line or a wait deadline. The half-speed control slows the virtual clock. The inspector follows source lines, so several instructions on one line can share a stop.
-- Open in Folio transfers the objects and their Scripts as an editable Project. The illustration stays in the Workshop. Start Play in Folio and click the boat in lesson 7 or the lighthouse in the other lessons. The map’s automatic click and replay stay in the Workshop.
+- Open in Folio transfers the objects and their Scripts as an editable Project in a new tab. The illustration stays in the Workshop. Start Play in Folio and click the boat in lesson 7 or the lighthouse in the other lessons. The map’s automatic click and replay stay in the Workshop. Your lighthouse lists what travels in Take it to Folio. Each opening adds a Folio Project and leaves the Workshop draft and other Folio Projects alone.
 - The prototype saves the last lesson, theme and separate drafts in local browser storage when available. Reset restores the current starter. Full town customisation, other buildings, the Scratchpad, offline backups and replay are outside this walkthrough.
 - In development the bottom switcher compares `?variant=A` (guide on the left), `?variant=B` (stage on the left) and `?variant=C` (panorama above the text and editor). They share a narrow-screen layout. The static build uses A.
 

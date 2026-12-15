@@ -13,7 +13,7 @@ Set the optional `control` to `colours` for the hex colour picker, `boat` for a 
 
 ## Preview the map beacon
 
-[Your lighthouse](yours/lesson.md) uses `control: "beacon"`. Its starter is also the original map Script. Keep a primary click Handler and a hex fill assignment for the colour picker. The map runs one click to completion in a worker, sampling the beam at each settled deadline. A valid signal lights the beam, leaves at least 200 ms between changes and finishes within 30 seconds and 1,000 Pumps. A signal ending dark repeats after two seconds. One ending lit stays lit.
+[Your lighthouse](yours/lesson.md) uses `control: "beacon"`. Its starter is also the original map Script. Keep a primary click Handler and a hex fill assignment for the colour picker. The map runs one click to completion in a worker, sampling the beam at each settled deadline. A valid signal lights the beam, leaves at least 200 ms between changes and finishes within 30 seconds and 1,000 Pumps. A signal ending dark repeats after two seconds. One ending lit stays lit. The lesson also shows Take it to Folio, which says what travels before opening the copy. Keep that list true when the scene gains objects, artwork or Host behaviour. Open in Folio uses a Shared Link, which refuses a Project with assets. Such a lesson would need an importable `.folio` file instead.
 
 Only Apply to map saves the preview source. The map keeps the current and previous Scripts in one local storage entry separate from the lesson draft. It recreates the sequence when the map opens. Previewing, cancelling and resetting the editor never write this entry.
 
