@@ -498,6 +498,37 @@ test('Folio receives the two edited Scripts together', async () => {
 
 const yours = lessons.find(item => item.id === 'yours')!;
 
+test('every lesson opens in Folio as an asset-free copy of its objects and Scripts', async () => {
+  for (const lesson of lessons) {
+    const project = scenes[lesson.scene].project(lesson.source, lesson.boat);
+    // A Shared Link carries no assets; artwork would need a .folio file.
+    expect(project.assets).toEqual([]);
+    const url = await sharedLinkFor(project, 'https://northtalk.org/folio/');
+    const copy = await readSharedLink(sharedLinkOf(url)!);
+    expect(copy.pages).toHaveLength(1);
+    expect(copy.pages[0]!.elements.map(element => element.name)).toEqual(
+      lesson.boat === undefined
+        ? ['lighthouse', 'beam']
+        : ['lighthouse', 'beam', 'boat'],
+    );
+  }
+});
+
+test('Your lighthouse opens in Folio with the changed colour and timing', async () => {
+  const draft = yours.source
+    .replace('#ffcf68', '#61fbaa')
+    .replace('600 ms', '1500 ms');
+  const project = scenes[yours.scene].project(draft);
+  const url = await sharedLinkFor(project, 'https://northtalk.org/folio/');
+  const copy = await readSharedLink(sharedLinkOf(url)!);
+  const [tower] = copy.pages[0]!.elements;
+  expect(tower).toMatchObject({ name: 'lighthouse', script: draft });
+  expect(signalFrames(tower!.script!).frames.slice(0, 2)).toMatchObject([
+    { at: 0, visible: true, fill: '#61fbaa' },
+    { at: 1500, visible: false },
+  ]);
+});
+
 test('Your lighthouse runs the saved colour and rhythm on a fresh clock', () => {
   const source = yours.source
     .replace('#ffcf68', '#61fbaa')

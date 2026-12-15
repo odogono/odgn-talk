@@ -232,7 +232,16 @@ button('boat').onclick = button('boatScript').onclick = () =>
   selectObject('boat');
 button('towerScript').onclick = () => selectObject('lighthouse');
 
+// Open Folio's tab during the click, before the worker builds the link, so
+// a popup blocker sees the gesture. A new tab keeps this lesson and its draft
+// open, even when storage is blocked and the draft lives only in this page.
+let folioTab: Window | null | undefined;
+const dropFolioTab = () => {
+  folioTab?.close();
+  folioTab = undefined;
+};
 const disconnect = () => {
+  dropFolioTab();
   prediction.readOnly = false;
   button('tower').disabled = false;
   clearTimeout(ticking);
@@ -417,7 +426,13 @@ const run = (click: boolean, pair = false) => {
         if (import.meta.env.DEV) {
           url.pathname = '/folio/index.html';
         }
-        location.assign(url.href);
+        const tab = folioTab;
+        folioTab = undefined;
+        if (tab && !tab.closed) {
+          tab.location.href = url.href;
+        } else if (tab === null) {
+          location.assign(url.href);
+        }
         break;
       }
       case 'check':
@@ -500,12 +515,19 @@ button('speed').onclick = () => {
   slow = !slow;
   button('speed').setAttribute('aria-pressed', String(slow));
 };
-button('share').onclick = () => {
+const share = () => {
   if (!worker) {
     run(false);
   }
+  dropFolioTab();
+  folioTab = window.open('', '_blank');
+  if (folioTab) {
+    folioTab.opener = null;
+  }
   send({ kind: 'share', ...scripts() });
 };
+button('share').onclick = share;
+button('transferOpen').onclick = share;
 button('inspect').onclick = () => {
   watch.open = true;
   byId('scene').scrollIntoView({ block: 'start' });
@@ -595,6 +617,7 @@ const navigate = () => {
     (lesson.preview ? 'Preview · ' : 'Lesson ') +
     String(lesson.number).padStart(2, '0');
   byId('previewSignal').hidden = lesson.control !== 'beacon';
+  byId('transfer').hidden = lesson.control !== 'beacon';
   byId('colours').hidden =
     lesson.control !== 'colours' && lesson.control !== 'beacon';
   byId('experiment').hidden = lesson.control !== 'pair';

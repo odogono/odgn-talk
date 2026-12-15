@@ -16,4 +16,4 @@ Can you make two short flashes and one long one? Keep each change at least 200 m
 
 ## For programmers
 
-The map runs the saved Script in a fresh worker and replays the beam changes on a controlled clock. Open in Folio copies the Script, button and beam. The town artwork, automatic click and replay stay here.
+The map runs the saved Script in a fresh worker and replays the beam changes on a controlled clock. Open in Folio puts the Project in a Shared Link. Its address fragment never reaches a server, and opening it adds a copy rather than replacing a Project. A link can't carry images or sounds, so a Project with artwork would travel as a `.folio` file instead.
