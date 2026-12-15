@@ -3,9 +3,9 @@
 # its path. Its Fuel, allocation and state figures are Cost Model 0's, as the
 # TS Core blessed them.
 
-> load office identity=f1c2f31aa554b1bc398fda0f9636cfd4cf5a1ab12db79ed0d00c62e3cb0e3bf0
-> load desk identity=e79ecec467d22c50d912ac3adea21f1ad390c2bd17e233cf1b8d20c3d015dad7
-> load solo identity=9d3134a4d8b2e1916ce92a970740670010df89b747242b2b237ef766080233d4
+> load office identity=2c9c18544206af54f7b632d0a228bc8475a4bb724bc54cff03a25a47f84c97a0
+> load desk identity=3452a6dd72a6fbbb1e817dd9ee7aac49a158b867e4ba1239a718c849ee3e5d7a
+> load solo identity=be2c67e053ad1b97d1f816f4413b4e9740d543cab636e86ad6e2e0249dd03a45
 > set-parent object=<object room "desk"> parent=<object room "office">
 > set-parent object=<object room "drawer"> parent=<object room "desk">
 > deliver d1 to=desk message=go

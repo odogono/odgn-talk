@@ -1,8 +1,8 @@
 # Standard clock.now reads the Pump Clock, with no Stub or Host clock.
 # Library needs keep its Grant under GrantsAsUsed. A hidden save/restore
 # between Pumps must preserve the next microsecond-accurate reading.
-> add-library helper identity=0ac9b7eecdf89fa92f65ee09908a42f30412cb702de9238a09ed327c605443d2
-> load s identity=008b27ab3a97644a501f75890a59ed25e976314df3d648b6b63e27c616b41784
+> add-library helper identity=5c1557ad77f4daa059e4ac83aa69be0811dde990e69c30b9cf6e9dd4a0a7d1d9
+> load s identity=3ee3196b4ad45843bf3d33b97acb4152894db8083d7244bc541a4d84b0aca1be
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T10:00:00.123456Z
 call s/r1.c1 op=clock.now args=[] result=2026-10-02T10:00:00.123456Z

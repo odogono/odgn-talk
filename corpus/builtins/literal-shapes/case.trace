@@ -1,7 +1,7 @@
 # Unblessed: literal-value Shapes across shape declarations, Built-ins and Capability arguments (#2445); first blessing awaits human review.
 
-> load s identity=499a2d79c20756fb79fef3d02aea6b14a6f9087581bbeb6a970b9b754db23a38
-> load bad identity=87df5fcaef8e159940bd66fcdeabc7237b5771b6f844e1cffc86e4ea6710cc7e
+> load s identity=9bc4eb4db3c0b2af0e9a39d402ca5bb848f2573e580ff3ee6618d8bcd9cac618
+> load bad identity=c0df9e11faf9dc87888c442b3af416072adfb0ced1da7fef9ef6240fae2761db
 diag bad code="wrong argument" pos=4:22 end=4:32
 diag bad code="wrong argument" pos=5:25 end=5:28
 diag bad code="wrong argument" pos=6:22 end=6:23

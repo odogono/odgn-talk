@@ -5,7 +5,7 @@
 # The matches are pinned. Its Fuel, allocation and state figures are Cost
 # Model 0's, as the TS Core blessed them.
 
-> load search identity=90261ec64d6c8730b8f2df0de79c985213acbdbd1b8d7ca4dcef9ab2814d804a
+> load search identity=7d8b5d71e133668bb92a39384fe983d67d84139af585cd6ba3ba865bec27487a
 
 # 24 steps over three searches: from 0, from 3, and from 7, the end.
 > deliver d1 to=search message=go

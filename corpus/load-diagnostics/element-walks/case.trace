@@ -1,12 +1,12 @@
 # First blessing approved for #1627 on 2026-10-28; see docs/reviews/element-walks/README.md.
-> load guard-elements identity=07a9ea3614906ac26543a34b5eba9d8dae504cd365db7f27bb53158495bf6d0f
+> load guard-elements identity=9953ca71400eaac6e38c8e3bbd1a751a98c0c1313b3344a9ec46ea6b16f7341b
 diag guard-elements code="not in a guard" pos=1:15 end=1:18
-> load guard-every identity=ccfa8590138e25013d994c8d0fd8adcd160b722cd0102b7c7e33227547576033
+> load guard-every identity=99a58ba3a67613753ed6fd2e2488ca7ce04ad51c73a36c72edd901f3a1e305d2
 diag guard-every code="not in a guard" pos=1:15 end=1:20
-> load constant-elements identity=32150527f72eccc263459d74af2d2ccda1a94c0c6f27ae7d4d1651eb9393c6c4
+> load constant-elements identity=7a6c5a0b6f55a721a7391fc97833a22453d6833f9fa6335cf0f78fc765edddeb
 diag constant-elements code="not constant" pos=1:16 end=1:19
-> load every-delimited identity=70b1806e665d1509042f2215b911b98d7f4f0f6727933dfb6d85781add9ba4ab
+> load every-delimited identity=3f0a4f9eb38f33c7b70fe428ae93c6ea173112ff4ef39a4e8db53a9cf269a388
 diag every-delimited code="unexpected token" pos=2:33 end=2:42
-> load set-elements identity=e3e780032560dbbc5102aca2c9101da28649a952ee849fb53d7a8b7a37633cd9
+> load set-elements identity=7c531a87eacb58d1e20d72c755a38f97b119ca2965b1668c540fee3d45f89fc6
 diag set-elements code="not a container" pos=2:7 end=2:10
 > vars

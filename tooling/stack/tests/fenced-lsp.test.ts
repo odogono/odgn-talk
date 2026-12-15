@@ -14,7 +14,7 @@ const setup = (source: string) => {
     manifest: {
       kind: 'test',
       version: '1',
-      language: '1.0-rc.5',
+      language: '1.0-rc.6',
       grants: [],
       libraries: [],
       messages: [],

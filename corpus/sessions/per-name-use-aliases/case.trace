@@ -1,27 +1,27 @@
 # Unblessed: per-name use aliases (ADR 0201); first blessing awaits human review.
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="use pad, trim as tidy from text" identity=153145c64eb252fc54017ecc265cce0e0e740577320799aa47b07a46f04d3cc9
-> extend session source="on entry1" & newline & "return pad(" & quote & "a" & quote & ", 3) & " & quote & "|" & quote & " & tidy(" & quote & "  hi  " & quote & ")" & newline & "end entry1" & newline identity=da8a1e3c26ad87f591f4a1ec6347380070f47c6dc160fed48404747c3f21212a
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="use pad, trim as tidy from text" identity=af4e9d903b39399d57800cb2a9d21e3b7bda137d970584f55a3707884760c421
+> extend session source="on entry1" & newline & "return pad(" & quote & "a" & quote & ", 3) & " & quote & "|" & quote & " & tidy(" & quote & "  hi  " & quote & ")" & newline & "end entry1" & newline identity=97fd664bde1e13e9d40fe9274167183d94b59e5cf0152154266854ebc20dafa6
 > request d1 to=session message=entry1
 > pump clock=2026-10-08T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=611 alloc=1491 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 value="a  |hi" fuel=611 alloc=1491
 pumped state=idle fuel=611
-> extend session source="on entry2" & newline & "return functionName(tidy)" & newline & "end entry2" & newline identity=506f2671ae25b2cab4254046d4c5e49c693b56ae3ec2967cd041224f31003a7f
+> extend session source="on entry2" & newline & "return functionName(tidy)" & newline & "end entry2" & newline identity=2b6719f4854a3c4419c35ddf49b2aee945f7459ba88377d90c21c42f3affa13f
 > request d2 to=session message=entry2
 > pump clock=2026-10-08T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=12 alloc=52 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 value="trim" fuel=12 alloc=52
 pumped state=idle fuel=12
-> reload session carry=yes source="use trim as tidy from text" & newline & "use sum as pad from list" & newline identity=113dddba2d97c3f3a183b92a1e21dc014c0fa1f49256664d59cf00c0789f50cc
+> reload session carry=yes source="use trim as tidy from text" & newline & "use sum as pad from list" & newline identity=7617e07abd8dc8beddd95b66fc3c52c3ea0ecaf736be6bd4e31e2fe5527ab98e
 stopped session reason="reload"
-> extend session source="on entry3" & newline & "return pad([1, 2, 3])" & newline & "end entry3" & newline identity=0604c463850a3f564c20e5bcda5eaceb96db7297ddc005fcad5fda98eb2c4aeb
+> extend session source="on entry3" & newline & "return pad([1, 2, 3])" & newline & "end entry3" & newline identity=f1a13cd8f349e77b45f8a0d56c41c6f9917321f915d473d8aefa59b713b173c9
 > request d3 to=session message=entry3
 > pump clock=2026-10-08T10:00:00Z
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=94 alloc=312 state=0 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 value=6 fuel=94 alloc=312
 pumped state=idle fuel=94
-> extend session source="on entry4" & newline & "return tidy(" & quote & "  ok  " & quote & ")" & newline & "end entry4" & newline identity=204c2f14e1d01f657e87314d35ab4bd9158a3e081c43a05b4843378ec508e398
+> extend session source="on entry4" & newline & "return tidy(" & quote & "  ok  " & quote & ")" & newline & "end entry4" & newline identity=c261d66b18ed4f7fa9767f0b944a3c682b4ee9b811a5126ff3b6c3fa28540c93
 > request d4 to=session message=entry4
 > pump clock=2026-10-08T10:00:00Z
 seg session/r4 start delivery=d4 handler=entry4 clause=1 fuel=274 alloc=854 state=0 end=return

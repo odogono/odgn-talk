@@ -1,4 +1,4 @@
 # Pins `default order` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=f95f5463739b12f6126aa61961d731d81b1966ef7da25faca73489029d909ca4
+> load bad identity=c396d80c940779ab559a633fd6ae1bc175fdbe0583196a382d60069483f78f0e
 diag bad code="default order" pos=1:19 end=1:20
 > vars

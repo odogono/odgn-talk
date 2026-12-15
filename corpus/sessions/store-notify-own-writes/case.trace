@@ -1,14 +1,14 @@
 # Unblessed: a Notification Handler writing back to a key it watches (#621); first blessing awaits human review.
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="on scoresChanged change, queued" & newline & "  repeat for each key in the " & quote & "keys" & quote & " of change" & newline & "    ask scores to get key" & newline & "    say key & " & quote & " = " & quote & " & it" & newline & "    if it is not round(it) then ask scores to set key, round(it)" & newline & "  end repeat" & newline & "end scoresChanged" identity=a0e268b1a2e7fc9f1f1cc89a82e85e69ae669d83c09406259212d6cebbb83ea9
-> extend session source="on entry1" & newline & "ask scores to watch " & quote & "rounding" & quote & ", " & quote & "score/" & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry1" & newline identity=feda0afddb2688b605a37f76f249e6b9cd3847b5f21d684a258d54f6d4b127e8
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="on scoresChanged change, queued" & newline & "  repeat for each key in the " & quote & "keys" & quote & " of change" & newline & "    ask scores to get key" & newline & "    say key & " & quote & " = " & quote & " & it" & newline & "    if it is not round(it) then ask scores to set key, round(it)" & newline & "  end repeat" & newline & "end scoresChanged" identity=b58fbec52fee3b642dd6ad8ad82b76a73eaced4929ca27e747c5debb0a63d09f
+> extend session source="on entry1" & newline & "ask scores to watch " & quote & "rounding" & quote & ", " & quote & "score/" & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry1" & newline identity=ce22b477d3fd4bb8c989993c19b2801814183f4d1d7b9c29c2dafaad5ff85abe
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 call session/r1.c1 op=scores.watch args=["rounding", "score/", "scoresChanged"] result=nothing
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=26 alloc=8 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=26 alloc=8
 pumped state=idle fuel=26
-> extend session source="on entry2" & newline & "ask scores to set " & quote & "score/alex" & quote & ", 2.6" & newline & "end entry2" & newline identity=df6897445fe6c2ea83d40c7efad52393dee8f39e74b4bbc8a5a10eda9c5ab27b
+> extend session source="on entry2" & newline & "ask scores to set " & quote & "score/alex" & quote & ", 2.6" & newline & "end entry2" & newline identity=47e761abc7e8867a8ad7d54400750fd44260cb2c6ad4184ccaa9f2b5ace400ce
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 effect session/r2.s1 grant=scores phase=begin status=ok
@@ -34,7 +34,7 @@ call session/r4.c2 op=console.write args=["score/alex = 3"]
 seg session/r4 start delivery=d4 handler=scoresChanged clause=1 fuel=67 alloc=115 state=0 end=return
 run session/r4 outcome=completed delivery=d4 handler=scoresChanged fuel=67 alloc=115
 pumped state=idle fuel=67
-> extend session source="on entry3" & newline & "ask scores to set " & quote & "score/alex" & quote & ", 4" & newline & "end entry3" & newline identity=4112bb0f2d836ad27412817eed1c723390d73d0585b42d1776b73f0c82dead00
+> extend session source="on entry3" & newline & "ask scores to set " & quote & "score/alex" & quote & ", 4" & newline & "end entry3" & newline identity=ba8d07a4f688944b4b469bda5173e32dc0ac83695d1e750815548cc3513e3164
 > request d5 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 effect session/r5.s1 grant=scores phase=begin status=ok

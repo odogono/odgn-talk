@@ -3,7 +3,7 @@
 # Debt consumes the next slice and most of the following one, which permits
 # one dispatch instruction. The next Pump ends the Handler without observing
 # again, and the final two Pumps have no work.
-> load s identity=be2feaed59ba6bfc434147300791b276725f09a5c34e420d3e0cb592fd051fb3
+> load s identity=206fa4bf51ce8e2bb9142473e5da22f0c1baccf2668b552a56f9c787e152f91a
 > deliver d1 to=s message=watch
 > deliver d2 to=s message=watch
 > pump clock=2026-09-30T10:00:00Z

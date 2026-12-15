@@ -1,5 +1,5 @@
 
-> load s identity=b2120c86ce09f252eb992b13fe820798cfea8453f8bf8ff00ed419a435aa5b01
+> load s identity=44844c99997de0ac747afff1cc456690e02664510a439c4f93b4d6f0312f298a
 > deliver d1 to=s message=go
 > pump clock=2026-10-14T00:00:00Z fuel-slice=20
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=20 alloc=192

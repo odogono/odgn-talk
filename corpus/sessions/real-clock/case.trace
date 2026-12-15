@@ -1,6 +1,6 @@
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="on nap" & newline & "  wait 2 s" & newline & "  say " & quote & "rested" & quote & newline & "end nap" identity=3d8c5acc6ed6521777c9b4da86e5eb4054b2ab1c1d5b49c27328a0d8bb824c07
-> extend session source="on entry1" & newline & "nap and wait" & newline & "end entry1" & newline identity=46730790bec4713a710800423a0a7b449a5208375b778f98fc2a13c20e6e908b
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="on nap" & newline & "  wait 2 s" & newline & "  say " & quote & "rested" & quote & newline & "end nap" identity=cd8d282685705de946cef7a7cb13df3833d3ad93de5638ff650ca24107a7d9d7
+> extend session source="on entry1" & newline & "nap and wait" & newline & "end entry1" & newline identity=a59686be56cc1f6011f0ea13096550b35d8f3eee930f5453b152978676dec454
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=27 alloc=0 state=256 end=wait until=2026-09-30T10:00:02Z
@@ -10,8 +10,8 @@ call session/r1.c1 op=console.write args=["rested"]
 seg session/r1 resume fuel=18 alloc=0 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=45 alloc=0
 pumped state=idle fuel=18
-> extend session source="on echo" & newline & "  ask console to read and wait" & newline & "  say " & quote & "got " & quote & " & it" & newline & "end echo" identity=6805b2f04600bbd108889693c142863e3b6f3efac0d36c5d8d27800bf6ea027e
-> extend session source="on entry2" & newline & "echo and wait" & newline & "end entry2" & newline identity=67282ac260ad8b3077383cb55202928d42188462804c497da933a77d33f74b3a
+> extend session source="on echo" & newline & "  ask console to read and wait" & newline & "  say " & quote & "got " & quote & " & it" & newline & "end echo" identity=7162e1c9c6787980c488d8c0f5eab756d5c0dfa46b16f6ab3f258b4551c03628
+> extend session source="on entry2" & newline & "echo and wait" & newline & "end entry2" & newline identity=8fc7f55a48b55cfde6cb54a81f86379a977ff90033dcc9f9dc1a11089c82cd9a
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:03Z
 call session/r2.c1 op=console.read args=[]
@@ -23,8 +23,8 @@ call session/r2.c2 op=console.write args=["got hello"]
 seg session/r2 resume fuel=25 alloc=46 state=0 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=51 alloc=46
 pumped state=idle fuel=25
-> extend session source="on later" & newline & "  wait 5 s" & newline & "  say " & quote & "later" & quote & newline & "end later" identity=023a88fdd861ab3d19bb612bed1a614f3c9cb9ee67ea2ae54fe6946ed6a58e0f
-> extend session source="on entry3" & newline & "send later to session" & newline & "end entry3" & newline identity=a063be1a6ead420d961d7ba18b1946e99139d0479ceec1e5bcc427894a5dcb4e
+> extend session source="on later" & newline & "  wait 5 s" & newline & "  say " & quote & "later" & quote & newline & "end later" identity=e85b2dcbe9608772a1853e67170ca45c7a2400196ae4414c0f041f542ae1b773
+> extend session source="on entry3" & newline & "send later to session" & newline & "end entry3" & newline identity=9714652ac6e547620f11205b3ed83074ef5835303da571c80bed46c81ed9d273
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:05Z
 send session/r3 to=session message=later
@@ -32,7 +32,7 @@ seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=29 alloc=32 state=
 run session/r3 outcome=completed delivery=d3 handler=entry3 fuel=29 alloc=32
 seg session/r4 start from=session/r3 handler=later clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-09-30T10:00:10Z
 pumped state=idle fuel=44 next=2026-09-30T10:00:10Z
-> extend session source="on entry4" & newline & "return 1 + 1" & newline & "end entry4" & newline identity=671c0fff12757050cbef9343fce0ad827c68d3270e40f191f093a96179b1c243
+> extend session source="on entry4" & newline & "return 1 + 1" & newline & "end entry4" & newline identity=ce8f19c6fa91935f08eb4a08e28ff74350a127ea86779784367c35b18d5db63b
 > request d4 to=session message=entry4
 > pump clock=2026-09-30T10:00:06Z
 seg session/r5 start delivery=d4 handler=entry4 clause=1 fuel=12 alloc=16 state=176 end=return

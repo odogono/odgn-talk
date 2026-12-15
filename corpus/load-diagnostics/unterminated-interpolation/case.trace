@@ -1,3 +1,3 @@
-> load bad identity=fff003a830dd454c0cce98b3170e79b370faa0f3a46087396e7d539b033a4fe0
+> load bad identity=42dd2c34c7a29666ee02cad319ab093a0dead7b18cb976e733ce3f2048b96601
 diag bad code="unterminated interpolation" pos=1:21 end=1:23
 > vars

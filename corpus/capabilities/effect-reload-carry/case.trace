@@ -2,7 +2,7 @@
 # First blessing approved by the maintainer on 2026-10-05 for #326.
 # Go and TS ordinary Traces agree; Go save/restore replay remains #136.
 
-> load s identity=c1a4198cad9d8b836a75afb5ecebd0922613bd8d9ae575be0f0cec4223138010
+> load s identity=e9e5a91d9c86f13739eeb1584e798eb3824a24d95dcaa063ec9db99d8b71f8c1
 > stub resource.open value=nothing
 > stub resource.close value=nothing
 > stub-effect s.r phase=begin status=ok
@@ -14,9 +14,9 @@ call s/r1.c1 op=r.open args=[] result=nothing
 scope s/r1.c1 grant=r name=file action=opened
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=40 alloc=8
 pumped state=sliced fuel=40
-> reload s carry=yes source="on" identity=28f2c9a741fb2a0ddbb3ce2dcfb3caba3dc53ef021a6ae3fe3298b1af2f76c5e
+> reload s carry=yes source="on" identity=4e7a65ae90f0d54f26bb8fbe929d9c460fd106e0972abcd7999a6309a0f25055
 diag s code="unexpected token" pos=1:3 end=1:3
-> reload s carry=yes source="script variable count = 0" & newline & "on go" & newline & "return count" & newline & "end go" identity=c9ea3e0022a0c21fbeb2ac763c2b438be723ba97f2aacb6fa264f7f53fc385c7
+> reload s carry=yes source="script variable count = 0" & newline & "on go" & newline & "return count" & newline & "end go" identity=f12de3c5b01235ad35384c5e8c572beb35f1d9698471a8379cd955440afef147
 call s/r1.c2 op=r.close args=[] result=nothing automatic=yes
 scope s/r1.c2 grant=r name=file action=abandoned
 effect s/r1.s1 grant=r phase=rollback status=ok

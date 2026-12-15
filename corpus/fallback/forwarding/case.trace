@@ -7,9 +7,9 @@
 # `proxy`'s `error` message doesn't reach its Fallback. A spread of a number
 # raises `wrong kind`, and a Selector with too few spread arguments raises
 # `bad message name`.
-> load client identity=0245b85de4a65d27e8f7897a5f554e9af393ada28d25698e919fc9734712cefd
-> load proxy identity=b6f3dd9ed8ec7122d52722f5a9544b86bb528cc5c7b28ee1f292c0077888d6af
-> load backend identity=43043837504bdadc5632f269433c06167ce5e87f43d5a103697a069319cfdb8f
+> load client identity=802a675623c20051ad65748b04e83e15e9bb1191bda14dc4308c0e52deffbccc
+> load proxy identity=3fde8482bacededac440b5ded99c2ca798e454ef6b972fccb8062d9dcf456156
+> load backend identity=6d477a4ae09e345a8a1d69ded0c65d89304f402ab8a0aea2156e9366d47078c0
 > deliver d1 to=client message=go
 > pump clock=2026-10-07T09:00:00Z
 send client/r1.c1 to=proxy message=sum args=[2, 3] wait=yes

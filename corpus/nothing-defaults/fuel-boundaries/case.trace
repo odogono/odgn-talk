@@ -17,13 +17,13 @@
 # computed.talk: dispatch 4, two consts 2, `get-optional-key-computed` 3 and
 # `return` 2 make 11; a budget of 6 faults at the read.
 
-> load totals identity=dc1fc61d0adf942acbed436cf90c4d4ef5c9464bbe9959cc62699b233166ffe5
-> load default identity=50bcb3247ae8f1489d9fc669c606c0e7b9f108c66f5696fbec75ab6341d4435d
-> load beforeBranch identity=b9983e47afb7d06058d19acdf586587d085c8e4f7bac5056f71275f4b6d47970
-> load beforePop identity=0a093d08a193ecfd5b0575c36143505d41570998d8b641f0b8840ca93438429e
-> load beforeRead identity=8c3f448d7939280fe49c44ea585de7430d95427b1dda4a8494213d26f5f298a1
-> load computed identity=d82816713b2685256e671b7c5a637f0b800756f14ba42842747d57041d16f536
-> load beforeComputedRead identity=87f05441b925bca60c4850cb49bbf0d91afe1fa348946243c5ea6333d73b2b48
+> load totals identity=ee8caf2d1856e8c351d7147f79d01026d08711f4a9e62dcbfd592f4c8258b20f
+> load default identity=753e11a92051f962424d22cf6b9af5432af6dcf9c8c58dd7bed723057e10e6ec
+> load beforeBranch identity=4c8df6e62042bba707be47917235ff5eb95423a4a9caf7b5f42802db99e7f5ea
+> load beforePop identity=6bef04cf17b4eed179bbef1c26c5332adfdd0fbca581f4eecb97da5c30d590be
+> load beforeRead identity=a87dd90e787d113035f6182de00dd598f9c88b90f6724edafe029b0757ab68d3
+> load computed identity=cc5bd623048089bbfa136d88bf0681da5313e39d2b2145bdc856492f9d6a16e4
+> load beforeComputedRead identity=939fd4649063980948dccf3dab51a9ba8e508ad23c5c1072a943c7ae1644938a
 > deliver d1 to=totals message=one
 > deliver d2 to=totals message=present
 > deliver d3 to=totals message=absent

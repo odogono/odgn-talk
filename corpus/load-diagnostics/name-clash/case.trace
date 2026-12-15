@@ -1,4 +1,4 @@
 # Pins `name clash` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=05343849e97801749deded9d071546cc2d5caf8976f10c48a9b72ccc83d5c21e
+> load bad identity=1652b40e9b2371ded909b95ba20fefb6659f372f6c71a2910c5321e160a6a0c9
 diag bad code="name clash" pos=2:6 end=2:7
 > vars

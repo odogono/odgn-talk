@@ -1,7 +1,7 @@
 # effect-close-preemption-fault: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> load s identity=20496967a7583f162e5ec40c91455269a66ac30c97073751c4d7b2f91e7dfb50
+> load s identity=478e09f957001b496e3e9aa897cebb12334e583153f9837c214f6cd42ceb865b
 > stub resource.open value=nothing
 > stub resource.write value=nothing
 > stub resource.close value=nothing

@@ -155,6 +155,10 @@ pub const costs: CostsTable = .{
             .issue = "#2503",
             .change = "Add `iterate-by` (ADR 0200) at 2 Fuel and 56 bytes allocation, with `stepped iterator` size `56 + size(v)` (ordinary `iterator` stays `24 + size(v)` and `next` stays 2 Fuel, 0 allocation for range iterators); Cost Model 0 remains provisional.",
         },
+        .{
+            .issue = "#2548",
+            .change = "Language 1.0-rc.6 activates the syntax changes of ADRs 0187, 0188, 0190, 0198 and 0201 under the prerelease exception, with no new rate; Cost Model 0 remains provisional and Cost Model 1 stays reserved for calibration.",
+        },
     },
     .measure = .{
         .size = "the logical size of the value, as the [[size]] table gives it",

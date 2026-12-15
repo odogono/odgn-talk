@@ -1,4 +1,4 @@
 # Pins `bad number` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=ffaf68d49a7b3d2a2ebd29c1dd084342f76d9a82a56fe0f64b9ad92f7a010c93
+> load bad identity=8c3269486c721a87a8759ff2d9a498987cf8d49e8bae5c59a7249252f22c3d18
 diag bad code="bad number" pos=1:14 end=1:49
 > vars

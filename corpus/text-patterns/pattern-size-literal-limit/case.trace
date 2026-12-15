@@ -10,10 +10,10 @@
 # source, rather than a Script that fails its first Load, so the Group
 # still holds the Script at `> vars`.
 
-> load sized identity=5b41bd7151db2718569bedf2e30d14ffa68429cc0fed11ffeed0a721572591c3
+> load sized identity=83aeda4cc3c895012060021240d29b945ecbfe4ee915096100e622275ce34388
 
 # A LoadError leaves the Script unchanged (chapter 10, Reload).
-> reload sized carry=yes source="script variable p = <50 digits>" identity=1952320d56b66810d3c74190030f44bff9944af04a367fbaa0acdeeea1bb5459
+> reload sized carry=yes source="script variable p = <50 digits>" identity=55c0ccea781d618de1ac8e201cce1d833901219ebc7e0297c1283a058a4b4f2a
 diag sized code="pattern too large" pos=1:21 end=1:22
 
 > vars

@@ -1519,7 +1519,7 @@ export const instructions = [
     "suspends": false
   }
 ] as const;
-export const languageVersion = "1.0-rc.5";
+export const languageVersion = "1.0-rc.6";
 export const errorMessages = {
   "restricted operation": "The instruction {instruction} is not allowed in a restricted callback",
   "bad throw": "Only a map with a text `code`, or a text, can be thrown",

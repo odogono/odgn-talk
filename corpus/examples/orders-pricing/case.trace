@@ -4,8 +4,8 @@
 # allocation and state figures are Cost Model 0's, as the TS Core blessed
 # them.
 
-> load orders identity=6946f3f1600ecf8a8f3f14a9f9c48e78dcb1d844b31c9483840fe9c4a1511da3
-> load pricing identity=b78b6e062334cb0fc39d2ae955407f1b29d83a4c03cc4101d9aecd6759a9685f
+> load orders identity=ae769653b26d468348c4e29b8a00e94fc0a20c45e9673b4c623ae871be0be095
+> load pricing identity=168b58781880bb8d5d901f005a761e1360bba9ed66d660bf069e0dd26e3bbac2
 
 # An order that crosses to the pricing Script and waits on a suspending call.
 # Both waits run out at the default 30 s `MaxWait`, the next deadline.

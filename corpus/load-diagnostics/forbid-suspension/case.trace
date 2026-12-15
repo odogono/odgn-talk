@@ -1,6 +1,6 @@
 # Unblessed: `can't suspend here` under forbidSuspension (#2239); first blessing awaits human review.
-> add-library slow identity=4dfe04453a5a2d0ebb165bb82caf43d55109a88ee9c54f7174741827bbc17ef8
-> load bad identity=4adcac5c8f7424078d636062fe96d5a1b4e7e4342c23a91378b420745641d2de
+> add-library slow identity=6a98d15124227a10c4eac216ecaeb0c8f0d574c8c8be2fd0c87d048e0c530431
+> load bad identity=7c929d45b0f515def964fc9996bd03842595fc9118c1bc9eb48a31894c9d4c77
 diag bad code="can't suspend here" pos=9:3 end=9:7
 diag bad code="can't suspend here" pos=10:3 end=10:7
 diag bad code="can't suspend here" pos=11:3 end=11:7
@@ -13,8 +13,8 @@ diag bad code="can't suspend here" pos=19:3 end=19:4
 diag bad code="can't suspend here" pos=20:3 end=20:7
 diag bad code="can't suspend here" pos=24:5 end=24:9
 diag bad code="can't suspend here" pos=30:3 end=30:7
-> load good identity=d1141948f07b86d2673aa48e395fe179cfa9ff591ab5b87221b074bfc2a24e18
-> load calm identity=d6d95640da1f22ddfed82edd32a3fa7a1257e6d920bab1a328e3fef8ce69082a
+> load good identity=dd6d9f8672ceb1eb2cdde9fcbd9116e2a8acf008b2085182f5c32aa7c63da973
+> load calm identity=18c3c7727c4a99303b169669144f7fe8b966df756c89cb37e5c5411f2cd6fa4f
 > deliver d1 to=calm message=check
 > pump clock=2026-11-13T10:00:00Z
 send calm/r1 to=calm message=ping

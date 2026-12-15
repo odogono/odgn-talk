@@ -3,7 +3,7 @@
 # fails: the would-be commit becomes a rollback, and only alias is disabled.
 # In d2, r still begins and commits; in d3, alias is refused.
 
-> load s identity=f8173312b991d5ebda42f95b4b1c137255730516021a1c7cee8a6bd10552f4ee
+> load s identity=5c41aee6cd7fd4ccb2597056411f36f7a7793c7e3a3ec64f7c86ed6ae66c21dd
 > stub resource.write value=nothing
 > stub resource.open value=nothing
 > stub resource.close error={}

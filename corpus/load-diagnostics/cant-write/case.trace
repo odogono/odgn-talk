@@ -1,4 +1,4 @@
 # Pins `can't write` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=7e7055cc90977501fcf368d440553703d87220d0af35ed5e9c3278f1f77c19e2
+> load bad identity=8e4173084486a9881d2d5c0ff379aa3e05a6d54c06d6f6d23ed4974b2f4a5c02
 diag bad code="can't write" pos=3:12 end=3:13
 > vars

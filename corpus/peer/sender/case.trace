@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-11-02 for #1971: the peer Standard Capability's sending side.
 # Re-blessed for #1973 (a Remote Send is charged at the capability rate, not send's); approved by the maintainer on 2026-11-02.
-> load shop identity=0e8500fca08f03d86a74896ff679c8607df9bd9bfe8a18de60fa3d27ceff290d
+> load shop identity=646343b86572aa6ee756d7c816f7822b6cd081b19e48729b76db39f645a51163
 > deliver d1 to=shop message=checkout args=[12]
 > pump clock=2026-11-02T12:00:00Z
 call shop/r1.c1 op=peer.reach args=["billing"]

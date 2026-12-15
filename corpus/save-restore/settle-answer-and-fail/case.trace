@@ -8,7 +8,7 @@
 # - An answer settles as `Answer` would, and a failure raises its code at the
 #   `ask … and wait` (shop:5, pos 9:5), as `Fail` would.
 
-> load shop identity=cd2a71e673d27531be28e3dc91376e77ac5f0bf6440f53e61bca9512346d6809
+> load shop identity=3146398a92d115323fabe86b9f2936e770014e499a2b586525c2042fa8f06990
 
 # Two Runs, each suspended on its own call. Each call's MaxWait (30 s, the
 # default) is the next deadline.
@@ -22,7 +22,7 @@ seg shop/r2 start delivery=d2 handler=check clause=1 fuel=115 alloc=0 state=644 
 pumped state=idle fuel=230 next=2026-09-30T10:00:30Z
 
 > save s1
-> restore from=s1 fingerprint=86676b6ed2ea4838c4263ae6a3e823426e55490d9348b6e6de28ef8e0171e628 mode=full pending=[shop/r1.c1, shop/r2.c1]
+> restore from=s1 fingerprint=e25624995f5ef890d88a7870b8a7ea5f69d386b4da301360e671366c5325772d mode=full pending=[shop/r1.c1, shop/r2.c1]
 
 # Settled in this order, before the first Pump.
 > settle shop/r1.c1 how=answer value=12

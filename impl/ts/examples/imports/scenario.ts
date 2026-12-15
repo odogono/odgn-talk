@@ -108,7 +108,7 @@ const caseToml = `# imports-contacts: the Bun contact import Example Host
 kind = "trace"
 
 [versions]
-language = "1.0-rc.5"
+language = "1.0-rc.6"
 costModel = "0"
 
 [[operations]]

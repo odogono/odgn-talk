@@ -1,5 +1,5 @@
 # Unblessed: Path Literal holes and splices (#2366); first blessing awaits human review.
-> load s identity=626875bb88836c52caeda2bf28821d0f0269cfb3fbb3afcec934b12d7451e8ab
+> load s identity=b4712fda46540f1dcfa379cd842234e1e790a35abfbcb567fcb6bd244e457691
 > deliver d1 to=s message=go
 > pump clock=2026-11-29T09:00:00Z
 raise s/r1 code="wrong kind" at=s:110 pos=17:10

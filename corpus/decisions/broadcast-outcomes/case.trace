@@ -4,9 +4,9 @@
 # over an undecided error, and the report keeps both. Without a veto, that
 # error makes the next Broadcast undecided. No recipients means allowed.
 
-> load watcher identity=a9bcd44badabaad118e26d88a8886fb3aff97ce24e2b6c0e11b6eadf82700d80
-> load broken identity=b9e693b26304e654307fe1d23e60e5255a579c0669d3ff1032cac88e9ca51d93
-> load decider identity=605c848925b31a455a2dc10c26cdf727c5effde704f20f45bcf9ef130933837e
+> load watcher identity=965e9611ee584ce10dee1c412557f347ee8abcf7b61c2cee13803d84683c2e20
+> load broken identity=9a5248d4a75dc052b178de30c7cd23fd959c29d08cb9a3c34c9d290476108642
+> load decider identity=f1ec359461159d98febdd8c0887a5a677ad2e4736660d621b86f31fb504b6119
 > deliver d1 to=watcher message=watch
 > pump clock=2026-09-30T10:00:00Z
 seg watcher/r1 start delivery=d1 handler=watch clause=1 fuel=14 alloc=0 state=224 end=wait-for

@@ -1,4 +1,4 @@
 # Pins `not in a lambda` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=106cb1859f9052f2a595733b9d5795792d5c5c95963b17085b994481b3d074b9
+> load bad identity=0e607387c79804fa882f2c0ea067cf688ecfb2a086457d9cfee9e2fa057261fa
 diag bad code="not in a lambda" pos=2:12 end=2:15
 > vars

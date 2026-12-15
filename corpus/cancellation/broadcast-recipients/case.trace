@@ -1,11 +1,11 @@
 # Recipients include a pending wait and a Script loaded after the Host call.
-> load a identity=dfe4b65a5d83256d48097b10db79eab6fc471067c0caef4067f03132067818da
-> load b identity=e92c9905da804df76ed3dc312c1e572bfc52b521f5edd0d2112b65e787d9023c
+> load a identity=25297c26a6b8795a71848ecd0a061c1218c41672a00c8eb1530cd5dfd8d29537
+> load b identity=95c62e124d1da85797af867fcf0dfeaf231ef3d3fccb77fdd46bd427a20f56d9
 > deliver d1 to=b message=watch
 > pump clock=2026-10-01T09:00:00Z
 seg b/r1 start delivery=d1 handler=watch clause=1 fuel=14 alloc=0 state=208 end=wait-for
 pumped state=idle fuel=14
-> load c identity=ba14fc4650f1d8dff7043c5de43eb7744a5a4cb619a28a1c0c87df34d3a5f3f2
+> load c identity=edf3067353b8a7fc6de223db6fefed17def871920586625c7d8fc4fa87ac58bd
 > broadcast b1 message=go recipients=[a:d2, b:d3, c:d4]
 > pump clock=2026-10-01T09:00:00Z
 seg a/r1 start delivery=d2 broadcast=b1 handler=go clause=1 fuel=24 alloc=0 state=0 end=pass

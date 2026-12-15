@@ -1,6 +1,6 @@
 # First blessing approved by the maintainer on 2026-10-08 (#457).
 # Both changes pass admission; the second becomes a cycle at drain.
-> load root identity=f8de3d7fab703dffea1dfa8a1f531780b7d7439c3642c3516b1fac456ba73df6
+> load root identity=6fd81d07bb1fc746ddd6ba05ae6011696182785a3e725bd4a08277ceeb459391
 > set-parent object=<object room "a"> parent=<object room "b">
 > set-parent object=<object room "b"> parent=<object room "a">
 > set-parent object=<object room "c"> parent=<object room "b">

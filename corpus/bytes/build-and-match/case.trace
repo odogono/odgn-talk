@@ -5,7 +5,7 @@
 # Its Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load packets identity=add37eb9c8af7074054ce99731bd0b163813142ebc4ff293a218a13d3acb2b43
+> load packets identity=e6d359686dc963fe36d8d4d223eabba3f4672765acdc14d88628e26884e3b407
 > deliver d1 to=packets message=go
 > pump clock=2026-09-30T09:00:00Z
 seg packets/r1 start delivery=d1 handler=go clause=1 fuel=293 alloc=871 state=366 end=return

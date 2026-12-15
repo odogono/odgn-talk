@@ -1,15 +1,15 @@
 # Unblessed: Store watch Operations (#620); first blessing awaits human review.
 # Expected behavior derived from Store Notifications, Core scenarios; see docs/reviews/store-watch-blessings.
-> load s identity=a78542c7a1a04eac1b7fd479ed31294953448dc4a6f3c56ed80cdc2db6731a4d
-> load bad0 identity=fb65811ab69f54d172353f745812b01c8e40893f5d2417bcdc130228a7dcf6e6
+> load s identity=506c47c036ce6d9e9797a7682760e2d1a2a4b3a4cdbac59a7cfa2ff112d3e785
+> load bad0 identity=67441066ec967b6da3f7b93763fcc786e7d1f1a46c0364cd76e92ed69017b542
 diag bad0 code="wrong argument count" pos=2:13 end=2:18
-> load bad1 identity=63c74c67262c29912836f1ed9426aaaedaf91a21c6df335079d33c1d5761bf93
+> load bad1 identity=f854b75e9d8382c97bad5f32704f23d5d02be55f66f0d28ced16e833939c9bd4
 diag bad1 code="wrong argument count" pos=2:13 end=2:18
-> load bad2 identity=1033a3fc680cbf1847dd36616a37f4f91f641fbbbc787b8617136d6d29088047
+> load bad2 identity=a18f665f87515c6844dc848a60c497277935c09cb5f6b90151d041ffae09e225
 diag bad2 code="wrong argument count" pos=2:13 end=2:18
-> load bad3 identity=193353856ae8101dceb02a86e7a3e60e01d868405f3556d199e0a26ac4e7c9b9
+> load bad3 identity=183b62202ec625c80b61c3014d12daca503c7f805fa9355a06deff642d8ee00e
 diag bad3 code="wrong argument count" pos=2:13 end=2:20
-> load bad4 identity=4be860773a8949111214d39b017cc012ca9548235cbed8eb666bbc7776ef2388
+> load bad4 identity=cc0d7fe32f8623f777f1f4ada81fb0325c7bd3ef7e9fd0b8de300068eaa37c02
 diag bad4 code="wrong argument count" pos=2:13 end=2:20
 > vars
 vars s ok=true

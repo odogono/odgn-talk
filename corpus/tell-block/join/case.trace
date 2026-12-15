@@ -1,7 +1,7 @@
 # Unblessed: tell block (#337); first blessing awaits human review.
 # join: d1's two members are answered out of order.
 
-> load board identity=2c7cb3b22d4fc0d760262c9bd2efce1dde023d171a707fc1c4afe0439c3ff95e
+> load board identity=dcdffb970970ed7dbc1fdb544808913bb22712d841d20c60c565d293f0c9a360
 > deliver d1 to=board message=gather
 > pump clock=2026-09-30T09:00:00Z
 call board/r1.c1 op=feed.fetch args=["a"]

@@ -3,7 +3,7 @@
 # `too many rows` are caught like any Script error. A failed call still
 # enrolls its Grant, so the Segment commits; a begin that fails opens no scope.
 # A constraint kind outside the list becomes host error.
-> load s identity=d1c0b9437cbdd94dc882b9b2e2d6c9bcd44545553d5a3746cb5c934e1ec9b89e
+> load s identity=3fb6f84c3ca53763aa7b6d1ab327f29b850463949b3b8486e977c1451018c984
 > stub-effect s.db phase=begin status=ok
 > stub sqlite.change error={code: "sqlite busy"}
 > stub-effect s.db phase=commit status=ok

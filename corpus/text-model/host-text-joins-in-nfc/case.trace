@@ -9,7 +9,7 @@
 # one. Its Fuel, allocation and state figures are Cost Model 0's, as the TS
 # Core blessed them.
 
-> load joiner identity=2b0771a77d83b5d2424f6760b5b1f1d3023249d67239c1bea8310d0f4ca39db6
+> load joiner identity=cc61b4c42609c137c06d29a78a50c01f473ebbcb69202a8caef1aada93943127
 > request d1 to=joiner message=join args=["e", "́"]
 > pump clock=2026-09-30T09:00:00Z
 seg joiner/r1 start delivery=d1 handler=join clause=1 fuel=28 alloc=50 state=32 end=return

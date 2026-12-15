@@ -1,4 +1,4 @@
-> load board identity=bf9a3cc2208ba6c17c3d91633df556510e487869e19684dc42a7a97c95817932
+> load board identity=266a1fe0c46a4018ea9bc9c3e8cb2a51f0a539f34b04c71a00966f9ba12c1af3
 > deliver d1 to=board message=probe
 > pump clock=2026-09-30T09:00:00Z
 call board/r1.c1 op=feed.fetch args=["x"]

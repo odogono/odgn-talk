@@ -6,7 +6,7 @@
 # its budget, so each faults at its Built-in call, and `out` keeps
 # `small`'s result.
 
-> load shapes identity=8c102ee6ff68af828e19fef70d8db7852ccdbbd57c53112447e450690b025b65
+> load shapes identity=be8011e1ffdc44e2eef848aac4a0d8be46f18736f038389927131575bba4a025
 > deliver d1 to=shapes message=small
 > pump clock=2026-12-14T09:00:00Z
 seg shapes/r1 start delivery=d1 handler=small clause=1 fuel=114 alloc=0 state=8 end=return

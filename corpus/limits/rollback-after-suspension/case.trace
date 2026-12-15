@@ -18,7 +18,7 @@
 # Variables. Its Fuel, allocation and state figures are Cost Model 0's, as
 # the TS Core blessed them.
 
-> load keeper identity=21960f790f668cf3e0eb96c2e7a6a6b5a25f5d7a7c22eb0593b31ebe5787f717
+> load keeper identity=3163274900733bba2a350475d41cda25188cd0653e58108e8b17180b4ecfb090
 
 > deliver d1 to=keeper message=first
 > pump clock=2026-09-28T09:00:00Z

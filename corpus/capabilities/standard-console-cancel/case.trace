@@ -1,5 +1,5 @@
 # A cancelled Console read abandons its Call. A late answer is ignored.
-> load s identity=552e8ddab5c71cad0e9cf93fdbe64d17042cf55c0323ccd40a39249ae4e99f5e
+> load s identity=5f02824b1ccbd3a6f1dd36e7a809022a607f7929c6aa6ea146871a9100453a57
 > deliver d1 to=s message=go
 > pump clock=2026-10-02T12:00:00Z
 call s/r1.c1 op=console.read args=[]

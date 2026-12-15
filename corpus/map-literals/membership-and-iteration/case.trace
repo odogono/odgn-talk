@@ -1,4 +1,4 @@
-> load maps identity=871ccdee91ff7514992e49780337712f92a76cf5b09e49817a27daa51f8e661c
+> load maps identity=943452e14c2e3bc3b7090f38f9a372ac836afa14e54d64de6287c829ed0f5c90
 > request d1 to=maps message=membership
 > request d2 to=maps message=badMember
 > request d3 to=maps message=walk

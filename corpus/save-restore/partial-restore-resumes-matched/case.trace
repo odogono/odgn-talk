@@ -4,9 +4,9 @@
 # - b/r1 resumes at its timer and leaves m=2.
 # - a's `show` runs the new fmt.
 
-> add-library fmt identity=c706284ad4f57f34b8ee9fe81d1d51c6124dfe8ce9f05adc78b8d3c1aebc3587
-> load a identity=f743572739bca8e7438026466bc3163feba26c78c555756679d3dddc9d0d2c92
-> load b identity=8d4ef3f20ea7f152f60514270e9ddf17315054a7e3423f683d9dbb91cd2157c4
+> add-library fmt identity=820dbe18adbe0db401d3bd7fa15a848fd2f0aa77c61c2420a8266e535af62d0f
+> load a identity=79919920c40bee756e98ef6d42f194c6d8c560da7a3a103e39eb1113bc50b5cf
+> load b identity=17be717e9899b5b870b42687860a374a402bdcac92105416b89fcee22b449825
 
 > deliver d1 to=a message=go
 > deliver d2 to=b message=go
@@ -18,10 +18,10 @@ pumped state=idle fuel=50 next=2026-10-28T10:00:10Z
 > save s1
 
 # The Host now holds only the new fmt.
-> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=d733d6b82d1131285271a3267215ecc95b200406e644ab8bd4c7b038e0338dcb
+> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=67d726b2e095856a6e5b088db0a47c951bfa90223ce641d77b9cdc2bb9ba9981
 stopped a reason="reload" discarded=[a/r1]
 
-> restore from=s1 mismatch=reload-changed fingerprint=89373103c59ba3b4d17a29430b94bb50189291cba2fa6b9d53cd78c390120c6e mode=partial reloaded=[a] discarded=[a/r1]
+> restore from=s1 mismatch=reload-changed fingerprint=ccaab33e178e43b3e48dbaef5572c135a1332ae91b86b7ab4f0a77477f578b36 mode=partial reloaded=[a] discarded=[a/r1]
 
 > pump clock=2026-10-28T10:00:11Z
 seg b/r1 resume fuel=13 alloc=16 state=16 end=return

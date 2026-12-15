@@ -5,8 +5,8 @@
 # Verdict is sealed. A Decision to a piece with no Script of its own is
 # dispatched to the board directly.
 
-> load board identity=c1fc8ae979667306c4d3015a602a2c8d63bd85a0961f29397c9ece3616eeb514
-> load knight identity=9f4d8de21c8dafc173cda147fe3e93f5dc2609fc8120d474dbd97266d5bbf852
+> load board identity=6f861b0176c137d194611fcb301b6fc65b01b404c153dbd88e883945a8070314
+> load knight identity=9d5af1a2186c4cf116153b6ca6635bb03efcf0d9df98059f0a595c1780851601
 > set-parent object=<object piece "knight"> parent=<object board "board">
 > set-parent object=<object piece "pawn"> parent=<object board "board">
 

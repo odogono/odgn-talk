@@ -1,4 +1,4 @@
 # Pins `not constant` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=6c10e2debbf9c28aa7750e9ff9d52d137909548d5e80483c3abe081f3f3ae2e0
+> load bad identity=8e543de8e250dae96d33e7c5981171aadf0c11ec62b4941c6928f9c4d9471e19
 diag bad code="not constant" pos=2:14 end=2:15
 > vars

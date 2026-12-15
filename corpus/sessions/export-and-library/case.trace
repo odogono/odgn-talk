@@ -1,26 +1,26 @@
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> add-library greet identity=e5f91302778770d5822744db0836862b7775834e314eb646921216f14e0220d1
-> extend session source="use shout from greet" identity=10bc2cf36df78e264b7107077365005a51d18b8407ef1092d00e9a168922d13f
-> extend session source="script variable word" & newline & "on entry1" & newline & "put " & quote & "hi" & quote & " into word" & newline & "end entry1" & newline identity=25beb08262563cc13ba938e6ae114acfeee1dd714c3c2656c434e9758b37d1c4
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> add-library greet identity=2fc8924c7f8a4d7d441406b5a93f905a19af2d7de3c2e29ac0be78bc9bee54f4
+> extend session source="use shout from greet" identity=4492823dd4fec504cf477240135975007993926d98e7b18f1a30d2943e14f962
+> extend session source="script variable word" & newline & "on entry1" & newline & "put " & quote & "hi" & quote & " into word" & newline & "end entry1" & newline identity=dff6375dd5f085ef12e430ca30f9a10bdef6be3ae3f6693c8285a129f8468b1c
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T09:59:59Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=10 alloc=0 state=18 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=10 alloc=0
 pumped state=idle fuel=10
-> extend session source="on entry2" & newline & "return shout(word)" & newline & "end entry2" & newline identity=6c55f494a974d94740117b3185e809fbc73821d44b4eb87048d7f18fd3597bbe
+> extend session source="on entry2" & newline & "return shout(word)" & newline & "end entry2" & newline identity=6880bbed6af319613bb5b087c95f79a93780627f80badf71b7bfa0c6ec3198af
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=23 alloc=19 state=18 end=return
 run session/r2 outcome=completed delivery=d2 handler=entry2 value="hi!" fuel=23 alloc=19
 pumped state=idle fuel=23
-> replace-library greet carry=yes source="function shout t" & newline & "  return t & " & quote & "!!" & quote & newline & "end shout" & newline identity=8213a037873ce5dc5c4251f8790d46e3a67ba4dab2b3b3afc9ff71b97510f0de
+> replace-library greet carry=yes source="function shout t" & newline & "  return t & " & quote & "!!" & quote & newline & "end shout" & newline identity=92dd053f51e772cf1c47f433381b30503d23080dfc81e96242b74b3c95008bdb
 stopped session reason="reload"
-> extend session source="on entry3" & newline & "return shout(word)" & newline & "end entry3" & newline identity=fa89f321d8d875aadfbb3c1385d1078da64427f7551de36ceb7756b1fffed805
+> extend session source="on entry3" & newline & "return shout(word)" & newline & "end entry3" & newline identity=be837c0820426769349d8e554f0aec25224a4ba8ca6722583772acc960747d53
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:01Z
 seg session/r3 start delivery=d3 handler=entry3 clause=1 fuel=23 alloc=20 state=18 end=return
 run session/r3 outcome=completed delivery=d3 handler=entry3 value="hi!!" fuel=23 alloc=20
 pumped state=idle fuel=23
-> extend session source="on hello" & newline & newline & "  say shout(" & quote & "hello" & quote & ")" & newline & "end hello" identity=f27b1346753ce53130bff54c2ae10da435ec902bf44f75a8f7a2369aa3f3e7e4
+> extend session source="on hello" & newline & newline & "  say shout(" & quote & "hello" & quote & ")" & newline & "end hello" identity=3595d7d21256bc148fe284c61bd941b7fab69dd11422156b427543e377998e95
 > vars
 vars session word="hi"

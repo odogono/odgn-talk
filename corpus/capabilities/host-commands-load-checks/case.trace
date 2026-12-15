@@ -1,18 +1,18 @@
 # Unblessed: Host Commands (#1019); first blessing awaits human review.
 # host-commands-load-checks: none of the four Scripts loads.
 
-> add-library prices identity=b09f50f57b54a7bf26927902b2c2934d7276a914f6519406da30f24a744a4790
-> load modes identity=1673438d8b054554b68220da17b34c52e743226e76a028af5445abaa70d24ae6
+> add-library prices identity=97390d3175b5f4a54f2b2acff12c9525c5362379bb5bd27a065425393606d9bb
+> load modes identity=41531315dc0bfa91e2fe5607972c6f4718d5e5c8c957befcd2412e370657517a
 diag modes code="wrong mode" pos=4:3 end=4:8
 diag modes code="wrong mode" pos=5:3 end=5:8
 diag modes code="wrong mode" pos=6:3 end=6:7
 diag modes code="wrong argument count" pos=7:3 end=7:7
 diag modes code="wrong argument" pos=8:8 end=8:9
-> load twice identity=b77855d0c4c14bd858c7b1feccee46c488a6fbbc5027cb96c2cad937c30a3810
+> load twice identity=8ea3f6df0d7b509fcaf9aa73616bd0bf23c4e4cf1462c7ff4cc5c819c8349353
 diag twice code="name clash" pos=5:3 end=5:8
-> load importer identity=a07155a99af713e9b194d3087c9411f6227ea404e7756c14d9cf843faa49f5b8
+> load importer identity=40ae721c80b7f274c70fedb8de871b134fa7a8fd1e259abf02fbfda73752257a
 diag importer code="name clash" pos=3:5 end=3:10
-> load alias identity=49f1fad0f2e86892a18f94a2608916163435a7947a6071fa5e6847bfc63ba973
+> load alias identity=f9816390f7fa04ccf286bb8e3418b5992e8600ed975a3a61a1c191cd46515975
 diag alias code="name clash" pos=3:13 end=3:18
 
 > vars

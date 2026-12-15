@@ -1,14 +1,14 @@
 # Unblessed: Session Store Notifications, the specification's example (#621); first blessing awaits human review.
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="on scoresChanged change, queued" & newline & "  say the " & quote & "keys" & quote & " of change" & newline & "end scoresChanged" identity=534318b35a17a4c66c476f66745582ba81810095d413f344a01ef612404cbd9d
-> extend session source="on entry1" & newline & "ask scores to watch " & quote & "all" & quote & ", " & quote & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry1" & newline identity=58e0c421abd09000e173a315e0059d423faba2bf3802a7725b8ccd9c4446f1ab
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="on scoresChanged change, queued" & newline & "  say the " & quote & "keys" & quote & " of change" & newline & "end scoresChanged" identity=9a79f0ca0fcd2cd370bd6ce503b35440215c35984c1e96a6da7b5273bb4c501c
+> extend session source="on entry1" & newline & "ask scores to watch " & quote & "all" & quote & ", " & quote & quote & ", " & quote & "scoresChanged" & quote & newline & "end entry1" & newline identity=01c0d49f231bac9624a4f12381e641b41795dd62045cc86e9f62001dd69ae068
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 call session/r1.c1 op=scores.watch args=["all", "", "scoresChanged"] result=nothing
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=26 alloc=8 state=0 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=26 alloc=8
 pumped state=idle fuel=26
-> extend session source="on entry2" & newline & "ask scores to set " & quote & "alex" & quote & ", 3" & newline & "end entry2" & newline identity=678e525912256e62a191875ef3327eeef9324c1f93b0ac819af0f5941e60f837
+> extend session source="on entry2" & newline & "ask scores to set " & quote & "alex" & quote & ", 3" & newline & "end entry2" & newline identity=7a6f0fbe3c67db113ada94605063b2b6fd176441be37b9c3ea5897051075fb5e
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 effect session/r2.s1 grant=scores phase=begin status=ok
@@ -23,7 +23,7 @@ call session/r3.c1 op=console.write args=[["alex"]]
 seg session/r3 start delivery=d3 handler=scoresChanged clause=1 fuel=21 alloc=0 state=0 end=return
 run session/r3 outcome=completed delivery=d3 handler=scoresChanged fuel=21 alloc=0
 pumped state=idle fuel=21
-> extend session source="on entry3" & newline & "ask scores to set " & quote & "alex" & quote & ", 3" & newline & "end entry3" & newline identity=8c11ad09529d8b6ceaf402a9ef1596cbabae6db9bdbfdd99c6e764e29256276d
+> extend session source="on entry3" & newline & "ask scores to set " & quote & "alex" & quote & ", 3" & newline & "end entry3" & newline identity=5764d45034bf686651f80b542c5d4f2aae34bd7055a12221f382508a9b80d6cc
 > request d4 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 effect session/r4.s1 grant=scores phase=begin status=ok
@@ -39,7 +39,7 @@ call session/r5.c1 op=console.write args=[["alex"]]
 seg session/r5 start delivery=d5 handler=scoresChanged clause=1 fuel=21 alloc=0 state=0 end=return
 run session/r5 outcome=completed delivery=d5 handler=scoresChanged fuel=21 alloc=0
 pumped state=idle fuel=21
-> restore from=s1 fingerprint=79c5c488c17e471216921d9488883faa9178e98aa59708ee2c33644b5a487bec mode=full
+> restore from=s1 fingerprint=082a38383ee2b2792b2b82fa60eb62535b22285012c7c18b57eea7f3ad7d1c2e mode=full
 > deliver d5 to=session message=scoresChanged args=[{grant: "scores", watch: "all", prefix: "", keys: [], resync: true}]
 > pump clock=2026-09-30T10:00:00Z
 call session/r5.c1 op=console.write args=[[]]

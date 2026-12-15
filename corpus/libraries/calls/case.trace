@@ -3,9 +3,9 @@
 # placed `shelf:deco:10:10`. Its Fuel, allocation and state figures are Cost
 # Model 0's, as the TS Core blessed them.
 
-> add-library fmt identity=86f88471bebe3a501c02cb7fa6c6b2f6c88058fbe4ae12b737d7dd4d96556386
-> add-library deco identity=51e28b66c18da67d28d3305b18e9344f7cbd25e293c90d58b2ece6754c91947f
-> load shelf identity=bf01ef6f6d11625536fefc19fcc7213642065bded120f91770e0436bf851e2ca
+> add-library fmt identity=7d28926b3a0d947f6ae41703a9f86018000c9d4b9a714b60d68d9807302601ff
+> add-library deco identity=4639bc94a3429593099598990c978ef465e4e17de4b5d984e37dd8a02694b936
+> load shelf identity=a886d42f5b8e69418d3693507ff2542bf94fc1c473fd4d08960a16616087852a
 > deliver d1 to=shelf message=go
 > pump clock=2026-09-30T09:00:00Z
 seg shelf/r1 start delivery=d1 handler=go clause=1 fuel=831 alloc=1562 state=477 end=return

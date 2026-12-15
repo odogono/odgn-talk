@@ -2,8 +2,8 @@
 # host-commands-shadowing: the knight's go calls its own price Handler,
 # leaving 1 in `it`, calls till.note, and sends `note:to:` to the board.
 
-> load board identity=b4033a68a61b1a5334d1a7c46a39f7a59330bb438c5eed77e909ab3999644d98
-> load knight identity=7a4ba71de57809babcf55e537febf8516e79be0e44b8c2b9e34d2e92d8b01826
+> load board identity=6f3b28012c2c4d8881086b43347e687f44ca210c93ed158defda84394e3243b3
+> load knight identity=8035fcb7c119c2d31979f0ac8594c17e777b07d15215549cc939cd950c32df61
 > set-parent object=<object piece "knight"> parent=<object board "board">
 > deliver d1 to=knight message=go
 > pump clock=2026-09-30T09:00:00Z

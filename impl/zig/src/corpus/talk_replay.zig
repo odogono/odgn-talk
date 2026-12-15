@@ -2273,7 +2273,7 @@ test "a drained Stop or Rewind of a preempted Run defers its rollback and change
 
 const metered_setup =
     \\kind = "trace"
-    \\language = "1.0-rc.5"
+    \\language = "1.0-rc.6"
     \\cost-model = "0"
     \\[[scripts]]
     \\name = "s"

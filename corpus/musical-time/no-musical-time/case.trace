@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-11-05 for #2064: Musical Units and the musical clock.
 # no-musical-time: the Run catches `no musical time` and goes on.
 
-> load lone identity=3870c8dbe89fbb5c57f9155a2f613a161174d2aa103b7b0088331e05ef7cc727
+> load lone identity=def3039e76cc58dc7dcf9342f64292b6ff6fff01f4114ceb31fd7a9151a9d6a8
 > deliver d1 to=lone message=bars
 > pump clock=2026-09-30T09:00:00Z
 raise lone/r1 code="no musical time" at=lone:5 pos=7:5

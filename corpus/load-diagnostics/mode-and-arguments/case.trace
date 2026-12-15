@@ -1,13 +1,13 @@
 # Unblessed: wrong mode as a rule of its own (#2395); first blessing awaits human review.
 # mode-and-arguments: neither Script loads.
 
-> add-library news identity=9b3668c8f64c9ee9502021827d9e14fda5b8f40b7fe345f009b1750b4814f9ce
-> load direct identity=20eeb54a7a6340728e2f7bff30d0720a35ad4b6d2e67f6a2fa74916d7de738e5
+> add-library news identity=1fd4034bc0e29b31e07b99f1bcfd3efbb57963136637b421ffa747bd7426721e
+> load direct identity=01e1fd8c850a0f992adaa526833c568dcad66a89ecf1ef38ed477d5f794d749c
 diag direct code="wrong mode" pos=2:3 end=2:6
 diag direct code="wrong argument count" pos=2:16 end=2:20
 diag direct code="wrong argument count" pos=4:5 end=4:9
 diag direct code="wrong mode" pos=4:5 end=4:9
-> load drift identity=b650736821c29d8ac4a5cc8874f1a6f1ca64048c3749203551e33ac0f3258923
+> load drift identity=a39f79ed0500ae5443836b33f901d41e8eb6ab17a11b8fc6e75bb6da811f4ad6
 diag drift code="wrong argument count" pos=1:1 end=1:4
 diag drift code="wrong mode" pos=1:1 end=1:4
 > vars

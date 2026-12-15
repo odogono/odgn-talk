@@ -9,7 +9,7 @@
 # Its Fuel, allocation and state figures are Cost Model 0's, as the TS Core
 # blessed them.
 
-> load waiter identity=4369d27c0d2c499e476fa7bc942831095a2363a23489254560065e77ccd39d43
+> load waiter identity=c4921bda95488b787f02ca2083cf1cf84aaf01290ddb6f07a1b339e29f2345f4
 
 > deliver d1 to=waiter message=fetch args=["k1"]
 > pump clock=2026-09-28T09:00:00Z

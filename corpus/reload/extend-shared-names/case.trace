@@ -1,20 +1,20 @@
 # Unblessed: inherited shared Handler and value names (#830); first blessing awaits human review.
 
-> load s identity=d73a1a262561f2d624600e913868dd1d99874a4d04cc4c3802fe56da6db2cba0
-> extend s source="constant copy = bar + qux" & newline & "script variable result = []" & newline & "on later" & newline & "  foo" & newline & "  put it into seen" & newline & "  bar and wait" & newline & "  put [seen, it] into seen" & newline & "  baz" & newline & "  put it after seen" & newline & "  qux and wait" & newline & "  put [foo, bar, baz, qux, copy, seen, it] into result" & newline & "  return result" & newline & "end later" identity=fd232279464aa8be34e0abe35017e9288c57d5f433ed4095bd8aa4014c69b61f
-> extend s source="on invalid" & newline & "  bar" & newline & "end invalid" identity=6cd695e92df6ce7f0386e3cdf5e92c5aeb5c7345a0471c290c74d6d7ee78cb05
+> load s identity=9f083ceb1e2b2bc2cf204814543617fcdb8fd0ccd7bbc104a0e47c4c3eda0094
+> extend s source="constant copy = bar + qux" & newline & "script variable result = []" & newline & "on later" & newline & "  foo" & newline & "  put it into seen" & newline & "  bar and wait" & newline & "  put [seen, it] into seen" & newline & "  baz" & newline & "  put it after seen" & newline & "  qux and wait" & newline & "  put [foo, bar, baz, qux, copy, seen, it] into result" & newline & "  return result" & newline & "end later" identity=ecc0ed57b4bec08f7badf874bd13c8832a58d21f5c99e922cb561cebc2091979
+> extend s source="on invalid" & newline & "  bar" & newline & "end invalid" identity=b4ad7fcb2837bbb68efcee33a1b6d14aa0f53bb477a3276821b7a9d47919c0ab
 diag s+2 code="missing and wait" pos=2:3 end=2:6
-> extend s source="on invalid" & newline & "  qux" & newline & "end invalid" identity=74076d5942b6335beccf34f70c503cef546d48899935d95579e2bfb450a87edb
+> extend s source="on invalid" & newline & "  qux" & newline & "end invalid" identity=b808531ca1bd1de88cb268731f7cda86bf9422955ccb8af27343fbefaddb7688
 diag s+2 code="missing and wait" pos=2:3 end=2:6
-> extend s source="function invalid" & newline & "  qux and wait" & newline & "end invalid" identity=5780e8398a310ae82b8b9c4a551552aa879991c9d271322f88288cf82366d5e0
+> extend s source="function invalid" & newline & "  qux and wait" & newline & "end invalid" identity=66aef2cb85543ad04c4a8bf5645c7bf11a77e9142223862e50de64738da9f7ff
 diag s+2 code="can't suspend here" pos=2:3 end=2:6
-> extend s source="script variable foo = 9" identity=5838fdb48e69f471d312cbf6d8e99acc4e07c3e27549678986e7d9c06938e1f2
+> extend s source="script variable foo = 9" identity=fd1a9d3ce4f8920dc658f579b20c989d996b33a13adf5e0c904d4b5f66d4bba9
 refused code="name reused"
-> extend s source="constant bar = 9" identity=7b72c623251f2b5c92230bda067144fdd47b7523520108aea977f5213ec5c5a3
+> extend s source="constant bar = 9" identity=365e73dd3674fd4209aff8a5ab75163f7bd22073e8d61e390f11657fb4b43e58
 refused code="name reused"
-> extend s source="on foo" & newline & "end foo" identity=275411b016099bb2575cd474f704f08c16fbf6c66f2d310211e008465ba52596
+> extend s source="on foo" & newline & "end foo" identity=34c45b2723ba3ed0dfe4340da4a34c1217e25c148c9a322831c1adbad2252864
 refused code="name reused"
-> extend s source="on bar" & newline & "end bar" identity=1fe459f9e8eb71e67729122fe39fc063e6a254a79b81a47a811cbc20df0b7bea
+> extend s source="on bar" & newline & "end bar" identity=126809f4cb913ce46dbcf242bf28a6755bc4f69cc5c9e8f4e6a5ed96f147a0ff
 refused code="name reused"
 > deliver d1 to=s message=later
 > pump clock=1970-01-01T00:00:00Z
@@ -27,7 +27,7 @@ pumped state=idle fuel=59 next=1970-01-01T00:00:00.002Z
 seg s/r1 resume fuel=26 alloc=256 state=288 end=return
 run s/r1 outcome=completed delivery=d1 handler=later value=[1, 2, 3, 4, 6, [1, 2, 3], 4] fuel=130 alloc=344
 pumped state=idle fuel=26
-> extend s source="on again" & newline & "  later and wait" & newline & "  return [copy, result]" & newline & "end again" identity=90da1ebcd2c615002ca754275f8ccde077d7fd30656ed1962c1f32ccc77fa0ed
+> extend s source="on again" & newline & "  later and wait" & newline & "  return [copy, result]" & newline & "end again" identity=107d88097a1befde120c306cd459443c879f5076ba487f9cd44d428cd9e92e6a
 > deliver d2 to=s message=again
 > pump clock=1970-01-01T00:00:00.002Z
 seg s/r2 start delivery=d2 handler=again clause=1 fuel=57 alloc=0 state=672 end=wait until=1970-01-01T00:00:00.003Z

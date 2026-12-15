@@ -1,10 +1,10 @@
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> add-library geo identity=841570929f685ac505300a0887e5e0a3d90a0e09a4acb6d62b7d8e2a06b2daa2
-> extend session source="use area as size from geo" identity=f9b0564c59a131e8570198a30f943095e93e5cc8c09670b6861b82a5c204be4f
-> extend session source="use ping from geo" identity=5c7023e6ed6bf313c2a173839180e9e71b203b15ce65c50abeab1ea4a7726796
-> replace-library geo carry=yes source="--| New area." & newline & "function area r" & newline & "  return 0" & newline & "end area" & newline & newline & "function plain" & newline & "  return 1" & newline & "end plain" & newline & newline & "constant six = 6" & newline & newline & "on ping x" & newline & "  return 2" & newline & "end ping" & newline identity=4321595325c1b22a69dd09a3ea0d9f91d5a9886fc7581495f245f2245add552d
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> add-library geo identity=d9ac7de2b33b346570750173a4d5e967e49fe3765deec2731d71f8e8cbacfcb6
+> extend session source="use area as size from geo" identity=48afc156d032074cf30d28b3af2de18202f304b836989f3175f9a204a8698cb9
+> extend session source="use ping from geo" identity=2854875d3c8243ef76d0f4e55b42327145e490a927ccd680bc1c3307d6bd1029
+> replace-library geo carry=yes source="--| New area." & newline & "function area r" & newline & "  return 0" & newline & "end area" & newline & newline & "function plain" & newline & "  return 1" & newline & "end plain" & newline & newline & "constant six = 6" & newline & newline & "on ping x" & newline & "  return 2" & newline & "end ping" & newline identity=ba86a01ebd33341cc56ead24750046738eb3aab3869aece1ad040baec171b8c2
 stopped session reason="reload"
-> extend session source="script variable max" & newline & "on entry1" & newline & "put 1 into max" & newline & "end entry1" & newline identity=f9a6b9184f8504c438140f117c04fdb919ddf1a632f07290df00c07d0cb24415
+> extend session source="script variable max" & newline & "on entry1" & newline & "put 1 into max" & newline & "end entry1" & newline identity=c059356ad147e63316bf7c42ca81652934679bae264796c5fab65532447093da
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=10 alloc=0 state=16 end=return

@@ -2,15 +2,15 @@
 # `, deciding` on a Fallback is `bad suffixes`. A Fallback's `pass` must be
 # `pass any message`, which is `wrong message` anywhere else. A second
 # parameter is a syntax error. `on any x` is an ordinary Handler named `any`.
-> load deciding identity=d8a0c2dfed4d0c03d74c2bdb5742e6d01d21116228a9e0b2abfe3e408558db12
+> load deciding identity=787d649d9d58fd464b99c73115ce19137e76bb026aeedccd9a0686f111022e89
 diag deciding code="bad suffixes" pos=2:19 end=2:27
-> load named-pass identity=a436c78c4e6dad63b6718404fe1b83959de4abbbb302e779aa57b0d41622ee5b
+> load named-pass identity=24107eb26b8f59798ad27b7017431b6e1fd3723035cbe46ec6c205215c7f7d9a
 diag named-pass code="wrong message" pos=3:8 end=3:12
-> load stray-pass identity=80781d61a8fdcbc2298013f9702e5c006a9e43a834df7043d953fc746217dd71
+> load stray-pass identity=d5537763ac7357935634647b7520e9f769b07713ee7eb7c719f1291e53bb1bc1
 diag stray-pass code="wrong message" pos=3:8 end=3:11
-> load two-params identity=9f53b08790579804da9d9dbb8028c5ef30069e5c5d23c99d7e7171a14f4ea239
+> load two-params identity=b7c504c3e2a37e99e0117f8b14ba2a0428f4b956850211329423470badcec46a
 diag two-params code="unexpected token" pos=2:19 end=2:20
-> load any identity=34a89363a77b80ed019682a1dc74719a333f02079f31e27c7fc85504a3a681b9
+> load any identity=e760a0ea0392c4bd6fbb1558af2c31fe5597580a7c9f8738ca47bb7400b94514
 > deliver d1 to=any message=any args=[7]
 > pump clock=2026-10-07T09:00:00Z
 seg any/r1 start delivery=d1 handler=any clause=1 fuel=10 alloc=0 state=16 end=return

@@ -1,8 +1,8 @@
 # scope-disabled-reject: lifecycle ordering and results specified by chapter 11.
 # First blessing approved by the maintainer on 2026-10-07 for #141. Go and TS agree.
 
-> add-library user identity=e41b9a3cd3e58827786c8d94f2597eec69e1b581bbde60ede90ab2beccbce4e3
-> load s identity=8d8299d47d1d56ebb239c3d8c9fff92e437b1c575fd216b62d162eb7544b4379
+> add-library user identity=ce25b09bbcb3c660039f2733f91ce6dcc1133a1f8107fb02403bf3073b559d61
+> load s identity=87e2f7c2c252c36bf98cedfb21ef4876b7500259d751d2a4772a80acc03d038a
 > stub resource.open value=nothing
 > stub resource.close error={}
 > deliver d1 to=s message=go
@@ -16,16 +16,16 @@ seg s/r1 start delivery=d1 handler=go clause=1 fuel=20 alloc=8 state=16 end=retu
 run s/r1 outcome=completed delivery=d1 handler=go fuel=20 alloc=8
 pumped state=idle fuel=20
 > save s1
-> restore from=s1 fingerprint=803eb9d24f2d3325b400417f9e8115cb771584a255dd39e92fd21b8d98234c20 mode=full
+> restore from=s1 fingerprint=f05a3140ec1eb3e9e3e5b814b24b47f44965052cc3e52b22f67a6d25dcd3366a mode=full
 > deliver d2 to=s message=go
 > pump clock=2026-10-02T00:00:00Z
 raise s/r2 code="capability disabled" at=s:4 pos=4:1
 seg s/r2 start delivery=d2 handler=go clause=1 fuel=8 alloc=0 state=16 end=error
 run s/r2 outcome=errored delivery=d2 handler=go error={code: "capability disabled", capability: "r", operation: "open", at: {unit: "s", handler: "go", line: 4, column: 1}} fuel=8 alloc=0
 pumped state=idle fuel=8
-> reload s carry=yes source="use one from user" & newline & "script variable count = 0" & newline & "on go" & newline & "ask r to open" & newline & "end go" identity=2577a4437e1d4e451dd4153bae411c513edc004d9d15fec1619a6d28999e5173
+> reload s carry=yes source="use one from user" & newline & "script variable count = 0" & newline & "on go" & newline & "ask r to open" & newline & "end go" identity=63b89bd9ac6991160277ca86d32aa90c16dea5ae5db6f6832f34791c7b226820
 stopped s reason="reload"
-> replace-library user carry=yes source="function one" & newline & "return 2" & newline & "end one" identity=1fb74670a51a1e5cc017deeec58b7d3cc9c3f311098c4c28e0d3c71ecbf179c7
+> replace-library user carry=yes source="function one" & newline & "return 2" & newline & "end one" identity=03060cfb8680b8530c1fc049d5df40c3eaa0a7e10c1ee9b6be81acbbc2851d64
 stopped s reason="reload"
 > deliver d3 to=s message=go
 > pump clock=2026-10-02T00:00:00Z

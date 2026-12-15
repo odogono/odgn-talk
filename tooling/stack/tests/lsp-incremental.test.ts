@@ -10,7 +10,7 @@ import {
 const manifestData = {
   kind: 'demo',
   version: '1',
-  language: '1.0-rc.5',
+  language: '1.0-rc.6',
   grants: [],
   libraries: [
     {

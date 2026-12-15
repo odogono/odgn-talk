@@ -1,6 +1,6 @@
 # Unblessed: Argument Label `from`, prefix `wait from`/`when from`, and `at` yielding in call arguments (ADR 0190, #2448); first blessing awaits human review.
-> load a identity=dec4b47fe99db4eaf5f023972dfa8b77c7e7fec55f82881326a1681d4a5f883c
-> load b identity=1ca1493a6b140a6636c0e66a5fdea05efe49eef93a602379624892bf1ab11082
+> load a identity=6b411b2e0e699f91ab54d1b9f103672171393f3f6efb4ce97cd8c6f4a41740a9
+> load b identity=0542cf1af55dc8baebd326a1addeb5b42d632d276d0985460237b712343ad0fb
 > stub world.transfer value="transferred"
 > deliver d1 to=a message=go
 > pump clock=2026-09-30T09:00:00Z

@@ -1,8 +1,8 @@
 # Unblessed: Path Fuel boundaries (#2366); first blessing awaits human review.
-> load getfull identity=03a6e1b7a58d411ad5681ba2f8c60784c8f9bd78ade5f16e95c47478ff2275e8
-> load getshort identity=cabf229a8b688f172d1c5b8cf269eedb94ec2cafba6d7f9a8b62caabf1f51c5b
-> load setfull identity=9a79da155b59b400eb98a88e7712e1c268c8c234e2b2bc64ab665c03d6593b0f
-> load setshort identity=d34c32d6ea6fef26ff7d2e79ab11284b3218ec8a9da2017507476c4eccb6f43c
+> load getfull identity=1a56fa73bfb1c0c01cb861b75b1a0b32be8f5a466151a397ce64bf4e968032b0
+> load getshort identity=fc95d7a6e0c2a2f2fd208c9fed321b69ca10014007832cfced3b663722c4e152
+> load setfull identity=4ac88d9c61bfbf2b02f94eef11475fc2f3165d3bc517e1bf0fef0d76d9ca8572
+> load setshort identity=0a6bad30f949422581ef65b1caa73ae73f2e7d6cce4d02ce89434c94db7a6500
 > deliver d1 to=getfull message=go
 > deliver d2 to=getshort message=go
 > deliver d3 to=setfull message=go

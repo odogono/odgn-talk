@@ -12,7 +12,7 @@
 #   its property raises `object gone` (lamp:30, pos 15:9), with no `prop`
 #   record, since nothing crosses to the Host.
 
-> load lamp identity=6f89e1972bcec25e596fe1f5b9bfd09923b4ded6c9214cddd9a0a4c5ecb7edfe
+> load lamp identity=ceaa8837d4f469b372dbd76f362cc3c0d433f2cd56077b2c46119594756cdc0b
 
 # Before the save, both work.
 > deliver d1 to=lamp message=poke
@@ -24,7 +24,7 @@ run lamp/r1 outcome=completed delivery=d1 handler=poke fuel=67 alloc=75
 pumped state=idle fuel=67
 
 > save s1
-> restore from=s1 unbound=[lamp.log] fingerprint=64e6101a4b26f80979e014a3244b4b910c64d649e2c88eb30b6bd05ce8225cca mode=full disposed=[<object light "bulb-1">]
+> restore from=s1 unbound=[lamp.log] fingerprint=bcc4597172f20a0624cbcce02c274ffba1a84120e3d5de8b8c7b68866a1585db mode=full disposed=[<object light "bulb-1">]
 
 # After it, neither does, and lamp catches both errors.
 > deliver d2 to=lamp message=poke

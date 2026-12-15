@@ -1,6 +1,6 @@
 # Error cleanup keeps its write; a limit rolls cleanup back to committed 9.
-> load error identity=b781bc01d9d48a1c2c21e7f579e06718a3cbc7a56f08920684d34831a3a8bcd5
-> load limited identity=7e9ff72aefc2e7176ef147c8212741b886f9627fc0a4edeae281fd082ef59c82
+> load error identity=84d33d7eec20b989475ba400bb11093dc2e8542cf7a015d33acfcf98c8844520
+> load limited identity=e15039bd7929ed266cc38a04e6d700df99a73181729aaed7185d3c8ed7d83af3
 > deliver d1 to=error message=go
 > deliver d2 to=limited message=go
 > pump clock=2026-10-01T09:00:00Z

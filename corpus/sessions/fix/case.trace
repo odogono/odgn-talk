@@ -1,8 +1,8 @@
 # Unblessed: `:fix` Fix and Continue between Pumps (#444); first blessing awaits human review.
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
-> extend session source="script variable n = 0" identity=1f11a1023d6c0f47f06d6d94b0263dc8be73751c58a78b7603fd90903a790d35
-> extend session source="on tick, queued" & newline & "  add 1 to n" & newline & "  ask api to later and wait" & newline & "  say " & quote & "tick " & quote & " & n" & newline & "end tick" identity=d4e7567cdceff092a4e813c2abfc8cc413ce32b4899cf628bb7c8b161b96635e
-> extend session source="on entry1" & newline & "send tick to session" & newline & "end entry1" & newline identity=640f673e46b50d8d32e92db946bb8b0044b90dfb5b85d9c11a366ab8b2369d59
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
+> extend session source="script variable n = 0" identity=d2436d701e7cea4543f07c0ecb4fa8f8ce5330a655d7197399cbcbf63ead83b7
+> extend session source="on tick, queued" & newline & "  add 1 to n" & newline & "  ask api to later and wait" & newline & "  say " & quote & "tick " & quote & " & n" & newline & "end tick" identity=6670a53fbccab34aee98ed3378250c3c7647cec2238e751a699383910c81b824
+> extend session source="on entry1" & newline & "send tick to session" & newline & "end entry1" & newline identity=e3547f645881f951cdf5b08fa887d9848647ba9f0d0305427a9ef5f7c6e9639e
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 send session/r1 to=session message=tick
@@ -11,7 +11,7 @@ run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=29 alloc=32
 call session/r2.c1 op=api.later args=[]
 seg session/r2 start from=session/r1 handler=tick clause=1 fuel=24 alloc=16 state=264 end=ask-wait
 pumped state=idle fuel=53 next=2026-09-30T10:00:30Z
-> extend session source="on entry2" & newline & "send tick to session" & newline & "end entry2" & newline identity=749acdc94aadfb3ea9ff7966494e6c31f877e60e22b7757954c393f345113884
+> extend session source="on entry2" & newline & "send tick to session" & newline & "end entry2" & newline identity=9df6c2b0a79e009ea6741d682a33a1de1b3ec9071ab414c532770c998e33bf74
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 send session/r3 to=session message=tick
@@ -28,7 +28,7 @@ pumped state=idle fuel=0 next=2026-09-30T10:00:30Z
 > rewind-run session/r4
 > pump clock=2026-09-30T10:00:00Z
 pumped state=rewound fuel=0 next=2026-09-30T10:00:30Z
-> reload session carry=yes mailbox=keep source="script variable n = 10" & newline & "--| Says the count, then waits." & newline & "on tick, queued" & newline & "  add 10 to n" & newline & "  say " & quote & "fixed " & quote & " & n" & newline & "  ask api to later and wait" & newline & "end tick" & newline identity=5ebd21eb69e8a45cce1dedb4c289d8e9a07a5469abd4e266198ac85656e0f493
+> reload session carry=yes mailbox=keep source="script variable n = 10" & newline & "--| Says the count, then waits." & newline & "on tick, queued" & newline & "  add 10 to n" & newline & "  say " & quote & "fixed " & quote & " & n" & newline & "  ask api to later and wait" & newline & "end tick" & newline identity=69813592b0b9b61c2891909e396ce6a917b9aafb1e08cb50070fa0eaab342cf0
 stopped session reason="reload" discarded=[session/r2] abandoned=[session/r2.c1]
 > pump clock=2026-09-30T10:00:00Z
 call session/r5.c1 op=console.write args=["fixed 11"]
@@ -39,7 +39,7 @@ pumped state=idle fuel=40 next=2026-09-30T10:00:30Z
 vars session n=11
 > vars
 vars session n=11
-> extend session source="on entry3" & newline & "send tick to session" & newline & "end entry3" & newline identity=1c2b70d3695e1890837d79743d5bba6c0eec5658f4f748bee2e363c4394928bd
+> extend session source="on entry3" & newline & "send tick to session" & newline & "end entry3" & newline identity=826cec114fdd5b850c96fcac6ba581023918eee2e10d367b192a8fd9af42cc00
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 send session/r6 to=session message=tick
@@ -50,7 +50,7 @@ pumped state=idle fuel=33 next=2026-09-30T10:00:30Z
 > rewind-run session/r7
 > pump clock=2026-09-30T10:00:00Z
 pumped state=rewound fuel=0 next=2026-09-30T10:00:30Z
-> reload session carry=yes mailbox=keep source="script variable n = 10" & newline & "on tick, queued" & newline & "  say missing" & newline & "end tick" & newline identity=2e1eecab23dbf7df94fedfdba6b13aed9c9c61e731f23c87727665d4f006625a
+> reload session carry=yes mailbox=keep source="script variable n = 10" & newline & "on tick, queued" & newline & "  say missing" & newline & "end tick" & newline identity=b1685a26e014a23d3544573b1a5f127b56d04d8dee58d1fd11c48ce5e76f65f7
 diag session code="unknown name" pos=3:7 end=3:14
 > pump clock=2026-09-30T10:00:00Z
 seg session/r8 start from=session/r6 handler=tick clause=1 fuel=4 alloc=0 state=456 end=park

@@ -2,7 +2,7 @@
 # ask-word: s asks for latest and for page 2, then joins page 3 with a
 # fetch; the save and restore after pin the Group Fingerprint.
 
-> load s identity=d6b9c6be54044ebfbd3636a4bbf62b429c95b41c3724a2a90262a6072931f904
+> load s identity=652c001e93d7f21d9ee1a493f4bb596e7bc57f868fc15a763e8ef56f26529d45
 > stub feed.latest value="new"
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T09:00:00Z
@@ -23,6 +23,6 @@ seg s/r1 resume fuel=15 alloc=204 state=154 end=return
 run s/r1 outcome=completed delivery=d1 handler=go fuel=105 alloc=296
 pumped state=idle fuel=15
 > save s1
-> restore from=s1 fingerprint=674470ff7e3c4b6fa6d1f0724b5680ab36b99b5481d0fa25347fa7258098d9b2 mode=full
+> restore from=s1 fingerprint=fb8e73479d78e1e907c573ed44307eb6ff342de335c094d369efe7322e48e166 mode=full
 > vars
 vars s seen=["new", "two", ["three", "fetched"]]

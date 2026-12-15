@@ -1,6 +1,6 @@
 # Unblessed: Store watch Operations (#620); first blessing awaits human review.
 # Expected behavior derived from Store Notifications, Core scenarios; see docs/reviews/store-watch-blessings.
-> load s identity=e34490666a7327914b2fd62a29a6b9a72b5ccbba540dbc57308b6305d9d2d0f3
+> load s identity=f0d02404ad4ec1e84112d8f8c05038fd770bc590b88e9e9eab28724662cf46f1
 > deliver d1 to=s message=watch args=["", "", "put"]
 > pump clock=2026-10-11T12:00:00Z
 raise s/r1 code="invalid watch" at=s:7 pos=4:5

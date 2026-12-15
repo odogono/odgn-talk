@@ -1,13 +1,13 @@
-> load session identity=eb91023b734f67c7a509a2ccb20e099d0b282a0c4c1874640498c35c754d25cf
+> load session identity=1cd77da7e0a8f4a5dc0a338f254a8121e7075ac140622cc35fc467433e5234fe
 > vars
 vars session
-> extend session source="script variable a" & newline & "on entry1" & newline & "put 1 into a" & newline & "end entry1" & newline identity=c3c5a050398ae6a5788ee8e1f2bdf27a829a62516f8aec281eb4256dc126091e
+> extend session source="script variable a" & newline & "on entry1" & newline & "put 1 into a" & newline & "end entry1" & newline identity=1e9a932464f9fd794e946f0430b5978e02fc299b50679f7e9070ffa901ce6214
 > request d1 to=session message=entry1
 > pump clock=2026-09-30T10:00:00Z
 seg session/r1 start delivery=d1 handler=entry1 clause=1 fuel=10 alloc=0 state=16 end=return
 run session/r1 outcome=completed delivery=d1 handler=entry1 fuel=10 alloc=0
 pumped state=idle fuel=10
-> extend session source="script variable b" & newline & "on entry2" & newline & "put " & quote & "two" & quote & " into b" & newline & "end entry2" & newline identity=28c4ea803145211858c8249829aa45791af4c53161ce191aa5fd7a9b874ee2c3
+> extend session source="script variable b" & newline & "on entry2" & newline & "put " & quote & "two" & quote & " into b" & newline & "end entry2" & newline identity=99ac038a440bf00a99c97ddfac5d6e1f9ba62d1e9bb92d2eafb715f3ad4e199f
 > request d2 to=session message=entry2
 > pump clock=2026-09-30T10:00:00Z
 seg session/r2 start delivery=d2 handler=entry2 clause=1 fuel=10 alloc=0 state=35 end=return
@@ -15,8 +15,8 @@ run session/r2 outcome=completed delivery=d2 handler=entry2 fuel=10 alloc=0
 pumped state=idle fuel=10
 > vars
 vars session a=1 b="two"
-> extend session source="on nap" & newline & "  wait 30 s" & newline & "end nap" identity=0221be9cd64f1639dc9de9021f0373b0fdf6ff6417535b3bb1cc3317ef9e888e
-> extend session source="on entry3" & newline & "send nap to session" & newline & "end entry3" & newline identity=d2ae458f8e560aee4e65cf7e456ad9032d428453209ddd695827880a2ee8aa30
+> extend session source="on nap" & newline & "  wait 30 s" & newline & "end nap" identity=25f5c49202f25cce0db18abcc1695d04eeb179a50df64ba5e67158a4b0b7e910
+> extend session source="on entry3" & newline & "send nap to session" & newline & "end entry3" & newline identity=5d2b3a557384167b9fcbe889039d18bd253261e07a18df4684bfd72911202842
 > request d3 to=session message=entry3
 > pump clock=2026-09-30T10:00:00Z
 send session/r3 to=session message=nap
@@ -28,7 +28,7 @@ pumped state=idle fuel=44 next=2026-09-30T10:00:30Z
 vars session a=1 b="two"
 > vars
 vars session a=1 b="two"
-> extend session source="on entry4" & newline & "repeat forever" & newline & "  add 1 to a" & newline & "end repeat" & newline & "end entry4" & newline identity=9a95be370a4e5cdeff10feffa1eb5108bbd3d4cebee191932e72d0edc80da54e
+> extend session source="on entry4" & newline & "repeat forever" & newline & "  add 1 to a" & newline & "end repeat" & newline & "end entry4" & newline identity=f9334aa021e3b30ddb808956a96d5afc0d5bac2bee00655dd8707537b8abe0d1
 > request d4 to=session message=entry4 limits={fuelPerRun: 100}
 > pump clock=2026-09-30T10:00:00Z
 fault session/r5 limit=fuel at=session+5:7 pos=3:3 rollback=[a]

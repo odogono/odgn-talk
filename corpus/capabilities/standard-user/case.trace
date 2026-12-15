@@ -1,5 +1,5 @@
 # Unblessed: user answers (#527); first blessing awaits human review.
-> load s identity=4b139304352def06c07eda7ab89149f2a08fa83e880be17c52a5d55368143db0
+> load s identity=8113892814a3eb3f774bd812c96975c2f9b86f3753a2766fd4cd248465de3632
 > deliver d1 to=s message=confirmIt
 > deliver d2 to=s message=chooseOne
 > deliver d3 to=s message=chooseMany

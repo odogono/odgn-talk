@@ -2,7 +2,7 @@
 # load-checks: bad gets one diagnostic for each wrong line, and one for the
 # block whose Grant it doesn't hold.
 
-> load bad identity=496b36f8851a791e8060d299a88d650347f9b0d929a4f32d45a2a859b04aec34
+> load bad identity=273a634ce3cbe3b05bed8654da0acc68a9694863ef55a5083ca76d04dc5af596
 diag bad code="wrong mode" pos=5:5 end=5:10
 diag bad code="wrong mode" pos=6:5 end=6:10
 diag bad code="wrong mode" pos=7:5 end=7:9

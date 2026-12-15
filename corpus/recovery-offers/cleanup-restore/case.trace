@@ -1,7 +1,7 @@
 # A catch-body Error reaches cleanup, then cleanup's Error replaces it.
 # Transparent Restore reconnects pending cleanup to the retained original Error.
 # A fresh on-error Run has no offers from the failed Run.
-> load s identity=0742b464a58dee10522277c849424cad8980a2badcb5d31ae1388511b2dc51ae
+> load s identity=4ac19794095d869d6fc75f16eb24c22f8c550e01149d5640cf648a3b2d823dd5
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T09:00:00Z fuel-cap=28
 raise s/r1 code="bad" at=s:7 pos=5:5

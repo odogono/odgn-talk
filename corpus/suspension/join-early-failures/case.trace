@@ -1,6 +1,6 @@
 # Unblessed: which early member failure a preempted Join raises (#1753); first blessing awaits human review.
 
-> load a identity=4a26f6749aaf76660a7f679aee7b23f5478fc878f138137997ff4f0d02c10627
+> load a identity=3b323efd5ca55b0cf4e7b6ad74475467f409c40bd528bb1508457bac88638a19
 
 > deliver d1 to=a message=go
 > pump clock=2026-10-06T10:00:00Z fuel-slice=34

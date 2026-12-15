@@ -2,10 +2,10 @@
 #
 # - b/r1's Join fails at the first Pump.
 
-> add-library fmt identity=8b9587de10a0cc636741bc9478ce2d47cf4be062530d2ba16f5e5aa706fed373
-> load a identity=ce7e5f3ac2b5912436cb9b2229b3beb7f1b5ec7689acb67f02415ea88886045c
-> load b identity=c57e6c721e9455f68a2ed96db925b7e70204c59303240a54852996a419a4b02c
-> load c identity=65169d3754fdbbcdf562e82cf7f9fe10aac54c86ef38712636c9db255d1444d3
+> add-library fmt identity=ac67e0a31c0535d0c89c0ee917589ee4f845ab744845fa21e6a9edf2ec183b36
+> load a identity=fe4719eb8a79a91f11571de28e5c3ef606367e3eef6a5cc253031d44130a12ab
+> load b identity=9a1dcbe69e88908a8409a8c5ff594be97e7c685c3f3b83edd6afbea431b4712a
+> load c identity=27275c6e4a692fa63ed4a8fe15fe68c2efc46d8a165c23d300fac17cd9e55e5d
 
 > deliver d1 to=b message=start
 > pump clock=2026-10-28T10:00:00Z
@@ -19,10 +19,10 @@ pumped state=idle fuel=98 next=2026-10-28T10:00:10Z
 > save s1
 
 # The Host now holds only the new fmt.
-> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=d733d6b82d1131285271a3267215ecc95b200406e644ab8bd4c7b038e0338dcb
+> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=67d726b2e095856a6e5b088db0a47c951bfa90223ce641d77b9cdc2bb9ba9981
 stopped a reason="reload" discarded=[a/r1]
 
-> restore from=s1 mismatch=reload-changed fingerprint=7043d5f20061af51c98d0898d840b51d83eaca835e8f8292594fa17ed11febf8 mode=partial reloaded=[a] discarded=[a/r1]
+> restore from=s1 mismatch=reload-changed fingerprint=058b352afec7d87f0902de093585f173c362b4df9ad502dfa682c5e47d46c61a mode=partial reloaded=[a] discarded=[a/r1]
 
 > pump clock=2026-10-28T10:00:01Z
 raise b/r1 code="send failed" at=b:9 pos=10:5

@@ -1,5 +1,5 @@
 # A Handler offer action may suspend; its offering finally protects the resumed action.
-> load s identity=d8adda488f552d0519191655dc363beacc6dc5f83047922f3ebeda2d5d3329dc
+> load s identity=bbe315f419358e3a6eec9f6b5eb067ff4e5838d0c77edb5fec2824a2d243c12d
 > request d1 to=s message=go
 > pump clock=2026-10-06T09:00:00Z
 raise s/r1 code="original" at=s:5 pos=4:5

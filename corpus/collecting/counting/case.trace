@@ -1,5 +1,5 @@
-> load counts identity=9e4256ae664f9900f65e829c8b2ca4465a4b78b80d0c665b64a22ba5b002664d
-> load bad identity=e892bd9d6d6f5d959ac0761b1548eeb8ed836e31a6e25f3ef6f6cbe09383a82d
+> load counts identity=82ffcbe4960e130cc6fbb576d9985db291afe8928d5bd4f1634275fefc3e2442
+> load bad identity=4e57166ebbb986320fbd33cade63ac64b2526b3ba2b8a10af6aff6af23c54515
 diag bad code="can't write" pos=6:16 end=6:17
 diag bad code="can't write" pos=7:9 end=7:10
 diag bad code="can't write" pos=8:29 end=8:30

@@ -9,7 +9,7 @@
 # leaves the root unchanged. Its Fuel, allocation and state figures are Cost
 # Model 0's, as the TS Core blessed them.
 
-> load writes identity=201d6e018c1ea123d75f80dbb238d1c79ca6a222f12cb96e04135664e038aac1
+> load writes identity=fda6ec529b2325f07b27237844556c4ce28155e6d9c266ffcfd8e28dd332ab73
 > deliver d1 to=writes message=go
 > pump clock=2026-09-30T09:00:00Z
 raise writes/r1 code="out of range" at=writes:13 pos=16:18

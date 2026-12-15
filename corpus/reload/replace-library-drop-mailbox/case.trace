@@ -2,8 +2,8 @@
 # - The Fuel Slice preempts a/r1 so d2 is still in a's mailbox at the replacement.
 # - a/r1 is discarded, and d2 is dropped, so its note never runs and got stays "" (a/r1 was preempted before its first put).
 
-> add-library fmt identity=944984b4f797c95dc8281954e42b54c571cda950bf4bcc621dbf965e4410083c
-> load a identity=a9c52b75f716a9df117c8001e37fdd66a8306504185a119b30d0613851a1a2a7
+> add-library fmt identity=d2857e8b5d82c162c5a4e0cfeecb61f68a7cde38d439d8874bdd312186f6c836
+> load a identity=a9791e435d86ae93af75ef7d96183cf5b1d049dab44bdeb666a565aaa563b772
 
 > deliver d1 to=a message=go
 > deliver d2 to=a message=note args=["x"]
@@ -11,7 +11,7 @@
 preempt a/r1 start delivery=d1 handler=go clause=1 by=slice fuel=50 alloc=66
 pumped state=sliced fuel=50
 
-> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=d733d6b82d1131285271a3267215ecc95b200406e644ab8bd4c7b038e0338dcb
+> replace-library fmt carry=yes source="function label x" & newline & "  return " & quote & "v2 " & quote & " & x" & newline & "end label" & newline identity=67d726b2e095856a6e5b088db0a47c951bfa90223ce641d77b9cdc2bb9ba9981
 stopped a reason="reload" discarded=[a/r1] dropped=[d2]
 
 > pump clock=2026-10-28T10:00:01Z

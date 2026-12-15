@@ -1,7 +1,7 @@
 # build-errors: `out of range` names the field's type, and `wrong kind` what
 # the field needs.
 
-> load builder identity=9d33bf8107d4e359a03536add7621e792ae97b19a2ebd5255b3d913e170600e5
+> load builder identity=67cdf895395056e171878123945b1c72027398f51f2335bd72234802965bd1df
 > deliver d1 to=builder message=wide
 > deliver d2 to=builder message=byte
 > deliver d3 to=builder message=fraction

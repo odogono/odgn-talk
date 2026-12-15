@@ -3,7 +3,7 @@
 # Stub, and d7's result is text. Its Fuel, allocation and state figures are
 # Cost Model 0's, as the TS Core blessed them.
 
-> load shop identity=d8ce161609a9990a83d2e356564c94c6006807a17eb1b9ce260877087c647cd1
+> load shop identity=b3aaea8a02ea9e019ebe35bdd01238b2b3b4bd9ddb24d7561a39e50f44774353
 > stub stock.level error={code: "out of stock", message: "none left", due: "Friday"}
 > stub stock.level error={code: "timeout"}
 > stub stock.level error={code: "x", at: 1}

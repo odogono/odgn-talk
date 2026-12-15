@@ -1,7 +1,7 @@
 # First blessing approved by the maintainer on 2026-10-14 (#846).
 # See docs/reviews/host-shape-diagnostics/README.md.
 
-> load s identity=ca4338dcf26e33fcd702b6f2e4f8bad5236273dfc4125740b74d0b4389518d2d
+> load s identity=a5e1fdb4e4b6136808f8b4fd76cc924b6643c4fc380111398c71be3e229c50f5
 > deliver d1 to=s message=go
 > pump clock=2026-09-30T09:00:00Z
 raise s/r1 code="wrong kind" at=s:192 pos=35:5

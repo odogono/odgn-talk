@@ -1,4 +1,4 @@
 # Pins `unknown kind` and its source position. First blessing approved by the maintainer on 2026-10-07 for #141.
-> load bad identity=50fec01b9eb6bb5edfb1374c1e58ffdf064c2a1e20024ef95e39bfabe5f37b90
+> load bad identity=1cacbd433965925c39d2038d20f2e1f6c7ffeba8c02a73916f054c2d86931466
 diag bad code="unknown kind" pos=2:15 end=2:20
 > vars
