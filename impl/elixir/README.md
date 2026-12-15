@@ -14,7 +14,7 @@ def deps do
 end
 ```
 
-The package ships no reactor. `mix compile` downloads the reactor release it pins and checks its SHA-256 ([The reactor](#the-reactor)), so the first compile needs network access to GitHub. Before 1.0, a minor release may break the API; write `~> 0.1.0` to take only patch releases.
+The package ships no reactor. `mix compile` downloads the reactor release it pins and checks its SHA-256 ([The reactor](#the-reactor)), so the first compile needs network access to GitHub. Before 1.0, a minor release may break the API; write `~> 0.2.0` to take only patch releases.
 
 To try an unreleased commit, depend on this directory with Git instead: `{:north_talk, github: "odogono/odgn-talk", sparse: "impl/elixir", ref: "<sha>"}`.
 
