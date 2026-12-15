@@ -4,6 +4,8 @@ import { EditorView, Decoration, keymap, lineNumbers } from '@codemirror/view';
 import { northtalk } from '@northtalk/editor';
 import { showBeacon } from './beacon';
 import type { Lesson } from './lessons';
+import { registerOffline } from './offline';
+import { createStore, draftName, draftsText } from './storage';
 import type { Command, Frame, Reply, Scripts } from './runtime.worker';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -13,26 +15,48 @@ const button = (id: string) => byId<HTMLButtonElement>(id);
 const watch = byId<HTMLDetailsElement>('watch');
 const prediction = byId<HTMLInputElement>('prediction');
 const dialog = byId<HTMLDialogElement>('dialog');
+// The runtime worker this page was built with (tools/sync.ts).
+const workerUrl = document.body.dataset.worker!;
+const store = createStore(
+  (() => {
+    try {
+      return localStorage;
+    } catch {
+      return undefined;
+    }
+  })(),
+);
+const read = store.read;
+const storageHelp: Record<typeof store.status, string> = {
+  ready: 'Start anywhere. Your drafts stay in this browser.',
+  partial:
+    'Some drafts from the earlier Workshop could not be moved. They still open here. Download drafts keeps a copy.',
+  newer:
+    'A newer Workshop saved your drafts in this browser. Reload the page to keep saving changes.',
+  unavailable:
+    'This browser is not keeping drafts, so they last until you close the page. Download drafts keeps a copy.',
+};
 // Keep edits across a trip to the map even when storage is blocked or full.
-const unsaved = new Map<string, string>();
-const read = (key: string) => {
-  if (unsaved.has(key)) {
-    return unsaved.get(key)!;
-  }
-  try {
-    return localStorage.getItem('workshop-prototype:' + key);
-  } catch {
-    return null;
-  }
-};
 const save = (key: string, value: string) => {
-  try {
-    localStorage.setItem('workshop-prototype:' + key, value);
-    unsaved.delete(key);
-  } catch {
-    unsaved.set(key, value);
+  if (!store.write(key, value) && key.startsWith('draft:')) {
+    const note = byId('storageNote');
+    note.textContent =
+      store.status === 'newer'
+        ? 'A newer Workshop is open in this browser, so this draft is not saved. Reload to keep saving.'
+        : 'This browser is not saving drafts. Download drafts from Lessons to keep a copy.';
+    note.hidden = false;
   }
 };
+const update = byId('update');
+void registerOffline((message, apply) => {
+  update.querySelector('span')!.textContent =
+    message +
+    (store.status === 'ready' || store.status === 'partial'
+      ? ' Your drafts are saved.'
+      : ' Download your drafts from Lessons first.');
+  update.querySelector('button')!.onclick = apply;
+  update.hidden = false;
+});
 const theme = button('theme');
 const setTheme = (dark: boolean) => {
   document.documentElement.classList.toggle('dark', dark);
@@ -52,15 +76,15 @@ theme.onclick = () => {
 };
 
 const catalogue = (title: string, description: string) => {
+  button('download').hidden = true;
   byId('dialogTitle').textContent = title;
   byId('description').textContent = description;
   dialog.showModal();
 };
-button('contents').onclick = () =>
-  catalogue(
-    'The Lighthouse',
-    'Start anywhere. Your drafts stay in this browser.',
-  );
+button('contents').onclick = () => {
+  catalogue('The Lighthouse', storageHelp[store.status]);
+  button('download').hidden = false;
+};
 button('railway').onclick = () =>
   catalogue(
     'Railway Station',
@@ -71,6 +95,24 @@ button('harbour').onclick = () =>
     'The Harbour',
     'In A ship approaches, the fishing boat sends a message to the lighthouse. Try asking the keeper for a signal.',
   );
+button('download').onclick = () => {
+  const drafts = store.drafts();
+  if (!drafts.length) {
+    byId('description').textContent =
+      'No drafts yet. Edit a lesson and its draft appears here.';
+    return;
+  }
+  const text =
+    '-- NorthTalk Workshop drafts, ' +
+    new Date().toISOString().slice(0, 10) +
+    '\n\n' +
+    draftsText(drafts, id => lessons.find(item => item.id === id)?.title);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  link.download = 'workshop-drafts.talk';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
 dialog.onclick = e => {
   if ((e.target as Element).closest('a')) {
     dialog.close();
@@ -136,7 +178,7 @@ const scripts = () => ({
   source: view.state.doc.toString(),
   boat: boatView?.state.doc.toString(),
 });
-const boatKey = () => lesson.id + ':boat';
+const boatKey = () => draftName(lesson.id, true);
 const notice = (text: string, error = false) => {
   const element = byId('message');
   element.textContent = text;
@@ -175,7 +217,10 @@ const editor = (text: string, boat = false) =>
             return;
           }
           const draft = scripts();
-          save(boat ? boatKey() : lesson.id, update.state.doc.toString());
+          save(
+            boat ? boatKey() : draftName(lesson.id),
+            update.state.doc.toString(),
+          );
           if (lesson.control === 'pair') {
             showOutcome();
           }
@@ -357,7 +402,7 @@ const run = (click: boolean, pair = false) => {
   frame = undefined;
   dirty = false;
   loaded = scripts();
-  save(lesson.id, loaded.source);
+  save(draftName(lesson.id), loaded.source);
   if (loaded.boat !== undefined) {
     save(boatKey(), loaded.boat);
   }
@@ -379,7 +424,7 @@ const run = (click: boolean, pair = false) => {
   const counter = check && 'counter' in check ? check.counter : undefined;
   byId('counter').hidden = !counter;
   byId('count').textContent = '';
-  const session = new Worker('/workshop/runtime.worker.js', { type: 'module' });
+  const session = new Worker(workerUrl, { type: 'module' });
   worker = session;
   showState();
   session.onerror = () =>
@@ -594,7 +639,12 @@ const navigate = () => {
     }
     centreMap();
     const project = lessons.find(item => item.control === 'beacon')!;
-    stopBeacon = showBeacon(project.source, preview);
+    stopBeacon = showBeacon(
+      project.source,
+      workerUrl,
+      store.key('map:beacon'),
+      preview,
+    );
     if (preview !== undefined) {
       byId('previewTitle').focus({ preventScroll: true });
     }
@@ -660,7 +710,7 @@ const navigate = () => {
       : 'Next lesson →';
   view?.destroy();
   boatView?.destroy();
-  view = editor(read(lesson.id) ?? lesson.source);
+  view = editor(read(draftName(lesson.id)) ?? lesson.source);
   boatView =
     lesson.boat === undefined
       ? undefined

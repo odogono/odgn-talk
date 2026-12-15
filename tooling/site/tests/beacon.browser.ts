@@ -18,7 +18,7 @@ try {
     });
   });
 
-  const key = 'workshop-prototype:map:beacon';
+  const key = 'workshop:map:beacon';
   const saved = () => page.evaluate(k => localStorage.getItem(k), key);
   const click = (selector: string) => page.locator(selector).click();
   const state = (text: string) =>
@@ -46,7 +46,7 @@ try {
   await click('#previewActions a');
   assert.equal(await saved(), first);
   await page.evaluate(() =>
-    localStorage.setItem('workshop-prototype:yours', 'on click {'),
+    localStorage.setItem('workshop:draft:yours', 'on click {'),
   );
   await page.reload();
   await click('#previewSignal');

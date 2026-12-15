@@ -1,6 +1,5 @@
 import type { Command, SignalReply } from './runtime.worker';
 
-const key = 'workshop-prototype:map:beacon';
 type Versions = { current: string | null; previous?: string };
 
 export const readVersions = (stored: string | null): Versions => {
@@ -33,7 +32,14 @@ export const replaceSignal = (
 const element = (id: string) => document.getElementById(id)!;
 const button = (id: string) => element(id) as HTMLButtonElement;
 
-export const showBeacon = (original: string, preview?: string) => {
+// `key` is the storage entry for saved signals, absent when storage is
+// unavailable or must not be written (storage.ts).
+export const showBeacon = (
+  original: string,
+  workerUrl: string,
+  key: string | undefined,
+  preview?: string,
+) => {
   const spark = element('spark');
   const state = element('beaconState');
   const note = element('beaconNote');
@@ -78,9 +84,7 @@ export const showBeacon = (original: string, preview?: string) => {
           'The signal could not run. Try a shorter Script or restore the original.',
       });
     try {
-      const session = new Worker('/workshop/runtime.worker.js', {
-        type: 'module',
-      });
+      const session = new Worker(workerUrl, { type: 'module' });
       worker = session;
       watchdog = window.setTimeout(unavailable, 8000);
       session.onerror = () => {
@@ -100,6 +104,9 @@ export const showBeacon = (original: string, preview?: string) => {
   };
   const save = (next: Versions) => {
     try {
+      if (!key) {
+        throw new Error('Storage unavailable');
+      }
       if (localStorage.getItem(key) !== saved) {
         note.textContent =
           'The signal changed in another tab. Reload before saving.';
@@ -131,6 +138,9 @@ export const showBeacon = (original: string, preview?: string) => {
     saved = null;
     let canApply = true;
     try {
+      if (!key) {
+        throw new Error('Storage unavailable');
+      }
       saved = localStorage.getItem(key);
       versions = readVersions(saved);
     } catch {

@@ -5,12 +5,13 @@
   "scripts": {
     "sync": "bun tools/sync.ts",
     "dev": "bun tools/sync.ts && bun tools/folio.ts --dev && bun --bun astro dev",
-    "build": "bun tools/sync.ts && bun --bun astro build && bun tools/folio.ts && bun tools/check-links.ts",
+    "build": "bun tools/sync.ts && bun --bun astro build && bun tools/workshop-offline.ts && bun tools/folio.ts && bun tools/check-links.ts",
     "preview": "wrangler dev",
     "typecheck": "bun --bun astro sync >/dev/null && tsc",
     "test": "bun test tests",
     "test:beacon": "bun tests/beacon.browser.ts",
-    "test:folio": "bun tests/folio.browser.ts"
+    "test:folio": "bun tests/folio.browser.ts",
+    "test:offline": "bun tests/offline.browser.ts"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.7",

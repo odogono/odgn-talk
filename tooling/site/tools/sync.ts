@@ -2,7 +2,7 @@
 // The output is generated, so it is git-ignored.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { latestRun, savedRuns } from '../src/benchmarks.ts';
 import { githubBlob, rewritePage } from '../src/rewrite.ts';
 import { repoRoot, sources } from '../src/sources.ts';
@@ -42,9 +42,23 @@ console.log(
 
 // Bundle the Workshop's Folio Host with Bun, like Folio's Play worker.
 // The Core imports the Corpus TOML directly, which Vite cannot parse.
-await Bun.build({
+// The file name carries a content hash, so a page only ever starts the
+// worker it was built with, even beside a newer deploy. It sits under
+// /learn/ because a worker's own URL must be inside the Workshop service
+// worker's scope to load offline (#2533).
+const learn = join(import.meta.dirname, '../public/learn');
+rmSync(learn, { force: true, recursive: true });
+const bundle = await Bun.build({
   entrypoints: [join(import.meta.dirname, '../src/workshop/runtime.worker.ts')],
   target: 'browser',
   minify: true,
-  outdir: join(import.meta.dirname, '../public/workshop'),
+  naming: '[name]-[hash].[ext]',
+  outdir: learn,
 });
+if (!bundle.success) {
+  throw new AggregateError(bundle.logs, 'Workshop worker build failed');
+}
+writeFileSync(
+  join(import.meta.dirname, '../src/generated/workshop.json'),
+  JSON.stringify({ worker: `/learn/${basename(bundle.outputs[0]!.path)}` }),
+);
