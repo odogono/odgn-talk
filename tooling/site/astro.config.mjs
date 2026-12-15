@@ -47,6 +47,17 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Guides',
+          items: [
+            'guides/shapes',
+            'guides/messages-and-joins',
+            'guides/errors-and-recovery',
+            'guides/text-and-patterns',
+            'guides/paths-and-data',
+            'guides/units-and-time',
+          ],
+        },
+        {
           label: 'Standard Library',
           items: [
             'stdlib',

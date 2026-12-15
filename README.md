@@ -1,6 +1,6 @@
 # NorthTalk
 
-A HyperTalk-descended scripting language for running untrusted end-user Scripts in a sandbox. New here? Take the [language tour](docs/tour.md). The rules are in [the spec](spec/).
+A HyperTalk-descended scripting language for running untrusted end-user Scripts in a sandbox. New here? Take the [language tour](docs/tour.md), try the [Workshop](https://northtalk.org/learn/), or dive into the [language guides](docs/guides/shapes.md). The rules are in [the spec](spec/).
 
 NorthTalk originates with ODGN (Open Door Go North). Scripts use `.talk` files; the repository remains `odogono/odgn-talk`. The [naming decision](docs/adr/0039-the-language-name-stands-apart-from-its-publisher.md) records the package and tooling names and preliminary clash checks.
 
@@ -31,7 +31,7 @@ The [layout decision](docs/adr/0046-each-core-lives-under-impl-beside-a-shared-s
 - [`bench/`](bench/): the Benchmark Suite, which times the same Scripts on each Core and checks their Fuel agrees, none of it normative.
 - [`tools/`](tools/): the Spec checks and the generators that write each Core's tables from the Data Files.
 - [`spikes/`](spikes/): finished experiments the ADRs cite, kept as evidence.
-- [`docs/`](docs/): the tour, the ADRs and research notes.
+- [`docs/`](docs/): the tour, the language guides ([`docs/guides/`](docs/guides/)), the ADRs and research notes.
 
 Run `bun install` at the root. `bun run check` runs the Spec and doc checks (`bun run spec:check` and `bun run docs:check` run them alone), and the pre-push hook adds `bun run lint` and `bun run format:check`, as CI does; `bun run test`, `bun run typecheck` and `bun run build` run across the workspaces. Generator checks require Go 1.27 for `gofmt`; see the [Go guide](impl/go/README.md) for Go build and test commands, and the [Zig guide](impl/zig/README.md) for Zig ones.
 
