@@ -933,7 +933,7 @@ test('definition requires all hooks, immediate mode and consistent scope metadat
       },
       hooks,
     ),
-  ).toThrow('immediate mode');
+  ).toThrow('immediate or fire-and-forget mode');
   expect(() =>
     defineCapability(
       'invalid',

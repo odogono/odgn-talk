@@ -2329,7 +2329,7 @@ var Corpus = CorpusTable{
 		CorpusTableSetupEntry{
 			Table: "operations",
 			Key:   "segmentBound",
-			Is:    "optional boolean, false by default; true enrolls this named Grant in its Segment's participant and requires immediate mode; the case runner supplies all three lifecycle hooks",
+			Is:    "optional boolean, false by default; true enrolls this named Grant in its Segment's participant and requires immediate or fire-and-forget mode; the case runner supplies all three lifecycle hooks",
 			Kinds: []string{
 				"trace",
 				"disassembly",

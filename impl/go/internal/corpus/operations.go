@@ -188,7 +188,12 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 			def, err = core.ClockCapability(costs)
 			out.declarations[name] = map[string]talk.OperationCheck{"now": {Mode: talk.Immediate, Ask: "for"}}
 		case "timer":
-			def, err = core.TimerCapability(replayTimer{out}, costs)
+			// A Grant naming a coordinator gets the Segment-bound form (ADR 0205).
+			if namesCoordinator(setup, "timer") {
+				def, err = core.CoordinatedTimerCapability(replayTimer{out}, costs, out.coordinate)
+			} else {
+				def, err = core.TimerCapability(replayTimer{out}, costs)
+			}
 			out.declarations[name] = map[string]talk.OperationCheck{
 				"schedule": {Mode: talk.FireAndForget, Args: []talk.Shape{talk.TextShape, talk.InstantShape, talk.TextShape, talk.ListOf(talk.AnyShape)}},
 				"cancel":   {Mode: talk.FireAndForget, Args: []talk.Shape{talk.TextShape}},
@@ -340,6 +345,27 @@ func setupOperations(core *talk.Core, setup Setup) (*operationReplay, error) {
 		out.defs[name] = d
 	}
 	return out, nil
+}
+
+// namesCoordinator reports whether any Script's Grant of capability names a
+// coordinator.
+func namesCoordinator(setup Setup, capability string) bool {
+	scripts, _ := setup["scripts"].([]any)
+	for _, raw := range scripts {
+		script, _ := raw.(Setup)
+		grants, _ := script["grants"].(Setup)
+		for name, g := range grants {
+			row, _ := g.(Setup)
+			named := name
+			if n, ok := row["capability"].(string); ok {
+				named = n
+			}
+			if _, ok := row["coordinator"].(string); ok && named == capability {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // coordinate maps a Grant to its case `coordinator`, or, without one, to a

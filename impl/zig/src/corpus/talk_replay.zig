@@ -903,6 +903,19 @@ fn callerHost(context: ?*anyopaque, call: ?*c.talk_call, args: [*c]const ?*c.tal
     return c.TALK_CALL_ANSWERED;
 }
 
+/// Whether any Script's Grant of `capability` names a coordinator.
+fn namesCoordinator(all: []const case_setup.Table, capability: []const u8) bool {
+    for (all) |t| {
+        if (!std.mem.eql(u8, t.header, "[[scripts]]")) continue;
+        const grants = case_setup.field(t, "grants") orelse continue;
+        for (grants.table) |g| {
+            const named = if (g.value.get("capability")) |x| x.string else g.key;
+            if (std.mem.eql(u8, named, capability) and g.value.get("coordinator") != null) return true;
+        }
+    }
+    return false;
+}
+
 /// Defines the case's Standard Capabilities from its `[[standard]]` tables.
 fn defineStandard(a: std.mem.Allocator, core: ?*c.talk_core, all: []const case_setup.Table, hosts: *std.StringHashMapUnmanaged(*OperationHost), defs: *std.StringHashMapUnmanaged(?*c.talk_capability_def), calls: *std.StringHashMapUnmanaged(?*c.talk_call), effects: *Effects) !void {
     for (all) |t| {
@@ -951,7 +964,11 @@ fn defineStandard(a: std.mem.Allocator, core: ?*c.talk_core, all: []const case_s
             try check(c.talk_locale_capability(core, &impl, &all_costs, &def));
         } else if (std.mem.eql(u8, which, "timer")) {
             const impl: c.talk_timer_impl = .{ .context = hosts, .schedule = standardHost("timer.schedule"), .cancel = standardHost("timer.cancel") };
-            try check(c.talk_timer_capability(core, &impl, &all_costs, &def));
+            // A Grant naming a coordinator gets the Segment-bound form (ADR 0205).
+            if (namesCoordinator(all, "timer")) {
+                try effects.coordinated.put(a, "timer", {});
+                try check(c.talk_coordinated_timer_capability(core, &impl, &all_costs, coordinatorFor, effects, &def));
+            } else try check(c.talk_timer_capability(core, &impl, &all_costs, &def));
         } else if (std.mem.eql(u8, which, "user")) {
             const impl: c.talk_user_impl = .{ .context = hosts, .confirm = standardHost("user.confirm"), .choose = standardHost("user.choose"), .enter = standardHost("user.enter"), .notify = standardHost("user.notify") };
             try check(c.talk_user_capability(core, &impl, &all_costs, &def));

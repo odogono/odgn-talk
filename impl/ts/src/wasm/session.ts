@@ -116,7 +116,7 @@ const isStandard = (def: CapabilityDef<unknown>) =>
   [...def.operations.values()].some(op => standardChecks(op));
 const segmentBound = (def: CapabilityDef<unknown>) =>
   [...def.operations.values()].some(
-    op => op.mode === 'immediate' && op.segmentBound,
+    op => op.mode !== 'suspending' && op.segmentBound,
   );
 
 const isFrameTransport = (

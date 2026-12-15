@@ -298,6 +298,63 @@ defmodule NorthTalk.LifecycleTest do
     refute_received {:shared, :begin, _}
   end
 
+  defp report(pid, event) do
+    send(pid, {:op, event})
+    {:ok, nil}
+  end
+
+  defp fire(pid, event) do
+    send(pid, {:op, event})
+    :noreply
+  end
+
+  # The standard timer on the World's coordinator, as an ECS Host gives it
+  # (ADR 0205): schedule is fire-and-forget and Segment-bound, so a timer
+  # scheduled before a World change rolls back with it on a Limit Fault.
+  test "a Segment-bound timer scheduled first rolls back with the World" do
+    owner = start_supervised!({NorthTalk, drive: :auto})
+    pid = self()
+
+    hook = fn phase, %Effect{} = e ->
+      send(pid, {:shared, phase, Enum.map(e.grants, &elem(&1, 0))})
+      :ok
+    end
+
+    world = %{
+      "change" => {[result: "nothing", segment_bound: true], fn [], _ -> report(pid, "change") end}
+    }
+
+    timer = %{
+      "schedule" =>
+        {[mode: :fire_and_forget, args: ["text", "instant", "text", %{list: "any"}], segment_bound: true],
+         fn [name | _], _ -> fire(pid, "schedule " <> name) end},
+      "cancel" =>
+        {[mode: :fire_and_forget, args: ["text"], segment_bound: true],
+         fn [name], _ -> fire(pid, "cancel " <> name) end}
+    }
+
+    :ok = NorthTalk.define_capability!(owner, Capability.from_functions("world", world, coordinator: fn _ -> hook end))
+
+    :ok = NorthTalk.define_capability!(owner, Capability.from_functions("timer", timer, coordinator: fn _ -> hook end))
+
+    group = NorthTalk.new_group!(owner, "g", [])
+    grants = %{"world" => NorthTalk.grant!(owner, "world"), "timer" => NorthTalk.grant!(owner, "timer")}
+
+    source =
+      "on go at\n  tell timer to schedule \"wake\", at, \"tick\", []\n  ask world to change\n  repeat forever\n  end repeat\nend go\n"
+
+    NorthTalk.load!(group, "s", source, grants: grants, limits: %{fuel_per_run: 100})
+
+    assert {:error, %ScriptError{outcome: "limit fault"}} =
+             NorthTalk.request(group, "s", "go", [~U[2026-12-15 10:00:00Z]])
+
+    assert_receive {:shared, :begin, ["timer"]}
+    assert_receive {:op, "schedule wake"}
+    assert_receive {:op, "change"}
+    assert_receive {:shared, :rollback, ["timer", "world"]}
+    refute_received {:shared, :commit, _}
+  end
+
   test "Grants mapped to different coordinators conflict in one Segment" do
     owner = start_supervised!({NorthTalk, drive: :auto})
     pid = self()

@@ -703,6 +703,9 @@ talk_host_error_code talk_clock_capability(talk_core *c, const talk_costs *costs
 talk_host_error_code talk_calendar_capability(talk_core *c, const talk_calendar_impl *impl, const talk_costs *costs, talk_capability_def **out);
 talk_host_error_code talk_locale_capability(talk_core *c, const talk_locale_impl *impl, const talk_costs *costs, talk_capability_def **out);
 talk_host_error_code talk_timer_capability(talk_core *c, const talk_timer_impl *impl, const talk_costs *costs, talk_capability_def **out);
+/* talk_timer_capability with schedule and cancel Segment-bound, each Grant's
+ * binding mapped to its Segment Coordinator (ADR 0205). */
+talk_host_error_code talk_coordinated_timer_capability(talk_core *c, const talk_timer_impl *impl, const talk_costs *costs, talk_coordinator_fn coordinator, void *context, talk_capability_def **out);
 /* The musical clock (chapter 9, The musical clock): the Capability
  * "musical-clock", whose one Operation, wait, is suspending, of one count of
  * bars or beats, a whole number 1 or more, with no maxPending, result Nothing

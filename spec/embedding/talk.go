@@ -350,7 +350,7 @@ type Operation struct {
 	MaxPending   time.Duration // Suspending only, whole milliseconds; 0 means the Script's MaxWait
 	Errors       []ErrorDecl
 	Scope        *ScopeDecl // immediate only
-	SegmentBound bool       // immediate only; false by default
+	SegmentBound bool       // immediate or fire-and-forget; false by default (ADR 0205)
 	Metering     string     // "", "read-only" or "segment-bound" (Metered Operations)
 	Command      bool       // also callable as a Host Command by its name alone; refused on a Reserved Word
 	Description  string     // plain text for tooling; only the Host Manifest carries it
@@ -565,6 +565,11 @@ type TimerImpl interface {
 }
 
 func (c *Core) TimerCapability(impl TimerImpl, costs Costs) (*CapabilityDef, error)
+
+// CoordinatedTimerCapability is TimerCapability with Schedule and Cancel
+// declared Segment-bound, each Grant's binding mapped to its Segment
+// Coordinator as DefineCoordinatedCapability maps it (ADR 0205).
+func (c *Core) CoordinatedTimerCapability(impl TimerImpl, costs Costs, coordinator func(binding any) *SegmentLifecycle) (*CapabilityDef, error)
 
 // musical clock: Wait starts a suspending call with the count a Script waits
 // for, a whole number of bars or beats, 1 or more. The Host answers Nothing

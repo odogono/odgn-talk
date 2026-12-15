@@ -43,8 +43,8 @@ defmodule NorthTalk.Capability do
       Omitted, any code may be raised.
     * `:scope` - a Capability Scope this immediate Operation opens,
       `%{opens: name, abandon: op}`, or closes, `%{closes: name}`.
-    * `:segment_bound` - `true` for an immediate Operation whose effects
-      belong to the Segment's participant.
+    * `:segment_bound` - `true` for an immediate or fire-and-forget
+      Operation whose effects belong to the Segment's participant (ADR 0205).
     * `:command` - `true` to let Scripts also call the Operation as a Host
       Command, by its name alone, as in `moveTo thing, place` (ADR 0094).
     * `:description`, `:examples` - documentation for tooling.

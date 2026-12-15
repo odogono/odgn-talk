@@ -31,6 +31,21 @@ type TimerImpl interface {
 
 // TimerCapability defines the fixed fire-and-forget timer Operations.
 func (c *Core) TimerCapability(impl TimerImpl, costs Costs) (*CapabilityDef, error) {
+	return c.timerCapability(impl, costs, nil)
+}
+
+// CoordinatedTimerCapability is TimerCapability with Schedule and Cancel
+// declared Segment-bound, each Grant's binding mapped to its Segment
+// Coordinator as DefineCoordinatedCapability maps it. The implementation
+// stages each timer until the coordinator commits (ADR 0205).
+func (c *Core) CoordinatedTimerCapability(impl TimerImpl, costs Costs, coordinator func(binding any) *SegmentLifecycle) (*CapabilityDef, error) {
+	if coordinator == nil {
+		return nil, &HostError{InvalidValue, "a Segment Coordinator mapping is required"}
+	}
+	return c.timerCapability(impl, costs, coordinator)
+}
+
+func (c *Core) timerCapability(impl TimerImpl, costs Costs, coordinator func(binding any) *SegmentLifecycle) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
 		return nil, &HostError{InvalidValue, "missing timer implementation"}
 	}
@@ -42,15 +57,16 @@ func (c *Core) TimerCapability(impl TimerImpl, costs Costs) (*CapabilityDef, err
 	if err != nil {
 		return nil, err
 	}
-	return c.DefineCapability("timer",
-		Operation{Name: "schedule", Mode: FireAndForget, Args: []Shape{TextShape, InstantShape, TextShape, ListOf(AnyShape)}, Cost: schedule, Errors: []ErrorDecl{},
+	bound := coordinator != nil
+	return c.defineCapability("timer", nil, coordinator,
+		Operation{Name: "schedule", Mode: FireAndForget, Args: []Shape{TextShape, InstantShape, TextShape, ListOf(AnyShape)}, Cost: schedule, Errors: []ErrorDecl{}, SegmentBound: bound,
 			Fire: func(call *Call, args []Value) error {
 				name, _ := args[0].AsText()
 				message, _ := args[2].AsText()
 				return impl.Schedule(call, name, args[1], message, args[3])
 			},
 		},
-		Operation{Name: "cancel", Mode: FireAndForget, Args: []Shape{TextShape}, Cost: cancel, Errors: []ErrorDecl{},
+		Operation{Name: "cancel", Mode: FireAndForget, Args: []Shape{TextShape}, Cost: cancel, Errors: []ErrorDecl{}, SegmentBound: bound,
 			Fire: func(call *Call, args []Value) error { name, _ := args[0].AsText(); return impl.Cancel(call, name) },
 		},
 	)

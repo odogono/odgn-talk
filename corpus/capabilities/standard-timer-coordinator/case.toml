@@ -1,0 +1,24 @@
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[standard]]
+capability = "timer"
+costs = { schedule = { fuel = 10 }, cancel = { fuel = 2 } }
+
+[[operations]]
+capability = "world"
+name = "change"
+mode = "immediate"
+args = []
+result = "nothing"
+cost = { fuel = 1 }
+segmentBound = true
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { timer = { ops = "all", coordinator = "ecs" }, world = { capability = "world", ops = "all", coordinator = "ecs" } }
+limits = { fuelPerRun = 120 }

@@ -698,7 +698,7 @@ pub const Operation = struct {
         if (op.command and reservedWord(op.name)) return false;
         if (!validLabels(op.labels, op.args.len)) return false;
         if (op.ask_for and op.mode == .fire_and_forget) return false;
-        if (op.segment_bound and op.mode != .immediate) return false;
+        if (op.segment_bound and op.mode == .suspending) return false;
         if (op.metering) |metering| switch (metering) {
             .read_only => if (op.mode == .fire_and_forget or op.segment_bound or op.scope != .none) return false,
             .segment_bound => if (op.mode != .immediate or !op.segment_bound) return false,
@@ -1381,6 +1381,12 @@ test "Operation and Capability validation rules live in capabilities.zig" {
     try testing.expect(!ask_fire.validate(false));
     const ask_imm: Operation = .{ .name = "ping", .args = &.{}, .result = &nothing_shape, .mode = .immediate, .ask_for = true, .host = host };
     try testing.expect(ask_imm.validate(false));
+
+    // Segment-bound: immediate or fire-and-forget, never suspending (ADR 0205).
+    const bound_fire: Operation = .{ .name = "post", .args = &.{}, .result = null, .mode = .fire_and_forget, .segment_bound = true, .host = host };
+    try testing.expect(bound_fire.validate(false));
+    const bound_wait: Operation = .{ .name = "later", .args = &.{}, .result = &nothing_shape, .mode = .suspending, .segment_bound = true, .host = host };
+    try testing.expect(!bound_wait.validate(false));
 
     // Metering parsing and mode/effect rules.
     try testing.expectEqual(Metering.read_only, try Metering.parse("read-only"));

@@ -21,3 +21,4 @@ Every resource a Script uses is metered by a versioned, normative Cost Model, th
 - Narrowed by ADR 0026: starting a Join Member past the Host's `MaxJoin` is a Limit Fault. The Segment rolls back, and the members already started are abandoned.
 
 - Extended by [ADR 0048](0048-segment-bound-effects-use-one-host-participant.md): explicitly Segment-bound Operations enlist one Host participant whose effects follow Script Variable commit and rollback; unrelated immediate effects remain final.
+- Extended by [ADR 0205](0205-a-fire-and-forget-operation-may-be-segment-bound.md): a Segment-bound fire-and-forget call joins that participant too; other fire-and-forget effects remain final.

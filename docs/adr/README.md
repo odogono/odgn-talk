@@ -195,3 +195,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0202: Lints have one level, and the language has no layers](0202-lints-have-one-level-and-the-language-has-no-layers.md)
 - [0203: A named Shape reads the Shapes it names from their Constants](0203-a-named-shape-reads-the-shapes-it-names-from-their-constants.md)
 - [0204: The Workshop stays in the site until another Host needs its parts](0204-the-workshop-stays-in-the-site-until-another-host-needs-its-parts.md)
+- [0205: A fire-and-forget Operation may be Segment-bound](0205-a-fire-and-forget-operation-may-be-segment-bound.md)

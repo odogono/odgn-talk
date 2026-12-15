@@ -1,0 +1,36 @@
+# Unblessed: a standard timer on a Segment Coordinator (#2556); first blessing awaits human review.
+# The Grant timer names the coordinator ecs, so schedule and cancel are
+# Segment-bound and share world's participant. In d1 schedule comes first,
+# enrolls timer and runs begin, and the Limit Fault rolls back both Grants
+# (odogono/odgn-ecs#25). In d2 world enrolls first and one commit covers
+# the change, the schedule and the cancel.
+
+> load s identity=b53bf0d7544b1227cfed7b1c22a0fb65f8a8d6199c1ef55cdf3a8edb18e60b70
+> stub world.change value=nothing
+> stub-effect s.timer phase=begin status=ok
+> stub-effect s.timer phase=rollback status=ok
+> deliver d1 to=s message=scheduleThenFault args=[2026-12-15T00:01:00Z]
+> pump clock=2026-12-15T00:00:00Z
+effect s/r1.s1 grant=timer phase=begin status=ok
+call s/r1.c1 op=timer.schedule args=["wake", 2026-12-15T00:01:00Z, "tick", []]
+call s/r1.c2 op=world.change args=[] result=nothing
+fault s/r1 limit=fuel at=s:12 pos=7:5 rollback=[count]
+effect s/r1.s1 grant=timer phase=rollback status=ok
+seg s/r1 start delivery=d1 handler=scheduleThenFault clause=1 fuel=119 alloc=24 state=16 end=fault
+run s/r1 outcome=limit-fault delivery=d1 handler=scheduleThenFault limit=fuel fuel=119 alloc=24
+pumped state=idle fuel=119
+> stub world.change value=nothing
+> stub-effect s.world phase=begin status=ok
+> stub-effect s.world phase=commit status=ok
+> deliver d2 to=s message=changeThenSchedule args=[2026-12-15T00:01:00Z]
+> pump clock=2026-12-15T00:00:00Z
+effect s/r2.s1 grant=world phase=begin status=ok
+call s/r2.c1 op=world.change args=[] result=nothing
+call s/r2.c2 op=timer.schedule args=["wake", 2026-12-15T00:01:00Z, "tick", []]
+call s/r2.c3 op=timer.cancel args=["old"]
+effect s/r2.s1 grant=world phase=commit status=ok
+seg s/r2 start delivery=d2 handler=changeThenSchedule clause=1 fuel=61 alloc=24 state=16 end=return
+run s/r2 outcome=completed delivery=d2 handler=changeThenSchedule fuel=61 alloc=24
+pumped state=idle fuel=61
+> vars
+vars s count=2

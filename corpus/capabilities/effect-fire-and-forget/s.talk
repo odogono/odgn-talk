@@ -1,0 +1,58 @@
+script variable count = 0
+
+on postFirst
+  tell w to post "a"
+  ask w to change
+  put 1 into count
+end postFirst
+
+on changeFirst
+  ask w to change
+  tell w to post "b"
+  put 2 into count
+end changeFirst
+
+on alone
+  tell w to post "c"
+  put 3 into count
+end alone
+
+on postThenFault
+  tell w to post "d"
+  ask w to change
+  repeat forever
+    put 4 into count
+  end repeat
+end postThenFault
+
+on changeThenFault
+  ask w to change
+  tell w to post "e"
+  repeat forever
+    put 5 into count
+  end repeat
+end changeThenFault
+
+on suspend
+  tell w to post "f"
+  ask w to later and wait
+  tell w to post "g"
+  put 6 into count
+end suspend
+
+on conflict
+  tell w to post "h"
+  try
+    tell m to notify "x"
+  catch e
+    put the code of e into count
+  end try
+end conflict
+
+on beginFailed
+  try
+    tell w to post "i"
+  catch e
+    put the code of e into count
+  end try
+end beginFailed

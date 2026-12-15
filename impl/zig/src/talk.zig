@@ -3570,6 +3570,21 @@ export fn talk_timer_capability(c: *Core, impl: *const TimerImpl, costs: ?*const
     return defineStandard(c, .timer, &.{ impl.cancel, impl.schedule }, impl.context, costs, out);
 }
 
+/// `timer` with `schedule` and `cancel` Segment-bound, each Grant mapped to
+/// its Segment Coordinator as `talk_define_coordinated_capability` maps it
+/// (ADR 0205).
+export fn talk_coordinated_timer_capability(c: *Core, impl: *const TimerImpl, costs: ?*const Costs, coordinator: ?CoordinatorFn, context: ?*anyopaque, out: *?*caps.Capability) HostErrorCode {
+    out.* = null;
+    const f = coordinator orelse return .invalid_value;
+    const m = c.gpa.create(Mapping) catch return .out_of_memory;
+    m.* = .{ .call = f, .context = context };
+    c.mappings.append(c.gpa, m) catch {
+        c.gpa.destroy(m);
+        return .out_of_memory;
+    };
+    return defineStandardWith(c, .timer, &.{ impl.cancel, impl.schedule }, &.{}, impl.context, costs, .{ .call = mappedCoordinator, .context = m }, out);
+}
+
 export fn talk_user_capability(c: *Core, impl: *const UserImpl, costs: ?*const Costs, out: *?*caps.Capability) HostErrorCode {
     // In name order: choose, confirm, enter, notify.
     return defineStandard(c, .user, &.{ impl.choose, impl.confirm, impl.enter, impl.notify }, impl.context, costs, out);

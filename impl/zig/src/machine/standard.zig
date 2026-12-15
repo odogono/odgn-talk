@@ -457,6 +457,8 @@ pub fn define(gpa: Allocator, which: Which, impl: []const ?caps.HostFn, costs: [
         at += 1;
         op.* = try declare(gpa, which, name);
         op.cost = costs[i];
+        // A timer given a coordinator stages its timers with the Segment (ADR 0205).
+        if (which == .timer and coordinator_of != null) op.segment_bound = true;
         const context = try gpa.create(Context);
         context.* = .{ .gpa = gpa, .which = which, .name = op.name, .impl = impl[i] orelse .{ .call = refuse } };
         try contexts.append(gpa, context);

@@ -1,0 +1,44 @@
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "world"
+name = "change"
+mode = "immediate"
+args = []
+result = "nothing"
+cost = { fuel = 1 }
+segmentBound = true
+
+[[operations]]
+capability = "world"
+name = "post"
+mode = "fire-and-forget"
+args = ["text"]
+cost = { fuel = 1 }
+segmentBound = true
+
+[[operations]]
+capability = "world"
+name = "later"
+mode = "suspending"
+args = []
+result = "nothing"
+cost = { fuel = 0 }
+
+[[operations]]
+capability = "mail"
+name = "notify"
+mode = "fire-and-forget"
+args = ["text"]
+cost = { fuel = 1 }
+segmentBound = true
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { w = { capability = "world", ops = "all", binding = "w", coordinator = "ecs" }, m = { capability = "mail", ops = "all", binding = "m" } }
+limits = { fuelPerRun = 120 }

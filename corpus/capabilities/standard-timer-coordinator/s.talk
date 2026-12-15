@@ -1,0 +1,16 @@
+script variable count = 0
+
+on scheduleThenFault at
+  tell timer to schedule "wake", at, "tick", []
+  ask world to change
+  repeat forever
+    put 1 into count
+  end repeat
+end scheduleThenFault
+
+on changeThenSchedule at
+  ask world to change
+  tell timer to schedule "wake", at, "tick", []
+  tell timer to cancel "old"
+  put 2 into count
+end changeThenSchedule
