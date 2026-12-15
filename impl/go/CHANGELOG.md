@@ -9,6 +9,58 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
+### Breaking
+
+- **go:** Refresh the embedded Zig Core reactor for Text Pattern `${expr}` splicing and `(…)` grouping, removing nested `<…>` grouping (ADR 0187, #2442).
+- **spec:** Unify Text Pattern splicing on `${expr}` and make non-empty `(…)` the sole grouping syntax inside `<…>`, removing nested `<…>` grouping and the `< <` leading-group rule (ADR 0187, #2442).
+- **spec:** A `-` after a chunk word, `element` or `elements` starts a negative index only when written as a minus sign, with a space before and none after, so `line - 1` and `element - 1` subtract from a variable while `line -1 of report` is still a chunk (#2443).
+- **go:** Refresh the embedded Zig Core reactor: unary minus now binds looser than exponentiation (`-2 ^ 2 = -4`, #2447), `wrong mode` is reported alongside other call diagnostics with every Library call diagnostic surfaced at its `use` line (#2395), and `request_pump.Reader.skip` bounds cumulative pending counts (#2430).
+- **spec:** Make unary minus bind looser than exponentiation so `-2 ^ 2` evaluates to `-4` while negative exponents such as `2 ^ -3` remain valid (#2447).
+- **spec:** Reserve `from` as an Argument Label across Handlers, Operations and `wait` events, move `wait`/`when` event senders to prefix `wait from <sender> for <event>` and `when from <sender>: <event>`, and make `at` always yield to Argument Labels directly in Command Call and Operation call arguments (ADR 0190).
+- **go:** Refresh the embedded Zig reactor for ADR 0190: `from` is now a Reserved Word and an Argument Label, `wait`/`when` event senders move to prefix `wait from <sender> for <event>` and `when from <sender>: <event>`, and `at` directly in Command Call and Operation call arguments always yields to Argument Labels.
+- **spec:** Activate language 1.0-rc.6 for the syntax changes since rc.5, keeping provisional Cost Model 0 (#2548). Code identities and Group Fingerprints change, so recompile Libraries and regenerate pinned identities; Text Pattern groups, chunk-index minus spacing, unary minus with `^`, `from` and `at` in call arguments, `counting` chunk indices and trailing `use … as` aliases must be rewritten as chapter 0 describes, and a 1.0-rc.5 save is a mismatch.
+- **go:** Refresh the embedded Zig WASI reactor with per-name `as` aliases in `use` lists (`use pad, trim as tidy from text`) and removal of the trailing `use x from lib as y` spelling (ADR 0201).
+- Implement ADR 0188 in the TS and Zig Cores and the Go embedded reactor: a `-` after a chunk word, `element` or `elements` starts an index only with a space before and none after, so `line - 1` subtracts (#2443).
+- **spec:** Specify map membership with `is in`, map iteration with `repeat for each` yielding `{key, value}` entries, and `repeat … counting i` pass counters (ADR 0198). Adding `counting` to the FOLLOW set means unparenthesized chunk indices named `counting` (`item counting of xs`) now require parentheses (`item (counting) of xs`).
+- **spec:** Allow per-name `as` aliases in `use` lists (`use pad, trim as tidy from text`) and remove the trailing `use x from lib as y` spelling (ADR 0201).
+- **tools:** Remove the `beginner` and `standard` Lint Profiles, the Advanced Construct tags and the `advanced-construct` and `prefer-explicit-end` Lints: each Lint now has one level for everyone, so the suggestion hints such as `suggest-range-loop` show by default, and `northtalk lint --profile` and the `northtalk.profile` setting are gone (ADR 0202, #2519).
+
+### Added
+
+- **go:** Refresh the embedded Zig reactor with Standard Library Recovery Offers across `list.{filter, map, reduce, group, partition}`, `map.mapValues`, `json.{encodeJson, applyPatch}`, and `text.format`, plus `encodeJson`'s optional `value` field on `not encodable` errors (ADR 0194).
+- **spec:** The Standard Library documents a canonical Recovery Offer vocabulary (`skip`, `useValue(value)`, `stop`, and `retry`), declares each export's offers in `stdlib.toml`, and adopts Recovery Offers across `list.{filter, map, reduce, group, partition}`, `map.mapValues`, `json.{encodeJson, applyPatch}`, and `text.format`, with `encodeJson` adding optional `value` to `not encodable` errors (ADR 0194).
+- **go:** Refresh the embedded Zig reactor with arity-aware `offerAvailable(textName, arity = nothing)` and the `availableOffers()` Built-in for Recovery Offer introspection (ADR 0195).
+- **spec:** Add an optional `arity` parameter to `offerAvailable(textName, arity = nothing)` and a new `availableOffers()` Built-in returning active Recovery Offers in the current recovery's bounded failure chain as `[{name, arity}]` maps, across the Spec and both Cores (ADR 0195).
+- **spec:** Specify parenthesised immediate `ask` expressions (`(ask g to/for op args)`) as a `Primary` that leaves `it` unchanged and reuses the existing `ask` instruction (ADR 0193).
+- **spec:** Specify prefix conditional expressions (`if <Expression> then <Expression> else <Expression>`) with whole-expression precedence, mandatory `else` and existing branch/jump lowering (ADR 0186).
+- **go:** Refresh the embedded Zig reactor so a `-` after a chunk word starts an index only when written as a minus sign: `line - 1` and `element - 1` subtract, `line -1 of report` is still a chunk (ADR 0188, #2443).
+- **go:** Refresh the embedded Zig reactor with prefix conditional expression support (ADR 0186).
+- **go:** Refresh the embedded Zig reactor with map membership (`is in`), map iteration (`repeat for each` yielding `{key, value}` maps), and `repeat … counting i` pass counters (ADR 0198).
+- **go:** Refresh the embedded Zig reactor for stepped integer Range loops (`repeat for each … by`, ADR 0200) and save format version 5.
+- **go:** Add `Literal(v Value) Shape` (ADR 0191) and refresh the embedded Zig WASI reactor with scalar literal-value Shapes and `function` Parameter Shapes (ADRs 0191, 0192).
+- **spec:** Specify scalar literal-value Shapes (`{literal: v}`, ADR 0191) and `function` Parameter Shapes (`is a S` with `bad default` checking, ADR 0192).
+- **go:** The embedded Zig reactor accepts map literal shorthand, spread and bare `offer` keys (ADR 0189), and Go displays an `offer` map key bare.
+- **spec:** Map literals take the shorthand `{name}` and the spread `{...m}`, a new `map-extend` instruction joins a spread, and `offer` is a bare map key, displayed bare, like every other Reserved Word (ADR 0189).
+- **spec:** Specify postfix calls on any Function Value expression (ADR 0197), including chained calls (`multiplier(3)(14)`), parenthesised callees (`(the transform of rule)(v)`), possessive callees (`rule's transform(v)`), and `Name`-rooted `Postfix` call statements.
+- **go:** Refresh the embedded Zig reactor to support postfix calls on Function Values, such as `times(3)(14)` and `rule's transform(v)` (ADR 0197).
+- **spec:** Add racing (`wait for first of`) and settled (`wait for each of`) Joins with `{ok: true, value}` / `{ok: false, error}` outcome maps, member Result Targets, and the `no winner` error code across the Spec, TS Core, Zig Core, and tooling, bumping the save format to version 4 while keeping v1–v3 saves readable (ADR 0199).
+- **spec:** Allow `repeat for each` to walk an integer Range by a signed nonzero integer `by` step (ADR 0200), advancing the save format to version 5.
+
+### Fixed
+
+- **go:** Refresh the embedded Zig reactor so a named Shape reads the Shapes it names from their Constants, and a Script whose Shapes repeatedly name earlier ones lowers to a number of instructions linear in its source (ADR 0203, #2216).
+- **spec:** A named Shape now reads the Shapes it names from their Constants instead of copying their data, so a Script whose Shapes repeatedly name earlier ones lowers to a number of instructions linear in its source rather than exponential (#2216).
+- **go:** Embed the released `reactor-v0.38.0` for language 1.0-rc.6, so `CoreVersions()` reports `zig/0.38.0` (#2548).
+- **go:** Extract `internal/cmd/northtalk` into its own Go workspace module so `northtalk.org/go` no longer depends on `northtalk.org/go/sqlite` or `golang.org/x/text`.
+- **go:** The embedded Zig reactor checks a call that breaks its Operation's mode for its arguments too, and a `use` line reports every diagnostic an imported Library's call would get, each message naming its call site.
+- **go:** Refresh the embedded Zig Core, so a Go Host's `http.respond` refuses a header name that isn't an HTTP token, a header value with a control character or padding, and the framing headers the Host writes, with `invalid response` (#2428).
+- **go:** The embedded Zig Core now walks ordinary integer Ranges with 34-digit ends and identifies invalid ends in iteration errors.
+- **go:** Go Hosts can now restore a save taken mid-iteration over a map or Path.
+- **spec:** `http.respond` now refuses a header name that isn't an HTTP token, a header value with a control character or padding, and the framing headers the Host writes (`content-length`, `transfer-encoding`, `connection`, `keep-alive`, `trailer`, `upgrade`) with `invalid response`, and the native Runner never writes such a header to the socket.
+- **spec:** A call that breaks its Operation's mode is still checked for its argument count, labels and argument Shapes, and a `use` line reports every diagnostic an imported Library's call would get, each naming its call site, on both the TS and Zig Cores.
+
 ## [0.7.0] - 2026-12-01
 
 ### Breaking
