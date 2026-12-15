@@ -2,5 +2,5 @@ src/content/docs/generated/
 .astro/
 .wrangler/
 src/generated/
-public/workshop/runtime.worker.js
+public/learn/
 public/folio/

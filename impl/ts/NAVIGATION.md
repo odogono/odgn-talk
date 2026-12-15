@@ -300,6 +300,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 ## northtalk.org (`tooling/site`)
 
 - Implementation: [published files](../../tooling/site/src/sources.ts), [link rewriting](../../tooling/site/src/rewrite.ts), [Starlight config](../../tooling/site/astro.config.mjs), [Worker](../../tooling/site/src/worker.ts)
+- Workshop offline use and saved drafts: [service worker](../../tooling/site/src/workshop/sw.ts) `installServiceWorker`, [its file list](../../tooling/site/tools/workshop-offline.ts) `collect`, [registration](../../tooling/site/src/workshop/offline.ts) `registerOffline`, [storage](../../tooling/site/src/workshop/storage.ts) `migrate` and `createStore`; [unit tests](../../tooling/site/tests/offline.test.ts) and `bun run --cwd tooling/site test:offline` after a build
 - Rules: [site guide](../../tooling/site/README.md), [ADR 0140](../../docs/adr/0140-northtalk-org-is-one-cloudflare-worker-deployed-from-ci.md)
 - Tests and cases: [rewrite tests](../../tooling/site/tests/rewrite.test.ts); `bun run --cwd tooling/site build` fails on a broken link
 - First check: `bun test tooling/site/tests`

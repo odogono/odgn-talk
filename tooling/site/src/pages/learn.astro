@@ -1,6 +1,7 @@
 ---
 import '../workshop/workshop.css';
 import { loadLessons } from '../workshop/lessons';
+import workshop from '../generated/workshop.json';
 const files = import.meta.glob<string>('../../lessons/**/*.{md,talk,json}', {
   eager: true,
   query: '?raw',
@@ -18,7 +19,7 @@ const first = '#' + lessons[0]!.id;
   <title>Northhaven · NorthTalk Workshop</title>
   <link rel="icon" href="/favicon.svg" />
 </head>
-<body>
+<body data-worker={workshop.worker}>
   <header>
     <a class="brand" href="/learn/" aria-label="NorthTalk Workshop home">
       <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
@@ -35,6 +36,7 @@ const first = '#' + lessons[0]!.id;
       <button id="theme" aria-label="Switch to dark mode" title="Switch colour theme"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button>
     </nav>
   </header>
+  <div id="update" role="status" hidden><span></span> <button>Reload</button></div>
   <main id="map">
     <div class="pan" id="pan">
       <div class="atlas">
@@ -143,6 +145,7 @@ const first = '#' + lessons[0]!.id;
           <output id="objectState" hidden></output>
           <div id="code"><div id="towerCode"></div><div id="boatCode" hidden></div></div>
           <div class="notice" id="message" role="status" hidden></div>
+          <div class="notice error" id="storageNote" role="status" hidden></div>
           <details id="watch">
             <summary>Watch how it works <span id="clock">0.00 s</span></summary>
             <div class="monitor">
@@ -171,6 +174,7 @@ const first = '#' + lessons[0]!.id;
     <div id="list">{lessons.map(lesson=>
       <a href={'#'+lesson.id}><span>{String(lesson.number).padStart(2, '0')}</span>{lesson.title}{lesson.preview?' · Preview':''} <b>→</b></a>
     )}</div>
+    <button id="download">Download drafts</button>
     <a href="/learn/tour/" class="tour">Read the language tour ↗</a>
   </dialog>
   <noscript>Enable JavaScript to run the Workshop or <a href="/learn/tour/">read the tour</a>.</noscript>

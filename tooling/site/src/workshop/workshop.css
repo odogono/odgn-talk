@@ -1194,3 +1194,34 @@ h3 {
 body:has(#variants) astro-dev-toolbar {
   display: none !important;
 }
+#update {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 10px 12px 10px 20px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 40px #00191c40;
+  font-size: 14px;
+}
+#update button,
+#download {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#download {
+  display: block;
+  margin-bottom: 16px;
+}

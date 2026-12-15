@@ -73,7 +73,7 @@ try {
   const workshop = await context.newPage();
   await workshop.goto('https://workshop.test/learn/');
   await workshop.evaluate(
-    source => localStorage.setItem('workshop-prototype:yours', source),
+    source => localStorage.setItem('workshop:draft:yours', source),
     timed,
   );
   await workshop.goto('https://workshop.test/learn/#yours');
@@ -84,7 +84,7 @@ try {
   );
   await workshop.locator('[data-colour="#61fbaa"]').click();
   const draft = () =>
-    workshop.evaluate(() => localStorage.getItem('workshop-prototype:yours'));
+    workshop.evaluate(() => localStorage.getItem('workshop:draft:yours'));
   const before = await draft();
   assert.equal(before, timed.replace('#ffcf68', '#61fbaa'));
 
