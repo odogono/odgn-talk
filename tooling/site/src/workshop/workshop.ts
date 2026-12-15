@@ -68,7 +68,12 @@ const setTheme = (dark: boolean) => {
     ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></svg>'
     : '<svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>';
 };
-setTheme(read('theme') === 'dark');
+// Follow the reader's colour scheme until they choose one here.
+setTheme(
+  (read('theme') ??
+    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) ===
+    'dark',
+);
 theme.onclick = () => {
   const dark = !document.documentElement.classList.contains('dark');
   setTheme(dark);
@@ -600,8 +605,8 @@ byId('colours').onclick = e => {
   run(true);
 };
 
-const prose = (id: string, text: string) => {
-  byId(id).replaceChildren(
+const prose = (target: string | HTMLElement, text: string) => {
+  (typeof target === 'string' ? byId(target) : target).replaceChildren(
     ...text.split('`').map((part, index) => {
       if (index % 2 === 0) {
         return document.createTextNode(part);
@@ -667,7 +672,14 @@ const navigate = () => {
     (lesson.preview ? 'Preview · ' : 'Lesson ') +
     String(lesson.number).padStart(2, '0');
   byId('previewSignal').hidden = lesson.control !== 'beacon';
-  byId('transfer').hidden = lesson.control !== 'beacon';
+  byId('transfer').hidden = !lesson.transfer;
+  byId('transferText').replaceChildren(
+    ...(lesson.transfer ?? []).map(text => {
+      const paragraph = document.createElement('p');
+      prose(paragraph, text);
+      return paragraph;
+    }),
+  );
   byId('colours').hidden =
     lesson.control !== 'colours' && lesson.control !== 'beacon';
   byId('experiment').hidden = lesson.control !== 'pair';
@@ -721,38 +733,3 @@ const navigate = () => {
 };
 window.addEventListener('hashchange', navigate);
 navigate();
-if (import.meta.env.DEV) {
-  const variants = ['Guide first', 'Stage first', 'Notebook'];
-  const url = new URL(location.href);
-  const bar = byId('variants');
-  let variant = 0;
-  const change = (delta: number) => {
-    variant = (variant + delta + variants.length) % variants.length;
-    const key = 'ABC'[variant]!;
-    byId('layout').dataset.variant = key;
-    bar.querySelector('span')!.textContent = key + ' · ' + variants[variant];
-    const current = new URL(location.href);
-    current.searchParams.set('variant', key);
-    window.history.replaceState(null, '', current);
-  };
-
-  change(Math.max(0, 'ABC'.indexOf(url.searchParams.get('variant') ?? 'A')));
-  bar
-    .querySelectorAll('button')
-    .forEach((item, index) => (item.onclick = () => change(index ? 1 : -1)));
-  document.addEventListener('keydown', event => {
-    if (
-      dialog.open ||
-      byId('work').hidden ||
-      event.altKey ||
-      event.metaKey ||
-      event.ctrlKey ||
-      (event.target as Element).closest('input,textarea,[contenteditable]')
-    ) {
-      return;
-    }
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      change(event.key === 'ArrowLeft' ? -1 : 1);
-    }
-  });
-}

@@ -11,7 +11,8 @@
     "test": "bun test tests",
     "test:beacon": "bun tests/beacon.browser.ts",
     "test:folio": "bun tests/folio.browser.ts",
-    "test:offline": "bun tests/offline.browser.ts"
+    "test:offline": "bun tests/offline.browser.ts",
+    "test:workshop": "bun tests/workshop.browser.ts"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.7",

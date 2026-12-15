@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   readSharedLink,
@@ -35,6 +35,47 @@ for (const path of [
     expect(() => changed('flash/' + path)).toThrow('lessons/flash/' + path);
   });
 }
+
+// A folder outside the manifest would never be checked or linked, and a
+// stray file would be silently ignored.
+test('every lesson folder is in the manifest with only its own files', () => {
+  const root = join(import.meta.dirname, '../lessons');
+  const folders = readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+    .sort();
+  expect(folders).toEqual(lessons.map(lesson => lesson.id).sort());
+  for (const lesson of lessons) {
+    const expected = ['lesson.md', 'starter.talk'];
+    if (lesson.challenge) {
+      expected.push('check.json', 'solution.talk');
+    }
+    if (lesson.boat !== undefined) {
+      expected.push('boat.talk');
+    }
+    expect(readdirSync(join(root, lesson.id)).sort()).toEqual(expected.sort());
+  }
+});
+
+test('Take it to Folio comes from the lesson text, one paragraph each', () => {
+  const yours = lessons.find(item => item.id === 'yours')!;
+  expect(yours.transfer).toHaveLength(3);
+  expect(yours.transfer![2]).toStartWith('In Folio, press Play');
+  expect(lessons.filter(item => item.transfer).map(item => item.id)).toEqual([
+    'yours',
+  ]);
+  expect(() =>
+    changed(
+      'yours/lesson.md',
+      read('yours/lesson.md').replace(
+        '## For programmers',
+        '## For programmers\n\nText.\n\n## Take it to Folio',
+      ),
+    ),
+  ).toThrow(
+    'lessons/yours/lesson.md: unexpected heading after For programmers',
+  );
+});
 
 test('points authors to invalid prose, scene names and timings', () => {
   expect(() =>

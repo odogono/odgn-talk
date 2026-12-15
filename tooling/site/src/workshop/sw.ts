@@ -134,7 +134,7 @@ export const installServiceWorker = (
     const target = new URL(url);
     target.hash = '';
     if (mode === 'navigate') {
-      // `/learn/?variant=B` is still the Workshop. Other pages under
+      // `/learn/?from=tour` is still the Workshop. Other pages under
       // /learn/, such as the tour, are not.
       target.search = '';
       if (target.href === pageUrl) {
