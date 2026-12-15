@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/ncruces/go-sqlite3 v0.35.6
-	northtalk.org/go v0.8.0
+	northtalk.org/go v0.9.0
 )
 
 require (
