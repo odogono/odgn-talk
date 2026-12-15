@@ -9,7 +9,7 @@ separately in the Spec's Data Files.
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.0] - 2026-12-15
 
 ### Added
 
