@@ -1,4 +1,3 @@
-# Unblessed: Target Hold in a property callback (#2563); first blessing awaits human review.
 > load s identity=905edd0b39c329d2118c9f91234b01c764dfe48978bafe26481319c42383fd43
 > deliver d1 to=s message=first
 > deliver d2 to=s message=second
