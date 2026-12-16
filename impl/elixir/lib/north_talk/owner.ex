@@ -348,7 +348,8 @@ defmodule NorthTalk.Owner do
         feature = if needed == :target_retirement, do: "target-retirement-v1", else: "target-holds-v1"
         {:reply, {:error, %HostError{code: "incompatible core", detail: "#{feature} required"}}, state}
 
-      error -> {:reply, error, state}
+      error ->
+        {:reply, error, state}
     end
   end
 
