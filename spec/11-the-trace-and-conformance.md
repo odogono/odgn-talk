@@ -190,7 +190,7 @@ A record is written when what it records happens, so a Trace is in the order the
 
 - **Lifecycle records** follow the [scope and participant ordering](embedding/scoped-effects.md). A Host-successful opening/closing `call` is followed immediately by its `scope` acknowledgement, before result conversion or interruption; a malformed result still gives a scope acknowledgement. Automatic abandonment writes `call` with `automatic=yes`, then `scope` with `abandoned` or `failed`; failure writes `effect-failure` next. Hooks write `effect`, followed by `effect-failure` on failure. These precede the affected `seg`, `run`, `decided` or `stopped` records. Host detail strings are outside parity. On a fault, the existing `fault` record precedes the resulting cleanup records.
 - **Worker calls** (`load`, `reload`, `extend`, `add-library`, `replace-library`, `save`, `restore` and `vars`) are written when they are made, followed by what they cause, such as `diag`, `stopped` or `vars` records.
-- **Queued calls** are written when the Pump that drains them has read its Clock, in the order they were made, and just before that Pump's `pump` line. So a Delivery an author writes just before a `> pump` is where the Core writes it too, and a worker call or a refused input written between them moves before it.
+- **Queued calls** are written when the Pump that drains them has read its Clock, in the order they were made, and just before that Pump's `pump` line. So a Delivery an author writes just before a `> pump` is where the Core writes it too, and a worker call or a refused input written between them moves before it. A [Save capturing pending target controls](embedding/target-holds.md#trace-and-replay) records its pending batch before the save.
 - **A queued call never drained,** because a worker call discarded it first, as a variables-only restore drops the saved input queue, is written just before that worker call's line, in the order the calls were made.
 - **A Host Input refused at the call,** with a Host error or `MailboxFull`, is written at the call, with none of the ids the Core would assign, and a `refused` record follows it. It changes nothing. The ids the Host supplies, such as a `settle`'s call id, are kept.
 - **A queued parent change refused at drain** keeps its ordinary queued-input placement before `> pump`. Its `refused` record appears after `> pump`, in drain-output order, before any Stretch. The parent remains unchanged; later inputs still drain.
@@ -576,6 +576,10 @@ A `seg` record's `end` says why its stretch ended. A suspending end reason is th
 
 <!-- end -->
 
+### Target controls inside a Pump
+
+[Target Hold records](embedding/target-holds.md#trace-and-replay) distinguish the point where a hold or cancellation blocks execution from its position in the next input drain. These extensions apply to the Host Input tables above.
+
 ### Stops and cancels inside a Pump
 
 `Stop`, `CancelRun` and `RewindRun` made during a Pump land at the latest at the running Pump's next Host crossing, or at its end ([chapter 9](09-embedding.md#threads-and-the-input-queue)).
@@ -891,3 +895,47 @@ These scenarios require Trace Cases under `corpus/capabilities/` with `store` St
 ### Session Transcripts
 
 Transcripts under `corpus/sessions/` cover an ordinary Notification, a Handler of the writer's own change, an unchanged write, `unwatch`, removal by redefinition, `:store load` and `:store clear` routing, and `:save` and `:restore` with and without a Store change since the save. The cases are `store-notifications` ([chapter 12's example](12-sessions-and-tooling.md#session-store-notifications): an ordinary Notification, an unchanged write and a restore after a change), `store-notify-own-writes`, `store-notify-lifecycle` (`unwatch`, Extend and removal by redefinition) and `store-notify-host-changes` (`:store load`, `:store clear`, and restores with and without a change).
+
+## Target Hold conformance scenarios
+
+Use the [Target Hold contract](embedding/target-holds.md) on both Cores.
+Compare ordered reports, Trace, Fuel, readiness and State Fingerprints. Exercise
+the public TS native and WASM, Go, Zig C and Elixir Group calls. Include these
+cases in addition to ordinary and cross-Core Save and Restore replays.
+
+1. **Release and cancel.** Suspend a Run for A until 100, queue another A
+   message, hold A at 90 and pump at 110 with B runnable in the same parent.
+   Only B executes. Check the deadline at 90 and its absence after expiry,
+   idle with no repeated wakeup, and inspection. Release and pump again at
+   110. The message and continuation each execute once in ready order. Repeat
+   from the hold with cancellation. Neither executes, even after a late wakeup.
+2. **Actual Target.** Mix A, B, A, B in a shared mailbox. Include a parent
+   change, a passed message, a direct Script message, a send to `me`, an
+   independent Function Value and nested sends in both directions. Check
+   that B can complete for a held or cancelled sender A. Preserve ordinary
+   mailbox admission limits and the order of held messages.
+3. **Within a Pump.** Hold in an Operation, property and Segment callback
+   before another dispatch or resume with no intervening Host call. Include
+   an already executing Segment, preemption across Pumps and cancellation
+   before the next Stretch. Check rollback and no Script cleanup on Target
+   cancellation. An ordinary cancellation defers new cleanup until release.
+4. **Ordering.** Replay every row of the [admission table](embedding/target-holds.md#admission-and-ordering).
+   Include redundant controls, foreign and disposed handles, disposal before
+   a queued hold, disposal while held with and without an Owning Script,
+   and an earlier Stop. Verify the same ordering through paused and inline
+   admission. Refuse an unsupported guest before mutating the Group.
+5. **Waiting and policy.** Exercise each Queueing Policy, including promotion
+   and replacement. Skip a held observer of another Target's Decision without
+   spending test Fuel or sealing it. Answer a pending call at 95 before its
+   deadline of 100, release at 110 and observe the answer. Reverse the race
+   with an expired timer and late reply. Include a Join with a pending sibling.
+6. **Settlement.** Cancel plain Deliveries, Requests, queued and already
+   sealed Decisions and one recipient of a Broadcast Decision. Check reply
+   failure, independent veto precedence, no duplicate reports, Host call
+   abandonment, accounting and a subsequent fresh Delivery. Race ordinary
+   cancellation and late answers against the same work.
+7. **Durability.** Save before drain, while held, after an early block and
+   with a settled continuation. Restore on each Core and branch to release
+   and cancellation. Check missing object resolution, Partial Restore with
+   a kept mailbox, variables-only Restore, older versions and malformed refs.
+   Check the first post-Restore Pump and a second Save before that Pump.

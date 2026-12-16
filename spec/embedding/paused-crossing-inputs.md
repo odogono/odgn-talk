@@ -38,6 +38,7 @@ to the **same Group**, each under a ref distinct from the enclosing worker ref:
 - Queued calls: `deliver`, `request`, `broadcast`, `decide`, `call`, `set-parent`,
   `dispose`, `stop`, `cancel-run`, `rewind-run`, `revoke`, `answer`, `fail`,
   `cancel-delivery`, `request-charge` and `settle`.
+- With [`target-holds-v1`](target-holds.md#inspection-and-message-layer), `hold-target`, `release-target` and `cancel-target`. Hold and cancellation block new Segments during the active Pump while retaining their next-drain positions.
 - `object`, which makes or finds a Group-owned handle immediately under the
   existing Object rules. This is not a queued Host Input.
 
