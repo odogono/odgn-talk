@@ -353,6 +353,7 @@ A definite failure to commit a Segment participant rolls back Script Variables a
 
 ## Cancellation and Stop
 
+- **Target cancellation:** [Cancelling outstanding work by Target](embedding/target-holds.md#terminal-outcomes) performs Host abandonment and rollback without Script cleanup. A hold defers a new cleanup Segment for an ordinary cancellation.
 - **Cancelling a Run:** `, replacing`, `CancelRun`, and `cancel-delivery` from a cancelled `Request`, `Decide` or `Call`, cancel a Run.
   1. Scopes on the participating Grants are abandoned, then the Run's current Segment and its participant are rolled back, as for a Limit Fault. A suspended Run is between Segments, so nothing is rolled back.
   2. Its pending calls, including Join Members, are abandoned.
@@ -372,7 +373,7 @@ A definite failure to commit a Segment participant rolls back Script Variables a
 
 Scope abandonment and participant rollback also run on Stop, disposal, Reload and replacement, before reports or another Run. They execute Host code, consume no Script Fuel, and do not run Script `finally` ([lifecycle contract](embedding/scoped-effects.md#automatic-abandonment)).
 
-> **Rationale.** A `finally` that ran on a Limit Fault or Stop would be recovery code after running out of budget, and Stop means no more Script code. A cancelled Run has done nothing wrong, so its cleanup runs, but on a budget of its own ([ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md)).
+> **Rationale.** A `finally` that ran on a Limit Fault or Stop would be recovery code after running out of budget, and Stop means no more Script code. An ordinarily cancelled Run has done nothing wrong, so its cleanup runs, but on a budget of its own ([ADR 0017](../docs/adr/0017-errors-are-plain-maps-raised-with-throw-and-caught-by-destructuring.md)).
 
 ## Outside parity
 
