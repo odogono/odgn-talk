@@ -42,6 +42,10 @@ Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-st
 
 [Target Holds](embedding/target-holds.md) specifies how the Host blocks, releases and cancels work by Target within a Script Group. [ADR 0206](../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md) records the rationale. The [handoff](../docs/handoffs/2563-target-holds.md) tracks release and review status.
 
+## Target Retirement
+
+[Target Retirement](embedding/target-retirement.md) specifies how the Host cancels a Target's work and disposes it permanently, refusing later sends while surviving Runs read it as Nothing. [ADR 0207](../docs/adr/0207-a-retired-target-refuses-sends-and-reads-as-nothing.md) records the rationale. The [handoff](../docs/handoffs/2573-target-retirement.md) lists the staged interfaces and Data Files.
+
 ## Metered Operations
 
 [The metering contract](embedding/metered-operations.md) specifies synchronous chunks and queued asynchronous Fuel authorization, with SQLite step charging. [ADR 0082](../docs/adr/0082-metered-operations-authorize-work-through-the-pump.md) records the choices; the [specification handoff](../docs/handoffs/472-metered-operations.md) names staged executable catalogues and implementation acceptance.

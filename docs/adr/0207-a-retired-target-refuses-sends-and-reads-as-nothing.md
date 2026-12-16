@@ -8,7 +8,7 @@ A retired Target is a disposed object with these additional rules:
 - Outside Guards, a Host property read returns Nothing at the base key-read rate without a Host call. `id` keeps its Core-held value. Guards keep their existing rules, so a non-`id` property read there still raises `wrong kind`.
 - If the Object Kind has a collection, valid Element reads behave as if the collection were empty, without a Host call: an Element reference returns Nothing, a count returns 0, and `the elements of o` returns `[]`. Selector checks still apply first, so a fractional selector raises `wrong kind`. On a Kind without a collection, a reference or count still raises `out of domain`.
 - Setting a property and Script sends raise `object gone`.
-- Host Deliveries, Requests and Decisions addressed to the object are refused with the new Host error `object gone`, at the call or at drain. They do not route to the parent.
+- Host Deliveries, Requests and Decisions addressed to the object are refused with the new Host error `target retired`, at the call or at drain. Host and Script error codes stay disjoint, so the Host error doesn't reuse `object gone`. They do not route to the parent.
 - An already disposed object may be retired. Retirement is permanent, including across Save and Restore.
 
 Amends [ADR 0016](0016-messages-reach-scripts-through-core-owned-object-parents.md) for retired objects only. It builds on [ADR 0206](0206-cancelling-work-by-target-skips-script-cleanup.md); retirement performs Target cancellation without Script cleanup.
@@ -24,4 +24,4 @@ Amends [ADR 0016](0016-messages-reach-scripts-through-core-owned-object-parents.
 
 Retired objects keep their handle identity and equality, and `isDisposed` returns true. Only the cancellation sweep is specific to the Target. Retiring an owner still stops its Owning Script, as disposal does. That Stop discards every Run in the Script, including Runs whose Target is a child whose messages climbed to it. Other Scripts and Services keep running.
 
-The save format moves to version 7 for the retired bit and the queued control. The Message Layer negotiates `target-retirement-v1`, which requires `target-holds-v1`. The Host error catalogue adds `object gone`.
+The save format moves to version 7 for the retired bit and the queued control. The Message Layer negotiates `target-retirement-v1`, which requires `target-holds-v1`. The Host error catalogue adds `target retired`.

@@ -353,7 +353,7 @@ A definite failure to commit a Segment participant rolls back Script Variables a
 
 ## Cancellation and Stop
 
-- **Target cancellation:** [Cancelling outstanding work by Target](embedding/target-holds.md#terminal-outcomes) performs Host abandonment and rollback without Script cleanup. A hold defers a new cleanup Segment for an ordinary cancellation.
+- **Target cancellation:** [Cancelling outstanding work by Target](embedding/target-holds.md#terminal-outcomes) performs Host abandonment and rollback without Script cleanup. [Retirement](embedding/target-retirement.md#admission-and-draining) performs it too. A hold defers a new cleanup Segment for an ordinary cancellation.
 - **Cancelling a Run:** `, replacing`, `CancelRun`, and `cancel-delivery` from a cancelled `Request`, `Decide` or `Call`, cancel a Run.
   1. Scopes on the participating Grants are abandoned, then the Run's current Segment and its participant are rolled back, as for a Limit Fault. A suspended Run is between Segments, so nothing is rolled back.
   2. Its pending calls, including Join Members, are abandoned.

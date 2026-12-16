@@ -684,7 +684,7 @@ The **Host** ending outstanding work for one **Target** without running Script c
 _Avoid_: disposal, Stop
 
 **Retired Target**:
-A disposed **Host Object** the **Host** has retired so that no later message reaches it. Sends from **Scripts** and the **Host** are refused with `object gone`. Outside Guards, a surviving **Run** reads its Host properties as Nothing, still reads its Core-held `id`, and reads its Elements as an empty collection when its Object Kind has one. None of these reads calls the **Host**.
+A disposed **Host Object** the **Host** has retired so that no later message reaches it. A **Script**'s send raises `object gone`, and a **Host**'s send is refused with `target retired`. Outside Guards, a surviving **Run** reads its Host properties as Nothing, still reads its Core-held `id`, and reads its Elements as an empty collection when its Object Kind has one. None of these reads calls the **Host**.
 _Avoid_: tombstone, dead object
 
 **Broadcast**:

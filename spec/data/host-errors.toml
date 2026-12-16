@@ -78,3 +78,7 @@ raised_when = "Load, Reload, Extend or ReplaceLibrary attempts to change a Group
 [[error]]
 code = "invalid checkpoint"
 raised_when = "A checkpoint's routing state is missing, unreadable or doesn't match its Group save"
+
+[[error]]
+code = "target retired"
+raised_when = "A Delivery, Request or Decision is addressed to a retired Host Object (staged, [Target Retirement](embedding/target-retirement.md#host-sends))"

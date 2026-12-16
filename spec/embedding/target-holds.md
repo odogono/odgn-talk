@@ -84,7 +84,7 @@ admission, independent of when the Host began its asynchronous work.
 | Deliver X, cancel, deliver Y | X is cancelled if outstanding. Y survives that cancellation |
 | Cancel inside a callback, then a Script sends to A in the same Pump | The send cannot dispatch and is included in the next drain's cancellation |
 
-An earlier terminal outcome stands. A Host wanting permanent exclusion keeps
+An earlier terminal outcome stands. For permanent exclusion that also lets surviving Runs read the object as Nothing, use [Target Retirement](target-retirement.md). Otherwise a Host wanting permanent exclusion keeps
 the hold through disposal. At disposal of a held object, first apply the
 existing owner Stop, if any, then cancel remaining work for the Target across
 the Group and clear its hold, all within that input. No turn intervenes.

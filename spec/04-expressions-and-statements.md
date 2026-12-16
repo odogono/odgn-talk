@@ -145,7 +145,7 @@ Conditional expressions are permitted in Guards, Whose conditions, Constants, Sc
 
 - **`the k of x` and `x's k`** read the Built-in property `k` if `k` is one (below), and otherwise the key `k`. `the "k" of x` always reads a key, and `the (e) of x` reads the key that `e` gives, which must be text, or `wrong kind` is raised.
 - **On a map,** a key gives its value, or Nothing if the map has no such key.
-- **On a Host Object,** `id` gives its Core-held id. Outside Guards, any other key reads the Host's property ([chapter 9](09-embedding.md)); a key its Object Kind doesn't define gives Nothing, as a map's missing key does, and reading it on a disposed object raises `object gone`. [Guards](#guards) use the pure key rules below and never call the Host.
+- **On a Host Object,** `id` gives its Core-held id. Outside Guards, any other key reads the Host's property ([chapter 9](09-embedding.md)); a key its Object Kind doesn't define gives Nothing, as a map's missing key does, and reading it on a disposed object raises `object gone`, unless the object is [retired](embedding/target-retirement.md#reads-and-changes), when it gives Nothing without calling the Host. [Guards](#guards) use the pure key rules below and never call the Host.
 - **On anything else,** Nothing included, reading an ordinary key raises `wrong kind` with `expected` `"map"`. So in `the b of the a of m`, a missing `a` raises at `b`. The `map` Library's `lookup(m, ["a", "b"], default)` gives `default` there instead ([chapter 7](07-libraries-and-the-standard-library.md#map)).
 
 ### Optional key reads
@@ -166,7 +166,7 @@ an absent key. On a Host Object, an optional read is the ordinary read of
 the same key ([above](#keys-and-properties)): `id` gives its Core-held id,
 any other key reads the Host's property, with the same Host call and Fuel,
 giving Nothing for a key its Object Kind doesn't define, and a disposed
-object raises `object gone`. In Guards it follows the same rules as an
+object raises `object gone` unless it is retired. In Guards it follows the same rules as an
 ordinary Host property read there. So one spelling reads a key whether a
 Host models a thing as a map or as an object. All other receivers raise
 `wrong kind`, with `expected: "map"` and `value` the receiver.

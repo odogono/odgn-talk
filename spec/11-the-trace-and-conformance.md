@@ -193,7 +193,7 @@ A record is written when what it records happens, so a Trace is in the order the
 - **Queued calls** are written when the Pump that drains them has read its Clock, in the order they were made, and just before that Pump's `pump` line. So a Delivery an author writes just before a `> pump` is where the Core writes it too, and a worker call or a refused input written between them moves before it. A [Save capturing pending target controls](embedding/target-holds.md#trace-and-replay) records its pending batch before the save.
 - **A queued call never drained,** because a worker call discarded it first, as a variables-only restore drops the saved input queue, is written just before that worker call's line, in the order the calls were made.
 - **A Host Input refused at the call,** with a Host error or `MailboxFull`, is written at the call, with none of the ids the Core would assign, and a `refused` record follows it. It changes nothing. The ids the Host supplies, such as a `settle`'s call id, are kept.
-- **A queued parent change refused at drain** keeps its ordinary queued-input placement before `> pump`. Its `refused` record appears after `> pump`, in drain-output order, before any Stretch. The parent remains unchanged; later inputs still drain.
+- **A queued parent change refused at drain** keeps its ordinary queued-input placement before `> pump`. Its `refused` record appears after `> pump`, in drain-output order, before any Stretch. The parent remains unchanged; later inputs still drain. A Delivery, Request or Decision refused at drain because its Target was [retired](embedding/target-retirement.md#trace-and-replay) is placed the same way.
 - **Calls made inside a Pump,** from a Host function, land when that function returns: a queued call is drained by the next Pump, and a refused one, a `Stop`, a `CancelRun` or a `RewindRun` is written right after the record of that crossing ([below](#stops-and-cancels-inside-a-pump)).
 - **Inside a Pump,** the records follow in the order they happened, and the Pump ends with `pumped`. A Stretch of a Run is written as `seg` or `preempt` when it ends, so the `call`, `send`, `raise`, `guard-skip` and `note` records it made come before it, and a Run's `run` record comes after its last Stretch. A Run's first Stretch carries the start keys (`delivery`, `broadcast`, `from`, `handler`, `fallback`, `clause` and `fn`), whether it is a `seg` or a `preempt`. For a Join, `seg` with `end=join-end` adds `mode=first` or `mode=each` (omitted for `all`). When an individual member times out inside `wait for first of` or `wait for each of` without ending the Join, `abandon <call-id>` is written immediately at the timer expiry; when a winner resolves `wait for first of`, `abandon <call-id>` is written for each remaining pending sibling in start order on resume (or on discard if cancelled before resume).
 - **A Verdict** is written as `decided` right after the record of what settled it. A seal comes at the end of a Segment, so an allowed or vetoed Decision's `decided` follows the sealing `seg`, and comes before the Run's `run`. An undecided Verdict is settled by the Run's end, so its `decided` follows the `run` record, or the `stopped` record for a Run stopped before its seal. A Decision cancelled in the mailbox is settled as it is drained, after its `run` record with no id, and a Broadcast Decision with no recipients as it is drained. An allow at successful dispatch to a clause without `, deciding`, or by a matching `wait for`, is written at that dispatch, before the Handler body’s records and Stretch. A Broadcast Decision with recipients is settled by its last recipient to settle. An open Decision a variables-only restore discarded or dropped is settled in the first Pump, before any Stretch, in delivery id order.
@@ -589,7 +589,7 @@ A `seg` record's `end` says why its stretch ended. A suspending end reason is th
 
 ### Target controls inside a Pump
 
-[Target Hold records](embedding/target-holds.md#trace-and-replay) distinguish the point where a hold or cancellation blocks execution from its position in the next input drain. These extensions apply to the Host Input tables above.
+[Target Hold records](embedding/target-holds.md#trace-and-replay) distinguish the point where a hold or cancellation blocks execution from its position in the next input drain. [Target Retirement](embedding/target-retirement.md#trace-and-replay) adds `retire-target` and the `retire` action under the same rules. These extensions apply to the Host Input tables above.
 
 ### Stops and cancels inside a Pump
 
@@ -957,3 +957,38 @@ cases in addition to ordinary and cross-Core Save and Restore replays.
    and cancellation. Check missing object resolution, Partial Restore with
    a kept mailbox, variables-only Restore, older versions and malformed refs.
    Check the first post-Restore Pump and a second Save before that Pump.
+
+## Target Retirement conformance scenarios
+
+Use the [Target Retirement contract](embedding/target-retirement.md) on both
+Cores, with the comparisons and public bindings of the Target Hold scenarios.
+
+1. **Surviving reader.** Retire A while a Run with another Target holds A's
+   handle. The Run reads a defined property, an undefined key and an optional
+   key as Nothing, reads `the id of A`, and continues. No Host getter is called
+   and no declared `get_cost` is paid. A `set` raises `object gone`. Check
+   Fuel, `isDisposed` and a Guard reading a non-`id` property.
+2. **Elements.** On a Kind with a collection, a reference gives Nothing, a
+   count 0 and `the elements of A` `[]`, with no `Count`, `At` or `Find`.
+   A fractional selector raises `wrong kind`. A Kind without a collection
+   raises `out of domain`.
+3. **Sends.** A nested Script send through a captured handle, and a Join
+   Member, raise `object gone`. A Host Delivery, Request and Decision are
+   refused at the call once A is retired, and at drain when queued after the
+   retirement. None routes to A's parent. Other Targets in the same parent
+   and other Scripts keep running.
+4. **Sweep and a fresh send.** Queue work for A, retire it, pump until the
+   sweep drains, then send to A again from the Host and from a Script. The
+   sweep reports each outcome once, and the fresh sends are refused.
+5. **Within a Pump.** Retire A from an Operation, property and Segment
+   callback, then send to A from a Script in the same Pump. Nothing new runs
+   for A, and the send is cancelled at drain. Retire an owner and check its
+   Stop, including a child's Run that climbed to it.
+6. **Ordering.** Replay every row of the [admission table](embedding/target-retirement.md#admission-and-draining),
+   including retiring a disposed object, a foreign handle and a repeated
+   retirement.
+7. **Durability.** Save with a retired object and with a pending retirement,
+   including an early block. Restore on each Core, by Full, Partial and
+   variables-only Restore. Check that resolution cannot revive A, that a
+   version 6 save still reads, and that a save with `retired` and not
+   `disposed` is `invalid save`.
