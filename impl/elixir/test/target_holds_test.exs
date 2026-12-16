@@ -1,7 +1,7 @@
 defmodule NorthTalk.TargetHoldsTest do
   use ExUnit.Case, async: true
   @moduletag :target_holds
-  alias NorthTalk.{Capability, ObjectKind, Result, ScriptError}
+  alias NorthTalk.{Capability, HostError, ObjectKind, Result, ScriptError}
 
   for action <- [:release_target, :cancel_target] do
     test "#{action} preserves sibling progress and settles pending work" do
@@ -92,8 +92,8 @@ defmodule NorthTalk.TargetHoldsTest do
       obj = NorthTalk.object!(group, ObjectKind.new("item", props: %{}), "a", nil)
       test = self()
 
-      hook = fn phase, _ ->
-        send(test, {:effect, phase})
+      hook = fn hook_phase, _ ->
+        send(test, {:effect, hook_phase})
         :ok
       end
 
@@ -141,7 +141,7 @@ defmodule NorthTalk.TargetHoldsTest do
         :rollback -> assert {:error, %ScriptError{outcome: "limit fault"}} = NorthTalk.await(first, 0)
       end
 
-      assert {:error, %NorthTalk.HostError{code: "timeout"}} = NorthTalk.await(second, 0)
+      assert {:error, %HostError{code: "timeout"}} = NorthTalk.await(second, 0)
       :ok = NorthTalk.release_target(group, obj)
       NorthTalk.pump!(group, now: now)
       assert {:ok, %Result{value: 2}} = NorthTalk.await(second, 0)

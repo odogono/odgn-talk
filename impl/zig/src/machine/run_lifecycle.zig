@@ -61,6 +61,14 @@ pub fn continuing(run: *const Run) bool {
     };
 }
 
+/// Whether the Run goes on with a Segment it has started, which a Target
+/// Hold doesn't stop: it continues after a preemption, or its Segment end
+/// is paused at a commit or rollback crossing. An ending can pause in any
+/// state, so `continuing` alone misses it.
+pub fn finishingSegment(run: *const Run) bool {
+    return run.ending != null or continuing(run);
+}
+
 /// Ends a Stretch at a preemption. The Run is requeued at the head of its
 /// work.
 pub fn preempt(run: *Run) void {

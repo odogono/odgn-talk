@@ -2,6 +2,7 @@
 const std = @import("std");
 const machine = @import("machine.zig");
 const caps = @import("capabilities.zig");
+const objects = @import("objects.zig");
 const model = @import("../value.zig");
 const testing = std.testing;
 
@@ -424,5 +425,77 @@ test "unknown rollback from another Script's Stop or cancel stops every Script w
         try testing.expectEqual([3]usize{ 1, 1, 1 }, Control.rollbacks);
         try testing.expect(std.mem.indexOf(u8, trace, "ctrl.mark") == null);
         try testing.expect(g.stoppedState());
+    }
+}
+
+const HoldingHost = struct {
+    g: *machine.Group,
+    target: *objects.Object = undefined,
+    pending: bool = false,
+    ends: [3]usize = .{ 0, 0, 0 },
+
+    fn hook(context: ?*anyopaque, phase: caps.Phase, segment: *const caps.SegmentContext) caps.EffectStatus {
+        const h: *@This() = @ptrCast(@alignCast(context.?));
+        if (phase != .begin and segment.deferrable and !h.pending) {
+            h.pending = true;
+            return .deferred;
+        }
+        h.pending = false;
+        h.ends[@backingInt(phase)] += 1;
+        return .ok;
+    }
+
+    fn call(context: ?*anyopaque, c: *caps.Call, _: []const *model.Value) caps.Outcome {
+        const h: *@This() = @ptrCast(@alignCast(context.?));
+        h.g.targetControl(h.target, .hold) catch return .broken;
+        return .{ .value = model.scalar(c.gpa, .nothing) catch return .broken };
+    }
+};
+
+// A Segment-bound callback holding its own Run's Target: the Segment's
+// deferred commit or rollback still finishes, and later work waits (#2563).
+test "a Segment end paused at a crossing finishes while its Target is held" {
+    const gpa = testing.allocator;
+    for ([_]caps.Phase{ .commit, .rollback }) |phase| {
+        var out: std.Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        var g: machine.Group = .init(gpa, &out.writer);
+        defer g.deinit();
+        var host: HoldingHost = .{ .g = &g };
+        const shape = try caps.Shape.kind(gpa, .nothing);
+        defer shape.release();
+        var operations = [_]caps.Operation{.{ .name = "pause", .args = &.{}, .result = shape, .mode = .immediate, .segment_bound = true, .host = .{ .call = HoldingHost.call, .context = &host } }};
+        var capability: caps.Capability = .{ .name = "world", .operations = &operations };
+        var allowed = [_]bool{true};
+        var grant: caps.Grant = .{ .capability = &capability, .operations = &allowed, .coordinator = .{ .identity = 1, .hook = HoldingHost.hook, .context = &host } };
+        const kind: objects.Kind = .{ .name = "item", .props = &.{} };
+        host.target = try g.object(&kind, "a", null);
+        const finish = if (phase == .commit) "return 1" else "repeat forever\nend repeat";
+        const source = try std.fmt.allocPrint(gpa, "on first\nask w to pause\n{s}\nend first\non second\nreturn 2\nend second\n", .{finish});
+        defer gpa.free(source);
+        const loaded = try g.load("s", source, .{
+            .grants = &.{.{ .name = "w", .grant = &grant }},
+            .owner = host.target,
+            .limits = .{ .fuel_per_run = 500 },
+        });
+        try testing.expect(loaded == .loaded);
+        const script = loaded.loaded;
+        _ = try g.deliver("s", "first", &.{}, true);
+        const second = try g.deliver("s", "second", &.{}, true);
+        const clock: model.dates.Instant = .{ .seconds = 1790000000, .micros = 0 };
+        try g.pump(clock);
+        try testing.expect(g.pumpPaused());
+        try testing.expect(host.pending);
+        try g.resumePump();
+        try testing.expect(!g.pumpPaused());
+        try testing.expectEqual(@as(usize, 1), host.ends[@backingInt(phase)]);
+        try testing.expectEqual(@as(usize, 0), script.live.items.len);
+        try testing.expect(g.results.get(second) == null);
+        try g.targetControl(host.target, .release);
+        try g.pump(clock);
+        const two = try model.scalar(gpa, .{ .number = .fromInt(2) });
+        defer two.release();
+        try testing.expect(try two.equal(g.results.get(second).?));
+        try testing.expectEqual(@as(usize, 1), host.ends[@backingInt(caps.Phase.commit)] + host.ends[@backingInt(caps.Phase.rollback)]);
     }
 }

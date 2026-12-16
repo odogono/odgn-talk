@@ -2649,7 +2649,7 @@ pub const Group = struct {
     fn eligibleWork(s: *const Script) ?usize {
         for (s.work.items, 0..) |w, i| switch (w) {
             .message => |d| if (!blockedTarget(s, d)) return i,
-            .run => |r| if (r.ending != null or run_lifecycle.continuing(r) or !blockedTarget(s, r.delivery)) return i,
+            .run => |r| if (run_lifecycle.finishingSegment(r) or !blockedTarget(s, r.delivery)) return i,
         };
         return null;
     }
