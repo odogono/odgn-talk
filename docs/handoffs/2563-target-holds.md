@@ -6,4 +6,10 @@ The [specification](../../spec/embedding/target-holds.md) and [ADR 0206](../adr/
 
 [Reactor 0.40.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.40.0) is the first release supporting Target Holds. The [Go artifact](../../impl/go/internal/zigwasm/artifact.json) and [Elixir pin](../../impl/elixir/lib/north_talk/artifact.ex) use the same SHA-256 as the published `talk.wasm` from `0e93e1c12`. It writes save format 6 and reads versions 1–5 as well.
 
-For [ECS #41](https://github.com/odogono/odgn-ecs/issues/41), request `target-holds-v1` and `paused-inputs-v1` together in the same `hello`. A reactor release alone does not add Group methods to an older binding. Record the first published TS, Go and Elixir package versions when those packages ship.
+For [ECS #41](https://github.com/odogono/odgn-ecs/issues/41), request `target-holds-v1` and `paused-inputs-v1` together in the same `hello`. A reactor release alone does not add Group methods to an older binding. The first package versions with these methods are listed below.
+
+| Binding | First version | Target controls |
+| --- | --- | --- |
+| `@northtalk/ts` (native and WASM) | `0.16.0` | `holdTarget`, `releaseTarget`, `cancelTarget` |
+| `northtalk.org/go` | `v0.10.0` | `HoldTarget`, `ReleaseTarget`, `CancelTarget` |
+| `north_talk` | `0.3.0` | `hold_target`, `release_target`, `cancel_target` |
