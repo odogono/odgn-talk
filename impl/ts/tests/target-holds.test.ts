@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createCore, type Core } from '../src/index';
+import { createCore, nothing, shape, type Core } from '../src/index';
 import { createCore as createWasmCore } from '../src/wasm/index';
 import { existsSync, readFileSync } from 'node:fs';
 import { artifact } from './reactor-artifact';
@@ -62,6 +62,90 @@ for (const backend of ['native', 'wasm']) {
         );
         expect(g.inspect().heldTargets).toBeUndefined();
         expect(g.pump(200_000n).reports).toEqual([]);
+      },
+    );
+  }
+
+  // A coordinator commit hook holding its own Target ends the Segment once,
+  // with its reply, and only later work for that Target waits (#2572).
+  for (const cancel of [false, true]) {
+    test(
+      backend +
+        ' a commit hook holding its Target finishes the Segment once, then ' +
+        (cancel ? 'cancel' : 'release'),
+      async () => {
+        const c = await core();
+        const g = c.newGroup({ name: 'g' });
+        const kind = c.defineObjectKind<null>({ name: 'item', props: {} });
+        const parent = g.object(kind, 'p', null);
+        const a = g.object(kind, 'a', null, { parent });
+        const b = g.object(kind, 'b', null, { parent });
+        const effects: string[] = [];
+        const hook = (phase: string) => (s: { segmentId: string }) => {
+          effects.push(`${phase} ${s.segmentId}`);
+          if (phase === 'commit') {
+            g.holdTarget(a);
+          }
+          return { status: 'ok' as const };
+        };
+        const coordinator = {
+          begin: hook('begin'),
+          commit: hook('commit'),
+          rollback: hook('rollback'),
+        };
+        const api = c.defineCapability(
+          'api',
+          {
+            remove: {
+              mode: 'immediate',
+              args: [],
+              result: shape.nothing,
+              cost: { fuel: 1 },
+              segmentBound: true,
+              do: () => nothing,
+            },
+          },
+          { coordinator: () => coordinator },
+        );
+        g.load({
+          name: 's',
+          owner: parent,
+          grants: { api: api.grant('all', undefined) },
+          source: `on retire
+ ask api to remove
+ return 7
+end retire
+on ping
+ return the id of the target
+end ping`,
+        });
+        const first = g.request(a, { name: 'retire' });
+        const queued = g.request(a, { name: 'ping' });
+        const other = g.request(b, { name: 'ping' });
+        const ends = () =>
+          g
+            .pump(0n)
+            .reports.filter(r => r.kind === 'run end')
+            .map(r => [r.handler, r.outcome]);
+        expect(ends()).toEqual([
+          ['retire', 'completed'],
+          ['ping', 'completed'],
+        ]);
+        expect(effects).toEqual(['begin s/r1.s1', 'commit s/r1.s1']);
+        expect((await first.result).toString()).toBe('7');
+        expect((await other.result).asText()).toBe('b');
+        expect(g.pump(0n).fuelUsed).toBe(0);
+        if (cancel) {
+          g.cancelTarget(a);
+        } else {
+          g.releaseTarget(a);
+        }
+        expect(ends().map(([, outcome]) => outcome)).toEqual([
+          cancel ? 'cancelled' : 'completed',
+        ]);
+        const [settled] = await Promise.allSettled([queued.result]);
+        expect(settled!.status).toBe(cancel ? 'rejected' : 'fulfilled');
+        expect(effects).toHaveLength(2);
       },
     );
   }
