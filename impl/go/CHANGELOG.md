@@ -9,6 +9,17 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-16
+
+### Added
+
+- **go:** Hosts can hold, release and cancel work for one Target and preserve holds across Save and Restore.
+- **spec:** The embedding specification defines how Hosts can hold, release or cancel work for one Target while other Targets keep running.
+
+### Fixed
+
+- **go:** The embedded reactor now reports the released `zig/0.40.0` in `CoreVersions()` and supports Target Holds and save format 6 (#2563).
+
 ## [0.9.0] - 2026-12-15
 
 ### Added

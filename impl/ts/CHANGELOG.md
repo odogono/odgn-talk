@@ -7,6 +7,13 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-16
+
+### Added
+
+- **ts:** Hosts can hold, release and cancel work for one Target and preserve holds across Save and Restore.
+- **spec:** The embedding specification defines how Hosts can hold, release or cancel work for one Target while other Targets keep running.
+
 ## [0.15.0] - 2026-12-15
 
 ### Added

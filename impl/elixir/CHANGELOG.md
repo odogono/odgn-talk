@@ -9,6 +9,17 @@ separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
+### Added
+
+- **elixir:** Hosts can hold, release and cancel work for one Target with a reactor that supports `target-holds-v1`.
+- **spec:** The embedding specification defines how Hosts can hold, release or cancel work for one Target while other Targets keep running.
+
+### Fixed
+
+- **elixir:** The pinned reactor now supports Target Holds without a local build and writes save format 6 while reading versions 1–5 (#2563).
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
