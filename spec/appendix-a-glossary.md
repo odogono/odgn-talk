@@ -683,6 +683,10 @@ _Avoid_: Script pause, object lock
 The **Host** ending outstanding work for one **Target** without running Script cleanup. It ends any **Target Hold** and leaves the object available for future messages.
 _Avoid_: disposal, Stop
 
+**Retired Target**:
+A disposed **Host Object** the **Host** has retired so that no later message reaches it. Sends from **Scripts** and the **Host** are refused with `object gone`. Outside Guards, a surviving **Run** reads its Host properties as Nothing, still reads its Core-held `id`, and reads its Elements as an empty collection when its Object Kind has one. None of these reads calls the **Host**.
+_Avoid_: tombstone, dead object
+
 **Broadcast**:
 A Delivery to every Script in a Group that currently wants the message, through a Handler for it or a pending `wait for`. It never climbs a Message Path.
 _Avoid_: publish, fan-out, multicast
