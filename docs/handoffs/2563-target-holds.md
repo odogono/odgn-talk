@@ -1,9 +1,9 @@
-# Target Holds specification handoff for [#2563](https://github.com/odogono/odgn-talk/issues/2563)
+# Target Holds for [#2563](https://github.com/odogono/odgn-talk/issues/2563)
 
-The [specification](../../spec/embedding/target-holds.md) and [ADR 0206](../adr/0206-cancelling-work-by-target-skips-script-cleanup.md) landed in [#2564](https://github.com/odogono/odgn-talk/pull/2564) at `ea56307f4`. The implementation adds Group calls in both Cores and bindings, save format 6, inspection and Trace records.
+The [specification](../../spec/embedding/target-holds.md) and [ADR 0206](../adr/0206-cancelling-work-by-target-skips-script-cleanup.md) landed in [#2564](https://github.com/odogono/odgn-talk/pull/2564) at `ea56307f4`. [#2565](https://github.com/odogono/odgn-talk/pull/2565) at `0e93e1c12` added the TS native and WASM, Zig/C, Go and Elixir APIs, save format 6, inspection and Trace records. The maintainer [approved the three Trace expectations and the inspection vector](../reviews/target-holds/README.md).
 
-## Before release
+## Reactor and bindings
 
-- Review the [callback](../../corpus/cancellation/target-hold-crossing/case.trace), [cancellation](../../corpus/cancellation/target-holds/case.trace) and [restore](../../corpus/save-restore/target-holds/case.trace) expectations under the [first-blessing rules](../../corpus/README.md#checking) and the inspection vector in [envelope frames](../../impl/testdata/envelope-frames.json).
-- Record the first supporting native TS, WASM TS, Zig reactor/C, Go and Elixir versions. Refresh Go's development reactor and Elixir's 0.39.0 pin to the published reactor and verify the digest. Elixir currently needs a local reactor override for these calls.
-- Verify `target-holds-v1` and `paused-inputs-v1` together for [ECS #41](https://github.com/odogono/odgn-ecs/issues/41). A published version has yet to be identified.
+[Reactor 0.40.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.40.0) is the first release supporting Target Holds. The [Go artifact](../../impl/go/internal/zigwasm/artifact.json) and [Elixir pin](../../impl/elixir/lib/north_talk/artifact.ex) use the same SHA-256 as the published `talk.wasm` from `0e93e1c12`. It writes save format 6 and reads versions 1–5 as well.
+
+For [ECS #41](https://github.com/odogono/odgn-ecs/issues/41), request `target-holds-v1` and `paused-inputs-v1` together in the same `hello`. A reactor release alone does not add Group methods to an older binding. Record the first published TS, Go and Elixir package versions when those packages ship.

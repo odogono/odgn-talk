@@ -158,27 +158,23 @@ defmodule NorthTalk.FaultTest do
     assert {:error, %HostError{code: "invalid value"}} = NorthTalk.load(group, "bad", @source, limits: [fuel: 1])
   end
 
-  test "the v5 compatibility exception expires with the current reactor pin" do
-    hello = %{"saveFormat" => "zig/5", "features" => []}
-
-    if Artifact.release() == "reactor-v0.39.0" do
-      owner = start_supervised!({NorthTalk, transport: Faulty, hello: hello, drive: :manual})
-      group = NorthTalk.new_group!(owner, "g", [])
-      object = NorthTalk.object!(group, NorthTalk.ObjectKind.new("item", props: %{}), "a", nil)
-      assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.hold_target(group, object)
-    else
-      assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.start_link(transport: Faulty, hello: hello)
-    end
+  test "target controls require negotiated support even with the current save format" do
+    owner = start_supervised!({NorthTalk, transport: Faulty, hello: %{"features" => []}, drive: :manual})
+    group = NorthTalk.new_group!(owner, "g", [])
+    object = NorthTalk.object!(group, NorthTalk.ObjectKind.new("item", props: %{}), "a", nil)
+    assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.hold_target(group, object)
   end
 
-  test "a reactor with another save format or without a required feature is refused" do
+  test "a reactor writing an older or newer save format is refused" do
     Process.flag(:trap_exit, true)
-    hello = %{"saveFormat" => "zig/17"}
 
-    assert {:error, %HostError{code: "incompatible core", detail: detail}} =
-             NorthTalk.start_link(transport: Faulty, hello: hello)
+    for format <- ["zig/5", "zig/17"] do
+      assert {:error, %HostError{code: "incompatible core", detail: detail}} =
+               NorthTalk.start_link(transport: Faulty, hello: %{"saveFormat" => format})
 
-    assert detail =~ "zig/17"
+      assert detail =~ format
+    end
+
     assert Artifact.save_format() == "zig/6"
   end
 
