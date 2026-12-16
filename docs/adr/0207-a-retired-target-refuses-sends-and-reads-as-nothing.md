@@ -5,7 +5,9 @@ A Host may [make a deletion final](https://github.com/odogono/odgn-talk/issues/2
 A retired Target is a disposed object with these additional rules:
 
 - `retireTarget` is a queued Group control alongside `holdTarget`, `releaseTarget` and `cancelTarget`. Within one input it stops the owner, cancels remaining work for the Target, clears any hold and marks the object disposed and retired. Admission during a Pump blocks new Segments for the Target immediately, as a hold does.
-- A property read other than `id` returns Nothing at the base key-read rate without a Host call. An Element reference returns Nothing and a count returns 0, without a Host call. Setting a property and Script sends raise `object gone`.
+- Outside Guards, a Host property read returns Nothing at the base key-read rate without a Host call. `id` keeps its Core-held value. Guards keep their existing rules, so a non-`id` property read there still raises `wrong kind`.
+- If the Object Kind has a collection, valid Element reads behave as if the collection were empty, without a Host call: an Element reference returns Nothing, a count returns 0, and `the elements of o` returns `[]`. Selector checks still apply first, so a fractional selector raises `wrong kind`. On a Kind without a collection, a reference or count still raises `out of domain`.
+- Setting a property and Script sends raise `object gone`.
 - Host Deliveries, Requests and Decisions addressed to the object are refused with the new Host error `object gone`, at the call or at drain. They do not route to the parent.
 - An already disposed object may be retired. Retirement is permanent, including across Save and Restore.
 
@@ -20,6 +22,6 @@ Amends [ADR 0016](0016-messages-reach-scripts-through-core-owned-object-parents.
 
 ## Consequences
 
-Retired objects keep their handle identity and equality, and `isDisposed` returns true. Other Targets and Services keep running.
+Retired objects keep their handle identity and equality, and `isDisposed` returns true. Only the cancellation sweep is specific to the Target. Retiring an owner still stops its Owning Script, as disposal does. That Stop discards every Run in the Script, including Runs whose Target is a child whose messages climbed to it. Other Scripts and Services keep running.
 
 The save format moves to version 7 for the retired bit and the queued control. The Message Layer negotiates `target-retirement-v1`, which requires `target-holds-v1`. The Host error catalogue adds `object gone`.
