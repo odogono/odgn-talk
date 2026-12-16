@@ -9,6 +9,12 @@ separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-16
+
+### Fixed
+
+- **elixir:** The pinned reactor 0.40.1 lets a Segment finish committing or rolling back when a Host callback holds its own Target (#2563).
+
 ## [0.3.0] - 2026-12-16
 
 ### Added
