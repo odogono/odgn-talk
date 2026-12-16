@@ -675,6 +675,10 @@ _Avoid_: owner, me type, owner type
 The object a message was delivered to, written `the target`. It stays the same as the message climbs the Message Path.
 _Avoid_: receiver, sender, source
 
+**Target Hold**:
+A temporary restriction the **Host** places on one **Host Object** in a **Script Group**. It prevents new **Segments** from starting for messages and **Runs** with that **Target**, including messages accepted during the hold.
+_Avoid_: Script pause, object lock
+
 **Broadcast**:
 A Delivery to every Script in a Group that currently wants the message, through a Handler for it or a pending `wait for`. It never climbs a Message Path.
 _Avoid_: publish, fan-out, multicast
