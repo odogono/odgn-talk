@@ -9,6 +9,12 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-16
+
+### Fixed
+
+- **go:** The embedded reactor 0.40.1 lets a Segment finish committing or rolling back when a Host callback holds its own Target (#2563).
+
 ## [0.10.0] - 2026-12-16
 
 ### Added
