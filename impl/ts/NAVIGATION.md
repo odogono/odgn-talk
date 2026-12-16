@@ -113,7 +113,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 ## Public embedding API
 
-For [Target Holds](../../spec/embedding/target-holds.md), check callback admission, inspection and Save alongside the Group calls.
+For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls.
 
 - Implementation: [declarations](../../spec/embedding/talk.ts); the `Core`, `Group` and `Script` interfaces both Cores implement in [embedding.ts](src/embedding.ts) ([ADR 0121](../../docs/adr/0121-ts-host-code-types-against-one-embedding-interface.md)), exported from [index.ts](src/index.ts) and [wasm/index.ts](src/wasm/index.ts)
 - Rules: [Embedding](../../spec/09-embedding.md), [Public values](README.md#public-values)

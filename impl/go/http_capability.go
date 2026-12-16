@@ -44,7 +44,7 @@ type HTTPFetchImpl interface {
 // answer checks, as for every Standard factory.
 func (c *Core) HTTPCapability(impl HTTPImpl, costs Costs) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing http implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing http implementation"}
 	}
 	return c.HTTPCapabilityWith(impl, nil, costs)
 }
@@ -56,7 +56,7 @@ func (c *Core) HTTPCapability(impl HTTPImpl, costs Costs) (*CapabilityDef, error
 func (c *Core) HTTPCapabilityWith(server HTTPImpl, client HTTPFetchImpl, costs Costs) (*CapabilityDef, error) {
 	serving, fetching := !standardImplementationMissing(server), !standardImplementationMissing(client)
 	if !serving && !fetching {
-		return nil, &HostError{InvalidValue, "missing http implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing http implementation"}
 	}
 	names := []string{}
 	if fetching {

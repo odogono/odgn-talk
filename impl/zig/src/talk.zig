@@ -377,6 +377,7 @@ pub const HostErrorCode = enum(c_int) {
     effects_pending,
     effect_state_unknown,
     invalid_checkpoint,
+    target_retired,
     err_limit,
     err_mailbox_full,
     load_refused,
@@ -870,7 +871,7 @@ pub const Unhandled = extern struct {
 };
 pub const OperationRef = machine.OperationRef;
 pub const CallFailed = extern struct { script: [*]const u8, script_len: usize, call: [*]const u8, call_len: usize, operation: OperationRef, detail: [*]const u8, detail_len: usize };
-pub const HostError = extern struct { code: HostErrorCode, detail: [*]const u8, detail_len: usize };
+pub const HostError = extern struct { code: HostErrorCode, detail: [*]const u8, detail_len: usize, delivery: [*]const u8 = "", delivery_len: usize = 0 };
 
 /// A Host error's chapter 9 code, for a talk.h status.
 pub fn hostCodeName(code: HostErrorCode) []const u8 {
@@ -893,6 +894,7 @@ pub fn hostCodeName(code: HostErrorCode) []const u8 {
         .effects_pending => "effects pending",
         .effect_state_unknown => "effect state unknown",
         .invalid_checkpoint => "invalid checkpoint",
+        .target_retired => "target retired",
         .err_limit => "limit",
         .err_mailbox_full => "mailbox full",
         .load_refused => "load error",
@@ -1062,7 +1064,7 @@ fn viewReports(held: *machine.report.Reports) ![]Report {
                 .undecided_len = undecided.len,
             } } };
         },
-        .host_error => |x| .{ .kind = .host_error, .as = .{ .host_error = .{ .code = hostErrorCode(x.code), .detail = x.detail.ptr, .detail_len = x.detail.len } } },
+        .host_error => |x| .{ .kind = .host_error, .as = .{ .host_error = .{ .code = hostErrorCode(x.code), .detail = x.detail.ptr, .detail_len = x.detail.len, .delivery = x.delivery.ptr, .delivery_len = x.delivery.len } } },
         .run_started => |x| .{ .kind = .run_started, .as = .{ .run_started = .{
             .ancestry = ancestryView(x.ancestry),
             .script = x.script.ptr,
@@ -2506,6 +2508,7 @@ pub const direct = struct {
     pub const holdTarget = talk_hold_target;
     pub const releaseTarget = talk_release_target;
     pub const cancelTarget = talk_cancel_target;
+    pub const retireTarget = talk_retire_target;
 
     pub const objectById = talk_object_by_id;
     pub const deliver = talk_deliver;
@@ -4314,6 +4317,9 @@ export fn talk_release_target(g: *Group, o: *objects.Object) HostErrorCode {
 export fn talk_cancel_target(g: *Group, o: *objects.Object) HostErrorCode {
     return targetControl(g, o, .cancel);
 }
+export fn talk_retire_target(g: *Group, o: *objects.Object) HostErrorCode {
+    return targetControl(g, o, .retire);
+}
 export fn talk_dispose(g: *Group, o: *objects.Object) HostErrorCode {
     if (g.memory.refused) return .out_of_memory;
     if (!g.owns(o)) return .wrong_group;
@@ -4330,6 +4336,10 @@ fn queueTo(g: *Group, to: *objects.Object, m: *const Message, how: Asking, id: ?
         g.group.refuseOverride("", .{ .id = 0, .message = name, .args = @constCast(args), .request = how == .request, .decision = how == .decide, .target = to }, refusedOverrideOf(m.limits), "invalid value");
         return .invalid_value;
     };
+    if (to.retired) {
+        g.group.refuseDelivery("", .{ .id = 0, .message = name, .args = @constCast(args), .request = how == .request, .decision = how == .decide, .target = to, .limits = override }, "target retired");
+        return .target_retired;
+    }
     if (!machine.hostMessageName(name, args.len)) {
         g.group.refuseDelivery("", .{ .id = 0, .message = name, .args = @constCast(args), .request = how == .request, .decision = how == .decide, .target = to, .limits = override }, "invalid value");
         return .invalid_value;

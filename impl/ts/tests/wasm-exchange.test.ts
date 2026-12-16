@@ -173,6 +173,44 @@ const settleError = async (promise: Promise<Value>): Promise<ScriptError> => {
   }
 };
 
+// A guest refuses a hello naming a feature it doesn't know, so the session
+// asks again without the newest Target features.
+const olderGuest = (unknown: string[], offered: string[]) => {
+  const requests: string[] = [];
+  const transport: FrameTransport = {
+    memoryBytes: () => 0,
+    frameBytes(bytes) {
+      const request = decoder.decode(bytes);
+      requests.push(request);
+      const ref = requests.length;
+      if (
+        request.includes('"hello"') &&
+        unknown.some(f => request.includes(f))
+      ) {
+        return jsonBytes({
+          ref,
+          err: { kind: 'protocol error', detail: 'unsupported feature' },
+        });
+      }
+      return jsonBytes({
+        ref,
+        ok: request.includes('"hello"') ? defaultHello(offered) : {},
+      });
+    },
+  };
+  const session = new Session(transport, emptyRegistry, false);
+  const group = new WasmGroup(
+    {
+      session: () => session,
+      install: () => {},
+      recompile: lib => lib,
+      kind: () => undefined,
+    },
+    { name: 'demo' },
+  );
+  return { requests, session, group };
+};
+
 describe('Session FrameTransport seam and protocol refusals', () => {
   test('constructs over a scripted FrameTransport and exposes memoryBytes via WasmGroup', () => {
     const { sent, transport } = scriptedTransport(
@@ -231,40 +269,35 @@ describe('Session FrameTransport seam and protocol refusals', () => {
   });
 
   test('a pre-hold guest keeps its earlier features and receives no target controls', () => {
-    const requests: string[] = [];
-    const transport: FrameTransport = {
-      memoryBytes: () => 0,
-      frameBytes(bytes) {
-        requests.push(decoder.decode(bytes));
-        const ref = requests.length;
-        if (ref === 1) {
-          return jsonBytes({
-            ref,
-            err: { kind: 'protocol error', detail: 'unsupported feature' },
-          });
-        }
-        return jsonBytes({
-          ref,
-          ok: ref === 2 ? defaultHello(['object-elements-v1']) : {},
-        });
-      },
-    };
-    const session = new Session(transport, emptyRegistry, false);
+    const { requests, session, group } = olderGuest(
+      ['target-holds-v1', 'target-retirement-v1'],
+      ['object-elements-v1'],
+    );
     expect(session.elements).toBe(true);
     expect(session.targetHolds).toBe(false);
-    expect(requests[0]).toContain('target-holds-v1');
-    expect(requests[1]).not.toContain('target-holds-v1');
-    const group = new WasmGroup(
-      {
-        session: () => session,
-        install: () => {},
-        recompile: lib => lib,
-        kind: () => undefined,
-      },
-      { name: 'demo' },
-    );
+    expect(session.targetRetirement).toBe(false);
+    expect(requests[0]).toContain('target-retirement-v1');
+    expect(requests[1]).toContain('target-holds-v1');
+    expect(requests[1]).not.toContain('target-retirement-v1');
+    expect(requests[2]).not.toContain('target-holds-v1');
+    const sent = requests.length;
     expect(() => group.holdTarget(null!)).toThrow('target-holds-v1');
-    expect(requests).toHaveLength(3);
+    expect(() => group.retireTarget(null!)).toThrow('target-retirement-v1');
+    expect(requests).toHaveLength(sent);
+  });
+
+  test('a pre-retirement guest keeps Target Holds and receives no retirement', () => {
+    const { requests, session, group } = olderGuest(
+      ['target-retirement-v1'],
+      ['object-elements-v1', 'target-holds-v1'],
+    );
+    expect(session.targetHolds).toBe(true);
+    expect(session.targetRetirement).toBe(false);
+    expect(requests[1]).toContain('target-holds-v1');
+    expect(requests[1]).not.toContain('target-retirement-v1');
+    const sent = requests.length;
+    expect(() => group.retireTarget(null!)).toThrow('target-retirement-v1');
+    expect(requests).toHaveLength(sent);
   });
 
   test('refuses a guest missing a required feature on hello', () => {

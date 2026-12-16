@@ -74,6 +74,7 @@ type Waiting = {
   resolve(v: Value): void;
 };
 type Deciding_ = {
+  reject(e: unknown): void;
   resolve(d: Decided): void;
   sealed: boolean;
 };
@@ -740,6 +741,24 @@ export class WasmExchange {
             this.#runs.delete(run);
           }
           break;
+        // A Delivery, Request or Decision whose Target was retired before
+        // it drained (Target Retirement).
+        case 'host error': {
+          if (!r.delivery) {
+            break;
+          }
+          const error = new HostError(r.code, r.detail ?? r.code);
+          const waiting = this.#requests.get(r.delivery);
+          this.#requests.delete(r.delivery);
+          waiting?.reject(error);
+          const d = this.#decisions.get(r.delivery);
+          if (d) {
+            this.#decisions.delete(r.delivery);
+            d.sealed = true;
+            d.reject(error);
+          }
+          break;
+        }
         case 'decided': {
           const id = r.broadcast ?? r.delivery!;
           const d = this.#decisions.get(id);
@@ -847,9 +866,10 @@ export class WasmExchange {
   ): Deciding {
     const id = this.queue('decide', fields, m);
     let deciding!: Deciding_;
-    const decided = new Promise<Decided>(resolve => {
-      deciding = { resolve, sealed: false };
+    const decided = new Promise<Decided>((resolve, reject) => {
+      deciding = { reject, resolve, sealed: false };
     });
+    decided.catch(() => {});
     this.#decisions.set(id, deciding);
     // A sealed Verdict ignores its deadline.
     this.#cancellable(id, o?.signal, () => !deciding.sealed);

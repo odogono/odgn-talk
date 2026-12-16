@@ -56,12 +56,15 @@ const InvalidValue HostErrorCode = "invalid value"
 type HostError struct {
 	Code   HostErrorCode
 	Detail string
+	// Delivery names a Delivery, Request or Decision refused at drain because
+	// its Target was retired, or is empty.
+	Delivery DeliveryID
 }
 
 func (e *HostError) Error() string { return string(e.Code) + ": " + e.Detail }
 func hostValue(v corevalue.Value, e error) (Value, error) {
 	if e != nil {
-		return Nothing, &HostError{InvalidValue, e.Error()}
+		return Nothing, &HostError{Code: InvalidValue, Detail: e.Error()}
 	}
 	return Value{v}, nil
 }
@@ -131,14 +134,14 @@ func Path(steps ...PathStep) (Value, error) {
 	for i, s := range steps {
 		if s.IsPos {
 			if s.Pos == 0 || s.Pos > corevalue.PositionLimit || s.Pos < -corevalue.PositionLimit {
-				return Nothing, &HostError{InvalidValue, "a Path position must be a non-zero integer of magnitude at most 2147483647"}
+				return Nothing, &HostError{Code: InvalidValue, Detail: "a Path position must be a non-zero integer of magnitude at most 2147483647"}
 			}
 			items[i] = corevalue.Fields{Kind: corevalue.Number, Number: decimal.FromInt(int64(s.Pos))}.Value()
 			continue
 		}
 		k, e := normalizeHostText(s.Key)
 		if e != nil {
-			return Nothing, &HostError{InvalidValue, e.Error()}
+			return Nothing, &HostError{Code: InvalidValue, Detail: e.Error()}
 		}
 		items[i] = corevalue.Fields{Kind: corevalue.Text, Text: k}.Value()
 	}
@@ -265,14 +268,14 @@ func (d Decimal) String() string   { return d.inner.String() }
 func (d Decimal) Int64() (int64, error) {
 	i, e := d.inner.Int64()
 	if e != nil {
-		return 0, &HostError{InvalidValue, e.Error()}
+		return 0, &HostError{Code: InvalidValue, Detail: e.Error()}
 	}
 	return i, nil
 }
 func (d Decimal) Uint64() (uint64, error) {
 	u, e := d.inner.Uint64()
 	if e != nil {
-		return 0, &HostError{InvalidValue, e.Error()}
+		return 0, &HostError{Code: InvalidValue, Detail: e.Error()}
 	}
 	return u, nil
 }

@@ -48,7 +48,7 @@ func (l *Library) Needs() []OperationRef { return slices.Clone(l.needs) }
 func (c *Core) CompileLibrary(src LibrarySource, imports []*Library, declarations GrantDecls) (*Library, error) {
 	for _, l := range imports {
 		if l == nil {
-			return nil, &HostError{InvalidValue, "nil Library"}
+			return nil, &HostError{Code: InvalidValue, Detail: "nil Library"}
 		}
 	}
 	return zigCompileLibrary(c, src, imports, declarations)
@@ -57,7 +57,7 @@ func (c *Core) CompileLibrary(src LibrarySource, imports []*Library, declaration
 // AddLibrary registers code only after every direct dependency identity matches.
 func (g *Group) AddLibrary(l *Library) error {
 	if l == nil {
-		return &HostError{InvalidValue, "nil Library"}
+		return &HostError{Code: InvalidValue, Detail: "nil Library"}
 	}
 	return g.addLibrary(l)
 }

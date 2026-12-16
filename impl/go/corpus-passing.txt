@@ -30,6 +30,9 @@ cancellation/refused-host-crossings
 cancellation/replaced-wait-state
 cancellation/target-hold-crossing
 cancellation/target-holds
+cancellation/target-retirement
+cancellation/target-retirement-crossing
+cancellation/target-retirement-elements
 capabilities/argument-labels
 capabilities/argument-labels-library
 capabilities/argument-labels-load-checks
@@ -408,6 +411,7 @@ save-restore/send-and-wait-pair-restores
 save-restore/settle-answer-and-fail
 save-restore/settle-reissue-and-adopt
 save-restore/target-holds
+save-restore/target-retirement
 save-restore/unbound-grant-and-unresolved-object
 save-restore/uncaught-call-lost
 save-restore/unsettled-call-is-lost

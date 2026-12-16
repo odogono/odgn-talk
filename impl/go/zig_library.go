@@ -15,7 +15,7 @@ func zigCompileLibrary(c *Core, src LibrarySource, imports []*Library, decls Gra
 	seen := map[string]*Library{}
 	for _, l := range imports {
 		if old := seen[l.Name()]; old != nil && old.id != l.id {
-			return nil, &HostError{LibraryMismatch, l.Name()}
+			return nil, &HostError{Code: LibraryMismatch, Detail: l.Name()}
 		}
 		seen[l.Name()] = l
 	}

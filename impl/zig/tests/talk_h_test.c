@@ -3853,7 +3853,7 @@ int main(void) {
     talk_core_versions(&versions);
     expect(versions.language_len > 0 && versions.cost_model_len > 0 && versions.unicode_len > 0, "the versions are named");
     expect(versions.core_len > 4 && memcmp(versions.core, "zig/", 4) == 0 && versions.save_format_len > 4 && memcmp(versions.save_format, "zig/", 4) == 0, "the Core and save format are the Zig Core's");
-    talk_host_error host_error = {TALK_NAME_REUSED, "pricing", 7};
+    talk_host_error host_error = {TALK_NAME_REUSED, "pricing", 7, "", 0};
     expect(talk_host_error_error(&host_error, &buffer) == TALK_OK && buffer.len == 20 && memcmp(buffer.data, "name reused: pricing", 20) == 0, "a Host error's text");
     talk_owned_bytes_release(&buffer);
     talk_script_error script_error = {"empty", 5, "nothing to echo", 15, NULL};

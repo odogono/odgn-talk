@@ -1429,7 +1429,7 @@ pub const Landing = struct {
 /// How the Host settles a restored pending call.
 pub const How = enum { answer, fail, reissue, adopt };
 
-pub const TargetControl = enum { hold, release, cancel };
+pub const TargetControl = enum { hold, release, cancel, retire };
 pub const TargetInput = struct { object: *objects.Object, blocked: bool };
 
 pub const Input = union(enum) {
@@ -1463,6 +1463,7 @@ pub const Input = union(enum) {
     hold_target: TargetInput,
     release_target: *objects.Object,
     cancel_target: TargetInput,
+    retire_target: TargetInput,
     /// A charge request refused while another is queued, held so the Trace
     /// shows it after that request, in call order. Its call is owned.
     charge_refusal: ChargeRefusal,
@@ -1958,7 +1959,7 @@ pub const Group = struct {
                 g.gpa.free(x.reason);
             },
             .charge_refusal => |x| g.gpa.free(x.call),
-            .set_parent, .dispose, .hold_target, .release_target, .cancel_target, .cancel_delivery, .cancel_broadcast, .charge_request => {},
+            .set_parent, .dispose, .hold_target, .release_target, .cancel_target, .retire_target, .cancel_delivery, .cancel_broadcast, .charge_request => {},
         };
     }
 
@@ -2612,7 +2613,9 @@ pub const Group = struct {
         }
         g.input_lock.lock();
         defer g.input_lock.unlock();
-        const blocked = action != .release and !o.disposed and g.pumping and !g.pump_finishing;
+        // Work for a disposed object can still be queued at its parent, so
+        // a retirement blocks it too.
+        const blocked = action != .release and (action == .retire or !o.disposed) and g.pumping and !g.pump_finishing;
         const x: TargetInput = .{ .object = o, .blocked = blocked };
         // Reserve before recording the block so a refused admission leaves neither effect.
         try g.inputs.ensureUnusedCapacity(g.gpa, 1);
@@ -2632,6 +2635,7 @@ pub const Group = struct {
             .hold => .{ .hold_target = x },
             .release => .{ .release_target = o },
             .cancel => .{ .cancel_target = x },
+            .retire => .{ .retire_target = x },
         });
         if (blocked) o.blocks += 1;
     }
@@ -2856,6 +2860,17 @@ pub const Group = struct {
 
     /// Writes a Delivery, Request or Decision the Host call refused, with
     /// no id, then its `refused` record.
+    /// A Delivery, Request or Decision whose Target was retired before it
+    /// drained: refused, naming its delivery, with no Run and no mailbox.
+    /// A Request settles with Nothing; a Decision stays unsealed.
+    fn refuseRetired(g: *Group, d: Delivery) !void {
+        g.write("refused code=\"target retired\"\n", .{});
+        const r = &g.reports;
+        try r.add(.{ .host_error = .{ .code = "target retired", .delivery = try r.id("d", d.id) } });
+        if (!d.decision) try g.endDelivery(d, .{ .failed = .{ .reason = "target retired" } }, .{});
+        g.releaseDelivery(d);
+    }
+
     pub fn refuseDelivery(g: *Group, to: []const u8, d: Delivery, code: []const u8) void {
         g.writeInput(.{ .deliver = .{ .script = to, .delivery = d } });
         g.write("refused code=\"{s}\"\n", .{code});
@@ -2985,7 +3000,7 @@ pub const Group = struct {
 
     pub fn hasTargetInputs(g: *const Group) bool {
         for (g.inputs.items) |input| switch (input) {
-            .hold_target, .cancel_target, .release_target => return true,
+            .hold_target, .cancel_target, .release_target, .retire_target => return true,
             else => {},
         };
         return false;
@@ -3071,8 +3086,12 @@ pub const Group = struct {
                 out.writeAll(" parent=") catch {};
                 if (x.parent) |p| display.writeTrace(out, p.value) catch {} else out.writeAll("nothing") catch {};
             },
-            .hold_target, .cancel_target => |x| {
-                out.print("> {s}-target object=", .{if (input == .hold_target) "hold" else "cancel"}) catch {};
+            .hold_target, .cancel_target, .retire_target => |x| {
+                out.print("> {s}-target object=", .{switch (input) {
+                    .hold_target => "hold",
+                    .cancel_target => "cancel",
+                    else => "retire",
+                }}) catch {};
                 display.writeTrace(out, x.object.value) catch {};
                 if (x.blocked) out.writeAll(" blocked=yes") catch {};
             },
@@ -3216,6 +3235,10 @@ pub const Group = struct {
             },
             .cancel_target => |v| {
                 for (g.scripts.items) |x| for (x.live.items) |r| if (targetOf(x, r.delivery) == v.object) try cancelled.append(g.gpa, r);
+            },
+            .retire_target => |v| {
+                for (g.scripts.items) |x| for (x.live.items) |r| if (targetOf(x, r.delivery) == v.object) try cancelled.append(g.gpa, r);
+                if (!v.object.disposed) for (g.scripts.items) |x| if (x.owner == v.object) try stopping.append(g.gpa, x);
             },
             .cancel_delivery => |id| {
                 for (g.scripts.items) |x| for (x.live.items) |r| if (r.delivery.id == id and r.delivery.from == null) try cancelled.append(g.gpa, r);
@@ -3423,7 +3446,8 @@ pub const Group = struct {
             .charge_refusal => |x| g.gpa.free(x.call),
             .deliver => |d| {
                 defer g.gpa.free(d.script);
-                if (d.delivery.target != null) {
+                if (d.delivery.target) |t| {
+                    if (t.retired) return g.refuseRetired(d.delivery);
                     try g.route(d.delivery);
                     return;
                 }
@@ -3461,6 +3485,16 @@ pub const Group = struct {
             .cancel_target => |x| {
                 try g.cancelTargetWork(x.object);
                 if (x.blocked) x.object.blocks -= 1;
+            },
+            // The owner's Stop, the Target's sweep, then disposed for good
+            // (Target Retirement).
+            .retire_target => |x| {
+                const o = x.object;
+                if (!o.disposed) for (g.scripts.items) |s| if (s.owner == o) try g.stopScript(s, "owner disposed", null, .{});
+                try g.cancelTargetWork(o);
+                if (x.blocked) o.blocks -= 1;
+                o.disposed = true;
+                o.retired = true;
             },
             .dispose => |o| {
                 o.disposed = true;
@@ -8765,6 +8799,10 @@ pub const Group = struct {
                 const receiver = pop(frame);
                 defer receiver.release();
                 const o = try g.collectionOf(receiver, "number of elements");
+                if (o.retired) {
+                    try g.push(frame, try model.scalar(gpa, .{ .number = model.Decimal.fromInt(0) }));
+                    return .next;
+                }
                 const step = try g.elementCall(run, frame, o, .count, null, 0, m);
                 if (step == .crossing) try g.push(frame, receiver.retain());
                 return step;
@@ -10150,8 +10188,10 @@ pub const Group = struct {
     /// doesn't define reads as Nothing.
     fn getProperty(g: *Group, run: *Run, frame: *Frame, op: Opcode, o: *objects.Object, key: []const u8, m: *costs.Measures) !Step {
         const gpa = g.gpa;
-        if (o.disposed) return g.raise("object gone", &.{.{ .key = "object", .value = o.value }});
-        const prop = o.kind.prop(key) orelse {
+        // A retired object reads as Nothing without calling the Host
+        // (Target Retirement); one merely disposed is gone.
+        if (o.disposed and !o.retired) return g.raise("object gone", &.{.{ .key = "object", .value = o.value }});
+        const prop = (if (o.retired) null else o.kind.prop(key)) orelse {
             try g.push(frame, try nothing(gpa));
             return .next;
         };
@@ -10217,6 +10257,10 @@ pub const Group = struct {
             else => return g.wrongKind("number or text", selector),
         }
         const o = try g.collectionOf(receiver, "element");
+        if (o.retired) {
+            try g.push(frame, try nothing(g.gpa));
+            return .next;
+        }
         if (index) |i| {
             if (i == 0) {
                 try g.push(frame, try nothing(g.gpa));
@@ -10234,6 +10278,12 @@ pub const Group = struct {
     fn listElements(g: *Group, run: *Run, frame: *Frame, receiver: *Value, m: *costs.Measures) !Step {
         const gpa = g.gpa;
         const o = try g.collectionOf(receiver, "elements");
+        if (o.retired) {
+            const empty = try model.list(gpa, &.{});
+            m.result = empty.retain();
+            try g.push(frame, empty);
+            return .next;
+        }
         if (run.listing == null) {
             run.listing = .{};
             g.setHold(run, true);
@@ -10340,11 +10390,11 @@ pub const Group = struct {
         }
     }
 
-    /// The receiver of a collection read: a live object of this Group whose
-    /// kind has a collection.
+    /// The receiver of a collection read: a live or retired object of this
+    /// Group whose kind has a collection. A retired one's reads as empty.
     fn collectionOf(g: *Group, v: *Value, function: []const u8) !*objects.Object {
         const o = g.objectOf(v) orelse return g.wrongKind("object", v);
-        if (o.disposed) return g.raise("object gone", &.{.{ .key = "object", .value = o.value }});
+        if (o.disposed and !o.retired) return g.raise("object gone", &.{.{ .key = "object", .value = o.value }});
         if (o.kind.elements == null) {
             const f = try model.text(g.gpa, function);
             defer f.release();

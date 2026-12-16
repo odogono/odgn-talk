@@ -103,11 +103,11 @@ func capabilityOptions(options []CapabilityOption) ([]Operation, ReleaseHook, er
 			ops = append(ops, o)
 		case releaseOption:
 			if o.hook == nil || release != nil {
-				return nil, nil, &HostError{InvalidValue, "a single non-nil release hook is required"}
+				return nil, nil, &HostError{Code: InvalidValue, Detail: "a single non-nil release hook is required"}
 			}
 			release = o.hook
 		default:
-			return nil, nil, &HostError{InvalidValue, "invalid Capability option"}
+			return nil, nil, &HostError{Code: InvalidValue, Detail: "invalid Capability option"}
 		}
 	}
 	return ops, release, nil
@@ -154,7 +154,7 @@ func (c *Core) DefineCapability(name string, options ...CapabilityOption) (*Capa
 
 func (c *Core) DefineSegmentCapability(name string, lifecycle SegmentLifecycle, options ...CapabilityOption) (*CapabilityDef, error) {
 	if lifecycle.Begin == nil || lifecycle.Commit == nil || lifecycle.Rollback == nil {
-		return nil, &HostError{InvalidValue, "all Segment lifecycle hooks are required"}
+		return nil, &HostError{Code: InvalidValue, Detail: "all Segment lifecycle hooks are required"}
 	}
 	ops, release, err := capabilityOptions(options)
 	if err != nil {
@@ -171,7 +171,7 @@ func (c *Core) DefineSegmentCapability(name string, lifecycle SegmentLifecycle, 
 // when the Grant is created; Grants mapped to one pointer share a participant.
 func (c *Core) DefineCoordinatedCapability(name string, coordinator func(binding any) *SegmentLifecycle, options ...CapabilityOption) (*CapabilityDef, error) {
 	if coordinator == nil {
-		return nil, &HostError{InvalidValue, "a Segment Coordinator mapping is required"}
+		return nil, &HostError{Code: InvalidValue, Detail: "a Segment Coordinator mapping is required"}
 	}
 	ops, release, err := capabilityOptions(options)
 	if err != nil {
@@ -191,7 +191,9 @@ func (c *Core) defineCapability(name string, lifecycle *SegmentLifecycle, coordi
 func (c *Core) defineCapabilityAs(name string, lifecycle *SegmentLifecycle, coordinate func(any) *SegmentLifecycle, musical bool, ops ...Operation) (*CapabilityDef, error) {
 	d := &CapabilityDef{name: name, ops: map[string]Operation{}, lifecycle: lifecycle, coordinate: coordinate, musical: musical}
 	for _, op := range ops {
-		invalid := func(detail string) (*CapabilityDef, error) { return nil, &HostError{InvalidValue, detail} }
+		invalid := func(detail string) (*CapabilityDef, error) {
+			return nil, &HostError{Code: InvalidValue, Detail: detail}
+		}
 		// Only a musical clock's Operation is wait, which no source calls.
 		if op.Name == "" || slices.Contains([]string{"ask", "tell", "send", "wait", "end"}, op.Name) && !(musical && op.Name == "wait") {
 			return invalid("invalid Operation name")
@@ -283,10 +285,10 @@ func (c *Core) defineCapabilityAs(name string, lifecycle *SegmentLifecycle, coor
 		s := op.Scope
 		target, ok := d.ops[s.Abandon]
 		if !ok || target.Scope == nil || target.Scope.Closes != s.Opens || target.Mode != Immediate || len(target.Args) != 0 || target.Result.inner.Kind != "kind" || target.Result.inner.Name != "nothing" {
-			return nil, &HostError{InvalidValue, "invalid scope abandonment Operation"}
+			return nil, &HostError{Code: InvalidValue, Detail: "invalid scope abandonment Operation"}
 		}
 		if previous := abandons[s.Opens]; previous != "" && previous != s.Abandon {
-			return nil, &HostError{InvalidValue, "inconsistent scope abandonment Operations"}
+			return nil, &HostError{Code: InvalidValue, Detail: "inconsistent scope abandonment Operations"}
 		}
 		abandons[s.Opens] = s.Abandon
 	}
@@ -300,7 +302,7 @@ func (c *Core) defineCapabilityAs(name string, lifecycle *SegmentLifecycle, coor
 			name = op.Scope.Opens
 		}
 		if bound, exists := scopeModes[name]; exists && bound != op.SegmentBound {
-			return nil, &HostError{InvalidValue, "inconsistent Segment-bound scope Operations"}
+			return nil, &HostError{Code: InvalidValue, Detail: "inconsistent Segment-bound scope Operations"}
 		}
 		scopeModes[name] = op.SegmentBound
 	}
@@ -346,19 +348,19 @@ func (d *CapabilityDef) Grant(ops []string, binding any) (*Grant, error) {
 	g := &Grant{definition: d, operations: map[string]bool{}, binding: binding}
 	for _, name := range ops {
 		if _, ok := d.ops[name]; !ok {
-			return nil, &HostError{InvalidValue, "unknown Operation: " + name}
+			return nil, &HostError{Code: InvalidValue, Detail: "unknown Operation: " + name}
 		}
 		g.operations[name] = true
 	}
 	for name := range g.operations {
 		if scope := d.ops[name].Scope; scope != nil && scope.Opens != "" && !g.operations[scope.Abandon] {
-			return nil, &HostError{InvalidValue, "Grant omits scope abandonment Operation"}
+			return nil, &HostError{Code: InvalidValue, Detail: "Grant omits scope abandonment Operation"}
 		}
 	}
 	if d.coordinate != nil {
 		g.coordinator = d.coordinate(binding)
 		if g.coordinator == nil || g.coordinator.Begin == nil || g.coordinator.Commit == nil || g.coordinator.Rollback == nil {
-			return nil, &HostError{InvalidValue, "the binding has no Segment Coordinator with all three hooks"}
+			return nil, &HostError{Code: InvalidValue, Detail: "the binding has no Segment Coordinator with all three hooks"}
 		}
 	}
 	return g, nil
@@ -426,14 +428,14 @@ func (c *Call) Charge(fuel int64) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.starting {
-		return &HostError{InvalidValue, "Charge must be a nonnegative safe integer while starting"}
+		return &HostError{Code: InvalidValue, Detail: "Charge must be a nonnegative safe integer while starting"}
 	}
 	if c.automatic {
 		c.invalidAutomatic = true
-		return &HostError{InvalidValue, "Charge is unavailable for automatic abandonment"}
+		return &HostError{Code: InvalidValue, Detail: "Charge is unavailable for automatic abandonment"}
 	}
 	if fuel < 0 || fuel > 9007199254740991 {
-		return &HostError{InvalidValue, "Charge must be a nonnegative safe integer while starting"}
+		return &HostError{Code: InvalidValue, Detail: "Charge must be a nonnegative safe integer while starting"}
 	}
 	if !c.charge(fuel) {
 		c.reached = true
@@ -467,7 +469,7 @@ func (c *Call) Answer(v Value) { c.AnswerWithCost(v, 0) }
 func (c *Call) AnswerWithCost(v Value, fuel int64) {
 	c.refuseAutomaticSettlement()
 	if fuel < 0 || fuel > 9007199254740991 {
-		panic(&HostError{InvalidValue, "invalid late Fuel"})
+		panic(&HostError{Code: InvalidValue, Detail: "invalid late Fuel"})
 	}
 	c.queueSettlement("answer", v, nil, fuel)
 }
@@ -490,7 +492,7 @@ func (c *Call) refuseAutomaticSettlement() {
 			c.invalidAutomatic = true
 		}
 		c.mu.Unlock()
-		panic(&HostError{InvalidValue, "automatic abandonment cannot settle"})
+		panic(&HostError{Code: InvalidValue, Detail: "automatic abandonment cannot settle"})
 	}
 }
 func (c *Call) queueSettlement(kind string, v Value, e *ScriptError, fuel int64) {

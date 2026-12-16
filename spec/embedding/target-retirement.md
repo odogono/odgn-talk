@@ -150,8 +150,8 @@ required sections. Neither changes the Group Fingerprint.
 Full and Partial Restore preserve retired bits, pending retirements and their
 early blocks. Variables-only Restore keeps retired bits with the objects and
 discards undrained retirements and their early blocks with the input queue.
-A resolver cannot make a retired object live: the object stays retired, and
-the restore reply's `disposed` list includes it. If a pending retirement's
+A resolver cannot make a retired object live: it is already disposed in the
+save, so it stays disposed and retired, as any saved disposed object does. If a pending retirement's
 object resolves as disposed, the retirement still drains and retires it.
 
 ## Trace and replay

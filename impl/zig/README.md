@@ -55,6 +55,10 @@ properties are checked at runtime ([ADR 0085](../../docs/adr/0085-property-write
 
 Use `talk_hold_target(g, o)`, `talk_release_target(g, o)`, `talk_cancel_target(g, o)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature.
 
+## Target Retirement
+
+Use `talk_retire_target(g, o)` once rollback is impossible. It cancels outstanding work for the object and disposes it for good. Later Host sends to it fail with `TALK_TARGET_RETIRED`, and Scripts' sends raise `object gone`. A surviving Run reads the object's properties as Nothing and its Elements as an empty collection, without calling the Host. A Delivery, Request or Decision queued before the retirement drained is refused then, and the Pump's `host error` report names it. See [Target Retirement](../../spec/embedding/target-retirement.md) and the `target-retirement-v1` Message Layer feature.
+
 ## Layout
 
 - `build.zig`, `build.zig.zon`: one Zig package, `northtalk`, pinned to Zig
@@ -324,7 +328,7 @@ still use. Check names against the installed source, under `lib_dir` from
 - `@typeInfo` of an enum gives `field_names` and `field_values`, not `fields`.
 
 The [Go adapter](../go/README.md#zig-backend), now the Go default, also
-uses Zig's saves, in the shared save format `zig/6` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 6 and also reads versions 1–5 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md), [ADR 0199](../../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md), [ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)). Its `restore-bindings-v1` Message Layer feature
+uses Zig's saves, in the shared save format `zig/7` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 7 and also reads versions 1–6 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md), [ADR 0199](../../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md), [ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)). Its `restore-bindings-v1` Message Layer feature
 permits Capability/Grant registration while answering resolution, keeps public
 Capability names separate from transport handles, and returns the restored
 Script/Object identities and pending Call metadata. Saves retain each

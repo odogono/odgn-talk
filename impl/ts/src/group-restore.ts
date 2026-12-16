@@ -181,12 +181,13 @@ export const restoreGroup = <G>(
       );
     }
     const key = `${object.kind}\u0000${object.id}`;
-    if (group.objects.has(key)) {
+    if (group.objects.has(key) || (object.retired && !object.disposed)) {
       invalidSave();
     }
     const state = makeObject(kind, object.id, undefined);
     state.disposed = object.disposed;
     state.held = object.held;
+    state.retired = object.retired;
     group.objects.set(key, state);
     objects.push(state);
   }
@@ -1438,14 +1439,17 @@ const inputOf = (
     }
     case 'hold target':
     case 'release target':
-    case 'cancel target': {
+    case 'cancel target':
+    case 'retire target': {
       const state = object(x.object) ?? invalidSave();
       const control =
         x.k === 'hold target'
           ? 'hold'
           : x.k === 'release target'
             ? 'release'
-            : 'cancel';
+            : x.k === 'cancel target'
+              ? 'cancel'
+              : 'retire';
 
       return {
         line: recordLine(

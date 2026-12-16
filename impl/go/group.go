@@ -210,7 +210,7 @@ func (g *Group) record(name string, input bool, ids []string, fields map[string]
 }
 func (g *Group) refuse(code HostErrorCode, detail string) error {
 	g.record("refused", false, nil, map[string]string{"code": corevalue.DisplayText(string(code))})
-	return &HostError{code, detail}
+	return &HostError{Code: code, Detail: detail}
 }
 
 func (g *Group) Load(o LoadOptions) (*Script, error) {
@@ -221,7 +221,7 @@ func (g *Group) Load(o LoadOptions) (*Script, error) {
 // KeepMailbox keeps every reloaded Script's mailbox, as Reload's does.
 func (g *Group) ReplaceLibrary(l *Library, carry CarryOver, o ...ReloadOptions) ([]Report, error) {
 	if l == nil {
-		return nil, &HostError{InvalidValue, "nil Library"}
+		return nil, &HostError{Code: InvalidValue, Detail: "nil Library"}
 	}
 	return g.replaceLibrary(l, carry, len(o) > 0 && o[0].KeepMailbox)
 }
@@ -278,7 +278,7 @@ func (g *Group) call(ctx context.Context, fn Value, args []Value, limits *LimitO
 	}
 	if code != "" {
 		g.recordRefusal("call-value", nil, fields, code)
-		return "", nil, &HostError{code, "invalid Function Value"}
+		return "", nil, &HostError{Code: code, Detail: "invalid Function Value"}
 	}
 	return g.admit(nil, Message{Name: fn.String(), Args: args, Limits: limits}, ctx, true, nil, delivery{function: &fn.inner, combined: combined})
 }
@@ -329,7 +329,7 @@ func (g *Group) admit(s *Script, m Message, ctx context.Context, request bool, d
 	}
 	refused := func(code HostErrorCode, detail string) (DeliveryID, *Pending, error) {
 		g.recordRefusal(name, nil, fields, code)
-		return "", nil, &HostError{code, detail}
+		return "", nil, &HostError{Code: code, Detail: detail}
 	}
 	// The guest knows only this Group's handles, so ownership is checked
 	// here, in the native order; the guest admits everything else.
@@ -457,7 +457,7 @@ func (g *Group) beginWorker() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.pumping {
-		return &HostError{ReentrantCall, "worker call during execution"}
+		return &HostError{Code: ReentrantCall, Detail: "worker call during execution"}
 	}
 	g.pumping = true
 	return nil

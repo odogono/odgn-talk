@@ -131,6 +131,7 @@ export type Group = {
     now: bigint,
     o?: PumpOptions & CancellationOptions,
   ): PumpedRequest;
+  retireTarget(o: HostObject): void;
   save(): Uint8Array;
   script(name: string): Script | undefined;
   scriptNames(): string[];

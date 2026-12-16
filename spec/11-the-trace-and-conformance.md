@@ -249,6 +249,7 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `hold-target` |  | `object`, `blocked`? | holds work for the Target |
 | `release-target` |  | `object` | releases work for the Target |
 | `cancel-target` |  | `object`, `blocked`? | cancels outstanding work for the Target |
+| `retire-target` |  | `object`, `blocked`? | cancels outstanding work for the Target and disposes it for good |
 | `block-target` |  | `object`, `action` | blocks new Segments during the current Pump |
 | `dispose` |  | `object` | disposes a Host Object |
 | `save` | `save` |  | saves the Group |
@@ -327,8 +328,10 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `release-target` | `object` | `value` | the Target |
 | `cancel-target` | `object` | `value` | the Target |
 | `cancel-target` | `blocked` | `word` | the control already blocked its Target during a Pump: `yes` |
+| `retire-target` | `object` | `value` | the Target |
+| `retire-target` | `blocked` | `word` | the control already blocked its Target during a Pump: `yes` |
 | `block-target` | `object` | `value` | the Target |
-| `block-target` | `action` | `word` | the control admitted during this Pump: `hold`, `cancel` |
+| `block-target` | `action` | `word` | the control admitted during this Pump: `hold`, `cancel`, `retire` |
 | `dispose` | `object` | `value` | the object |
 | `restore` | `from` | `id` | the save it restores |
 | `restore` | `mismatch` | `word` | the Host's policy for a mismatch, when it isn't to reject: `variables-only`, `reload-changed` |

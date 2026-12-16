@@ -579,6 +579,24 @@ optional = true
 is = "the control already blocked its Target during a Pump"
 
 [[record]]
+name = "retire-target"
+input = true
+ids = []
+is = "cancels outstanding work for the Target and disposes it for good"
+
+[[record.key]]
+key = "object"
+type = "value"
+is = "the Target"
+
+[[record.key]]
+key = "blocked"
+type = "word"
+words = ["yes"]
+optional = true
+is = "the control already blocked its Target during a Pump"
+
+[[record]]
 name = "block-target"
 input = true
 ids = []
@@ -592,7 +610,7 @@ is = "the Target"
 [[record.key]]
 key = "action"
 type = "word"
-words = ["hold", "cancel"]
+words = ["hold", "cancel", "retire"]
 is = "the control admitted during this Pump"
 
 [[record]]

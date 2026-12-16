@@ -1,22 +1,18 @@
 # Target Retirement for [#2573](https://github.com/odogono/odgn-talk/issues/2573)
 
-The [specification](../../spec/embedding/target-retirement.md) and [ADR 0207](../adr/0207-a-retired-target-refuses-sends-and-reads-as-nothing.md) are staged. They build on the shipped [Target Holds](2563-target-holds.md).
+The [specification](../../spec/embedding/target-retirement.md) and [ADR 0207](../adr/0207-a-retired-target-refuses-sends-and-reads-as-nothing.md) landed in [#2580](https://github.com/odogono/odgn-talk/pull/2580). One implementation PR adds the TS native and WASM, Zig/C, Go and Elixir calls, save format 7, the `target retired` Host error and the `delivery` field on the `host error` Report. Like [Target Holds](2563-target-holds.md), it lands every Core together, because the cross-Core save replay, the `talk.h`/`talk.go` API check and the Elixir save-format check each need both Cores and every binding at once. The four corpus cases keep their Unblessed headers for first human review.
 
-## Staged until implementation
+## Release steps
 
-These are specified but not yet in the checked interfaces or executable Data Files. The implementation children add them together with runtime support:
+1. Merge the implementation PR. Its embedded Go reactor is a local build of that branch.
+2. Tag a `reactor-v*` release from the merge commit, then pin its tag and SHA-256 in `impl/elixir/lib/north_talk/artifact.ex` and `impl/go/internal/zigwasm/artifact.json` ([#2578](https://github.com/odogono/odgn-talk/issues/2578)). The pin removes the temporary `zig/6` compatibility in `impl/elixir/lib/north_talk/owner.ex`.
+3. Release `@northtalk/ts`, `northtalk.org/go` with `northtalk.org/go/sqlite`, and `north_talk`.
 
-- `retireTarget` / `RetireTarget` / `talk_retire_target` / `retire_target` in `spec/embedding/talk.ts`, `spec/embedding/talk.go`, `talk.h` and the Elixir binding.
-- The Host error `target retired` in each binding's Host error type. `spec/data/host-errors.toml` already lists it.
-- Save format 7 in `spec/data/save-format.toml`: `object.retired` after `held`, and input tag 15 `retire target`.
-- `retire-target`, `target-retirement-v1` and the optional `delivery` field on the `host error` Report in `spec/data/envelope.toml` and the generated codecs.
-- Corpus cases for the [conformance scenarios](../../spec/11-the-trace-and-conformance.md#target-retirement-conformance-scenarios), with `spec/data/corpus.toml` entries.
+Until the pin, Elixir Hosts can use `NORTH_TALK_WASM` with a local build. The new `host error` Report field changes the binary Report's field count, so a binding and its reactor must both come from after the implementation PR.
 
-## Children
-
-| Issue | Scope | Base |
-| --- | --- | --- |
-| [#2575](https://github.com/odogono/odgn-talk/issues/2575) | This specification | `main` |
-| [#2576](https://github.com/odogono/odgn-talk/issues/2576) | TS Core, native and WASM | `main` after #2575 |
-| [#2577](https://github.com/odogono/odgn-talk/issues/2577) | Zig Core and C embedding, then a reactor tag | `main` after #2575 |
-| [#2578](https://github.com/odogono/odgn-talk/issues/2578) | Go and Elixir Hosts, reactor pins and releases | `main` after #2577 and its reactor tag |
+| Binding | Retirement call |
+| --- | --- |
+| `@northtalk/ts` (native and WASM) | `retireTarget` |
+| `northtalk.org/go` | `RetireTarget` |
+| `north_talk` | `retire_target` |
+| C (`talk.h`) | `talk_retire_target` |

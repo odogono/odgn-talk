@@ -32,7 +32,7 @@ func kindShape(name string) Shape { return Shape{shape.Shape{Kind: "kind", Name:
 func QuantityOf(unit string) Shape {
 	u, e := corevalue.ParseUnit(unit)
 	if e != nil {
-		panic(&HostError{InvalidValue, e.Error()})
+		panic(&HostError{Code: InvalidValue, Detail: e.Error()})
 	}
 	return Shape{shape.Shape{Kind: "quantity", Name: u.String()}}
 }
@@ -42,7 +42,7 @@ func Literal(v Value) Shape {
 	case corevalue.Text, corevalue.Number, corevalue.Quantity, corevalue.Boolean:
 		return Shape{shape.Shape{Kind: "literal", Literal: v.inner}}
 	default:
-		panic(&HostError{InvalidValue, "A literal Shape requires text, a number, a Quantity or a boolean"})
+		panic(&HostError{Code: InvalidValue, Detail: "A literal Shape requires text, a number, a Quantity or a boolean"})
 	}
 }
 func ListOf(s Shape) Shape   { return Shape{shape.Shape{Kind: "list", Of: []shape.Shape{s.inner}}} }
@@ -65,7 +65,7 @@ func mapShape(open bool, fields []Field) Shape {
 }
 func ObjectShape(kind *ObjectKind) Shape {
 	if kind == nil {
-		panic(&HostError{InvalidValue, "nil Object Kind"})
+		panic(&HostError{Code: InvalidValue, Detail: "nil Object Kind"})
 	}
 	return Shape{shape.Shape{Kind: "object", Name: kind.name}}
 }

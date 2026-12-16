@@ -508,6 +508,7 @@ export const envelopeReports: readonly EnvelopeEntry[] = [
     fields: [
       { name: 'code', kind: 'text', required: false },
       { name: 'detail', kind: 'text', required: false },
+      { name: 'delivery', kind: 'text', required: false },
     ],
   },
   {
@@ -901,6 +902,7 @@ export type EnvelopeDecidedReport = {
 export type EnvelopeHostErrorReport = {
   readonly code?: string;
   readonly detail?: string;
+  readonly delivery?: string;
 };
 /** The Report `charge result`. */
 export type EnvelopeChargeResultReport = {

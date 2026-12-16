@@ -115,7 +115,7 @@ using Nothing for absent fields and retaining ordinary nested record shapes:
 | `08` | call failed | guest-to-host | script, call, operation, detail |
 | `09` | effect failure | guest-to-host | script, run, grant, segment, phase, status, scope |
 | `0a` | decided | guest-to-host | delivery, broadcast, verdict, vetoes, undecided |
-| `0b` | host error | guest-to-host | code, detail |
+| `0b` | host error | guest-to-host | code, detail, delivery |
 | `0c` | charge result | guest-to-host | request, call, fuel, status |
 
 <!-- end -->

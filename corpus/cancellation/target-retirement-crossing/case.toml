@@ -1,0 +1,21 @@
+kind = "trace"
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+[[objectKinds]]
+name = "item"
+props = [{ name = "value", readOnly = true }]
+[[objects]]
+kind = "item"
+id = "p"
+[[objects]]
+kind = "item"
+id = "a"
+props = { value = "1" }
+[[objects]]
+kind = "item"
+id = "b"
+[[scripts]]
+name = "s"
+source = "s.talk"
+owner = { kind = "item", id = "p" }

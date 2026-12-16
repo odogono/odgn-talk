@@ -109,7 +109,7 @@ func (b *Group) encodeFailure(r *zigResult, e *ScriptError) error {
 		return err
 	}
 	if !utf8.ValidString(e.Code) || !utf8.ValidString(e.Message) {
-		return &HostError{InvalidValue, "invalid UTF-8 in a failure"}
+		return &HostError{Code: InvalidValue, Detail: "invalid UTF-8 in a failure"}
 	}
 	var w zbWriter
 	if err := b.zbValue(&w, e.Data); err != nil {
@@ -284,7 +284,7 @@ func (b *Group) operation(n *zigNeed, out *zigResult) error {
 	result, failure := invokeOperation(op, c, n.args)
 	c.finish()
 	if c.invalidAutomatic {
-		failure = &HostError{InvalidValue, "automatic abandonment attempted a budget or settlement call"}
+		failure = &HostError{Code: InvalidValue, Detail: "automatic abandonment attempted a budget or settlement call"}
 	}
 	out.charged = c.charged
 	if c.reached || errors.Is(failure, ErrLimit) {

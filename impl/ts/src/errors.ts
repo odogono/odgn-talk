@@ -18,7 +18,8 @@ export type HostErrorCode =
   | 'state too large'
   | 'effects pending'
   | 'effect state unknown'
-  | 'invalid checkpoint';
+  | 'invalid checkpoint'
+  | 'target retired';
 
 export class HostError extends Error {
   constructor(

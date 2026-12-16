@@ -718,6 +718,28 @@ pub const corpus: CorpusTable = .{
             },
         },
         .{
+            .name = "retire-target",
+            .input = true,
+            .ids = &.{},
+            .is = "cancels outstanding work for the Target and disposes it for good",
+            .key = &.{
+                .{
+                    .key = "object",
+                    .type = "value",
+                    .is = "the Target",
+                },
+                .{
+                    .key = "blocked",
+                    .type = "word",
+                    .is = "the control already blocked its Target during a Pump",
+                    .words = &.{
+                        "yes",
+                    },
+                    .optional = true,
+                },
+            },
+        },
+        .{
             .name = "block-target",
             .input = true,
             .ids = &.{},
@@ -735,6 +757,7 @@ pub const corpus: CorpusTable = .{
                     .words = &.{
                         "hold",
                         "cancel",
+                        "retire",
                     },
                 },
             },

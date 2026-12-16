@@ -178,6 +178,9 @@ pub const Object = struct {
     disposed: bool = false,
     held: bool = false,
     blocks: usize = 0,
+    /// Disposed for good: reads give Nothing and Host sends are refused
+    /// (Target Retirement).
+    retired: bool = false,
     /// The Script it is the owner of, by name, set when that Script loads.
     owner_of: ?[]const u8 = null,
     /// The Group that owns this handle, set when the Group creates or

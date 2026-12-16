@@ -23,7 +23,7 @@ func (b *Group) grants(given map[string]*Grant) (map[string]any, map[string]*Gra
 	for _, name := range names {
 		g := given[name]
 		if g == nil || g.definition == nil {
-			return nil, nil, &HostError{InvalidValue, "invalid Grant"}
+			return nil, nil, &HostError{Code: InvalidValue, Detail: "invalid Grant"}
 		}
 		if _, err := zigDeclaration(g.definition); err != nil {
 			return nil, nil, err

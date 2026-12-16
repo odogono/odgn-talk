@@ -326,7 +326,7 @@ func (b zigReplyReader) decodeValue(raw []byte) (Value, error) {
 func (b zigReplyReader) zbDecodeValue(span []byte) (Value, error) {
 	v, err := corevalue.DecodeBinary(span, b.resolveObject, corevalue.BinaryOptions{CoreErrors: true, FunctionMetadata: true, Decode: b.resolveFunction})
 	if err != nil {
-		return Nothing, &HostError{InvalidValue, err.Error()}
+		return Nothing, &HostError{Code: InvalidValue, Detail: err.Error()}
 	}
 	return Value{v}, nil
 }

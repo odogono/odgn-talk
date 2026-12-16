@@ -510,6 +510,12 @@ export class WasmGroup implements Group {
   cancelTarget(o: HostObject) {
     this.#targetControl('cancel-target', o);
   }
+  retireTarget(o: HostObject) {
+    if (!this.#session.targetRetirement) {
+      throw new Error('talk.wasm lacks target-retirement-v1');
+    }
+    this.control('retire-target', { object: this.#held(o) });
+  }
   #targetControl(m: string, o: HostObject) {
     if (!this.#session.targetHolds) {
       throw new Error('talk.wasm lacks target-holds-v1');

@@ -58,11 +58,11 @@ func objectElements(e *ObjectElements) (*ObjectElements, error) {
 		return nil, nil
 	}
 	if e.Count == nil || e.At == nil || e.Find == nil {
-		return nil, &HostError{InvalidValue, "an Object Collection needs Count, At and Find"}
+		return nil, &HostError{Code: InvalidValue, Detail: "an Object Collection needs Count, At and Find"}
 	}
 	for _, cost := range []Cost{e.CountCost, e.AtCost, e.FindCost} {
 		if !validCost(cost) {
-			return nil, &HostError{InvalidValue, "invalid Object Collection cost"}
+			return nil, &HostError{Code: InvalidValue, Detail: "invalid Object Collection cost"}
 		}
 	}
 	s := e.Shape.inner
@@ -73,12 +73,12 @@ func objectElements(e *ObjectElements) (*ObjectElements, error) {
 	seen := map[string]bool{}
 	for _, c := range choices {
 		if c.Kind != "object" || seen[c.Name] {
-			return nil, &HostError{InvalidValue, "an Object Collection Shape must be an Object Shape or a choice of distinct ones"}
+			return nil, &HostError{Code: InvalidValue, Detail: "an Object Collection Shape must be an Object Shape or a choice of distinct ones"}
 		}
 		seen[c.Name] = true
 	}
 	if len(choices) == 0 {
-		return nil, &HostError{InvalidValue, "an Object Collection Shape must be an Object Shape or a choice of distinct ones"}
+		return nil, &HostError{Code: InvalidValue, Detail: "an Object Collection Shape must be an Object Shape or a choice of distinct ones"}
 	}
 	copied := *e
 	copied.Shape = Shape{cloneShape(s)}
@@ -94,16 +94,16 @@ func cloneShape(s shape.Shape) shape.Shape {
 // ParentKinds is manifest metadata; it does not constrain SetParent.
 func (c *Core) DefineObjectKind(def ObjectKindDef) (*ObjectKind, error) {
 	if def.Name == "" || !utf8.ValidString(def.Name) {
-		return nil, &HostError{InvalidValue, "invalid Object Kind name"}
+		return nil, &HostError{Code: InvalidValue, Detail: "invalid Object Kind name"}
 	}
 	kind := &ObjectKind{name: def.Name, props: map[string]Prop{}, parentKinds: slices.Clone(def.ParentKinds)}
 	for _, prop := range def.Props {
 		if _, duplicate := kind.props[prop.Name]; duplicate || prop.Name == "" || !utf8.ValidString(prop.Name) || prop.Get == nil || !validShape(prop.Shape.inner) {
-			return nil, &HostError{InvalidValue, "invalid property declaration"}
+			return nil, &HostError{Code: InvalidValue, Detail: "invalid property declaration"}
 		}
 		for _, cost := range []Cost{prop.GetCost, prop.SetCost} {
 			if !validCost(cost) {
-				return nil, &HostError{InvalidValue, "invalid property cost"}
+				return nil, &HostError{Code: InvalidValue, Detail: "invalid property cost"}
 			}
 		}
 		kind.props[prop.Name] = prop
@@ -126,14 +126,14 @@ func (c *Core) DefineObjectKind(def ObjectKindDef) (*ObjectKind, error) {
 // Dispose may be called from any goroutine, including a Host callback.
 func (g *Group) Object(kind *ObjectKind, id string, native any, opts ...ObjectOption) (*Object, error) {
 	if kind == nil || kind.name == "" || !utf8.ValidString(id) {
-		return nil, &HostError{InvalidValue, "invalid Object kind or id"}
+		return nil, &HostError{Code: InvalidValue, Detail: "invalid Object kind or id"}
 	}
 	var options objectOptions
 	for _, opt := range opts {
 		opt(&options)
 	}
 	if options.parent != nil && options.parent.group != g {
-		return nil, &HostError{WrongGroup, "the parent isn't this Group's"}
+		return nil, &HostError{Code: WrongGroup, Detail: "the parent isn't this Group's"}
 	}
 	key := objectKey{kind.name, id}
 	// The guest registers it outside the Group lock; it refuses a
@@ -142,7 +142,7 @@ func (g *Group) Object(kind *ObjectKind, id string, native any, opts ...ObjectOp
 	duplicate := g.objects[key] != nil
 	g.mu.Unlock()
 	if duplicate {
-		return nil, &HostError{DuplicateObjectID, "Object kind/id already registered"}
+		return nil, &HostError{Code: DuplicateObjectID, Detail: "Object kind/id already registered"}
 	}
 	if err := g.object(kind, id, options.parent); err != nil {
 		return nil, err
@@ -153,7 +153,7 @@ func (g *Group) Object(kind *ObjectKind, id string, native any, opts ...ObjectOp
 		g.objects = map[objectKey]*Object{}
 	}
 	if g.objects[key] != nil {
-		return nil, &HostError{DuplicateObjectID, "Object kind/id already registered"}
+		return nil, &HostError{Code: DuplicateObjectID, Detail: "Object kind/id already registered"}
 	}
 	o := &Object{kind: kind, id: id, native: native, group: g}
 	g.objects[key] = o
@@ -193,7 +193,7 @@ func (g *Group) Dispose(o *Object) error {
 			object = o.Value().String()
 		}
 		g.recordRefusal("dispose", nil, map[string]string{"object": object}, WrongGroup)
-		return &HostError{WrongGroup, "Object does not belong to Group"}
+		return &HostError{Code: WrongGroup, Detail: "Object does not belong to Group"}
 	}
 	return g.dispose(o)
 }
@@ -207,9 +207,18 @@ func (g *Group) ReleaseTarget(o *Object) error { return g.targetControl("release
 // CancelTarget ends outstanding work for o without running Script cleanup.
 func (g *Group) CancelTarget(o *Object) error { return g.targetControl("cancel-target", o) }
 
+// RetireTarget cancels outstanding work for o and disposes it for good: later
+// Host sends to it are "target retired", and Scripts read it as Nothing.
+func (g *Group) RetireTarget(o *Object) error {
+	if o != nil && o.group == g && !g.reg.targetRetirement {
+		return reactorUnsupported(zigTargetRetirementFeature)
+	}
+	return g.targetControl("retire-target", o)
+}
+
 func (g *Group) targetControl(m string, o *Object) error {
 	if o == nil || o.group != g {
-		return &HostError{WrongGroup, "Object does not belong to Group"}
+		return &HostError{Code: WrongGroup, Detail: "Object does not belong to Group"}
 	}
 	if !g.reg.targetHolds {
 		return reactorUnsupported(zigTargetHoldsFeature)
@@ -238,7 +247,7 @@ func (g *Group) SetParent(o, parent *Object) error {
 	// Ownership is the binding's; cycles and disposal are the guest's.
 	if o == nil || o.group != g || parent != nil && parent.group != g {
 		g.recordRefusal("set-parent", nil, fields, WrongGroup)
-		return &HostError{WrongGroup, "invalid parent relationship"}
+		return &HostError{Code: WrongGroup, Detail: "invalid parent relationship"}
 	}
 	return g.setParent(o, parent)
 }

@@ -12,10 +12,10 @@ import (
 func ZoneRules(zone string, from, until time.Time) (Value, error) {
 	loc, err := time.LoadLocation(zone)
 	if err != nil {
-		return Nothing, &HostError{InvalidValue, fmt.Sprintf("ZoneRules: unknown zone %s: %v", zone, err)}
+		return Nothing, &HostError{Code: InvalidValue, Detail: fmt.Sprintf("ZoneRules: unknown zone %s: %v", zone, err)}
 	}
 	if !from.Before(until) {
-		return Nothing, &HostError{InvalidValue, "ZoneRules: an empty window"}
+		return Nothing, &HostError{Code: InvalidValue, Detail: "ZoneRules: an empty window"}
 	}
 	instant := func(t time.Time) (Value, error) {
 		return Instant(t.Unix(), int32(t.Nanosecond()/1000))
@@ -23,7 +23,7 @@ func ZoneRules(zone string, from, until time.Time) (Value, error) {
 	var changes []Value
 	add := func(t time.Time, offset int) error {
 		if offset%60 != 0 {
-			return &HostError{InvalidValue, fmt.Sprintf("ZoneRules: %s is %d s from UTC at %s, not whole minutes", zone, offset, t.UTC().Format(time.RFC3339))}
+			return &HostError{Code: InvalidValue, Detail: fmt.Sprintf("ZoneRules: %s is %d s from UTC at %s, not whole minutes", zone, offset, t.UTC().Format(time.RFC3339))}
 		}
 		at, err := instant(t)
 		if err != nil {

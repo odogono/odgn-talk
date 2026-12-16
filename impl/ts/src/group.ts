@@ -318,6 +318,7 @@ export type Report =
   | ChargeResult
   | {
       code: HostErrorCode;
+      delivery?: string;
       detail?: string;
       kind: 'host error';
     }
@@ -443,6 +444,8 @@ export type Decision = {
   broadcast: boolean;
   discarded?: boolean;
   id: string;
+  /** Rejects a Decision refused at drain (Target Retirement). */
+  reject?: (e: Error) => void;
   resolve: (v: Decided) => void;
   settled?: boolean;
   unsubscribe?: () => void;
@@ -573,7 +576,7 @@ export type InputAction =
   | { k: 'dispose'; state: ObjectState }
   | {
       blocked: boolean;
-      control: 'hold' | 'release' | 'cancel';
+      control: 'hold' | 'release' | 'cancel' | 'retire';
       k: 'target';
       state: ObjectState;
     }
@@ -1683,6 +1686,10 @@ export class TsGroup implements Group {
           this.acceptDelivery(state!, delivery);
           break;
         }
+        if (to.retired) {
+          this.refuseRetired(delivery);
+          break;
+        }
         const r = this.route(to);
         if (!r) {
           this.unhandled(delivery, this.drainReports);
@@ -1725,6 +1732,10 @@ export class TsGroup implements Group {
           this.trace?.(
             recordLine('refused', [], [['code', '"invalid value"']]),
           );
+          break;
+        }
+        if (control === 'retire') {
+          this.retire(state);
           break;
         }
         if (control === 'cancel') {
@@ -3443,6 +3454,12 @@ export class TsGroup implements Group {
       );
       throw error;
     };
+    if (!named && to.retired) {
+      refuse(
+        'target retired',
+        new HostError('target retired', `${toText()} is retired`),
+      );
+    }
     if (!fn && !validMessageSelector(m.name, m.args?.length ?? 0)) {
       refuse(
         'invalid value',
@@ -3518,13 +3535,17 @@ export class TsGroup implements Group {
     o?: CancellationOptions,
   ): Deciding {
     let resolve!: Decision['resolve'];
-    const decided = new Promise<Decided>(settle => {
+    let reject!: NonNullable<Decision['reject']>;
+    const decided = new Promise<Decided>((settle, fail) => {
       resolve = settle;
+      reject = fail;
     });
+    decided.catch(() => {});
     const decision: Decision = {
       id: '',
       broadcast: false,
       ballots: [],
+      reject,
       resolve,
     };
     const ballot: Ballot = { decision };
@@ -4008,15 +4029,24 @@ export class TsGroup implements Group {
   cancelTarget(o: HostObject) {
     this.targetControl(o, 'cancel');
   }
+  /** Queued. Cancels the Target's work and disposes it for good (Target Retirement). */
+  retireTarget(o: HostObject) {
+    this.targetControl(o, 'retire');
+  }
 
-  private targetControl(o: HostObject, control: 'hold' | 'release' | 'cancel') {
+  private targetControl(
+    o: HostObject,
+    control: 'hold' | 'release' | 'cancel' | 'retire',
+  ) {
     const state = this.held(o);
     const object = traceValue(o.value);
+    // Work for a disposed object can still be queued at its parent, so a
+    // retirement blocks it too.
     const blocked =
       this.pumping &&
       !this.finishingPump &&
       control !== 'release' &&
-      !state.disposed;
+      (control === 'retire' || !state.disposed);
     const line = recordLine(
       control + '-target',
       [],
@@ -4047,6 +4077,41 @@ export class TsGroup implements Group {
       });
     }
     this.queueInput({ line, action: { k: 'target', control, state, blocked } });
+  }
+
+  // A retirement at its FIFO position: the owner's Stop, the Target's
+  // cancellation sweep, then disposed for good (Target Retirement).
+  private retire(state: ObjectState) {
+    if (!state.disposed && state.owner) {
+      this.stopState(
+        this.scripts.find(s => s.name === state.owner)!,
+        'owner disposed',
+      );
+    }
+    this.cancelTargetWork(state);
+    state.held = false;
+    state.disposed = true;
+    state.retired = true;
+  }
+
+  // A Delivery, Request or Decision whose Target was retired before it
+  // drained: refused, naming its delivery, with no Run and no mailbox.
+  private refuseRetired(delivery: Delivery) {
+    delivery.unsubscribe?.();
+    this.drainReports.push({
+      kind: 'host error',
+      code: 'target retired',
+      delivery: delivery.id!,
+    });
+    this.trace?.(recordLine('refused', [], [['code', '"target retired"']]));
+    const error = new HostError('target retired', 'retired target');
+    delivery.request?.reject(error);
+    const decision = delivery.ballot?.decision;
+    if (decision && !decision.settled) {
+      decision.settled = true;
+      decision.unsubscribe?.();
+      decision.reject?.(error);
+    }
   }
 
   // The nearest Owning Script from an object up its parents, skipping

@@ -27,7 +27,7 @@ type UserImpl interface {
 // UserCapability defines the optional user Operations. The binding is ignored.
 func (c *Core) UserCapability(impl UserImpl, costs Costs) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing user implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing user implementation"}
 	}
 	cost := map[string]Cost{}
 	for _, name := range []string{"confirm", "choose", "enter", "notify"} {

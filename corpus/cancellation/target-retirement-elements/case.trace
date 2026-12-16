@@ -1,0 +1,19 @@
+# Unblessed: a retired Target reads as an empty collection (#2573); first blessing awaits human review.
+> load reader identity=e5652e794b6a5f5f298278b5668948c515cc545a669e5a69d0e4951760fc84bb
+> retire-target object=<object page "main">
+> retire-target object=<object item "plain">
+> request d1 to=reader message=read
+> request d2 to=reader message=fraction
+> request d3 to=reader message=plain
+> pump clock=2026-10-01T09:00:00Z
+seg reader/r1 start delivery=d1 handler=read clause=1 fuel=32 alloc=112 state=64 end=return
+run reader/r1 outcome=completed delivery=d1 handler=read value=[nothing, nothing, 0, []] fuel=32 alloc=112
+raise reader/r2 code="wrong kind" at=reader:19 pos=5:10
+seg reader/r2 start delivery=d2 handler=fraction clause=1 fuel=13 alloc=0 state=32 end=error
+run reader/r2 outcome=errored delivery=d2 handler=fraction error={code: "wrong kind", expected: "integer", got: "number", value: 1.5, at: {unit: "reader", handler: "fraction", line: 5, column: 10}} fuel=13 alloc=0
+raise reader/r3 code="out of domain" at=reader:25 pos=8:10
+seg reader/r3 start delivery=d3 handler=plain clause=1 fuel=12 alloc=0 state=576 end=error
+run reader/r3 outcome=errored delivery=d3 handler=plain error={code: "out of domain", function: "number of elements", value: <object item "plain">, at: {unit: "reader", handler: "plain", line: 8, column: 10}} fuel=12 alloc=0
+pumped state=idle fuel=57
+> vars
+vars reader

@@ -43,9 +43,10 @@ const magic = "NTSV";
 /// The save format this Core writes. Version 2 adds the `path` value tag
 /// (ADR 0184), version 3 adds an Operation's `ask for` flag (ADR 0185),
 /// version 4 adds a Join's `mode` and the `join won` resume variant (ADR 0199),
-/// version 5 adds the `stepped iterator` slot variant (ADR 0200), and version 6
-/// adds Target Holds (ADR 0206). Versions 1 to 5 read with no holds.
-pub const format_version: u32 = 6;
+/// version 5 adds the `stepped iterator` slot variant (ADR 0200), version 6
+/// adds Target Holds (ADR 0206), and version 7 Target Retirement (ADR 0207).
+/// Earlier versions read without them.
+pub const format_version: u32 = 7;
 
 /// The sections, by tag; every one but `sources` and `suspension` is
 /// required.
@@ -1194,7 +1195,7 @@ const Saving = struct {
                 try s.object(p.parent);
             },
             .dispose, .release_target => |o| try s.object(o),
-            .hold_target, .cancel_target => |v| {
+            .hold_target, .cancel_target, .retire_target => |v| {
                 try s.object(v.object);
                 try s.o.flag(v.blocked);
             },
@@ -1404,6 +1405,7 @@ fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
         try o.flag(x.disposed);
         try o.optName(x.owner_of);
         if (written >= 6) try o.flag(x.held);
+        if (written >= 7) try o.flag(x.retired);
     }
     Sections.end(&sections, &n, o);
     // 6: the calls a Run still waits on, with their arguments.
@@ -2613,6 +2615,7 @@ const Restoring = struct {
         const tag = try r.i.byte();
         if (tag == 255) return error.InvalidSave;
         if (tag >= 12 and r.version < 6) return error.InvalidSave;
+        if (tag >= 15 and r.version < 7) return error.InvalidSave;
         const t = std.enums.fromInt(Tag3, tag + 1) orelse return error.InvalidSave;
         return switch (t) {
             .charge_request, .charge_refusal => error.InvalidSave,
@@ -2624,10 +2627,14 @@ const Restoring = struct {
             .set_parent => .{ .set_parent = .{ .object = try r.object() orelse return error.InvalidSave, .parent = try r.object() } },
             .dispose => .{ .dispose = try r.object() orelse return error.InvalidSave },
             .release_target => .{ .release_target = try r.object() orelse return error.InvalidSave },
-            .hold_target, .cancel_target => blk: {
+            .hold_target, .cancel_target, .retire_target => blk: {
                 const v: machine.TargetInput = .{ .object = try r.object() orelse return error.InvalidSave, .blocked = try r.i.flag() };
                 if (v.blocked) v.object.blocks += 1;
-                break :blk if (t == .hold_target) .{ .hold_target = v } else .{ .cancel_target = v };
+                break :blk switch (t) {
+                    .hold_target => .{ .hold_target = v },
+                    .cancel_target => .{ .cancel_target = v },
+                    else => .{ .retire_target = v },
+                };
             },
             .settle => blk: {
                 const id = try r.ownedName();
@@ -3033,6 +3040,8 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
         o.disposed = try i.flag();
         if (try i.optName()) |x| o.owner_of = try a.dupe(u8, x);
         if (r.version >= 6) o.held = try i.flag();
+        if (r.version >= 7) o.retired = try i.flag();
+        if (o.retired and !o.disposed) return error.InvalidSave;
     }
     for (g.objects.items, parents) |o, p| {
         if (p) |x| o.parent = g.objects.items[x];

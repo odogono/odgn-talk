@@ -8,6 +8,10 @@ It supports Elixir 1.17 or later on OTP 27 or later, with Wasmex 0.15.1. To chan
 
 Use `NorthTalk.hold_target(group, object)`, `NorthTalk.release_target(group, object)`, `NorthTalk.cancel_target(group, object)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature. The pinned [reactor 0.40.1](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.40.1) supports these calls. An override must support both `target-holds-v1` and `paused-inputs-v1` to use them.
 
+## Target Retirement
+
+Use `NorthTalk.retire_target(group, object)` once rollback is impossible. It cancels outstanding work for the object and disposes it for good. Later Host sends to it fail with `%HostError{code: "target retired"}`, and Scripts' sends raise `object gone`. A surviving Run reads the object's properties as Nothing and its Elements as an empty collection, without calling the Host. A Delivery, Request or Decision queued before the retirement drained is refused then, and the Pump's `host error` report names it. See [Target Retirement](../../spec/embedding/target-retirement.md) and the `target-retirement-v1` Message Layer feature.
+
 ## Installing
 
 The package is [`north_talk` on Hex](https://hex.pm/packages/north_talk). Add it to `mix.exs`:

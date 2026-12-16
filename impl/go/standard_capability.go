@@ -40,14 +40,14 @@ func (c *Core) TimerCapability(impl TimerImpl, costs Costs) (*CapabilityDef, err
 // stages each timer until the coordinator commits (ADR 0205).
 func (c *Core) CoordinatedTimerCapability(impl TimerImpl, costs Costs, coordinator func(binding any) *SegmentLifecycle) (*CapabilityDef, error) {
 	if coordinator == nil {
-		return nil, &HostError{InvalidValue, "a Segment Coordinator mapping is required"}
+		return nil, &HostError{Code: InvalidValue, Detail: "a Segment Coordinator mapping is required"}
 	}
 	return c.timerCapability(impl, costs, coordinator)
 }
 
 func (c *Core) timerCapability(impl TimerImpl, costs Costs, coordinator func(binding any) *SegmentLifecycle) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing timer implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing timer implementation"}
 	}
 	schedule, err := standardCost(costs, "schedule")
 	if err != nil {
@@ -75,7 +75,7 @@ func (c *Core) timerCapability(impl TimerImpl, costs Costs, coordinator func(bin
 func standardCost(costs Costs, name string) (Cost, error) {
 	cost, ok := costs[name]
 	if !ok {
-		return Cost{}, &HostError{InvalidValue, "missing Standard Capability cost: " + name}
+		return Cost{}, &HostError{Code: InvalidValue, Detail: "missing Standard Capability cost: " + name}
 	}
 	// DefineCapability validates both copied components against the safe range.
 	return cost, nil
@@ -92,7 +92,7 @@ type ConsoleImpl interface {
 // fixed read deadline allows human input independently of the Script's MaxWait.
 func (c *Core) ConsoleCapability(impl ConsoleImpl, costs Costs) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing console implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing console implementation"}
 	}
 	write, err := standardCost(costs, "write")
 	if err != nil {

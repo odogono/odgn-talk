@@ -180,7 +180,7 @@ func (executionBackend) Support(c Case) string {
 				}
 			}
 		}
-		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|hold-target|release-target|cancel-target|block-target|dispose|set-parent|call-value|", "|"+r.Name+"|") {
+		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|hold-target|release-target|cancel-target|retire-target|block-target|dispose|set-parent|call-value|", "|"+r.Name+"|") {
 			return r.Name + " replay belongs to a later Go step"
 		}
 	}
@@ -297,7 +297,7 @@ func newExecutionReplay(setup Setup, records []Record, roundTrip bool, readSourc
 						queue[len(queue)-1] = append(queue[len(queue)-1], j)
 						x.inside[j] = true
 					}
-					if (q.Name == "hold-target" || q.Name == "cancel-target") && len(q.Fields) > 1 && q.Fields[1].Key == "blocked" {
+					if (q.Name == "hold-target" || q.Name == "cancel-target" || q.Name == "retire-target") && len(q.Fields) > 1 && q.Fields[1].Key == "blocked" {
 						targetFIFO = j + 1
 						break
 					}
@@ -452,7 +452,7 @@ func (x *executionReplay) apply(i int) error {
 				return err
 			}
 		}
-	case "hold-target", "release-target", "cancel-target", "block-target":
+	case "hold-target", "release-target", "cancel-target", "retire-target", "block-target":
 		if fields["blocked"].Raw == "yes" {
 			return nil
 		}
@@ -472,6 +472,8 @@ func (x *executionReplay) apply(i int) error {
 			return x.g.ReleaseTarget(o)
 		case "cancel-target":
 			return x.g.CancelTarget(o)
+		case "retire-target":
+			return x.g.RetireTarget(o)
 		}
 	case "dispose":
 		ref := fields["object"].Value.Object()

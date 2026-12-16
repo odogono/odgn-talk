@@ -251,7 +251,7 @@ func (b *Group) zbValue(w *zbWriter, v Value) error {
 	}
 	out, err := corevalue.AppendBinary(w.buf, v.inner, b.zbOptions())
 	if err != nil {
-		return &HostError{InvalidValue, err.Error()}
+		return &HostError{Code: InvalidValue, Detail: err.Error()}
 	}
 	w.buf = out
 	return nil
@@ -694,7 +694,7 @@ func (w *zbWriter) protocol(v any) error {
 		}
 	case string:
 		if !utf8.ValidString(v) {
-			return &HostError{InvalidValue, "invalid UTF-8"}
+			return &HostError{Code: InvalidValue, Detail: "invalid UTF-8"}
 		}
 		w.ptext(v)
 	case int:
@@ -713,7 +713,7 @@ func (w *zbWriter) protocol(v any) error {
 		w.uvarint(uint64(len(keys)))
 		for _, k := range keys {
 			if !utf8.ValidString(k) {
-				return &HostError{InvalidValue, "invalid UTF-8"}
+				return &HostError{Code: InvalidValue, Detail: "invalid UTF-8"}
 			}
 			w.buf = append(w.buf, 5)
 			w.uvarint(uint64(len(k)))

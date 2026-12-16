@@ -1,0 +1,3 @@
+on probe old
+  return [the label of old, isDisposed(old)]
+end probe

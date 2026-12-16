@@ -508,13 +508,15 @@ test "positional records fill skipped fields with Nothing" {
     try w.key("b");
     try w.int(-2);
     try w.end();
-    try std.testing.expectEqualSlices(u8, &.{ 6, 2, 0, 0x12, 1, 'x', 7, 1, 5, 1, 'b', 0x10, 2 }, w.out.items);
+    try std.testing.expectEqualSlices(u8, &.{ 6, 3, 0, 0x12, 1, 'x', 0, 7, 1, 5, 1, 'b', 0x10, 2 }, w.out.items);
 
     var r: Reader = .{ .data = w.out.items };
+    var reported: [3]?[]const u8 = undefined;
+    try r.record(fields(Report.host_error), true, &reported);
+    try std.testing.expect(reported[0] == null);
+    try std.testing.expectEqualStrings("x", try ptextOf(reported[1].?));
+    try std.testing.expect(reported[2] == null);
     var out: [2]?[]const u8 = undefined;
-    try r.record(fields(Report.host_error), true, &out);
-    try std.testing.expect(out[0] == null);
-    try std.testing.expectEqualStrings("x", try ptextOf(out[1].?));
     try r.record(&.{ "a", "b" }, false, &out);
     try std.testing.expect(out[0] == null);
     try std.testing.expectEqual(@as(?i64, -2), try intOf(out[1].?));

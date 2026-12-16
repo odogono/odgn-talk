@@ -25,7 +25,7 @@ func encode(v Value, plain bool) ([]byte, error) {
 		data, _ := Map(KV("kind", kind), KV("path", Value{corevalue.ErrorPath(refusal.Path)}))
 		return nil, &ScriptError{"not encodable", e.Error(), data}
 	}
-	return nil, &HostError{InvalidValue, e.Error()}
+	return nil, &HostError{Code: InvalidValue, Detail: e.Error()}
 }
 func EncodeJSON(v Value) ([]byte, error)  { return encode(v, true) }
 func EncodeValue(v Value) ([]byte, error) { return encode(v, false) }

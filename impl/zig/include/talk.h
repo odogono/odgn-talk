@@ -58,11 +58,12 @@ typedef enum talk_host_error_code {
     TALK_EFFECTS_PENDING,
     TALK_EFFECT_STATE_UNKNOWN,
     TALK_INVALID_CHECKPOINT,
+    TALK_TARGET_RETIRED,
     /* Call.Charge's refusal: the Run can't cover the charge. */
     TALK_ERR_LIMIT,
     /* Load shedding, not a bug: the Script's mailbox, counting the
      * Deliveries already queued to it, is full. A Delivery accepted at the
-     * call is never refused later. */
+     * call is refused later only when its Target is retired first. */
     TALK_ERR_MAILBOX_FULL,
     /* C only: a Load refused with diagnostics, which talk.go reports as a
      * LoadError. The Trace has a diag record for each. */
@@ -1203,6 +1204,9 @@ typedef struct talk_host_error {
     talk_host_error_code code;
     const char *detail; /* wording: not covered by parity */
     size_t detail_len;
+    /* The Delivery, Request or Decision refused at drain, or empty. */
+    const char *delivery;
+    size_t delivery_len;
 } talk_host_error;
 /* The error's text, in an owned buffer: its chapter 9 code, then its detail
  * if it has one. The wording is not covered by parity. */
@@ -1576,6 +1580,10 @@ talk_host_error_code talk_dispose(talk_group *g, talk_object *o);
 talk_host_error_code talk_hold_target(talk_group *g, talk_object *o);
 talk_host_error_code talk_release_target(talk_group *g, talk_object *o);
 talk_host_error_code talk_cancel_target(talk_group *g, talk_object *o);
+/* Cancels the Target's work and disposes it for good: later Host sends to
+ * it are TALK_TARGET_RETIRED, and Scripts read its properties as Nothing
+ * (embedding/target-retirement.md). */
+talk_host_error_code talk_retire_target(talk_group *g, talk_object *o);
 /* A Delivery or Request to a Host Object: it goes to the object's Owning
  * Script, or its nearest ancestor's, when the queue is drained. */
 talk_host_error_code talk_deliver(talk_group *g, talk_object *to, const talk_message *m, talk_owned_bytes *id);

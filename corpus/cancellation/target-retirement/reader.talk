@@ -1,0 +1,6 @@
+on probe old
+  return [the label of old, the optional label of old, the id of old, isDisposed(old)]
+end probe
+on poke old
+  send ping to old
+end poke

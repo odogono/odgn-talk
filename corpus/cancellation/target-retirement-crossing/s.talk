@@ -1,0 +1,6 @@
+on first
+  return the value of the target
+end first
+on second
+  return 2
+end second

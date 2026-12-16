@@ -54,6 +54,7 @@ defmodule NorthTalk.Owner do
     # Whether a callback's inputs are admitted before its result (#884).
     paused_inputs: false,
     target_holds: false,
+    target_retirement: false,
     ref: 0,
     # The last correlation token sent; tokens are never reused.
     token: 0,
@@ -138,6 +139,7 @@ defmodule NorthTalk.Owner do
     callbacks? = want_callbacks? and Binary.callbacks_feature() in offered
     paused? = @paused_inputs in offered
     holds? = paused? and "target-holds-v1" in offered
+    retirement? = holds? and "target-retirement-v1" in offered
     elements? = @elements in offered
     climb? = @climb in offered
 
@@ -146,6 +148,7 @@ defmodule NorthTalk.Owner do
         if(callbacks?, do: [Binary.callbacks_feature()], else: []) ++
         if(paused?, do: [@paused_inputs], else: []) ++
         if(holds?, do: ["target-holds-v1"], else: []) ++
+        if(retirement?, do: ["target-retirement-v1"], else: []) ++
         if(elements?, do: [@elements], else: []) ++ if(climb?, do: [@climb], else: [])
 
     if features == [] do
@@ -160,6 +163,7 @@ defmodule NorthTalk.Owner do
                callbacks: callbacks?,
                paused_inputs: paused?,
                target_holds: holds?,
+               target_retirement: retirement?,
                elements: elements?
            }}
 
@@ -191,6 +195,11 @@ defmodule NorthTalk.Owner do
     :ok
   end
 
+  # Temporary compatibility for the current pin (#2573). Pinning a reactor
+  # that writes zig/7 retires zig/6; retirement still requires negotiation.
+  defp supported_save_format?("zig/6"), do: NorthTalk.Artifact.release() == "reactor-v0.40.1"
+  defp supported_save_format?(format), do: format == NorthTalk.Artifact.save_format()
+
   defp check_versions(versions) do
     features = versions["features"] || []
     missing = NorthTalk.Artifact.required_features() -- features
@@ -199,7 +208,7 @@ defmodule NorthTalk.Owner do
       not is_binary(versions["core"]) ->
         {:error, %HostError{code: "incompatible core", detail: inspect(plain(versions))}}
 
-      versions["saveFormat"] != NorthTalk.Artifact.save_format() ->
+      not supported_save_format?(versions["saveFormat"]) ->
         {:error,
          %HostError{
            code: "incompatible core",
@@ -329,11 +338,16 @@ defmodule NorthTalk.Owner do
   end
 
   def handle_call({:group, g, :input, {:target_control, action, object}}, _from, state) do
-    with true <- state.target_holds, {:ok, held} <- held(state, g, object) do
+    needed = if action == "retire-target", do: :target_retirement, else: :target_holds
+
+    with true <- Map.fetch!(state, needed), {:ok, held} <- held(state, g, object) do
       {reply, state} = exchange(state, action, %{"group" => g, "object" => held})
       {:reply, done(reply), schedule_pump(state, g)}
     else
-      false -> {:reply, {:error, %HostError{code: "incompatible core", detail: "target-holds-v1 required"}}, state}
+      false ->
+        feature = if needed == :target_retirement, do: "target-retirement-v1", else: "target-holds-v1"
+        {:reply, {:error, %HostError{code: "incompatible core", detail: "#{feature} required"}}, state}
+
       error -> {:reply, error, state}
     end
   end
@@ -1094,6 +1108,12 @@ defmodule NorthTalk.Owner do
 
       "unhandled" when delivery != nil ->
         reply(state, g, delivery, {:error, unhandled(report)})
+
+      # A Delivery, Request or Decision whose Target was retired before it
+      # drained (Target Retirement).
+      "host error" when delivery != nil ->
+        error = {:error, %HostError{code: report["code"], detail: report["detail"]}}
+        state |> reply(g, delivery, error) |> reply(g, {:decided, delivery}, error)
 
       # A stopped or reloaded Script's Runs end with no `run end`, and the
       # messages in its mailbox are dropped.

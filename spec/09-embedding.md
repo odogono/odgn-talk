@@ -378,7 +378,7 @@ The [Target Hold contract](embedding/target-holds.md) defines the three Group ca
 
 ## Target Retirement
 
-The [Target Retirement contract](embedding/target-retirement.md) defines `RetireTarget`, a Target control that cancels outstanding work for an object and disposes it permanently. Afterwards Script and Host sends to it are refused, and a surviving Run reads its properties as Nothing and its Elements as an empty collection, without calling the Host. Retire instead of disposing when the Host may bind the object's external identity to replacement data while Runs still hold the handle. The call, the `target retired` Host error and `target-retirement-v1` are [staged for implementation](../docs/handoffs/2573-target-retirement.md); the checked interfaces do not yet expose them.
+The [Target Retirement contract](embedding/target-retirement.md) defines `RetireTarget`, a Target control that cancels outstanding work for an object and disposes it permanently. Afterwards Script and Host sends to it are refused, and a surviving Run reads its properties as Nothing and its Elements as an empty collection, without calling the Host. Retire instead of disposing when the Host may bind the object's external identity to replacement data while Runs still hold the handle.
 
 ## Deliveries
 
@@ -481,7 +481,7 @@ A message is `{"m": <name>, "ref": <n>, …fields}`, where `ref` is the Host's i
 | `libraries` | – | `libraries`: `[{name, identity}]`, in the order the Group added them; reads the Group without changing it, with no Trace line | `Libraries` |
 | `object` | `kind`, `id`, optional `parent` | – | `Object` |
 | `hold-target`, `release-target`, `cancel-target` (`target-holds-v1`) | `object` | – | `HoldTarget`, `ReleaseTarget`, `CancelTarget` |
-| `retire-target` (staged `target-retirement-v1`) | `object` | – | `RetireTarget` |
+| `retire-target` (`target-retirement-v1`) | `object` | – | `RetireTarget` |
 | `set-parent`, `dispose` | `object`, and `parent` | – | `SetParent`, `Dispose` |
 | `deliver`, `request` | `to`: `{object}` or `{script}`, `message`: `{name, args (V), limits}` | `delivery` | `Deliver`, `Request` |
 | `cancel-delivery` | `delivery` | – | cancelling a `Request`, `Decide` or `Call` |
@@ -610,7 +610,7 @@ Host misuse known at admission is refused at the call that made it, as a `HostEr
 | `effects pending` | Save is attempted while a Capability Scope or Segment participant is live, an asynchronous metered call is pending, a charge request is unresolved, or after fatal effect uncertainty stopped the Group |
 | `effect state unknown` | Load, Reload, Extend or ReplaceLibrary attempts to change a Group stopped by fatal effect uncertainty |
 | `invalid checkpoint` | A checkpoint's routing state is missing, unreadable or doesn't match its Group save |
-| `target retired` | A Delivery, Request or Decision is addressed to a retired Host Object (staged, [Target Retirement](embedding/target-retirement.md#host-sends)) |
+| `target retired` | A Delivery, Request or Decision is addressed to a retired Host Object ([Target Retirement](embedding/target-retirement.md#host-sends)) |
 
 <!-- end -->
 

@@ -485,6 +485,7 @@ direction = "guest-to-host"
 fields = [
   { name = "code", kind = "text", required = false },
   { name = "detail", kind = "text", required = false },
+  { name = "delivery", kind = "text", required = false },
 ]
 
 [[reports]]

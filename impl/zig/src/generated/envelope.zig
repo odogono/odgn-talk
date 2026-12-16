@@ -49,7 +49,7 @@ pub const reports: []const Entry = &.{
     .{ .tag = 0x8, .name = "call failed", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "script", .kind = .text, .required = false }, .{ .name = "call", .kind = .text, .required = false }, .{ .name = "operation", .kind = .record, .required = false }, .{ .name = "detail", .kind = .text, .required = false } } },
     .{ .tag = 0x9, .name = "effect failure", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "script", .kind = .text, .required = false }, .{ .name = "run", .kind = .text, .required = false }, .{ .name = "grant", .kind = .text, .required = false }, .{ .name = "segment", .kind = .text, .required = false }, .{ .name = "phase", .kind = .text, .required = false }, .{ .name = "status", .kind = .text, .required = false }, .{ .name = "scope", .kind = .text, .required = false } } },
     .{ .tag = 0xa, .name = "decided", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "delivery", .kind = .text, .required = false }, .{ .name = "broadcast", .kind = .text, .required = false }, .{ .name = "verdict", .kind = .text, .required = false }, .{ .name = "vetoes", .kind = .record, .required = false }, .{ .name = "undecided", .kind = .record, .required = false } } },
-    .{ .tag = 0xb, .name = "host error", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "code", .kind = .text, .required = false }, .{ .name = "detail", .kind = .text, .required = false } } },
+    .{ .tag = 0xb, .name = "host error", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "code", .kind = .text, .required = false }, .{ .name = "detail", .kind = .text, .required = false }, .{ .name = "delivery", .kind = .text, .required = false } } },
     .{ .tag = 0xc, .name = "charge result", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "request", .kind = .text, .required = false }, .{ .name = "call", .kind = .text, .required = false }, .{ .name = "fuel", .kind = .uint, .required = false }, .{ .name = "status", .kind = .text, .required = false } } },
 };
 pub const settlement: []const Field = &.{ .{ .name = "call", .kind = .text, .required = true }, .{ .name = "outcome", .kind = .text, .required = true }, .{ .name = "value", .kind = .value, .required = false }, .{ .name = "fuel", .kind = .int, .required = false }, .{ .name = "code", .kind = .text, .required = false }, .{ .name = "message", .kind = .text, .required = false } };
@@ -376,6 +376,7 @@ pub const DecidedReport = struct {
 pub const HostErrorReport = struct {
     code: ?[]const u8 = null,
     detail: ?[]const u8 = null,
+    delivery: ?[]const u8 = null,
 };
 /// The Report `charge result`.
 pub const ChargeResultReport = struct {

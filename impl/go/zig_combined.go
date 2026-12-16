@@ -283,7 +283,7 @@ func (b *Group) queueCombined(s *Script, to *Object, fn *Value, m Message, ctx c
 			fields["fuel-cap"] = strconv.FormatInt(c.options.FuelCap, 10)
 		}
 		b.recordRefusal("pump", nil, fields, InvalidValue)
-		c.err = &HostError{InvalidValue, "Clock outside year 1–9999"}
+		c.err = &HostError{Code: InvalidValue, Detail: "Clock outside year 1–9999"}
 		return id, pending, nil
 	}
 	token := zigTokens.Add(1)

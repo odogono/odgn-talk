@@ -55,6 +55,7 @@ export type ObjectRecord = {
   kind: string;
   ownerOf: string | undefined;
   parent: number | undefined;
+  retired?: boolean;
 };
 export type Unit =
   | { k: 'own' }
@@ -371,7 +372,7 @@ export type Input<V> =
   | { k: 'set parent'; object: number | undefined; parent: number | undefined }
   | {
       blocked: boolean;
-      k: 'hold target' | 'cancel target' | 'release target';
+      k: 'hold target' | 'cancel target' | 'release target' | 'retire target';
       object: number | undefined;
     }
   | { k: 'dispose'; object: number | undefined }
@@ -460,6 +461,7 @@ const inputTags = [
   'hold target',
   'release target',
   'cancel target',
+  'retire target',
 ] as const;
 
 // ------------------------------------------------------------------ writing
@@ -890,6 +892,7 @@ export class RecordWriter<V> {
       case 'hold target':
       case 'cancel target':
       case 'release target':
+      case 'retire target':
         w.ref(x.object);
         if (x.k !== 'release target') {
           w.bool(x.blocked);
@@ -959,6 +962,7 @@ export class RecordWriter<V> {
       w.name(o.kind).name(o.id).ref(o.parent).bool(o.disposed);
       this.optName(o.ownerOf);
       w.bool(!!o.held);
+      w.bool(!!o.retired);
     });
   }
 
@@ -1625,7 +1629,8 @@ export class RecordReader<V> {
       case 'hold target':
       case 'cancel target':
       case 'release target':
-        if (this.version < 6) {
+      case 'retire target':
+        if (this.version < (k === 'retire target' ? 7 : 6)) {
           return invalid();
         }
         return {
@@ -1705,6 +1710,7 @@ export class RecordReader<V> {
         disposed: r.bool(),
         ownerOf: this.optName(),
         held: this.version >= 6 && r.bool(),
+        retired: this.version >= 7 && r.bool(),
       });
     }
     return out;
