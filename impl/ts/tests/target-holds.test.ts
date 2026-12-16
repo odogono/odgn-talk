@@ -178,4 +178,130 @@ end move`,
       expect(g.pump(1_000_000n).reports).toEqual([]);
     },
   );
+
+  test(
+    backend +
+      ' drops observations during a hold without removing the subscription',
+    async () => {
+      const c = await core();
+      const g = c.newGroup({ name: 'g' });
+      const kind = c.defineObjectKind({ name: 'item', props: {} });
+      const parent = g.object(kind, 'p', null);
+      const a = g.object(kind, 'a', null, { parent });
+      const b = g.object(kind, 'b', null, { parent });
+      g.load({
+        name: 's',
+        owner: parent,
+        source: `on watch
+  wait for ready
+  return "awake"
+end watch
+on ready
+  return 1
+end ready`,
+      });
+      const watch = g.request(a, { name: 'watch' });
+      g.pump(0n);
+      g.holdTarget(a);
+      g.deliver(b, { name: 'ready' });
+      const ends = () =>
+        g
+          .pump(0n)
+          .reports.filter(r => r.kind === 'run end')
+          .map(r => r.handler);
+      expect(ends()).toEqual(['ready']);
+      g.releaseTarget(a);
+      expect(ends()).toEqual([]);
+      g.deliver(b, { name: 'ready' });
+      expect(ends()).toContain('watch');
+      expect((await watch.result).asText()).toBe('awake');
+    },
+  );
+  test(backend + ' disposes held work and refuses new holds', async () => {
+    const { g, a } = setup(await core());
+    g.deliver(a, { name: 'later' });
+    g.pump(0n);
+    g.holdTarget(a);
+    g.dispose(a);
+    expect(
+      g
+        .pump(1n)
+        .reports.filter(r => r.kind === 'run end')
+        .map(r => r.outcome),
+    ).toEqual(['cancelled']);
+    expect(g.inspect().heldTargets).toBeUndefined();
+    expect(() => g.holdTarget(a)).toThrow();
+    g.releaseTarget(a);
+    g.cancelTarget(a);
+    expect(g.pump(110_000n).reports).toEqual([]);
+  });
+
+  test(
+    backend + ' a nested send has its own Target and loses a cancelled sender',
+    async () => {
+      const c = await core();
+      const g = c.newGroup({ name: 'g' });
+      const kind = c.defineObjectKind({ name: 'item', props: {} });
+      const a = g.object(kind, 'a', null);
+      const b = g.object(kind, 'b', null);
+      g.load({
+        name: 'front',
+        owner: a,
+        objects: { other: b },
+        source: `on start
+  send work to other and wait
+  return it
+end start`,
+      });
+      g.load({
+        name: 'back',
+        owner: b,
+        source: `on work
+  wait 1 ms
+  return 42
+end work`,
+      });
+      g.holdTarget(b);
+      g.deliver(a, { name: 'start' });
+      g.pump(0n);
+      expect(g.inspect().scripts[1]!.mailbox).toHaveLength(1);
+      g.cancelTarget(a);
+      g.releaseTarget(b);
+      const ends = (now: bigint) =>
+        g
+          .pump(now)
+          .reports.filter(r => r.kind === 'run end')
+          .map(r => [r.script, r.outcome]);
+      expect(ends(0n)).toEqual([['front', 'cancelled']]);
+      expect(ends(1000n)).toEqual([['back', 'completed']]);
+      expect(ends(2000n)).toEqual([]);
+    },
+  );
+  test(backend + ' cancellation rolls back a preempted Segment', async () => {
+    const c = await core();
+    const g = c.newGroup({ name: 'g' });
+    const kind = c.defineObjectKind({ name: 'item', props: {} });
+    const a = g.object(kind, 'a', null);
+    g.load({
+      name: 's',
+      owner: a,
+      source: `script variable total = 0
+on spin
+  repeat forever
+    add 1 to total
+  end repeat
+end spin`,
+    });
+    g.deliver(a, { name: 'spin' });
+    expect(g.pump(0n, { fuelSlice: 100 }).state).toBe('sliced');
+    g.holdTarget(a);
+    expect(g.pump(1n, { fuelSlice: 100 }).state).toBe('sliced');
+    g.cancelTarget(a);
+    const result = g.pump(2n, { fuelSlice: 100 });
+    expect(result.state).toBe('idle');
+    expect(
+      result.reports.filter(r => r.kind === 'run end').map(r => r.outcome),
+    ).toEqual(['cancelled']);
+    expect(g.inspect().scripts[0]!.vars[0]![1].toString()).toBe('0');
+  });
 }

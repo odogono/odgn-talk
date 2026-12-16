@@ -89,8 +89,18 @@ const binaryMethods = new Set([
 ]);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
+const unsupportedFeature = new Error(
+  'Message Layer protocol error: unsupported feature',
+);
+
 const failure = (err: Json): Error => {
   const kind = textOf(field(err, 'kind'));
+  if (
+    kind === 'protocol error' &&
+    textOf(field(err, 'detail')) === 'unsupported feature'
+  ) {
+    return unsupportedFeature;
+  }
   if (kind === 'host error') {
     return new HostError(
       textOf(field(err, 'code')) as HostErrorCode,
@@ -186,15 +196,28 @@ export class Session {
       this.registry = registryOrBinaryCallbacks as Registry;
       binary = binaryCallbacks;
     }
-    const hello = this.exchange('hello', {
-      protocol: 1,
-      features: [
-        ...features,
-        ...optionalFeatures.filter(f => binary || f !== callbacksFeature),
-      ],
-    });
+    const requested = [
+      ...features,
+      ...optionalFeatures.filter(f => binary || f !== callbacksFeature),
+    ];
+    let hello: Json;
+    let wantHolds = true;
+    try {
+      hello = this.exchange('hello', { protocol: 1, features: requested });
+    } catch (error) {
+      if (error !== unsupportedFeature) {
+        throw error;
+      }
+      // A refused hello leaves the session unchanged. Older reactors can
+      // still provide all their previous features.
+      wantHolds = false;
+      hello = this.exchange('hello', {
+        protocol: 1,
+        features: requested.filter(f => f !== 'target-holds-v1'),
+      });
+    }
     const offered = new Set(textsOf(field(hello, 'features')));
-    this.targetHolds = offered.has('target-holds-v1');
+    this.targetHolds = wantHolds && offered.has('target-holds-v1');
     this.elements = offered.has('object-elements-v1');
     this.requestPump = offered.has(requestPumpFeature);
     this.callbacks = binary && offered.has(callbacksFeature);

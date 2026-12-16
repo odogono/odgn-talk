@@ -821,6 +821,7 @@ export class TsGroup implements Group {
   /** The musical clock's Grant, which every Script holds (chapter 9). */
   private musicalClock: Grant<unknown> | undefined;
   private pumping = false;
+  private finishingPump = false;
   private combining = false;
   private combinedAdmission = false;
   private cleaning = false;
@@ -931,6 +932,7 @@ export class TsGroup implements Group {
         this.active = null;
         this.activeStop = null;
         this.pumping = false;
+        this.finishingPump = false;
       },
       controller: () => this.debugController,
       extension: this.extension.bind(this),
@@ -4010,7 +4012,11 @@ export class TsGroup implements Group {
   private targetControl(o: HostObject, control: 'hold' | 'release' | 'cancel') {
     const state = this.held(o);
     const object = traceValue(o.value);
-    const blocked = this.pumping && control !== 'release' && !state.disposed;
+    const blocked =
+      this.pumping &&
+      !this.finishingPump &&
+      control !== 'release' &&
+      !state.disposed;
     const line = recordLine(
       control + '-target',
       [],
@@ -4371,6 +4377,7 @@ export class TsGroup implements Group {
         : mathematicalNext < now
           ? now
           : null;
+    this.finishingPump = true;
     this.trace?.(
       recordLine(
         'pumped',

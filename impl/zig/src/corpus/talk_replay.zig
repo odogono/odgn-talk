@@ -559,6 +559,7 @@ const Sink = struct {
     /// causes are left out, and the save ids it takes are counted, so that a
     /// case's own saves keep their ids.
     hidden: bool = false,
+    saving: bool = false,
     hidden_saves: u64 = 0,
     /// Each of the case's own saves, by the id the Core gave it.
     renamed: std.AutoHashMapUnmanaged(u64, u64) = .empty,
@@ -603,7 +604,15 @@ const Sink = struct {
 fn record(context: ?*anyopaque, line: [*c]const u8, len: usize) callconv(.c) void {
     const sink: *Sink = @ptrCast(@alignCast(context.?));
     if (sink.hidden) {
-        sink.line(line[0..len]) catch {};
+        // The injected Save may flush queued Host Inputs. They belong to
+        // the visible Trace even though the save and restore do not.
+        if (!sink.saving or !std.mem.startsWith(u8, line[0..len], "> ") or std.mem.startsWith(u8, line[0..len], "> save ")) {
+            sink.line(line[0..len]) catch {};
+            return;
+        }
+        sink.hidden = false;
+        defer sink.hidden = true;
+        record(context, line, len);
         return;
     }
     sink.line(line[0..len]) catch {
@@ -675,6 +684,10 @@ fn crossInput(x: *Crossing, line: []const u8) !void {
         } else if (code == c.TALK_OK) return error.MalformedCase;
         return;
     }
+    if (std.mem.eql(u8, name, "release-target")) {
+        const o = x.store.named(field(input, "object") orelse return error.MalformedCase) orelse return error.MalformedCase;
+        return check(c.talk_release_target(x.group, o));
+    }
     if (std.mem.eql(u8, name, "block-target")) {
         const o = x.store.named(field(input, "object") orelse return error.MalformedCase) orelse return error.MalformedCase;
         const action = field(input, "action") orelse return error.MalformedCase;
@@ -712,11 +725,20 @@ fn crossings(a: std.mem.Allocator, trace: []const u8, pump: []const u8) ![]const
     var out: std.ArrayList(@typeInfo(@FieldType(Crossing, "inputs")).pointer.child) = .empty;
     const from = @intFromPtr(pump.ptr) - @intFromPtr(trace.ptr) + pump.len;
     var lines = std.mem.splitScalar(u8, trace[from..], '\n');
+    var queued = lines;
     var count: usize = 0;
     while (lines.next()) |l| {
         // A refused Pump has no `pumped` record: the next Pump ends it too.
         if (std.mem.startsWith(u8, l, "pumped ") or std.mem.startsWith(u8, l, "> pump")) break;
         if (std.mem.startsWith(u8, l, "call ") or std.mem.startsWith(u8, l, "prop ")) count += 1;
+        // A release preceding the paired FIFO line must be admitted first.
+        if (std.mem.startsWith(u8, l, "> block-target ")) {
+            while (queued.next()) |q| {
+                if (std.mem.startsWith(u8, q, "> pump ")) break;
+                if (std.mem.startsWith(u8, q, "> release-target ")) try out.append(a, .{ .at = count, .line = q });
+                if (std.mem.endsWith(u8, q, " blocked=yes")) break;
+            }
+        }
         if (std.mem.startsWith(u8, l, "> ")) try out.append(a, .{ .at = count, .line = l });
     }
     return out.items;
@@ -1587,6 +1609,7 @@ const Restored = struct { group: ?*c.talk_group, adopted: []const struct { id: [
 /// doesn't hold, whose handle belongs to the old Group.
 fn roundTrip(a: std.mem.Allocator, core: ?*c.talk_core, sink: *Sink, group: ?*c.talk_group, later: []const []const u8, libraries: *std.StringHashMapUnmanaged(*c.talk_library), grants: *std.StringHashMapUnmanaged([]c.talk_load_grant)) !?Restored {
     const pumps = for (later) |l| {
+        if (std.mem.startsWith(u8, l, "> save ") or std.mem.startsWith(u8, l, "> restore ")) return null;
         if (std.mem.startsWith(u8, l, "> pump")) break true;
     } else false;
     if (!pumps) return null;
@@ -1598,7 +1621,9 @@ fn roundTrip(a: std.mem.Allocator, core: ?*c.talk_core, sink: *Sink, group: ?*c.
     sink.hidden = true;
     defer sink.hidden = false;
     var saved: c.talk_owned_bytes = .{ .data = null, .len = 0 };
+    sink.saving = true;
     const code = c.talk_save(group, &saved);
+    sink.saving = false;
     if (code == c.TALK_EFFECTS_PENDING) return null;
     try check(code);
     defer c.talk_owned_bytes_release(&saved);
@@ -2022,7 +2047,8 @@ pub const Host = struct {
         } else if (std.mem.eql(u8, name, "hold-target") or std.mem.eql(u8, name, "release-target") or std.mem.eql(u8, name, "cancel-target")) {
             if (field(input, "blocked") == null) {
                 const o = store.named(field(input, "object").?) orelse return error.MalformedCase;
-                try check(if (std.mem.eql(u8, name, "hold-target")) c.talk_hold_target(h.group, o) else if (std.mem.eql(u8, name, "release-target")) c.talk_release_target(h.group, o) else c.talk_cancel_target(h.group, o));
+                const code = if (std.mem.eql(u8, name, "hold-target")) c.talk_hold_target(h.group, o) else if (std.mem.eql(u8, name, "release-target")) c.talk_release_target(h.group, o) else c.talk_cancel_target(h.group, o);
+                if (code != c.TALK_INVALID_VALUE) try check(code);
             }
         } else if (std.mem.eql(u8, name, "dispose")) {
             try check(c.talk_dispose(h.group, store.named(field(input, "object").?) orelse return error.MalformedCase));

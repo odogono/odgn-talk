@@ -982,6 +982,7 @@ const driveReplay = function* (
   const atCrossings = new Map<string, Parsed[][]>();
   const crossingLines = new Set<number>();
   const crossingInputIndices = new Map<Parsed, number>();
+  let targetFIFO = 0;
   for (let i = 0; i < lines.length; i++) {
     if (!isCrossing(lines[i]!)) {
       continue;
@@ -1031,6 +1032,25 @@ const driveReplay = function* (
         break;
       }
       const input = parseRecord(line);
+      if (input.name === 'block-target') {
+        // Releases have no early record. Replay those preceding the paired
+        // FIFO line before issuing this callback's hold or cancellation.
+        for (let k = Math.max(j + 1, targetFIFO); k < lines.length; k++) {
+          const queued = lines[k]!;
+          if (queued.startsWith('> pump ')) {
+            break;
+          }
+          if (queued.startsWith('> release-target ')) {
+            const release = parseRecord(queued);
+            inputs.push(release);
+            crossingInputIndices.set(release, k);
+            crossingLines.add(k);
+          } else if (/^> (hold|cancel)-target .* blocked=yes$/.test(queued)) {
+            targetFIFO = k + 1;
+            break;
+          }
+        }
+      }
       crossingInputIndices.set(input, j);
       inputs.push(input);
       crossingLines.add(j++);
@@ -1960,6 +1980,13 @@ const driveReplay = function* (
               }
               hidden = false;
               break;
+            }
+            // Keep any pending admissions flushed before this hidden Save.
+            for (const line of hiddenTrace) {
+              if (line.startsWith('> save ')) {
+                break;
+              }
+              trace.push(line);
             }
             const retryPort = sessionObjects?.port();
             const restored = core.restore(bytes, {

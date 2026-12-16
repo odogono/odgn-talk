@@ -860,6 +860,7 @@ func (b *Group) checkHello() error {
 	if err != nil {
 		return err
 	}
+	wantedHolds := true
 	wantedLoad := true
 	wantedQueue := wanted
 	features := append(slices.Clone(zigFeatures), zigOptionalFeatures...)
@@ -873,6 +874,11 @@ func (b *Group) checkHello() error {
 		features = append(features, zigSettlementsFeature, zigQueueFeature)
 	}
 	hello, err := b.send("hello", map[string]any{"protocol": 1, "features": features})
+	if err != nil {
+		wantedHolds = false
+		features = slices.DeleteFunc(features, func(feature any) bool { return feature == "target-holds-v1" })
+		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": features})
+	}
 	if err != nil {
 		// Older guests may support every earlier optional feature but not
 		// Load or queue fields. Keep those negotiations when falling back to
@@ -900,7 +906,7 @@ func (b *Group) checkHello() error {
 			case generated.EnvelopeFeatureLoadFieldsV1:
 				b.reg.load = wantedLoad
 			case "target-holds-v1":
-				b.reg.targetHolds = wantedElements
+				b.reg.targetHolds = wantedHolds
 			case "object-elements-v1":
 				b.reg.elements = wantedElements
 			case binary:

@@ -230,6 +230,43 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     expect(traced).toEqual(['trace-line']);
   });
 
+  test('a pre-hold guest keeps its earlier features and receives no target controls', () => {
+    const requests: string[] = [];
+    const transport: FrameTransport = {
+      memoryBytes: () => 0,
+      frameBytes(bytes) {
+        requests.push(decoder.decode(bytes));
+        const ref = requests.length;
+        if (ref === 1) {
+          return jsonBytes({
+            ref,
+            err: { kind: 'protocol error', detail: 'unsupported feature' },
+          });
+        }
+        return jsonBytes({
+          ref,
+          ok: ref === 2 ? defaultHello(['object-elements-v1']) : {},
+        });
+      },
+    };
+    const session = new Session(transport, emptyRegistry, false);
+    expect(session.elements).toBe(true);
+    expect(session.targetHolds).toBe(false);
+    expect(requests[0]).toContain('target-holds-v1');
+    expect(requests[1]).not.toContain('target-holds-v1');
+    const group = new WasmGroup(
+      {
+        session: () => session,
+        install: () => {},
+        recompile: lib => lib,
+        kind: () => undefined,
+      },
+      { name: 'demo' },
+    );
+    expect(() => group.holdTarget(null!)).toThrow('target-holds-v1');
+    expect(requests).toHaveLength(3);
+  });
+
   test('refuses a guest missing a required feature on hello', () => {
     const { transport } = scriptedTransport(() => ({ ref: 1, ok: {} }), {
       hello: {

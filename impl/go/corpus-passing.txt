@@ -28,6 +28,8 @@ cancellation/policy-dispatch-limits
 cancellation/queueing-policies
 cancellation/refused-host-crossings
 cancellation/replaced-wait-state
+cancellation/target-hold-crossing
+cancellation/target-holds
 capabilities/argument-labels
 capabilities/argument-labels-library
 capabilities/argument-labels-load-checks
@@ -405,6 +407,7 @@ save-restore/reissue-join-fuel-cutoff
 save-restore/send-and-wait-pair-restores
 save-restore/settle-answer-and-fail
 save-restore/settle-reissue-and-adopt
+save-restore/target-holds
 save-restore/unbound-grant-and-unresolved-object
 save-restore/uncaught-call-lost
 save-restore/unsettled-call-is-lost

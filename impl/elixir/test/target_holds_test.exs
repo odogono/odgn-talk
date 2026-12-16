@@ -50,4 +50,37 @@ defmodule NorthTalk.TargetHoldsTest do
       end
     end
   end
+
+  test "a property callback blocks the next request in the same Pump" do
+    owner = start_supervised!({NorthTalk, drive: :manual})
+    group = NorthTalk.new_group!(owner, "g", [])
+    {:ok, agent} = Agent.start_link(fn -> nil end)
+
+    kind =
+      ObjectKind.new("item",
+        props: %{
+          "poke" => [
+            get: fn state ->
+              :ok = NorthTalk.hold_target(group, Agent.get(state, & &1))
+              {:ok, 1}
+            end
+          ]
+        }
+      )
+
+    a = NorthTalk.object!(group, kind, "a", agent)
+    Agent.update(agent, fn _ -> a end)
+
+    NorthTalk.load!(group, "s", "on first\n return the poke of me\nend first\non second\n return 2\nend second",
+      owner: a
+    )
+
+    first = NorthTalk.send_request!(group, a, "first", [])
+    second = NorthTalk.send_request!(group, a, "second", [])
+    NorthTalk.pump!(group, now: ~U[2026-12-16 00:00:00Z])
+    assert {:ok, %Result{value: 1}} = NorthTalk.await(first)
+    :ok = NorthTalk.cancel_target(group, a)
+    NorthTalk.pump!(group, now: ~U[2026-12-16 00:00:00Z])
+    assert {:error, %ScriptError{outcome: "cancelled"}} = NorthTalk.await(second)
+  end
 end

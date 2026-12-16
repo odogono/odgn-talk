@@ -255,6 +255,7 @@ func newExecutionReplay(setup Setup, records []Record, roundTrip bool, readSourc
 	x := &executionReplay{records: records, roundTrip: roundTrip, readSource: readSource, inside: map[int]bool{}, deliveries: map[string]*replayDelivery{}, saves: map[string][]byte{}}
 	crossings := &crossingReplay{lines: &x.lines, inputs: map[string][][]int{}, roundTrip: roundTrip, adopted: map[string]bool{}, saveIDs: map[string]string{}, callers: map[string]string{}}
 	inPump, crossing := false, ""
+	targetFIFO := 0
 	for i, r := range records {
 		if r.Input && r.Name == "pump" && !(i+1 < len(records) && records[i+1].Name == "refused") {
 			inPump = true
@@ -281,6 +282,27 @@ func newExecutionReplay(setup Setup, records []Record, roundTrip bool, readSourc
 				return nil, fmt.Errorf("%s inside Pump has no Host crossing", r.Name)
 			}
 			queue := crossings.inputs[crossing]
+			// Release has no early record. Match it to the following block
+			// using the order of the queued inputs.
+			if r.Name == "block-target" {
+				for j := max(i+1, targetFIFO); j < len(records); j++ {
+					q := records[j]
+					if !q.Input {
+						continue
+					}
+					if q.Name == "pump" {
+						break
+					}
+					if q.Name == "release-target" {
+						queue[len(queue)-1] = append(queue[len(queue)-1], j)
+						x.inside[j] = true
+					}
+					if (q.Name == "hold-target" || q.Name == "cancel-target") && len(q.Fields) > 1 && q.Fields[1].Key == "blocked" {
+						targetFIFO = j + 1
+						break
+					}
+				}
+			}
 			queue[len(queue)-1] = append(queue[len(queue)-1], i)
 			x.inside[i] = true
 		}
@@ -907,6 +929,13 @@ func (x *executionReplay) apply(i int) error {
 						return fmt.Errorf("refused hidden Save changed execution state")
 					}
 					return nil
+				}
+				// A hidden Save flushes any pending target controls once.
+				for _, line := range crossings.hiddenLines {
+					if strings.HasPrefix(line, "> save ") {
+						break
+					}
+					*crossings.lines = append(*crossings.lines, line)
 				}
 				selected := []*talk.Library{}
 				for _, l := range libraries {
