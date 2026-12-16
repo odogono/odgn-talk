@@ -9,7 +9,7 @@ These are specified but not yet in the checked interfaces or executable Data Fil
 - `retireTarget` / `RetireTarget` / `talk_retire_target` / `retire_target` in `spec/embedding/talk.ts`, `spec/embedding/talk.go`, `talk.h` and the Elixir binding.
 - The Host error `target retired` in each binding's Host error type. `spec/data/host-errors.toml` already lists it.
 - Save format 7 in `spec/data/save-format.toml`: `object.retired` after `held`, and input tag 15 `retire target`.
-- `retire-target` and `target-retirement-v1` in `spec/data/envelope.toml` and the generated codecs.
+- `retire-target`, `target-retirement-v1` and the optional `delivery` field on the `host error` Report in `spec/data/envelope.toml` and the generated codecs.
 - Corpus cases for the [conformance scenarios](../../spec/11-the-trace-and-conformance.md#target-retirement-conformance-scenarios), with `spec/data/corpus.toml` entries.
 
 ## Children

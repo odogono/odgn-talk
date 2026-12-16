@@ -184,7 +184,9 @@ applies to it. The whole collection is read before `c` is first evaluated,
 including for `the first … whose`, which then stops testing at its match.
 `repeat for each thing in the elements of o` walks the list. A member
 disposed after the read is still given, and raises `object gone` where it is
-used, as any stored handle does.
+used, as any stored handle does. A [retired](target-retirement.md#reads-and-changes)
+member instead reads as Nothing, and still raises `object gone` when set or
+sent to.
 
 ## Embedding declarations
 

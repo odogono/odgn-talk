@@ -57,7 +57,11 @@ input, with no turn between them:
 
 Only step 2 is specific to the Target. The Stop in step 1 discards every Run
 in the owner's Script, including a child's Run whose message climbed to it,
-and its `stop` report lists them. A prior terminal outcome stands.
+and drops every message in that Script's mailbox. Its `stop` report lists
+them, and their waiting senders and Requests fail with `send failed`, reason
+`stopped`, as for any Stop. Step 2 then reaches only work that survived the
+Stop, such as a message for A queued in a live ancestor's mailbox, and ends
+it `cancelled`. A prior terminal outcome stands.
 
 Until the retirement drains, the object is not retired. Reads before the drain
 call the Host as usual, so the Host must keep its getters valid for the
@@ -67,7 +71,8 @@ unfinished Segment at cancellation.
 
 | Inputs in admission order for A | Result |
 | --- | --- |
-| Deliver X, retire, deliver Y | X ends `cancelled` if outstanding. Y is refused at drain with `target retired` |
+| Deliver X, retire, deliver Y, with A owning a Script | X is dropped by the owner Stop and listed in its `stop` report. Y is refused at drain with `target retired` |
+| Deliver X, retire, deliver Y, with A's messages routed to an ancestor | X ends `cancelled` if outstanding. Y is refused at drain with `target retired` |
 | Retire inside a callback, then a Script sends to A in the same Pump | The send cannot dispatch and is cancelled when the retirement drains |
 | Hold, retire | Earlier work ends, A is released and retired |
 | Retire, hold | A is retired. The hold is refused at drain with `invalid value` |
@@ -113,9 +118,15 @@ retired, the Delivery never routes to an ancestor's Owning Script.
   of its Target in FIFO order is refused at drain, like a
   [queued parent change](../09-embedding.md#host-objects). It starts no Run and
   joins no mailbox. The Pump adds a Host-error report with code
-  `target retired`. A Request or Decision rejects with that Host error. A
-  Delivery queued before the retirement drains first and is then cancelled
-  by its sweep.
+  `target retired` and `delivery`, the id the call returned, so a Host with
+  several pending Requests or Decisions can reject the right one. That
+  Request or Decision rejects with the Host error. Others in the same batch
+  stay pending. A Delivery queued before the retirement drains first and is
+  then ended by the owner Stop or the sweep, as
+  [above](#admission-and-draining).
+
+This is the only exception to chapter 9's guarantee that a Delivery accepted
+at the call [always joins its mailbox](../09-embedding.md#deliveries).
 
 A Broadcast is addressed to Scripts, so retirement never refuses one. A
 retired handle passed as an argument is an ordinary value.
@@ -156,7 +167,9 @@ An early admission writes `block-target object=… action=retire` under the
 [Target Hold placement rules](target-holds.md#trace-and-replay). The later
 queued line carries `blocked=yes` exactly for that admission. The step 1
 Stop and step 2 sweep write their ordinary records. A stale read writes its
-ordinary records with no Host crossing.
+ordinary records with no Host crossing. A conformance case covers a mixed
+batch: two Requests to different Targets, with only the second refused at
+drain, and the first still pending afterwards.
 
 A Host send refused at the call writes its input and a `refused` record with
 code `target retired`. One refused at drain keeps its queued-input placement
@@ -178,5 +191,7 @@ It joins the same-Group paused input allowlist with a distinct ref and uses
 the same framing as `dispose`, including under binary frames. An
 acknowledgement confirms admission only. `deliver`, `request` and `decide`
 replies carry the Host error `target retired` in their ordinary Host error
-form. A Group restored with retired objects or a pending retirement requires
+form. The `host error` Report gains an optional `delivery` text field after
+`detail`, present only for a drain-time refusal of a Delivery, Request or
+Decision. A Group restored with retired objects or a pending retirement requires
 the feature on its Message Layer connection.
