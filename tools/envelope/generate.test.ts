@@ -89,7 +89,7 @@ test('views and JSON-only vectors are checked against the catalogue', () => {
   unknownView.json_messages[0]!.reply = 'nowhere';
   expect(() => validateCatalogue(unknownView)).toThrow('Unknown reply view');
   const json = frames as Vector[];
-  const inspection = json.find(v => v.view === 'inspection')!;
+  const inspection = json.find(v => v.name === 'inspection')!;
   const extra = JSON.parse(inspection.tree) as {
     scripts: Record<string, unknown>[];
   };

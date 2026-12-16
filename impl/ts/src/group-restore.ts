@@ -186,6 +186,7 @@ export const restoreGroup = <G>(
     }
     const state = makeObject(kind, object.id, undefined);
     state.disposed = object.disposed;
+    state.held = object.held;
     group.objects.set(key, state);
     objects.push(state);
   }
@@ -1062,6 +1063,16 @@ const applyState = (
     }
   } else {
     importWaits(host, state, restored);
+    for (const { action } of inputs) {
+      if (action.k === 'target' && action.blocked) {
+        action.state.blocks = (action.state.blocks ?? 0) + 1;
+      }
+    }
+    if (inputs.some(i => i.action.k === 'target')) {
+      for (const input of inputs) {
+        input.traced = true;
+      }
+    }
     host.setInputs(inputs);
     for (const x of restored) {
       if (partial && changed.has(x.s.name)) {
@@ -1101,9 +1112,9 @@ const applyState = (
       unsettled: new Set(
         result.pending.map(p => p.id).filter(id => !settled.has(id)),
       ),
-      restored: true,
     });
   }
+  host.assign({ restored: true });
   // A restore reports every live Run and root afresh.
   host.accounting.resetReported();
 };
@@ -1423,6 +1434,30 @@ const inputOf = (
           true,
         ),
         action: { k: 'set-parent', child, up },
+      };
+    }
+    case 'hold target':
+    case 'release target':
+    case 'cancel target': {
+      const state = object(x.object) ?? invalidSave();
+      const control =
+        x.k === 'hold target'
+          ? 'hold'
+          : x.k === 'release target'
+            ? 'release'
+            : 'cancel';
+
+      return {
+        line: recordLine(
+          control + '-target',
+          [],
+          [
+            ['object', traceValue(state.handle.value)],
+            ['blocked', x.blocked ? 'yes' : null],
+          ],
+          true,
+        ),
+        action: { k: 'target', control, state, blocked: x.blocked },
       };
     }
     case 'dispose': {

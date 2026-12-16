@@ -46,7 +46,7 @@ const magic = "NTSV";
 /// and version 5 adds the `stepped iterator` slot variant (ADR 0200);
 /// it also reads version 1 to 4 saves, whose Operations read as asked `to` and
 /// whose Joins read with mode `all`, and no other.
-pub const format_version: u32 = 5;
+pub const format_version: u32 = 6;
 
 /// The sections, by tag; every one but `sources` and `suspension` is
 /// required.
@@ -1194,7 +1194,11 @@ const Saving = struct {
                 try s.object(p.object);
                 try s.object(p.parent);
             },
-            .dispose => |o| try s.object(o),
+            .dispose, .release_target => |o| try s.object(o),
+            .hold_target, .cancel_target => |v| {
+                try s.object(v.object);
+                try s.o.flag(v.blocked);
+            },
             .settle => |st| {
                 try s.o.name(st.id);
                 try s.resumeWith(st.with);
@@ -1400,6 +1404,7 @@ fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
         try s.object(x.parent);
         try o.flag(x.disposed);
         try o.optName(x.owner_of);
+        if (written >= 6) try o.flag(x.held);
     }
     Sections.end(&sections, &n, o);
     // 6: the calls a Run still waits on, with their arguments.
@@ -2608,6 +2613,7 @@ const Restoring = struct {
         const Tag3 = std.meta.Tag(machine.Input);
         const tag = try r.i.byte();
         if (tag == 255) return error.InvalidSave;
+        if (tag >= 12 and r.version < 6) return error.InvalidSave;
         const t = std.enums.fromInt(Tag3, tag + 1) orelse return error.InvalidSave;
         return switch (t) {
             .charge_request, .charge_refusal => error.InvalidSave,
@@ -2618,6 +2624,12 @@ const Restoring = struct {
             },
             .set_parent => .{ .set_parent = .{ .object = try r.object() orelse return error.InvalidSave, .parent = try r.object() } },
             .dispose => .{ .dispose = try r.object() orelse return error.InvalidSave },
+            .release_target => .{ .release_target = try r.object() orelse return error.InvalidSave },
+            .hold_target, .cancel_target => blk: {
+                const v: machine.TargetInput = .{ .object = try r.object() orelse return error.InvalidSave, .blocked = try r.i.flag() };
+                if (v.blocked) v.object.blocks += 1;
+                break :blk if (t == .hold_target) .{ .hold_target = v } else .{ .cancel_target = v };
+            },
             .settle => blk: {
                 const id = try r.ownedName();
                 errdefer a.free(id);
@@ -3021,6 +3033,7 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
         parent.* = try i.ref(object_count);
         o.disposed = try i.flag();
         if (try i.optName()) |x| o.owner_of = try a.dupe(u8, x);
+        if (r.version >= 6) o.held = try i.flag();
     }
     for (g.objects.items, parents) |o, p| {
         if (p) |x| o.parent = g.objects.items[x];
@@ -3264,6 +3277,7 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
             return e;
         };
     }
+    if (g.hasTargetInputs()) g.traced_inputs = inputs;
     try sectionAt(&header, i, .decisions);
     const open = try i.count();
     for (0..open) |_| {
@@ -3458,8 +3472,8 @@ fn discard(r: *Restoring, saved: []const Saved, out: *Discarded) Error!void {
     }
     // The input queue: each queued call's line is written before the
     // restore's, since it is never drained.
-    for (g.inputs.items) |x| {
-        g.writeInput(x);
+    for (g.inputs.items, 0..) |x, n| {
+        if (n >= g.traced_inputs) g.writeInput(x);
         switch (x) {
             .deliver => |d| {
                 if (d.delivery.id > 0) try dropped.append(a, d.delivery.id);
@@ -3470,6 +3484,8 @@ fn discard(r: *Restoring, saved: []const Saved, out: *Discarded) Error!void {
             else => {},
         }
     }
+    g.traced_inputs = 0;
+    for (g.objects.items) |o| o.blocks = 0;
     g.releaseInputs(g.inputs.items);
     g.inputs.clearRetainingCapacity();
     sorting.stable(u64, dropped.items, {}, std.sort.asc(u64));

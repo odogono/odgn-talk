@@ -1055,6 +1055,9 @@ func (g *Group) ObjectByID(kind, id string) (*Object, bool)
 // next Pump's reports.
 func (g *Group) SetParent(o, parent *Object) error // parent nil ends the chain
 func (g *Group) Dispose(o *Object) error
+func (g *Group) HoldTarget(o *Object) error
+func (g *Group) ReleaseTarget(o *Object) error
+func (g *Group) CancelTarget(o *Object) error
 
 // Message is what a Delivery carries. Handler and message names are one word.
 type Message struct {
@@ -1178,7 +1181,8 @@ func (g *Group) Fingerprint() [32]byte
 func (g *Group) Inspect() Inspection
 
 type Inspection struct {
-	Scripts []ScriptView // in load order
+	HeldTargets []ObjectRef
+	Scripts     []ScriptView // in load order
 }
 
 type ScriptView struct {

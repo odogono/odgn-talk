@@ -248,6 +248,8 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## The C API
 
+For [Target Holds](../../spec/embedding/target-holds.md), check callback admission, inspection and Save alongside the Group calls.
+
 - Implementation: [`talk.h`](include/talk.h), [exports](src/talk.zig)
 - Paths ([ADR 0184](../../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): `talk_path` with `talk_path_key`/`talk_path_pos` steps builds one, `talk_value_as_path` reads a step back
 - Rules: [embedding](../../spec/09-embedding.md), [`talk.go`](../../spec/embedding/talk.go)

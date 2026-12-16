@@ -246,6 +246,10 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `stop` | `script` | `reason`, `pc`? | stops a Script |
 | `revoke` | `script` | `grant` | revokes one of the Script's Grants |
 | `set-parent` |  | `object`, `parent` | sets a Host Object's parent |
+| `hold-target` |  | `object`, `blocked`? | holds work for the Target |
+| `release-target` |  | `object` | releases work for the Target |
+| `cancel-target` |  | `object`, `blocked`? | cancels outstanding work for the Target |
+| `block-target` |  | `object`, `action` | blocks new Segments during the current Pump |
 | `dispose` |  | `object` | disposes a Host Object |
 | `save` | `save` |  | saves the Group |
 | `restore` |  | `from`\*, `mismatch`?, `mailbox`?, `unbound`?, `withheld`?, `fingerprint`\*, `mode`\*, `reloaded`?\*, `pending`?\*, `disposed`?, `discarded`?\*, `dropped`?\*, `abandoned`?\* | restores a Group from a save |
@@ -318,6 +322,13 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `revoke` | `grant` | `id` | the granted name |
 | `set-parent` | `object` | `value` | the object |
 | `set-parent` | `parent` | `value` | its new parent, or `nothing` |
+| `hold-target` | `object` | `value` | the Target |
+| `hold-target` | `blocked` | `word` | the control already blocked its Target during a Pump: `yes` |
+| `release-target` | `object` | `value` | the Target |
+| `cancel-target` | `object` | `value` | the Target |
+| `cancel-target` | `blocked` | `word` | the control already blocked its Target during a Pump: `yes` |
+| `block-target` | `object` | `value` | the Target |
+| `block-target` | `action` | `word` | the control admitted during this Pump: `hold`, `cancel` |
 | `dispose` | `object` | `value` | the object |
 | `restore` | `from` | `id` | the save it restores |
 | `restore` | `mismatch` | `word` | the Host's policy for a mismatch, when it isn't to reject: `variables-only`, `reload-changed` |

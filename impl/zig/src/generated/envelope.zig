@@ -57,7 +57,7 @@ pub const json_messages: []const JsonMessage = &.{
     .{ .name = "inspect", .direction = .host_to_guest, .reply = "inspection", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false } } },
 };
 pub const views: []const View = &.{
-    .{ .name = "inspection", .fields = &.{.{ .name = "scripts", .kind = .views, .required = true, .view = "inspected-script" }} },
+    .{ .name = "inspection", .fields = &.{ .{ .name = "scripts", .kind = .views, .required = true, .view = "inspected-script" }, .{ .name = "heldTargets", .kind = .pairs, .required = false } } },
     .{ .name = "inspected-script", .fields = &.{ .{ .name = "name", .kind = .text, .required = true }, .{ .name = "disabledGrants", .kind = .texts, .required = false }, .{ .name = "forbidSuspension", .kind = .bool, .required = false }, .{ .name = "vars", .kind = .pairs, .required = true }, .{ .name = "runs", .kind = .views, .required = true, .view = "inspected-run" }, .{ .name = "mailbox", .kind = .views, .required = true, .view = "inspected-message" } } },
     .{ .name = "inspected-run", .fields = &.{ .{ .name = "id", .kind = .text, .required = true }, .{ .name = "status", .kind = .text, .required = true }, .{ .name = "handler", .kind = .text, .required = true }, .{ .name = "wait", .kind = .text, .required = false }, .{ .name = "until", .kind = .instant, .required = false }, .{ .name = "calls", .kind = .texts, .required = false } } },
     .{ .name = "inspected-message", .fields = &.{ .{ .name = "delivery", .kind = .text, .required = false }, .{ .name = "from", .kind = .text, .required = false }, .{ .name = "message", .kind = .message, .required = true } } },
@@ -396,6 +396,7 @@ pub const SettlementRecord = struct {
 /// The view `inspection`.
 pub const Inspection = struct {
     scripts: []const InspectedScript,
+    heldTargets: ?[]const Pair = null,
 };
 /// The view `inspected-script`.
 pub const InspectedScript = struct {

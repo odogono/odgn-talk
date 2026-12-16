@@ -374,6 +374,7 @@ pub const Session = struct {
     /// `group-exchanges-v1`: each Group has its own exchange.
     group_exchanges: bool = false,
     /// `object-elements-v1`: Object Kinds may declare a collection (#1143).
+    target_holds: bool = false,
     object_elements: bool = false,
     /// OOM inside a Host function, which cannot report it there.
     oom: bool = false,
@@ -2279,6 +2280,7 @@ fn helloReply(s: *Session, ref: i64) []u8 {
     o.raw(",\"saveFormat\":") catch {};
     o.text(v.save_format) catch return oomReply();
     o.raw(",\"features\":[\"paused-inputs-v1\",\"abandoned-before-needs-v1\",\"crossing-trace-v1\",\"climb-v1\",\"function-gone-v1\",\"function-metadata-v1\",\"core-message-v1\",\"standard-refinements-v1\",\"restore-bindings-v1\",\"analysis-v1\",\"group-exchanges-v1\",\"object-elements-v1\",\"queued-inputs-v1\"") catch return oomReply();
+    o.raw(",\"target-holds-v1\"") catch return oomReply();
     if (builtin.target.os.tag == .wasi) o.raw(",\"chunked-wasi-v1\"") catch return oomReply();
     if (s.inline_io != null) o.raw(",\"inline-inputs-v1\"") catch return oomReply();
     if (s.extension) |e| {
@@ -3404,6 +3406,9 @@ pub fn writeInspection(o: *Out, gpa: Allocator, i: *const talk.Inspection) (Allo
 const Inspected = struct {
     const Inspection = struct {
         of: *const talk.Inspection,
+        fn heldTargets(v: @This()) ?[]const talk.ObjectRef {
+            return if (v.of.held_targets_len == 0) null else v.of.held_targets[0..v.of.held_targets_len];
+        }
         fn scripts(v: @This()) []const talk.ScriptView {
             return v.of.scripts[0..v.of.scripts_len];
         }
@@ -3518,9 +3523,15 @@ fn writeViewItem(o: *Out, gpa: Allocator, comptime f: envelope.Field, value: any
             try o.raw("[");
             for (value, 0..) |pair, k| {
                 if (k > 0) try o.raw(",[") else try o.raw("[");
-                try o.text(pair.key.?[0..pair.key_len]);
-                try o.raw(",");
-                try o.value(pair.value);
+                if (@TypeOf(pair) == talk.ObjectRef) {
+                    try o.text(pair.kind[0..pair.kind_len]);
+                    try o.raw(",");
+                    try o.text(pair.id[0..pair.id_len]);
+                } else {
+                    try o.text(pair.key.?[0..pair.key_len]);
+                    try o.raw(",");
+                    try o.value(pair.value);
+                }
                 try o.raw("]");
             }
             try o.raw("]");
@@ -3716,7 +3727,18 @@ fn restoreReply(s: *Session, msg: Json, ref: i64, frame: []const u8) []u8 {
     const options: talk.RestoreOptions = .{ .name = handle_name.ptr, .name_len = handle_name.len, .trace = traceSink, .trace_context = &probe, .libraries = request.libraries.ptr, .libraries_len = request.libraries.len, .grants = Resolving.rebind, .grants_context = &resolving, .resolve = Resolving.resolve, .resolve_context = &resolving, .mismatch = request.mismatch, .keep_mailbox = request.keep_mailbox, .allocator = null, .memory_cap = std.math.maxInt(usize) };
     const code = Direct.restore(s.core, request.save.ptr, request.save.len, &options, &group, &result);
     Direct.restoreResultRelease(result);
-    if (group) |g| Direct.groupRelease(g);
+    if (group) |g| {
+        defer Direct.groupRelease(g);
+        if (!s.target_holds) {
+            const needs_holds = for (g.group.objects.items) |o| {
+                if (o.held) break true;
+            } else g.group.hasTargetInputs();
+            if (needs_holds) {
+                resolving.deinit();
+                return protocolError(s.gpa, ref, "target-holds-v1 required");
+            }
+        }
+    }
     if (resolving.oom) {
         resolving.deinit();
         return hostError(s.gpa, ref, .out_of_memory);
@@ -4425,6 +4447,8 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             var chunked_wasi = s.chunked_wasi;
             var analyses = s.analysis;
             var group_exchanges = s.group_exchanges;
+            var target_holds = s.target_holds;
+            var paused_inputs = false;
             var object_elements = s.object_elements;
             var queued_inputs = s.queued_inputs;
             var request_pump = s.request_pump;
@@ -4472,12 +4496,18 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     inline_inputs = true;
                 } else if (s.extension != null and std.mem.eql(u8, name, s.extension.?.feature)) {
                     extension_on = true;
+                } else if (std.mem.eql(u8, name, "target-holds-v1")) {
+                    target_holds = true;
+                } else if (std.mem.eql(u8, name, "paused-inputs-v1")) {
+                    paused_inputs = true;
                 } else if (std.mem.eql(u8, name, "standard-refinements-v1")) {
                     // This feature adds declaration and binding fields, with no per-Group state.
                 } else if (!std.mem.eql(u8, name, "paused-inputs-v1") and !std.mem.eql(u8, name, "restore-bindings-v1")) return protocolError(s.gpa, ref, "unsupported feature");
             }
             if (settlements and !request_pump) return protocolError(s.gpa, ref, "settlements-fields-v1 needs request-pump-fields-v1");
             if (queue_fields and !request_pump) return protocolError(s.gpa, ref, "queue-fields-v1 needs request-pump-fields-v1");
+            if (target_holds and !s.target_holds and !paused_inputs) return protocolError(s.gpa, ref, "target-holds-v1 needs paused-inputs-v1");
+            s.target_holds = target_holds;
             s.request_pump = request_pump;
             s.callbacks = callbacks;
             s.settlements = settlements;
@@ -4548,6 +4578,16 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
         return objectReply(s, msg, ref);
     } else if (std.mem.eql(u8, m, "set-parent")) {
         return objectInputReply(s, msg, ref, false);
+    } else if (messageIn(m, &.{ "hold-target", "release-target", "cancel-target" })) {
+        if (!s.target_holds) return protocolError(s.gpa, ref, "target-holds-v1 required");
+        const entry = groupOf(s, msg) orelse return hostError(s.gpa, ref, .invalid_value);
+        const object = objectOf(entry, field(msg, "object") orelse return hostError(s.gpa, ref, .invalid_value)) orelse return hostError(s.gpa, ref, .invalid_value);
+        const code = if (std.mem.eql(u8, m, "hold-target")) Direct.holdTarget(entry.group, object) else if (std.mem.eql(u8, m, "release-target")) Direct.releaseTarget(entry.group, object) else Direct.cancelTarget(entry.group, object);
+        if (code != .ok) return hostError(s.gpa, ref, code);
+        var o = Out.init(s.gpa);
+        defer o.deinit();
+        beginOk(&o, ref) catch return oomReply();
+        return finishOk(s, &o, entry);
     } else if (std.mem.eql(u8, m, "dispose")) {
         return objectInputReply(s, msg, ref, true);
     } else if (std.mem.eql(u8, m, "compile-library")) {
@@ -4656,7 +4696,7 @@ fn pausedAdmission(s: *Session, msg: Json, ref: i64, m: []const u8, paused: Paus
     // admitted.
     const input: exchange.Input = if (messageIn(m, &.{ "load", "reload", "extend", "add-library", "replace-library", "pump", "save", "fingerprint", "state-fingerprint", "inspect", "grants", "counters" }))
         .worker
-    else if (messageIn(m, &.{ "deliver", "request", "broadcast", "decide", "call", "set-parent", "dispose", "stop", "cancel-run", "rewind-run", "revoke", "answer", "fail", "cancel-delivery", "cancel-correlated", "queued-inputs", "request-charge", "settle", "object", "libraries" }))
+    else if (messageIn(m, &.{ "deliver", "request", "broadcast", "decide", "call", "set-parent", "dispose", "hold-target", "release-target", "cancel-target", "stop", "cancel-run", "rewind-run", "revoke", "answer", "fail", "cancel-delivery", "cancel-correlated", "queued-inputs", "request-charge", "settle", "object", "libraries" }))
         .admitted
     else
         .other;

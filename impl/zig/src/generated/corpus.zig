@@ -661,6 +661,85 @@ pub const corpus: CorpusTable = .{
             },
         },
         .{
+            .name = "hold-target",
+            .input = true,
+            .ids = &.{},
+            .is = "holds work for the Target",
+            .key = &.{
+                .{
+                    .key = "object",
+                    .type = "value",
+                    .is = "the Target",
+                },
+                .{
+                    .key = "blocked",
+                    .type = "word",
+                    .is = "the control already blocked its Target during a Pump",
+                    .words = &.{
+                        "yes",
+                    },
+                    .optional = true,
+                },
+            },
+        },
+        .{
+            .name = "release-target",
+            .input = true,
+            .ids = &.{},
+            .is = "releases work for the Target",
+            .key = &.{
+                .{
+                    .key = "object",
+                    .type = "value",
+                    .is = "the Target",
+                },
+            },
+        },
+        .{
+            .name = "cancel-target",
+            .input = true,
+            .ids = &.{},
+            .is = "cancels outstanding work for the Target",
+            .key = &.{
+                .{
+                    .key = "object",
+                    .type = "value",
+                    .is = "the Target",
+                },
+                .{
+                    .key = "blocked",
+                    .type = "word",
+                    .is = "the control already blocked its Target during a Pump",
+                    .words = &.{
+                        "yes",
+                    },
+                    .optional = true,
+                },
+            },
+        },
+        .{
+            .name = "block-target",
+            .input = true,
+            .ids = &.{},
+            .is = "blocks new Segments during the current Pump",
+            .key = &.{
+                .{
+                    .key = "object",
+                    .type = "value",
+                    .is = "the Target",
+                },
+                .{
+                    .key = "action",
+                    .type = "word",
+                    .is = "the control admitted during this Pump",
+                    .words = &.{
+                        "hold",
+                        "cancel",
+                    },
+                },
+            },
+        },
+        .{
             .name = "dispose",
             .input = true,
             .ids = &.{},

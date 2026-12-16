@@ -141,6 +141,7 @@ export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
             id: o.handle.id,
             parent: ref(o.parent),
             disposed: o.disposed,
+            held: o.held,
             ownerOf:
               o.owner !== null &&
               g.scripts.some(s => s.name === o.owner && s.owner === o)
@@ -326,6 +327,12 @@ const inputRecord = (
         k: 'set parent',
         object: ref(action.child),
         parent: ref(action.up),
+      };
+    case 'target':
+      return {
+        k: `${action.control} target`,
+        object: ref(action.state),
+        blocked: action.blocked,
       };
     case 'dispose':
       return { k: 'dispose', object: ref(action.state) };

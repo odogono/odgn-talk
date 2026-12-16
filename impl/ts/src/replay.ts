@@ -1022,6 +1022,7 @@ const driveReplay = function* (
         !refused &&
         !line.startsWith('> stop ') &&
         !line.startsWith('> cancel-run ') &&
+        !line.startsWith('> block-target ') &&
         !line.startsWith('> rewind-run ')
       ) {
         break;
@@ -1513,6 +1514,27 @@ const driveReplay = function* (
             value(r.fields.get('object')!).asObject()!,
             parent ? value(parent).asObject() : undefined,
           );
+          break;
+        }
+        case 'block-target':
+        case 'hold-target':
+        case 'release-target':
+        case 'cancel-target': {
+          if (r.fields.has('blocked')) {
+            break;
+          }
+          const object = value(r.fields.get('object')!).asObject()!;
+          const action =
+            r.name === 'block-target'
+              ? r.fields.get('action')
+              : r.name.split('-')[0];
+          if (action === 'hold') {
+            group.holdTarget(object);
+          } else if (action === 'release') {
+            group.releaseTarget(object);
+          } else {
+            group.cancelTarget(object);
+          }
           break;
         }
         case 'dispose':

@@ -82,6 +82,8 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Public embedding API
 
+For [Target Holds](../../spec/embedding/target-holds.md), check callback admission, inspection and Save alongside the Group calls.
+
 - Implementation: [declarations](../../spec/embedding/talk.go) mirrored by the root package
 - Rules: [Embedding](../../spec/09-embedding.md)
 - Tests and cases: [API comparison](internal/apicheck/api_test.go): a root export absent from `talk.go`, or a signature that differs, fails; declare new exports there first. `bun tools/zig/api.ts` also requires each `talk.go` name to have its C declaration in [`talk.h`](../zig/include/talk.h), so add both in one PR, or keep an experimental API unexported

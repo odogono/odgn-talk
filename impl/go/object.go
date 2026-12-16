@@ -198,6 +198,29 @@ func (g *Group) Dispose(o *Object) error {
 	return g.dispose(o)
 }
 
+// HoldTarget prevents new Segments for o, including later in this Pump.
+func (g *Group) HoldTarget(o *Object) error { return g.targetControl("hold-target", o) }
+
+// ReleaseTarget releases o at the next input drain.
+func (g *Group) ReleaseTarget(o *Object) error { return g.targetControl("release-target", o) }
+
+// CancelTarget ends outstanding work for o without running Script cleanup.
+func (g *Group) CancelTarget(o *Object) error { return g.targetControl("cancel-target", o) }
+
+func (g *Group) targetControl(m string, o *Object) error {
+	if o == nil || o.group != g {
+		return &HostError{WrongGroup, "Object does not belong to Group"}
+	}
+	if !g.reg.targetHolds {
+		return reactorUnsupported("target-holds-v1")
+	}
+	if _, err := g.send(m, map[string]any{"object": zigObject(o)}); err != nil {
+		return err
+	}
+	g.ready()
+	return nil
+}
+
 const ParentCycle HostErrorCode = "parent cycle"
 
 func (*HostError) isReport() {}

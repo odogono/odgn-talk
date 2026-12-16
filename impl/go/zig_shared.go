@@ -31,7 +31,8 @@ type zigRegistry struct {
 	definitionsMu sync.Mutex
 	definitions   map[*CapabilityDef]string
 	// elements is whether the guest offered object-elements-v1 (#1143).
-	elements bool
+	elements    bool
+	targetHolds bool
 	// binary is whether the guest took request-pump-fields-v1 (#1245), so
 	// Request, Function call and Pump frames are binary.
 	binary bool

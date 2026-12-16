@@ -7,7 +7,7 @@ import { Sha256, sha256Bytes } from './sha256';
 
 export const saveMagic = 'NTSV';
 /** The save format this Core writes; it also reads versions 1–4 (chapter 10). */
-export const saveFormat = 5;
+export const saveFormat = 6;
 
 /** The sections, by tag. Every one but `sources` is required. */
 export const saveSections = {

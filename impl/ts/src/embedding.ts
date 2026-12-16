@@ -99,11 +99,13 @@ export type Group = {
     now: bigint,
     o?: PumpOptions & CancellationOptions & { limits?: LimitOverride },
   ): PumpedRequest;
+  cancelTarget(o: HostObject): void;
   decide(to: HostObject, m: Message, o?: CancellationOptions): Deciding;
   decideBroadcast(m: Message, o?: CancellationOptions): Deciding;
   deliver(to: HostObject, m: Message): string;
   dispose(o: HostObject): void;
   fingerprint(): Uint8Array;
+  holdTarget(o: HostObject): void;
   inspect(): Inspection;
   libraries(): Library[];
   load(o: LoadOptions): Script;
@@ -116,6 +118,7 @@ export type Group = {
   ): HostObject<N>;
   objectById(kind: string, id: string): HostObject | undefined;
   pump(now: bigint, o?: PumpOptions): PumpResult;
+  releaseTarget(o: HostObject): void;
   replaceLibrary(
     l: Library,
     carry: CarryOver,

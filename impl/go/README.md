@@ -19,6 +19,10 @@ The archived [comparison probe](../../spikes/go-zig-binding/README.md) and the
 measured before the switch. Language behaviour is the
 [Zig guide](../zig/README.md)'s and the Spec's.
 
+## Target Holds
+
+Use `g.HoldTarget(o)`, `g.ReleaseTarget(o)`, `g.CancelTarget(o)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature.
+
 ## Install
 
 ```sh

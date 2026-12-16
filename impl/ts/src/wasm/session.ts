@@ -62,6 +62,7 @@ export const features = [
 
 /** Features this Host uses when the guest offers them (#1143). */
 export const optionalFeatures = [
+  'target-holds-v1',
   'object-elements-v1',
   requestPumpFeature,
   callbacksFeature,
@@ -134,6 +135,7 @@ export class Session {
   readonly #coordinators = new Map<SegmentCoordinator, string>();
   readonly #kinds = new Set<string>();
   readonly #libraries = new Set<string>();
+  readonly targetHolds: boolean;
   /** Whether the guest accepts Object Collection declarations. */
   readonly elements: boolean;
   readonly requestPump: boolean;
@@ -192,6 +194,7 @@ export class Session {
       ],
     });
     const offered = new Set(textsOf(field(hello, 'features')));
+    this.targetHolds = offered.has('target-holds-v1');
     this.elements = offered.has('object-elements-v1');
     this.requestPump = offered.has(requestPumpFeature);
     this.callbacks = binary && offered.has(callbacksFeature);

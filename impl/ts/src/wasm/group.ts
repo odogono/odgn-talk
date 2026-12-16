@@ -501,6 +501,21 @@ export class WasmGroup implements Group {
     });
   }
 
+  holdTarget(o: HostObject) {
+    this.#targetControl('hold-target', o);
+  }
+  releaseTarget(o: HostObject) {
+    this.#targetControl('release-target', o);
+  }
+  cancelTarget(o: HostObject) {
+    this.#targetControl('cancel-target', o);
+  }
+  #targetControl(m: string, o: HostObject) {
+    if (!this.#session.targetHolds) {
+      throw new Error('talk.wasm lacks target-holds-v1');
+    }
+    this.control(m, { object: this.#held(o) });
+  }
   dispose(o: HostObject): void {
     this.control('dispose', { object: this.#held(o) });
   }
@@ -600,6 +615,13 @@ export class WasmGroup implements Group {
     const ok = this.worker('inspect', encodeJsonMessage('inspect', {}));
     const view = decodeJsonView('inspection', ok);
     return {
+      ...(view.heldTargets?.length
+        ? {
+            heldTargets: view.heldTargets.map(
+              ([kind, id]): [string, string] => [kind, textOf(id)!],
+            ),
+          }
+        : {}),
       scripts: view.scripts.map(s => ({
         name: s.name,
         ...(s.disabledGrants?.length

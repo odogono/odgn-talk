@@ -2,9 +2,7 @@
 
 This is the normative contract for [chapter 9](../09-embedding.md#target-holds).
 [ADR 0206](../../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md)
-records the rationale. For this feature the declarations and format extensions
-below take precedence over the checked interfaces and generated tables until
-their [coordinated activation](../../docs/handoffs/2563-target-holds.md).
+records the rationale. See the [handoff](../../docs/handoffs/2563-target-holds.md) for release status.
 
 ## Identity and scope
 

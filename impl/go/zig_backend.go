@@ -99,7 +99,7 @@ var zigFeatures = []any{"paused-inputs-v1", "abandoned-before-needs-v1", "crossi
 
 // zigOptionalFeatures are used when the guest offers them: Object Collection
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
-var zigOptionalFeatures = []any{"object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
+var zigOptionalFeatures = []any{"target-holds-v1", "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
 func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
@@ -899,6 +899,8 @@ func (b *Group) checkHello() error {
 			switch zigText(offered) {
 			case generated.EnvelopeFeatureLoadFieldsV1:
 				b.reg.load = wantedLoad
+			case "target-holds-v1":
+				b.reg.targetHolds = wantedElements
 			case "object-elements-v1":
 				b.reg.elements = wantedElements
 			case binary:

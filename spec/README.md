@@ -40,7 +40,7 @@ Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-st
 
 ## Target Holds
 
-[Target Holds](embedding/target-holds.md) specifies how the Host blocks, releases and cancels work by Target within a Script Group. [ADR 0206](../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md) records the rationale. The [handoff](../docs/handoffs/2563-target-holds.md) lists the staged interfaces and Data Files.
+[Target Holds](embedding/target-holds.md) specifies how the Host blocks, releases and cancels work by Target within a Script Group. [ADR 0206](../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md) records the rationale. The [handoff](../docs/handoffs/2563-target-holds.md) tracks release and review status.
 
 ## Metered Operations
 

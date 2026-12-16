@@ -127,6 +127,18 @@ defmodule NorthTalk do
   @doc "The handle of a Group's Host Object by its Kind's name and id, or `:error`."
   def object_by_id(%Group{} = group, kind, id), do: group_call(group, :input, {:object_by_id, kind, id})
 
+  @doc "Prevents new Segments for this Target, including later in the current Pump."
+  def hold_target(%Group{} = group, %NorthTalk.Object{} = object),
+    do: group_call(group, :input, {:target_control, "hold-target", object})
+
+  @doc "Releases held work at the next input drain."
+  def release_target(%Group{} = group, %NorthTalk.Object{} = object),
+    do: group_call(group, :input, {:target_control, "release-target", object})
+
+  @doc "Cancels outstanding work for this Target without Script cleanup."
+  def cancel_target(%Group{} = group, %NorthTalk.Object{} = object),
+    do: group_call(group, :input, {:target_control, "cancel-target", object})
+
   @doc "Sets a Host Object's parent on its Message Path, or clears it with `nil`."
   def set_parent(%Group{} = group, %NorthTalk.Object{} = object, parent),
     do: group_call(group, :input, {:set_parent, object, parent})
@@ -467,6 +479,9 @@ defmodule NorthTalk do
         object: 5,
         set_parent: 3,
         dispose: 2,
+        hold_target: 2,
+        release_target: 2,
+        cancel_target: 2,
         grant: 2,
         grant: 3,
         new_group: 3,

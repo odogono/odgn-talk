@@ -180,7 +180,7 @@ func (executionBackend) Support(c Case) string {
 				}
 			}
 		}
-		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|dispose|set-parent|call-value|", "|"+r.Name+"|") {
+		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|hold-target|release-target|cancel-target|block-target|dispose|set-parent|call-value|", "|"+r.Name+"|") {
 			return r.Name + " replay belongs to a later Go step"
 		}
 	}
@@ -276,7 +276,7 @@ func newExecutionReplay(setup Setup, records []Record, roundTrip bool, readSourc
 			x.inside[i] = true
 			continue
 		}
-		if inPump && r.Input && (r.Name == "stop" || r.Name == "cancel-run" || r.Name == "rewind-run") {
+		if inPump && r.Input && (r.Name == "block-target" || r.Name == "stop" || r.Name == "cancel-run" || r.Name == "rewind-run") {
 			if crossing == "" {
 				return nil, fmt.Errorf("%s inside Pump has no Host crossing", r.Name)
 			}
@@ -429,6 +429,27 @@ func (x *executionReplay) apply(i int) error {
 			if _, ok := err.(*talk.HostError); !ok && err != talk.ErrMailboxFull {
 				return err
 			}
+		}
+	case "hold-target", "release-target", "cancel-target", "block-target":
+		if fields["blocked"].Raw == "yes" {
+			return nil
+		}
+		ref := fields["object"].Value.Object()
+		if ref == nil {
+			return fmt.Errorf("target control requires Object")
+		}
+		o := x.objects[objectRef{ref.Kind, ref.ID}]
+		name := r.Name
+		if name == "block-target" {
+			name = fields["action"].Raw + "-target"
+		}
+		switch name {
+		case "hold-target":
+			return x.g.HoldTarget(o)
+		case "release-target":
+			return x.g.ReleaseTarget(o)
+		case "cancel-target":
+			return x.g.CancelTarget(o)
 		}
 	case "dispose":
 		ref := fields["object"].Value.Object()

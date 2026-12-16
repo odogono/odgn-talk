@@ -551,6 +551,7 @@ export const envelopeViews: readonly EnvelopeView[] = [
         view: 'inspected-script',
         required: true,
       },
+      { name: 'heldTargets', kind: 'pairs', required: false },
     ],
   },
   {
@@ -920,6 +921,7 @@ export type EnvelopeSettlementRecord = {
 /** The view `inspection`. */
 export type EnvelopeInspection = {
   readonly scripts: readonly EnvelopeInspectedScript[];
+  readonly heldTargets?: readonly (readonly [string, Json])[];
 };
 /** The view `inspected-script`. */
 export type EnvelopeInspectedScript = {

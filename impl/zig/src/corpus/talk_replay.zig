@@ -6,7 +6,7 @@ const c = @import("talk-c");
 const northtalk = @import("northtalk");
 const case_setup = northtalk.corpus_case;
 
-const step1_inputs = [_][]const u8{ "load", "deliver", "request", "pump", "vars", "counters", "stub", "stub-effect", "decide", "broadcast", "decide-broadcast", "answer", "fail", "set-parent", "dispose", "add-library", "revoke", "cancel-run", "cancel-delivery", "stop", "rewind-run", "call-value", "reload", "extend", "replace-library", "save", "restore", "settle", "charge-request" };
+const step1_inputs = [_][]const u8{ "load", "deliver", "request", "pump", "vars", "counters", "stub", "stub-effect", "decide", "broadcast", "decide-broadcast", "answer", "fail", "set-parent", "hold-target", "release-target", "cancel-target", "block-target", "dispose", "add-library", "revoke", "cancel-run", "cancel-delivery", "stop", "rewind-run", "call-value", "reload", "extend", "replace-library", "save", "restore", "settle", "charge-request" };
 
 /// Why talk.h can't replay the case yet, or null.
 pub fn supports(a: std.mem.Allocator, setup: []const u8, trace: []const u8) ?[]const u8 {
@@ -674,6 +674,11 @@ fn crossInput(x: *Crossing, line: []const u8) !void {
             if (!std.mem.eql(u8, want, id[0..len])) return error.MalformedCase;
         } else if (code == c.TALK_OK) return error.MalformedCase;
         return;
+    }
+    if (std.mem.eql(u8, name, "block-target")) {
+        const o = x.store.named(field(input, "object") orelse return error.MalformedCase) orelse return error.MalformedCase;
+        const action = field(input, "action") orelse return error.MalformedCase;
+        return check(if (std.mem.eql(u8, action, "hold")) c.talk_hold_target(x.group, o) else c.talk_cancel_target(x.group, o));
     }
     if (std.mem.eql(u8, name, "set-parent")) {
         const o = x.store.named(field(input, "object") orelse return error.MalformedCase) orelse return error.MalformedCase;
@@ -2014,6 +2019,11 @@ pub const Host = struct {
             // A refusal at the call is in the Trace as a `refused` record.
             const code = c.talk_set_parent(h.group, o, parent);
             if (code != c.TALK_PARENT_CYCLE and code != c.TALK_INVALID_VALUE) try check(code);
+        } else if (std.mem.eql(u8, name, "hold-target") or std.mem.eql(u8, name, "release-target") or std.mem.eql(u8, name, "cancel-target")) {
+            if (field(input, "blocked") == null) {
+                const o = store.named(field(input, "object").?) orelse return error.MalformedCase;
+                try check(if (std.mem.eql(u8, name, "hold-target")) c.talk_hold_target(h.group, o) else if (std.mem.eql(u8, name, "release-target")) c.talk_release_target(h.group, o) else c.talk_cancel_target(h.group, o));
+            }
         } else if (std.mem.eql(u8, name, "dispose")) {
             try check(c.talk_dispose(h.group, store.named(field(input, "object").?) orelse return error.MalformedCase));
         } else if (std.mem.eql(u8, name, "deliver") or std.mem.eql(u8, name, "request") or std.mem.eql(u8, name, "decide")) {

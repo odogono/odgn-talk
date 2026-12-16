@@ -1573,6 +1573,9 @@ bool talk_value_as_object(talk_group *g, const talk_value *v, talk_object **out)
  * a parent of NULL ends the chain. */
 talk_host_error_code talk_set_parent(talk_group *g, talk_object *o, talk_object *parent);
 talk_host_error_code talk_dispose(talk_group *g, talk_object *o);
+talk_host_error_code talk_hold_target(talk_group *g, talk_object *o);
+talk_host_error_code talk_release_target(talk_group *g, talk_object *o);
+talk_host_error_code talk_cancel_target(talk_group *g, talk_object *o);
 /* A Delivery or Request to a Host Object: it goes to the object's Owning
  * Script, or its nearest ancestor's, when the queue is drained. */
 talk_host_error_code talk_deliver(talk_group *g, talk_object *to, const talk_message *m, talk_owned_bytes *id);
@@ -1951,6 +1954,8 @@ typedef struct talk_script_view {
 typedef struct talk_inspection {
     const talk_script_view *scripts; /* in load order */
     size_t scripts_len;
+    const talk_object_ref *held_targets;
+    size_t held_targets_len;
 } talk_inspection;
 
 /* Inspects the Group between Pumps, as the Host Input vars, which writes a

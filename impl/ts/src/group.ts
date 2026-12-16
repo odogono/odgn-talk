@@ -403,6 +403,7 @@ export type MessageView = {
   message: Message;
 };
 export type Inspection = {
+  heldTargets?: [string, string][];
   scripts: {
     disabledGrants?: string[];
     forbidSuspension?: true;
@@ -570,6 +571,12 @@ export type InputAction =
     }
   | { child: ObjectState; k: 'set-parent'; up: ObjectState | null }
   | { k: 'dispose'; state: ObjectState }
+  | {
+      blocked: boolean;
+      control: 'hold' | 'release' | 'cancel';
+      k: 'target';
+      state: ObjectState;
+    }
   | { id: string; k: 'settle'; settlement: Settlement }
   | { k: 'charge'; q: QueuedCharge };
 // An admitted charge request, until the Pump that processes it ends.
@@ -583,6 +590,7 @@ type QueuedCharge = {
 export type QueuedInput = {
   action: InputAction;
   line: string | (() => string);
+  traced?: boolean;
   urgent?: boolean;
 };
 
@@ -1006,6 +1014,29 @@ export class TsGroup implements Group {
       ...this.snapshot(),
       sources: o.sources ?? 'embedded',
     });
+    // A saved target control needs its FIFO position as well as any early
+    // block. Do not select Broadcast recipients before the actual drain.
+    if (this.trace && this.inputs.some(i => i.action.k === 'target')) {
+      for (const input of this.inputs.slice()) {
+        if (input.traced) {
+          continue;
+        }
+        const a = input.action;
+        input.traced = true;
+        this.trace(
+          a.k === 'broadcast'
+            ? recordLine(
+                a.decision ? 'decide-broadcast' : 'broadcast',
+                [a.id],
+                messageFields(a.m),
+                true,
+              )
+            : typeof input.line === 'string'
+              ? input.line
+              : input.line(),
+        );
+      }
+    }
     this.trace?.(recordLine('save', [id], [], true));
     return bytes;
   }
@@ -1425,36 +1456,98 @@ export class TsGroup implements Group {
         if ('run' in item) {
           this.cancelRunning(s, item);
         } else {
-          s.queue = s.queue.filter(q => q !== item);
-          d.unsubscribe?.();
-          this.trace?.(
-            recordLine(
-              'run',
-              [],
-              [
-                ['outcome', 'cancelled'],
-                ['delivery', d.id],
-                ['broadcast', d.broadcast ?? null],
-                ['fn', d.fn ? traceValue(d.fn) : null],
-                ['fuel', '0'],
-                ['alloc', '0'],
-              ],
-            ),
-          );
-          this.drainReports.push({
-            kind: 'run end',
-            script: s.name,
-            ...(d.id ? { delivery: d.id } : {}),
-            ...(d.broadcast ? { broadcast: d.broadcast } : {}),
-            outcome: 'cancelled',
-            fuel: 0,
-            alloc: 0,
-          });
-          this.seal(d, {
-            verdict: 'undecided',
-            undecided: { script: s.name, outcome: 'cancelled' },
-          });
-          this.answer(d, { kind: 'cancelled' });
+          this.cancelQueued(s, d);
+        }
+      }
+    }
+  }
+
+  private cancelQueued(s: ScriptState, d: Delivery) {
+    s.queue = s.queue.filter(q => q !== d);
+    d.unsubscribe?.();
+    if (d.id) {
+      this.trace?.(
+        recordLine(
+          'run',
+          [],
+          [
+            ['outcome', 'cancelled'],
+            ['delivery', d.id],
+            ['broadcast', d.broadcast ?? null],
+            ['fn', d.fn ? traceValue(d.fn) : null],
+            ['fuel', '0'],
+            ['alloc', '0'],
+          ],
+        ),
+      );
+      this.drainReports.push({
+        kind: 'run end',
+        script: s.name,
+        ...(d.id ? { delivery: d.id } : {}),
+        ...(d.broadcast ? { broadcast: d.broadcast } : {}),
+        outcome: 'cancelled',
+        fuel: 0,
+        alloc: 0,
+      });
+    }
+    this.seal(d, {
+      verdict: 'undecided',
+      undecided: { script: s.name, outcome: 'cancelled' },
+    });
+    this.answer(d, { kind: 'cancelled' });
+  }
+
+  private targetOf(s: ScriptState, d: Delivery) {
+    return d.fn ? null : (d.target ?? s.owner);
+  }
+
+  private blocked(s: ScriptState, d: Delivery) {
+    const o = this.targetOf(s, d);
+    return o?.held || !!o?.blocks;
+  }
+
+  // Preemption retains the current Segment's exclusive turn (ADR 0004).
+  private eligible(s: ScriptState) {
+    return s.queue.findIndex(q =>
+      'run' in q
+        ? (!q.resuming && !q.cleanupReady) || !this.blocked(s, q.delivery)
+        : !this.blocked(s, q),
+    );
+  }
+
+  private cancelTargetWork(state: ObjectState) {
+    const runs = [...this.holders()]
+      .filter(({ s, running }) => this.targetOf(s, running.delivery) === state)
+      .map(entry => ({
+        ...entry,
+        order: this.accounting.savedRow(entry.running.id)!.order,
+      }))
+      .sort((a, b) => a.order - b.order);
+    for (const { s, running } of runs) {
+      const { run } = running;
+      const pending = run.discard(
+        'cancelled',
+        running.parked || running.resuming || running.cleanupReady,
+      );
+      this.finalizeEffects(running, true);
+      if (run.effectStateUnknown) {
+        this.stopUnknownEffects();
+        return;
+      }
+      this.forgetWait(s, running);
+      s.queue = s.queue.filter(q => q !== running);
+      this.debugController?.ended(run);
+      for (const id of pending) {
+        this.trace?.(recordLine('abandon', [id], []));
+      }
+      const outcome: Outcome = { kind: 'cancelled' };
+      const { handler, fallback } = this.handlerOf(s, running, outcome);
+      this.endRun(s, running, outcome, this.drainReports, handler, fallback);
+    }
+    for (const s of this.scripts) {
+      for (const q of s.queue) {
+        if (!('run' in q) && this.targetOf(s, q) === state) {
+          this.cancelQueued(s, q);
         }
       }
     }
@@ -1620,6 +1713,24 @@ export class TsGroup implements Group {
         }
         break;
       }
+      case 'target': {
+        const { state, control, blocked } = action;
+        if (blocked) {
+          state.blocks = (state.blocks ?? 0) - 1;
+        }
+        if (control === 'hold' && state.disposed) {
+          this.drainReports.push({ kind: 'host error', code: 'invalid value' });
+          this.trace?.(
+            recordLine('refused', [], [['code', '"invalid value"']]),
+          );
+          break;
+        }
+        if (control === 'cancel') {
+          this.cancelTargetWork(state);
+        }
+        state.held = control === 'hold';
+        break;
+      }
       case 'dispose':
         action.state.disposed = true;
         if (action.state.owner) {
@@ -1627,6 +1738,10 @@ export class TsGroup implements Group {
             this.scripts.find(s => s.name === action.state.owner)!,
             'owner disposed',
           );
+        }
+        if (action.state.held) {
+          this.cancelTargetWork(action.state);
+          action.state.held = false;
         }
         break;
     }
@@ -3056,6 +3171,9 @@ export class TsGroup implements Group {
     const from = delivery.from?.split('/')[0] ?? null;
     let fuel = 0;
     for (const waiter of this.waits.waitersOf(s)) {
+      if (this.blocked(s, waiter.running.delivery)) {
+        continue;
+      }
       const before = waiter.running.run.fuel;
       const records = waiter.running.run.records.length;
       const fired = waiter.running.run.matchEvent(
@@ -3879,6 +3997,52 @@ export class TsGroup implements Group {
     });
   }
 
+  holdTarget(o: HostObject) {
+    this.targetControl(o, 'hold');
+  }
+  releaseTarget(o: HostObject) {
+    this.targetControl(o, 'release');
+  }
+  cancelTarget(o: HostObject) {
+    this.targetControl(o, 'cancel');
+  }
+
+  private targetControl(o: HostObject, control: 'hold' | 'release' | 'cancel') {
+    const state = this.held(o);
+    const object = traceValue(o.value);
+    const blocked = this.pumping && control !== 'release' && !state.disposed;
+    const line = recordLine(
+      control + '-target',
+      [],
+      [
+        ['object', object],
+        ['blocked', blocked ? 'yes' : null],
+      ],
+      true,
+    );
+    if (state.disposed && control === 'hold') {
+      this.recordRefusal(line, 'invalid value');
+      throw new HostError('invalid value', 'disposed target');
+    }
+    if (blocked) {
+      state.blocks = (state.blocks ?? 0) + 1;
+      this.pushInput({
+        urgent: true,
+        action: { k: 'record' },
+        line: recordLine(
+          'block-target',
+          [],
+          [
+            ['object', object],
+            ['action', control],
+          ],
+          true,
+        ),
+      });
+    }
+    this.queueInput({ line, action: { k: 'target', control, state, blocked } });
+  }
+
   // The nearest Owning Script from an object up its parents, skipping
   // disposed objects (chapter 5, The Message Path).
   private route(
@@ -4045,10 +4209,27 @@ export class TsGroup implements Group {
     const outputLines: string[] = [];
     this.drainingTrace = outputLines;
     try {
+      if (firstRestorePump) {
+        const unresolved = [...this.objects.values()]
+          .filter(o => o.disposed && o.held)
+          .sort(
+            (a, b) =>
+              compareText(a.handle.kind.name, b.handle.kind.name) ||
+              compareText(a.handle.id, b.handle.id),
+          );
+        for (const state of unresolved) {
+          this.cancelTargetWork(state);
+          state.held = false;
+        }
+      }
       for (const input of drained) {
         // A deferred line also selects Broadcast recipients at drain time, so
         // it runs with no Trace sink; other deferred lines are only text.
-        if (typeof input.line === 'string') {
+        if (input.traced) {
+          if (input.action.k === 'broadcast') {
+            this.broadcastLine(input.action);
+          }
+        } else if (typeof input.line === 'string') {
           inputLines.push(input.line);
         } else if (this.trace || input.action.k === 'broadcast') {
           inputLines.push(input.line());
@@ -4144,6 +4325,13 @@ export class TsGroup implements Group {
         if (!s.queue.length || sliced(s) || capped() || this.rewound) {
           continue;
         }
+        const index = this.eligible(s);
+        if (index < 0) {
+          continue;
+        }
+        if (index > 0) {
+          s.queue.unshift(...s.queue.splice(index, 1));
+        }
         progress = true;
         yield* this.turn(
           s,
@@ -4172,7 +4360,7 @@ export class TsGroup implements Group {
       ? 'rewound'
       : this.scripts.length && this.scripts.every(s => s.stopped)
         ? 'stopped'
-        : this.scripts.some(s => s.queue.length)
+        : this.scripts.some(s => this.eligible(s) >= 0)
           ? 'sliced'
           : 'idle';
     this.rewound = false;
@@ -5332,7 +5520,11 @@ export class TsGroup implements Group {
         ),
       };
     });
-    return { scripts };
+    const heldTargets = [...this.objects.values()]
+      .filter(o => o.held || o.blocks)
+      .map(({ handle }): [string, string] => [handle.kind.name, handle.id])
+      .sort(([a, b], [c, d]) => compareText(a, c) || compareText(b, d));
+    return heldTargets.length ? { scripts, heldTargets } : { scripts };
   }
 }
 

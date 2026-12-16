@@ -1829,6 +1829,7 @@ pub export fn talk_save(g: *Group, out: *Buffer) HostErrorCode {
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     g.group.flushChargeRefusals();
+    if (!snapshot.effectsPending(&g.group)) g.group.traceSavedInputs();
     g.group.saves += 1;
     g.group.write("> save s{d}\n", .{g.group.saves});
     if (snapshot.effectsPending(&g.group)) {
@@ -2332,7 +2333,7 @@ pub const ScriptView = extern struct {
     mailbox_len: usize,
     forbid_suspension: bool = false,
 };
-pub const Inspection = extern struct { scripts: [*]const ScriptView, scripts_len: usize };
+pub const Inspection = extern struct { scripts: [*]const ScriptView, scripts_len: usize, held_targets: [*]const ObjectRef = &.{}, held_targets_len: usize = 0 };
 
 /// An Inspection and the arena its views live in. The values it shows are
 /// retained until it is released.
@@ -2414,7 +2415,15 @@ fn inspect(g: *machine.Group, x: *Inspecting) !void {
             .forbid_suspension = s.forbid_suspension,
         };
     }
-    x.view = .{ .scripts = scripts.ptr, .scripts_len = scripts.len };
+    var held: std.ArrayList(ObjectRef) = .empty;
+    for (g.objects.items) |o| if (o.held or o.blocks > 0) try held.append(a, .{ .kind = o.kind.name.ptr, .kind_len = o.kind.name.len, .id = o.id.ptr, .id_len = o.id.len });
+    sorting.stable(ObjectRef, held.items, {}, struct {
+        fn less(_: void, p: ObjectRef, q: ObjectRef) bool {
+            const order = std.mem.order(u8, p.kind[0..p.kind_len], q.kind[0..q.kind_len]);
+            return if (order == .eq) std.mem.order(u8, p.id[0..p.id_len], q.id[0..q.id_len]) == .lt else order == .lt;
+        }
+    }.less);
+    x.view = .{ .scripts = scripts.ptr, .scripts_len = scripts.len, .held_targets = held.items.ptr, .held_targets_len = held.items.len };
 }
 
 fn runNumber(id: []const u8) u64 {
@@ -2494,6 +2503,10 @@ pub const direct = struct {
     pub const groupObjectWithParent = talk_group_object_with_parent;
     pub const setParent = talk_set_parent;
     pub const dispose = talk_dispose;
+    pub const holdTarget = talk_hold_target;
+    pub const releaseTarget = talk_release_target;
+    pub const cancelTarget = talk_cancel_target;
+
     pub const objectById = talk_object_by_id;
     pub const deliver = talk_deliver;
     pub const request = talk_request;
@@ -4286,6 +4299,21 @@ export fn talk_cancel_delivery(g: *Group, id: ?[*]const u8, len: usize) HostErro
     return .ok;
 }
 
+fn targetControl(g: *Group, o: *objects.Object, action: machine.TargetControl) HostErrorCode {
+    if (g.memory.refused) return .out_of_memory;
+    if (!g.owns(o)) return .wrong_group;
+    g.group.targetControl(o, action) catch |err| return status(err);
+    return .ok;
+}
+export fn talk_hold_target(g: *Group, o: *objects.Object) HostErrorCode {
+    return targetControl(g, o, .hold);
+}
+export fn talk_release_target(g: *Group, o: *objects.Object) HostErrorCode {
+    return targetControl(g, o, .release);
+}
+export fn talk_cancel_target(g: *Group, o: *objects.Object) HostErrorCode {
+    return targetControl(g, o, .cancel);
+}
 export fn talk_dispose(g: *Group, o: *objects.Object) HostErrorCode {
     if (g.memory.refused) return .out_of_memory;
     if (!g.owns(o)) return .wrong_group;
