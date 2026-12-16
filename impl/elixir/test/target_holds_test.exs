@@ -1,7 +1,7 @@
 defmodule NorthTalk.TargetHoldsTest do
   use ExUnit.Case, async: true
   @moduletag :target_holds
-  alias NorthTalk.{ObjectKind, Result, ScriptError}
+  alias NorthTalk.{Capability, ObjectKind, Result, ScriptError}
 
   for action <- [:release_target, :cancel_target] do
     test "#{action} preserves sibling progress and settles pending work" do
@@ -83,5 +83,69 @@ defmodule NorthTalk.TargetHoldsTest do
     :ok = NorthTalk.cancel_target(group, a)
     NorthTalk.pump!(group, now: ~U[2026-12-16 00:00:00Z])
     assert {:error, %ScriptError{outcome: "cancelled"}} = NorthTalk.await(second)
+  end
+
+  for phase <- [:commit, :rollback] do
+    test "holding the current Target lets its Segment finish #{phase}" do
+      owner = start_supervised!({NorthTalk, drive: :manual, fuel_slice: 0})
+      group = NorthTalk.new_group!(owner, "g", [])
+      obj = NorthTalk.object!(group, ObjectKind.new("item", props: %{}), "a", nil)
+      test = self()
+
+      hook = fn phase, _ ->
+        send(test, {:effect, phase})
+        :ok
+      end
+
+      hold = fn [], _ ->
+        :ok = NorthTalk.hold_target(group, obj)
+        {:ok, nil}
+      end
+
+      cap =
+        Capability.from_functions(
+          "world",
+          %{"pause" => {[result: "nothing", segment_bound: true], hold}},
+          coordinator: fn _ -> hook end
+        )
+
+      :ok = NorthTalk.define_capability!(owner, cap)
+      finish = if unquote(phase) == :commit, do: "return 1", else: "repeat forever\n  end repeat"
+
+      NorthTalk.load!(
+        group,
+        "s",
+        """
+        on first
+          ask world to pause
+          #{finish}
+        end first
+        on second
+          return 2
+        end second
+        """,
+        owner: obj,
+        grants: %{"world" => NorthTalk.grant!(owner, "world")},
+        limits: [fuel_per_run: 500]
+      )
+
+      first = NorthTalk.send_request!(group, obj, "first", [])
+      second = NorthTalk.send_request!(group, obj, "second", [])
+      now = ~U[2026-12-16 00:00:00Z]
+      NorthTalk.pump!(group, now: now)
+      assert_received {:effect, :begin}
+      assert_received {:effect, unquote(phase)}
+
+      case unquote(phase) do
+        :commit -> assert {:ok, %Result{value: 1}} = NorthTalk.await(first, 0)
+        :rollback -> assert {:error, %ScriptError{outcome: "limit fault"}} = NorthTalk.await(first, 0)
+      end
+
+      assert {:error, %NorthTalk.HostError{code: "timeout"}} = NorthTalk.await(second, 0)
+      :ok = NorthTalk.release_target(group, obj)
+      NorthTalk.pump!(group, now: now)
+      assert {:ok, %Result{value: 2}} = NorthTalk.await(second, 0)
+      refute_received {:effect, _}
+    end
   end
 end
