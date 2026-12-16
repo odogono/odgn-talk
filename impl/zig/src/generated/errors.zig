@@ -414,7 +414,7 @@ pub const errors: ErrorsTable = .{
             .fields = &.{
                 "object",
             },
-            .raised_when = "A `send … to` reaches a disposed Host Object, or names a Script the Group doesn't hold, or a property or the collection of a disposed object is read or set; `object` is the object, or the Script's name as text",
+            .raised_when = "A `send … to` reaches a disposed Host Object, or names a Script the Group doesn't hold, or a property or the collection of a disposed object is read or set, except that a retired object's properties and collection read as Nothing or empty (Target Retirement); `object` is the object, or the Script's name as text",
             .sources = &.{
                 "ADR 0016",
                 "ADR 0017",

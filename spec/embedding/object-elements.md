@@ -71,7 +71,9 @@ its receiver. Neither form changes `it` by itself or suspends.
   selector kind/integrality first, then receiver kind, disposal and collection
   support, in that order. A non-object receiver raises `wrong kind`, with
   `expected: "object"`. A disposed receiver raises `object gone`, even for
-  selector 0. A live receiver with no collection raises `out of domain`, with
+  selector 0, unless it is [retired](target-retirement.md#reads-and-changes):
+  a retired receiver passes this check and, once its collection support is
+  checked, reads as an empty collection without a callback. A live receiver with no collection raises `out of domain`, with
   `function` `"element"` for a reference or `"number of elements"` for a count,
   and `value` the receiver. It is not an empty collection. A count applies
   the same receiver checks without a selector.
@@ -162,7 +164,8 @@ read only as `the "elements" of o`.
 
 It applies the count's receiver checks, in the same order, with `function`
 `"elements"` for `out of domain`; a non-object receiver, including a list,
-raises `wrong kind` with `expected: "object"`. It then calls `Count` once
+raises `wrong kind` with `expected: "object"`. A retired receiver whose
+Object Kind has a collection gives `[]` without a callback. Otherwise it then calls `Count` once
 and `At` once for each position from 1 to the count, in order, and gives the
 list. An empty collection gives `[]` after only `Count`. An `At` that gives
 Nothing for a position below the count is `host error`, since `Count` and
@@ -181,7 +184,9 @@ applies to it. The whole collection is read before `c` is first evaluated,
 including for `the first … whose`, which then stops testing at its match.
 `repeat for each thing in the elements of o` walks the list. A member
 disposed after the read is still given, and raises `object gone` where it is
-used, as any stored handle does.
+used, as any stored handle does. A [retired](target-retirement.md#reads-and-changes)
+member instead reads as Nothing, and still raises `object gone` when set or
+sent to.
 
 ## Embedding declarations
 

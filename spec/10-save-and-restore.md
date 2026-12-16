@@ -15,7 +15,7 @@ Catch dispatch can be saved at any instruction boundary, including ordinary catc
 
 ## Saving
 
-The [Target Hold extensions](embedding/target-holds.md#save-and-restore) specify version 6, including its compatibility with older saves, the held bit on each object, pending inputs and resolution of held objects.
+The [Target Hold extensions](embedding/target-holds.md#save-and-restore) specify version 6, including its compatibility with older saves, the held bit on each object, pending inputs and resolution of held objects. The staged [Target Retirement extensions](embedding/target-retirement.md#save-and-restore) specify version 7, adding a retired bit on each object and a `retire target` input.
 
 - **When:** `Save` is a worker call, attempted whenever the Group is Quiescent, which is always between Pumps. If any Capability Scope or Segment participant is live, an asynchronous metered call is pending, a charge request is unresolved (even after its call ends), or fatal effect uncertainty stopped the Group, it returns Host Error `effects pending`, produces no snapshot and does not drain inputs, close resources or advance execution ([ADR 0049](../docs/adr/0049-live-host-effects-prevent-saving.md)). A save can only be attempted during a Pump from inside it, which is the Host error `reentrant call`. The Core has no notion of paused.
 - **Preempted Runs** can be saved when they hold no live scopes or participants. A Run a Fuel Slice or the Group's Fuel cap cut mid-Segment is saved mid-Segment, with its segment base, so a later Limit Fault still rolls it back correctly ([ADR 0006](../docs/adr/0006-limit-faults-roll-back-the-segment.md)).

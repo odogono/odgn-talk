@@ -38,7 +38,7 @@ Every catalogue field has one meaning. `at` is always the source position the Co
 - **`host error`:** narrows ADR 0015.
   - An uncaught `host error` ends the Run as `errored`, with its error map, and `on error` fires as for any error.
   - The embedding interface drops the `HostErrored` / `"host error"` outcome. The Host-side detail still goes in the `call failed` report.
-- **`object gone`:** narrows ADR 0016. Reading or setting a property of a disposed Host Object raises it with `{object}`, before the Host's `Get` or `Set` runs.
+- **`object gone`:** narrows ADR 0016. Reading or setting a property of a disposed Host Object raises it with `{object}`, before the Host's `Get` or `Set` runs. [ADR 0207](0207-a-retired-target-refuses-sends-and-reads-as-nothing.md) later makes a retired object's reads give Nothing; setting still raises.
 - **Reserved keys and declared codes:** narrows ADRs 0017 and 0026, and the embedding interface from #72.
   - A Host `Fail`'s `Data` may not use `code`, `message`, `at`, `capability`, `operation`, `index` or `during`. `errors.toml` lists them once.
   - An Operation Declaration's error codes are enforced when it lists them, as ADR 0017 says. A `Fail` with any other code becomes `host error`. The `ErrorDecl` comment from #72, which said the Core doesn't check, is corrected.

@@ -415,7 +415,7 @@ var Errors = ErrorsTable{
 			Fields: []string{
 				"object",
 			},
-			RaisedWhen: "A `send … to` reaches a disposed Host Object, or names a Script the Group doesn't hold, or a property or the collection of a disposed object is read or set; `object` is the object, or the Script's name as text",
+			RaisedWhen: "A `send … to` reaches a disposed Host Object, or names a Script the Group doesn't hold, or a property or the collection of a disposed object is read or set, except that a retired object's properties and collection read as Nothing or empty (Target Retirement); `object` is the object, or the Script's name as text",
 			Sources: []string{
 				"ADR 0016",
 				"ADR 0017",
