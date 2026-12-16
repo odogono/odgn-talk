@@ -191,11 +191,6 @@ defmodule NorthTalk.Owner do
     :ok
   end
 
-  # Temporary compatibility for the current Hex pin (#2563). A new pin
-  # automatically retires v5. Target controls still require negotiation.
-  defp supported_save_format?("zig/5"), do: NorthTalk.Artifact.release() == "reactor-v0.39.0"
-  defp supported_save_format?(format), do: format == NorthTalk.Artifact.save_format()
-
   defp check_versions(versions) do
     features = versions["features"] || []
     missing = NorthTalk.Artifact.required_features() -- features
@@ -204,7 +199,7 @@ defmodule NorthTalk.Owner do
       not is_binary(versions["core"]) ->
         {:error, %HostError{code: "incompatible core", detail: inspect(plain(versions))}}
 
-      not supported_save_format?(versions["saveFormat"]) ->
+      versions["saveFormat"] != NorthTalk.Artifact.save_format() ->
         {:error,
          %HostError{
            code: "incompatible core",

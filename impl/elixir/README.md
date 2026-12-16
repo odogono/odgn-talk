@@ -6,7 +6,7 @@ It supports Elixir 1.17 or later on OTP 27 or later, with Wasmex 0.15.1. To chan
 
 ## Target Holds
 
-Use `NorthTalk.hold_target(group, object)`, `NorthTalk.release_target(group, object)`, `NorthTalk.cancel_target(group, object)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature. The pinned reactor 0.39.0 lacks this feature. Set `NORTH_TALK_WASM` to a reactor built from this tree until the package pin advances.
+Use `NorthTalk.hold_target(group, object)`, `NorthTalk.release_target(group, object)`, `NorthTalk.cancel_target(group, object)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature. The pinned [reactor 0.40.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.40.0) supports these calls. An override must support both `target-holds-v1` and `paused-inputs-v1` to use them.
 
 ## Installing
 
