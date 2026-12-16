@@ -55,7 +55,8 @@ A Script handles ordinary errors with `try … catch … finally … end try`. A
   - `finally` is a clause of `try`. A Handler may also end in `finally`, which is sugar for wrapping its whole body.
   - It may contain no Suspension Points, checked at load.
   - It runs on completion and on errors, on the Run's own budgets. An error inside it replaces the error in flight, and the old error goes in the new map's `during` field.
-  - It runs on cancellation (`, replacing`, `CancelRun`, a cancelled `Request`) after the current Segment is rolled back (ADR 0006), innermost first, all under one Cleanup Budget. An error or an exhausted Cleanup Budget ends the remaining cleanup, outer blocks included, and the Run still reports `cancelled`, with `cleanup failed` and the code in the report and Trace.
+  - It runs on ordinary cancellation (`, replacing`, `CancelRun`, a cancelled `Request`) after the current Segment is rolled back (ADR 0006), innermost first, all under one Cleanup Budget. An error or an exhausted Cleanup Budget ends the remaining cleanup, outer blocks included, and the Run still reports `cancelled`, with `cleanup failed` and the code in the report and Trace.
+  - [ADR 0206](0206-cancelling-work-by-target-skips-script-cleanup.md) amends this rule. Target cancellation skips `finally` so cleanup cannot change the Host's world after deletion.
   - It never runs on a Limit Fault or Stop Script.
 - **What `catch` never sees:** cancellation, Limit Faults and Stop Script. A `catch e` in a loop can't soak up any of them.
 - **Guards:** an error in a Guard skips the clause and is invisible to `try`, `on error` and reports. The same applies to Guards on `catch` clauses. The Trace records the skip with the code. A failed test in `let` stays an ordinary `no match` error (ADR 0010).
@@ -64,7 +65,7 @@ A Script handles ordinary errors with `try … catch … finally … end try`. A
   - The new instructions are `throw`, `rethrow` and `end-cleanup`.
   - Catch clause tests lower to the same per-node Destructuring tests as dispatch. When none matches, the code ends in `rethrow`.
   - ADR 0010's Guard regions become `guard` entries whose target is the next clause.
-  - `finally` is inlined on the normal path and reached through its entry on the error and cancellation paths.
+  - `finally` is inlined on the normal path and reached through its entry on the error and ordinary cancellation paths.
   - Unwinding walks frames, including own-Script Handler calls, and is charged per frame popped under a Cost Model formula. A Run that can't pay faults at the `throw`.
   - The order and layout of the Unwind Table are part of the normative lowering and the canonical disassembly.
 - **Reports and Trace:**

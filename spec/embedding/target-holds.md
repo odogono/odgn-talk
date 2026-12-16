@@ -101,6 +101,12 @@ Script's FIFO work queue select the first eligible item, skipping blocked
 items in place. A held ready Run retains its position. Newly ready Runs join
 as usual. Release neither requeues work nor repeats dispatch or a Segment.
 
+If A changes parent while held, its message remains in the old mailbox.
+Stop or Reload of the old Script can still discard it under the usual
+mailbox rules. Release alone leaves it there. When selected for dispatch,
+a surviving message follows the current Message Path and transfers to the
+tail of the new receiver's mailbox if the nearest Owning Script changed.
+
 A Fuel Slice or Group cap can interrupt an already started Segment. That
 Segment, including already started cleanup, continues before any other work
 of its Script across as many Pumps as needed. A hold alone cannot interleave
@@ -108,7 +114,10 @@ another Run into it. If cancellation drains while it is unfinished, roll it
 back before any further instruction. If it ended first, preserve its committed
 effects and cancel only outstanding work.
 
-Held Runs still count for `, queued`, `, dropping` and `, replacing`. A
+**Shared clauses limit independent progress.** Held Runs still count for
+`, queued`, `, dropping` and `, replacing`. If A occupies a parent's
+`, queued` clause, B can dispatch but parks in that clause until A ends.
+Releasing A alone does not promote B. Other clauses remain eligible. A
 parked Run keeps its clause position. Promotion follows the usual rules
 even if the promoted Run is held. Ordinary cancellation abandons pending
 calls as usual, but a new cleanup Segment waits for release. Target
@@ -118,7 +127,10 @@ rewound message remains subject to its Target Hold.
 
 A held `wait for` observer skips each incoming observation entirely. It
 spends no test Fuel, captures no event and cannot seal a Decision. Never
-replay missed observations. Broadcast interest and recipient selection stay
+replay missed observations. Release preserves the subscription. If the
+only `ready` was dispatched to B during A's hold, A's `wait for ready`
+without a timeout can remain suspended indefinitely. A later matching
+message after release can still wake it. Broadcast interest and recipient selection stay
 unchanged. A message held before dispatch has not yet been observed by anyone.
 
 Continue settling answers, failures, Join Members, charges, abandonment and

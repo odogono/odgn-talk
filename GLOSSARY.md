@@ -677,6 +677,10 @@ _Avoid_: receiver, sender, source
 A temporary restriction the **Host** places on one **Host Object** in a **Script Group**. It prevents new **Segments** from starting for messages and **Runs** with that **Target**, including messages accepted during the hold.
 _Avoid_: Script pause, object lock
 
+**Target cancellation**:
+The **Host** ending outstanding work for one **Target** without running Script cleanup. It ends any **Target Hold** and leaves the object available for future messages.
+_Avoid_: disposal, Stop
+
 **Broadcast**:
 A Delivery to every Script in a Group that currently wants the message, through a Handler for it or a pending `wait for`. It never climbs a Message Path.
 _Avoid_: publish, fan-out, multicast
@@ -772,7 +776,7 @@ The end of a Run caused by exceeding a resource limit. A Script can never catch 
 _Avoid_: out-of-memory, resource error, exception
 
 **Cleanup Budget**:
-The small, Host-set Fuel allowance on which a cancelled Run's `finally` blocks run after its Segment is rolled back. When it runs out, cleanup just ends.
+The **Host**-set **Fuel** allowance shared by a **Run**'s `finally` blocks during ordinary cancellation. Cleanup ends when it runs out, and **Target cancellation** skips Script cleanup entirely.
 _Avoid_: grace period, finaliser budget
 
 **Clock**:

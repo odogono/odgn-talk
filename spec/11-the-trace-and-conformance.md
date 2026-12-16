@@ -913,7 +913,10 @@ cases in addition to ordinary and cross-Core Save and Restore replays.
    change, a passed message, a direct Script message, a send to `me`, an
    independent Function Value and nested sends in both directions. Check
    that B can complete for a held or cancelled sender A. Preserve ordinary
-   mailbox admission limits and the order of held messages.
+   mailbox admission limits and the order of held messages. Reparent A while
+   held. Check the old mailbox until selection after release, then transfer
+   to the new mailbox's tail. Repeat with Stop of the old Script before release
+   and verify that its discarded message never transfers.
 3. **Within a Pump.** Hold in an Operation, property and Segment callback
    before another dispatch or resume with no intervening Host call. Include
    an already executing Segment, preemption across Pumps and cancellation
@@ -925,7 +928,11 @@ cases in addition to ordinary and cross-Core Save and Restore replays.
    and an earlier Stop. Verify the same ordering through paused and inline
    admission. Refuse an unsupported guest before mutating the Group.
 5. **Waiting and policy.** Exercise each Queueing Policy, including promotion
-   and replacement. Skip a held observer of another Target's Decision without
+   and replacement. Hold A while it occupies a parent's `, queued` clause.
+   Check that B parks in that clause, work in another clause proceeds and B
+   runs once A ends. Dispatch `ready` to B during A's untimed `wait for ready`
+   in the shared Script while A is held. Release must leave A waiting until
+   another `ready` is dispatched. Skip a held observer of another Target's Decision without
    spending test Fuel or sealing it. Answer a pending call at 95 before its
    deadline of 100, release at 110 and observe the answer. Reverse the race
    with an expired timer and late reply. Include a Join with a pending sibling.
