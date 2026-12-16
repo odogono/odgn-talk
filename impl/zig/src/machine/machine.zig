@@ -2991,13 +2991,21 @@ pub const Group = struct {
         return false;
     }
 
+    fn sealedCancellation(g: *const Group, input: Input) bool {
+        return switch (input) {
+            .cancel_delivery => |id| g.decided.contains(id),
+            .cancel_broadcast => |id| g.decided_broadcasts.contains(id),
+            else => false,
+        };
+    }
+
     pub fn traceSavedInputs(g: *Group) void {
         if (!g.hasTargetInputs()) return;
         const end = g.inputs.items.len;
         while (g.traced_inputs < end) {
             const input = g.inputs.items[g.traced_inputs];
             g.traced_inputs += 1;
-            g.writeInput(input);
+            if (!g.sealedCancellation(input)) g.writeInput(input);
         }
     }
 
@@ -3184,13 +3192,11 @@ pub const Group = struct {
         // leaves no record: a Message Layer Host learns of the seal only
         // from the Pump's reports.
         var kept: usize = 0;
-        for (g.batch.items) |input| {
-            const sealed = switch (input) {
-                .cancel_delivery => |id| g.decided.contains(id),
-                .cancel_broadcast => |id| g.decided_broadcasts.contains(id),
-                else => false,
-            };
-            if (sealed) continue;
+        var traced: usize = 0;
+        for (g.batch.items, 0..) |input, i| {
+            if (g.sealedCancellation(input)) continue;
+            // Count only the saved prefix that survives compaction.
+            if (i < g.traced_inputs) traced += 1;
             g.batch.items[kept] = input;
             kept += 1;
         }
@@ -3218,7 +3224,7 @@ pub const Group = struct {
             .dispose => |o| for (g.scripts.items) |x| if (x.owner == o) try stopping.append(g.gpa, x),
             else => {},
         };
-        for (g.batch.items[@min(g.batch.items.len, g.traced_inputs)..]) |input| g.writeInput(input);
+        for (g.batch.items[traced..]) |input| g.writeInput(input);
         g.traced_inputs = 0;
         if (g.trace != null) {
             const shown = try model.dates.string(g.scratch.allocator(), model.dates.fields(clock), true);

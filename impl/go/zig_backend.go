@@ -3,6 +3,7 @@ package northtalk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"runtime"
@@ -97,9 +98,11 @@ func zigEngine() *zigwasm.Engine {
 // zigFeatures are the guest protocol features the adapter requests and requires.
 var zigFeatures = []any{"paused-inputs-v1", "abandoned-before-needs-v1", "crossing-trace-v1", "climb-v1", "function-gone-v1", "function-metadata-v1", "core-message-v1", "standard-refinements-v1", "inline-inputs-v1", "restore-bindings-v1", "group-exchanges-v1", "queued-inputs-v1", "chunked-wasi-v1"}
 
+const zigTargetHoldsFeature = "target-holds-v1"
+
 // zigOptionalFeatures are used when the guest offers them: Object Collection
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
-var zigOptionalFeatures = []any{"target-holds-v1", "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
+var zigOptionalFeatures = []any{zigTargetHoldsFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
 func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
@@ -874,12 +877,12 @@ func (b *Group) checkHello() error {
 		features = append(features, zigSettlementsFeature, zigQueueFeature)
 	}
 	hello, err := b.send("hello", map[string]any{"protocol": 1, "features": features})
-	if err != nil {
+	if errors.Is(err, errUnsupportedFeature) {
 		wantedHolds = false
-		features = slices.DeleteFunc(features, func(feature any) bool { return feature == "target-holds-v1" })
+		features = slices.DeleteFunc(features, func(feature any) bool { return feature == zigTargetHoldsFeature })
 		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": features})
 	}
-	if err != nil {
+	if errors.Is(err, errUnsupportedFeature) {
 		// Older guests may support every earlier optional feature but not
 		// Load or queue fields. Keep those negotiations when falling back to
 		// JSON Load and queued inputs.
@@ -891,7 +894,7 @@ func (b *Group) checkHello() error {
 		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": features})
 	}
 	wantedElements := true
-	if err != nil {
+	if errors.Is(err, errUnsupportedFeature) {
 		// A guest refuses a feature it does not know, leaving its session
 		// unchanged, so ask again without the optional ones.
 		wanted = false
@@ -905,7 +908,7 @@ func (b *Group) checkHello() error {
 			switch zigText(offered) {
 			case generated.EnvelopeFeatureLoadFieldsV1:
 				b.reg.load = wantedLoad
-			case "target-holds-v1":
+			case zigTargetHoldsFeature:
 				b.reg.targetHolds = wantedHolds
 			case "object-elements-v1":
 				b.reg.elements = wantedElements

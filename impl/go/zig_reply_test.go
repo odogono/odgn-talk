@@ -365,3 +365,18 @@ func TestZigBackendReplyReaderAppliesDecodeFailureAtReceipt(t *testing.T) {
 		})
 	}
 }
+
+func TestHelloFallbackRequiresUnsupportedFeature(t *testing.T) {
+	for _, tc := range []struct {
+		reply string
+		retry bool
+	}{
+		{`{"kind":"protocol error","detail":"unsupported feature"}`, true},
+		{`{"kind":"protocol error","detail":"invalid protocol"}`, false},
+		{`{"kind":"host error","code":"invalid value","detail":"unsupported feature"}`, false},
+	} {
+		if err := zigFailure(zigReply(tc.reply)); errors.Is(err, errUnsupportedFeature) != tc.retry {
+			t.Errorf("unexpected fallback for %s: %v", tc.reply, err)
+		}
+	}
+}

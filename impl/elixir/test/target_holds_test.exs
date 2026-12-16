@@ -1,5 +1,6 @@
 defmodule NorthTalk.TargetHoldsTest do
   use ExUnit.Case, async: true
+  @moduletag :target_holds
   alias NorthTalk.{ObjectKind, Result, ScriptError}
 
   for action <- [:release_target, :cancel_target] do

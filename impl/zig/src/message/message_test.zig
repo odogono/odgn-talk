@@ -351,6 +351,39 @@ test "incoming frames have no nesting cap and preserve the Session" {
     _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"ignored\":\"{s}\\\"\\\\\"}}", .{ 4, text }));
 }
 
+test "each hello requesting Target Holds must also request paused inputs" {
+    const s = Session.init(std.testing.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    try std.testing.expectEqualStrings("protocol error", try errKind(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"target-holds-v1\"]}}", .{1})));
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"target-holds-v1\",\"paused-inputs-v1\"]}}", .{2}));
+    try std.testing.expectEqualStrings("protocol error", try errKind(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"target-holds-v1\"]}}", .{3})));
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"restore-bindings-v1\"]}}", .{4}));
+    try std.testing.expect(s.target_holds);
+}
+
+test "a sealed cancellation before a saved hold does not hide a later delivery" {
+    const s = Session.init(std.testing.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"target-holds-v1\",\"paused-inputs-v1\"]}}", .{1}));
+    _ = try okOf(try c.send("{{\"m\":\"define-object-kind\",\"ref\":{d},\"name\":\"room\",\"props\":[]}}", .{2}));
+    _ = try okOf(try c.send("{{\"m\":\"new-group\",\"ref\":{d},\"group\":\"g\",\"trace\":true}}", .{3}));
+    _ = try okOf(try c.send("{{\"m\":\"object\",\"ref\":{d},\"group\":\"g\",\"kind\":\"room\",\"id\":\"a\"}}", .{4}));
+    _ = try okOf(try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"s\",\"source\":\"on ping\\n return 42\\nend ping\\n\"}}", .{5}));
+    _ = try okOf(try c.send("{{\"m\":\"decide\",\"ref\":{d},\"group\":\"g\",\"to\":{{\"script\":\"s\"}},\"message\":{{\"name\":\"ping\"}}}}", .{6}));
+    _ = try okOf(try c.send("{{\"m\":\"pump\",\"ref\":{d},\"group\":\"g\",\"now\":\"2026-10-10T12:00:00Z\"}}", .{7}));
+    _ = try okOf(try c.send("{{\"m\":\"cancel-delivery\",\"ref\":{d},\"group\":\"g\",\"delivery\":\"d1\"}}", .{8}));
+    _ = try okOf(try c.send("{{\"m\":\"hold-target\",\"ref\":{d},\"group\":\"g\",\"object\":{{\"$object\":[\"room\",\"a\"]}}}}", .{9}));
+    const saved = try okOf(try c.send("{{\"m\":\"save\",\"ref\":{d},\"group\":\"g\"}}", .{10}));
+    for (saved.object.get("trace").?.array.items) |line| try std.testing.expect(!std.mem.startsWith(u8, line.string, "> cancel-delivery "));
+    _ = try okOf(try c.send("{{\"m\":\"deliver\",\"ref\":{d},\"group\":\"g\",\"to\":{{\"script\":\"s\"}},\"message\":{{\"name\":\"ping\"}}}}", .{11}));
+    const done = try okOf(try c.send("{{\"m\":\"pump\",\"ref\":{d},\"group\":\"g\",\"now\":\"2026-10-10T12:00:00Z\"}}", .{12}));
+    try std.testing.expectEqualStrings("> deliver d2 to=s message=ping", done.object.get("trace").?.array.items[0].string);
+}
+
 test "hello, framing refusals, and a Pump with no Operations" {
     const gpa = std.testing.allocator;
     const s = Session.init(gpa).?;

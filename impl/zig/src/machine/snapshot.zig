@@ -43,9 +43,8 @@ const magic = "NTSV";
 /// The save format this Core writes. Version 2 adds the `path` value tag
 /// (ADR 0184), version 3 adds an Operation's `ask for` flag (ADR 0185),
 /// version 4 adds a Join's `mode` and the `join won` resume variant (ADR 0199),
-/// and version 5 adds the `stepped iterator` slot variant (ADR 0200);
-/// it also reads version 1 to 4 saves, whose Operations read as asked `to` and
-/// whose Joins read with mode `all`, and no other.
+/// version 5 adds the `stepped iterator` slot variant (ADR 0200), and version 6
+/// adds Target Holds (ADR 0206). Versions 1 to 5 read with no holds.
 pub const format_version: u32 = 6;
 
 /// The sections, by tag; every one but `sources` and `suspension` is

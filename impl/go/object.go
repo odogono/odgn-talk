@@ -212,7 +212,7 @@ func (g *Group) targetControl(m string, o *Object) error {
 		return &HostError{WrongGroup, "Object does not belong to Group"}
 	}
 	if !g.reg.targetHolds {
-		return reactorUnsupported("target-holds-v1")
+		return reactorUnsupported(zigTargetHoldsFeature)
 	}
 	if _, err := g.send(m, map[string]any{"object": zigObject(o)}); err != nil {
 		return err

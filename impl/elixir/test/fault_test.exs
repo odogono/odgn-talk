@@ -158,6 +158,19 @@ defmodule NorthTalk.FaultTest do
     assert {:error, %HostError{code: "invalid value"}} = NorthTalk.load(group, "bad", @source, limits: [fuel: 1])
   end
 
+  test "the v5 compatibility exception expires with the current reactor pin" do
+    hello = %{"saveFormat" => "zig/5", "features" => []}
+
+    if Artifact.release() == "reactor-v0.39.0" do
+      owner = start_supervised!({NorthTalk, transport: Faulty, hello: hello, drive: :manual})
+      group = NorthTalk.new_group!(owner, "g", [])
+      object = NorthTalk.object!(group, NorthTalk.ObjectKind.new("item", props: %{}), "a", nil)
+      assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.hold_target(group, object)
+    else
+      assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.start_link(transport: Faulty, hello: hello)
+    end
+  end
+
   test "a reactor with another save format or without a required feature is refused" do
     Process.flag(:trap_exit, true)
     hello = %{"saveFormat" => "zig/17"}

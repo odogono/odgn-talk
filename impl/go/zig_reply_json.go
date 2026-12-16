@@ -3,6 +3,7 @@ package northtalk
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -603,6 +604,8 @@ func (r zigReplyReader) decodePumpHeader(body zigReply) (PumpResult, error) {
 	return result, err
 }
 
+var errUnsupportedFeature = errors.New("Zig Message Layer: unsupported feature")
+
 func zigFailure(failure zigReply) error {
 	switch zigText(failure.get("kind")) {
 	case "host error":
@@ -615,6 +618,11 @@ func zigFailure(failure zigReply) error {
 			return err
 		}
 		return rejected
+	case "protocol error":
+		if zigText(failure.get("detail")) == "unsupported feature" {
+			return errUnsupportedFeature
+		}
+		fallthrough
 	default:
 		return fmt.Errorf("Zig Message Layer: %s", zigText(failure.get("detail")))
 	}

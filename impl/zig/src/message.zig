@@ -373,8 +373,9 @@ pub const Session = struct {
     x: Exchange = .{},
     /// `group-exchanges-v1`: each Group has its own exchange.
     group_exchanges: bool = false,
-    /// `object-elements-v1`: Object Kinds may declare a collection (#1143).
+    /// `target-holds-v1`: admit Target controls during paused crossings (#2563).
     target_holds: bool = false,
+    /// `object-elements-v1`: Object Kinds may declare a collection (#1143).
     object_elements: bool = false,
     /// OOM inside a Host function, which cannot report it there.
     oom: bool = false,
@@ -4447,7 +4448,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             var chunked_wasi = s.chunked_wasi;
             var analyses = s.analysis;
             var group_exchanges = s.group_exchanges;
-            var target_holds = s.target_holds;
+            var target_holds = false;
             var paused_inputs = false;
             var object_elements = s.object_elements;
             var queued_inputs = s.queued_inputs;
@@ -4502,12 +4503,12 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     paused_inputs = true;
                 } else if (std.mem.eql(u8, name, "standard-refinements-v1")) {
                     // This feature adds declaration and binding fields, with no per-Group state.
-                } else if (!std.mem.eql(u8, name, "paused-inputs-v1") and !std.mem.eql(u8, name, "restore-bindings-v1")) return protocolError(s.gpa, ref, "unsupported feature");
+                } else if (!std.mem.eql(u8, name, "restore-bindings-v1")) return protocolError(s.gpa, ref, "unsupported feature");
             }
             if (settlements and !request_pump) return protocolError(s.gpa, ref, "settlements-fields-v1 needs request-pump-fields-v1");
             if (queue_fields and !request_pump) return protocolError(s.gpa, ref, "queue-fields-v1 needs request-pump-fields-v1");
-            if (target_holds and !s.target_holds and !paused_inputs) return protocolError(s.gpa, ref, "target-holds-v1 needs paused-inputs-v1");
-            s.target_holds = target_holds;
+            if (target_holds and !paused_inputs) return protocolError(s.gpa, ref, "target-holds-v1 needs paused-inputs-v1");
+            if (target_holds) s.target_holds = true;
             s.request_pump = request_pump;
             s.callbacks = callbacks;
             s.settlements = settlements;
