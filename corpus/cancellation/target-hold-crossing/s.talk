@@ -1,0 +1,6 @@
+on first
+  return the value of me
+end first
+on second
+  return 2
+end second

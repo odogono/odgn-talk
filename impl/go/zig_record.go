@@ -192,7 +192,16 @@ func zigInspection(view generated.EnvelopeInspection, r zigValueResolver) (Inspe
 			Mailbox:          d.mailbox(s.Mailbox),
 		}
 	}
-	return Inspection{Scripts: scripts}, d.err
+	var held []ObjectRef
+	for _, pair := range view.HeldTargets {
+		kind, k := pair[0].(zigReply).text()
+		id, i := pair[1].(zigReply).text()
+		if !k || !i {
+			return Inspection{}, fmt.Errorf("invalid held Target")
+		}
+		held = append(held, ObjectRef{Kind: kind, ID: id})
+	}
+	return Inspection{Scripts: scripts, HeldTargets: held}, d.err
 }
 
 func (d *zigViewDecoder) runs(runs []generated.EnvelopeInspectedRun) []RunView {

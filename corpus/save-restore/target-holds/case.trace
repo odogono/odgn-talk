@@ -1,0 +1,32 @@
+# Unblessed: Target Hold save-restore (#2563); first blessing awaits human review.
+> load s identity=f0341de8df3dd02c0668ebba486d2d38b3b1772dacd0e6aa922dba940556449d
+> set-parent object=<object item "a"> parent=<object item "p">
+> set-parent object=<object item "b"> parent=<object item "p">
+> request d1 to=<object item "a"> message=later
+> pump clock=2026-10-01T09:00:00Z
+seg s/r1 start delivery=d1 handler=later clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-10-01T09:00:00.1Z
+pumped state=idle fuel=15 next=2026-10-01T09:00:00.1Z
+> hold-target object=<object item "a">
+> request d2 to=<object item "a"> message=ping
+> decide d3 to=<object item "a"> message=ping
+> pump clock=2026-10-01T09:00:00.09Z
+pumped state=idle fuel=0 next=2026-10-01T09:00:00.1Z
+> request d4 to=<object item "b"> message=ping
+> pump clock=2026-10-01T09:00:00.11Z
+seg s/r2 start delivery=d4 handler=ping clause=1 fuel=10 alloc=0 state=240 end=return
+run s/r2 outcome=completed delivery=d4 handler=ping value="b" fuel=10 alloc=0
+pumped state=idle fuel=10
+> release-target object=<object item "a">
+> save s1
+> restore from=s1 fingerprint=da6ad550d15302df850b544921b92ff7193ba27f230661d673c748e9d30164e2 mode=full
+> pump clock=2026-10-01T09:00:00.11Z
+seg s/r3 start delivery=d2 handler=ping clause=1 fuel=10 alloc=0 state=208 end=return
+run s/r3 outcome=completed delivery=d2 handler=ping value="a" fuel=10 alloc=0
+decided d3 verdict=allowed
+seg s/r4 start delivery=d3 handler=ping clause=1 fuel=10 alloc=0 state=176 end=return
+run s/r4 outcome=completed delivery=d3 handler=ping value="a" fuel=10 alloc=0
+seg s/r1 resume fuel=3 alloc=0 state=0 end=return
+run s/r1 outcome=completed delivery=d1 handler=later value="later" fuel=18 alloc=0
+pumped state=idle fuel=23
+> vars
+vars s

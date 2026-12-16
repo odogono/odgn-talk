@@ -134,8 +134,10 @@ export type HostObject<N = unknown> = {
 
 /** What the Group holds for each of its objects (chapter 9, Host Objects). */
 export type ObjectState = {
+  blocks?: number;
   disposed: boolean;
   handle: HostObject;
+  held?: boolean;
   /** The Script that owns it, by name. */
   owner: string | null;
   parent: ObjectState | null;

@@ -180,7 +180,7 @@ func (executionBackend) Support(c Case) string {
 				}
 			}
 		}
-		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|dispose|set-parent|call-value|", "|"+r.Name+"|") {
+		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|hold-target|release-target|cancel-target|block-target|dispose|set-parent|call-value|", "|"+r.Name+"|") {
 			return r.Name + " replay belongs to a later Go step"
 		}
 	}
@@ -255,6 +255,7 @@ func newExecutionReplay(setup Setup, records []Record, roundTrip bool, readSourc
 	x := &executionReplay{records: records, roundTrip: roundTrip, readSource: readSource, inside: map[int]bool{}, deliveries: map[string]*replayDelivery{}, saves: map[string][]byte{}}
 	crossings := &crossingReplay{lines: &x.lines, inputs: map[string][][]int{}, roundTrip: roundTrip, adopted: map[string]bool{}, saveIDs: map[string]string{}, callers: map[string]string{}}
 	inPump, crossing := false, ""
+	targetFIFO := 0
 	for i, r := range records {
 		if r.Input && r.Name == "pump" && !(i+1 < len(records) && records[i+1].Name == "refused") {
 			inPump = true
@@ -276,11 +277,32 @@ func newExecutionReplay(setup Setup, records []Record, roundTrip bool, readSourc
 			x.inside[i] = true
 			continue
 		}
-		if inPump && r.Input && (r.Name == "stop" || r.Name == "cancel-run" || r.Name == "rewind-run") {
+		if inPump && r.Input && (r.Name == "block-target" || r.Name == "stop" || r.Name == "cancel-run" || r.Name == "rewind-run") {
 			if crossing == "" {
 				return nil, fmt.Errorf("%s inside Pump has no Host crossing", r.Name)
 			}
 			queue := crossings.inputs[crossing]
+			// Release has no early record. Match it to the following block
+			// using the order of the queued inputs.
+			if r.Name == "block-target" {
+				for j := max(i+1, targetFIFO); j < len(records); j++ {
+					q := records[j]
+					if !q.Input {
+						continue
+					}
+					if q.Name == "pump" {
+						break
+					}
+					if q.Name == "release-target" {
+						queue[len(queue)-1] = append(queue[len(queue)-1], j)
+						x.inside[j] = true
+					}
+					if (q.Name == "hold-target" || q.Name == "cancel-target") && len(q.Fields) > 1 && q.Fields[1].Key == "blocked" {
+						targetFIFO = j + 1
+						break
+					}
+				}
+			}
 			queue[len(queue)-1] = append(queue[len(queue)-1], i)
 			x.inside[i] = true
 		}
@@ -429,6 +451,27 @@ func (x *executionReplay) apply(i int) error {
 			if _, ok := err.(*talk.HostError); !ok && err != talk.ErrMailboxFull {
 				return err
 			}
+		}
+	case "hold-target", "release-target", "cancel-target", "block-target":
+		if fields["blocked"].Raw == "yes" {
+			return nil
+		}
+		ref := fields["object"].Value.Object()
+		if ref == nil {
+			return fmt.Errorf("target control requires Object")
+		}
+		o := x.objects[objectRef{ref.Kind, ref.ID}]
+		name := r.Name
+		if name == "block-target" {
+			name = fields["action"].Raw + "-target"
+		}
+		switch name {
+		case "hold-target":
+			return x.g.HoldTarget(o)
+		case "release-target":
+			return x.g.ReleaseTarget(o)
+		case "cancel-target":
+			return x.g.CancelTarget(o)
 		}
 	case "dispose":
 		ref := fields["object"].Value.Object()
@@ -886,6 +929,13 @@ func (x *executionReplay) apply(i int) error {
 						return fmt.Errorf("refused hidden Save changed execution state")
 					}
 					return nil
+				}
+				// A hidden Save flushes any pending target controls once.
+				for _, line := range crossings.hiddenLines {
+					if strings.HasPrefix(line, "> save ") {
+						break
+					}
+					*crossings.lines = append(*crossings.lines, line)
 				}
 				selected := []*talk.Library{}
 				for _, l := range libraries {

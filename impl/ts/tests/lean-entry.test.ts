@@ -30,7 +30,8 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 // Map `is in`, map iteration and `repeat … counting` took it to 209,850 (#2489).
 // Racing and settled Joins took it to 210,698 (#2491).
 // Stepped integer Range loops and save format v5 took it to 211,559 (#2503).
-const leanBudget = 212_000;
+// Target Holds and save format v6 took it to 213,133 (#2563).
+const leanBudget = 214_000;
 
 // A line only that Library's source holds, which a minifier copies unchanged.
 const markers = Object.fromEntries(

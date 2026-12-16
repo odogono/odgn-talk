@@ -662,6 +662,85 @@ var Corpus = CorpusTable{
 			},
 		},
 		CorpusTableRecordEntry{
+			Name:  "hold-target",
+			Input: true,
+			Ids:   []string{},
+			Is:    "holds work for the Target",
+			Key: []CorpusTableRecordEntryKeyEntry{
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "object",
+					Type: "value",
+					Is:   "the Target",
+				},
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "blocked",
+					Type: "word",
+					Is:   "the control already blocked its Target during a Pump",
+					Words: []string{
+						"yes",
+					},
+					Optional: true,
+				},
+			},
+		},
+		CorpusTableRecordEntry{
+			Name:  "release-target",
+			Input: true,
+			Ids:   []string{},
+			Is:    "releases work for the Target",
+			Key: []CorpusTableRecordEntryKeyEntry{
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "object",
+					Type: "value",
+					Is:   "the Target",
+				},
+			},
+		},
+		CorpusTableRecordEntry{
+			Name:  "cancel-target",
+			Input: true,
+			Ids:   []string{},
+			Is:    "cancels outstanding work for the Target",
+			Key: []CorpusTableRecordEntryKeyEntry{
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "object",
+					Type: "value",
+					Is:   "the Target",
+				},
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "blocked",
+					Type: "word",
+					Is:   "the control already blocked its Target during a Pump",
+					Words: []string{
+						"yes",
+					},
+					Optional: true,
+				},
+			},
+		},
+		CorpusTableRecordEntry{
+			Name:  "block-target",
+			Input: true,
+			Ids:   []string{},
+			Is:    "blocks new Segments during the current Pump",
+			Key: []CorpusTableRecordEntryKeyEntry{
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "object",
+					Type: "value",
+					Is:   "the Target",
+				},
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "action",
+					Type: "word",
+					Is:   "the control admitted during this Pump",
+					Words: []string{
+						"hold",
+						"cancel",
+					},
+				},
+			},
+		},
+		CorpusTableRecordEntry{
 			Name:  "dispose",
 			Input: true,
 			Ids:   []string{},

@@ -51,6 +51,10 @@ properties are checked at runtime ([ADR 0085](../../docs/adr/0085-property-write
 
 `a otherwise b` and `the optional k of x` follow [chapter 4](../../spec/04-expressions-and-statements.md#nothing-defaults) of language 1.0-rc.3. `otherwise` parses as the lowest binary operator and lowers to `branch-not-nothing` and `pop` at its own token, so the left side runs once and the fallback only on Nothing. Optional reads parse into their own `optional_key` node, so they are never Containers; `the optional of m` stays the ordinary key read by the `optional-key` decision. They lower to `get-optional-key` instructions at their `the`, which read maps, Nothing and Host Objects (returning Nothing when a Host Object's kind doesn't declare that property). The checker checks both forms in every operand in Guards, Constants and other restricted expressions. An unknown name in an initialiser or parameter default is both `unknown name` and `not constant`. The Zig Core passes the shared `disassembly/nothing-defaults` case and the `nothing-defaults/`, `load-diagnostics/nothing-defaults` and `load-diagnostics/constant-unknown-name` Trace Cases.
 
+## Target Holds
+
+Use `talk_hold_target(g, o)`, `talk_release_target(g, o)`, `talk_cancel_target(g, o)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature.
+
 ## Layout
 
 - `build.zig`, `build.zig.zon`: one Zig package, `northtalk`, pinned to Zig
@@ -320,7 +324,7 @@ still use. Check names against the installed source, under `lib_dir` from
 - `@typeInfo` of an enum gives `field_names` and `field_values`, not `fields`.
 
 The [Go adapter](../go/README.md#zig-backend), now the Go default, also
-uses Zig's saves, in the shared save format `zig/5` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 5 and also reads versions 1–4 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md), [ADR 0199](../../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md), [ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)). Its `restore-bindings-v1` Message Layer feature
+uses Zig's saves, in the shared save format `zig/6` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 6 and also reads versions 1–5 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md), [ADR 0199](../../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md), [ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)). Its `restore-bindings-v1` Message Layer feature
 permits Capability/Grant registration while answering resolution, keeps public
 Capability names separate from transport handles, and returns the restored
 Script/Object identities and pending Call metadata. Saves retain each

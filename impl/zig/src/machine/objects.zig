@@ -176,6 +176,8 @@ pub const Object = struct {
     value: *Value,
     parent: ?*Object = null,
     disposed: bool = false,
+    held: bool = false,
+    blocks: usize = 0,
     /// The Script it is the owner of, by name, set when that Script loads.
     owner_of: ?[]const u8 = null,
     /// The Group that owns this handle, set when the Group creates or

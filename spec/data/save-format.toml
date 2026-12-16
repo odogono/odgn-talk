@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 5
+version = 6
 
 [[primitive]]
 name = "magic"
@@ -509,6 +509,11 @@ is = "Whether it is disposed."
 name = "owner of"
 type = "optional name"
 is = "The Script it owns, if it is a Script's owner."
+
+[[record.field]]
+name = "held"
+type = "bool"
+is = "Whether a drained Target Hold is in force."
 
 [[record]]
 name = "function"
@@ -2689,3 +2694,43 @@ is = "Cancelling a Broadcast."
 name = "broadcast"
 type = "uint"
 is = "Its Broadcast id."
+
+[[union.variant]]
+tag = 12
+name = "hold target"
+is = "`holdTarget`."
+
+[[union.variant.field]]
+name = "object"
+type = "ref"
+is = "The Target in `objects`, required."
+
+[[union.variant.field]]
+name = "blocked"
+type = "bool"
+is = "Whether admission already blocked the Target during a Pump."
+
+[[union.variant]]
+tag = 13
+name = "release target"
+is = "`releaseTarget`."
+
+[[union.variant.field]]
+name = "object"
+type = "ref"
+is = "The Target in `objects`, required."
+
+[[union.variant]]
+tag = 14
+name = "cancel target"
+is = "`cancelTarget`."
+
+[[union.variant.field]]
+name = "object"
+type = "ref"
+is = "The Target in `objects`, required."
+
+[[union.variant.field]]
+name = "blocked"
+type = "bool"
+is = "Whether admission already blocked the Target during a Pump."

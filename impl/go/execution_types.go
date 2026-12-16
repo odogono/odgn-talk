@@ -117,7 +117,8 @@ type PumpResult struct {
 type GroupState int
 
 type Inspection struct {
-	Scripts []ScriptView // in load order
+	HeldTargets []ObjectRef
+	Scripts     []ScriptView // in load order
 }
 
 type ScriptView struct {

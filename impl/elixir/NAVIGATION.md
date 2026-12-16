@@ -31,6 +31,8 @@ Commands run from `impl/elixir/` unless they say otherwise.
 
 ## Public API, Results and Script Groups
 
+For [Target Holds](../../spec/embedding/target-holds.md), check callback admission, inspection and Save alongside the Group calls.
+
 - Files: [`north_talk.ex`](lib/north_talk.ex), [`group.ex`](lib/north_talk/group.ex), [`errors.ex`](lib/north_talk/errors.ex)
 - Rules: [the shape](../../spec/09-embedding.md#the-shape), [Deliveries](../../spec/09-embedding.md#deliveries), [Run accounting](../../spec/09-embedding.md#run-accounting)
 - Copy from: [`owner_test.exs`](test/owner_test.exs). Handler, `return` and `script variable` Scripts are written inline there.

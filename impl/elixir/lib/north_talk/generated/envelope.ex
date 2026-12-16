@@ -1657,15 +1657,18 @@ defmodule NorthTalk.Generated.Envelope.Inspection do
   @moduledoc false
   # The view "inspection".
   defstruct [
-    :scripts
+    :scripts,
+    :held_targets
   ]
 
   @type t :: %__MODULE__{
-          scripts: [NorthTalk.Generated.Envelope.InspectedScript.t()]
+          scripts: [NorthTalk.Generated.Envelope.InspectedScript.t()],
+          held_targets: [[term()]] | nil
         }
 
   @fields [
-    %{key: :scripts, name: "scripts", kind: :views, required: true, host: true, view: "inspected-script"}
+    %{key: :scripts, name: "scripts", kind: :views, required: true, host: true, view: "inspected-script"},
+    %{key: :held_targets, name: "heldTargets", kind: :pairs, required: false, host: true}
   ]
   def fields, do: @fields
 end

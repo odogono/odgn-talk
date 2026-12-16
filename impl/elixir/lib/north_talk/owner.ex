@@ -53,6 +53,7 @@ defmodule NorthTalk.Owner do
     callbacks: false,
     # Whether a callback's inputs are admitted before its result (#884).
     paused_inputs: false,
+    target_holds: false,
     ref: 0,
     # The last correlation token sent; tokens are never reused.
     token: 0,
@@ -136,6 +137,7 @@ defmodule NorthTalk.Owner do
     pump? = Binary.feature() in offered
     callbacks? = want_callbacks? and Binary.callbacks_feature() in offered
     paused? = @paused_inputs in offered
+    holds? = paused? and "target-holds-v1" in offered
     elements? = @elements in offered
     climb? = @climb in offered
 
@@ -143,6 +145,7 @@ defmodule NorthTalk.Owner do
       if(pump?, do: [Binary.feature()], else: []) ++
         if(callbacks?, do: [Binary.callbacks_feature()], else: []) ++
         if(paused?, do: [@paused_inputs], else: []) ++
+        if(holds?, do: ["target-holds-v1"], else: []) ++
         if(elements?, do: [@elements], else: []) ++ if(climb?, do: [@climb], else: [])
 
     if features == [] do
@@ -150,7 +153,15 @@ defmodule NorthTalk.Owner do
     else
       case exchange(state, "hello", %{"protocol" => @protocol, "features" => features}) do
         {{:ok, _}, state} ->
-          {:ok, %{state | request_pump: pump?, callbacks: callbacks?, paused_inputs: paused?, elements: elements?}}
+          {:ok,
+           %{
+             state
+             | request_pump: pump?,
+               callbacks: callbacks?,
+               paused_inputs: paused?,
+               target_holds: holds?,
+               elements: elements?
+           }}
 
         other ->
           other
@@ -180,8 +191,11 @@ defmodule NorthTalk.Owner do
     :ok
   end
 
-  # This Host reads one save format and needs its features; a reactor
-  # without them is refused before any Group is made.
+  # Temporary compatibility for the current Hex pin (#2563). A new pin
+  # automatically retires v5. Target controls still require negotiation.
+  defp supported_save_format?("zig/5"), do: NorthTalk.Artifact.release() == "reactor-v0.39.0"
+  defp supported_save_format?(format), do: format == NorthTalk.Artifact.save_format()
+
   defp check_versions(versions) do
     features = versions["features"] || []
     missing = NorthTalk.Artifact.required_features() -- features
@@ -190,7 +204,7 @@ defmodule NorthTalk.Owner do
       not is_binary(versions["core"]) ->
         {:error, %HostError{code: "incompatible core", detail: inspect(plain(versions))}}
 
-      versions["saveFormat"] != NorthTalk.Artifact.save_format() ->
+      not supported_save_format?(versions["saveFormat"]) ->
         {:error,
          %HostError{
            code: "incompatible core",
@@ -315,6 +329,16 @@ defmodule NorthTalk.Owner do
       {reply, state} = exchange(state, "set-parent", Map.put_new(fields, "parent", nil))
       {:reply, done(reply), schedule_pump(state, g)}
     else
+      error -> {:reply, error, state}
+    end
+  end
+
+  def handle_call({:group, g, :input, {:target_control, action, object}}, _from, state) do
+    with true <- state.target_holds, {:ok, held} <- held(state, g, object) do
+      {reply, state} = exchange(state, action, %{"group" => g, "object" => held})
+      {:reply, done(reply), schedule_pump(state, g)}
+    else
+      false -> {:reply, {:error, %HostError{code: "incompatible core", detail: "target-holds-v1 required"}}, state}
       error -> {:reply, error, state}
     end
   end

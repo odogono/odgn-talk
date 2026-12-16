@@ -532,6 +532,70 @@ type = "value"
 is = "its parent"
 
 [[record]]
+name = "hold-target"
+input = true
+ids = []
+is = "holds work for the Target"
+
+[[record.key]]
+key = "object"
+type = "value"
+is = "the Target"
+
+[[record.key]]
+key = "blocked"
+type = "word"
+words = ["yes"]
+optional = true
+is = "the control already blocked its Target during a Pump"
+
+[[record]]
+name = "release-target"
+input = true
+ids = []
+is = "releases work for the Target"
+
+[[record.key]]
+key = "object"
+type = "value"
+is = "the Target"
+
+[[record]]
+name = "cancel-target"
+input = true
+ids = []
+is = "cancels outstanding work for the Target"
+
+[[record.key]]
+key = "object"
+type = "value"
+is = "the Target"
+
+[[record.key]]
+key = "blocked"
+type = "word"
+words = ["yes"]
+optional = true
+is = "the control already blocked its Target during a Pump"
+
+[[record]]
+name = "block-target"
+input = true
+ids = []
+is = "blocks new Segments during the current Pump"
+
+[[record.key]]
+key = "object"
+type = "value"
+is = "the Target"
+
+[[record.key]]
+key = "action"
+type = "word"
+words = ["hold", "cancel"]
+is = "the control admitted during this Pump"
+
+[[record]]
 name = "dispose"
 input = true
 ids = []

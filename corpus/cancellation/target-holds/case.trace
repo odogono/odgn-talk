@@ -1,0 +1,27 @@
+# Unblessed: Target Hold cancellation (#2563); first blessing awaits human review.
+> load s identity=f0341de8df3dd02c0668ebba486d2d38b3b1772dacd0e6aa922dba940556449d
+> set-parent object=<object item "a"> parent=<object item "p">
+> set-parent object=<object item "b"> parent=<object item "p">
+> request d1 to=<object item "a"> message=later
+> pump clock=2026-10-01T09:00:00Z
+seg s/r1 start delivery=d1 handler=later clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-10-01T09:00:00.1Z
+pumped state=idle fuel=15 next=2026-10-01T09:00:00.1Z
+> hold-target object=<object item "a">
+> request d2 to=<object item "a"> message=ping
+> decide d3 to=<object item "a"> message=ping
+> pump clock=2026-10-01T09:00:00.09Z
+pumped state=idle fuel=0 next=2026-10-01T09:00:00.1Z
+> request d4 to=<object item "b"> message=ping
+> pump clock=2026-10-01T09:00:00.11Z
+seg s/r2 start delivery=d4 handler=ping clause=1 fuel=10 alloc=0 state=240 end=return
+run s/r2 outcome=completed delivery=d4 handler=ping value="b" fuel=10 alloc=0
+pumped state=idle fuel=10
+> cancel-target object=<object item "a">
+> pump clock=2026-10-01T09:00:00.11Z
+run s/r1 outcome=cancelled delivery=d1 handler=later fuel=15 alloc=0
+run outcome=cancelled delivery=d2 fuel=0 alloc=0
+run outcome=cancelled delivery=d3 fuel=0 alloc=0
+decided d3 verdict=undecided undecided=[{script: "s", outcome: "cancelled"}]
+pumped state=idle fuel=0
+> vars
+vars s

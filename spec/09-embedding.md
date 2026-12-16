@@ -20,8 +20,6 @@ The Go embedding's module path is `northtalk.org/go`, with the public package na
 
 ## Threads and the input queue
 
-The Target Hold calls, inspection field and `target-holds-v1` messages in this chapter are [staged for implementation](../docs/handoffs/2563-target-holds.md). The checked interfaces do not yet expose them.
-
 - **Queued calls:** `Deliver`, `Request`, `Broadcast`, `Decide`, `DecideBroadcast`, `Call`, `SetParent`, `Dispose`, `HoldTarget`, `ReleaseTarget`, `CancelTarget`, `Stop`, `CancelRun`, `RewindRun`, `Revoke`, `Answer`, `Fail`, `RequestCharge` and `Settle`, and cancelling a `Request`, `Decide` or `Call` through its context or signal. They are safe from any goroutine. Each appends to the Group's input queue, calls `OnReady` and returns at once, with a delivery id where it has one.
 - **Host Objects:** `Object` and `ObjectByID` are safe from any goroutine and from inside a Pump, such as from a property `Get`. They don't queue: a handle is made, or found, at the call.
 - **Script names:** `ScriptNames` is safe from any goroutine and from inside a Pump. It gives the Group's Scripts' names in load order, so a Host helper that orders work by Script, such as a [notification router](09-embedding.md#the-notification-router), can read it while a Pump runs. It reads the Group without changing it, isn't a Host Input and adds no Trace line.
@@ -478,7 +476,7 @@ A message is `{"m": <name>, "ref": <n>, …fields}`, where `ref` is the Host's i
 | `add-library`, `replace-library` | `identity`, and `carry` and optional `keepMailbox` for a replace | –, or `reports` and `abandoned` | `AddLibrary`, `ReplaceLibrary` |
 | `libraries` | – | `libraries`: `[{name, identity}]`, in the order the Group added them; reads the Group without changing it, with no Trace line | `Libraries` |
 | `object` | `kind`, `id`, optional `parent` | – | `Object` |
-| `hold-target`, `release-target`, `cancel-target` (staged `target-holds-v1`) | `object` | – | `HoldTarget`, `ReleaseTarget`, `CancelTarget` |
+| `hold-target`, `release-target`, `cancel-target` (`target-holds-v1`) | `object` | – | `HoldTarget`, `ReleaseTarget`, `CancelTarget` |
 | `set-parent`, `dispose` | `object`, and `parent` | – | `SetParent`, `Dispose` |
 | `deliver`, `request` | `to`: `{object}` or `{script}`, `message`: `{name, args (V), limits}` | `delivery` | `Deliver`, `Request` |
 | `cancel-delivery` | `delivery` | – | cancelling a `Request`, `Decide` or `Call` |

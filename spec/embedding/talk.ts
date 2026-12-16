@@ -848,6 +848,9 @@ export interface Group {
   /** Queued. Refuses cycles and disposed children at the call when known; otherwise Pump reports a host error. */
   setParent(o: HostObject, parent: HostObject | undefined): void;
   dispose(o: HostObject): void;
+  holdTarget(o: HostObject): void;
+  releaseTarget(o: HostObject): void;
+  cancelTarget(o: HostObject): void;
   /** Queued. Returns the delivery id. Throws MailboxFull or HostError. */
   deliver(to: HostObject, m: Message): string;
   /**
@@ -888,6 +891,7 @@ export interface Group {
 }
 
 export interface Inspection {
+  heldTargets?: [kind: string, id: string][];
   scripts: ScriptView[]; // in load order
 }
 export interface ScriptView {

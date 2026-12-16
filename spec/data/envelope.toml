@@ -523,6 +523,7 @@ fields = [
 name = "inspection"
 fields = [
   { name = "scripts", kind = "views", view = "inspected-script", required = true },
+  { name = "heldTargets", kind = "pairs", required = false },
 ]
 
 [[views]]

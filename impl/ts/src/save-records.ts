@@ -50,6 +50,7 @@ export type LibraryRecord = {
 };
 export type ObjectRecord = {
   disposed: boolean;
+  held?: boolean;
   id: string;
   kind: string;
   ownerOf: string | undefined;
@@ -368,6 +369,11 @@ export type Input<V> =
   | { how: number; id: string; k: 'settlement'; with: ResumeRecord<V> }
   | { delivery: DeliveryRecord<V>; k: 'deliver'; script: string }
   | { k: 'set parent'; object: number | undefined; parent: number | undefined }
+  | {
+      blocked: boolean;
+      k: 'hold target' | 'cancel target' | 'release target';
+      object: number | undefined;
+    }
   | { k: 'dispose'; object: number | undefined }
   | { id: string; k: 'settle'; with: ResumeRecord<V> }
   | {
@@ -451,6 +457,9 @@ const inputTags = [
   'stop',
   'cancel delivery',
   'cancel broadcast',
+  'hold target',
+  'release target',
+  'cancel target',
 ] as const;
 
 // ------------------------------------------------------------------ writing
@@ -878,6 +887,14 @@ export class RecordWriter<V> {
       case 'set parent':
         w.ref(x.object).ref(x.parent);
         break;
+      case 'hold target':
+      case 'cancel target':
+      case 'release target':
+        w.ref(x.object);
+        if (x.k !== 'release target') {
+          w.bool(x.blocked);
+        }
+        break;
       case 'dispose':
         w.ref(x.object);
         break;
@@ -941,6 +958,7 @@ export class RecordWriter<V> {
     this.w.list(os, (w, o) => {
       w.name(o.kind).name(o.id).ref(o.parent).bool(o.disposed);
       this.optName(o.ownerOf);
+      w.bool(!!o.held);
     });
   }
 
@@ -1604,6 +1622,17 @@ export class RecordReader<V> {
         return { k, script: r.name(), delivery: this.delivery() };
       case 'set parent':
         return { k, object: this.object(), parent: this.object() };
+      case 'hold target':
+      case 'cancel target':
+      case 'release target':
+        if (this.version < 6) {
+          return invalid();
+        }
+        return {
+          k,
+          object: this.object() ?? invalid(),
+          blocked: k !== 'release target' && r.bool(),
+        };
       case 'dispose':
         return { k, object: this.object() };
       case 'settle':
@@ -1675,6 +1704,7 @@ export class RecordReader<V> {
         parent: r.ref(n),
         disposed: r.bool(),
         ownerOf: this.optName(),
+        held: this.version >= 6 && r.bool(),
       });
     }
     return out;

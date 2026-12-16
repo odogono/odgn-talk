@@ -1429,6 +1429,9 @@ pub const Landing = struct {
 /// How the Host settles a restored pending call.
 pub const How = enum { answer, fail, reissue, adopt };
 
+pub const TargetControl = enum { hold, release, cancel };
+pub const TargetInput = struct { object: *objects.Object, blocked: bool };
+
 pub const Input = union(enum) {
     charge_request: *capabilities.ChargeRequest,
     /// A restored pending call's settlement, by its owned id; an answer's or
@@ -1457,6 +1460,9 @@ pub const Input = union(enum) {
     /// Cancels each recipient of a Broadcast Decision that hasn't sealed
     /// its part, by broadcast number.
     cancel_broadcast: u64,
+    hold_target: TargetInput,
+    release_target: *objects.Object,
+    cancel_target: TargetInput,
     /// A charge request refused while another is queued, held so the Trace
     /// shows it after that request, in call order. Its call is owned.
     charge_refusal: ChargeRefusal,
@@ -1528,6 +1534,7 @@ pub const Group = struct {
     driving: struct { unit: []const u8 = "", pc: u32 = 0, ins: lower.Instruction = undefined } = .{},
     scripts: std.ArrayList(*Script) = .empty,
     inputs: std.ArrayList(Input) = .empty,
+    traced_inputs: usize = 0,
     input_lock: @import("queue_lock.zig").Lock = .{},
     batch: std.ArrayList(Input) = .empty,
     on_ready: ?*const fn (?*anyopaque) callconv(.c) void = null,
@@ -1951,7 +1958,7 @@ pub const Group = struct {
                 g.gpa.free(x.reason);
             },
             .charge_refusal => |x| g.gpa.free(x.call),
-            .set_parent, .dispose, .cancel_delivery, .cancel_broadcast, .charge_request => {},
+            .set_parent, .dispose, .hold_target, .release_target, .cancel_target, .cancel_delivery, .cancel_broadcast, .charge_request => {},
         };
     }
 
@@ -2597,6 +2604,88 @@ pub const Group = struct {
         for (order) |sg| g.releaseGrant(s, sg, reason);
     }
 
+    pub fn targetControl(g: *Group, o: *objects.Object, action: TargetControl) !void {
+        if (action == .hold and o.disposed) {
+            g.writeInput(.{ .hold_target = .{ .object = o, .blocked = false } });
+            g.write("refused code=\"invalid value\"\n", .{});
+            return error.InvalidValue;
+        }
+        g.input_lock.lock();
+        defer g.input_lock.unlock();
+        const blocked = action != .release and !o.disposed and g.pumping and !g.pump_finishing;
+        const x: TargetInput = .{ .object = o, .blocked = blocked };
+        // Reserve before recording the block so a refused admission leaves neither effect.
+        try g.inputs.ensureUnusedCapacity(g.gpa, 1);
+        if (blocked and g.trace != null) {
+            var line: std.Io.Writer.Allocating = .init(g.gpa);
+            defer line.deinit();
+            try line.writer.writeAll("> block-target object=");
+            try display.writeTrace(&line.writer, o.value);
+            try line.writer.print(" action={s}", .{@tagName(action)});
+            if (g.delaysRecords() or g.holding) {
+                const record = try line.toOwnedSlice();
+                errdefer g.gpa.free(record);
+                try g.delayRecord(record);
+            } else g.write("{s}\n", .{line.written()});
+        }
+        g.inputs.appendAssumeCapacity(switch (action) {
+            .hold => .{ .hold_target = x },
+            .release => .{ .release_target = o },
+            .cancel => .{ .cancel_target = x },
+        });
+        if (blocked) o.blocks += 1;
+    }
+
+    fn targetOf(s: *const Script, d: Delivery) ?*objects.Object {
+        if (d.function != null) return null;
+        return d.target orelse s.owner;
+    }
+
+    fn blockedTarget(s: *const Script, d: Delivery) bool {
+        const o = targetOf(s, d) orelse return false;
+        return o.held or o.blocks != 0;
+    }
+
+    fn eligibleWork(s: *const Script) ?usize {
+        for (s.work.items, 0..) |w, i| switch (w) {
+            .message => |d| if (!blockedTarget(s, d)) return i,
+            .run => |r| if (run_lifecycle.continuing(r) or !blockedTarget(s, r.delivery)) return i,
+        };
+        return null;
+    }
+
+    fn cancelTargetWork(g: *Group, o: *objects.Object) !void {
+        var runs: std.ArrayList(*Run) = .empty;
+        defer runs.deinit(g.gpa);
+        for (g.scripts.items) |s| for (s.live.items) |r| if (targetOf(s, r.delivery) == o) try runs.append(g.gpa, r);
+        std.mem.sort(*Run, runs.items, {}, struct {
+            fn less(_: void, a: *Run, b: *Run) bool {
+                return a.order < b.order;
+            }
+        }.less);
+        for (runs.items) |r| {
+            try g.cleanupLifecycle(r, .cancelled);
+            if (g.fatal) return g.stopForUncertainty();
+            try g.cancel(r.script, r);
+            g.writeAbandoned(r);
+            try g.endRun(r, .{ .finished = .{ .outcome = .cancelled, .segment = g.segmentId(r) } });
+        }
+        for (g.scripts.items) |s| {
+            var i: usize = 0;
+            while (i < s.work.items.len) {
+                const w = s.work.items[i];
+                if (w == .message and targetOf(s, w.message) == o) {
+                    const d = s.work.orderedRemove(i).message;
+                    if (d.from == null) try g.cancelQueued(s, d) else {
+                        try g.endDelivery(d, .{ .failed = .{ .reason = "cancelled" } }, .{});
+                        g.releaseDelivery(d);
+                    }
+                } else i += 1;
+            }
+        }
+        o.held = false;
+    }
+
     pub fn dispose(g: *Group, o: *objects.Object) !void {
         try g.enqueue(.{ .dispose = o });
     }
@@ -2894,7 +2983,32 @@ pub const Group = struct {
         g.gpa.destroy(run);
     }
 
-    /// Writes a queued Host Input as the Trace's `>` line.
+    pub fn hasTargetInputs(g: *const Group) bool {
+        for (g.inputs.items) |input| switch (input) {
+            .hold_target, .cancel_target, .release_target => return true,
+            else => {},
+        };
+        return false;
+    }
+
+    fn sealedCancellation(g: *const Group, input: Input) bool {
+        return switch (input) {
+            .cancel_delivery => |id| g.decided.contains(id),
+            .cancel_broadcast => |id| g.decided_broadcasts.contains(id),
+            else => false,
+        };
+    }
+
+    pub fn traceSavedInputs(g: *Group) void {
+        if (!g.hasTargetInputs()) return;
+        const end = g.inputs.items.len;
+        while (g.traced_inputs < end) {
+            const input = g.inputs.items[g.traced_inputs];
+            g.traced_inputs += 1;
+            if (!g.sealedCancellation(input)) g.writeInput(input);
+        }
+    }
+
     pub fn writeInput(g: *Group, input: Input) void {
         const out = g.trace orelse return;
         switch (input) {
@@ -2956,6 +3070,15 @@ pub const Group = struct {
                 display.writeTrace(out, x.object.value) catch {};
                 out.writeAll(" parent=") catch {};
                 if (x.parent) |p| display.writeTrace(out, p.value) catch {} else out.writeAll("nothing") catch {};
+            },
+            .hold_target, .cancel_target => |x| {
+                out.print("> {s}-target object=", .{if (input == .hold_target) "hold" else "cancel"}) catch {};
+                display.writeTrace(out, x.object.value) catch {};
+                if (x.blocked) out.writeAll(" blocked=yes") catch {};
+            },
+            .release_target => |o| {
+                out.writeAll("> release-target object=") catch {};
+                display.writeTrace(out, o.value) catch {};
             },
             .dispose => |o| {
                 out.writeAll("> dispose object=") catch {};
@@ -3069,13 +3192,11 @@ pub const Group = struct {
         // leaves no record: a Message Layer Host learns of the seal only
         // from the Pump's reports.
         var kept: usize = 0;
-        for (g.batch.items) |input| {
-            const sealed = switch (input) {
-                .cancel_delivery => |id| g.decided.contains(id),
-                .cancel_broadcast => |id| g.decided_broadcasts.contains(id),
-                else => false,
-            };
-            if (sealed) continue;
+        var traced: usize = 0;
+        for (g.batch.items, 0..) |input, i| {
+            if (g.sealedCancellation(input)) continue;
+            // Count only the saved prefix that survives compaction.
+            if (i < g.traced_inputs) traced += 1;
             g.batch.items[kept] = input;
             kept += 1;
         }
@@ -3093,6 +3214,9 @@ pub const Group = struct {
             .cancel_run => |id| {
                 for (g.scripts.items) |x| for (x.live.items) |r| if (std.mem.eql(u8, r.id, id)) try cancelled.append(g.gpa, r);
             },
+            .cancel_target => |v| {
+                for (g.scripts.items) |x| for (x.live.items) |r| if (targetOf(x, r.delivery) == v.object) try cancelled.append(g.gpa, r);
+            },
             .cancel_delivery => |id| {
                 for (g.scripts.items) |x| for (x.live.items) |r| if (r.delivery.id == id and r.delivery.from == null) try cancelled.append(g.gpa, r);
             },
@@ -3100,7 +3224,8 @@ pub const Group = struct {
             .dispose => |o| for (g.scripts.items) |x| if (x.owner == o) try stopping.append(g.gpa, x),
             else => {},
         };
-        for (g.batch.items) |input| g.writeInput(input);
+        for (g.batch.items[traced..]) |input| g.writeInput(input);
+        g.traced_inputs = 0;
         if (g.trace != null) {
             const shown = try model.dates.string(g.scratch.allocator(), model.dates.fields(clock), true);
             g.write("> pump clock={s}", .{shown});
@@ -3237,6 +3362,18 @@ pub const Group = struct {
     /// Pump pauses; `resumePump` drains on from it.
     fn drain(g: *Group) !void {
         g.draining = true;
+        if (g.restored != null) {
+            var disposed: std.ArrayList(*objects.Object) = .empty;
+            defer disposed.deinit(g.gpa);
+            for (g.objects.items) |o| if (o.held and o.disposed) try disposed.append(g.gpa, o);
+            std.mem.sort(*objects.Object, disposed.items, {}, struct {
+                fn less(_: void, a: *objects.Object, b: *objects.Object) bool {
+                    const order = std.mem.order(u8, a.kind.name, b.kind.name);
+                    return if (order == .eq) std.mem.order(u8, a.id, b.id) == .lt else order == .lt;
+                }
+            }.less);
+            for (disposed.items) |o| try g.cancelTargetWork(o);
+        }
         while (g.batch.items.len > 0) {
             const input = g.batch.items[0];
             // These may defer, so the drain keeps their text until they've
@@ -3313,10 +3450,23 @@ pub const Group = struct {
                     g.addReport(.{ .host_error = .{ .code = code } });
                 } else x.object.parent = x.parent;
             },
+            .hold_target => |x| {
+                if (x.blocked) x.object.blocks -= 1;
+                if (x.object.disposed) {
+                    g.write("refused code=\"invalid value\"\n", .{});
+                    g.addReport(.{ .host_error = .{ .code = "invalid value" } });
+                } else x.object.held = true;
+            },
+            .release_target => |o| o.held = false,
+            .cancel_target => |x| {
+                try g.cancelTargetWork(x.object);
+                if (x.blocked) x.object.blocks -= 1;
+            },
             .dispose => |o| {
                 o.disposed = true;
                 // Disposing a Script's owner stops it, in this same input.
                 for (g.scripts.items) |x| if (x.owner == o) try g.stopScript(x, "owner disposed", null, .{});
+                if (o.held) try g.cancelTargetWork(o);
             },
             .cancel_run => |id| {
                 for (g.scripts.items) |x| for (x.live.items) |r| if (std.mem.eql(u8, r.id, id)) {
@@ -3488,7 +3638,7 @@ pub const Group = struct {
                 // continuations paused at lifecycle crossings.
                 const resuming_crossing = s.work.items.len > 0 and s.work.items[0] == .run and (s.work.items[0].run.state == .crossing_paused or s.work.items[0].run.ending != null);
                 if (g.rewound and !resuming_crossing) break :turns;
-                if (s.work.items.len == 0) continue;
+                const work_index = eligibleWork(s) orelse continue;
                 // So does unknown effect state, once a Run paused at a
                 // crossing has ended its Stretch and stopped with the Group.
                 if (g.fatal and !resuming_crossing) break :turns;
@@ -3501,7 +3651,7 @@ pub const Group = struct {
                     continue;
                 }
                 busy = true;
-                switch (s.work.orderedRemove(0)) {
+                switch (s.work.orderedRemove(work_index)) {
                     .message => |head| {
                         // The path is walked when the message reaches the
                         // head of the mailbox: it may have moved, and a
@@ -4752,6 +4902,7 @@ pub const Group = struct {
         const message = try g.messageMap(d);
         defer message.release();
         for (waits.items) |p| {
+            if (blockedTarget(s, p.run.delivery)) continue;
             const branch = try g.eventMatch(p, d) orelse continue;
             const binds: u32 = switch (g.eventEntry(p).branches[branch - 1]) {
                 .when => |w| @intCast(w.binds.len),

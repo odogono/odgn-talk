@@ -1,0 +1,25 @@
+# Unblessed: Target Hold in a property callback (#2563); first blessing awaits human review.
+> load s identity=905edd0b39c329d2118c9f91234b01c764dfe48978bafe26481319c42383fd43
+> deliver d1 to=s message=first
+> deliver d2 to=s message=second
+> pump clock=2026-10-01T09:00:00Z
+prop s/r1 object=<object item "a"> name=value op=get value=1
+> block-target object=<object item "a"> action=hold
+> block-target object=<object item "a"> action=hold
+seg s/r1 start delivery=d1 handler=first clause=1 fuel=11 alloc=16 state=32 end=return
+run s/r1 outcome=completed delivery=d1 handler=first value=1 fuel=11 alloc=16
+pumped state=idle fuel=11
+> hold-target object=<object item "a"> blocked=yes
+> release-target object=<object item "a">
+> hold-target object=<object item "a"> blocked=yes
+> save s1
+> restore from=s1 fingerprint=fda9b393620d52408e490dd739de41ba59023a9f927cf9a6ad455e718a38a8da mode=full
+> pump clock=2026-10-01T09:00:00Z
+pumped state=idle fuel=0
+> release-target object=<object item "a">
+> pump clock=2026-10-01T09:00:00Z
+seg s/r2 start delivery=d2 handler=second clause=1 fuel=7 alloc=0 state=0 end=return
+run s/r2 outcome=completed delivery=d2 handler=second value=2 fuel=7 alloc=0
+pumped state=idle fuel=7
+> vars
+vars s
