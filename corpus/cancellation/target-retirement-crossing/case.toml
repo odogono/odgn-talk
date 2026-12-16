@@ -19,3 +19,4 @@ id = "b"
 name = "s"
 source = "s.talk"
 owner = { kind = "item", id = "p" }
+objects = { thing = { kind = "item", id = "a" } }

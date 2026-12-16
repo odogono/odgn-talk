@@ -1,8 +1,8 @@
 # Unblessed: a retirement admitted during a property crossing blocks the Target at once (#2573); first blessing awaits human review.
-> load s identity=0a656f2cec4898e50bfabfccedf983d13ccdaa9c72ee3ca05aec8a45ed74f477
+> load s identity=a5faa6d9e73ad09b659924942afc50f616905b46a189e8d94b0e554d1a9398ac
 > set-parent object=<object item "a"> parent=<object item "p">
 > set-parent object=<object item "b"> parent=<object item "p">
-> request d1 to=<object item "a"> message=first
+> request d1 to=<object item "b"> message=first
 > request d2 to=<object item "a"> message=second
 > request d3 to=<object item "b"> message=second
 > pump clock=2026-10-01T09:00:00Z

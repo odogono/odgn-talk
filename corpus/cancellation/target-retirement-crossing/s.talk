@@ -1,5 +1,5 @@
 on first
-  return the value of the target
+  return the value of thing
 end first
 on second
   return 2
