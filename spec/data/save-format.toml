@@ -360,7 +360,7 @@ is = "In the order they were deferred."
 tag = 13
 name = "accounting"
 required = true
-holds = "Run accounting: each root's discarded messages, and the roots whose work changed since the last report (chapter 9)."
+holds = "Run accounting: each root's discarded messages, and the roots whose work changed since the last report, which after a Restore include the restored save's until the next accounting tail (chapter 9)."
 
 [[section.field]]
 name = "discards"
