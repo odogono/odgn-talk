@@ -471,6 +471,7 @@ export const restoreGroup = <G>(
     keepMailbox: partial && !!o.keepMailbox,
   });
   group.flushAccounting(result.reports);
+  group.accounting.keepChanged(state.accounting.changedRoots);
   emitting = true;
   o.trace?.(restoreLine(result));
   if (o.session) {

@@ -1,0 +1,29 @@
+# queued-host-inputs-round-trip: a save taken while a Host Delivery and a
+# Request are still queued round-trips. The Restore baseline reports their
+# roots' work, and the saved changed roots stay changed, so a save of the
+# restored Group equals the save it came from (spec chapter 10, the
+# accounting section; chapter 11, The same bytes; #2582). The pending
+# target controls make the save capture the queued batch, which the Trace
+# then writes before the save.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[objectKinds]]
+name = "item"
+
+[[objects]]
+kind = "item"
+id = "p"
+
+[[objects]]
+kind = "item"
+id = "a"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+owner = { kind = "item", id = "p" }

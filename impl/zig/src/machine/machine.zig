@@ -1693,6 +1693,13 @@ pub const Group = struct {
     ended: std.ArrayList(Ended) = .empty,
     /// The roots whose work changed since the last accounting tail.
     changed_roots: std.AutoArrayHashMapUnmanaged(u64, void) = .empty,
+    /// A restored save's changed roots, which a save writes again until the
+    /// tail after the Restore baseline's, so a save of the restored Group
+    /// equals the save it came from. The baseline reported them, so that
+    /// tail doesn't report them again (chapter 10, #2582).
+    kept_roots: std.ArrayList(u64) = .empty,
+    /// Set by a restore: the next tail, the baseline's, keeps `kept_roots`.
+    keep_through_tail: bool = false,
     /// Each root's queued messages a lifecycle discarded, cumulatively.
     root_discards: std.AutoHashMapUnmanaged(u64, u64) = .empty,
 
@@ -1786,6 +1793,7 @@ pub const Group = struct {
         g.reports.deinit();
         g.ended.deinit(g.gpa);
         g.changed_roots.deinit(g.gpa);
+        g.kept_roots.deinit(g.gpa);
         g.root_discards.deinit(g.gpa);
         // Last: tearing the Runs down above pops their frames into it.
         g.spare.deinit(g.gpa);
@@ -1892,6 +1900,9 @@ pub const Group = struct {
         g.writeTail() catch {};
         g.ended.clearRetainingCapacity();
         g.changed_roots.clearRetainingCapacity();
+        if (g.keep_through_tail) {
+            g.keep_through_tail = false;
+        } else g.kept_roots.clearRetainingCapacity();
     }
 
     fn writeTail(g: *Group) !void {

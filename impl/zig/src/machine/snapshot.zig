@@ -1597,8 +1597,12 @@ fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
         try o.int(root);
         try o.int(g.root_discards.get(root).?);
     }
-    try o.int(g.changed_roots.count());
-    for (g.changed_roots.keys()) |root| try o.int(root);
+    // A restored save's kept roots first, in its order, then the rest.
+    var more: usize = 0;
+    for (g.changed_roots.keys()) |root| more += @intFromBool(std.mem.indexOfScalar(u64, g.kept_roots.items, root) == null);
+    try o.int(g.kept_roots.items.len + more);
+    for (g.kept_roots.items) |root| try o.int(root);
+    for (g.changed_roots.keys()) |root| if (std.mem.indexOfScalar(u64, g.kept_roots.items, root) == null) try o.int(root);
     Sections.end(&sections, &n, o);
     // 14: the sources, since this Core writes only Embedded-source
     // Snapshots.
@@ -3328,7 +3332,13 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
         try g.root_discards.put(a, root, try i.int());
     }
     const changed = try i.count();
-    for (0..changed) |_| try g.changed_roots.put(a, try i.int(), {});
+    try g.kept_roots.ensureTotalCapacity(a, changed);
+    for (0..changed) |_| {
+        const root = try i.int();
+        try g.changed_roots.put(a, root, {});
+        g.kept_roots.appendAssumeCapacity(root);
+    }
+    g.keep_through_tail = true;
     if (i.pos != i.bytes.len) return error.InvalidSave;
     // Each call's Grant binding.
     for (calls) |c| {
