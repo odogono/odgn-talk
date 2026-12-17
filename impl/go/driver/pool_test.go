@@ -278,14 +278,16 @@ func TestCancelDuringOnPumpReplacesDeadline(t *testing.T) {
 	}})
 	defer p.Close()
 	m := p.NewGroup(talk.New(), talk.GroupOptions{})
-	s := load(t, m, "on slow\n wait 2 s\nend slow\non leak\n wait 1 s\nend leak", nil)
-	if err := m.Do(func(*talk.Group) error {
-		if _, err := s.Deliver(talk.Message{Name: "slow"}); err != nil {
-			return err
-		}
-		_, err := s.Deliver(talk.Message{Name: "leak"})
+	// One admission creates two deadlines. Two Deliveries can independently
+	// schedule a second Pump before the first has acquired the worker.
+	load(t, m, "on go\n wait 2 s\nend go", nil)
+	if err := m.Do(func(g *talk.Group) error {
+		_, err := g.Load(talk.LoadOptions{Name: "second", Source: "on go\n wait 1 s\nend go"})
 		return err
 	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Group().Broadcast(talk.Message{Name: "go"}); err != nil {
 		t.Fatal(err)
 	}
 	p.Wait()
