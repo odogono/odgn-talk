@@ -195,9 +195,6 @@ defmodule NorthTalk.Owner do
     :ok
   end
 
-  # Temporary compatibility for the current pin (#2573). Pinning a reactor
-  # that writes zig/7 retires zig/6; retirement still requires negotiation.
-  defp supported_save_format?("zig/6"), do: NorthTalk.Artifact.release() == "reactor-v0.40.1"
   defp supported_save_format?(format), do: format == NorthTalk.Artifact.save_format()
 
   defp check_versions(versions) do
