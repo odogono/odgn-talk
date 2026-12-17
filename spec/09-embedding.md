@@ -6,7 +6,7 @@ A Host embeds a Core through one interface, declared in [`talk.go`](embedding/ta
 
 The checked interface files carry the [Metered Operation declarations](embedding/metered-operations.md#target-embedding-declarations), including the SQLite `perStep` signatures; legacy interface comments do not override that contract.
 
-The [Causal Work cancellation contract](embedding/causal-work-cancellation.md) defines the staged worker, Reports and Host Error. The checked interfaces and generated catalogues acquire them [with their implementations](../docs/handoffs/2596-causal-work-cancellation.md).
+The [Causal Work cancellation contract](embedding/causal-work-cancellation.md) defines the worker, Reports and Host Error.
 
 ## Package names
 
@@ -73,7 +73,7 @@ The driver implements `[Symbol.asyncDispose]()` as `close()`, so a Host can use 
 
 ## Run accounting
 
-[ADR 0065](../docs/adr/0065-run-accounting-is-returned-to-every-host.md) adds public accounting for every Host, not an opt-in debugger or Session callback. It is always returned by `Pump`, `Reload`, `ReplaceLibrary` and `CancelCausalWork` in their `reports`, and by successful `Restore` in `RestoreResult.reports`. Stop is queued and reports through Pump. A refused operation creates no accounting records. The declarations in [`talk.go`](embedding/talk.go) and [`talk.ts`](embedding/talk.ts) are authoritative for existing calls. The [staged worker contract](embedding/causal-work-cancellation.md#group-call) defines the new result.
+[ADR 0065](../docs/adr/0065-run-accounting-is-returned-to-every-host.md) adds public accounting for every Host, not an opt-in debugger or Session callback. It is always returned by `Pump`, `Reload`, `ReplaceLibrary` and `CancelCausalWork` in their `reports`, and by successful `Restore` in `RestoreResult.reports`. Stop is queued and reports through Pump. A refused operation creates no accounting records. The declarations in [`talk.go`](embedding/talk.go) and [`talk.ts`](embedding/talk.ts) are authoritative for existing calls. The [worker contract](embedding/causal-work-cancellation.md#group-call) defines the new result.
 
 
 | Report | Fields beyond its discriminator | When |
@@ -514,7 +514,7 @@ A message is `{"m": <name>, "ref": <n>, …fields}`, where `ref` is the Host's i
 | `decide` | `to`, `message`, or `broadcast: true` and `message` for a Broadcast Decision | `delivery`, or `broadcast` | `Decide`, `DecideBroadcast` |
 | `answer` | `call`, `value (V)`, and optionally `fuel` | – | `Answer`, `AnswerWithCost` |
 | `fail` | `call`, `error`: `{code, message, data (V)}` | – | `Fail` |
-| `cancel-causal-work` (staged [`cancel-causal-work-v1`](embedding/causal-work-cancellation.md#message-layer)) | `ids`: array of texts | `reports`, optional `nextDeadline`, `abandoned`, `trace`, optional `ready` | `CancelCausalWork` |
+| `cancel-causal-work` ([`cancel-causal-work-v1`](embedding/causal-work-cancellation.md#message-layer)) | `ids`: array of texts | `reports`, optional `nextDeadline`, `abandoned`, `trace`, optional `ready` | `CancelCausalWork` |
 | `pump` | `now`, `fuelSlice`, `fuelCap` | `state`, `nextDeadline`, `fuelUsed`, `reports`, `abandoned`, `trace`, and `gone` with `function-gone-v1` | `Pump` |
 | `request-pump` | `token`, `to`, `message`, `now`, `fuelSlice`, `fuelCap` (negotiated binary only) | admission refusal, or admitted `delivery`, `token` and ordinary Pump outcome, including a Pump error | `Script.RequestPump`, `Group.RequestPump` |
 | `call-pump` | `token`, `fn (V)`, `args (V)`, `limits`, `now`, `fuelSlice`, `fuelCap` (negotiated binary only) | admission refusal, or admitted `delivery`, `token` and ordinary Pump outcome, including a Pump error | `Group.CallPump` |
@@ -551,7 +551,7 @@ A message is `{"m": <name>, "ref": <n>, …fields}`, where `ref` is the Host's i
 | `session-inspect` (`session-v1`) | – | `inspect`'s reply for the session's Group, beside the session's records | – |
 | `session-close` (`session-v1`) | – | – | – |
 
-- **Reports** are `talk.ts`'s `Report` union as data: `run end` (`script`, `run`, `delivery`, `broadcast`, `handler`, `fallback`, `outcome`, `result (V)`, `error`, `limit`, `effect`, `at`, `fuel`, `alloc`), `stop`, `unhandled`, `call failed`, `effect failure`, `decided`, `run started`, `run discarded`, `run accounting` and `causal work`. The latter four use the fields in [Run accounting](#run-accounting); `fn` and `args` carry Value Encoding values. The staged worker additionally returns [`broadcast cancelled`](embedding/causal-work-cancellation.md#message-layer) for an undrained Broadcast. A Host opting into `climb-v1` also gets `climbed: true` on the `run end` of a Run whose message went on up the [Message Path](05-handlers-messages-and-scheduling.md#the-message-path), by `pass` or with no clause taking it. That Run hasn't answered its asker, so the Host keeps the `Request` or `Decide` future open until a later `run end`, `unhandled` or `decided` report settles it. An in-process Core knows this without the field. With `function-gone-v1`, a Pump reply's `gone` lists the delivery ids of Host `Call`s found stale at the drain, which end with no report: the Host rejects each with `send failed`, reason `function gone`.
+- **Reports** are `talk.ts`'s `Report` union as data: `run end` (`script`, `run`, `delivery`, `broadcast`, `handler`, `fallback`, `outcome`, `result (V)`, `error`, `limit`, `effect`, `at`, `fuel`, `alloc`), `stop`, `unhandled`, `call failed`, `effect failure`, `decided`, `run started`, `run discarded`, `run accounting` and `causal work`. The latter four use the fields in [Run accounting](#run-accounting); `fn` and `args` carry Value Encoding values. The cancellation worker additionally returns [`broadcast cancelled`](embedding/causal-work-cancellation.md#message-layer) for an undrained Broadcast. A Host opting into `climb-v1` also gets `climbed: true` on the `run end` of a Run whose message went on up the [Message Path](05-handlers-messages-and-scheduling.md#the-message-path), by `pass` or with no clause taking it. That Run hasn't answered its asker, so the Host keeps the `Request` or `Decide` future open until a later `run end`, `unhandled` or `decided` report settles it. An in-process Core knows this without the field. With `function-gone-v1`, a Pump reply's `gone` lists the delivery ids of Host `Call`s found stale at the drain, which end with no report: the Host rejects each with `send failed`, reason `function gone`.
 - **Encodings:** `now` and `nextDeadline` are `$instant` text, byte strings (saves, identities, fingerprints) are `{"$bytes": …}`, durations are whole milliseconds, and every other integer is a JSON integer when its magnitude is below 2⁵³, and its decimal text in a JSON string otherwise.
 - **Traces:** when a Group was made with `trace: true`, the reply to every message that is a Host Input recorded in the Trace carries `trace`, the records it made ([chapter 11](11-the-trace-and-conformance.md)). The opt-in [Operation crossing observation](embedding/paused-crossing-inputs.md#operation-trace-observation-at-a-paused-crossing) carries available records on interim and error replies, and waits for the sink before landing controls.
 - **Inline admission:** an embedding preserving synchronous per-record sinks and concurrent queued calls uses the opt-in [inline-inputs contract](embedding/inline-inputs.md). Sink-generated inputs follow the ordinary queue and control rules before the record producer continues; inputs arriving during an export share the same admission order.
@@ -613,7 +613,7 @@ Display formatting of Values (`:inspect` rows, `:describe` values, Text forms) s
 
 ## Host error catalogue
 
-The staged [`unknown broadcast ancestry`](embedding/causal-work-cancellation.md#save-and-restore) Host Error extends the table below when an older save leaves a Broadcast selection ambiguous.
+An older save can leave a Broadcast selection ambiguous. See [legacy Broadcast ancestry](embedding/causal-work-cancellation.md#save-and-restore).
 
 Host misuse known at admission is refused at the call that made it, as a `HostError` with one of these codes. A queued parent change that becomes invalid, and a queued Delivery, Request or Decision whose Target was [retired](embedding/target-retirement.md#host-sends) before it drains, are refused at drain and report through Pump as described under Objects. Parity covers the code, not the detail text.
 
@@ -639,6 +639,7 @@ Host misuse known at admission is refused at the call that made it, as a `HostEr
 | `effect state unknown` | Load, Reload, Extend or ReplaceLibrary attempts to change a Group stopped by fatal effect uncertainty |
 | `invalid checkpoint` | A checkpoint's routing state is missing, unreadable or doesn't match its Group save |
 | `target retired` | A Delivery, Request or Decision is addressed to a retired Host Object ([Target Retirement](embedding/target-retirement.md#host-sends)) |
+| `unknown broadcast ancestry` | A Broadcast selection could include work of uncertain origin in a [legacy save](embedding/causal-work-cancellation.md#save-and-restore) |
 
 <!-- end -->
 

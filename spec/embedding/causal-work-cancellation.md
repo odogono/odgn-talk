@@ -153,6 +153,12 @@ A request missing either dependency or an unnegotiated operation is a
 protocol error without mutation. Verify support before relying on the call.
 Never emulate it by pumping or by cancelling a Target.
 
+If the reactor lacks the feature, the binding refuses the call before
+sending it. TS/WASM throws an `Error` naming `cancel-causal-work-v1`, Go
+returns an unsupported-feature error naming it, and Elixir returns a
+`NorthTalk.HostError` with code `incompatible core`. These adapter failures
+leave the Group unchanged and add no Core Host Error codes.
+
 | Message | Request beyond the usual ref and Group | Success |
 | --- | --- | --- |
 | `cancel-causal-work` | `ids` array of texts | `reports`, optional `nextDeadline`, `abandoned`, `trace`, optional `ready: true` when surviving work became runnable |
@@ -174,7 +180,6 @@ with a `talk_broadcast_id` payload. Use the ordinary Elixir Report mapping.
 
 ## Save and Restore
 
-This extension is staged for [activation with the version 8 catalogue](../../docs/handoffs/2596-causal-work-cancellation.md).
 Version 8 writers extend [chapter 10's sections](../10-save-and-restore.md#sections)
 in tag order using the existing list and `uint` encodings. Version 8 readers
 retain support for versions 1–7.

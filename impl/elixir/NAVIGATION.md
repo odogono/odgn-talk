@@ -33,6 +33,8 @@ Commands run from `impl/elixir/` unless they say otherwise.
 
 For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Check negotiation and worker dispatch in [the owner](lib/north_talk/owner.ex) against the [manual Pump and transport tests](test/live_runs_test.exs).
 
+For [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md), start at `NorthTalk.cancel_causal_work(group, ids)`. Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup. The shared cases are [cancellation](../../corpus/cancellation/causal-work/) and [save and restore](../../corpus/save-restore/causal-work/).
+
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `NorthTalk.retire_target/2` ([north_talk.ex](lib/north_talk.ex), [owner.ex](lib/north_talk/owner.ex)).
 
 - Files: [`north_talk.ex`](lib/north_talk.ex), [`group.ex`](lib/north_talk/group.ex), [`errors.ex`](lib/north_talk/errors.ex)

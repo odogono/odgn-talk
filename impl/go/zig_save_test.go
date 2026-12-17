@@ -45,15 +45,12 @@ func TestZigBackendRestoreRejectsMalformedSaves(t *testing.T) {
 		{"extra state", extra.encode()},
 		{"zig format 17", legacy.encode()},
 	}
-	// Every other prior format must remain invalid even under VariablesOnly. Re-sign
-	// each mutation so rejection tests the format, rather than its checksum.
-	for old := uint64(0); old < z.format; old++ {
-		if old >= 1 && old <= 6 {
-			continue // format 7 still reads formats 1 to 6; see TestZigBackendRestoresFormat1
-		}
-		prior := z
-		prior.format = old
-		cases = append(cases, malformedSave{fmt.Sprintf("format %d", old), prior.encode()})
+	// The reader accepts formats 1 through 8. Re-sign a save just outside
+	// each end of the supported range so only the format causes rejection.
+	for _, version := range []uint64{0, z.format + 1} {
+		unsupported := z
+		unsupported.format = version
+		cases = append(cases, malformedSave{fmt.Sprintf("format %d", version), unsupported.encode()})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,18 +141,20 @@ func TestZigBackendSaveRefusesLiveEffects(t *testing.T) {
 	}
 }
 
-// Chapter 10: version 2 readers also read version 1, which holds no Path.
-func TestZigBackendRestoresFormat1(t *testing.T) {
+// This fixture uses only values and records shared by formats 1 through 7.
+func TestZigBackendRestoresLegacyFormats(t *testing.T) {
 	g := New().NewGroup(GroupOptions{})
 	joinLoad(t, g, "s", "script variable distance = 3 m", Limits{})
 	saved, err := g.Save()
 	if err != nil {
 		t.Fatal(err)
 	}
-	prior := parseZigSave(t, saved)
-	prior.format = 1
-	restored, _, err := New().Restore(prior.encode(), RestoreOptions{})
-	if err != nil || restored == nil {
-		t.Fatalf("format 1 save refused: %v", err)
+	z := parseZigSave(t, saved)
+	for version := uint64(1); version <= 7; version++ {
+		prior := z.legacy(t, version)
+		restored, _, err := New().Restore(prior.encode(), RestoreOptions{})
+		if err != nil || restored == nil {
+			t.Errorf("format %d save refused: %v", version, err)
+		}
 	}
 }

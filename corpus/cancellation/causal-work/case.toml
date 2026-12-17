@@ -1,0 +1,13 @@
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[scripts]]
+name = "bell"
+source = "bell.talk"
+
+[[scripts]]
+name = "chime"
+source = "chime.talk"

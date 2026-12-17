@@ -19,6 +19,7 @@ import type {
   Message,
   PumpedRequest,
   PumpOptions,
+  CancelCausalWorkResult,
   PumpResult,
   Report,
   Requested,
@@ -100,6 +101,7 @@ export type Group = {
     now: bigint,
     o?: PumpOptions & CancellationOptions & { limits?: LimitOverride },
   ): PumpedRequest;
+  cancelCausalWork(ids: readonly string[]): CancelCausalWorkResult;
   cancelTarget(o: HostObject): void;
   decide(to: HostObject, m: Message, o?: CancellationOptions): Deciding;
   decideBroadcast(m: Message, o?: CancellationOptions): Deciding;

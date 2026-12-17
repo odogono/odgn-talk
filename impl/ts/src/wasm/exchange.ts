@@ -12,6 +12,7 @@ import {
   type SegmentLifecycle,
   type ValueOperation,
 } from '../capabilities';
+import { refreshDeadline } from '../driver-deadline';
 import { CallMeter } from '../call-meter';
 import { formatInstant, parseInstant } from '../dates';
 import type { Group } from '../embedding';
@@ -198,7 +199,7 @@ export class WasmExchange {
 
   #observe(packet: Json, m: string) {
     // `abandoned` beside an interim need, with abandoned-before-needs-v1,
-    // or in the final reply of a Pump, Reload or Library replacement.
+    // or in the final reply of a Pump or lifecycle worker.
     this.#abandon(textsOf(field(packet, 'abandoned')));
     const ok = field(packet, 'ok');
     if (
@@ -206,6 +207,7 @@ export class WasmExchange {
       m === 'request-pump' ||
       m === 'call-pump' ||
       m === 'reload' ||
+      m === 'cancel-causal-work' ||
       m === 'replace-library'
     ) {
       this.#abandon(textsOf(field(ok, 'abandoned')));
@@ -226,6 +228,7 @@ export class WasmExchange {
 
   #abandon(ids: string[]) {
     for (const id of ids) {
+      this.#restored.delete(id);
       const pending = this.#calls.get(id);
       if (pending) {
         this.#calls.delete(id);
@@ -1029,6 +1032,18 @@ export class WasmExchange {
         );
       }
     }
+  }
+
+  cancelCausalWork(ids: readonly string[]) {
+    const ok = this.worker('cancel-causal-work', { ids: [...ids] });
+    const reports = this.reports(ok);
+    const raw = textOf(field(ok, 'nextDeadline'));
+    const nextDeadline = raw ? parseInstant(raw) : undefined;
+    refreshDeadline(this.#host.group, nextDeadline);
+    if (boolOf(field(ok, 'ready'))) {
+      queueMicrotask(() => this.ready());
+    }
+    return { reports, ...(nextDeadline === undefined ? {} : { nextDeadline }) };
   }
 
   pump(now: bigint, o?: PumpOptions): PumpResult {

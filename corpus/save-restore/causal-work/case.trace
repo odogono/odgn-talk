@@ -1,0 +1,23 @@
+# Unblessed: Causal Work cancellation (#2596); first blessing awaits human review.
+> load bell identity=671bd2a95814d4d4cdcb9c7c571d88bfaaa77f376497eda9bd2bb62602ccd5bd
+> broadcast b1 message=ring recipients=[bell:d1]
+> pump clock=2026-12-17T00:00:00Z
+send bell/r1 to=bell message=leak
+seg bell/r1 start delivery=d1 broadcast=b1 handler=ring clause=1 fuel=29 alloc=32 state=48 end=return
+run bell/r1 outcome=completed delivery=d1 broadcast=b1 handler=ring fuel=29 alloc=32
+seg bell/r2 start from=bell/r1 handler=leak clause=1 fuel=15 alloc=0 state=208 end=wait until=2026-12-17T00:00:01Z
+pumped state=idle fuel=44 next=2026-12-17T00:00:01Z
+> deliver d2 to=bell message=keep
+> broadcast b2 message=leak
+> cancel-causal-work ids=["b2"]
+broadcast-cancelled b2
+> save s1
+> restore from=s1 fingerprint=2098b7023d21485867ad266a6c1758da2d376ffde84424e83b445a4f466dd1bc mode=full
+> cancel-causal-work ids=["b1"]
+run bell/r2 outcome=cancelled handler=leak fuel=15 alloc=0
+> pump clock=2026-12-17T00:00:02Z
+seg bell/r3 start delivery=d2 handler=keep clause=1 fuel=16 alloc=29 state=45 end=return
+run bell/r3 outcome=completed delivery=d2 handler=keep fuel=16 alloc=29
+pumped state=idle fuel=16
+> vars
+vars bell seen=["Kept."]

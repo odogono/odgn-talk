@@ -719,6 +719,19 @@ var Corpus = CorpusTable{
 			},
 		},
 		CorpusTableRecordEntry{
+			Name:  "cancel-causal-work",
+			Input: true,
+			Ids:   []string{},
+			Is:    "cancels Causal Work between Pumps",
+			Key: []CorpusTableRecordEntryKeyEntry{
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "ids",
+					Type: "value",
+					Is:   "the supplied Delivery and Broadcast ids in order",
+				},
+			},
+		},
+		CorpusTableRecordEntry{
 			Name:  "retire-target",
 			Input: true,
 			Ids:   []string{},
@@ -1583,6 +1596,14 @@ var Corpus = CorpusTable{
 					Is:   "the Operation, as `<granted name>.<operation>`",
 				},
 			},
+		},
+		CorpusTableRecordEntry{
+			Name:  "broadcast-cancelled",
+			Input: false,
+			Ids: []string{
+				"broadcast",
+			},
+			Is: "a Broadcast cancelled before recipient selection",
 		},
 		CorpusTableRecordEntry{
 			Name:  "decided",

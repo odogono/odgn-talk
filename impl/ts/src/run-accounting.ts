@@ -1,3 +1,4 @@
+import type { BroadcastAncestry } from './save-records';
 import type { Value } from './values';
 import { senderRun } from './call-id';
 
@@ -110,6 +111,8 @@ type RunRow = { order: number; report: RunAccounting; reportedFuel?: number };
 
 // A root Delivery's id is `d` and its number.
 const rootNumber = (root: string) => Number(root.slice(1));
+const sorted = (ids: Set<string>) =>
+  [...ids].map(rootNumber).sort((a, b) => a - b);
 
 /**
  * Each Run's accounting row and each root's causal work (ADR 0065, ADR 0066):
@@ -118,6 +121,45 @@ const rootNumber = (root: string) => Number(root.slice(1));
  * queued messages are dropped, and gives it a census of live work.
  */
 export class RunAccountingTable {
+  readonly broadcasts = new Map<string, string>();
+  private readonly uncertain = new Set<string>();
+  private readonly complete = new Set<string>();
+  private legacyCeiling = 0;
+  saveBroadcasts() {
+    return {
+      associations: [...this.broadcasts]
+        .map(([root, b]) => ({
+          root: rootNumber(root),
+          broadcast: rootNumber(b),
+        }))
+        .sort((a, b) => a.root - b.root),
+      ceiling: this.legacyCeiling,
+      complete: sorted(this.complete),
+      uncertain: sorted(this.uncertain),
+    };
+  }
+  restoreBroadcasts(x: BroadcastAncestry) {
+    this.legacyCeiling = x.ceiling;
+    for (const { root, broadcast } of x.associations) {
+      this.broadcasts.set('d' + root, 'b' + broadcast);
+    }
+    for (const b of x.complete) {
+      this.complete.add('b' + b);
+    }
+    for (const d of x.uncertain) {
+      this.uncertain.add('d' + d);
+    }
+  }
+
+  ambiguous(id: string) {
+    return (
+      this.uncertain.size > 0 &&
+      id.startsWith('b') &&
+      Number(id.slice(1)) <= this.legacyCeiling &&
+      !this.complete.has(id)
+    );
+  }
+
   /** The Runs started so far, which orders their rows. */
   private next = 0;
   private runs = new Map<string, RunRow>();
@@ -256,6 +298,11 @@ export class RunAccountingTable {
       row.reported = key;
       if (!work.liveRuns && !work.queuedMessages) {
         this.roots.delete(work.rootDelivery);
+        this.broadcasts.delete(work.rootDelivery);
+        if (this.uncertain.delete(work.rootDelivery) && !this.uncertain.size) {
+          this.legacyCeiling = 0;
+          this.complete.clear();
+        }
       }
     }
     return reports;

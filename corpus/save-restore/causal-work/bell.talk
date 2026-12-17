@@ -1,0 +1,11 @@
+script variable seen = []
+on ring
+  send leak to me
+end ring
+on leak
+  wait 1 s
+  put "Leaked." after seen
+end leak
+on keep
+  put "Kept." after seen
+end keep

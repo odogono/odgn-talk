@@ -17,6 +17,7 @@ bytes/build-and-match
 bytes/build-errors
 bytes/value-encoding
 cancellation/broadcast-recipients
+cancellation/causal-work
 cancellation/cleanup-errors-and-limits
 cancellation/cleanup-preemption
 cancellation/element-crossings
@@ -394,6 +395,7 @@ rewind/preempted-request
 rewind/reload-reshape
 rewind/store-write
 rewind/unparked-segment-base
+save-restore/causal-work
 save-restore/overdue-waits-fire-in-deadline-order
 save-restore/partial-restore-join-member
 save-restore/partial-restore-keep-mailbox

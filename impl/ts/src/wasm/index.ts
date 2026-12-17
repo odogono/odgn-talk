@@ -97,6 +97,7 @@ export type {
   Message,
   PendingCall,
   PumpOptions,
+  CancelCausalWorkResult,
   PumpResult,
   Report,
   Requested,

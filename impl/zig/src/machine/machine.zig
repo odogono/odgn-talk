@@ -1536,6 +1536,12 @@ pub const Group = struct {
     scripts: std.ArrayList(*Script) = .empty,
     inputs: std.ArrayList(Input) = .empty,
     traced_inputs: usize = 0,
+    // Recipient roots outlive their original Delivery when they have descendants.
+    broadcast_roots: std.AutoHashMapUnmanaged(u64, u64) = .empty,
+    uncertain_roots: IdSet = .empty,
+    complete_broadcasts: IdSet = .empty,
+    legacy_ceiling: u64 = 0,
+
     input_lock: @import("queue_lock.zig").Lock = .{},
     batch: std.ArrayList(Input) = .empty,
     on_ready: ?*const fn (?*anyopaque) callconv(.c) void = null,
@@ -1726,6 +1732,7 @@ pub const Group = struct {
         g.shape_cache.deinit();
         // A Reload or library replacement left paused holds its built code.
         if (g.paused_work) |work| switch (work) {
+            .causal => |x| x.destroy(g),
             .reload => |x| g.dropFresh(x.fresh),
             .replace => |x| {
                 g.dropRebuilt(x.rebuilt);
@@ -1792,6 +1799,9 @@ pub const Group = struct {
         g.keep.deinit();
         g.reports.deinit();
         g.ended.deinit(g.gpa);
+        g.broadcast_roots.deinit(g.gpa);
+        g.uncertain_roots.deinit(g.gpa);
+        g.complete_broadcasts.deinit(g.gpa);
         g.changed_roots.deinit(g.gpa);
         g.kept_roots.deinit(g.gpa);
         g.root_discards.deinit(g.gpa);
@@ -1905,6 +1915,14 @@ pub const Group = struct {
         } else g.kept_roots.clearRetainingCapacity();
     }
 
+    pub fn forgetRoot(g: *Group, root: u64) void {
+        _ = g.broadcast_roots.remove(root);
+        if (g.uncertain_roots.remove(root) and g.uncertain_roots.count() == 0) {
+            g.complete_broadcasts.clearRetainingCapacity();
+            g.legacy_ceiling = 0;
+        }
+    }
+
     fn writeTail(g: *Group) !void {
         g.input_lock.lock();
         defer g.input_lock.unlock();
@@ -1940,6 +1958,7 @@ pub const Group = struct {
                 .deliver => |x| queued += @intFromBool(rootOf(x.delivery) == root),
                 else => {},
             };
+            if (live == 0 and queued == 0) g.forgetRoot(root);
             try r.add(.{ .causal_work = .{ .root = try r.id("d", root), .live_runs = live, .queued_messages = queued, .discarded_messages = g.root_discards.get(root) orelse 0 } });
         }
     }
@@ -2010,6 +2029,7 @@ pub const Group = struct {
     /// ended the old code's Runs, after its checks: the code it built, and
     /// for a replacement, the Scripts still to replace from `next`.
     pub const PausedWork = union(enum) {
+        causal: *Selection,
         reload: struct { script: *Script, fresh: *Script, keep_mailbox: bool },
         replace: struct { rebuilt: []Rebuilt, next: usize, step: ReplaceStep, made: []*Library, libraries: []*Library, keep_mailbox: bool },
     };
@@ -2021,7 +2041,7 @@ pub const Group = struct {
     pub const ReplaceStep = enum { start, rollback, stop };
 
     /// What a paused Reload or library replacement finished with.
-    pub const Resumed = union(enum) { reload: ReloadResult, replace: ReplaceResult };
+    pub const Resumed = union(enum) { causal: CancelResult, reload: ReloadResult, replace: ReplaceResult };
 
     pub const ReplaceResult = union(enum) {
         /// The Libraries recompiled for it, which the caller owns.
@@ -2467,7 +2487,7 @@ pub const Group = struct {
         for (g.scripts.items) |x| for (x.work.items, 0..) |w, i| switch (w) {
             .message => |d| if (d.id == id and d.from == null and !sealedDecision(d)) {
                 _ = x.work.orderedRemove(i);
-                try g.cancelQueued(x, d);
+                try g.cancelQueued(x.name, d);
                 return;
             },
             .run => {},
@@ -2482,7 +2502,7 @@ pub const Group = struct {
             while (i < x.work.items.len) switch (x.work.items[i]) {
                 .message => |d| if (d.broadcast == id and d.from == null and d.decision) {
                     _ = x.work.orderedRemove(i);
-                    try g.cancelQueued(x, d);
+                    try g.cancelQueued(x.name, d);
                 } else {
                     i += 1;
                 },
@@ -2494,7 +2514,7 @@ pub const Group = struct {
     }
 
     /// Reports a Delivery cancelled in its mailbox, with no Run.
-    fn cancelQueued(g: *Group, x: *Script, d: Delivery) !void {
+    fn cancelQueued(g: *Group, script_name: []const u8, d: Delivery) !void {
         if (g.trace) |out| {
             out.print("run outcome=cancelled delivery=d{d}", .{d.id}) catch {};
             if (d.broadcast != 0) out.print(" broadcast=b{d}", .{d.broadcast}) catch {};
@@ -2504,9 +2524,9 @@ pub const Group = struct {
             }
             out.writeAll(" fuel=0 alloc=0\n") catch {};
         }
-        g.addReport(.{ .run_end = .{ .script = g.reports.text(x.name) catch "", .delivery = g.reports.id("d", d.id) catch "", .broadcast = if (d.broadcast != 0) g.reports.id("b", d.broadcast) catch "" else "", .outcome = .cancelled } });
+        g.addReport(.{ .run_end = .{ .script = g.reports.text(script_name) catch "", .delivery = g.reports.id("d", d.id) catch "", .broadcast = if (d.broadcast != 0) g.reports.id("b", d.broadcast) catch "" else "", .outcome = .cancelled } });
         try g.endDelivery(d, .{ .failed = .{ .reason = "cancelled" } }, .{
-            .part = if (d.decision) .{ .undecided = .{ .script = x.name, .run = "", .outcome = "cancelled" } } else null,
+            .part = if (d.decision) .{ .undecided = .{ .script = script_name, .run = "", .outcome = "cancelled" } } else null,
         });
         g.releaseDelivery(d);
     }
@@ -2671,9 +2691,147 @@ pub const Group = struct {
     }
 
     fn cancelTargetWork(g: *Group, o: *objects.Object) !void {
+        try g.sweepWork(.{ .target = o });
+        o.held = false;
+    }
+
+    const IdSet = std.AutoHashMapUnmanaged(u64, void);
+    const Selection = struct {
+        roots: IdSet = .empty,
+        broadcasts: IdSet = .empty,
+        parked: IdSet = .empty,
+        inputs: usize = 0,
+
+        fn destroy(sel: *Selection, g: *Group) void {
+            sel.roots.deinit(g.gpa);
+            sel.broadcasts.deinit(g.gpa);
+            sel.parked.deinit(g.gpa);
+            g.gpa.destroy(sel);
+        }
+
+        fn selected(sel: *const Selection, input: Input) bool {
+            return switch (input) {
+                .deliver => |d| sel.roots.contains(rootOf(d.delivery)),
+                .broadcast => |b| sel.broadcasts.contains(b.id),
+                else => false,
+            };
+        }
+    };
+
+    const WorkFilter = union(enum) {
+        target: *objects.Object,
+        causal: *const Selection,
+
+        fn matches(filter: WorkFilter, s: *Script, d: Delivery) bool {
+            return switch (filter) {
+                .target => |o| targetOf(s, d) == o,
+                .causal => |sel| sel.roots.contains(rootOf(d)),
+            };
+        }
+    };
+
+    pub const CancelResult = enum { paused, done, ready };
+
+    pub fn traceCausal(g: *Group, ids: []const []const u8) void {
+        const out = g.trace orelse return;
+        out.writeAll("> cancel-causal-work ids=[") catch {};
+        for (ids, 0..) |id, i| {
+            if (i != 0) out.writeAll(", ") catch {};
+            writeText(out, id);
+        }
+        out.writeAll("]\n") catch {};
+    }
+
+    pub fn cancelCausalWork(g: *Group, ids: []const []const u8) !CancelResult {
+        try g.checkWorker();
+        const sel = try g.gpa.create(Selection);
+        sel.* = .{};
+        {
+            errdefer sel.destroy(g);
+            for (ids) |id| {
+                if (id.len < 2 or (id[0] != 'b' and id[0] != 'd') or id[1] == '0' or std.mem.indexOfNone(u8, id[1..], "0123456789") != null) {
+                    g.traceCausal(ids);
+                    g.write("refused code=\"invalid value\"\n", .{});
+                    return error.InvalidValue;
+                }
+                // Valid ids beyond the counter range are unassigned.
+                const n = std.fmt.parseInt(u64, id[1..], 10) catch continue;
+                if (id[0] == 'd') try sel.roots.put(g.gpa, n, {}) else try sel.broadcasts.put(g.gpa, n, {});
+            }
+            var bs = sel.broadcasts.keyIterator();
+            while (bs.next()) |b| if (b.* <= g.legacy_ceiling and !g.complete_broadcasts.contains(b.*)) {
+                g.traceCausal(ids);
+                g.write("refused code=\"unknown broadcast ancestry\"\n", .{});
+                return error.UnknownBroadcastAncestry;
+            };
+            var it = g.broadcast_roots.iterator();
+            while (it.next()) |pair| if (sel.broadcasts.contains(pair.value_ptr.*)) {
+                try sel.roots.put(g.gpa, pair.key_ptr.*, {});
+            };
+            for (g.scripts.items) |s| for (s.live.items) |r| if (r.state == .parked) {
+                try sel.parked.put(g.gpa, r.order, {});
+            };
+            g.input_lock.lock();
+            defer g.input_lock.unlock();
+            sel.inputs = g.inputs.items.len;
+            g.traceAdmissions();
+            g.traceCausal(ids);
+        }
+        return g.finishCausal(sel);
+    }
+
+    pub fn finishCausal(g: *Group, sel: *Selection) !CancelResult {
+        g.reworking = true;
+        defer g.reworking = false;
+        defer if (g.paused_work == null) sel.destroy(g);
+        g.sweepWork(.{ .causal = sel }) catch |err| {
+            if (err != error.Deferred) return err;
+            g.paused_work = .{ .causal = sel };
+            return .paused;
+        };
+        if (g.fatal) return .done;
+
+        // Only visit the prefix frozen before lifecycle callbacks. Later
+        // admissions can use an id that was unassigned at the boundary.
+        g.input_lock.lock();
+        defer g.input_lock.unlock();
+        var i: usize = 0;
+        while (i < sel.inputs) {
+            if (!sel.selected(g.inputs.items[i])) {
+                i += 1;
+                continue;
+            }
+            sel.inputs -= 1;
+            g.traced_inputs -= 1;
+            switch (g.inputs.orderedRemove(i)) {
+                .deliver => |d| {
+                    defer g.gpa.free(d.script);
+                    var name = d.script;
+                    if (d.delivery.target) |o| {
+                        if (o.owned()) |owner| name = owner.owner_of.?;
+                    }
+                    g.markRoot(rootOf(d.delivery));
+                    try g.cancelQueued(name, d.delivery);
+                },
+                .broadcast => |b| {
+                    defer g.releaseBroadcast(b);
+                    g.write("broadcast-cancelled b{d}\n", .{b.id});
+                    g.addReport(.{ .broadcast_cancelled = try g.reports.id("b", b.id) });
+                    if (b.decision) try g.sealAs(b.id, true, &.{}, .undecided);
+                },
+                else => unreachable,
+            }
+        }
+        for (g.scripts.items) |s| for (s.work.items) |w| {
+            if (w == .run and sel.parked.contains(w.run.order) and !blockedTarget(s, w.run.delivery)) return .ready;
+        };
+        return .done;
+    }
+
+    fn sweepWork(g: *Group, filter: WorkFilter) !void {
         var runs: std.ArrayList(*Run) = .empty;
         defer runs.deinit(g.gpa);
-        for (g.scripts.items) |s| for (s.live.items) |r| if (targetOf(s, r.delivery) == o) try runs.append(g.gpa, r);
+        for (g.scripts.items) |s| for (s.live.items) |r| if (filter.matches(s, r.delivery)) try runs.append(g.gpa, r);
         std.mem.sort(*Run, runs.items, {}, struct {
             fn less(_: void, a: *Run, b: *Run) bool {
                 return a.order < b.order;
@@ -2690,16 +2848,15 @@ pub const Group = struct {
             var i: usize = 0;
             while (i < s.work.items.len) {
                 const w = s.work.items[i];
-                if (w == .message and targetOf(s, w.message) == o) {
+                if (w == .message and filter.matches(s, w.message)) {
                     const d = s.work.orderedRemove(i).message;
-                    if (d.from == null) try g.cancelQueued(s, d) else {
+                    if (d.from == null) try g.cancelQueued(s.name, d) else {
                         try g.endDelivery(d, .{ .failed = .{ .reason = "cancelled" } }, .{});
                         g.releaseDelivery(d);
                     }
                 } else i += 1;
             }
         }
-        o.held = false;
     }
 
     pub fn dispose(g: *Group, o: *objects.Object) !void {
@@ -2866,6 +3023,7 @@ pub const Group = struct {
                 return e;
             };
             const limits = if (b.limits) |o| o.clampTo(r.script.limits) else null;
+            try g.broadcast_roots.put(g.gpa, r.delivery, b.id);
             try g.post(r.script, .{ .completion = completion, .id = r.delivery, .message = message, .args = args, .request = false, .decision = b.decision, .decides = b.decision, .broadcast = b.id, .limits = limits });
         }
     }
@@ -3027,7 +3185,10 @@ pub const Group = struct {
     }
 
     pub fn traceSavedInputs(g: *Group) void {
-        if (!g.hasTargetInputs()) return;
+        if (g.hasTargetInputs()) g.traceAdmissions();
+    }
+
+    fn traceAdmissions(g: *Group) void {
         const end = g.inputs.items.len;
         while (g.traced_inputs < end) {
             const input = g.inputs.items[g.traced_inputs];

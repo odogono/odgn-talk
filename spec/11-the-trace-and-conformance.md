@@ -249,6 +249,7 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `hold-target` |  | `object`, `blocked`? | holds work for the Target |
 | `release-target` |  | `object` | releases work for the Target |
 | `cancel-target` |  | `object`, `blocked`? | cancels outstanding work for the Target |
+| `cancel-causal-work` |  | `ids` | cancels Causal Work between Pumps |
 | `retire-target` |  | `object`, `blocked`? | cancels outstanding work for the Target and disposes it for good |
 | `block-target` |  | `object`, `action` | blocks new Segments during the current Pump |
 | `dispose` |  | `object` | disposes a Host Object |
@@ -328,6 +329,7 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `release-target` | `object` | `value` | the Target |
 | `cancel-target` | `object` | `value` | the Target |
 | `cancel-target` | `blocked` | `word` | the control already blocked its Target during a Pump: `yes` |
+| `cancel-causal-work` | `ids` | `value` | the supplied Delivery and Broadcast ids in order |
 | `retire-target` | `object` | `value` | the Target |
 | `retire-target` | `blocked` | `word` | the control already blocked its Target during a Pump: `yes` |
 | `block-target` | `object` | `value` | the Target |
@@ -385,6 +387,7 @@ Each `reason` is what dispatch already found, so nothing runs again to find it. 
 | `stopped` | `script` | `reason`, `discarded`?, `dropped`?, `abandoned`? | a `stop` report |
 | `unhandled` | `delivery` (optional) | `message`, `args`?, `target`? | an `unhandled` report; the id is absent for a message a Script sent |
 | `call-failed` | `call` | `op` | a `call failed` report, whose detail is left out |
+| `broadcast-cancelled` | `broadcast` |  | a Broadcast cancelled before recipient selection |
 | `decided` | `delivery` | `verdict`, `vetoes`?, `undecided`? | a `decided` report, by the Decision's delivery id or broadcast id |
 | `diag` | `unit` | `code`, `pos`, `end` | a load-time diagnostic, or the first syntax error |
 | `counters` | `script` | `fuel`, `alloc`, `runs`, `faults`, `state`, `mailbox` | a snapshot of the Script's lifetime work and current state (chapter 9) |
@@ -596,7 +599,7 @@ The [Trace extension](embedding/causal-work-cancellation.md#trace-and-replay)
 adds the `cancel-causal-work` Host Input and the `broadcast-cancelled` output
 to the tables above. It defines recording and replay of undrained admissions.
 The [handoff](../docs/handoffs/2596-causal-work-cancellation.md) tracks the
-executable catalogue.
+first review of the shared cases.
 
 ### Target controls inside a Pump
 

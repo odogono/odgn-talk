@@ -395,6 +395,13 @@ defmodule NorthTalk do
     do: group_call(group, :input, {:stop, script, reason})
 
   @doc """
+  Cancels outstanding work rooted at the supplied Delivery or Broadcast ids
+  between Pumps. Returns ordered reports and the next surviving deadline.
+  """
+  def cancel_causal_work(%Group{} = group, ids),
+    do: group_call(group, :worker, {:cancel_causal_work, ids})
+
+  @doc """
   Replaces a Script's code: its Runs are discarded, without `finally`, its
   live scopes abandoned and its Segment participant rolled back, its Grants
   released with reason `:reload`, then the new code takes over. Returns the

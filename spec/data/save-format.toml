@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 7
+version = 8
 
 [[primitive]]
 name = "magic"
@@ -394,7 +394,58 @@ name = "forbidden"
 type = "list of uint"
 is = "Each such Script's position in `scripts`, from 0, ascending, and at least one."
 
+[[section]]
+tag = 16
+name = "broadcast ancestry"
+required = true
+holds = "Active recipient roots and uncertainty inherited from versions 1–7 (ADR 0210)."
+
+[[section.field]]
+name = "associations"
+type = "list of broadcast association"
+is = "One per known active recipient root, by root id, ascending."
+
+[[section.field]]
+name = "legacy ceiling"
+type = "uint"
+is = "Last drained Broadcast id at migration, or zero without uncertainty."
+
+[[section.field]]
+name = "known complete"
+type = "list of uint"
+is = "Broadcast ids at or below the ceiling with complete membership, ascending."
+
+[[section.field]]
+name = "uncertain roots"
+type = "list of uint"
+is = "Active roots of uncertain origin, ascending."
+
+[[section]]
+tag = 17
+name = "recorded inputs"
+required = false
+holds = "Trace observation metadata outside the State Fingerprint."
+
+[[section.field]]
+name = "count"
+type = "uint"
+is = "Length of the already recorded input prefix, omitted at zero."
+
 # ------------------------------------------------------------------- records
+
+[[record]]
+name = "broadcast association"
+holds = "An active recipient and its Broadcast."
+
+[[record.field]]
+name = "root"
+type = "uint"
+is = "Root Delivery id."
+
+[[record.field]]
+name = "broadcast"
+type = "uint"
+is = "Broadcast id."
 
 [[record]]
 name = "instant"

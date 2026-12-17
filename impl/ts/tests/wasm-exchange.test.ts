@@ -364,6 +364,23 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     expect(requests).toHaveLength(sent);
   });
 
+  test('a guest without causal cancellation keeps Live Runs and Target Retirement', () => {
+    const { requests, session, group } = olderGuest(
+      ['cancel-causal-work-v1'],
+      ['live-runs-v1', 'target-holds-v1', 'target-retirement-v1'],
+    );
+    expect(session.liveRuns).toBe(true);
+    expect(session.targetRetirement).toBe(true);
+    expect(session.causalWork).toBe(false);
+    expect(requests[0]).toContain('cancel-causal-work-v1');
+    expect(requests[2]).not.toContain('cancel-causal-work-v1');
+    const sent = requests.length;
+    expect(() => group.cancelCausalWork(['d1'])).toThrow(
+      'cancel-causal-work-v1',
+    );
+    expect(requests).toHaveLength(sent);
+  });
+
   test('a pre-retirement guest keeps Target Holds and receives no retirement', () => {
     const { requests, session, group } = olderGuest(
       ['target-retirement-v1'],

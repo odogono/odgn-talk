@@ -482,6 +482,13 @@ defmodule NorthTalk.Generated.Envelope do
         %{name: "fuel", kind: :uint, required: false},
         %{name: "status", kind: :text, required: false}
       ]
+    },
+    %{
+      tag: 13,
+      name: "broadcast cancelled",
+      direction: :guest_to_host,
+      layouts: [],
+      fields: [%{name: "broadcast", kind: :text, required: true}]
     }
   ]
   @settlement [
@@ -1648,6 +1655,23 @@ defmodule NorthTalk.Generated.Envelope.ChargeResultReport do
   def fields, do: @fields
 end
 
+defmodule NorthTalk.Generated.Envelope.BroadcastCancelledReport do
+  @moduledoc false
+  # The Report "broadcast cancelled".
+  defstruct [
+    :broadcast
+  ]
+
+  @type t :: %__MODULE__{
+          broadcast: String.t()
+        }
+
+  @fields [
+    %{key: :broadcast, name: "broadcast", kind: :text, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
 defmodule NorthTalk.Generated.Envelope.SettlementRecord do
   @moduledoc false
   # The settlement "settlement".
@@ -1867,6 +1891,7 @@ defmodule NorthTalk.Generated.Envelope.Records do
     {"Report", "decided"} => NorthTalk.Generated.Envelope.DecidedReport,
     {"Report", "host error"} => NorthTalk.Generated.Envelope.HostErrorReport,
     {"Report", "charge result"} => NorthTalk.Generated.Envelope.ChargeResultReport,
+    {"Report", "broadcast cancelled"} => NorthTalk.Generated.Envelope.BroadcastCancelledReport,
     {"settlement", "settlement"} => NorthTalk.Generated.Envelope.SettlementRecord,
     {"view", "inspection"} => NorthTalk.Generated.Envelope.Inspection,
     {"view", "inspected-script"} => NorthTalk.Generated.Envelope.InspectedScript,

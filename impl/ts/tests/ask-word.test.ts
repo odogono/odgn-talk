@@ -191,12 +191,12 @@ describe('the Manifest, the Fingerprint and saves', () => {
     expect(() => restore(saved, restoring('for'))).not.toThrow();
   });
 
-  test('a save is version 7, and re-frames at version 7', () => {
+  test('a save is version 8, and re-frames at version 8', () => {
     const saved = group().save();
-    expect(saved[4]).toBe(7);
+    expect(saved[4]).toBe(8);
     const read = readSave(saved);
-    expect(read.version).toBe(7);
-    expect(writeSave(read, read.sections)[4]).toBe(7);
+    expect(read.version).toBe(8);
+    expect(writeSave(read, read.sections)[4]).toBe(8);
   });
 
   test('records before version 3 have no `ask for` and read it as false', () => {

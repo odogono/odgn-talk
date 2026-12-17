@@ -1528,6 +1528,11 @@ const driveReplay = function* (
           registered = core.replacementLibraries(registered, library);
           break;
         }
+        case 'cancel-causal-work':
+          group.cancelCausalWork(
+            valuesOf(value(r.fields.get('ids')!)).map(v => v.asText()!),
+          );
+          break;
         case 'set-parent': {
           const parent = r.fields.get('parent');
           group.setParent(

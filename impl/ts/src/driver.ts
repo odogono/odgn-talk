@@ -6,6 +6,7 @@
 //
 // newDrivenGroup creates a Group with its readiness already wired to a driver.
 // Both work on either Core (ADR 0121), and import nothing from the TS Core.
+import { registerDeadline } from './driver-deadline';
 import { nowMicros } from './dates';
 import type { Group } from './embedding';
 import type { GroupOptions, PumpOptions, PumpResult } from './group';
@@ -123,11 +124,28 @@ export const autoDrive = (group: Group, o: AutoDriveOptions = {}): Drive => {
       }
     }
   };
+  let generation = 0;
   const clearDeadline = () => {
+    generation++;
     const cancel = cancelDeadline;
     cancelDeadline = undefined;
     cancel?.();
   };
+  const refresh = (at: bigint | undefined) => {
+    clearDeadline();
+    if (at === undefined || stopped) {
+      return;
+    }
+    const armed = generation;
+    cancelDeadline = setDeadline(at, () => {
+      if (armed !== generation) {
+        return;
+      }
+      cancelDeadline = undefined;
+      ready();
+    });
+  };
+  registerDeadline(group, refresh);
   const pump = () => {
     scheduled = undefined;
     if (stopped) {
@@ -142,13 +160,11 @@ export const autoDrive = (group: Group, o: AutoDriveOptions = {}): Drive => {
       const now = reading > last ? reading : last;
       last = now;
       const result = group.pump(now, o.pump);
+      const before = generation;
       o.onPump?.(result);
       again = result.state === 'sliced' || result.state === 'rewound';
-      if (!again && result.nextDeadline !== undefined && !stopped) {
-        cancelDeadline = setDeadline(result.nextDeadline, () => {
-          cancelDeadline = undefined;
-          ready();
-        });
+      if (!again && before === generation) {
+        refresh(result.nextDeadline);
       }
     } catch (error) {
       let failure = error;

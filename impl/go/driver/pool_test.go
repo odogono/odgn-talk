@@ -261,3 +261,44 @@ func TestManualClockFiresDueTimersInOrder(t *testing.T) {
 		t.Fatal(fired, c.Now())
 	}
 }
+
+func TestCancelDuringOnPumpReplacesDeadline(t *testing.T) {
+	clock := NewManualClock(poolStart)
+	pumps := 0
+	p := NewPool(PoolOptions{Workers: 1, Clock: clock, OnPump: func(m *Member, _ talk.PumpResult, err error) {
+		pumps++
+		if err != nil {
+			t.Error(err)
+		}
+		if pumps == 1 {
+			if _, err := m.Group().CancelCausalWork([]string{"d2"}); err != nil {
+				t.Error(err)
+			}
+		}
+	}})
+	defer p.Close()
+	m := p.NewGroup(talk.New(), talk.GroupOptions{})
+	// One admission creates two deadlines. Two Deliveries can independently
+	// schedule a second Pump before the first has acquired the worker.
+	load(t, m, "on go\n wait 2 s\nend go", nil)
+	if err := m.Do(func(g *talk.Group) error {
+		_, err := g.Load(talk.LoadOptions{Name: "second", Source: "on go\n wait 1 s\nend go"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Group().Broadcast(talk.Message{Name: "go"}); err != nil {
+		t.Fatal(err)
+	}
+	p.Wait()
+	clock.Advance(time.Second)
+	p.Wait()
+	if pumps != 1 {
+		t.Fatalf("stale timer, got %d Pumps", pumps)
+	}
+	clock.Advance(time.Second)
+	p.Wait()
+	if pumps != 2 {
+		t.Fatalf("surviving timer, got %d Pumps", pumps)
+	}
+}

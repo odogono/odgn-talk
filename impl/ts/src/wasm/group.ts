@@ -10,6 +10,7 @@ import { parseInstant } from '../dates';
 import { HostError } from '../errors';
 import { limitDefaults } from '../generated/machine';
 import type {
+  CancelCausalWorkResult,
   CancellationOptions,
   CarryOver,
   Counters,
@@ -597,6 +598,16 @@ export class WasmGroup implements Group {
       limits: o?.limits ? { ...o.limits } : undefined,
     });
     return this.#exchange.waiting(id, o?.signal);
+  }
+
+  cancelCausalWork(ids: readonly string[]): CancelCausalWorkResult {
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) {
+      throw new HostError('invalid value');
+    }
+    if (!this.#session.causalWork) {
+      throw new Error('talk.wasm lacks cancel-causal-work-v1');
+    }
+    return this.#exchange.cancelCausalWork(ids);
   }
 
   pump(now: bigint, o?: PumpOptions): PumpResult {

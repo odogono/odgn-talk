@@ -8,6 +8,7 @@ import (
 	"time"
 
 	talk "northtalk.org/go"
+	"northtalk.org/go/internal/driverhook"
 )
 
 // Clock gives a Pool its readings and its per-Group deadline timers. RealClock
@@ -63,11 +64,12 @@ type Member struct {
 	group *talk.Group
 	work  sync.Mutex // held for each Pump and Do, so worker calls never overlap
 	// Guarded by pool.mu.
-	queued  bool
-	running bool
-	again   bool // made ready while being pumped
-	removed bool
-	timer   Timer
+	queued     bool
+	running    bool
+	again      bool // made ready while being pumped
+	removed    bool
+	timer      Timer
+	generation uint64
 }
 
 // ErrClosed is returned for work offered to a closed Pool or a removed Member.
@@ -96,6 +98,7 @@ func (p *Pool) NewGroup(core *talk.Core, o talk.GroupOptions) *Member {
 	m := &Member{pool: p}
 	o.OnReady = m.Ready
 	m.group = core.NewGroup(o)
+	driverhook.Bind(m.group, m.refreshDeadline)
 	p.mu.Lock()
 	p.members[m] = struct{}{}
 	p.mu.Unlock()
@@ -209,6 +212,7 @@ func (p *Pool) work() {
 			continue
 		}
 		m.running = true
+		m.generation++
 		if m.timer != nil {
 			m.timer.Stop()
 			m.timer = nil
@@ -220,25 +224,56 @@ func (p *Pool) work() {
 
 func (p *Pool) pump(m *Member) {
 	m.work.Lock()
+	defer m.work.Unlock()
+	generation := m.generation
 	now := p.options.Clock.Now()
 	r, err := m.group.Pump(now, p.options.Pump)
 	if p.options.OnPump != nil {
 		p.options.OnPump(m, r, err)
 	}
-	m.work.Unlock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	m.running = false
 	again := m.again || (err == nil && (r.State == talk.Sliced || r.State == talk.Rewound))
 	m.again = false
-	if err == nil && !r.NextDeadline.IsZero() && !m.removed && !p.closed {
-		m.timer = p.options.Clock.AfterFunc(r.NextDeadline.Sub(now), m.Ready)
+	// OnPump may already have replaced the deadline.
+	if err == nil && generation == m.generation {
+		m.arm(r.NextDeadline, now)
 	}
 	if again {
 		// Requeued before settling, so Wait never sees a gap.
 		p.ready(m)
 	}
 	p.settle()
+}
+
+// Called with the worker held, including from an OnPump callback.
+func (m *Member) refreshDeadline(at time.Time) {
+	m.pool.mu.Lock()
+	defer m.pool.mu.Unlock()
+	m.arm(at, m.pool.options.Clock.Now())
+}
+
+// arm runs under pool.mu. A timer that already fired may still be waiting
+// for this lock, so invalidate its callback even when Stop returns false.
+func (m *Member) arm(at, now time.Time) {
+	p := m.pool
+	m.generation++
+	if m.timer != nil {
+		m.timer.Stop()
+		m.timer = nil
+	}
+	if at.IsZero() || m.removed || p.closed {
+		return
+	}
+	generation := m.generation
+	m.timer = p.options.Clock.AfterFunc(at.Sub(now), func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if generation == m.generation {
+			p.ready(m)
+		}
+	})
 }
 
 func (p *Pool) settle() {

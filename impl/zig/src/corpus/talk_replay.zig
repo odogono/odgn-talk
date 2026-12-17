@@ -6,7 +6,7 @@ const c = @import("talk-c");
 const northtalk = @import("northtalk");
 const case_setup = northtalk.corpus_case;
 
-const step1_inputs = [_][]const u8{ "load", "deliver", "request", "pump", "vars", "counters", "stub", "stub-effect", "decide", "broadcast", "decide-broadcast", "answer", "fail", "set-parent", "hold-target", "release-target", "cancel-target", "retire-target", "block-target", "dispose", "add-library", "revoke", "cancel-run", "cancel-delivery", "stop", "rewind-run", "call-value", "reload", "extend", "replace-library", "save", "restore", "settle", "charge-request" };
+const step1_inputs = [_][]const u8{ "load", "deliver", "request", "pump", "vars", "counters", "stub", "stub-effect", "decide", "broadcast", "decide-broadcast", "answer", "fail", "set-parent", "hold-target", "release-target", "cancel-target", "cancel-causal-work", "retire-target", "block-target", "dispose", "add-library", "revoke", "cancel-run", "cancel-delivery", "stop", "rewind-run", "call-value", "reload", "extend", "replace-library", "save", "restore", "settle", "charge-request" };
 
 /// Why talk.h can't replay the case yet, or null.
 pub fn supports(a: std.mem.Allocator, setup: []const u8, trace: []const u8) ?[]const u8 {
@@ -2037,6 +2037,22 @@ pub const Host = struct {
             // A refusal is in the Trace as a `refused` record.
             if (code != c.TALK_UNKNOWN_CALL) try check(code);
             if (adopted) |x| try calls.put(a, try a.dupe(u8, id), x);
+        } else if (std.mem.eql(u8, name, "cancel-causal-work")) {
+            const shown = field(input, "ids") orelse return error.MalformedCase;
+            var list: ?*c.talk_value = null;
+            try check(c.talk_parse_display(shown.ptr, shown.len, &list));
+            defer c.talk_value_release(list);
+            const ids = try a.alloc(c.talk_id, c.talk_value_len(list));
+            defer a.free(ids);
+            for (ids, 0..) |*id, i| {
+                var item: ?*c.talk_value = null;
+                try check(c.talk_value_index(list, i + 1, &item));
+                defer c.talk_value_release(item);
+                if (!c.talk_value_as_text(item, &id.data, &id.len)) return error.MalformedCase;
+            }
+            var result: c.talk_cancel_causal_work_result = undefined;
+            const code = c.talk_cancel_causal_work(h.group, ids.ptr, ids.len, &result);
+            if (code == c.TALK_OK) c.talk_reports_release(result.reports) else if (code != c.TALK_INVALID_VALUE and code != c.TALK_UNKNOWN_BROADCAST_ANCESTRY) try check(code);
         } else if (std.mem.eql(u8, name, "set-parent")) {
             const o = store.named(field(input, "object").?) orelse return error.MalformedCase;
             const shown = field(input, "parent").?;

@@ -57,6 +57,12 @@ Call `talk_live_runs(g, &list)` between Pumps. A successful list owns every row,
 
 The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
 
+## Cancelling Causal Work
+
+When rolling back a transaction, pass the Delivery and Broadcast ids admitted during that transaction to the Group between Pumps. [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md) ends their outstanding descendants across Scripts, skips Script cleanup and preserves unrelated waits on the same Target. Use manual driving when the Host controls exactly when the next Pump can run.
+
+Call `talk_cancel_causal_work(g, ids, len, &out)` with borrowed `talk_id` values. Check `out.has_next_deadline` and release `out.reports` with `talk_reports_release`. Message Layer Hosts negotiate `cancel-causal-work-v1`, `paused-inputs-v1` and `abandoned-before-needs-v1` together.
+
 ## Target Holds
 
 Use `talk_hold_target(g, o)`, `talk_release_target(g, o)`, `talk_cancel_target(g, o)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature.
@@ -334,7 +340,7 @@ still use. Check names against the installed source, under `lib_dir` from
 - `@typeInfo` of an enum gives `field_names` and `field_values`, not `fields`.
 
 The [Go adapter](../go/README.md#zig-backend), now the Go default, also
-uses Zig's saves, in the shared save format `zig/7` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 7 and also reads versions 1–6 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md), [ADR 0199](../../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md), [ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)). Its `restore-bindings-v1` Message Layer feature
+uses Zig's saves, in the shared save format `zig/8` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 8 and also reads versions 1–7 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md), [ADR 0199](../../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md), [ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md), [ADR 0206](../../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md), [ADR 0207](../../docs/adr/0207-a-retired-target-refuses-sends-and-reads-as-nothing.md), [ADR 0210](../../docs/adr/0210-cancelling-causal-work-between-pumps.md)). Its `restore-bindings-v1` Message Layer feature
 permits Capability/Grant registration while answering resolution, keeps public
 Capability names separate from transport handles, and returns the restored
 Script/Object identities and pending Call metadata. Saves retain each

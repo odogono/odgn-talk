@@ -61,13 +61,13 @@ test('coverage checks actual message and Report tags and their decoded trees', (
   ).toThrow('No vector for message 82');
   const report = catalogue();
   report.reports.push({
-    tag: 13,
+    tag: 14,
     name: 'new report',
     direction: 'guest-to-host',
     fields: [],
   });
   expect(() => checkVectors(report, frames as Vector[])).toThrow(
-    'No vector for Report 0d',
+    'No vector for Report 0e',
   );
   const wrongDirection = structuredClone(frames) as Vector[];
   wrongDirection[0]!.direction = 'guest-to-host';

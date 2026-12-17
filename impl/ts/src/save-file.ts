@@ -2,6 +2,7 @@
 // sections come in what order, the tables later sections are checked
 // against, and the checks that need only the save's bytes. Framing is
 // save-format.ts's; one record's shape is save-records.ts's.
+import { checkedAncestry } from './save-ancestry';
 import { operationsOf } from './manifest';
 import {
   invalidSave,
@@ -34,15 +35,24 @@ type Sources = SaveRecords<unknown>['sources'];
 /** The records that hold values, read once a value reader can be built. */
 export type ValueRecords<V> = Omit<
   SaveRecords<V>,
-  'functions' | 'group' | 'libraries' | 'objects' | 'sources' | 'suspension'
+  | 'functions'
+  | 'group'
+  | 'libraries'
+  | 'objects'
+  | 'sources'
+  | 'suspension'
+  | 'broadcastAncestry'
+  | 'recordedInputs'
 >;
 
 /** A save whose value-free records are read and whose structure is checked. */
 export type OpenSave = SaveHeader & {
+  broadcastAncestry: SaveRecords<unknown>['broadcastAncestry'];
   functions: FunctionRecord[];
   group: GroupRecord;
   libraries: LibraryRecord[];
   objects: ObjectRecord[];
+  recordedInputs: number;
   /** Each Script's record, its values skipped. */
   scripts: ScriptRecord<undefined>[];
   sources: Sources;
@@ -156,6 +166,27 @@ export const openSave = (bytes: Uint8Array): OpenSave => {
     : undefined;
   const skipped = valueRecords(section, tables);
   check(skipped);
+  const broadcastAncestry = checkedAncestry(
+    group,
+    skipped,
+    save.version >= 8
+      ? section(saveSections.broadcastAncestry, r => r.broadcastAncestry())
+      : undefined,
+  );
+  let recordedInputs = 0;
+  if (save.body(saveSections.recordedInputs)) {
+    recordedInputs = section(saveSections.recordedInputs, r =>
+      r.recordedInputs(),
+    );
+    if (!recordedInputs || recordedInputs > skipped.inputs.length) {
+      invalidSave();
+    }
+  } else if (
+    save.version < 8 &&
+    skipped.inputs.some(x => x.k.endsWith(' target'))
+  ) {
+    recordedInputs = skipped.inputs.length;
+  }
   if (sources && sources.length !== skipped.scripts.length) {
     invalidSave();
   }
@@ -183,6 +214,8 @@ export const openSave = (bytes: Uint8Array): OpenSave => {
     objects,
     functions,
     scripts: skipped.scripts,
+    broadcastAncestry,
+    recordedInputs,
     sources,
     suspension,
     texts: textList,
@@ -213,6 +246,8 @@ export const readRecords = <V>(
     functions: save.functions,
     sources: save.sources,
     suspension: save.suspension,
+    broadcastAncestry: save.broadcastAncestry,
+    recordedInputs: save.recordedInputs,
     ...save.values(io),
   };
 };
@@ -229,9 +264,16 @@ export const writeSections = <V>(
   header: SaveHeader,
   io: ValueIO<V>,
   bodies: Record<
-    Exclude<keyof typeof saveSections, 'sources' | 'suspension' | 'texts'>,
+    Exclude<
+      keyof typeof saveSections,
+      'sources' | 'suspension' | 'texts' | 'recordedInputs'
+    >,
     SectionWriter<V>
-  > & { sources?: SectionWriter<V>; suspension?: SectionWriter<V> },
+  > & {
+    recordedInputs?: SectionWriter<V>;
+    sources?: SectionWriter<V>;
+    suspension?: SectionWriter<V>;
+  },
   texts = new TextTable(),
 ): Uint8Array => {
   const written = new Map<number, Uint8Array>();
@@ -285,6 +327,10 @@ export const writeRecords = <V>(
       inputs: w => w.inputs(x.inputs),
       decisions: w => w.decisions(x.decisions),
       accounting: w => w.accounting(x.discards, x.changedRoots),
+      broadcastAncestry: w => w.broadcastAncestry(x.broadcastAncestry),
+      ...(x.recordedInputs
+        ? { recordedInputs: w => w.recordedInputs(x.recordedInputs) }
+        : {}),
       ...(x.sources ? { sources: w => w.sources(x.sources!) } : {}),
       ...(x.suspension ? { suspension: w => w.suspension(x.suspension!) } : {}),
     },

@@ -10,6 +10,12 @@ Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map hold
 
 The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
 
+## Cancelling Causal Work
+
+When rolling back a transaction, pass the Delivery and Broadcast ids admitted during that transaction to the Group between Pumps. [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md) ends their outstanding descendants across Scripts, skips Script cleanup and preserves unrelated waits on the same Target. Use manual driving when the Host controls exactly when the next Pump can run.
+
+Call `NorthTalk.cancel_causal_work(group, [pending.delivery, delivery])`. A successful call returns `{:ok, %{reports: reports, next_deadline: deadline}}`. The owner forwards the Reports and settles outstanding handles. This requires a reactor offering `cancel-causal-work-v1`. With `reactor-v0.41.0`, the call returns `{:error, %NorthTalk.HostError{code: "incompatible core"}}` and leaves the Group unchanged. You can select a compatible reactor with `NORTH_TALK_WASM`.
+
 ## Target Holds
 
 Use `NorthTalk.hold_target(group, object)`, `NorthTalk.release_target(group, object)`, `NorthTalk.cancel_target(group, object)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature. The pinned [reactor 0.41.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.41.0) supports these calls. An override must support both `target-holds-v1` and `paused-inputs-v1` to use them.

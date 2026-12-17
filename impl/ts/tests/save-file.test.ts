@@ -71,6 +71,7 @@ test('a byte after a section’s records is invalid', () => {
       inputs: w => w.inputs(x.inputs),
       decisions: w => w.decisions(x.decisions),
       accounting: w => w.accounting(x.discards, x.changedRoots),
+      broadcastAncestry: w => w.broadcastAncestry(x.broadcastAncestry),
     },
     new TextTable(texts),
   );
