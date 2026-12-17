@@ -18,6 +18,7 @@ import {
 } from '../src/index';
 import { languageVersion } from '../src/generated/machine';
 import { rawIO, readRecords } from '../tools/save-raw';
+import { readSave } from '../src/save-format';
 
 const options = (trace: string[]) => ({
   name: 'resumed',
@@ -1240,4 +1241,28 @@ test('a preempted Run cancelled before its cleanup turn saves and restores', () 
     ]),
   );
   expect(copy.inspect().scripts[1]!.vars[0]![1].toString()).toBe('1');
+});
+
+// #2582: the Restore baseline reports the saved changed roots, but a save
+// before the next Pump writes them again.
+test('a save with queued Host inputs round-trips', () => {
+  const g = newGroup({ name: 'g' });
+  const s = g.load({ name: 's', source: 'on ping\n return 1\nend ping' });
+  s.deliver({ name: 'ping' });
+  s.request({ name: 'ping' });
+  const saved = g.save();
+  expect(readRecords(saved, rawIO).changedRoots).toEqual([1, 2]);
+  const { group: copy } = restore(saved, options([]));
+  const again = copy.save();
+  const sections = (b: Uint8Array) =>
+    readSave(b).sections.map(x => [x.tag, Buffer.from(x.body).toString('hex')]);
+  expect(sections(again)).toEqual(sections(saved));
+  expect(readSave(again).stateFingerprint).toEqual(
+    readSave(saved).stateFingerprint,
+  );
+  // The baseline reported the roots, so the first Pump reports each once,
+  // as its Runs end.
+  const work = copy.pump(0n).reports.filter(r => r.kind === 'causal work');
+  expect(work.map(r => r.rootDelivery)).toEqual(['d1', 'd2']);
+  expect(readRecords(copy.save(), rawIO).changedRoots).toEqual([]);
 });
