@@ -17,6 +17,7 @@ import {
   estimateFuel,
   fuelBoundText,
   fuelText,
+  type FuelObjects,
 } from '../src/fuel';
 
 const total = `on total xs
@@ -314,4 +315,116 @@ test('Fuel Bound keeps the collection cap when a branch reaches a Range loop wit
   ]);
   expect(bound!.kind).toBe('bounded');
   expect(bound!.kind === 'bounded' && bound!.fuel).toBeGreaterThanOrEqual(used);
+});
+
+test('Host Object property reads through the target, me, named objects and variables', () => {
+  const source = [
+    'on fromTarget',
+    '  return the value of the target',
+    'end fromTarget',
+    'on costlyTarget',
+    '  return the costly of the target',
+    'end costlyTarget',
+    'on fromMe',
+    '  return the value of me',
+    'end fromMe',
+    'on fromNamed',
+    '  return the value of door',
+    'end fromNamed',
+    'on fromVar x',
+    '  return the value of x',
+    'end fromVar',
+    'on mapOnly x',
+    '  return the other of x',
+    'end mapOnly',
+    'on targetId',
+    '  return the id of the target',
+    'end targetId',
+    'on computedTarget k',
+    '  return the (k) of the target',
+    'end computedTarget',
+  ].join('\n');
+  const compiled = compileSource(source, {
+    name: 's',
+    objects: ['door'],
+  });
+  const code = loadScript(compiled.unit!, {}, new Map());
+
+  // Without Object Kinds: explicit Host Object receivers are unbounded (except `id`),
+  // while ambiguous receivers (`x`) stay plain Map lookups.
+  const noObjectsBounds = boundFuel(code);
+  const noObjectsEstimates = estimateFuel(code);
+  expect(noObjectsBounds[0]!.kind).toBe('unbounded');
+  expect(fuelBoundText(noObjectsBounds[0]!, 's')).toContain(
+    "get-key's undeclared cost",
+  );
+  expect(noObjectsEstimates[0]!.terms.map(t => t.term)).toEqual([
+    'declared',
+    'size(result) / 32',
+  ]);
+  expect(noObjectsBounds[2]!.kind).toBe('unbounded');
+  expect(noObjectsBounds[3]!.kind).toBe('unbounded');
+  expect(noObjectsBounds[4]).toEqual({ fuel: 10, kind: 'bounded' });
+  expect(noObjectsBounds[6]).toEqual({ fuel: 10, kind: 'bounded' });
+  expect(noObjectsEstimates[6]!.terms).toEqual([]);
+  expect(noObjectsBounds[7]!.kind).toBe('unbounded');
+
+  // With Object Kinds: `me` and `door` narrow to their own Object Kind,
+  // while `the target`, variables and computed keys take the worst case.
+  const objects: FuelObjects = {
+    kinds: new Map([
+      [
+        'item',
+        new Map([
+          ['value', { fuel: 0, shape: { k: 'kind', kind: 'number' } }],
+          ['costly', { fuel: 2, shape: { k: 'kind', kind: 'number' } }],
+        ]),
+      ],
+      [
+        'heavy',
+        new Map([['value', { fuel: 5, shape: { k: 'kind', kind: 'number' } }]]),
+      ],
+    ]),
+    named: new Map([['door', 'item']]),
+    owner: 'item',
+  };
+  const withBounds = boundFuel(
+    code,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    objects,
+  );
+  const withEstimates = estimateFuel(code, undefined, undefined, objects);
+
+  // `the value of the target`: worst case across `item` (0+1) and `heavy` (5+1) -> 10 + 6 = 16.
+  expect(withBounds[0]).toEqual({ fuel: 16, kind: 'bounded' });
+  expect(withEstimates[0]!.min).toBe(6);
+  expect(withEstimates[0]!.max).toBe(11);
+  expect(withEstimates[0]!.terms.map(t => t.term)).toEqual([
+    'size(result) / 32',
+  ]);
+
+  // `the costly of the target`: only `item` has `costly` (2+1) -> 10 + 3 = 13.
+  expect(withBounds[1]).toEqual({ fuel: 13, kind: 'bounded' });
+  expect(withEstimates[1]!.min).toBe(6);
+  expect(withEstimates[1]!.max).toBe(8);
+
+  // `the value of me` and `the value of door`: narrowed to `item` (0+1) -> 10 + 1 = 11.
+  expect(withBounds[2]).toEqual({ fuel: 11, kind: 'bounded' });
+  expect(withBounds[3]).toEqual({ fuel: 11, kind: 'bounded' });
+
+  // `the value of x`: may be a Host Object -> 10 + 6 = 16.
+  expect(withBounds[4]).toEqual({ fuel: 16, kind: 'bounded' });
+
+  // `the other of x`: no declared Object Kind has `other` -> plain Map (10).
+  expect(withBounds[5]).toEqual({ fuel: 10, kind: 'bounded' });
+  expect(withEstimates[5]!.terms).toEqual([]);
+
+  // `the id of the target`: never calls the Host -> 10.
+  expect(withBounds[6]).toEqual({ fuel: 10, kind: 'bounded' });
+
+  // `the (k) of the target`: load k (1) + target (1) + get-key-computed (3 + 5 + 1) + return (2) + clause (4) = 17.
+  expect(withBounds[7]).toEqual({ fuel: 17, kind: 'bounded' });
 });
