@@ -9,6 +9,18 @@ separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
+### Added
+
+- **elixir:** The pinned reactor 0.41.0 supports `target-retirement-v1`, so `retire_target/2` works without an override, and a reactor that writes the retired save format 6 is now refused (#2578).
+- **elixir:** Hosts can retire a Target with `retire_target`, given a reactor that supports `target-retirement-v1`: later sends to it fail with `target retired`, while surviving Runs read its properties as Nothing.
+- **spec:** Specify Target Retirement, which lets a Host cancel a Target's work and dispose it permanently: later Script and Host sends are refused, while surviving Runs read its properties as Nothing and its Elements as an empty collection.
+
+### Fixed
+
+- **spec:** A save taken while a Host Delivery or Request is still queued now round-trips: saving the restored Group before its next Pump gives the same bytes and State Fingerprint on both Cores (#2582).
+
 ## [0.3.1] - 2026-12-16
 
 ### Fixed
