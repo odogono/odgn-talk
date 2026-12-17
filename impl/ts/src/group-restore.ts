@@ -421,10 +421,16 @@ export const restoreGroup = <G>(
     throw loadFailure;
   }
   for (const [i, object] of save.objects.entries()) {
-    const resolved = o.resolve(object.kind, object.id);
     const state = objects[i]!;
+    // A saved disposed object, retired or not, needs no native object, so
+    // the Host isn't asked to resolve it and it isn't listed in `disposed`.
+    if (object.disposed) {
+      rebindObject(state, undefined);
+      continue;
+    }
+    const resolved = o.resolve(object.kind, object.id);
     rebindObject(state, resolved?.native);
-    state.disposed = object.disposed || !resolved;
+    state.disposed = !resolved;
     if (!resolved) {
       disposed.push([object.kind, object.id]);
     }

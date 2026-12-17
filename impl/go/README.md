@@ -25,7 +25,7 @@ Use `g.HoldTarget(o)`, `g.ReleaseTarget(o)`, `g.CancelTarget(o)` to pause, resum
 
 ## Target Retirement
 
-Use `g.RetireTarget(o)` once rollback is impossible. It cancels outstanding work for the object and disposes it for good. Later Host sends to it fail with `*HostError` `TargetRetired`, and Scripts' sends raise `object gone`. A surviving Run reads the object's properties as Nothing and its Elements as an empty collection, without calling the Host. A Delivery, Request or Decision queued before the retirement drained is refused then, and the Pump's `host error` report names it. See [Target Retirement](../../spec/embedding/target-retirement.md) and the `target-retirement-v1` Message Layer feature.
+Use `g.RetireTarget(o)` once rollback is impossible. It cancels outstanding work for the object and disposes it for good. Later Host sends to it fail with `*HostError` `TargetRetired`, and Scripts' sends raise `object gone`. A surviving Run reads the object's properties as Nothing and its Elements as an empty collection, without calling the Host. A Delivery, Request or Decision queued after the retirement and before it drains is refused when it drains, and the Pump's `host error` report names it. One queued before the retirement drains first, and any work it leaves is cancelled by the retirement. See [Target Retirement](../../spec/embedding/target-retirement.md) and the `target-retirement-v1` Message Layer feature.
 
 ## Install
 

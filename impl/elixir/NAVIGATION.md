@@ -31,7 +31,7 @@ Commands run from `impl/elixir/` unless they say otherwise.
 
 ## Public API, Results and Script Groups
 
-For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls.
+For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `NorthTalk.retire_target/2` ([north_talk.ex](lib/north_talk.ex), [owner.ex](lib/north_talk/owner.ex)).
 
 - Files: [`north_talk.ex`](lib/north_talk.ex), [`group.ex`](lib/north_talk/group.ex), [`errors.ex`](lib/north_talk/errors.ex)
 - Rules: [the shape](../../spec/09-embedding.md#the-shape), [Deliveries](../../spec/09-embedding.md#deliveries), [Run accounting](../../spec/09-embedding.md#run-accounting)

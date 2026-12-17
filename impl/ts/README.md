@@ -56,7 +56,7 @@ Use `group.holdTarget(o)`, `group.releaseTarget(o)`, `group.cancelTarget(o)` to 
 
 ## Target Retirement
 
-Use `group.retireTarget(o)` once rollback is impossible. It cancels outstanding work for the object and disposes it for good. Later Host sends to it fail with `HostError` `target retired`, and Scripts' sends raise `object gone`. A surviving Run reads the object's properties as Nothing and its Elements as an empty collection, without calling the Host. A Delivery, Request or Decision queued before the retirement drained is refused then, and the Pump's `host error` report names it. See [Target Retirement](../../spec/embedding/target-retirement.md) and the `target-retirement-v1` Message Layer feature.
+Use `group.retireTarget(o)` once rollback is impossible. It cancels outstanding work for the object and disposes it for good. Later Host sends to it fail with `HostError` `target retired`, and Scripts' sends raise `object gone`. A surviving Run reads the object's properties as Nothing and its Elements as an empty collection, without calling the Host. A Delivery, Request or Decision queued after the retirement and before it drains is refused when it drains, and the Pump's `host error` report names it. One queued before the retirement drains first, and any work it leaves is cancelled by the retirement. See [Target Retirement](../../spec/embedding/target-retirement.md) and the `target-retirement-v1` Message Layer feature.
 
 ## Task navigation
 

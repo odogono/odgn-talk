@@ -21,6 +21,7 @@ const wasm = existsSync(artifact)
 
 const setup = (core: Core) => {
   const getter: string[] = [];
+  const hooks: { onGet?: () => void } = {};
   const kind = core.defineObjectKind<null>({
     name: 'item',
     props: {
@@ -28,6 +29,7 @@ const setup = (core: Core) => {
         getCost: { fuel: 5 },
         get: o => {
           getter.push(o.id);
+          hooks.onGet?.();
           return num(1);
         },
         set: () => {},
@@ -48,7 +50,8 @@ const setup = (core: Core) => {
       findCost: { fuel: 1 },
     },
   });
-  const g = core.newGroup({ name: 'g' });
+  const trace: string[] = [];
+  const g = core.newGroup({ name: 'g', trace: line => trace.push(line) });
   const parent = g.object(kind, 'p', null);
   const a = g.object(kind, 'a', null, { parent });
   const b = g.object(kind, 'b', null, { parent });
@@ -82,7 +85,7 @@ on ping
  return the id of the target
 end ping`,
   });
-  return { g, a, b, leaf, getter, elementCalls };
+  return { g, a, b, leaf, getter, elementCalls, hooks, trace };
 };
 
 // Each Pump reads a later clock than every earlier one in these tests.
@@ -209,6 +212,30 @@ for (const backend of ['native', 'wasm']) {
     },
   );
 
+  test(
+    backend + ' retiring a retired Target again does not hold it',
+    async () => {
+      if (!retires(await core())) {
+        return;
+      }
+      const { g, a, b, hooks, trace } = setup(await core());
+      g.retireTarget(a);
+      pumpOf(g);
+      hooks.onGet = () => {
+        hooks.onGet = undefined;
+        g.retireTarget(a);
+      };
+      await requestOf(g, 'probe', b);
+      expect(g.inspect().heldTargets).toBeUndefined();
+      pumpOf(g);
+      expect(trace.filter(l => l.startsWith('> block-target'))).toEqual([]);
+      expect(trace.filter(l => l.includes('retire-target'))).toEqual([
+        '> retire-target object=<object item "a">',
+        '> retire-target object=<object item "a">',
+      ]);
+    },
+  );
+
   test(backend + ' a Decision refused at drain rejects', async () => {
     if (!retires(await core())) {
       return;
@@ -235,12 +262,20 @@ for (const backend of ['native', 'wasm']) {
     g.retireTarget(a);
     pumpOf(g);
     const save = g.save();
-    const { group } = c.restore(save, {
+    // The resolver is never asked for the retired object, and refusing
+    // the others doesn't list it among the disposed.
+    const asked: string[] = [];
+    const { group, result } = c.restore(save, {
       name: 'g2',
       libraries: [],
       mismatch: 'reject',
-      resolve: () => ({ native: null }),
+      resolve: (_kind: string, id: string) => (
+        asked.push(id),
+        id === 'b' ? undefined : { native: null }
+      ),
     } as never);
+    expect(asked).not.toContain('a');
+    expect(result.disposed).toEqual([['item', 'b']]);
     const restored = group.objectById('item', 'a')!;
     expect(() => group.request(restored, { name: 'ping' })).toThrow(HostError);
     const r = group.script('reader')!.request({

@@ -150,8 +150,10 @@ required sections. Neither changes the Group Fingerprint.
 Full and Partial Restore preserve retired bits, pending retirements and their
 early blocks. Variables-only Restore keeps retired bits with the objects and
 discards undrained retirements and their early blocks with the input queue.
-A resolver cannot make a retired object live: it is already disposed in the
-save, so it stays disposed and retired, as any saved disposed object does. If a pending retirement's
+A resolver cannot make a retired object live. It is disposed in the save, so,
+as for any saved disposed object, the Core doesn't call the resolver for it,
+and it stays disposed and retired without being listed in the restore reply's
+`disposed`. If a pending retirement's
 object resolves as disposed, the retirement still drains and retires it.
 
 ## Trace and replay
@@ -165,7 +167,8 @@ Input. Keys appear in the order shown.
 
 An early admission writes `block-target object=… action=retire` under the
 [Target Hold placement rules](target-holds.md#trace-and-replay). The later
-queued line carries `blocked=yes` exactly for that admission. The step 1
+queued line carries `blocked=yes` exactly for that admission. Retiring an
+already retired object is never an early admission. The step 1
 Stop and step 2 sweep write their ordinary records. A stale read writes its
 ordinary records with no Host crossing. A conformance case covers a mixed
 batch: two Requests to different Targets, with only the second refused at

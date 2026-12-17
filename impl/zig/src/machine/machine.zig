@@ -2614,8 +2614,9 @@ pub const Group = struct {
         g.input_lock.lock();
         defer g.input_lock.unlock();
         // Work for a disposed object can still be queued at its parent, so
-        // a retirement blocks it too.
-        const blocked = action != .release and (action == .retire or !o.disposed) and g.pumping and !g.pump_finishing;
+        // a retirement blocks it too, unless the object is already retired.
+        const live = if (action == .retire) !o.retired else !o.disposed;
+        const blocked = action != .release and live and g.pumping and !g.pump_finishing;
         const x: TargetInput = .{ .object = o, .blocked = blocked };
         // Reserve before recording the block so a refused admission leaves neither effect.
         try g.inputs.ensureUnusedCapacity(g.gpa, 1);
@@ -3233,11 +3234,9 @@ pub const Group = struct {
             .cancel_run => |id| {
                 for (g.scripts.items) |x| for (x.live.items) |r| if (std.mem.eql(u8, r.id, id)) try cancelled.append(g.gpa, r);
             },
-            .cancel_target => |v| {
-                for (g.scripts.items) |x| for (x.live.items) |r| if (targetOf(x, r.delivery) == v.object) try cancelled.append(g.gpa, r);
-            },
+            .cancel_target => |v| try g.targetRuns(v.object, &cancelled),
             .retire_target => |v| {
-                for (g.scripts.items) |x| for (x.live.items) |r| if (targetOf(x, r.delivery) == v.object) try cancelled.append(g.gpa, r);
+                try g.targetRuns(v.object, &cancelled);
                 if (!v.object.disposed) for (g.scripts.items) |x| if (x.owner == v.object) try stopping.append(g.gpa, x);
             },
             .cancel_delivery => |id| {
@@ -3266,6 +3265,12 @@ pub const Group = struct {
             x.debt -= paid;
         }
         try g.drain();
+    }
+
+    /// The live Runs whose Target is `o`, which a target cancellation or
+    /// retirement leaves out of a later Broadcast's recipients.
+    fn targetRuns(g: *Group, o: *const objects.Object, out: *std.ArrayList(*const Run)) !void {
+        for (g.scripts.items) |x| for (x.live.items) |r| if (targetOf(x, r.delivery) == o) try out.append(g.gpa, r);
     }
 
     fn enqueue(g: *Group, input: Input) !void {

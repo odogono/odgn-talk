@@ -8,30 +8,34 @@
 seg s/r1 start delivery=d1 handler=later clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-10-01T09:00:00.1Z
 pumped state=idle fuel=15 next=2026-10-01T09:00:00.1Z
 > request d2 to=s message=ping
+> request d3 to=<object item "b"> message=later
 > retire-target object=<object item "a">
-> request d3 to=<object item "a"> message=ping
-> decide d4 to=<object item "a"> message=ping
-> request d5 to=<object item "b"> message=ping
+> request d4 to=<object item "a"> message=ping
+> decide d5 to=<object item "a"> message=ping
+> request d6 to=<object item "b"> message=ping
 > pump clock=2026-10-01T09:00:00.01Z
 run s/r1 outcome=cancelled delivery=d1 handler=later fuel=15 alloc=0
 refused code="target retired"
 refused code="target retired"
-seg s/r2 start delivery=d2 handler=ping clause=1 fuel=10 alloc=0 state=32 end=return
+seg s/r2 start delivery=d2 handler=ping clause=1 fuel=10 alloc=0 state=64 end=return
 run s/r2 outcome=completed delivery=d2 handler=ping value="p" fuel=10 alloc=0
-seg s/r3 start delivery=d5 handler=ping clause=1 fuel=10 alloc=0 state=0 end=return
-run s/r3 outcome=completed delivery=d5 handler=ping value="b" fuel=10 alloc=0
-pumped state=idle fuel=20
+seg s/r3 start delivery=d3 handler=later clause=1 fuel=15 alloc=0 state=208 end=wait until=2026-10-01T09:00:00.11Z
+seg s/r4 start delivery=d6 handler=ping clause=1 fuel=10 alloc=0 state=176 end=return
+run s/r4 outcome=completed delivery=d6 handler=ping value="b" fuel=10 alloc=0
+pumped state=idle fuel=35 next=2026-10-01T09:00:00.11Z
 > request to=<object item "a"> message=ping
 refused code="target retired"
-> request d6 to=reader message=probe args=[<object item "a">]
-> request d7 to=reader message=poke args=[<object item "a">]
+> request d7 to=reader message=probe args=[<object item "a">]
+> request d8 to=reader message=poke args=[<object item "a">]
 > pump clock=2026-10-01T09:00:00.2Z
-seg reader/r1 start delivery=d6 handler=probe clause=1 fuel=28 alloc=89 state=48 end=return
-run reader/r1 outcome=completed delivery=d6 handler=probe value=[nothing, nothing, "a", true] fuel=28 alloc=89
+seg s/r3 resume fuel=3 alloc=0 state=0 end=return
+run s/r3 outcome=completed delivery=d3 handler=later value="later" fuel=18 alloc=0
+seg reader/r1 start delivery=d7 handler=probe clause=1 fuel=28 alloc=89 state=48 end=return
+run reader/r1 outcome=completed delivery=d7 handler=probe value=[nothing, nothing, "a", true] fuel=28 alloc=89
 raise reader/r2 code="object gone" at=reader:16 pos=5:3
-seg reader/r2 start delivery=d7 handler=poke clause=1 fuel=29 alloc=0 state=0 end=error
-run reader/r2 outcome=errored delivery=d7 handler=poke error={code: "object gone", object: <object item "a">, at: {unit: "reader", handler: "poke", line: 5, column: 3}} fuel=29 alloc=0
-pumped state=idle fuel=57
+seg reader/r2 start delivery=d8 handler=poke clause=1 fuel=29 alloc=0 state=0 end=error
+run reader/r2 outcome=errored delivery=d8 handler=poke error={code: "object gone", object: <object item "a">, at: {unit: "reader", handler: "poke", line: 5, column: 3}} fuel=29 alloc=0
+pumped state=idle fuel=60
 > vars
 vars s
 vars reader

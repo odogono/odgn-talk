@@ -82,7 +82,7 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Public embedding API
 
-For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls.
+For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `(*Group).RetireTarget` ([object.go](object.go)).
 
 - Implementation: [declarations](../../spec/embedding/talk.go) mirrored by the root package
 - Rules: [Embedding](../../spec/09-embedding.md)

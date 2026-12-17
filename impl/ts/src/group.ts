@@ -4041,12 +4041,12 @@ export class TsGroup implements Group {
     const state = this.held(o);
     const object = traceValue(o.value);
     // Work for a disposed object can still be queued at its parent, so a
-    // retirement blocks it too.
+    // retirement blocks it too, unless the object is already retired.
     const blocked =
       this.pumping &&
       !this.finishingPump &&
       control !== 'release' &&
-      (control === 'retire' || !state.disposed);
+      (control === 'retire' ? !state.retired : !state.disposed);
     const line = recordLine(
       control + '-target',
       [],

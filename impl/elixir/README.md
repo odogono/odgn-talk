@@ -10,7 +10,9 @@ Use `NorthTalk.hold_target(group, object)`, `NorthTalk.release_target(group, obj
 
 ## Target Retirement
 
-Use `NorthTalk.retire_target(group, object)` once rollback is impossible. It cancels outstanding work for the object and disposes it for good. Later Host sends to it fail with `%HostError{code: "target retired"}`, and Scripts' sends raise `object gone`. A surviving Run reads the object's properties as Nothing and its Elements as an empty collection, without calling the Host. A Delivery, Request or Decision queued before the retirement drained is refused then, and the Pump's `host error` report names it. See [Target Retirement](../../spec/embedding/target-retirement.md) and the `target-retirement-v1` Message Layer feature.
+Use `NorthTalk.retire_target(group, object)` once rollback is impossible. It cancels outstanding work for the object and disposes it for good. Later Host sends to it fail with `%HostError{code: "target retired"}`, and Scripts' sends raise `object gone`. A surviving Run reads the object's properties as Nothing and its Elements as an empty collection, without calling the Host. A Delivery, Request or Decision queued after the retirement and before it drains is refused when it drains, and the Pump's `host error` report names it. One queued before the retirement drains first, and any work it leaves is cancelled by the retirement. See [Target Retirement](../../spec/embedding/target-retirement.md) and the `target-retirement-v1` Message Layer feature.
+
+The pinned reactor (0.40.1) predates this feature, so `retire_target/2` returns `incompatible core` until the pin moves. Until then, build the reactor from this checkout (`bun run wasm:build`) and point `NORTH_TALK_WASM` at it.
 
 ## Installing
 
@@ -157,10 +159,10 @@ The test configuration points at the repository's `.cache/` build.
 
 On an Apple M5 at `aa32a4d8`, through `NorthTalk` with the pinned reactor, from [the benchmark Host's `api` section](../../bench/results/2026-10-16-aa32a4d8-message-layer-elixir-darwin-arm64-apple-m5.md):
 
-| Path | p50 | p99 |
-| --- | --- | --- |
-| `request/5` of an empty Handler | 112 µs | 143 µs |
-| One immediate callback, inside a Run | 64 µs | 90 µs |
+| Path                                        | p50    | p99    |
+| ------------------------------------------- | ------ | ------ |
+| `request/5` of an empty Handler             | 112 µs | 143 µs |
+| One immediate callback, inside a Run        | 64 µs  | 90 µs  |
 | `request/5` waiting on a deferred Operation | 320 µs | 395 µs |
 
 The [callback envelope comparison for #1315](../../bench/results/elixir-callbacks/2026-10-19-darwin-arm64/README.md)
@@ -175,26 +177,26 @@ Each owner holds about 2.1 MiB of guest linear memory and 0.2 MiB of process hea
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| [`lib/north_talk.ex`](lib/north_talk.ex) | The public API. |
-| [`examples/shop/`](examples/shop/) | The OTP example and getting-started guide. |
-| [`lib/north_talk/groups.ex`](lib/north_talk/groups.ex) | Supervised groups: one owner per Script Group, a ready lookup by key, and a restart budget per group. |
-| [`lib/north_talk/owner.ex`](lib/north_talk/owner.ex) | The Instance Owner: exchanges, needs, Pumps and waiting requests. |
-| [`lib/north_talk/http.ex`](lib/north_talk/http.ex) | The `http` Standard factory's `fetch`: the origin binding and a buffered HTTP/1.1 and HTTPS client. |
-| [`lib/north_talk/capability.ex`](lib/north_talk/capability.ex) | Capabilities, Grants, and the `NorthTalk.Call`, `NorthTalk.Effect` and `NorthTalk.Release` a callback or hook gets. |
-| [`lib/north_talk/object_kind.ex`](lib/north_talk/object_kind.ex) | Object Kinds: properties, Object Collections and their declarations. |
-| [`lib/north_talk/group.ex`](lib/north_talk/group.ex) | Group and Library handles, a Decision's `NorthTalk.Verdict`, a restore's `NorthTalk.Restored` and `NorthTalk.PendingCall`s, and a combined call's `NorthTalk.Pumped` and `NorthTalk.Pending`. |
-| [`lib/north_talk/binary.ex`](lib/north_talk/binary.ex) | The Request/Pump, settlement and callback binary fields envelopes, converted to and from the JSON form the owner reads. Tags and fields come from the generated envelope catalogue; reshaping stays in the codec. |
-| [`lib/north_talk/generated/envelope.ex`](lib/north_talk/generated/envelope.ex) | Envelope tags, ordered field kinds, Reports and feature names generated from `spec/data/envelope.toml`. |
-| [`lib/north_talk/value.ex`](lib/north_talk/value.ex) | Value conversion. |
-| [`lib/north_talk/types.ex`](lib/north_talk/types.ex) | The value structs, and `NorthTalk.Function` handles. |
-| [`lib/north_talk/transport.ex`](lib/north_talk/transport.ex) | The transport behaviour: one frame in, one frame out. |
-| [`lib/north_talk/transport/wasi.ex`](lib/north_talk/transport/wasi.ex) | The reactor in Wasmex: compiling, instantiating, guest linear memory and `talk_buffer`/`talk_send`. |
-| [`lib/north_talk/artifact.ex`](lib/north_talk/artifact.ex) | The pinned reactor release, where the reactor is found, and what this Host requires of it. |
-| [`lib/mix/tasks/compile.north_talk_reactor.ex`](lib/mix/tasks/compile.north_talk_reactor.ex) | The compile step that fetches and verifies the pinned reactor. |
-| [`CHANGELOG.md`](CHANGELOG.md) | The package's releases. |
-| [`scripts/check-license.sh`](scripts/check-license.sh) | Checks that the package's `LICENSE` copy matches the repository's. |
+| Path                                                                                         | Contents                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`lib/north_talk.ex`](lib/north_talk.ex)                                                     | The public API.                                                                                                                                                                                                   |
+| [`examples/shop/`](examples/shop/)                                                           | The OTP example and getting-started guide.                                                                                                                                                                        |
+| [`lib/north_talk/groups.ex`](lib/north_talk/groups.ex)                                       | Supervised groups: one owner per Script Group, a ready lookup by key, and a restart budget per group.                                                                                                             |
+| [`lib/north_talk/owner.ex`](lib/north_talk/owner.ex)                                         | The Instance Owner: exchanges, needs, Pumps and waiting requests.                                                                                                                                                 |
+| [`lib/north_talk/http.ex`](lib/north_talk/http.ex)                                           | The `http` Standard factory's `fetch`: the origin binding and a buffered HTTP/1.1 and HTTPS client.                                                                                                               |
+| [`lib/north_talk/capability.ex`](lib/north_talk/capability.ex)                               | Capabilities, Grants, and the `NorthTalk.Call`, `NorthTalk.Effect` and `NorthTalk.Release` a callback or hook gets.                                                                                               |
+| [`lib/north_talk/object_kind.ex`](lib/north_talk/object_kind.ex)                             | Object Kinds: properties, Object Collections and their declarations.                                                                                                                                              |
+| [`lib/north_talk/group.ex`](lib/north_talk/group.ex)                                         | Group and Library handles, a Decision's `NorthTalk.Verdict`, a restore's `NorthTalk.Restored` and `NorthTalk.PendingCall`s, and a combined call's `NorthTalk.Pumped` and `NorthTalk.Pending`.                     |
+| [`lib/north_talk/binary.ex`](lib/north_talk/binary.ex)                                       | The Request/Pump, settlement and callback binary fields envelopes, converted to and from the JSON form the owner reads. Tags and fields come from the generated envelope catalogue; reshaping stays in the codec. |
+| [`lib/north_talk/generated/envelope.ex`](lib/north_talk/generated/envelope.ex)               | Envelope tags, ordered field kinds, Reports and feature names generated from `spec/data/envelope.toml`.                                                                                                           |
+| [`lib/north_talk/value.ex`](lib/north_talk/value.ex)                                         | Value conversion.                                                                                                                                                                                                 |
+| [`lib/north_talk/types.ex`](lib/north_talk/types.ex)                                         | The value structs, and `NorthTalk.Function` handles.                                                                                                                                                              |
+| [`lib/north_talk/transport.ex`](lib/north_talk/transport.ex)                                 | The transport behaviour: one frame in, one frame out.                                                                                                                                                             |
+| [`lib/north_talk/transport/wasi.ex`](lib/north_talk/transport/wasi.ex)                       | The reactor in Wasmex: compiling, instantiating, guest linear memory and `talk_buffer`/`talk_send`.                                                                                                               |
+| [`lib/north_talk/artifact.ex`](lib/north_talk/artifact.ex)                                   | The pinned reactor release, where the reactor is found, and what this Host requires of it.                                                                                                                        |
+| [`lib/mix/tasks/compile.north_talk_reactor.ex`](lib/mix/tasks/compile.north_talk_reactor.ex) | The compile step that fetches and verifies the pinned reactor.                                                                                                                                                    |
+| [`CHANGELOG.md`](CHANGELOG.md)                                                               | The package's releases.                                                                                                                                                                                           |
+| [`scripts/check-license.sh`](scripts/check-license.sh)                                       | Checks that the package's `LICENSE` copy matches the repository's.                                                                                                                                                |
 
 The [Elixir benchmark Host](../../bench/message-layer/elixir/) measures this transport.
 

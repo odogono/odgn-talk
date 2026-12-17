@@ -601,7 +601,7 @@ defmodule NorthTalk.Binary do
   defp read_report(<<tag, 6, rest::binary>>) do
     {kind, keys} = @report_kinds[tag] || malformed()
     {count, rest} = read_uint(rest)
-    if count != length(keys), do: malformed()
+    keys = report_keys(kind, keys, count)
 
     {pairs, rest} =
       Enum.reduce(keys, {[], rest}, fn
@@ -625,6 +625,16 @@ defmodule NorthTalk.Binary do
   end
 
   defp read_report(_), do: malformed()
+
+  # A reactor before Target Retirement writes `host error` without
+  # `delivery`, and the owner still accepts that reactor, so the two-field
+  # form reads with `delivery` absent.
+  defp report_keys(_kind, keys, count) when count == length(keys), do: keys
+
+  defp report_keys("host error", keys, count) when count == length(keys) - 1,
+    do: Enum.take(keys, count)
+
+  defp report_keys(_kind, _keys, _count), do: malformed()
 
   defp read_protocol(<<0, rest::binary>>), do: {nil, rest}
   defp read_protocol(<<b, rest::binary>>) when b in [1, 2], do: {b == 2, rest}
