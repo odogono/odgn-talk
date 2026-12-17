@@ -20,6 +20,7 @@ northtalk.org/go v0.8.0/go.mod h1:eVMSiKTXG6M3fyQNakAvOV1q29YT0A8GmMLhrLQttQ0=
 northtalk.org/go v0.9.0/go.mod h1:eVMSiKTXG6M3fyQNakAvOV1q29YT0A8GmMLhrLQttQ0=
 northtalk.org/go v0.10.0/go.mod h1:eVMSiKTXG6M3fyQNakAvOV1q29YT0A8GmMLhrLQttQ0=
 northtalk.org/go v0.11.0/go.mod h1:eVMSiKTXG6M3fyQNakAvOV1q29YT0A8GmMLhrLQttQ0=
+northtalk.org/go v0.12.0/go.mod h1:eVMSiKTXG6M3fyQNakAvOV1q29YT0A8GmMLhrLQttQ0=
 northtalk.org/go/sqlite v0.0.0-20261030084351-e664a5316b9d/go.mod h1:GcIxhS7JdPz3Ud96znqplz4mMUL2iJf4j86rRspBAYc=
 northtalk.org/go/sqlite v0.1.0/go.mod h1:XURRxQfIgPxrnWVkUT3x1TjMZgcdzc45xP8vU1MFPY0=
 northtalk.org/go/sqlite v0.7.0/go.mod h1:6BNbYwezU+FvdBGtM98fUC+KZx64e7Cn/HM6MHsfJ4o=
