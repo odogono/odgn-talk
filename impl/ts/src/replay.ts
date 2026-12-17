@@ -1539,7 +1539,8 @@ const driveReplay = function* (
         case 'block-target':
         case 'hold-target':
         case 'release-target':
-        case 'cancel-target': {
+        case 'cancel-target':
+        case 'retire-target': {
           if (r.fields.has('blocked')) {
             break;
           }
@@ -1552,6 +1553,8 @@ const driveReplay = function* (
             group.holdTarget(object);
           } else if (action === 'release') {
             group.releaseTarget(object);
+          } else if (action === 'retire') {
+            group.retireTarget(object);
           } else {
             group.cancelTarget(object);
           }

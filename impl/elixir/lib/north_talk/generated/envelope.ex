@@ -465,7 +465,11 @@ defmodule NorthTalk.Generated.Envelope do
       name: "host error",
       direction: :guest_to_host,
       layouts: [],
-      fields: [%{name: "code", kind: :text, required: false}, %{name: "detail", kind: :text, required: false}]
+      fields: [
+        %{name: "code", kind: :text, required: false},
+        %{name: "detail", kind: :text, required: false},
+        %{name: "delivery", kind: :text, required: false}
+      ]
     },
     %{
       tag: 12,
@@ -1580,17 +1584,20 @@ defmodule NorthTalk.Generated.Envelope.HostErrorReport do
   # The Report "host error".
   defstruct [
     :code,
-    :detail
+    :detail,
+    :delivery
   ]
 
   @type t :: %__MODULE__{
           code: String.t() | nil,
-          detail: String.t() | nil
+          detail: String.t() | nil,
+          delivery: String.t() | nil
         }
 
   @fields [
     %{key: :code, name: "code", kind: :text, required: false, host: true},
-    %{key: :detail, name: "detail", kind: :text, required: false, host: true}
+    %{key: :detail, name: "detail", kind: :text, required: false, host: true},
+    %{key: :delivery, name: "delivery", kind: :text, required: false, host: true}
   ]
   def fields, do: @fields
 end

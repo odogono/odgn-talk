@@ -1,0 +1,20 @@
+> load s identity=a5faa6d9e73ad09b659924942afc50f616905b46a189e8d94b0e554d1a9398ac
+> set-parent object=<object item "a"> parent=<object item "p">
+> set-parent object=<object item "b"> parent=<object item "p">
+> request d1 to=<object item "b"> message=first
+> request d2 to=<object item "a"> message=second
+> request d3 to=<object item "b"> message=second
+> pump clock=2026-10-01T09:00:00Z
+prop s/r1 object=<object item "a"> name=value op=get value=1
+> block-target object=<object item "a"> action=retire
+seg s/r1 start delivery=d1 handler=first clause=1 fuel=11 alloc=16 state=64 end=return
+run s/r1 outcome=completed delivery=d1 handler=first value=1 fuel=11 alloc=16
+seg s/r2 start delivery=d3 handler=second clause=1 fuel=7 alloc=0 state=32 end=return
+run s/r2 outcome=completed delivery=d3 handler=second value=2 fuel=7 alloc=0
+pumped state=idle fuel=18
+> retire-target object=<object item "a"> blocked=yes
+> pump clock=2026-10-01T09:00:00Z
+run outcome=cancelled delivery=d2 fuel=0 alloc=0
+pumped state=idle fuel=0
+> vars
+vars s

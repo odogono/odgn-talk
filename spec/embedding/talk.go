@@ -58,6 +58,9 @@ type Diagnostic struct {
 type HostError struct {
 	Code   HostErrorCode
 	Detail string // wording: not covered by parity
+	// Delivery names a Delivery, Request or Decision refused at drain because
+	// its Target was retired (embedding/target-retirement.md), or is empty.
+	Delivery DeliveryID
 }
 
 func (e *HostError) Error() string
@@ -82,6 +85,7 @@ const (
 	EffectsPending     HostErrorCode = "effects pending"
 	EffectStateUnknown HostErrorCode = "effect state unknown"
 	InvalidCheckpoint  HostErrorCode = "invalid checkpoint"
+	TargetRetired      HostErrorCode = "target retired"
 )
 
 // ErrMailboxFull is load shedding, not a bug: the Host decides whether to
@@ -1058,6 +1062,10 @@ func (g *Group) Dispose(o *Object) error
 func (g *Group) HoldTarget(o *Object) error
 func (g *Group) ReleaseTarget(o *Object) error
 func (g *Group) CancelTarget(o *Object) error
+
+// RetireTarget cancels o's work and disposes it for good: later Host sends
+// to it are "target retired", and Scripts read its properties as Nothing.
+func (g *Group) RetireTarget(o *Object) error
 
 // Message is what a Delivery carries. Handler and message names are one word.
 type Message struct {

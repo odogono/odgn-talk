@@ -58,7 +58,7 @@ func (b *Group) defineKind(kind *ObjectKind) error {
 	declaration := map[string]any{"name": kind.name, "props": props, "parentKinds": parents}
 	if e := kind.elements; e != nil {
 		if !b.reg.elements {
-			return &HostError{InvalidValue, "embedded Zig artifact lacks object-elements-v1 for " + kind.name + "'s collection"}
+			return &HostError{Code: InvalidValue, Detail: "embedded Zig artifact lacks object-elements-v1 for " + kind.name + "'s collection"}
 		}
 		shape, err := zigShape(e.Shape.inner, 0)
 		if err != nil {
@@ -186,7 +186,7 @@ func (b *Group) zigEncoded(v Value) (json.RawMessage, error) {
 		return `{"$function":[` + corevalue.JSONString(f.Home, false) + "," + corevalue.JSONString(wireDisplay(f), false) + "," + corevalue.JSONString(f.Code, false) + "]}", nil
 	}, true) // zigFeatures always negotiates core-message-v1
 	if err != nil {
-		return nil, &HostError{InvalidValue, err.Error()}
+		return nil, &HostError{Code: InvalidValue, Detail: err.Error()}
 	}
 	return json.RawMessage(raw), nil
 }
@@ -242,7 +242,7 @@ func zigWireFunction(parts []corevalue.Value, group any) (corevalue.Value, error
 }
 func (b *Group) zigScriptFailure(e *ScriptError) (map[string]any, error) {
 	if !utf8.ValidString(e.Code) || !utf8.ValidString(e.Message) {
-		return nil, &HostError{InvalidValue, "invalid UTF-8 in a failure"}
+		return nil, &HostError{Code: InvalidValue, Detail: "invalid UTF-8 in a failure"}
 	}
 	data, err := b.zigEncoded(e.Data)
 	if err != nil {

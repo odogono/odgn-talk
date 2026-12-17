@@ -1,0 +1,25 @@
+> load s identity=f0341de8df3dd02c0668ebba486d2d38b3b1772dacd0e6aa922dba940556449d
+> load reader identity=b6aed21b4a3daca4060fa8b1f6db9e3064d1d4e2f62634896b4d2458db514a69
+> set-parent object=<object item "a"> parent=<object item "p">
+> request d1 to=<object item "a"> message=later
+> pump clock=2026-10-01T09:00:00Z
+seg s/r1 start delivery=d1 handler=later clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-10-01T09:00:00.1Z
+pumped state=idle fuel=15 next=2026-10-01T09:00:00.1Z
+> retire-target object=<object item "a">
+> save s1
+> restore from=s1 fingerprint=7ecbe2a3a1e460ff850971a1ed07ca25bb8326163275d7923a7774ec95760591 mode=full
+> pump clock=2026-10-01T09:00:00.01Z
+run s/r1 outcome=cancelled delivery=d1 handler=later fuel=15 alloc=0
+pumped state=idle fuel=0
+> save s2
+> restore from=s2 fingerprint=7ecbe2a3a1e460ff850971a1ed07ca25bb8326163275d7923a7774ec95760591 mode=full
+> request to=<object item "a"> message=ping
+refused code="target retired"
+> request d2 to=reader message=probe args=[<object item "a">]
+> pump clock=2026-10-01T09:00:01Z
+seg reader/r1 start delivery=d2 handler=probe clause=1 fuel=18 alloc=48 state=0 end=return
+run reader/r1 outcome=completed delivery=d2 handler=probe value=[nothing, true] fuel=18 alloc=48
+pumped state=idle fuel=18
+> vars
+vars s
+vars reader

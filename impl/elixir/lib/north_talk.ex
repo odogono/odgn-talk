@@ -139,6 +139,14 @@ defmodule NorthTalk do
   def cancel_target(%Group{} = group, %NorthTalk.Object{} = object),
     do: group_call(group, :input, {:target_control, "cancel-target", object})
 
+  @doc """
+  Cancels outstanding work for this Target and disposes it for good. Later
+  Host sends to it fail with `target retired`, and Scripts read its
+  properties as Nothing and its Elements as an empty collection.
+  """
+  def retire_target(%Group{} = group, %NorthTalk.Object{} = object),
+    do: group_call(group, :input, {:target_control, "retire-target", object})
+
   @doc "Sets a Host Object's parent on its Message Path, or clears it with `nil`."
   def set_parent(%Group{} = group, %NorthTalk.Object{} = object, parent),
     do: group_call(group, :input, {:set_parent, object, parent})
@@ -482,6 +490,7 @@ defmodule NorthTalk do
         hold_target: 2,
         release_target: 2,
         cancel_target: 2,
+        retire_target: 2,
         grant: 2,
         grant: 3,
         new_group: 3,

@@ -839,6 +839,22 @@ export const encodeResult = (
   );
 };
 
+// A reactor before Target Retirement writes `host error` without
+// `delivery`, and the session still accepts that reactor, so the two-field
+// form reads with `delivery` absent.
+const reportFieldCount = (
+  report: (typeof envelopeReports)[number],
+  count: bigint,
+): number => {
+  const all = report.fields.length;
+  if (count === BigInt(all)) {
+    return all;
+  }
+  return report.name === 'host error' && count === BigInt(all - 1)
+    ? all - 1
+    : binaryFailure();
+};
+
 const readReports = (r: BinaryReader, o: BinaryValueOptions): Json[] => {
   if (r.byte() !== 6) {
     return binaryFailure();
@@ -848,11 +864,12 @@ const readReports = (r: BinaryReader, o: BinaryValueOptions): Json[] => {
   for (let i = 0; i < count; i++) {
     const tag = r.byte();
     const report = envelopeReports.find(e => e.tag === tag) ?? binaryFailure();
-    if (r.byte() !== 6 || r.uint() !== BigInt(report.fields.length)) {
+    if (r.byte() !== 6) {
       return binaryFailure();
     }
+    const fields = report.fields.slice(0, reportFieldCount(report, r.uint()));
     const ps: [string, Json][] = [['kind', report.name]];
-    for (const { name, kind } of report.fields) {
+    for (const { name, kind } of fields) {
       const item = r.item();
       if (item.tag !== 0) {
         ps.push([

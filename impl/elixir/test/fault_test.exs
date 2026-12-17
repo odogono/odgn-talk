@@ -163,6 +163,21 @@ defmodule NorthTalk.FaultTest do
     group = NorthTalk.new_group!(owner, "g", [])
     object = NorthTalk.object!(group, NorthTalk.ObjectKind.new("item", props: %{}), "a", nil)
     assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.hold_target(group, object)
+    assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.retire_target(group, object)
+  end
+
+  test "the v6 compatibility exception expires with the current reactor pin" do
+    hello = %{"saveFormat" => "zig/6", "features" => []}
+
+    if Artifact.release() == "reactor-v0.40.1" do
+      owner = start_supervised!({NorthTalk, transport: Faulty, hello: hello, drive: :manual})
+      group = NorthTalk.new_group!(owner, "g", [])
+      object = NorthTalk.object!(group, NorthTalk.ObjectKind.new("item", props: %{}), "a", nil)
+      assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.retire_target(group, object)
+    else
+      Process.flag(:trap_exit, true)
+      assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.start_link(transport: Faulty, hello: hello)
+    end
   end
 
   test "a reactor writing an older or newer save format is refused" do
@@ -175,7 +190,7 @@ defmodule NorthTalk.FaultTest do
       assert detail =~ format
     end
 
-    assert Artifact.save_format() == "zig/6"
+    assert Artifact.save_format() == "zig/7"
   end
 
   test "the compiled module is cached once per digest, whatever its path" do

@@ -248,7 +248,7 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## The C API
 
-For [Target Holds](../../spec/embedding/target-holds.md), check callback admission, inspection and Save alongside the Group calls.
+For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `talk_retire_target` ([talk.zig](src/talk.zig), `Group.targetControl` in [machine.zig](src/machine/machine.zig)).
 
 - Implementation: [`talk.h`](include/talk.h), [exports](src/talk.zig)
 - Paths ([ADR 0184](../../docs/adr/0184-paths-are-a-value-kind-written-as-path-literals.md)): `talk_path` with `talk_path_key`/`talk_path_pos` steps builds one, `talk_value_as_path` reads a step back

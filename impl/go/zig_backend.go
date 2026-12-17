@@ -98,11 +98,14 @@ func zigEngine() *zigwasm.Engine {
 // zigFeatures are the guest protocol features the adapter requests and requires.
 var zigFeatures = []any{"paused-inputs-v1", "abandoned-before-needs-v1", "crossing-trace-v1", "climb-v1", "function-gone-v1", "function-metadata-v1", "core-message-v1", "standard-refinements-v1", "inline-inputs-v1", "restore-bindings-v1", "group-exchanges-v1", "queued-inputs-v1", "chunked-wasi-v1"}
 
-const zigTargetHoldsFeature = "target-holds-v1"
+const (
+	zigTargetHoldsFeature      = "target-holds-v1"
+	zigTargetRetirementFeature = "target-retirement-v1"
+)
 
 // zigOptionalFeatures are used when the guest offers them: Object Collection
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
-var zigOptionalFeatures = []any{zigTargetHoldsFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
+var zigOptionalFeatures = []any{zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
 func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
@@ -534,7 +537,7 @@ func (b *Group) pump(now time.Time, options PumpOptions) (PumpResult, error) {
 			traceFields["fuel-cap"] = strconv.FormatInt(options.FuelCap, 10)
 		}
 		b.recordRefusal("pump", nil, traceFields, InvalidValue)
-		return PumpResult{}, &HostError{InvalidValue, "Clock outside year 1–9999"}
+		return PumpResult{}, &HostError{Code: InvalidValue, Detail: "Clock outside year 1–9999"}
 	}
 	if err := b.syncKinds(); err != nil {
 		return PumpResult{}, err
@@ -656,6 +659,19 @@ func (b *Group) finishPump(result PumpResult, climbed []Report, gone []string) (
 				d.seal(r)
 				d.finish()
 			}
+		case *HostError:
+			// A Delivery, Request or Decision whose Target was retired before
+			// it drained (Target Retirement): its Request fails and its
+			// Decision ends with no Verdict.
+			if r.Delivery == "" {
+				continue
+			}
+			settle(r.Delivery, Nothing, sendFailure(string(TargetRetired), nil))
+			if d := b.decisions[string(r.Delivery)]; d != nil {
+				delete(b.decisions, string(r.Delivery))
+				d.seal(nil)
+				d.finish()
+			}
 		case *Stop:
 			for _, id := range r.DroppedMessages {
 				settle(id, Nothing, sendFailure("stopped", nil))
@@ -718,11 +734,11 @@ func (b *Group) zigDataOnly(v Value) error {
 		switch v.Kind() {
 		case KindFunction:
 			if v.inner.Function() == nil || v.inner.Function().Group != b {
-				return &HostError{WrongGroup, "Function Value belongs to another Group"}
+				return &HostError{Code: WrongGroup, Detail: "Function Value belongs to another Group"}
 			}
 		case KindObject:
 			if o, _ := v.AsObject(); o == nil || o.group != b {
-				return &HostError{WrongGroup, "Object belongs to another Group"}
+				return &HostError{Code: WrongGroup, Detail: "Object belongs to another Group"}
 			}
 		case KindList:
 			for i := 1; i <= v.Len(); i++ {
@@ -739,17 +755,17 @@ func (b *Group) zigDataOnly(v Value) error {
 
 func zigLimits(l Limits) (map[string]any, error) {
 	if l.MaxWait%time.Millisecond != 0 {
-		return nil, &HostError{InvalidValue, "MaxWait must be whole milliseconds"}
+		return nil, &HostError{Code: InvalidValue, Detail: "MaxWait must be whole milliseconds"}
 	}
 	return map[string]any{"fuelPerRun": l.FuelPerRun, "allocPerRun": l.AllocPerRun, "persistentState": l.PersistentState, "callDepth": l.CallDepth, "patternSize": l.PatternSize, "mailboxDepth": l.MailboxDepth, "maxWaitMs": l.MaxWait.Milliseconds(), "maxJoin": l.MaxJoin, "cleanupBudget": l.CleanupBudget}, nil
 }
 func zigOverride(l LimitOverride) (map[string]any, error) {
 	if l.Set & ^(OverrideFuelPerRun|OverrideAllocPerRun|OverrideMaxWait|OverrideMaxJoin) != 0 {
-		return nil, &HostError{InvalidValue, "unknown limit override field"}
+		return nil, &HostError{Code: InvalidValue, Detail: "unknown limit override field"}
 	}
 
 	if l.MaxWait%time.Millisecond != 0 {
-		return nil, &HostError{InvalidValue, "MaxWait must be whole milliseconds"}
+		return nil, &HostError{Code: InvalidValue, Detail: "MaxWait must be whole milliseconds"}
 	}
 	out := map[string]any{}
 	for _, field := range []struct {
@@ -778,7 +794,7 @@ func zigJSON(out []byte, v any) ([]byte, error) {
 		return append(out, v...), nil
 	case string:
 		if !utf8.ValidString(v) {
-			return nil, &HostError{InvalidValue, "invalid UTF-8"}
+			return nil, &HostError{Code: InvalidValue, Detail: "invalid UTF-8"}
 		}
 		if zigPlainString(v) {
 			out = append(out, '"')
@@ -864,6 +880,7 @@ func (b *Group) checkHello() error {
 		return err
 	}
 	wantedHolds := true
+	wantedRetirement := true
 	wantedLoad := true
 	wantedQueue := wanted
 	features := append(slices.Clone(zigFeatures), zigOptionalFeatures...)
@@ -877,6 +894,12 @@ func (b *Group) checkHello() error {
 		features = append(features, zigSettlementsFeature, zigQueueFeature)
 	}
 	hello, err := b.send("hello", map[string]any{"protocol": 1, "features": features})
+	if errors.Is(err, errUnsupportedFeature) {
+		// An older guest may know Target Holds but not retirement.
+		wantedRetirement = false
+		features = slices.DeleteFunc(features, func(feature any) bool { return feature == zigTargetRetirementFeature })
+		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": features})
+	}
 	if errors.Is(err, errUnsupportedFeature) {
 		wantedHolds = false
 		features = slices.DeleteFunc(features, func(feature any) bool { return feature == zigTargetHoldsFeature })
@@ -910,6 +933,8 @@ func (b *Group) checkHello() error {
 				b.reg.load = wantedLoad
 			case zigTargetHoldsFeature:
 				b.reg.targetHolds = wantedHolds
+			case zigTargetRetirementFeature:
+				b.reg.targetRetirement = wantedRetirement
 			case "object-elements-v1":
 				b.reg.elements = wantedElements
 			case binary:

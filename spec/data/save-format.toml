@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 6
+version = 7
 
 [[primitive]]
 name = "magic"
@@ -514,6 +514,11 @@ is = "The Script it owns, if it is a Script's owner."
 name = "held"
 type = "bool"
 is = "Whether a drained Target Hold is in force."
+
+[[record.field]]
+name = "retired"
+type = "bool"
+is = "Whether the object is retired (Target Retirement). A retired object is also disposed."
 
 [[record]]
 name = "function"
@@ -2724,6 +2729,21 @@ is = "The Target in `objects`, required."
 tag = 14
 name = "cancel target"
 is = "`cancelTarget`."
+
+[[union.variant.field]]
+name = "object"
+type = "ref"
+is = "The Target in `objects`, required."
+
+[[union.variant.field]]
+name = "blocked"
+type = "bool"
+is = "Whether admission already blocked the Target during a Pump."
+
+[[union.variant]]
+tag = 15
+name = "retire target"
+is = "`retireTarget`."
 
 [[union.variant.field]]
 name = "object"

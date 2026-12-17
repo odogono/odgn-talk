@@ -44,7 +44,7 @@ Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-st
 
 ## Target Retirement
 
-[Target Retirement](embedding/target-retirement.md) specifies how the Host cancels a Target's work and disposes it permanently, refusing later sends while surviving Runs read it as Nothing. [ADR 0207](../docs/adr/0207-a-retired-target-refuses-sends-and-reads-as-nothing.md) records the rationale. The [handoff](../docs/handoffs/2573-target-retirement.md) lists the staged interfaces and Data Files.
+[Target Retirement](embedding/target-retirement.md) specifies how the Host cancels a Target's work and disposes it permanently, refusing later sends while surviving Runs read it as Nothing. [ADR 0207](../docs/adr/0207-a-retired-target-refuses-sends-and-reads-as-nothing.md) records the rationale. The [handoff](../docs/handoffs/2573-target-retirement.md) tracks release status.
 
 ## Metered Operations
 

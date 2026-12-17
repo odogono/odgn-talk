@@ -227,7 +227,7 @@ func zigDecodeValue(raw []byte, resolver zigValueResolver) (Value, error) {
 	r := zigReplyReader{resolver: resolver}
 	v, err := corevalue.DecodeWire(raw, r.resolveObject, func(payload corevalue.Value) (corevalue.Value, error) { return r.resolveFunction(payload.Items()) })
 	if err != nil {
-		return Nothing, &HostError{InvalidValue, err.Error()}
+		return Nothing, &HostError{Code: InvalidValue, Detail: err.Error()}
 	}
 	return Value{v}, nil
 }

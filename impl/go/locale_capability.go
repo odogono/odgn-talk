@@ -26,7 +26,7 @@ type LocaleImpl interface {
 // Every Host failure becomes host error; bad locale is raised only by the Core.
 func (c *Core) LocaleCapability(impl LocaleImpl, costs Costs) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing locale implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing locale implementation"}
 	}
 	collation := MapShape(Field{Key: "sensitivity", Shape: TextShape, Optional: true}, Field{Key: "numeric", Shape: BoolShape, Optional: true})
 	names := MapShape(Field{Key: "width", Shape: TextShape, Optional: true}, Field{Key: "form", Shape: TextShape, Optional: true})

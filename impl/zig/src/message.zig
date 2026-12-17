@@ -375,6 +375,8 @@ pub const Session = struct {
     group_exchanges: bool = false,
     /// `target-holds-v1`: admit Target controls during paused crossings (#2563).
     target_holds: bool = false,
+    /// `target-retirement-v1`: admit `retire-target`, with Target Holds (#2573).
+    target_retirement: bool = false,
     /// `object-elements-v1`: Object Kinds may declare a collection (#1143).
     object_elements: bool = false,
     /// OOM inside a Host function, which cannot report it there.
@@ -1822,6 +1824,7 @@ pub fn reportFields(e: anytype, report: machine.report.Report, climbed: bool) Al
             try e.key("code");
             try e.text(r.code);
             try optionalField(e, "detail", r.detail);
+            try optionalField(e, "delivery", r.delivery);
         },
     }
 }
@@ -2281,7 +2284,7 @@ fn helloReply(s: *Session, ref: i64) []u8 {
     o.raw(",\"saveFormat\":") catch {};
     o.text(v.save_format) catch return oomReply();
     o.raw(",\"features\":[\"paused-inputs-v1\",\"abandoned-before-needs-v1\",\"crossing-trace-v1\",\"climb-v1\",\"function-gone-v1\",\"function-metadata-v1\",\"core-message-v1\",\"standard-refinements-v1\",\"restore-bindings-v1\",\"analysis-v1\",\"group-exchanges-v1\",\"object-elements-v1\",\"queued-inputs-v1\"") catch return oomReply();
-    o.raw(",\"target-holds-v1\"") catch return oomReply();
+    o.raw(",\"target-holds-v1\",\"target-retirement-v1\"") catch return oomReply();
     if (builtin.target.os.tag == .wasi) o.raw(",\"chunked-wasi-v1\"") catch return oomReply();
     if (s.inline_io != null) o.raw(",\"inline-inputs-v1\"") catch return oomReply();
     if (s.extension) |e| {
@@ -3739,6 +3742,17 @@ fn restoreReply(s: *Session, msg: Json, ref: i64, frame: []const u8) []u8 {
                 return protocolError(s.gpa, ref, "target-holds-v1 required");
             }
         }
+        if (!s.target_retirement) {
+            const needs_retirement = for (g.group.objects.items) |o| {
+                if (o.retired) break true;
+            } else for (g.group.inputs.items) |x| {
+                if (x == .retire_target) break true;
+            } else false;
+            if (needs_retirement) {
+                resolving.deinit();
+                return protocolError(s.gpa, ref, "target-retirement-v1 required");
+            }
+        }
     }
     if (resolving.oom) {
         resolving.deinit();
@@ -4449,6 +4463,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             var analyses = s.analysis;
             var group_exchanges = s.group_exchanges;
             var target_holds = false;
+            var target_retirement = false;
             var paused_inputs = false;
             var object_elements = s.object_elements;
             var queued_inputs = s.queued_inputs;
@@ -4499,6 +4514,8 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     extension_on = true;
                 } else if (std.mem.eql(u8, name, "target-holds-v1")) {
                     target_holds = true;
+                } else if (std.mem.eql(u8, name, "target-retirement-v1")) {
+                    target_retirement = true;
                 } else if (std.mem.eql(u8, name, "paused-inputs-v1")) {
                     paused_inputs = true;
                 } else if (std.mem.eql(u8, name, "standard-refinements-v1")) {
@@ -4508,7 +4525,9 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             if (settlements and !request_pump) return protocolError(s.gpa, ref, "settlements-fields-v1 needs request-pump-fields-v1");
             if (queue_fields and !request_pump) return protocolError(s.gpa, ref, "queue-fields-v1 needs request-pump-fields-v1");
             if (target_holds and !paused_inputs) return protocolError(s.gpa, ref, "target-holds-v1 needs paused-inputs-v1");
+            if (target_retirement and !target_holds) return protocolError(s.gpa, ref, "target-retirement-v1 needs target-holds-v1");
             if (target_holds) s.target_holds = true;
+            if (target_retirement) s.target_retirement = true;
             s.request_pump = request_pump;
             s.callbacks = callbacks;
             s.settlements = settlements;
@@ -4579,11 +4598,12 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
         return objectReply(s, msg, ref);
     } else if (std.mem.eql(u8, m, "set-parent")) {
         return objectInputReply(s, msg, ref, false);
-    } else if (messageIn(m, &.{ "hold-target", "release-target", "cancel-target" })) {
+    } else if (messageIn(m, &.{ "hold-target", "release-target", "cancel-target", "retire-target" })) {
         if (!s.target_holds) return protocolError(s.gpa, ref, "target-holds-v1 required");
+        if (std.mem.eql(u8, m, "retire-target") and !s.target_retirement) return protocolError(s.gpa, ref, "target-retirement-v1 required");
         const entry = groupOf(s, msg) orelse return hostError(s.gpa, ref, .invalid_value);
         const object = objectOf(entry, field(msg, "object") orelse return hostError(s.gpa, ref, .invalid_value)) orelse return hostError(s.gpa, ref, .invalid_value);
-        const code = if (std.mem.eql(u8, m, "hold-target")) Direct.holdTarget(entry.group, object) else if (std.mem.eql(u8, m, "release-target")) Direct.releaseTarget(entry.group, object) else Direct.cancelTarget(entry.group, object);
+        const code = if (std.mem.eql(u8, m, "hold-target")) Direct.holdTarget(entry.group, object) else if (std.mem.eql(u8, m, "release-target")) Direct.releaseTarget(entry.group, object) else if (std.mem.eql(u8, m, "cancel-target")) Direct.cancelTarget(entry.group, object) else Direct.retireTarget(entry.group, object);
         if (code != .ok) return hostError(s.gpa, ref, code);
         var o = Out.init(s.gpa);
         defer o.deinit();
@@ -4697,7 +4717,7 @@ fn pausedAdmission(s: *Session, msg: Json, ref: i64, m: []const u8, paused: Paus
     // admitted.
     const input: exchange.Input = if (messageIn(m, &.{ "load", "reload", "extend", "add-library", "replace-library", "pump", "save", "fingerprint", "state-fingerprint", "inspect", "grants", "counters" }))
         .worker
-    else if (messageIn(m, &.{ "deliver", "request", "broadcast", "decide", "call", "set-parent", "dispose", "hold-target", "release-target", "cancel-target", "stop", "cancel-run", "rewind-run", "revoke", "answer", "fail", "cancel-delivery", "cancel-correlated", "queued-inputs", "request-charge", "settle", "object", "libraries" }))
+    else if (messageIn(m, &.{ "deliver", "request", "broadcast", "decide", "call", "set-parent", "dispose", "hold-target", "release-target", "cancel-target", "retire-target", "stop", "cancel-run", "rewind-run", "revoke", "answer", "fail", "cancel-delivery", "cancel-correlated", "queued-inputs", "request-charge", "settle", "object", "libraries" }))
         .admitted
     else
         .other;

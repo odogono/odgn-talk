@@ -35,11 +35,11 @@ type MusicalClockImpl interface {
 // call it, so only the Core makes this one.
 func (c *Core) MusicalClockCapability(impl MusicalClockImpl, costs Costs, options ...CapabilityOption) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing musical clock implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing musical clock implementation"}
 	}
 	for _, option := range options {
 		if _, ok := option.(Operation); ok {
-			return nil, &HostError{InvalidValue, "a musical clock has one Operation"}
+			return nil, &HostError{Code: InvalidValue, Detail: "a musical clock has one Operation"}
 		}
 	}
 	_, release, err := capabilityOptions(options)
@@ -73,7 +73,7 @@ func (g *Group) applyGroupOptions(options []GroupOption) {
 // reserved name from the Host.
 func (g *Group) musicalGrants(given map[string]*Grant) (map[string]*Grant, error) {
 	if _, ok := given[musicalClockGrant]; ok {
-		return nil, &HostError{InvalidValue, "\"musical-clock\" is a reserved Grant name"}
+		return nil, &HostError{Code: InvalidValue, Detail: "\"musical-clock\" is a reserved Grant name"}
 	}
 	if g.musicalClock == nil {
 		return given, nil
@@ -92,7 +92,7 @@ func (g *Group) musicalGrants(given map[string]*Grant) (map[string]*Grant, error
 
 func (g *Group) musicalClockGrant() (*Grant, error) {
 	if !g.musicalClock.musical {
-		return nil, &HostError{InvalidValue, "a musical clock is made by MusicalClockCapability"}
+		return nil, &HostError{Code: InvalidValue, Detail: "a musical clock is made by MusicalClockCapability"}
 	}
 	return g.musicalClock.Grant([]string{"wait"}, nil)
 }

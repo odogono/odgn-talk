@@ -181,12 +181,13 @@ export const restoreGroup = <G>(
       );
     }
     const key = `${object.kind}\u0000${object.id}`;
-    if (group.objects.has(key)) {
+    if (group.objects.has(key) || (object.retired && !object.disposed)) {
       invalidSave();
     }
     const state = makeObject(kind, object.id, undefined);
     state.disposed = object.disposed;
     state.held = object.held;
+    state.retired = object.retired;
     group.objects.set(key, state);
     objects.push(state);
   }
@@ -420,10 +421,16 @@ export const restoreGroup = <G>(
     throw loadFailure;
   }
   for (const [i, object] of save.objects.entries()) {
-    const resolved = o.resolve(object.kind, object.id);
     const state = objects[i]!;
+    // A saved disposed object, retired or not, needs no native object, so
+    // the Host isn't asked to resolve it and it isn't listed in `disposed`.
+    if (object.disposed) {
+      rebindObject(state, undefined);
+      continue;
+    }
+    const resolved = o.resolve(object.kind, object.id);
     rebindObject(state, resolved?.native);
-    state.disposed = object.disposed || !resolved;
+    state.disposed = !resolved;
     if (!resolved) {
       disposed.push([object.kind, object.id]);
     }
@@ -1438,14 +1445,17 @@ const inputOf = (
     }
     case 'hold target':
     case 'release target':
-    case 'cancel target': {
+    case 'cancel target':
+    case 'retire target': {
       const state = object(x.object) ?? invalidSave();
       const control =
         x.k === 'hold target'
           ? 'hold'
           : x.k === 'release target'
             ? 'release'
-            : 'cancel';
+            : x.k === 'cancel target'
+              ? 'cancel'
+              : 'retire';
 
       return {
         line: recordLine(

@@ -142,6 +142,7 @@ export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
             parent: ref(o.parent),
             disposed: o.disposed,
             held: o.held,
+            retired: o.retired,
             ownerOf:
               o.owner !== null &&
               g.scripts.some(s => s.name === o.owner && s.owner === o)

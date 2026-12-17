@@ -17,7 +17,7 @@ func fetchURL(raw string, request Value) (string, error) {
 	scheme, rest, ok := strings.Cut(raw, "://")
 	scheme = strings.ToLower(scheme)
 	if !ok || (scheme != "http" && scheme != "https") {
-		return "", &HostError{InvalidValue, "not a fetch URL: " + raw}
+		return "", &HostError{Code: InvalidValue, Detail: "not a fetch URL: " + raw}
 	}
 	rest, _, _ = strings.Cut(rest, "#")
 	end := strings.IndexAny(rest, "/?")
@@ -36,7 +36,7 @@ func fetchURL(raw string, request Value) (string, error) {
 	if port != "" {
 		n, err := strconv.Atoi(port)
 		if err != nil {
-			return "", &HostError{InvalidValue, "not a fetch URL: " + raw}
+			return "", &HostError{Code: InvalidValue, Detail: "not a fetch URL: " + raw}
 		}
 		if !(scheme == "http" && n == 80) && !(scheme == "https" && n == 443) {
 			fmt.Fprintf(&b, ":%d", n)

@@ -49,7 +49,7 @@ const defaultStoreMessage = "storeChanged"
 // through several Grants, in one Segment share its participant (ADR 0069).
 func (c *Core) StoreCapability(impl StoreImpl, costs Costs) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing store implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing store implementation"}
 	}
 	amount := OneOf(NumberShape, kindShape("quantity"))
 	errors := func(codes ...string) []ErrorDecl {

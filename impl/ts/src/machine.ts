@@ -3603,11 +3603,13 @@ export class Run {
     if (guard) {
       throw wrongKind('map', v);
     }
-    if (o.disposed) {
+    // A retired object reads as Nothing without calling the Host
+    // (Target Retirement); one merely disposed is gone.
+    if (o.disposed && !o.retired) {
       throw new ScriptError('object gone', [['object', v]]);
     }
     const prop = o.handle.kind.props.get(name);
-    if (!prop) {
+    if (!prop || o.retired) {
       this.pay(rate);
       return nothing;
     }
@@ -3661,13 +3663,14 @@ export class Run {
   }
 
   // The receiver of `element s of o` or `the number of elements of o`, after
-  // its selector's checks: a live object whose kind has a collection.
+  // its selector's checks: a live or retired object whose kind has a
+  // collection. A retired one's collection reads as empty.
   private collectionOf(v: Value, fn: string) {
     const o = stateOf(v);
     if (!o) {
       throw wrongKind('object', v);
     }
-    if (o.disposed) {
+    if (o.disposed && !o.retired) {
       throw new ScriptError('object gone', [['object', v]]);
     }
     const elements = o.handle.kind.elements;
@@ -3705,7 +3708,7 @@ export class Run {
       throw wrongKind('number or text', selector);
     }
     const { o, elements } = this.collectionOf(v, 'element');
-    if (index === 0) {
+    if (index === 0 || o.retired) {
       return nothing;
     }
     return index === null
@@ -3722,6 +3725,9 @@ export class Run {
     this.pay(rate);
     return paidOnce(() => {
       const { o, elements } = this.collectionOf(v, 'number of elements');
+      if (o.retired) {
+        return num(0);
+      }
       return this.elementCall(o, v, 'count', null, elements.countCost, () =>
         elements.count(o.handle),
       );
@@ -3736,6 +3742,9 @@ export class Run {
     this.pay(COUNT_ELEMENTS);
     const members = paidOnce(() => {
       const { o, elements } = this.collectionOf(v, 'elements');
+      if (o.retired) {
+        return listValues([]);
+      }
       const count = this.elementCall(
         o,
         v,

@@ -50,6 +50,27 @@ test('settle-pump rejects malformed settlement records', () => {
   expect(() => decodeBinaryFrame(bytes.buffer)).toThrow();
 });
 
+test('a two-field host error from a reactor before Target Retirement reads', () => {
+  const frame = frames.find(v => v.name === 'legacy-completion-all-reports')!;
+  const hex = frame.hex!;
+  // The current `host error` has code, detail and delivery; the older
+  // reactor wrote only code and detail.
+  const current = '0b0603120163' + '00' + '00';
+  const legacy = '0b0602120163' + '00';
+  expect(hex).toContain(current);
+  const bytes = Uint8Array.from(
+    Buffer.from(hex.replace(current, legacy), 'hex'),
+  );
+  expect(plain(decodeBinaryFrame(bytes.buffer))).toEqual(
+    plain(readOrderedJSON(frame.tree)),
+  );
+  // Only `host error` has the older form.
+  const short = Uint8Array.from(
+    Buffer.from(hex.replace('0c0604', '0c0603'), 'hex'),
+  );
+  expect(() => decodeBinaryFrame(short.buffer)).toThrow();
+});
+
 /** A decoded record as plain data: its opaque nodes through `plain`. */
 const plainDeep = (x: unknown): unknown =>
   x === null || typeof x !== 'object'

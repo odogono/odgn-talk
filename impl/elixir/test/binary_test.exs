@@ -42,6 +42,20 @@ defmodule NorthTalk.BinaryTest do
     end
   end
 
+  test "a two-field host error from a reactor before Target Retirement reads" do
+    [_, text, hex] = Enum.find(@vectors, &(hd(&1) == "legacy-completion-all-reports"))
+    # The current `host error` has code, detail and delivery; the older
+    # reactor wrote only code and detail.
+    current = "0b0603120163" <> "00" <> "00"
+    assert String.contains?(hex, current)
+    legacy = String.replace(hex, current, "0b0602120163" <> "00")
+    assert plain(Binary.decode(Base.decode16!(legacy, case: :lower))) == plain(json(text))
+
+    # Only `host error` has the older form.
+    short = String.replace(hex, "0c0604", "0c0603", global: false)
+    assert_raise HostError, fn -> Binary.decode(Base.decode16!(short, case: :lower)) end
+  end
+
   # An op-result frame whose result is the item between prefix and suffix.
   @op_result_prefix "4e5442010106060703011201671206726573756c74"
   @op_result_suffix "000000"

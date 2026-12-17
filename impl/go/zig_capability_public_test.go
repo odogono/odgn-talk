@@ -75,9 +75,11 @@ func bridgeCanonical(v reflect.Value) any {
 			name := v.Type().Field(i).Name
 			// Wording is outside parity, but typed report identity, errors and all
 			// accounting fields are compared, including allocation and positions.
-			// The recording predates Partial Restore and Target Holds. Compare
-			// non-empty lists so an unexpected reload or hold still fails.
-			if (name == "Reloaded" || name == "HeldTargets") && v.Field(i).Len() == 0 {
+			// The recording predates Partial Restore, Target Holds and Target
+			// Retirement. Compare non-empty values so an unexpected reload,
+			// hold or refused Delivery still fails.
+			retirement := name == "Delivery" && v.Type() == reflect.TypeFor[talk.HostError]()
+			if (name == "Reloaded" || name == "HeldTargets" || retirement) && v.Field(i).Len() == 0 {
 				continue
 			}
 			if name != "Detail" && name != "Message" {

@@ -1,0 +1,9 @@
+on read
+  return [element 1 of thisPage, element "x" of thisPage, the number of elements of thisPage, the elements of thisPage]
+end read
+on fraction
+  return element 1.5 of thisPage
+end fraction
+on plain
+  return the number of elements of thisItem
+end plain

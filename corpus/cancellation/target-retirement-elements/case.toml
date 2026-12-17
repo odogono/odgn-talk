@@ -1,0 +1,19 @@
+kind = "trace"
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+[[objectKinds]]
+name = "page"
+elements = { shape = { object = "page" }, countCost = { fuel = 1 }, atCost = { fuel = 1 }, findCost = { fuel = 1 } }
+[[objectKinds]]
+name = "item"
+[[objects]]
+kind = "page"
+id = "main"
+[[objects]]
+kind = "item"
+id = "plain"
+[[scripts]]
+name = "reader"
+source = "reader.talk"
+objects = { thisPage = { kind = "page", id = "main" }, thisItem = { kind = "item", id = "plain" } }

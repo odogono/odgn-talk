@@ -144,7 +144,8 @@ pub const CausalWork = struct {
 };
 
 /// A queued Host Input the Pump refused as it drained it.
-pub const HostError = struct { code: []const u8, detail: []const u8 = "" };
+/// `delivery` names a Delivery, Request or Decision refused at drain.
+pub const HostError = struct { code: []const u8, detail: []const u8 = "", delivery: []const u8 = "" };
 
 pub const ChargeResult = struct { request: []const u8, call: []const u8, fuel: u64, status: @import("capabilities.zig").ChargeStatus };
 

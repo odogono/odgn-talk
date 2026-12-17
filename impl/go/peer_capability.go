@@ -54,7 +54,7 @@ func (c *Core) PeerKind() *ObjectKind {
 // call with `and wait`.
 func (c *Core) PeerCapability(impl PeerImpl, costs Costs) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing peer implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing peer implementation"}
 	}
 	// Its kind, declared to each guest before a Host function makes a Peer.
 	c.PeerKind()

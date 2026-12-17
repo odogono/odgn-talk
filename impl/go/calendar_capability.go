@@ -22,7 +22,7 @@ type CalendarImpl interface {
 // domain/result refinements and permitted catalogue failures are Core-owned.
 func (c *Core) CalendarCapability(impl CalendarImpl, costs Costs) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing calendar implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing calendar implementation"}
 	}
 	optionalText := Optional(TextShape)
 	unknownZone := ErrorDecl{Code: "unknown zone", Fields: []Field{{Key: "zone", Shape: TextShape}}}

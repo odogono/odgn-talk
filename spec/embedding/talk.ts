@@ -44,7 +44,8 @@ export type HostErrorCode =
   | "reentrant call" | "wrong group" | "library mismatch"
   | "reserved name" | "not adoptable" | "invalid value"
   | "invalid save" | "save mismatch" | "unknown call" | "state too large"
-  | "effects pending" | "effect state unknown" | "invalid checkpoint";
+  | "effects pending" | "effect state unknown" | "invalid checkpoint"
+  | "target retired";
 
 /** Host misuse, refused at the call that made it (09-embedding.md). */
 export declare class HostError extends Error {
@@ -851,6 +852,8 @@ export interface Group {
   holdTarget(o: HostObject): void;
   releaseTarget(o: HostObject): void;
   cancelTarget(o: HostObject): void;
+  /** Queued. Cancels the Target's work and disposes it permanently (embedding/target-retirement.md). */
+  retireTarget(o: HostObject): void;
   /** Queued. Returns the delivery id. Throws MailboxFull or HostError. */
   deliver(to: HostObject, m: Message): string;
   /**
@@ -1008,7 +1011,7 @@ export interface CausalWork {
 }
 
 export type Report =
-  | { kind: "host error"; code: HostErrorCode; detail?: string } // drain-time Host refusal; detail is outside parity
+  | { kind: "host error"; code: HostErrorCode; detail?: string; delivery?: string } // drain-time Host refusal; detail is outside parity; delivery names a refused Delivery, Request or Decision
   | ChargeResult
   | RunStarted | RunDiscarded | RunAccounting | CausalWork
   | {

@@ -141,6 +141,8 @@ export type ObjectState = {
   /** The Script that owns it, by name. */
   owner: string | null;
   parent: ObjectState | null;
+  /** Disposed for good: reads give Nothing and Host sends are refused. */
+  retired?: boolean;
 };
 
 /** A new handle and its state, for the Group that makes it. */

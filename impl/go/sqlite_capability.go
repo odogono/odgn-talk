@@ -77,10 +77,10 @@ var errMalformedSqlRows = errors.New("a sqlite implementation gave a malformed r
 // be a SqliteBinding.
 func (c *Core) SqliteCapability(impl SqliteImpl, costs Costs, perStep int64) (*CapabilityDef, error) {
 	if standardImplementationMissing(impl) {
-		return nil, &HostError{InvalidValue, "missing sqlite implementation"}
+		return nil, &HostError{Code: InvalidValue, Detail: "missing sqlite implementation"}
 	}
 	if perStep < 0 || perStep > sqliteMaxWhole {
-		return nil, &HostError{InvalidValue, "the per-step cost must be a whole number"}
+		return nil, &HostError{Code: InvalidValue, Detail: "the per-step cost must be a whole number"}
 	}
 	errs := func(codes ...string) []ErrorDecl {
 		out := []ErrorDecl{}

@@ -1,0 +1,7 @@
+on later
+  wait 100 ms
+  return "later"
+end later
+on ping
+  return the id of the target
+end ping

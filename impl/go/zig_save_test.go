@@ -48,8 +48,8 @@ func TestZigBackendRestoreRejectsMalformedSaves(t *testing.T) {
 	// Every other prior format must remain invalid even under VariablesOnly. Re-sign
 	// each mutation so rejection tests the format, rather than its checksum.
 	for old := uint64(0); old < z.format; old++ {
-		if old >= 1 && old <= 5 {
-			continue // format 6 still reads formats 1 to 5; see TestZigBackendRestoresFormat1
+		if old >= 1 && old <= 6 {
+			continue // format 7 still reads formats 1 to 6; see TestZigBackendRestoresFormat1
 		}
 		prior := z
 		prior.format = old

@@ -63,6 +63,7 @@ export const features = [
 /** Features this Host uses when the guest offers them (#1143). */
 export const optionalFeatures = [
   'target-holds-v1',
+  'target-retirement-v1',
   'object-elements-v1',
   requestPumpFeature,
   callbacksFeature,
@@ -146,6 +147,7 @@ export class Session {
   readonly #kinds = new Set<string>();
   readonly #libraries = new Set<string>();
   readonly targetHolds: boolean;
+  readonly targetRetirement: boolean;
   /** Whether the guest accepts Object Collection declarations. */
   readonly elements: boolean;
   readonly requestPump: boolean;
@@ -200,24 +202,33 @@ export class Session {
       ...features,
       ...optionalFeatures.filter(f => binary || f !== callbacksFeature),
     ];
-    let hello: Json;
-    let wantHolds = true;
-    try {
-      hello = this.exchange('hello', { protocol: 1, features: requested });
-    } catch (error) {
-      if (error !== unsupportedFeature) {
-        throw error;
+    // A refused hello leaves the session unchanged, so an older reactor is
+    // asked again without the newest Target features it may not know.
+    let hello: Json | undefined;
+    let dropped: string[] = [];
+    for (const drop of [
+      [],
+      ['target-retirement-v1'],
+      ['target-retirement-v1', 'target-holds-v1'],
+    ]) {
+      try {
+        hello = this.exchange('hello', {
+          protocol: 1,
+          features: requested.filter(f => !drop.includes(f)),
+        });
+        dropped = drop;
+        break;
+      } catch (error) {
+        if (error !== unsupportedFeature || drop.length === 2) {
+          throw error;
+        }
       }
-      // A refused hello leaves the session unchanged. Older reactors can
-      // still provide all their previous features.
-      wantHolds = false;
-      hello = this.exchange('hello', {
-        protocol: 1,
-        features: requested.filter(f => f !== 'target-holds-v1'),
-      });
     }
-    const offered = new Set(textsOf(field(hello, 'features')));
-    this.targetHolds = wantHolds && offered.has('target-holds-v1');
+    const offered = new Set(textsOf(field(hello!, 'features')));
+    this.targetHolds =
+      !dropped.includes('target-holds-v1') && offered.has('target-holds-v1');
+    this.targetRetirement =
+      !dropped.length && offered.has('target-retirement-v1');
     this.elements = offered.has('object-elements-v1');
     this.requestPump = offered.has(requestPumpFeature);
     this.callbacks = binary && offered.has(callbacksFeature);

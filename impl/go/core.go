@@ -21,6 +21,7 @@ const (
 	WrongGroup         HostErrorCode = "wrong group"
 	EffectStateUnknown HostErrorCode = "effect state unknown"
 	InvalidCheckpoint  HostErrorCode = "invalid checkpoint"
+	TargetRetired      HostErrorCode = "target retired"
 )
 
 type Core struct {

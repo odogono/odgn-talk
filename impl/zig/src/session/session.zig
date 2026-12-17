@@ -4194,6 +4194,7 @@ fn hostErrorName(code: c.talk_host_error_code) []const u8 {
         c.TALK_EFFECTS_PENDING => "effects pending",
         c.TALK_EFFECT_STATE_UNKNOWN => "effect state unknown",
         c.TALK_INVALID_CHECKPOINT => "invalid checkpoint",
+        c.TALK_TARGET_RETIRED => "target retired",
         c.TALK_ERR_MAILBOX_FULL => "mailbox full",
         else => "host error",
     };
