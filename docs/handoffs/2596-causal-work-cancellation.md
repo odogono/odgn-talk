@@ -20,21 +20,30 @@ The [binding tests](../../impl/ts/tests/cancel-causal-work.test.ts) and
 [Elixir tests](../../impl/elixir/test/cancel_causal_work_test.exs) check
 deadlines and settlement that the Trace cannot establish.
 
-## Release steps
+## First supporting versions
 
-1. After merge, tag a reactor release containing the worker. The local Go
-   build records its source commit in [artifact.json](../../impl/go/internal/zigwasm/artifact.json).
-2. Pin the published tag and SHA-256 in Go and [Elixir](../../impl/elixir/lib/north_talk/artifact.ex).
-   Elixir still accepts the pinned `zig/7` reactor for earlier calls. Remove
-   that temporary compatibility when the package uses the version 8 reactor.
-3. Release the TS, Go and Elixir packages. Keep the issue open through
-   downstream verification.
+[Reactor 0.42.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.42.0)
+includes Causal Work cancellation and [Live Runs](2597-live-runs.md). The
+[Go build](../../impl/go/internal/zigwasm/artifact.json) and
+[Elixir pin](../../impl/elixir/lib/north_talk/artifact.ex) use the same SHA-256,
+`d3d7438b519cc3fd1334f7d5f8993d0d674b3c97c50545881ccb544468fd943b`.
 
-## Release identification
+| Binding | Version | Cancellation | Live Runs |
+| --- | --- | --- | --- |
+| `@northtalk/ts` native and WASM | `0.18.0` | `cancelCausalWork` | `liveRuns` |
+| `northtalk.org/go` | `v0.12.0` | `CancelCausalWork` | `LiveRuns` |
+| `north_talk` | `0.5.0` | `cancel_causal_work/2` | `live_runs/1` |
+| C header and Zig reactor | `0.42.0` | `talk_cancel_causal_work` | `talk_live_runs` |
 
-For [ECS #69](https://github.com/odogono/odgn-ecs/issues/69), record the
-first supporting native and WASM `@northtalk/ts`, Zig reactor and C header,
-`northtalk.org/go` and `north_talk` releases here when verified. Record the
-reactor tag and SHA-256 pinned by Go and Elixir. A WASM Host needs a supporting
-binding and reactor together. Check all three [negotiated features](../../spec/embedding/causal-work-cancellation.md#message-layer)
-before relying on cancellation. No minimum supporting version is known yet.
+A WASM Host needs a supporting binding and reactor together. Check all three
+[negotiated features](../../spec/embedding/causal-work-cancellation.md#message-layer)
+before relying on cancellation. Live Runs negotiates independently.
+
+## Downstream verification
+
+For [ECS #69](https://github.com/odogono/odgn-ecs/issues/69), the TypeScript
+and Elixir adapters at `ff55266` were tested in isolation with the versions
+above. Calling cancellation directly removed a queued Delivery and a suspended
+Run with a child on another Script. An older Request on the same Receiver kept
+its two-second deadline and replied once. The ECS engine still needs to call
+the worker on rollback and update its runtime pins.

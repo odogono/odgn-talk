@@ -24,10 +24,9 @@ maps Targets to Entity Receivers. That mapping stays in the Host.
   [envelope-frames.json](../../impl/testdata/envelope-frames.json) at
   [8bcc034c9](https://github.com/odogono/odgn-talk/commit/8bcc034c9b1109be9fba0486e6d5c38c86da1655).
   The read adds no Trace Cases.
-- **Release.** Verify the bindings against the implementation build. After
-  the reactor release, pin its tag and digest in Go and Elixir and identify
-  the first supporting package versions for the consumer, following the
-  [Target Retirement handoff](2573-target-retirement.md).
+- **Release.** The [version table and reactor digest](2596-causal-work-cancellation.md#first-supporting-versions)
+  cover both Live Runs and Causal Work cancellation. A WASM binding needs
+  a reactor that supports `live-runs-v1` to read Live Runs.
 
 ## Acceptance
 

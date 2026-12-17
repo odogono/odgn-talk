@@ -13,11 +13,9 @@ separately in the Spec's Data Files.
 
 ### Added
 
-- **elixir:** The pinned reactor supports `NorthTalk.cancel_causal_work/2` and `NorthTalk.live_runs/1`, and reactor overrides must now write save format 8.
-- **spec:** Hosts can cancel work by Delivery or Broadcast id between Pumps while preserving unrelated waits, and new saves use format 8, which older readers cannot open.
-- **spec:** Specify how Hosts can cancel outstanding work by Delivery or Broadcast between Pumps while preserving unrelated work on the same Target.
-- **elixir:** With a reactor that supports `live-runs-v1`, Hosts can use `NorthTalk.live_runs/1` to read unfinished Runs and their Targets without changing the Trace.
-- **spec:** The embedding Spec defines how Hosts can list Live Runs and their Targets between Pumps without changing the Trace.
+- **elixir:** Use `NorthTalk.cancel_causal_work/2` between Pumps to cancel queued messages, suspended Runs and descendants while preserving unrelated waits.
+- **elixir:** Use `NorthTalk.live_runs/1` to read unfinished Runs and their Targets without changing the Trace. The package pins reactor 0.42.0 and requires overrides to write save format 8.
+- **spec:** Both Cores read save formats 1–8. New saves use format 8 to preserve Broadcast ancestry and recorded inputs. Older readers cannot open them.
 
 ## [0.4.0] - 2026-12-17
 
