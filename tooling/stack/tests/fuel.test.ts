@@ -353,6 +353,14 @@ test('Host Object property reads through the target, me, named objects and varia
   // while ambiguous receivers (`x`) stay plain Map lookups.
   const noObjectsBounds = boundFuel(code);
   const noObjectsEstimates = estimateFuel(code);
+  // An empty declaration set supplies no getter costs either.
+  const empty = { kinds: new Map() };
+  expect(
+    boundFuel(code, undefined, undefined, undefined, undefined, empty),
+  ).toEqual(noObjectsBounds);
+  expect(estimateFuel(code, undefined, undefined, empty)).toEqual(
+    noObjectsEstimates,
+  );
   expect(noObjectsBounds[0]!.kind).toBe('unbounded');
   expect(fuelBoundText(noObjectsBounds[0]!, 's')).toContain(
     "get-key's undeclared cost",
@@ -627,7 +635,15 @@ test('a walk compares complete outcomes for each kind and charges only attempted
     fuel: 29,
     success: 28,
   });
-  expect(hostBound('return the elements of k', collectionObjects)).toEqual({
+  // At one member other wins both exits. At two members page wins both.
+  // Mixing other's Count and page's At would give 28 and 32 on failure.
+  const unknown = 'return the elements of k';
+  expect(hostBound(unknown, collectionObjects, 1)).toEqual({
+    kind: 'bounded',
+    fuel: 26,
+    success: 24,
+  });
+  expect(hostBound(unknown, collectionObjects)).toEqual({
     kind: 'bounded',
     fuel: 29,
     success: 28,
@@ -638,6 +654,17 @@ test('a walk compares complete outcomes for each kind and charges only attempted
     undefined,
     collectionObjects,
   )[0]!;
+  const mixed = estimateFuel(
+    hostCode(unknown),
+    undefined,
+    undefined,
+    collectionObjects,
+  )[0]!;
+  // The fixed maximum includes 11 for Count and conversion. Page pays 3 less.
+  expect(mixed.max).toBe(17);
+  expect(fuelText(mixed)).toContain(
+    'max(5 * items(result) - 3, 3 * items(result))',
+  );
   expect(estimate.max).toBe(14);
   expect(estimate.terms.map(t => t.term)).toEqual(['5 * items(result)']);
   expect(fuelText(estimate)).toContain('5 * items(result)');

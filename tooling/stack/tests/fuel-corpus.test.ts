@@ -289,12 +289,10 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
   expect(unattributed).toBeLessThan(errored);
   expect(Object.fromEntries(objectCases)).toEqual({
     'objects/properties lamp.go': 10,
-    'objects/element-references board.look': expect.any(Number),
+    // Two Counts, nine positional selectors and three names at 2 Fuel.
+    'objects/element-references board.look': 17,
     'objects/element-walks game.walk': 202,
   });
-  expect(
-    objectCases.get('objects/element-references board.look'),
-  ).toBeGreaterThan(0);
   expect(wrong).toEqual([]);
   // Guards the loader: of 956 completed corpus Runs, 528 were checked, 64
   // exactly (#1606) and 268 against their Fuel Bound (#1610) when written.

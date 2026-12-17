@@ -58,12 +58,25 @@ export type DeclaredFuel = (
   operation: string,
 ) => number | undefined;
 
-/** A Host Object property's declared getter Fuel and result Shape. */
+/** A Host Object property's Shape, writability and declared callback Fuel. */
 export type FuelProperty = {
+  /** Getter Fuel. */
   fuel: number;
   readOnly?: boolean;
   setFuel?: number;
   shape?: Shape;
+};
+
+type HostCost = {
+  /** Extra Fuel on successful completion under the caps, absent if unknown. */
+  bound?: number;
+  /** Callback Fuel through failure, including Data conversion. When omitted,
+   * the caller adds Data conversion to the declared callback Fuel. */
+  failure?: number;
+  /** Fixed contribution to the Fuel Estimate's maximum. */
+  fuel: number;
+  /** Terms left in the estimate after accounting for the fixed contribution. */
+  open: string[];
 };
 
 /** The Host's Object Kinds and statically known Host Objects. */
@@ -464,9 +477,7 @@ class Estimator {
     body: Body,
     pc: number,
     targets: ReadonlySet<number>,
-  ):
-    | { bound?: number; failure?: number; fuel: number; open: string[] }
-    | undefined {
+  ): HostCost | undefined {
     const { op, operands } = unit.code[pc]!;
     const write = op === 'set-property' || op === 'set-property-computed';
     const element =
@@ -524,7 +535,7 @@ class Estimator {
       const n = this.caps.collection;
       let bound = 0;
       let fuel = 0;
-      let member = 0;
+      const walks = new Map<number, number>();
       let failure = -Infinity;
       const conversion = Math.ceil(failureSize(this.caps) / 32);
       for (const name of names) {
@@ -537,7 +548,7 @@ class Estimator {
           // The generated rate already includes n for the completed list.
           // A failed walk stops at Count or at the last attempted At.
           fuel = Math.max(fuel, count + 1);
-          member = Math.max(member, at + 2);
+          walks.set(at + 2, Math.max(walks.get(at + 2) ?? 0, count + 1));
           bound = Math.max(bound, count + 1 + n * (at + 1));
           failure = Math.max(failure, count + conversion);
           if (n > 0) {
@@ -563,12 +574,20 @@ class Estimator {
       if (failure === -Infinity) {
         return undefined;
       }
-      return {
-        fuel,
-        bound,
-        failure,
-        open: member ? [`${member} * items(result)`] : [],
-      };
+      // The fixed maximum already includes the dearest Count. Subtract
+      // the difference for each cheaper Count to keep it paired with its At.
+      // A lower member rate only matters if its Count is more expensive.
+      const terms: string[] = [];
+      let highest = -1;
+      for (const [rate, fixed] of [...walks].sort(([a], [b]) => b - a)) {
+        if (fixed > highest) {
+          highest = fixed;
+          const offset = fixed === fuel ? '' : ` - ${fuel - fixed}`;
+          terms.push(`${rate} * items(result)${offset}`);
+        }
+      }
+      const open = terms.length > 1 ? [`max(${terms.join(', ')})`] : terms;
+      return { fuel, bound, failure, open };
     }
     const kinds = names.map(n => this.objects!.kinds.get(n)!);
     const matched: FuelProperty[] = [];
