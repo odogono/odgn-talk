@@ -31,8 +31,8 @@ type Case = Setup & {
   libraries?: { name: string; source: string; version: string }[];
 };
 const corpus = join(import.meta.dir, '../../../corpus');
-const completed =
-  /^run (\S+)\/\S+ outcome=completed .*?handler=(\S+) .*?fuel=(\d+)/;
+const terminal =
+  /^run (\S+)\/\S+ outcome=(completed|errored) .*?handler=(\S+) .*?fuel=(\d+)/;
 
 /** Each Script's estimates, or null if this loader can't load it. */
 const estimatesOf = (dir: string, spec: Case) => {
@@ -160,6 +160,9 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
   let lower = 0;
   let exact = 0;
   let bounded = 0;
+  let errored = 0;
+  const exclusions = new Set<string>();
+  const failures = new Set<string>();
   const wrong: string[] = [];
   for await (const path of new Glob('**/case.toml').scan(corpus)) {
     const dir = dirname(join(corpus, path));
@@ -180,29 +183,60 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       continue;
     }
     for (const line of lines) {
-      const m = completed.exec(line);
+      const m = terminal.exec(line);
       const unit = m ? units.get(m[1]!) : undefined;
       const picked = (unit?.estimates ?? []).flatMap((e, i) =>
-        e.kind === 'handler' && e.name === m![2] ? [i] : [],
+        e.kind === 'handler' && e.name === m![3] ? [i] : [],
       );
       const clauses = picked.map(i => unit!.estimates[i]!);
       if (!m || !clauses.length) {
+        if (line.startsWith('run ') && line.includes(' outcome=errored ')) {
+          const name = relative(corpus, dir);
+          if (line.includes(' fallback=yes ')) {
+            exclusions.add('fallback dispatch');
+          } else if (line.includes(' fn=')) {
+            exclusions.add('Function Value entry');
+          } else if (name.startsWith('capabilities/standard-') && !unit) {
+            exclusions.add('unloaded Standard Capability Script');
+          } else if (
+            name === 'cancellation/target-retirement-elements' &&
+            !unit
+          ) {
+            exclusions.add('unloaded named objects');
+          } else {
+            wrong.push(`Unattributed errored Run in ${name}: ${line}`);
+          }
+        }
         continue;
       }
-      const fuel = Number(m[3]);
-      const where = `${relative(corpus, dir)} ${m[1]}.${m[2]}`;
-      const min = Math.min(...clauses.map(c => c.min)) + clauses[0]!.clause;
-      lower++;
-      if (fuel < min) {
-        wrong.push(`${where}: ${fuel} < ${min}`);
-      }
-      if (clauses.every(c => !c.loops.length && !c.terms.length)) {
-        const max = Math.max(
-          ...clauses.map((c, i) => c.max + c.clause * (i + 1)),
-        );
-        exact++;
-        if (fuel > max) {
-          wrong.push(`${where}: ${fuel} > ${max}`);
+      const fuel = Number(m[4]);
+      const where = `${relative(corpus, dir)} ${m[1]}.${m[3]}`;
+      if (m[2] === 'completed') {
+        const min = Math.min(...clauses.map(c => c.min)) + clauses[0]!.clause;
+        if (where === 'libraries/errors meter.go') {
+          // A caught failure completes. Check its lower estimate and
+          // verify the unresolved catch search prevents a numeric bound.
+          expect(lines.some(l => l.startsWith('raise meter/r1 '))).toBe(true);
+          expect(unit!.bounds[picked[0]!]).toMatchObject({
+            kind: 'unbounded',
+            reasons: expect.arrayContaining([
+              expect.objectContaining({ key: 'unwind' }),
+            ]),
+          });
+          failures.add('caught');
+        }
+        lower++;
+        if (fuel < min) {
+          wrong.push(`${where}: ${fuel} < ${min}`);
+        }
+        if (clauses.every(c => !c.loops.length && !c.terms.length)) {
+          const max = Math.max(
+            ...clauses.map((c, i) => c.max + c.clause * (i + 1)),
+          );
+          exact++;
+          if (fuel > max) {
+            wrong.push(`${where}: ${fuel} > ${max}`);
+          }
         }
       }
       // Under the default caps, which the corpus's values stay inside except
@@ -213,16 +247,25 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
         bounds.every(b => b.kind === 'bounded')
       ) {
         const most = Math.max(...bounds.map(b => b.fuel));
-        bounded++;
+        if (m[2] === 'errored') {
+          if (where === 'libraries/errors meter.leak') {
+            failures.add('uncaught');
+          }
+          errored++;
+        } else {
+          bounded++;
+        }
         if (fuel > most) {
           wrong.push(`${where}: ${fuel} > bound ${most}`);
         }
       }
     }
   }
+  expect(failures).toEqual(new Set(['caught', 'uncaught']));
+  expect(exclusions.has('fallback dispatch')).toBe(true);
+  expect(errored).toBeGreaterThanOrEqual(100);
   expect(wrong).toEqual([]);
-  // Guards the loader: of 956 completed corpus Runs, 528 were checked, 64
-  // exactly (#1606) and 268 against their Fuel Bound (#1610) when written.
+  // Preserve coverage of completed Runs independently of errored Runs.
   expect(lower).toBeGreaterThanOrEqual(500);
   expect(exact).toBeGreaterThanOrEqual(60);
   expect(bounded).toBeGreaterThanOrEqual(250);

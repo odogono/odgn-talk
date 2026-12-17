@@ -30,7 +30,7 @@ import {
   suspensionHints,
   type ClientFeatures,
 } from './lsp/features';
-import { defaultFuelCaps, type FuelCaps } from './fuel';
+import { defaultFuelCaps, minimumSizeCap, type FuelCaps } from './fuel';
 import { dictionaryOf, dictionaryText } from './dictionary';
 import {
   offsetAt,
@@ -90,6 +90,15 @@ const fuelCaps = (value: unknown): FuelCaps => {
       throw new RpcError(
         -32_602,
         `northtalk.fuelCaps.${key} must be a whole number`,
+      );
+    }
+    if (
+      (key === 'valueSize' || key === 'failureDataSize') &&
+      (cap as number) < minimumSizeCap
+    ) {
+      throw new RpcError(
+        -32_602,
+        `northtalk.fuelCaps.${key} must be at least ${minimumSizeCap} logical bytes`,
       );
     }
     caps[key] = cap as number;

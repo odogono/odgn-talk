@@ -97,7 +97,7 @@ const ends = [
   'veto',
   'pass',
 ];
-type Opcode = { name: string; operands: string[] };
+type Opcode = { errors?: string[]; name: string; operands: string[] };
 const opcodes = machine.instruction as Opcode[];
 for (const name of ends) {
   if (!opcodes.some(op => op.name === name)) {
@@ -124,6 +124,11 @@ const fuelContent =
   `export const fuelRates = ${JSON.stringify(rates, null, 2)} as const;\n` +
   `export const jumping = ${JSON.stringify(
     opcodes.filter(op => op.operands.includes('label')).map(op => op.name),
+    null,
+    2,
+  )} as const;\n` +
+  `export const raising = ${JSON.stringify(
+    opcodes.filter(op => op.errors?.length).map(op => op.name),
     null,
     2,
   )} as const;\n` +
