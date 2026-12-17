@@ -330,7 +330,9 @@ class Estimator {
     if (prev && !jumpTargets.has(pc)) {
       if (prev.op === 'me' && this.objects.owner !== undefined) {
         const kind = this.objects.kinds.get(this.objects.owner);
-        candidates = kind ? [kind] : [];
+        if (kind) {
+          candidates = [kind];
+        }
       } else if (prev.op === 'load-object') {
         const objectName = unit.objects[Number(prev.operands[0])];
         const kindName =
@@ -339,7 +341,9 @@ class Estimator {
             : undefined;
         if (kindName !== undefined) {
           const kind = this.objects.kinds.get(kindName);
-          candidates = kind ? [kind] : [];
+          if (kind) {
+            candidates = [kind];
+          }
         }
       }
     }

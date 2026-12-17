@@ -1,3 +1,4 @@
+# Unblessed: property reads through the target (#2583); first blessing awaits human review.
 > load s identity=c7f783cbdb9e1818b42b1f6662e1c2834ee017bd863ed930924b0f3143b084c8
 > deliver d1 to=s message=readValue
 > pump clock=2026-10-01T09:00:00Z

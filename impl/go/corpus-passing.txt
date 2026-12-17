@@ -341,6 +341,7 @@ objects/parent-at-creation
 objects/properties
 objects/queued-parent-refusals
 objects/sends
+objects/target-property
 objects/unowned-sends
 objects/wait-target
 paths/access
