@@ -1,5 +1,7 @@
 /* talk.h's value API, called as a C Host calls it. */
 #include <stdio.h>
+#include <stdarg.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -46,7 +48,7 @@ static void expect_pending_nothing(talk_pending *pending, const char *what) {
 }
 
 /* Collects the Trace's lines, one per call. */
-static char trace[4096];
+static char trace[65536];
 static size_t trace_len = 0;
 static void record(void *context, const char *line, size_t len) {
     (void)context;
@@ -3579,7 +3581,7 @@ static int memory_test(void) {
 /* Metered suspension through the public C surface, including future lifetime. */
 static talk_call *metered_call;
 static int ready_count;
-static void metered_ready(void *context) { (void)context; ready_count++; }
+static void count_ready(void *context) { (void)context; ready_count++; }
 static talk_call_end metered_start(void *context, talk_call *call, talk_value *const *args, size_t len, talk_value **result, talk_script_error *error) {
     (void)context; (void)args; (void)len; (void)result; (void)error;
     metered_call = call;
@@ -3592,7 +3594,7 @@ static int metering_test(void) {
     if (core == NULL || talk_new_group(core, &options, &group) != TALK_OK) return 1;
     trace_len = 0;
     memset(trace, 0, sizeof trace);
-    talk_group_on_ready(group, metered_ready, NULL);
+    talk_group_on_ready(group, count_ready, NULL);
     ready_count = 0;
     talk_operation op = { .name = "fetch", .name_len = 5, .result = talk_number_shape(), .mode = TALK_SUSPENDING, .fn = metered_start, .metering = "read-only", .metering_len = 9 };
     talk_capability_def *def = NULL;
@@ -3811,11 +3813,99 @@ static void live_doors_test(int traced, int wait) {
     }
 }
 
-static void live_membership_test(int traced) {
+/* Interleave the complete Trace with the Host observations after each Pump.
+ * Compare report fields while the report owns them, never handle addresses. */
+static void live_record(void *context, const char *line, size_t len) {
+    expect(trace_len + len + 1 < sizeof trace, "complete Live Runs recording");
+    record(context, line, len);
+}
+
+static void live_note(const char *format, ...) {
+    char line[256];
+    va_list args;
+    va_start(args, format);
+    int len = vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    if (len < 0 || (size_t)len >= sizeof line) {
+        expect(0, "complete Live Runs observation");
+        return;
+    }
+    live_record(NULL, line, (size_t)len);
+}
+
+static void live_report(const talk_report *report) {
+    live_note("report %d", report->kind);
+    switch (report->kind) {
+    case TALK_REPORT_RUN_STARTED: {
+        const talk_run_started *r = &report->as.run_started;
+        live_note("%.*s %.*s", (int)r->run_len, r->run, (int)r->delivery_len, r->delivery);
+        break;
+    }
+    case TALK_REPORT_RUN_END: {
+        const talk_run_end *r = &report->as.run_end;
+        live_note("%.*s %d %" PRId64 " %" PRId64, (int)r->run_len, r->run, r->outcome, r->fuel, r->alloc);
+        break;
+    }
+    case TALK_REPORT_RUN_DISCARDED: {
+        const talk_run_discarded *r = &report->as.run_discarded;
+        live_note("%.*s %.*s", (int)r->run_len, r->run, (int)r->reason_len, r->reason);
+        break;
+    }
+    case TALK_REPORT_STOP: {
+        const talk_stop *r = &report->as.stop;
+        live_note("%.*s %.*s %zu %zu %zu", (int)r->script_len, r->script, (int)r->reason_len, r->reason,
+                  r->discarded_runs_len, r->dropped_messages_len, r->pending_calls_len);
+        break;
+    }
+    case TALK_REPORT_RUN_ACCOUNTING: {
+        const talk_run_accounting *r = &report->as.run_accounting;
+        live_note("%.*s %.*s %" PRId64 " %.*s", (int)r->run_len, r->run,
+                  (int)r->ancestry.root_delivery_len, r->ancestry.root_delivery, r->fuel, (int)r->state_len, r->state);
+        break;
+    }
+    case TALK_REPORT_CAUSAL_WORK: {
+        const talk_causal_work *r = &report->as.causal_work;
+        live_note("%.*s %" PRId64 " %" PRId64 " %" PRId64, (int)r->root_delivery_len, r->root_delivery,
+                  r->live_runs, r->queued_messages, r->discarded_messages);
+        break;
+    }
+    default:
+        expect(0, "expected membership report");
+    }
+}
+
+static talk_group_state live_pump(talk_group *g, int ms, const talk_pump_options *options) {
+    talk_pump_result p = {0};
+    expect(talk_pump(g, ms / 1000, ms % 1000 * 1000, options, &p) == TALK_OK, "membership Pump");
+    live_note("pump %d %" PRId64 " %d %" PRId64 " %d ready %d", p.state, p.fuel_used, p.has_next_deadline,
+              p.next_deadline_seconds, p.next_deadline_micros, ready_count);
+    const talk_report *reports = NULL;
+    size_t count = talk_reports_items(p.reports, &reports);
+    for (size_t i = 0; i < count; i++) live_report(&reports[i]);
+    talk_reports_release(p.reports);
+    uint8_t fp[32] = {0};
+    expect(talk_fingerprint(g, fp) == TALK_OK, "membership fingerprint");
+    live_record(NULL, (const char *)fp, sizeof fp);
+    const char *names[] = {"z/room", "a", "s"};
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        talk_script *s = talk_group_script(g, names[i], strlen(names[i]));
+        if (!s) continue;
+        talk_counters c;
+        talk_script_counters(s, &c);
+        live_note("%s %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64,
+                  names[i], c.fuel_total, c.alloc_total, c.runs, c.faults, c.persistent_state, c.mailbox_len);
+    }
+    return p.state;
+}
+
+static void live_membership(int traced, int read) {
+    trace_len = 0;
+    ready_count = 0;
     talk_core *core = talk_new();
     talk_group *g = NULL;
-    talk_group_options opts = {.name="g", .name_len=1, .trace=traced ? record : NULL};
+    talk_group_options opts = {.name="g", .name_len=1, .trace=traced ? live_record : NULL};
     expect(talk_new_group(core, &opts, &g) == TALK_OK, "new Live Runs Group");
+    talk_group_on_ready(g, count_ready, NULL);
     talk_library_source src = {"lib", 3, "1", 1, "constant k = 1\n", 15};
     talk_library *lib = NULL;
     expect(talk_compile_library(core, &src, NULL, 0, NULL, 0, &lib, NULL) == TALK_OK && talk_add_library(g, lib) == TALK_OK, "add Library");
@@ -3825,7 +3915,7 @@ static void live_membership_test(int traced) {
     expect(talk_load(g, &load, &s) == TALK_OK, "load queued Script");
     talk_message work = {"work", 4, NULL, 0, NULL};
     for (int i = 0; i < 10; i++) expect(talk_script_deliver(s, &work, NULL) == TALK_OK, "deliver work");
-    expect(talk_pump(g, 0, 0, NULL, NULL) == TALK_OK, "park nine Runs");
+    live_pump(g, 0, NULL);
     talk_owned_bytes saved = {0};
     expect(talk_save(g, &saved) == TALK_OK, "save parked Runs");
     for (int full = 0; full <= 1; full++) {
@@ -3836,7 +3926,9 @@ static void live_membership_test(int traced) {
         expect(talk_restore(core, saved.data, saved.len, &ro, &copy, &result) == TALK_OK, "restore parked Runs");
         expect(talk_restore_result_variables_only(result) == !full, "Restore mode");
         talk_restore_result_release(result);
-        talk_live_run_list_release(read_live(copy, full ? 10 : 0));
+        talk_group_on_ready(copy, count_ready, NULL);
+        if (read) talk_live_run_list_release(read_live(copy, full ? 10 : 0));
+        live_pump(copy, 1000, NULL);
         talk_group_release(copy);
     }
     talk_owned_bytes_release(&saved);
@@ -3856,9 +3948,10 @@ static void live_membership_test(int traced) {
     expect(talk_call_pump(g, fn, NULL, 0, NULL, 0, 0, NULL, NULL, &call, NULL) == TALK_OK, "independent call");
     talk_pending_release(made);
     talk_value_release(fn);
-    expect(talk_script_deliver(home, &work, NULL) == TALK_OK && talk_pump(g, 0, 0, NULL, NULL) == TALK_OK, "direct to owner");
+    expect(talk_script_deliver(home, &work, NULL) == TALK_OK, "direct to owner");
+    live_pump(g, 0, NULL);
     expect(talk_script_deliver(s, &work, NULL) == TALK_OK && talk_script_stop(s, "done", 4) == TALK_OK, "queue work and Stop");
-    talk_live_run_list *list = read_live(g, 12);
+    talk_live_run_list *list = read ? read_live(g, 12) : NULL;
     if (list && list->runs_len == 12) {
         for (int i = 0; i < 10; i++) {
             char id[24];
@@ -3869,40 +3962,53 @@ static void live_membership_test(int traced) {
         live_row(&list->runs[11], "a", "a/r3", TALK_SUSPENDED, "service", "x");
     }
     talk_live_run_list_release(list);
-    expect(talk_hold_target(g, o) == TALK_OK && talk_pump(g, 0, 100000, NULL, NULL) == TALK_OK, "held timer fires");
+    expect(talk_hold_target(g, o) == TALK_OK, "hold service");
+    expect(live_pump(g, 100, NULL) == TALK_IDLE, "held timer fires");
     expect(talk_cancel_target(g, o) == TALK_OK, "queue cancel");
-    list = read_live(g, 2);
+    list = read ? read_live(g, 2) : NULL;
     if (list && list->runs_len == 2) live_row(&list->runs[1], "a", "a/r3", TALK_READY, "service", "x");
     talk_live_run_list_release(list);
-    expect(talk_pump(g, 0, 100000, NULL, NULL) == TALK_OK, "cancel service");
-    talk_live_run_list_release(read_live(g, 1));
-    expect(talk_pump(g, 1, 0, NULL, NULL) == TALK_OK, "finish independent call");
+    live_pump(g, 100, NULL);
+    if (read) talk_live_run_list_release(read_live(g, 1));
+    live_pump(g, 1000, NULL);
+    expect_pending_nothing(call, "independent call completes");
     talk_pending_release(call);
-    talk_live_run_list_release(read_live(g, 0));
+    if (read) talk_live_run_list_release(read_live(g, 0));
     source = "on spin\n repeat forever\n end repeat\nend spin\non work\n try\n  wait 1 s\n finally\n  repeat 100 times\n   put 1 into n\n  end repeat\n end try\nend work";
     talk_load_options spin = {"s", 1, source, strlen(source), NULL, 0, false, NULL, NULL, 0, NULL, false};
     expect(talk_load(g, &spin, &s) == TALK_OK, "spin Script");
     talk_message start = {"spin", 4, NULL, 0, NULL};
     talk_pump_options slice = {50, 0};
-    expect(talk_script_deliver(s, &start, NULL) == TALK_OK && talk_pump(g, 1, 0, &slice, NULL) == TALK_OK, "slice spin");
+    expect(talk_script_deliver(s, &start, NULL) == TALK_OK, "deliver spin");
+    expect(live_pump(g, 1000, &slice) == TALK_SLICED, "slice spin");
     expect(talk_script_rewind_run(s, "s/r1", 4) == TALK_OK, "queue Rewind");
-    list = read_live(g, 1);
+    list = read ? read_live(g, 1) : NULL;
     if (list && list->runs_len) live_row(list->runs, "s", "s/r1", TALK_PREEMPTED, NULL, NULL);
     talk_live_run_list_release(list);
-    talk_pump_result pump = {0};
-    expect(talk_pump(g, 1, 0, &slice, &pump) == TALK_OK && pump.state == TALK_REWOUND, "rewind spin");
-    talk_reports_release(pump.reports);
-    talk_live_run_list_release(read_live(g, 0));
-    expect(talk_pump(g, 1, 0, &slice, NULL) == TALK_OK && talk_script_cancel_run(s, "s/r2", 4) == TALK_OK, "cancel restarted Run");
-    expect(talk_script_deliver(s, &work, NULL) == TALK_OK && talk_pump(g, 1, 0, NULL, NULL) == TALK_OK, "start work");
-    expect(talk_script_cancel_run(s, "s/r3", 4) == TALK_OK && talk_pump(g, 1, 0, &slice, NULL) == TALK_OK, "slice cleanup");
-    list = read_live(g, 1);
+    expect(live_pump(g, 1000, &slice) == TALK_REWOUND, "rewind spin");
+    if (read) talk_live_run_list_release(read_live(g, 0));
+    live_pump(g, 1000, &slice);
+    expect(talk_script_cancel_run(s, "s/r2", 4) == TALK_OK, "cancel restarted Run");
+    expect(talk_script_deliver(s, &work, NULL) == TALK_OK, "start work");
+    live_pump(g, 1000, NULL);
+    expect(talk_script_cancel_run(s, "s/r3", 4) == TALK_OK, "cancel work");
+    expect(live_pump(g, 1000, &slice) == TALK_SLICED, "slice cleanup");
+    list = read ? read_live(g, 1) : NULL;
     if (list && list->runs_len) live_row(list->runs, "s", "s/r3", TALK_PREEMPTED, NULL, NULL);
     talk_live_run_list_release(list);
-    expect(talk_pump(g, 1, 0, NULL, NULL) == TALK_OK, "finish cleanup");
-    talk_live_run_list_release(read_live(g, 0));
+    live_pump(g, 1000, NULL);
+    if (read) talk_live_run_list_release(read_live(g, 0));
     talk_group_release(g);
     talk_core_release(core);
+}
+
+static void live_membership_test(int traced) {
+    char control[sizeof trace];
+    live_membership(traced, 0);
+    size_t len = trace_len;
+    memcpy(control, trace, len);
+    live_membership(traced, 1);
+    expect(len == trace_len && !memcmp(control, trace, len), "Live Runs preserves membership Pumps and Trace");
     trace_len = 0;
     memset(trace, 0, sizeof trace);
 }

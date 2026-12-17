@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { createCore, type Core, type Group, type LiveRun } from '../src/index';
+import { isRequestPumpBinary } from '../src/request-pump-binary';
 import { createCore as createWasmCore } from '../src/wasm/index';
+import { WasmGroup } from '../src/wasm/group';
+import { InstanceLostError, Reactor } from '../src/wasm/reactor';
+import { Session } from '../src/wasm/session';
 import { artifact } from './reactor-artifact';
 
 const wasm = existsSync(artifact)
@@ -211,20 +215,120 @@ for (const backend of ['native', 'wasm']) {
         g.pump(0n);
         const bytes = g.save();
         for (const mismatch of [false, true]) {
-          const { group, result } = c.restore(bytes, {
-            name: 'restored' + mismatch,
-            trace,
-            libraries: mismatch ? [] : [lib],
-            grants: () => undefined,
-            resolve: () => undefined,
-            onMismatch: 'variables only',
-          });
-          expect(result.variablesOnly).toBe(mismatch);
-          expect(group.liveRuns()).toEqual(
-            mismatch ? [] : [row('s', 1, 'suspended')],
-          );
+          const restore = (read: boolean) => {
+            const lines: string[] = [];
+            const { group, result } = c.restore(bytes, {
+              name: 'restored' + mismatch,
+              trace: traced ? line => lines.push(line) : undefined,
+              libraries: mismatch ? [] : [lib],
+              grants: () => undefined,
+              resolve: () => undefined,
+              onMismatch: 'variables only',
+            });
+            expect(result.variablesOnly).toBe(mismatch);
+            if (read) {
+              expect(group.liveRuns()).toEqual(
+                mismatch ? [] : [row('s', 1, 'suspended')],
+              );
+            }
+            const next = group.pump(1_000_000n);
+            return {
+              next,
+              lines,
+              counters: group.script('s')!.counters(),
+              fingerprint: group.fingerprint(),
+            };
+          };
+          expect(restore(true)).toEqual(restore(false));
         }
       },
     );
   }
 }
+
+test.skipIf(!wasm)(
+  'recoverable Live Runs errors leave the next WASM Pump unchanged',
+  () => {
+    const valid = row('s', 1, 'suspended');
+    const replies = [
+      { err: { kind: 'protocol error', detail: 'out of memory' } },
+      { ok: { runs: [valid, { ...valid, status: 'unknown' }] } },
+      { ok: { runs: [{ ...valid, target: ['missing-id'] }] } },
+      { ok: { runs: [{ ...valid, target: ['door', 1] }] } },
+      { ok: { runs: [{ id: 's/r1' }] } },
+      { ok: {} },
+    ];
+    const play = (reply?: (typeof replies)[number]) => {
+      const reactor = new Reactor(wasm!, () => {});
+      const trace: string[] = [];
+      let ready = 0;
+      let inject = reply;
+      const session = new Session(
+        {
+          memoryBytes: () => reactor.memoryBytes(),
+          frameBytes(bytes) {
+            if (inject && !isRequestPumpBinary(bytes)) {
+              const request = JSON.parse(new TextDecoder().decode(bytes));
+              if (request.m === 'live-runs') {
+                const frame = JSON.stringify({ ref: request.ref, ...inject });
+                inject = undefined;
+                return new TextEncoder().encode(frame).buffer;
+              }
+            }
+            return reactor.frameBytes(bytes);
+          },
+        },
+        { kinds: [], handleOf: def => def.name },
+      );
+      const g = new WasmGroup(
+        {
+          session: () => session,
+          install: () => {},
+          recompile: lib => lib,
+          kind: () => undefined,
+        },
+        {
+          name: 'g',
+          trace: line => trace.push(line),
+          onReady: () => {
+            ready++;
+          },
+        },
+      );
+      const script = g.load({
+        name: 's',
+        source: 'on work\n wait 1 s\nend work',
+      });
+      script.deliver({ name: 'work' });
+      g.pump(0n);
+      if (reply) {
+        let failure: unknown;
+        try {
+          g.liveRuns();
+        } catch (error) {
+          failure = error;
+        }
+        expect(failure).toBeInstanceOf(Error);
+        expect(failure).not.toBeInstanceOf(InstanceLostError);
+        if (reply.err) {
+          expect(String(failure)).toContain('out of memory');
+        }
+      }
+      const result = g.pump(1_000_000n);
+      if (reply) {
+        expect(g.liveRuns()).toEqual([]);
+      }
+      return {
+        result,
+        trace,
+        ready,
+        counters: script.counters(),
+        fingerprint: g.fingerprint(),
+      };
+    };
+    const control = play();
+    for (const reply of replies) {
+      expect(play(reply)).toEqual(control);
+    }
+  },
+);

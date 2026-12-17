@@ -6,7 +6,7 @@ It supports Elixir 1.17 or later on OTP 27 or later, with Wasmex 0.15.1. To chan
 
 ## Live Runs
 
-Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map holds `:id`, `:script`, `:status` and a `:target` of `{kind, id}` or `nil`. The owner reads when it handles the call. An automatic driver may Pump again before you use the result. Until a supporting reactor is pinned, use a reactor override with `live-runs-v1`. An older reactor returns a Host error with code `incompatible core` for this query.
+Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map holds `:id`, `:script`, `:status` and a `:target` of `{kind, id}` or `nil`. The owner reads when it handles the call. An automatic driver may Pump again before you use the result. This query requires `live-runs-v1`. The pinned reactor 0.41.0 returns `{:error, %NorthTalk.HostError{code: "incompatible core"}}` for this query. Use `NORTH_TALK_WASM` to select a reactor that supports the feature.
 
 The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
 

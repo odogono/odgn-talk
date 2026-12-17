@@ -45,7 +45,6 @@ import {
   type JsonMessage,
 } from './envelope-json';
 import { WasmExchange } from './exchange';
-import { InstanceLostError } from './reactor';
 import type { Session } from './session';
 import {
   boolOf,
@@ -633,7 +632,7 @@ export class WasmGroup implements Group {
             status !== 'ready') ||
           (target && target.length !== 2)
         ) {
-          throw new InstanceLostError('Invalid Live Run');
+          throw new Error('Invalid Live Run');
         }
         const row: LiveRun = { id, script, status };
         if (target) {

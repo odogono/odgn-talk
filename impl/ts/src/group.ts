@@ -504,6 +504,15 @@ export type Running = {
   run: Run;
   selected?: boolean;
 };
+// Only the final /r<n> identifies the Run. Script names may contain /r.
+const runNumber = (id: string) => {
+  const match = /\/r([1-9]\d*)$/.exec(id);
+  if (!match) {
+    throw new Error(`Invalid Run id ${id}`);
+  }
+  return Number(match[1]);
+};
+
 // Whether two Runs took the same clause, for its Queueing Policy. A Fallback
 // Handler clause is one clause whatever the message (ADR 0064).
 const sameClause = (a: Running, b: Running): boolean =>
@@ -1779,7 +1788,7 @@ export class TsGroup implements Group {
       return runs;
     }
     return runs
-      .map(r => ({ n: Number(r.id.slice(s.name.length + 2)), r }))
+      .map(r => ({ n: runNumber(r.id), r }))
       .sort((a, b) => a.n - b.n)
       .map(x => x.r);
   }

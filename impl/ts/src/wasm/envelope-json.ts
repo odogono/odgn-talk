@@ -126,6 +126,14 @@ const decodeView = (name: string, j: Json): Record<string, unknown> => {
   for (const [k, v] of entriesOf(j)) {
     const f = byName.get(k);
     if (f) {
+      // A malformed Live Run is a failed read. The transport still works.
+      if (
+        name === 'live-run' &&
+        k === 'target' &&
+        (!Array.isArray(v) || v.some(item => typeof item !== 'string'))
+      ) {
+        throw new Error('Invalid Live Run Target');
+      }
       const decoded = decodeField(f, v);
       if (decoded !== undefined) {
         out[k] = decoded;
@@ -134,7 +142,11 @@ const decodeView = (name: string, j: Json): Record<string, unknown> => {
   }
   for (const k of required) {
     if (!(k in out)) {
-      throw new InstanceLostError(`The ${name} reply lacks ${k}`);
+      const Failure =
+        name === 'live-run' || name === 'live-run-list'
+          ? Error
+          : InstanceLostError;
+      throw new Failure(`The ${name} reply lacks ${k}`);
     }
   }
   return out;

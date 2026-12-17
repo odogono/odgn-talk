@@ -178,7 +178,7 @@ func (b *Group) exchangeFrame(m string, out zigOut, receipt zigReceipt) (zigResp
 			ref = b.ref
 		}
 		out.fields["m"], out.fields["ref"], out.fields["group"] = m, ref, b.groupHandle()
-		if m != "live-runs" && m != "new-group" && m != "define-object-kind" {
+		if m != "new-group" && m != "define-object-kind" {
 			b.untouched = false
 		}
 		b.frameMu.Unlock()

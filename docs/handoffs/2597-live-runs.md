@@ -70,6 +70,12 @@ binding and verify that no failure returns a partial list.
 | TS/WASM, Go, Elixir | Inject a recoverable allocation failure while building the reply | A matching-ref `protocol error` for `out of memory` reaches the adapter. The next Pump still agrees with the control. |
 | TS/WASM, Go, Elixir | Lose the instance during the read | The binding reports instance loss or the underlying transport error. |
 
+The Zig Message Layer test uses a failing allocator while building the
+detached result. The WASM interface exposes no allocator injection point.
+TS/WASM and Elixir substitute the matching-ref error at the test transport,
+and Go supplies it at the admission queue. Each adapter then runs a real
+Pump at the suspended Run's deadline and compares it with a control.
+
 For each surviving Group, compare with a control given the same setup, inputs,
 Clock readings and Pump options, omitting only the Live Run reads. Check
 the next Pump's state, reports (including accounting), Fuel, next deadline,
