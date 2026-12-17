@@ -7,6 +7,14 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-17
+
+### Added
+
+- **ts:** Use `group.cancelCausalWork(ids)` between Pumps to cancel queued messages, suspended Runs and descendants across Scripts while preserving unrelated waits and their deadlines.
+- **ts:** Use `group.liveRuns()` to read unfinished Runs and their Targets without changing the Trace. TS/WASM needs reactor 0.42.0 for both calls.
+- **spec:** Both Cores read save formats 1–8. New saves use format 8 to preserve Broadcast ancestry and recorded inputs. Older readers cannot open them.
+
 ## [0.17.0] - 2026-12-17
 
 ### Added

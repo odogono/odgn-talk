@@ -9,6 +9,14 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-17
+
+### Added
+
+- **go:** Use `Group.CancelCausalWork` to cancel work across Scripts between Pumps and get the next surviving deadline.
+- **go:** Use `Group.LiveRuns` to read unfinished Runs and their Targets without changing the Trace. The embedded reactor now reports `zig/0.42.0`.
+- **spec:** Both Cores read save formats 1–8. New saves use format 8 to preserve Broadcast ancestry and recorded inputs. Older readers cannot open them.
+
 ## [0.11.0] - 2026-12-17
 
 ### Added

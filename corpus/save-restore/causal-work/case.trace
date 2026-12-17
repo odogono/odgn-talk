@@ -1,4 +1,3 @@
-# Unblessed: Causal Work cancellation (#2596); first blessing awaits human review.
 > load bell identity=671bd2a95814d4d4cdcb9c7c571d88bfaaa77f376497eda9bd2bb62602ccd5bd
 > broadcast b1 message=ring recipients=[bell:d1]
 > pump clock=2026-12-17T00:00:00Z

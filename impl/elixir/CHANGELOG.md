@@ -9,6 +9,14 @@ separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
+### Added
+
+- **elixir:** Use `NorthTalk.cancel_causal_work/2` between Pumps to cancel queued messages, suspended Runs and descendants while preserving unrelated waits.
+- **elixir:** Use `NorthTalk.live_runs/1` to read unfinished Runs and their Targets without changing the Trace. The package pins reactor 0.42.0 and requires overrides to write save format 8.
+- **spec:** Both Cores read save formats 1–8. New saves use format 8 to preserve Broadcast ancestry and recorded inputs. Older readers cannot open them.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added
