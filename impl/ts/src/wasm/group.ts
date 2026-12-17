@@ -10,6 +10,7 @@ import { parseInstant } from '../dates';
 import { HostError } from '../errors';
 import { limitDefaults } from '../generated/machine';
 import type {
+  CancelCausalWorkResult,
   CancellationOptions,
   CarryOver,
   Counters,
@@ -599,7 +600,7 @@ export class WasmGroup implements Group {
     return this.#exchange.waiting(id, o?.signal);
   }
 
-  cancelCausalWork(ids: readonly string[]) {
+  cancelCausalWork(ids: readonly string[]): CancelCausalWorkResult {
     if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) {
       throw new HostError('invalid value');
     }
