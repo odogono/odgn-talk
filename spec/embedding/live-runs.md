@@ -11,14 +11,17 @@ staged declarations and acceptance cases.
 
 `LiveRuns` is a [worker call](../09-embedding.md#threads-and-the-input-queue).
 It reads the Group once, when the worker handles the call. A Host can read
-before the first Pump, after any Pump returns (including a slice or rewind),
-and after another worker call completes. The Group need not be idle. With an
-automatic driver, a later Pump can change the Group before the Host uses the
-result.
+before the first Pump and between completed worker calls, whatever the last
+[Pump's return state](../09-embedding.md#the-pump-and-the-group-fingerprint)
+(`idle`, `sliced`, `stopped` or `rewound`). `RewindRun` queues a request.
+When a rewind succeeds, that Pump returns `rewound` and the discarded Run
+is already absent. With an automatic driver, a later Pump can change the
+Group before the Host uses the result.
 
 Calling `LiveRuns` on the same Group from a Pump callback or lifecycle
-hook raises the Host error `reentrant call`, including during Reload or
-Library replacement. The read cannot enter a paused worker exchange.
+hook raises the Host error `reentrant call`, including during Reload,
+Library replacement or Causal Work cancellation. The read cannot enter a
+paused worker exchange.
 Neither a read nor its refusal is a Host Input. Neither writes any Trace
 record, including `vars` or `refused`.
 The existing rules for [`Inspect()`](../09-embedding.md#the-pump-and-the-group-fingerprint)
@@ -78,8 +81,8 @@ Every successful read returns the complete list in one call. The records
 and nested Target identities are detached from the Group and from other
 reads. Hosts can retain them across later Pumps and Group destruction.
 Mutating a result in a binding that permits it cannot affect another read.
-A resource or transport failure returns an error without a partial list,
-truncation or a continuation cursor.
+A [failure](#failures) yields no partial list, truncation or continuation
+cursor.
 
 ## Public bindings
 
@@ -87,21 +90,40 @@ truncation or a continuation cursor.
 | --- | --- | --- |
 | TypeScript, native and `/wasm` | `group.liveRuns(): LiveRun[]` | `id` and `script` are strings, `status` uses the four `RunView` strings, and `target?: [kind: string, id: string]` is omitted when absent. |
 | Go | `func (g *Group) LiveRuns() ([]LiveRun, error)` | `ID RunID`, `Script string`, `Status RunStatus`, `Target *ObjectRef` (nil when absent). |
-| Elixir | `NorthTalk.live_runs(group)` returns `{:ok, runs}` or `{:error, reason}` | Each map has atom keys `:id`, `:script`, `:status` and `:target`. The first three values are strings. The last is a pair of strings `{kind, id}` or `nil`. |
+| Elixir | `NorthTalk.live_runs(group)` returns `{:ok, runs}` or `{:error, %NorthTalk.HostError{}}` | Each map has atom keys `:id`, `:script`, `:status` and `:target`. The first three values are strings. The last is a pair of strings `{kind, id}` or `nil`. |
 | C | `talk_host_error_code talk_live_runs(talk_group *g, talk_live_run_list **out)` | Each `talk_live_run` has length-delimited `id` and `script` text, `talk_run_status status` and `const talk_object_ref *target` (NULL when absent). |
 
-In C the returned list owns its rows and all their text, including Target
-kind and id. Its storage is independent of the Group and its allocation
-counters. Release the list with `talk_live_run_list_release`. Row pointers
-remain valid until that release, even if the Group was released first.
+In C, reuse `talk_object_ref`. The returning call determines how long the
+reference and its text remain valid. Restore and inspection retain their
+existing borrowing rules. For `talk_live_runs`, the list owns the rows,
+Target references and all text, including each Target's kind and id.
+Its storage is independent of the Group and its allocation counters.
+All pointers remain valid until `talk_live_run_list_release`, even if the
+Group was released first.
+
+## Failures
+
+Reentry uses the existing Host error `reentrant call`. Missing reactor
+support and resource failures belong to the adapter or transport. They add
+no codes to the [Core's Host error catalogue](../09-embedding.md#host-error-catalogue).
+
+| Failure | Observable result |
+| --- | --- |
+| The reactor lacks `live-runs-v1` | TS/WASM throws an `Error` naming the missing feature. Go returns a nil list and an unsupported-feature error naming `live-runs-v1`. Elixir returns `{:error, %NorthTalk.HostError{code: "incompatible core", detail: "live-runs-v1 required"}}`. |
+| The C list allocation fails | `talk_live_runs` returns `TALK_OUT_OF_MEMORY` with `*out` set to NULL. The Group remains usable. |
+| The reactor cannot allocate the complete result but can return an error | Reply under the request's ref with `{"kind":"protocol error","detail":"out of memory"}` in `err`. TS/WASM throws an `Error` and Go returns a nil list and an error, both reporting `out of memory`. Elixir returns `{:error, %NorthTalk.HostError{code: "protocol error"}}`. The Group remains usable. |
+| A transport failure loses the reactor instance | TS/WASM throws `InstanceLostError`, Go returns a nil list and the transport error, and Elixir returns `{:error, %NorthTalk.HostError{code: "instance lost"}}`. |
+
+Native TS propagates the runtime exception if result construction fails.
+No binding promises recovery from process termination.
 
 ## Message Layer
 
 Negotiate `live-runs-v1` independently through `hello.features` on protocol 1.
 The adapter must request the feature and verify support before sending
 `live-runs`. With an older reactor, keep other supported calls available and
-fail only the unsupported query through the binding's existing compatibility
-error path. Never substitute an empty list or call `Inspect()`. An
+[fail only the unsupported query](#failures) before sending it.
+Never substitute an empty list or call `Inspect()`. An
 unnegotiated `live-runs` message is a protocol error with no Group effect.
 
 The Group worker request carries only the ordinary message name, ref and
