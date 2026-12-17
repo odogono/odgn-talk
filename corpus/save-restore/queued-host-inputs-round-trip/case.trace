@@ -1,0 +1,22 @@
+# Unblessed: a save with queued Host inputs round-trips (#2582); first blessing awaits human review.
+# - d1 and d2 are still queued at the save, so their roots are changed roots.
+# - After the restore, the batch drains at the first Pump and both run.
+
+> load s identity=c01bb8b94fe104fc47030807141ed542a12a36614463e7524adc0d7376d5de95
+> set-parent object=<object item "a"> parent=<object item "p">
+> pump clock=2026-12-17T10:00:00Z
+pumped state=idle fuel=0
+> hold-target object=<object item "a">
+> deliver d1 to=<object item "a"> message=ping
+> request d2 to=<object item "a"> message=ping
+> release-target object=<object item "a">
+> save s1
+> restore from=s1 fingerprint=f0ff71bef8f47863e8689f17335db21d7c39eeb9755359a5238f0c305a34689b mode=full
+> pump clock=2026-12-17T10:00:01Z
+seg s/r1 start delivery=d1 handler=ping clause=1 fuel=17 alloc=16 state=48 end=return
+run s/r1 outcome=completed delivery=d1 handler=ping value=1 fuel=17 alloc=16
+seg s/r2 start delivery=d2 handler=ping clause=1 fuel=17 alloc=16 state=16 end=return
+run s/r2 outcome=completed delivery=d2 handler=ping value=2 fuel=17 alloc=16
+pumped state=idle fuel=34
+> vars
+vars s n=2

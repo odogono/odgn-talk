@@ -125,6 +125,8 @@ export class RunAccountingTable {
   private roots = new Map<string, { reported?: string }>();
   /** Each root's discarded messages, for the Group's lifetime. */
   private discards = new Map<number, number>();
+  /** A restored save's changed roots, which a save writes until the next tail. */
+  private kept: number[] = [];
 
   /**
    * The Delivery's ancestry, which makes its root active: its own id for a
@@ -227,6 +229,7 @@ export class RunAccountingTable {
    */
   flush(census: AccountingCensus): AccountingReport[] {
     const reports: AccountingReport[] = [];
+    this.kept = [];
     // Counted before ended rows go, since an ended Run changes its root.
     const roots = this.rootWork(census);
     for (const [id, row] of [...this.runs].sort(
@@ -259,13 +262,17 @@ export class RunAccountingTable {
   }
 
   /**
-   * The roots the next accounting tail would report, by number, without
-   * reporting them: what a save holds.
+   * What a save holds: the roots the next accounting tail would report,
+   * with a restored save's kept roots, which it won't, by number.
    */
   changedRoots(census: AccountingCensus): number[] {
-    return this.rootWork(census).flatMap(x =>
-      x.changed ? [rootNumber(x.work.rootDelivery)] : [],
-    );
+    const changed = new Set(this.kept);
+    for (const x of this.rootWork(census)) {
+      if (x.changed) {
+        changed.add(rootNumber(x.work.rootDelivery));
+      }
+    }
+    return [...changed].sort((a, b) => a - b);
   }
 
   exportSave(census: AccountingCensus): AccountingSave {
@@ -284,6 +291,16 @@ export class RunAccountingTable {
     for (const d of save.discards) {
       this.discards.set(d.root, d.discarded);
     }
+  }
+
+  /**
+   * After the Restore baseline, the saved changed roots, which a save writes
+   * again until the next tail, so a save of the restored Group equals the
+   * save it came from. The baseline reported them, so the tail doesn't
+   * report them again (chapter 10, #2582).
+   */
+  keepChanged(roots: readonly number[]): void {
+    this.kept = roots.slice();
   }
 
   /** A saved live Run's row, at its saved place in Run order. */

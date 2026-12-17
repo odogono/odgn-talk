@@ -287,7 +287,7 @@ Broadcast Decisions some recipient hasn't sealed, and those a variables-only res
 
 #### 13: accounting (required)
 
-Run accounting: each root's discarded messages, and the roots whose work changed since the last report (chapter 9).
+Run accounting: each root's discarded messages, and the roots whose work changed since the last report, which after a Restore include the restored save's until the next accounting tail (chapter 9).
 
 | Field | Type | Is |
 | --- | --- | --- |

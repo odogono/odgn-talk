@@ -1,0 +1,8 @@
+-- s.talk: counts the pings it answers.
+
+script variable n = 0
+
+on ping
+  add 1 to n
+  return n
+end ping

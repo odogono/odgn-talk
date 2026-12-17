@@ -405,6 +405,7 @@ save-restore/partial-restore-send-failed
 save-restore/partial-restore-stale-function
 save-restore/preempted-join-keeps-pending-members
 save-restore/preempted-run-keeps-segment-base
+save-restore/queued-host-inputs-round-trip
 save-restore/reissue-charge-slice
 save-restore/reissue-fuel-cutoff
 save-restore/reissue-join-fuel-cutoff
