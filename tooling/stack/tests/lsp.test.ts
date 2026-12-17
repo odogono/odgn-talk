@@ -3361,3 +3361,29 @@ describe('repeat for each by (ADR 0200)', () => {
     expect(published.diagnostics.map(d => d.code)).toContain('unknown name');
   });
 });
+
+test('Handler hover accounts for manifest setter and collection declarations', () => {
+  const host = {
+    ...manifest,
+    ownerKind: 'page',
+    objectKinds: [
+      {
+        name: 'page',
+        props: [{ name: 'value', shape: 'number', setCost: { fuel: 5 } }],
+        elements: {
+          shape: { object: 'page' },
+          atCost: { fuel: 3 },
+          countCost: { fuel: 7 },
+          findCost: { fuel: 11 },
+        },
+      },
+    ],
+  };
+  const hover = (line: string) =>
+    setup('on demo\n  ' + line + '\nend demo', host).request(
+      'textDocument/hover',
+      at(0, 4),
+    )?.contents.value;
+  expect(hover('set the value of me to 1')).toContain('Fuel Bound: 154');
+  expect(hover('return the elements of me')).toContain('5 * items(result)');
+});

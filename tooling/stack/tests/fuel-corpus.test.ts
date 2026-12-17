@@ -58,6 +58,8 @@ const estimatesOf = (dir: string, spec: Case) => {
           prop.name,
           {
             fuel: prop.getCost?.fuel ?? 0,
+            setFuel: prop.setCost?.fuel ?? 0,
+            readOnly: prop.readOnly ?? false,
             ...(prop.shape ? { shape: shapeOf(prop.shape) } : {}),
           },
         ]),
@@ -102,7 +104,7 @@ const estimatesOf = (dir: string, spec: Case) => {
       s.name,
       read(s.source),
       available,
-      undefined,
+      Object.keys(s.objects ?? {}),
       grants,
     );
     if (!checked.ok || !checked.tree) {
@@ -127,6 +129,22 @@ const estimatesOf = (dir: string, spec: Case) => {
           : granted.get(grant)?.find(o => o.name === op)?.cost?.fuel;
       const objects: FuelObjects = {
         kinds,
+        elements: new Map(
+          (spec.objectKinds ?? []).flatMap(({ name, elements: e }) =>
+            e
+              ? [
+                  [
+                    name,
+                    {
+                      at: e.atCost.fuel,
+                      count: e.countCost.fuel,
+                      find: e.findCost.fuel,
+                    },
+                  ] as const,
+                ]
+              : [],
+          ),
+        ),
         named: new Map(
           Object.entries(s.objects ?? {}).map(([name, ref]) => [
             name,
@@ -164,6 +182,9 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
   const exclusions = new Set<string>();
   const failures = new Set<string>();
   const wrong: string[] = [];
+  // Compare the same Scripts with their declared Host costs zeroed. The
+  // property Handler catches Errors, so its numerical check uses estimates.
+  const objectCases = new Map<string, number>();
   for await (const path of new Glob('**/case.toml').scan(corpus)) {
     const dir = dirname(join(corpus, path));
     const spec = Bun.TOML.parse(
@@ -198,11 +219,6 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
             exclusions.add('Function Value entry');
           } else if (name.startsWith('capabilities/standard-') && !unit) {
             exclusions.add('unloaded Standard Capability Script');
-          } else if (
-            name === 'cancellation/target-retirement-elements' &&
-            !unit
-          ) {
-            exclusions.add('unloaded named objects');
           } else {
             wrong.push(`Unattributed errored Run in ${name}: ${line}`);
           }
@@ -213,6 +229,39 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       const where = `${relative(corpus, dir)} ${m[1]}.${m[3]}`;
       if (m[2] === 'completed') {
         const min = Math.min(...clauses.map(c => c.min)) + clauses[0]!.clause;
+        if (
+          where === 'objects/properties lamp.go' ||
+          where === 'objects/element-references board.look' ||
+          where === 'objects/element-walks game.walk'
+        ) {
+          const baseline = estimatesOf(dir, {
+            ...spec,
+            objectKinds: spec.objectKinds?.map(kind => ({
+              ...kind,
+              props: kind.props?.map(prop => ({
+                ...prop,
+                setCost: { fuel: 0 },
+              })),
+              elements: kind.elements && {
+                ...kind.elements,
+                atCost: { fuel: 0 },
+                countCost: { fuel: 0 },
+                findCost: { fuel: 0 },
+              },
+            })),
+          })!.get(m[1]!)!;
+          const i = picked[0]!;
+          const current = unit!.bounds[i]!;
+          const zero = baseline.bounds[i]!;
+          if (where === 'objects/properties lamp.go') {
+            objectCases.set(
+              where,
+              clauses[0]!.max - baseline.estimates[i]!.max,
+            );
+          } else if (current.kind === 'bounded' && zero.kind === 'bounded') {
+            objectCases.set(where, current.fuel - zero.fuel);
+          }
+        }
         if (where === 'libraries/errors meter.go') {
           // A caught failure completes. Check its lower estimate and
           // verify the unresolved catch search prevents a numeric bound.
@@ -261,6 +310,12 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       }
     }
   }
+  expect(Object.fromEntries(objectCases)).toEqual({
+    'objects/properties lamp.go': 10,
+    // Two Counts, nine positional selectors and three names at 2 Fuel.
+    'objects/element-references board.look': 17,
+    'objects/element-walks game.walk': 202,
+  });
   expect(failures).toEqual(new Set(['caught', 'uncaught']));
   expect(exclusions.has('fallback dispatch')).toBe(true);
   expect(errored).toBeGreaterThanOrEqual(100);

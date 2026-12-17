@@ -97,7 +97,13 @@ const ends = [
   'veto',
   'pass',
 ];
-type Opcode = { errors?: string[]; name: string; operands: string[] };
+type Opcode = {
+  errors?: string[];
+  name: string;
+  operands: string[];
+  pops: number | string;
+  pushes: number | string;
+};
 const opcodes = machine.instruction as Opcode[];
 for (const name of ends) {
   if (!opcodes.some(op => op.name === name)) {
@@ -127,6 +133,7 @@ const fuelContent =
     null,
     2,
   )} as const;\n` +
+  `export const expressionPops = ${JSON.stringify(Object.fromEntries(opcodes.filter(op => op.pushes === 1 && op.pops !== 'event').map(op => [op.name, op.pops])), null, 2)} as Readonly<Record<string,number|string>>;\n` +
   `export const raising = ${JSON.stringify(
     opcodes.filter(op => op.errors?.length).map(op => op.name),
     null,
