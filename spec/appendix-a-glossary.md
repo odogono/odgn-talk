@@ -632,8 +632,12 @@ The `where` condition on a Handler Clause or match branch. The clause is selecte
 _Avoid_: filter, predicate
 
 **Run**:
-One execution of a Handler, from the message that starts it to its end, possibly spanning several Suspension Points. A Script never executes two Runs at the same instant, but a new Run may start while another is suspended.
+One execution in a **Script**, starting with message dispatch or an independent call to a **Function Value** and possibly spanning several **Suspension Points**. A Script never executes two Runs at the same instant, but a new Run may start while another is suspended.
 _Avoid_: activation, invocation, task, thread, process
+
+**Live Run**:
+A **Run** that has started and has neither ended nor been discarded. Between **Pumps**, a Live Run is ready, suspended, parked or preempted.
+_Avoid_: Active Run, running Run
 
 **Run origin**:
 The message selector or function that starts a Run. Work performed by internal calls belongs to the same Run origin; a separately started Run has its own origin.

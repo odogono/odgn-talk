@@ -65,8 +65,10 @@ same Group and a ref distinct from the enclosing worker's. The guest processes
 that frame on its current stack and sends its `reply` event; the Host can submit
 more inputs before acknowledging with `null`. Worker reentry is refused with
 its ordinary records. An adapter refusing a concurrent worker can include
-`refuseWorker: true` on that worker frame: it remains a recorded reentrant
-refusal even if serviced after the original export reaches its boundary. Only admission runs in this loop: it cannot execute guest
+`refuseWorker: true` on that worker frame. The reentrant refusal still applies
+even if serviced after the original export reaches its boundary. A refused
+[`live-runs`](live-runs.md#when-to-read) writes no Trace record in either case.
+Only admission runs in this loop. It cannot execute guest
 instructions or resume a waiting Run. Ordinary `op`, `prop` and `effect` needs
 still return through `talk_send` and use their matching result frames.
 

@@ -7,15 +7,16 @@ This chapter says how a message reaches a Handler, how Runs of one Script interl
 ## Scripts and Runs
 
 - **A Script is an actor.** It has one FIFO mailbox and never executes two steps at the same instant. A new Run may start while other Runs of the same Script are suspended ([ADR 0004](../docs/adr/0004-scripts-are-actors.md)).
-- **A Run** is one execution of a Handler, from the message that starts it to its end. It starts when its message leaves the mailbox, and dispatch is its first code ([ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md)).
+- **A Run** is one execution in a Script. It starts when the Script takes a message from its mailbox for dispatch, before selecting a Handler Clause ([ADR 0010](../docs/adr/0010-normative-lowering-onto-a-stack-abstract-machine.md)). An independent [Function Value call](#function-values-in-another-script) starts a Run in its Home Script. A plain call within a Run stays in that Run.
+- **A Live Run** has started and has neither ended nor been discarded. Between Pumps it is ready, suspended, [parked](#queueing-policies) or preempted. A parked Run counts even before its clause body runs. A message still in the mailbox has no Run of its own.
 - **Segments:** a Run is split into Segments by its Suspension Points. Runs of one Script interleave only there, so no other Run of the Script sees or changes its Script Variables in the middle of a Segment.
 - **Preemption isn't suspension:** a Run preempted by its Fuel Slice, or by a TS Core yielding to its event loop, is still in the middle of its Segment. No other Run of its Script proceeds until that Segment ends.
 - **Per Run:** locals and `it` belong to the Run. Script Variables belong to the Script and are shared by all its Runs.
-- **Outcomes:** every Run ends with exactly one outcome, which its `run end` report carries.
+- **Outcomes:** each Run that ends has exactly one outcome, which its `run end` report carries. A discarded Run has a [`run discarded` report](09-embedding.md#run-accounting) instead.
 
 | Outcome | The Run |
 | --- | --- |
-| `completed` | reached the end of its Handler, a `return`, a `veto` or a `pass` |
+| `completed` | reached the end of its Handler or Function Value body, a `return`, a `veto` or a `pass` |
 | `errored` | ended with an uncaught error ([chapter 6](06-errors-and-limits.md#uncaught-errors)) |
 | `limit fault` | exceeded a resource limit ([chapter 6](06-errors-and-limits.md#limit-faults)) |
 | `effect failed` | a definite failure prevented Segment participant commit ([chapter 6](06-errors-and-limits.md#effect-failures)) |
@@ -23,7 +24,7 @@ This chapter says how a message reaches a Handler, how Runs of one Script interl
 | `unhandled` | found no Handler Clause that matched its message, nor a [Fallback Handler](#the-fallback-handler) clause |
 | `dropped` | was ended at dispatch by a `, dropping` clause |
 
-A Run discarded by Stop Script, by disposing its Script's owner or by a Reload has no `run end`. The `stop` report lists it ([chapter 9](09-embedding.md)).
+When Stop Script, disposal of the Script's owner or Reload discards a Run, the `stop` report also lists it ([chapter 9](09-embedding.md)).
 
 ## Handlers and dispatch
 

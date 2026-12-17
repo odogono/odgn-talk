@@ -20,8 +20,9 @@ With the feature, each Group has its own exchange:
 - An open need, or a held reply waiting for `release-result`, belongs to its
   Group's exchange. That Group accepts only its result under the worker's
   `ref`, and paused inputs under other refs, exactly as without the feature.
-  A worker message for that Group is refused with `reentrant call` and its
-  refusal record.
+  A worker message for that Group is refused with `reentrant call`.
+  [`live-runs`](live-runs.md#when-to-read) leaves the Trace unchanged on
+  refusal. Other workers keep their existing refusal records.
 - A frame addressed to another Group is handled as if no need were open. That
   Group's own worker may pause in turn, so several Groups may have needs
   open at once. Each result goes to the exchange its `group` and `ref` name.

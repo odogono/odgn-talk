@@ -201,3 +201,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0208: Bound value output across a whole request](0208-bound-value-output-across-a-whole-request.md)
 - [0209: Fuel Bounds cover failures](0209-fuel-bounds-cover-failures.md)
 - [0210: Hosts can cancel Causal Work between Pumps](0210-cancelling-causal-work-between-pumps.md)
+- [0211: Hosts can read Live Runs without adding a Host Input](0211-hosts-can-read-live-runs-without-adding-a-host-input.md)

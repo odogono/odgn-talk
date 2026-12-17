@@ -22,7 +22,7 @@ A **Script** is one unit of source that a user wrote, loaded by the Host under a
 
 - It has its own **Script Variables**, which no other Script can read or write.
 - It has one first-in, first-out **mailbox**. Every message it receives, from the Host or from another Script, waits there.
-- It reacts to a message by running a **Handler**, `on name … end name`. One execution of a Handler is a **Run**.
+- When it dispatches a message, it starts a **Run** and looks for a matching **Handler**, `on name … end name`. An independent call to a **Function Value** also starts a Run in its Home Script. A plain call inside a Run stays in that Run.
 
 A Run may pause at a **Suspension Point**, such as `wait 1 s`, `send … and wait` or a call to a Capability that takes time to answer. Each one is marked `wait` in the source. While a Run is paused, the Script can start other Runs. Between two Suspension Points a Run is never interrupted by another Run of the same Script, so the code from one `wait` to the next sees Script Variables that nothing else changes. That piece of a Run is a **Segment**.
 

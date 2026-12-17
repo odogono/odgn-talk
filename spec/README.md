@@ -42,6 +42,10 @@ Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-st
 
 [Causal Work cancellation](embedding/causal-work-cancellation.md) lets the Host end work by Root Delivery or Broadcast between Pumps. [ADR 0210](../docs/adr/0210-cancelling-causal-work-between-pumps.md) gives the rationale. The [handoff](../docs/handoffs/2596-causal-work-cancellation.md) identifies the staged interfaces, catalogues and conformance cases.
 
+## Live Runs
+
+[Live Runs](embedding/live-runs.md) specifies how a Host reads the current Runs of a Script Group and their Targets between Pumps without changing the Trace. [ADR 0211](../docs/adr/0211-hosts-can-read-live-runs-without-adding-a-host-input.md) explains the observation boundary. The [handoff](../docs/handoffs/2597-live-runs.md) covers implementation and verification.
+
 ## Target Holds
 
 [Target Holds](embedding/target-holds.md) specifies how the Host blocks, releases and cancels work by Target within a Script Group. [ADR 0206](../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md) records the rationale. The [handoff](../docs/handoffs/2563-target-holds.md) tracks release and review status.
