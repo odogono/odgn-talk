@@ -7,6 +7,15 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-17
+
+### Added
+
+- **spec:** Hosts can cancel work by Delivery or Broadcast id between Pumps while preserving unrelated waits, and new saves use format 8, which older readers cannot open.
+- **spec:** Specify how Hosts can cancel outstanding work by Delivery or Broadcast between Pumps while preserving unrelated work on the same Target.
+- **spec:** The embedding Spec defines how Hosts can list Live Runs and their Targets between Pumps without changing the Trace.
+- **ts:** Hosts can use `group.liveRuns()` to read unfinished Runs and their Targets between Pumps in native TypeScript and TS/WASM.
+
 ## [0.17.0] - 2026-12-17
 
 ### Added

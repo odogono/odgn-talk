@@ -30,11 +30,11 @@ The package is [`north_talk` on Hex](https://hex.pm/packages/north_talk). Add it
 
 ```elixir
 def deps do
-  [{:north_talk, "~> 0.4"}]
+  [{:north_talk, "~> 0.5"}]
 end
 ```
 
-The package ships no reactor. `mix compile` downloads the reactor release it pins and checks its SHA-256 ([The reactor](#the-reactor)), so the first compile needs network access to GitHub. Before 1.0, a minor release may break the API; write `~> 0.4.0` to take only patch releases.
+The package ships no reactor. `mix compile` downloads the reactor release it pins and checks its SHA-256 ([The reactor](#the-reactor)), so the first compile needs network access to GitHub. Before 1.0, a minor release may break the API; write `~> 0.5.0` to take only patch releases.
 
 To try an unreleased commit, depend on this directory with Git instead: `{:north_talk, github: "odogono/odgn-talk", sparse: "impl/elixir", ref: "<sha>"}`.
 
@@ -144,7 +144,7 @@ This Host speaks only part of the [Message Layer](../../spec/09-embedding.md#the
 
 - **Function Values** come with the full value set in [#993](https://github.com/odogono/odgn-talk/issues/993). They hold only a token, so nothing about them is durable on the Host's side.
 - **Standard Capabilities** are not offered, except `http`'s `fetch` (`NorthTalk.HTTP`). `http`'s server Operations aren't offered. The `sqlite` factory isn't offered through the Message Layer by any Host.
-- **Revoke, cancellation, inspection, Fingerprints, Store Notification checkpoints, metering and the Host Manifest** have no Elixir API yet.
+- **Revoke, individual Run cancellation, full Script inspection, Fingerprints, Store Notification checkpoints, metering and the Host Manifest** have no Elixir API yet.
 
 ## The reactor
 
