@@ -12,7 +12,7 @@ the Cost Model and language semantics unchanged.
   also requires the first. See [Charging](../../spec/08-the-abstract-machine-and-the-cost-model.md#charging),
   [logical sizes and rates](../../spec/data/costs.toml),
   [Object Elements](../../spec/embedding/object-elements.md) and
-  [ADR 0208](../adr/0208-fuel-bounds-cover-failures.md).
+  [ADR 0209](../adr/0209-fuel-bounds-cover-failures.md).
 - **Implemented so far** is getter cost and successful result accounting.
   Both implementation changes below remain open.
 - **Design approved.** No new corpus expectations need first blessing.
