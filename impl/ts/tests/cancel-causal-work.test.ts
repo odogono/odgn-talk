@@ -48,6 +48,7 @@ for (const backend of ['native', 'wasm']) {
       const leak = bell.request({ name: 'leak' });
       const error = leak.result.catch(error_ => error_);
       expect(g.pump(0n).nextDeadline).toBe(1_000_000n);
+      expect(g.liveRuns().map(run => run.id)).toEqual(['bell/r1', 'bell/r2']);
       expect(() => g.cancelCausalWork([slow.id, 'b01'])).toThrow(
         'invalid value',
       );
@@ -57,6 +58,7 @@ for (const backend of ['native', 'wasm']) {
         'd99999999999999999999999',
       ]);
       expect(result.nextDeadline).toBe(2_000_000n);
+      expect(g.liveRuns().map(run => run.id)).toEqual(['bell/r1']);
       expect(result.reports.filter(r => r.kind === 'run end')).toMatchObject([
         { delivery: leak.id, outcome: 'cancelled' },
       ]);
