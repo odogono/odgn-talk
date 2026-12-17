@@ -38,9 +38,13 @@ Recovery Offers and two-phase catch search are specified in [chapter 4](04-expre
 
 Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-standard-library.md#store-watch-operations), with the Grant release hook and router in [chapter 9](09-embedding.md#the-grant-release-hook), checkpoints in [chapter 10](10-save-and-restore.md#store-notification-checkpoints), conformance scenarios in [chapter 11](11-the-trace-and-conformance.md#store-notification-conformance-scenarios) and Session driving in [chapter 12](12-sessions-and-tooling.md#session-store-notifications). [ADR 0061](../docs/adr/0061-host-notifications-share-routing-and-are-scoped-by-grant-bindings.md) records the design. Both Cores and Session Hosts implement the contract, and its Operation and Error Data Files are active.
 
+## Causal Work cancellation
+
+[Causal Work cancellation](embedding/causal-work-cancellation.md) lets the Host end work by Root Delivery or Broadcast between Pumps. [ADR 0210](../docs/adr/0210-cancelling-causal-work-between-pumps.md) gives the rationale. The [handoff](../docs/handoffs/2596-causal-work-cancellation.md) identifies the staged interfaces, catalogues and conformance cases.
+
 ## Live Runs
 
-[Live Runs](embedding/live-runs.md) specifies how a Host reads the current Runs of a Script Group and their Targets between Pumps without changing the Trace. [ADR 0210](../docs/adr/0210-hosts-can-read-live-runs-without-adding-a-host-input.md) explains the observation boundary. The [handoff](../docs/handoffs/2597-live-runs.md) covers implementation and verification.
+[Live Runs](embedding/live-runs.md) specifies how a Host reads the current Runs of a Script Group and their Targets between Pumps without changing the Trace. [ADR 0211](../docs/adr/0211-hosts-can-read-live-runs-without-adding-a-host-input.md) explains the observation boundary. The [handoff](../docs/handoffs/2597-live-runs.md) covers implementation and verification.
 
 ## Target Holds
 

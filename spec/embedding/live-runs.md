@@ -2,7 +2,7 @@
 
 This is the [chapter 9](../09-embedding.md#live-runs) contract for a Host
 reading the [Live Runs](../05-handlers-messages-and-scheduling.md#scripts-and-runs)
-of one Script Group. [ADR 0210](../../docs/adr/0210-hosts-can-read-live-runs-without-adding-a-host-input.md)
+of one Script Group. [ADR 0211](../../docs/adr/0211-hosts-can-read-live-runs-without-adding-a-host-input.md)
 explains why this read is separate from Run Accounting and `Inspect()`.
 The [implementation handoff](../../docs/handoffs/2597-live-runs.md) lists the
 staged declarations and acceptance cases.

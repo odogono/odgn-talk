@@ -189,8 +189,8 @@ IdList         ::= '[' ( Id ( ', ' Id )* )? ']'
 A record is written when what it records happens, so a Trace is in the order the Core acted:
 
 - **Lifecycle records** follow the [scope and participant ordering](embedding/scoped-effects.md). A Host-successful opening/closing `call` is followed immediately by its `scope` acknowledgement, before result conversion or interruption; a malformed result still gives a scope acknowledgement. Automatic abandonment writes `call` with `automatic=yes`, then `scope` with `abandoned` or `failed`; failure writes `effect-failure` next. Hooks write `effect`, followed by `effect-failure` on failure. These precede the affected `seg`, `run`, `decided` or `stopped` records. Host detail strings are outside parity. On a fault, the existing `fault` record precedes the resulting cleanup records.
-- **Worker calls** (`load`, `reload`, `extend`, `add-library`, `replace-library`, `save`, `restore` and `vars`) are written when they are made, followed by what they cause, such as `diag`, `stopped` or `vars` records.
-- **Queued calls** are written when the Pump that drains them has read its Clock, in the order they were made, and just before that Pump's `pump` line. So a Delivery an author writes just before a `> pump` is where the Core writes it too, and a worker call or a refused input written between them moves before it. A [Save capturing pending target controls](embedding/target-holds.md#trace-and-replay) records its pending batch before the save.
+- **Worker calls** (`cancel-causal-work`, `load`, `reload`, `extend`, `add-library`, `replace-library`, `save`, `restore` and `vars`) are written when they are made, followed by what they cause, such as `diag`, `stopped` or `vars` records.
+- **Queued calls** are written when the Pump that drains them has read its Clock, in the order they were made, and just before that Pump's `pump` line. So a Delivery an author writes just before a `> pump` is where the Core writes it too, and a worker call or a refused input written between them moves before it. A [Save capturing pending target controls](embedding/target-holds.md#trace-and-replay) records its pending batch before the save. [Causal Work cancellation](embedding/causal-work-cancellation.md#trace-and-replay) also records pending admissions before the worker, including those left queued. Write each admission once.
 - **A queued call never drained,** because a worker call discarded it first, as a variables-only restore drops the saved input queue, is written just before that worker call's line, in the order the calls were made.
 - **A Host Input refused at the call,** with a Host error or `MailboxFull`, is written at the call, with none of the ids the Core would assign, and a `refused` record follows it. It changes nothing. The ids the Host supplies, such as a `settle`'s call id, are kept.
 - **A queued parent change refused at drain** keeps its ordinary queued-input placement before `> pump`. Its `refused` record appears after `> pump`, in drain-output order, before any Stretch. The parent remains unchanged; later inputs still drain. A Delivery, Request or Decision refused at drain because its Target was [retired](embedding/target-retirement.md#trace-and-replay) is placed the same way.
@@ -589,6 +589,14 @@ A `seg` record's `end` says why its stretch ended. A suspending end reason is th
 | `not-rewindable` | a Rewind landed on a Run that has passed a Suspension Point or ended, and did nothing; the subject is the Run |
 
 <!-- end -->
+
+### Causal Work cancellation between Pumps
+
+The [Trace extension](embedding/causal-work-cancellation.md#trace-and-replay)
+adds the `cancel-causal-work` Host Input and the `broadcast-cancelled` output
+to the tables above. It defines recording and replay of undrained admissions.
+The [handoff](../docs/handoffs/2596-causal-work-cancellation.md) tracks the
+executable catalogue.
 
 ### Target controls inside a Pump
 
@@ -995,3 +1003,59 @@ Cores, with the comparisons and public bindings of the Target Hold scenarios.
    variables-only Restore. Check that resolution cannot revive A, that a
    version 6 save still reads, and that a save with `retired` and not
    `disposed` is `invalid save`.
+
+## Causal Work cancellation conformance scenarios
+
+Use the [Causal Work cancellation contract](embedding/causal-work-cancellation.md)
+on both Cores. Compare ordered Reports, deadlines, readiness, actual Host
+callbacks and future settlement directly. Trace equality cannot establish
+those observations. Exercise the shared TS Group with both Cores and Elixir
+with the WASI reactor, plus the Go and C entry points.
+
+1. **One Target, two roots.** Pump Request `slow` on `bell` at time zero.
+   It waits two seconds, shows `Slow.` and replies `done`. Admit plain
+   Delivery `leak` to the same Target. It waits one second and shows
+   `Leaked.`. Cancel only its root before pumping, then repeat from a fresh
+   Group after pumping it to suspension. In the second case the deadline
+   first moves to one second. Both cancellations return a two-second
+   deadline without a Pump. At one second nothing runs. At two seconds
+   observe only `Slow.` and one `done`. Removing the last wait clears the
+   deadline. An unrelated queued message retains its place in a separate run.
+2. **Descendants.** Repeat across two Scripts with a child queued and with
+   it suspended, both while the parent waits and after it ends. Include a
+   detached grandchild, a Join and a forwarded message. Preserve unrelated
+   work on both Targets, an observer's root and a fresh callback Delivery.
+   Check that neither a timer nor a late answer revives a cancelled Run.
+3. **Selection and ordering.** Mix mailbox and undrained Deliveries,
+   Requests, Function Value calls, Decisions and Broadcasts. Cancel a later
+   input before an earlier one drains. Check capacity reuse, queued Stop
+   precedence, argument permutations, duplicates, overlapping ids, repeat
+   calls, empty batches, unknown ids and atomic refusal of a malformed batch.
+   Compare the accounting tail, including unrelated unreported admissions.
+   A finished id and an unassigned id produce no terminal reports. Cancel
+   a root while a message from `send … and wait` is queued. Verify that
+   its sender ends once without resuming to handle a failed reply.
+4. **Broadcasts.** Cancel before drain with and without a Decision. Check
+   the Broadcast report, absence of invented roots and immediate undecided
+   Verdict. Contrast a normal drain with no recipients. After selection,
+   cancel one recipient alone, then the Broadcast. Preserve sealed ballots,
+   veto precedence and detached descendants' membership after their parent
+   ends. Each future settles once.
+5. **Scheduling.** Cancel parked, preempted and held Runs, including a
+   pending cleanup. Retain a sibling's Target Hold and absolute deadline.
+   Promote a surviving parked Run with no timer. Check readiness without
+   execution and stale timer suppression in the automatic drivers.
+6. **Effects.** Check pending Operations, inactive metering, rollback of
+   unfinished work, retained committed effects and Fuel, and no Script
+   cleanup. Admit a new Delivery during abandonment, including an id in
+   the original selection list, and reject worker reentry. Exercise failed
+   scope abandonment and fatal rollback separately. With a charge queued
+   for an abandoned call, check that cancellation returns before any Pump,
+   Save gives `effects pending`, the next ordinary Pump settles the charge
+   as `inactive` once and Save then succeeds absent other blockers.
+7. **Durability and transport.** Compare cross-Core saves and fingerprints,
+   Partial and variables-only Restore, repeated saves of recorded queue
+   prefixes and continued replay. Exercise legacy saves with unknown and
+   recoverable ancestry, mixed-batch refusal, re-save and expiry of uncertainty.
+   Reject corrupt associations and prefixes. Check negotiation failures,
+   callback ordering, one abandonment notice per call and the new Report vector.

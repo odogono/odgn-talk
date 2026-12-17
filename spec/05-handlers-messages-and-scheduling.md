@@ -20,7 +20,7 @@ This chapter says how a message reaches a Handler, how Runs of one Script interl
 | `errored` | ended with an uncaught error ([chapter 6](06-errors-and-limits.md#uncaught-errors)) |
 | `limit fault` | exceeded a resource limit ([chapter 6](06-errors-and-limits.md#limit-faults)) |
 | `effect failed` | a definite failure prevented Segment participant commit ([chapter 6](06-errors-and-limits.md#effect-failures)) |
-| `cancelled` | was cancelled by `, replacing`, `CancelRun`, `cancel-delivery` or [Target cancellation](embedding/target-holds.md#terminal-outcomes) ([chapter 6](06-errors-and-limits.md#cancellation-and-stop)) |
+| `cancelled` | was cancelled by `, replacing`, `CancelRun`, `cancel-delivery`, [Target cancellation](embedding/target-holds.md#terminal-outcomes) or [Causal Work cancellation](embedding/causal-work-cancellation.md) ([chapter 6](06-errors-and-limits.md#cancellation-and-stop)) |
 | `unhandled` | found no Handler Clause that matched its message, nor a [Fallback Handler](#the-fallback-handler) clause |
 | `dropped` | was ended at dispatch by a `, dropping` clause |
 
@@ -379,6 +379,7 @@ The Group is Quiescent when the Pump returns.
 
 - **A Script's work** is one FIFO queue holding, in the order each became ready, the messages waiting for dispatch and the Runs ready to resume. Mailbox depth counts only the messages in it.
 - **Ready:** a Run becomes ready when its `wait` fires, its `wait for` matches or times out, its call is answered, fails or times out, its Join settles or fails, it leaves its clause's queue, or it is cancelled while it isn't running, so that its cleanup runs in a turn ([chapter 6](06-errors-and-limits.md#cancellation-and-stop)).
+- **Between Pumps:** [Causal Work cancellation](embedding/causal-work-cancellation.md#deadline-and-readiness) removes selected work, including preempted and held Runs. Promotion can make a surviving Run ready. Its turn waits for a Pump.
 - **Eligibility:** [Target Holds](embedding/target-holds.md#scheduling) skip blocked messages and new Segments in place. A preempted Segment keeps its exclusive turn. Apply the same eligibility test to pending observers before testing their branches.
 - **A turn:** Scripts take turns in the order they were loaded into the Group. In its turn, a Script with eligible work takes the first eligible item in its queue, dispatches it or resumes it, and runs that Run until it ends, suspends or is preempted. Then the next Script with eligible work takes its turn, round and round.
 - **A preempted Run** stays at the head of its Script's queue, and resumes before anything else of that Script, in a later Pump.

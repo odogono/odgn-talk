@@ -15,6 +15,11 @@ Catch dispatch can be saved at any instruction boundary, including ordinary catc
 
 ## Saving
 
+The [staged version 8 extensions](embedding/causal-work-cancellation.md#save-and-restore)
+define Broadcast ancestry and the recorded input prefix for replay. The
+current catalogue and readers use version 7. The [handoff](../docs/handoffs/2596-causal-work-cancellation.md)
+tracks activation of version 8.
+
 The [Target Hold extensions](embedding/target-holds.md#save-and-restore) specify version 6, including its compatibility with older saves, the held bit on each object, pending inputs and resolution of held objects. The [Target Retirement extensions](embedding/target-retirement.md#save-and-restore) specify version 7, adding a retired bit on each object and a `retire target` input.
 
 - **When:** `Save` is a worker call, attempted whenever the Group is Quiescent, which is always between Pumps. If any Capability Scope or Segment participant is live, an asynchronous metered call is pending, a charge request is unresolved (even after its call ends), or fatal effect uncertainty stopped the Group, it returns Host Error `effects pending`, produces no snapshot and does not drain inputs, close resources or advance execution ([ADR 0049](../docs/adr/0049-live-host-effects-prevent-saving.md)). A save can only be attempted during a Pump from inside it, which is the Host error `reentrant call`. The Core has no notion of paused.
