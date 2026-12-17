@@ -153,6 +153,12 @@ A request missing either dependency or an unnegotiated operation is a
 protocol error without mutation. Verify support before relying on the call.
 Never emulate it by pumping or by cancelling a Target.
 
+If the reactor lacks the feature, the binding refuses the call before
+sending it. TS/WASM throws an `Error` naming `cancel-causal-work-v1`, Go
+returns an unsupported-feature error naming it, and Elixir returns a
+`NorthTalk.HostError` with code `incompatible core`. These adapter failures
+leave the Group unchanged and add no Core Host Error codes.
+
 | Message | Request beyond the usual ref and Group | Success |
 | --- | --- | --- |
 | `cancel-causal-work` | `ids` array of texts | `reports`, optional `nextDeadline`, `abandoned`, `trace`, optional `ready: true` when surviving work became runnable |

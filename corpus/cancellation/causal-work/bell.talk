@@ -6,6 +6,7 @@ on slow
 end slow
 on leak
   try
+    send child to chime
     wait 1 s
     put "Leaked." after seen
   finally

@@ -7,3 +7,7 @@ costModel = "0"
 [[scripts]]
 name = "bell"
 source = "bell.talk"
+
+[[scripts]]
+name = "chime"
+source = "chime.talk"

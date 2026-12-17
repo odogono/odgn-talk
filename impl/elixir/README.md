@@ -14,7 +14,7 @@ The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs 
 
 When rolling back a transaction, pass the Delivery and Broadcast ids admitted during that transaction to the Group between Pumps. [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md) ends their outstanding descendants across Scripts, skips Script cleanup and preserves unrelated waits on the same Target. Use manual driving when the Host controls exactly when the next Pump can run.
 
-Call `NorthTalk.cancel_causal_work(group, [pending.delivery, delivery])`. A successful call returns `{:ok, %{reports: reports, next_deadline: deadline}}`. The owner forwards the Reports and settles outstanding handles. This requires a reactor offering `cancel-causal-work-v1`. The packaged reactor pin, `reactor-v0.41.0`, predates this feature. Use a build of this branch via `NORTH_TALK_WASM` until the pin changes.
+Call `NorthTalk.cancel_causal_work(group, [pending.delivery, delivery])`. A successful call returns `{:ok, %{reports: reports, next_deadline: deadline}}`. The owner forwards the Reports and settles outstanding handles. This requires a reactor offering `cancel-causal-work-v1`. With `reactor-v0.41.0`, the call returns `{:error, %NorthTalk.HostError{code: "incompatible core"}}` and leaves the Group unchanged. You can select a compatible reactor with `NORTH_TALK_WASM`.
 
 ## Target Holds
 

@@ -1,0 +1,10 @@
+script variable seen = []
+on slow
+  wait 2 s
+  put "Kept." after seen
+  return "done"
+end slow
+on child
+  wait 1 s
+  put "Leaked." after seen
+end child

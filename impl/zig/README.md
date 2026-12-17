@@ -340,7 +340,7 @@ still use. Check names against the installed source, under `lib_dir` from
 - `@typeInfo` of an enum gives `field_names` and `field_values`, not `fields`.
 
 The [Go adapter](../go/README.md#zig-backend), now the Go default, also
-uses Zig's saves, in the shared save format `zig/8` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 8 and also reads versions 1–7 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md), [ADR 0199](../../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md), [ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md)). Its `restore-bindings-v1` Message Layer feature
+uses Zig's saves, in the shared save format `zig/8` ([ADR 0144](../../docs/adr/0144-a-save-restores-on-either-core.md)); Zig writes version 8 and also reads versions 1–7 ([ADR 0185](../../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md), [ADR 0199](../../docs/adr/0199-joins-support-racing-with-first-and-settling-with-each.md), [ADR 0200](../../docs/adr/0200-repeat-for-each-can-walk-an-integer-range-by-a-signed-step.md), [ADR 0206](../../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md), [ADR 0207](../../docs/adr/0207-a-retired-target-refuses-sends-and-reads-as-nothing.md), [ADR 0210](../../docs/adr/0210-cancelling-causal-work-between-pumps.md)). Its `restore-bindings-v1` Message Layer feature
 permits Capability/Grant registration while answering resolution, keeps public
 Capability names separate from transport handles, and returns the restored
 Script/Object identities and pending Call metadata. Saves retain each

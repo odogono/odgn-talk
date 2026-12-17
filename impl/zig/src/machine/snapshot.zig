@@ -45,6 +45,8 @@ const magic = "NTSV";
 /// version 4 adds a Join's `mode` and the `join won` resume variant (ADR 0199),
 /// version 5 adds the `stepped iterator` slot variant (ADR 0200), version 6
 /// adds Target Holds (ADR 0206), and version 7 Target Retirement (ADR 0207).
+/// Version 8 adds Broadcast ancestry and the recorded input prefix for
+/// Causal Work cancellation (sections 16 and 17, ADR 0210).
 /// Earlier versions read without them.
 pub const format_version: u32 = 8;
 
