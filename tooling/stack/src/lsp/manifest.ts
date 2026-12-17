@@ -53,7 +53,12 @@ export type ManifestObjectKind = {
   name: string;
   props: Map<
     string,
-    { getCost?: ManifestCost; readOnly: boolean; shape: Shape }
+    {
+      getCost?: ManifestCost;
+      readOnly: boolean;
+      setCost?: ManifestCost;
+      shape: Shape;
+    }
   >;
 };
 export type HostManifest = {
@@ -260,11 +265,17 @@ export const readManifest = (value: unknown): HostManifest => {
     }
     const props = new Map<
       string,
-      { getCost?: ManifestCost; readOnly: boolean; shape: Shape }
+      {
+        getCost?: ManifestCost;
+        readOnly: boolean;
+        setCost?: ManifestCost;
+        shape: Shape;
+      }
     >();
     for (const value of array(kind.props ?? [])) {
       const prop = record(value);
       props.set(string(prop.name), {
+        ...(prop.setCost !== undefined ? { setCost: cost(prop.setCost) } : {}),
         ...(prop.getCost !== undefined ? { getCost: cost(prop.getCost) } : {}),
         readOnly: prop.readOnly === true,
         shape: shape(prop.shape ?? 'value'),

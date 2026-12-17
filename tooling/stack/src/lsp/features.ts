@@ -1042,10 +1042,31 @@ const fuelAt = (
               new Map(
                 [...kind.props].map(([propName, prop]) => [
                   propName,
-                  { fuel: prop.getCost?.fuel ?? 0, shape: prop.shape },
+                  {
+                    fuel: prop.getCost?.fuel ?? 0,
+                    setFuel: prop.setCost?.fuel ?? 0,
+                    readOnly: prop.readOnly,
+                    shape: prop.shape,
+                  },
                 ]),
               ),
             ]),
+          ),
+          elements: new Map(
+            [...manifest.objectKinds].flatMap(([name, { elements: e }]) =>
+              e
+                ? [
+                    [
+                      name,
+                      {
+                        at: e.atCost.fuel,
+                        count: e.countCost.fuel,
+                        find: e.findCost.fuel,
+                      },
+                    ] as const,
+                  ]
+                : [],
+            ),
           ),
           named: manifest.objectsKinds,
           owner: manifest.ownerKind,

@@ -58,6 +58,8 @@ const estimatesOf = (dir: string, spec: Case) => {
           prop.name,
           {
             fuel: prop.getCost?.fuel ?? 0,
+            setFuel: prop.setCost?.fuel ?? 0,
+            readOnly: prop.readOnly ?? false,
             ...(prop.shape ? { shape: shapeOf(prop.shape) } : {}),
           },
         ]),
@@ -102,7 +104,7 @@ const estimatesOf = (dir: string, spec: Case) => {
       s.name,
       read(s.source),
       available,
-      undefined,
+      Object.keys(s.objects ?? {}),
       grants,
     );
     if (!checked.ok || !checked.tree) {
@@ -127,6 +129,22 @@ const estimatesOf = (dir: string, spec: Case) => {
           : granted.get(grant)?.find(o => o.name === op)?.cost?.fuel;
       const objects: FuelObjects = {
         kinds,
+        elements: new Map(
+          (spec.objectKinds ?? []).flatMap(({ name, elements: e }) =>
+            e
+              ? [
+                  [
+                    name,
+                    {
+                      at: e.atCost.fuel,
+                      count: e.countCost.fuel,
+                      find: e.findCost.fuel,
+                    },
+                  ] as const,
+                ]
+              : [],
+          ),
+        ),
         named: new Map(
           Object.entries(s.objects ?? {}).map(([name, ref]) => [
             name,
@@ -163,6 +181,9 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
   let errored = 0;
   let unattributed = 0;
   const wrong: string[] = [];
+  // Compare the same Scripts with their declared Host costs zeroed. The
+  // property Handler catches Errors, so its numerical check uses estimates.
+  const objectCases = new Map<string, number>();
   for await (const path of new Glob('**/case.toml').scan(corpus)) {
     const dir = dirname(join(corpus, path));
     const spec = Bun.TOML.parse(
@@ -198,6 +219,39 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       const where = `${relative(corpus, dir)} ${m[1]}.${m[3]}`;
       if (m[2] === 'completed') {
         const min = Math.min(...clauses.map(c => c.min)) + clauses[0]!.clause;
+        if (
+          where === 'objects/properties lamp.go' ||
+          where === 'objects/element-references board.look' ||
+          where === 'objects/element-walks game.walk'
+        ) {
+          const baseline = estimatesOf(dir, {
+            ...spec,
+            objectKinds: spec.objectKinds?.map(kind => ({
+              ...kind,
+              props: kind.props?.map(prop => ({
+                ...prop,
+                setCost: { fuel: 0 },
+              })),
+              elements: kind.elements && {
+                ...kind.elements,
+                atCost: { fuel: 0 },
+                countCost: { fuel: 0 },
+                findCost: { fuel: 0 },
+              },
+            })),
+          })!.get(m[1]!)!;
+          const i = picked[0]!;
+          const current = unit!.bounds[i]!;
+          const zero = baseline.bounds[i]!;
+          if (where === 'objects/properties lamp.go') {
+            objectCases.set(
+              where,
+              clauses[0]!.max - baseline.estimates[i]!.max,
+            );
+          } else if (current.kind === 'bounded' && zero.kind === 'bounded') {
+            objectCases.set(where, current.fuel - zero.fuel);
+          }
+        }
         lower++;
         if (fuel < min) {
           wrong.push(`${where}: ${fuel} < ${min}`);
@@ -233,6 +287,14 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
   }
   expect(errored).toBeGreaterThan(0);
   expect(unattributed).toBeLessThan(errored);
+  expect(Object.fromEntries(objectCases)).toEqual({
+    'objects/properties lamp.go': 10,
+    'objects/element-references board.look': expect.any(Number),
+    'objects/element-walks game.walk': 202,
+  });
+  expect(
+    objectCases.get('objects/element-references board.look'),
+  ).toBeGreaterThan(0);
   expect(wrong).toEqual([]);
   // Guards the loader: of 956 completed corpus Runs, 528 were checked, 64
   // exactly (#1606) and 268 against their Fuel Bound (#1610) when written.

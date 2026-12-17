@@ -525,3 +525,141 @@ test('unknown getter results allow long Map keys, nested contents and scalar tex
   expect(bound(2, 144)).toEqual({ kind: 'bounded', fuel: 15 });
   expect(bound(0, 1040)).toEqual({ kind: 'bounded', fuel: 43 });
 });
+
+const hostObjects: FuelObjects = {
+  owner: 'page',
+  named: new Map([['door', 'page']]),
+  kinds: new Map([
+    [
+      'page',
+      new Map([
+        ['value', { fuel: 0, setFuel: 5 }],
+        ['locked', { fuel: 0, setFuel: 500, readOnly: true }],
+      ]),
+    ],
+    ['other', new Map([['value', { fuel: 0, setFuel: 31 }]])],
+  ]),
+};
+const hostCode = (line: string) =>
+  loadScript(
+    compileSource('on go k\n  ' + line + '\nend go', {
+      name: 's',
+      objects: ['door'],
+    }).unit!,
+    {},
+    new Map(),
+  );
+const hostBound = (
+  line: string,
+  objects: FuelObjects = hostObjects,
+  collection = 2,
+) =>
+  boundFuel(
+    hostCode(line),
+    { ...defaultFuelCaps, valueSize: 64, collection },
+    undefined,
+    undefined,
+    undefined,
+    objects,
+  )[0];
+
+test('writes find the receiver below the value and ignore read-only setters', () => {
+  for (const line of [
+    'set the value of me to 1',
+    'set the (k) of door to 1',
+    'set the value of me to 1 + 2',
+  ]) {
+    const unit = hostCode(line);
+    expect(boundFuel(unit)[0]?.kind).toBe('unbounded');
+    expect(hostBound(line, { kinds: new Map() })?.kind).toBe('unbounded');
+    expect(
+      estimateFuel(unit, undefined, undefined, hostObjects)[0]!.max -
+        estimateFuel(unit)[0]!.max,
+    ).toBe(5);
+  }
+  // 4 dispatch + me + const + 10 + 1 conversion + 5 setter + 2 failure + 4 unwind.
+  expect(hostBound('set the value of me to 1')).toEqual({
+    kind: 'bounded',
+    fuel: 28,
+    success: 25,
+  });
+  expect(hostBound('set the (k) of door to 1')).toEqual({
+    kind: 'bounded',
+    fuel: 29,
+    success: 26,
+  });
+  expect(hostBound('set the value of k to 1')).toMatchObject({ fuel: 54 });
+});
+
+const collectionObjects: FuelObjects = {
+  ...hostObjects,
+  elements: new Map([
+    ['page', { at: 3, count: 7, find: 11 }],
+    ['other', { at: 1, count: 10, find: 4 }],
+  ]),
+};
+
+test('At, Find and Count charge the selected callback and one conversion', () => {
+  for (const [line, fuel, success] of [
+    ['return element 1 of me', 18, 15],
+    ['return element "1" of me', 27, 24],
+    ['return element k of me', 58, 55],
+    ['return the number of elements of me', 21, 18],
+  ] as const) {
+    expect(hostBound(line, collectionObjects)).toEqual({
+      kind: 'bounded',
+      fuel,
+      success,
+    });
+    expect(boundFuel(hostCode(line))[0]?.kind).toBe('unbounded');
+  }
+});
+
+test('a walk compares complete outcomes for each kind and charges only attempted callbacks', () => {
+  const line = 'return the elements of me';
+  expect(hostBound(line, collectionObjects, 0)).toEqual({
+    kind: 'bounded',
+    fuel: 21,
+    success: 18,
+  });
+  expect(hostBound(line, collectionObjects)).toEqual({
+    kind: 'bounded',
+    fuel: 29,
+    success: 28,
+  });
+  expect(hostBound('return the elements of k', collectionObjects)).toEqual({
+    kind: 'bounded',
+    fuel: 29,
+    success: 28,
+  });
+  const estimate = estimateFuel(
+    hostCode(line),
+    undefined,
+    undefined,
+    collectionObjects,
+  )[0]!;
+  expect(estimate.max).toBe(14);
+  expect(estimate.terms.map(t => t.term)).toEqual(['5 * items(result)']);
+  expect(fuelText(estimate)).toContain('5 * items(result)');
+  expect(boundFuel(hostCode(line))[0]?.kind).toBe('unbounded');
+});
+
+test('literal computed names select a setter and omitted setter Fuel defaults to zero', () => {
+  const objects: FuelObjects = {
+    kinds: new Map([
+      [
+        'page',
+        new Map<string, { fuel: number; setFuel?: number }>([
+          ['value', { fuel: 0 }],
+          ['other', { fuel: 0, setFuel: 30 }],
+        ]),
+      ],
+    ]),
+  };
+  expect(hostBound('set the ("value") of me to 1', objects)).toMatchObject({
+    fuel: 24,
+  });
+  expect(hostBound('set the (k) of me to 1', objects)).toMatchObject({
+    fuel: 54,
+  });
+});

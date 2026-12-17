@@ -5,8 +5,15 @@
 // dearest paths to an exit, and of one pass of each loop. Calls to bodies it
 // can see add their callee's bounds, and Capability calls add the Host
 // Manifest's declared cost.
-import type { CodeUnit, Shape } from '@northtalk/ts';
-import { countAt, ending, fuelRates, jumping, raising } from './generated/fuel';
+import { readDisplay, type CodeUnit, type Shape } from '@northtalk/ts';
+import {
+  countAt,
+  expressionPops,
+  ending,
+  fuelRates,
+  jumping,
+  raising,
+} from './generated/fuel';
 
 /** What the estimate reads of a loaded Script or Library. */
 export type FuelCode = {
@@ -54,11 +61,18 @@ export type DeclaredFuel = (
 /** A Host Object property's declared getter Fuel and result Shape. */
 export type FuelProperty = {
   fuel: number;
+  readOnly?: boolean;
+  setFuel?: number;
   shape?: Shape;
 };
 
 /** The Host's Object Kinds and statically known Host Objects. */
 export type FuelObjects = {
+  /** Collection callback Fuel by Object Kind. */
+  readonly elements?: ReadonlyMap<
+    string,
+    { at: number; count: number; find: number }
+  >;
   /** Declared properties per Object Kind, by Object Kind name then property name. */
   readonly kinds: ReadonlyMap<string, ReadonlyMap<string, FuelProperty>>;
   /** Well-known objects' Object Kinds, by object name (`load-object`). */
@@ -335,66 +349,228 @@ class Estimator {
     private readonly objects?: FuelObjects,
   ) {}
 
-  /**
-   * Extra Fuel a `get-key*` instruction may charge when its receiver is a
-   * Host Object: the getter's declared `getCost` and the result's conversion
-   * (`size(result) / 32`). Reading `"id"` never crosses to the Host.
-   */
-  private propertyRead(
+  // Walk back over single-result expressions. A branch landing or
+  // an unknown stack effect loses the proof, so keep every candidate.
+  private producer(
     unit: Unit,
     body: Body,
     pc: number,
-    jumpTargets: ReadonlySet<number>,
-  ):
-    | {
-        /** Worst-case `getCost + ceil(size(result) / 32)` under `this.caps`, or undefined if unbounded. */
-        bound?: number;
-        /** Worst-case known `getCost.fuel` across matching properties. */
-        fuel: number;
-        /** Open terms this read adds to `estimateFuel`. */
-        open: string[];
+    targets: ReadonlySet<number>,
+    depth: number,
+  ) {
+    for (let i = pc - 1; i >= body.start; i--) {
+      if (targets.has(i + 1)) {
+        return undefined;
       }
+      const { op, operands } = unit.code[i]!;
+      if (jumps.has(op) || ends.has(op)) {
+        return undefined;
+      }
+      if (depth === 0) {
+        return i;
+      }
+      const pops = expressionPops[op];
+      if (pops === undefined) {
+        return undefined;
+      }
+      const count =
+        typeof pops === 'number'
+          ? pops
+          : Number(operands[countAt[op]!]) + Number(pops.split(' + ')[1] ?? 0);
+      if (!Number.isSafeInteger(count)) {
+        return undefined;
+      }
+      depth += count - 1;
+    }
+    return undefined;
+  }
+
+  private literal(
+    unit: Unit,
+    body: Body,
+    pc: number,
+    targets: ReadonlySet<number>,
+    depth: number,
+  ) {
+    const at = this.producer(unit, body, pc, targets, depth);
+    const ins = at === undefined ? undefined : unit.code[at];
+    return ins?.op === 'const'
+      ? unit.constants[Number(ins.operands[0])]
+      : undefined;
+  }
+
+  // A positional selector has no text scalars. Keep it distinct from
+  // an unknown selector and from a quoted numeric name.
+  private selector(
+    unit: Unit,
+    body: Body,
+    pc: number,
+    targets: ReadonlySet<number>,
+  ) {
+    const at = this.producer(unit, body, pc, targets, 1);
+    if (at === undefined) {
+      return undefined;
+    }
+    if (unit.code[at]!.op === 'negate') {
+      return null;
+    }
+    const value = this.literal(unit, body, pc, targets, 1);
+    if (value === undefined) {
+      return undefined;
+    }
+    return value.startsWith('"') ? readDisplay(value).asText() : null;
+  }
+
+  private hostInput(
+    unit: Unit,
+    body: Body,
+    pc: number,
+    targets: ReadonlySet<number>,
+    term: string,
+  ) {
+    const op = unit.code[pc]!.op;
+    if (op === 'get-element' && term === 'scalars(input) / 8') {
+      const name = this.selector(unit, body, pc, targets);
+      if (name === null) {
+        return 0;
+      }
+      if (name !== undefined) {
+        return Math.ceil([...name].length / 8);
+      }
+    }
+    if (
+      (op === 'set-property' || op === 'set-property-computed') &&
+      term === 'size(input) / 32'
+    ) {
+      const value = this.literal(unit, body, pc, targets, 0);
+      if (value?.startsWith('"')) {
+        const bytes = new TextEncoder().encode(
+          readDisplay(value).asText(),
+        ).length;
+        return Math.ceil((16 + bytes) / 32);
+      }
+      if (
+        value !== undefined &&
+        /^(?:-?\d+(?:\.\d+)?|nothing|true|false)$/.test(value)
+      ) {
+        return 1;
+      }
+    }
+    return undefined;
+  }
+
+  private hostCost(
+    unit: Unit,
+    body: Body,
+    pc: number,
+    targets: ReadonlySet<number>,
+  ):
+    | { bound?: number; failure?: number; fuel: number; open: string[] }
     | undefined {
     const { op, operands } = unit.code[pc]!;
-    if (!propertyReads.has(op)) {
+    const write = op === 'set-property' || op === 'set-property-computed';
+    const element =
+      op === 'get-element' || op === 'count-elements' || op === 'list-elements';
+    if (!propertyReads.has(op) && !write && !element) {
       return undefined;
     }
-    const literalKey =
-      op === 'get-key' || op === 'get-optional-key'
-        ? String(operands[0])
+    const computed =
+      op === 'set-property-computed'
+        ? this.literal(unit, body, pc, targets, 2)
         : undefined;
-    if (literalKey === 'id') {
+    const literalKey =
+      op === 'set-property' || op === 'get-key' || op === 'get-optional-key'
+        ? String(operands[0])
+        : computed?.startsWith('"')
+          ? readDisplay(computed).asText()
+          : undefined;
+    if (literalKey === 'id' && !write) {
       return undefined;
     }
-    const prev = pc > body.start ? unit.code[pc - 1] : undefined;
-    if (this.objects === undefined) {
+    const receiver = this.producer(unit, body, pc, targets, write ? 1 : 0);
+    const prev = receiver === undefined ? undefined : unit.code[receiver];
+    if (!this.objects || !this.objects.kinds.size) {
+      if (write || element) {
+        return { fuel: 0, open: ['declared'] };
+      }
       if (prev && hostReceivers.has(prev.op)) {
         return { fuel: 0, open: ['declared', 'size(result) / 32'] };
       }
       return undefined;
     }
-    let candidates: ReadonlyMap<string, FuelProperty>[] | undefined;
-    if (prev && !jumpTargets.has(pc)) {
-      if (prev.op === 'me' && this.objects.owner !== undefined) {
-        const kind = this.objects.kinds.get(this.objects.owner);
-        if (kind) {
-          candidates = [kind];
+    const name =
+      prev?.op === 'load-object'
+        ? unit.objects[Number(prev.operands[0])]
+        : undefined;
+    const known =
+      prev?.op === 'me'
+        ? this.objects.owner
+        : name === undefined
+          ? undefined
+          : this.objects.named?.get(name);
+    const names =
+      known !== undefined && this.objects.kinds.has(known)
+        ? [known]
+        : [...this.objects.kinds.keys()];
+    if (element) {
+      const costs = this.objects.elements;
+      if (!costs) {
+        return { fuel: 0, open: ['declared'] };
+      }
+      const selector =
+        op === 'get-element'
+          ? this.selector(unit, body, pc, targets)
+          : undefined;
+      const n = this.caps.collection;
+      let bound = 0;
+      let fuel = 0;
+      let member = 0;
+      let failure = -Infinity;
+      const conversion = Math.ceil(failureSize(this.caps) / 32);
+      for (const name of names) {
+        const collection = costs.get(name);
+        if (!collection) {
+          continue;
         }
-      } else if (prev.op === 'load-object') {
-        const objectName = unit.objects[Number(prev.operands[0])];
-        const kindName =
-          objectName !== undefined
-            ? this.objects.named?.get(objectName)
-            : undefined;
-        if (kindName !== undefined) {
-          const kind = this.objects.kinds.get(kindName);
-          if (kind) {
-            candidates = [kind];
+        const { at, count, find } = collection;
+        if (op === 'list-elements') {
+          // The generated rate already includes n for the completed list.
+          // A failed walk stops at Count or at the last attempted At.
+          fuel = Math.max(fuel, count + 1);
+          member = Math.max(member, at + 2);
+          bound = Math.max(bound, count + 1 + n * (at + 1));
+          failure = Math.max(failure, count + conversion);
+          if (n > 0) {
+            failure = Math.max(
+              failure,
+              count + 1 + (n - 1) * (at + 1) + at + conversion,
+            );
           }
+        } else {
+          const callback =
+            op === 'count-elements'
+              ? count
+              : selector === null
+                ? at
+                : selector === undefined
+                  ? Math.max(at, find)
+                  : find;
+          fuel = Math.max(fuel, callback + 1);
+          bound = fuel;
+          failure = Math.max(failure, callback + conversion);
         }
       }
+      if (failure === -Infinity) {
+        return undefined;
+      }
+      return {
+        fuel,
+        bound,
+        failure,
+        open: member ? [`${member} * items(result)`] : [],
+      };
     }
-    const kinds = candidates ?? [...this.objects.kinds.values()];
+    const kinds = names.map(n => this.objects!.kinds.get(n)!);
     const matched: FuelProperty[] = [];
     for (const props of kinds) {
       if (literalKey !== undefined) {
@@ -405,6 +581,17 @@ class Estimator {
       } else {
         matched.push(...props.values());
       }
+    }
+    if (write) {
+      let setter: number | undefined;
+      for (const prop of matched) {
+        if (!prop.readOnly) {
+          setter = Math.max(setter ?? 0, prop.setFuel ?? 0);
+        }
+      }
+      return setter === undefined
+        ? undefined
+        : { fuel: setter, bound: setter, open: [] };
     }
     if (!matched.length) {
       return undefined;
@@ -656,6 +843,7 @@ class Estimator {
           ? this.results(String(operands[0]), String(operands[1]))
           : undefined;
         const cost =
+          this.hostInput(unit, body, pc, jumpTargets, term) ??
           this.known(op, operands, term) ??
           (term === 'declared'
             ? undefined
@@ -741,13 +929,15 @@ class Estimator {
         );
         fuel = Math.max(fuel, most);
       }
-      const prop = this.propertyRead(unit, body, pc, jumpTargets);
-      if (prop) {
-        if (prop.bound === undefined) {
-          reasons.push({ at: at(pc), key: 'get-key', term: 'declared' });
+      const host = this.hostCost(unit, body, pc, jumpTargets);
+      if (host) {
+        if (host.bound === undefined) {
+          reasons.push({ at: at(pc), key, term: 'declared' });
         } else {
-          failed = fuel + prop.fuel + conversion;
-          fuel += prop.bound;
+          failed =
+            (op === 'list-elements' ? fixed : fuel) +
+            (host.failure ?? host.fuel + conversion);
+          fuel += host.bound;
         }
       }
       // A failed callee already includes its own unwind. Add this
@@ -949,9 +1139,18 @@ class Estimator {
     for (let pc = body.start; pc < body.end; pc++) {
       const { op, operands, rate } = unit.code[pc]!;
       const { fixed, key, open } = fuelRates[rate]!;
+      const host = this.hostCost(unit, body, pc, jumpTargets);
       let min: number = fixed;
       let max: number = fixed;
       for (const term of open) {
+        // The combined per-member term includes the generated list cost.
+        if (
+          op === 'list-elements' &&
+          host?.bound !== undefined &&
+          term === 'items(result)'
+        ) {
+          continue;
+        }
         const cost = this.known(op, operands, term);
         if (cost === undefined) {
           terms.push({ at: at(pc), key, term });
@@ -1010,11 +1209,10 @@ class Estimator {
       } else if (op === 'choose-offer') {
         terms.push({ at: at(pc), key, term: 'the chosen action' });
       }
-      const prop = this.propertyRead(unit, body, pc, jumpTargets);
-      if (prop) {
-        max += prop.fuel;
-        for (const term of prop.open) {
-          terms.push({ at: at(pc), key: 'get-key', term });
+      if (host) {
+        max += host.fuel;
+        for (const term of host.open) {
+          terms.push({ at: at(pc), key, term });
         }
       }
       low.push(min);
@@ -1140,17 +1338,21 @@ const whereIn =
   ({ line, unit }: FuelAt) =>
     unit === home ? `line ${line}` : `${unit} line ${line}`;
 
+const termLabel = (t: FuelTerm) =>
+  t.key === 'list-elements' && t.term.includes('*')
+    ? `${t.key} ${t.term}`
+    : t.key;
 const listed = (terms: FuelTerm[], where: (at: FuelAt) => string) =>
-  [...new Set(terms.map(t => `${t.key} (${where(t.at)})`))].join(', ');
+  [...new Set(terms.map(t => `${termLabel(t)} (${where(t.at)})`))].join(', ');
 
 // Each key once, with its lines while there are at most three of them.
 const counted = (terms: FuelTerm[], where: (at: FuelAt) => string) => {
   const byKey = new Map<string, string[]>();
   for (const t of terms) {
     const at = where(t.at);
-    const seen = byKey.get(t.key) ?? [];
+    const seen = byKey.get(termLabel(t)) ?? [];
     if (!seen.includes(at)) {
-      byKey.set(t.key, [...seen, at]);
+      byKey.set(termLabel(t), [...seen, at]);
     }
   }
   return [...byKey]
