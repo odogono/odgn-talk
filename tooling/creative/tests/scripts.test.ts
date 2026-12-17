@@ -266,14 +266,16 @@ const hoverAt = (source: string, line: number, character: number): string => {
 };
 
 test("hover on a Handler head counts Folio's declared costs (#1606, #1610)", () => {
-  // hide and show declare 1 Fuel each in the folio Grant and have no
-  // result, so the bound adds only Nothing's size and one dispatch.
+  // Success pays for two Nothing results. If show fails, its 128 Fuel
+  // conversion and 4 Fuel unwind replace its 1 conversion and 3 for return.
   expect(
     hoverAt('on click\n  hide text1\n  show text1\nend click\n', 0, 3),
   ).toContain(
     'Fuel estimate: 27, plus 4 per Handler Clause tried\n' +
       '+ more with larger values: capability (line 2, line 3)\n' +
-      'Fuel Bound: 33\n' +
+      'Fuel Bound: 161\n' +
+      'Successful completion ≤ 33\n' +
+      'Exceptional exit ≤ 161\n' +
       'with text ≤ 256 Characters',
   );
 });
