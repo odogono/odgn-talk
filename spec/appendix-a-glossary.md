@@ -762,7 +762,7 @@ An advisory account of the Fuel a Handler or function would use, worked out from
 _Avoid_: cost estimate, static cost, gas estimate
 
 **Fuel Bound**:
-The most Fuel a Handler or function can use under stated caps on value sizes and loop iterations, worked out from its Fuel Estimate. A Run that stays within the caps never uses more.
+The most **Fuel** a Handler or function can use under stated caps on value sizes, members visited during each **Object Collection** enumeration and loop iterations, worked out from its **Fuel Estimate**. A **Run** that stays within the caps never uses more, even if enumeration fails partway through.
 _Avoid_: total estimate, worst case (unqualified)
 
 **Preemption**:
