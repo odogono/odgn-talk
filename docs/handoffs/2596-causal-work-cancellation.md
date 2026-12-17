@@ -9,11 +9,13 @@ saves should handle [unknown Broadcast ancestry](../../spec/embedding/causal-wor
 
 ## Conformance review
 
-The [queued and suspended case](../../corpus/cancellation/causal-work/case.trace)
-and [detached recipient and recorded prefix case](../../corpus/save-restore/causal-work/case.trace)
-retain their Unblessed headers pending first human review. Review the
-`codec-broadcast-cancelled` vector in the [shared frames](../../impl/testdata/envelope-frames.json)
-as well. Follow the [corpus workflow](../../corpus/README.md#checking).
+On 2026-12-17 the maintainer approved the first expectations at
+[8bcc034c9](https://github.com/odogono/odgn-talk/commit/8bcc034c9b1109be9fba0486e6d5c38c86da1655)
+for the [queued and suspended case](../../corpus/cancellation/causal-work/case.trace),
+the [detached recipient and recorded prefix case](../../corpus/save-restore/causal-work/case.trace)
+and the `codec-broadcast-cancelled` vector in the
+[shared frames](../../impl/testdata/envelope-frames.json).
+Only the two Trace comment headers changed after approval.
 The [binding tests](../../impl/ts/tests/cancel-causal-work.test.ts) and
 [Elixir tests](../../impl/elixir/test/cancel_causal_work_test.exs) check
 deadlines and settlement that the Trace cannot establish.

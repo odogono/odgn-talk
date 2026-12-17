@@ -1,4 +1,3 @@
-# Unblessed: Causal Work cancellation (#2596); first blessing awaits human review.
 > load bell identity=209b8b2581287ed67fc0490d0c10b54d0343242e797bb1974fc1ad774e707540
 > load chime identity=9d1ec77bbdcc347465bd375cbccbbf67d40ff7cd6d259d70aeaca22cac407f09
 > request d1 to=bell message=slow
