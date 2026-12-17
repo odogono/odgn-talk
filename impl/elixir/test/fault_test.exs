@@ -158,24 +158,20 @@ defmodule NorthTalk.FaultTest do
     assert {:error, %HostError{code: "invalid value"}} = NorthTalk.load(group, "bad", @source, limits: [fuel: 1])
   end
 
-  test "target controls require negotiated support even with the current save format" do
+  test "Target controls, Live Runs and cancellation require negotiated support even with the current save format" do
     owner = start_supervised!({NorthTalk, transport: Faulty, hello: %{"features" => []}, drive: :manual})
     group = NorthTalk.new_group!(owner, "g", [])
     object = NorthTalk.object!(group, NorthTalk.ObjectKind.new("item", props: %{}), "a", nil)
     assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.hold_target(group, object)
     assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.retire_target(group, object)
-  end
-
-  test "a reactor writing the retired v6 save format is refused" do
-    Process.flag(:trap_exit, true)
-    hello = %{"saveFormat" => "zig/6", "features" => []}
-    assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.start_link(transport: Faulty, hello: hello)
+    assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.live_runs(group)
+    assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.cancel_causal_work(group, ["d1"])
   end
 
   test "a reactor writing an older or newer save format is refused" do
     Process.flag(:trap_exit, true)
 
-    for format <- ["zig/5", "zig/17"] do
+    for format <- ["zig/5", "zig/6", "zig/7", "zig/9", "zig/17"] do
       assert {:error, %HostError{code: "incompatible core", detail: detail}} =
                NorthTalk.start_link(transport: Faulty, hello: %{"saveFormat" => format})
 
