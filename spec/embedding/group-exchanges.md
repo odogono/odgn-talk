@@ -10,9 +10,9 @@ and checks the reply before using it.
 
 ## Exchanges
 
-Without the feature, a Session has one exchange. While a `pump`, `reload` or
-`replace-library` waits for a `…-result`, or a held reply waits for its
-`release-result`, the Session accepts only that result and the
+Without the feature, a Session has one exchange. While a `pump`, `reload`,
+`replace-library` or `cancel-causal-work` waits for a `…-result`, or a held
+reply waits for its `release-result`, the Session accepts only that result and the
 [paused inputs](paused-crossing-inputs.md) addressed to the worker's Group.
 
 With the feature, each Group has its own exchange:
@@ -23,9 +23,8 @@ With the feature, each Group has its own exchange:
   A worker message for that Group is refused with `reentrant call` and its
   refusal record.
 - A frame addressed to another Group is handled as if no need were open. That
-  Group's own `pump`, `reload` or `replace-library` may pause in turn, so
-  several Groups may have needs open at once. Each result goes to the exchange
-  its `group` and `ref` name.
+  Group's own worker may pause in turn, so several Groups may have needs
+  open at once. Each result goes to the exchange its `group` and `ref` name.
 - A frame naming no Group (`define-capability`, `standard-capability`,
   `define-object-kind`, `grant`, `compile-library`, `add` and the
   [language analysis](../09-embedding.md#language-analysis) messages) is

@@ -101,9 +101,6 @@ Admission and Pump errors retain their ordinary error objects. `reports` is an
 ordered list; a report's existing data model remains authoritative. Each specialized Report is a report tag followed by a list of these fields,
 using Nothing for absent fields and retaining ordinary nested record shapes:
 
-The [staged Broadcast cancellation Report](causal-work-cancellation.md#message-layer)
-reserves tag `0d` in this catalogue. Only the separate worker returns it.
-
 <!-- generated: envelope.reports -->
 
 | Tag | Report | Direction | Fields in order |
@@ -122,6 +119,9 @@ reserves tag `0d` in this catalogue. Only the separate worker returns it.
 | `0c` | charge result | guest-to-host | request, call, fuel, status |
 
 <!-- end -->
+
+The [staged Broadcast cancellation Report](causal-work-cancellation.md#message-layer)
+reserves tag `0d` in this catalogue. Only the separate worker returns it.
 
 A common-case-only prototype is not an acceptance result.
 

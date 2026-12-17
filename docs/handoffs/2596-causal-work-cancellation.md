@@ -18,7 +18,12 @@ Follow the [Spec change-impact guide](../agents/spec-changes.md).
    released Elixir observation stays released.
 2. Activate save format 8 in `spec/data/save-format.toml` with both readers
    and writers, validation, State Fingerprint, tooling decoder and the
-   Elixir save-format check. Retain readers for versions 1–7.
+   Elixir save-format check. Update [chapter 10](../../spec/10-save-and-restore.md#restoring)
+   in the same change. Readers accept versions 1–8, applying the
+   [legacy ancestry rules](../../spec/embedding/causal-work-cancellation.md#save-and-restore)
+   to versions 1–7. Writers emit version 8 even after restoring an older
+   save. Include Broadcast ancestry in the State Fingerprint and exclude
+   the recorded input prefix.
 3. Add `unknown broadcast ancestry` to `spec/data/host-errors.toml` and
    all binding error types. Add the worker and Broadcast output to
    `spec/data/corpus.toml`, Trace writers, readers, replay and Session

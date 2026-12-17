@@ -1032,6 +1032,9 @@ with the WASI reactor, plus the Go and C entry points.
    precedence, argument permutations, duplicates, overlapping ids, repeat
    calls, empty batches, unknown ids and atomic refusal of a malformed batch.
    Compare the accounting tail, including unrelated unreported admissions.
+   A finished id and an unassigned id produce no terminal reports. Cancel
+   a root while a message from `send … and wait` is queued. Verify that
+   its sender ends once without resuming to handle a failed reply.
 4. **Broadcasts.** Cancel before drain with and without a Decision. Check
    the Broadcast report, absence of invented roots and immediate undecided
    Verdict. Contrast a normal drain with no recipients. After selection,
@@ -1046,7 +1049,10 @@ with the WASI reactor, plus the Go and C entry points.
    unfinished work, retained committed effects and Fuel, and no Script
    cleanup. Admit a new Delivery during abandonment, including an id in
    the original selection list, and reject worker reentry. Exercise failed
-   scope abandonment and fatal rollback separately.
+   scope abandonment and fatal rollback separately. With a charge queued
+   for an abandoned call, check that cancellation returns before any Pump,
+   Save gives `effects pending`, the next ordinary Pump settles the charge
+   as `inactive` once and Save then succeeds absent other blockers.
 7. **Durability and transport.** Compare cross-Core saves and fingerprints,
    Partial and variables-only Restore, repeated saves of recorded queue
    prefixes and continued replay. Exercise legacy saves with unknown and

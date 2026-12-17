@@ -115,7 +115,7 @@ A Pump stopped at a Host Crossing until its Host answers, acknowledges a Grant r
 _Avoid_: deferral, crossing (alone)
 
 **Exchange**:
-A Host-started Message Layer call that may pause before its final reply: a Pump, Reload or library replacement, with the needs, Grant releases and Trace it pauses for and the Host's answers to them. It reserves its call's ref until the final reply. With `group-exchanges-v1` each Script Group has its own, and one Group's open Exchange gates only that Group's frames.
+A **Host** call through the **Message Layer** that can pause during a **Pump**, Reload, Library replacement or **Causal Work cancellation**. It includes interim requests and replies, Grant releases and Trace records, and reserves its reference until the final reply. With `group-exchanges-v1`, an open Exchange blocks only its own **Script Group**.
 _Avoid_: conversation, round trip, transaction
 
 **Need**:

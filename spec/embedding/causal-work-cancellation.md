@@ -17,7 +17,7 @@ spends no Fuel or allocation and executes no Script instructions.
 | --- | --- | --- |
 | TS native and WASM | `cancelCausalWork(ids: readonly string[])` | `CancelCausalWorkResult` with `reports: Report[]` and `nextDeadline?: bigint` |
 | Go | `func (g *Group) CancelCausalWork(ids []string) (CancelCausalWorkResult, error)` | `Reports []Report` and `NextDeadline time.Time` |
-| C | `talk_host_error_code talk_cancel_causal_work(talk_group *g, const talk_id *ids, size_t len, talk_cancel_causal_work_result *out)` | The deadline fields and caller-owned `reports` of `talk_pump_result` |
+| C | `talk_host_error_code talk_cancel_causal_work(talk_group *g, const talk_id *ids, size_t len, talk_cancel_causal_work_result *out)` | `talk_cancel_causal_work_result` with `bool has_next_deadline`, `int64_t next_deadline_seconds`, `int32_t next_deadline_micros` and caller-owned `talk_reports *reports` |
 | Elixir | `NorthTalk.cancel_causal_work(group, ids)` | `{:ok, %{reports: reports, next_deadline: deadline}}` |
 
 Use each binding's ordinary worker errors and Pump deadline units and absence
@@ -41,9 +41,13 @@ over transaction boundaries must drive the Group manually.
 2. At one boundary with input admission, select the union of outstanding
    work for the entire batch before ending any of it. Duplicates, overlap
    and argument order have no effect on the sweep. An empty batch or a
-   well-formed id with no work succeeds. No id reserves future work.
+   well-formed id with no work succeeds. A finished root and an unassigned
+   id both contribute no terminal Report. The result describes work ended
+   by the sweep and has no per-id match counts. No id reserves future work.
    Ids are local to a Group timeline. Restore the Host's tracking alongside
-   a Snapshot, since a different timeline can reuse an id.
+   the Snapshot and discard ids acquired later. For example, a new Delivery
+   can reuse `d7` after Restore. Passing the old `d7` would cancel the new
+   work because the two strings are indistinguishable.
 3. A Delivery id selects every live Run and queued message with that
    [Root Delivery](../09-embedding.md#run-accounting), across the whole
    Script Group. Include undrained Deliveries, Requests, Decisions and Host
@@ -85,8 +89,8 @@ No late reply, answer, failure, wakeup or timer can revive cancelled work.
 | --- | --- |
 | Started Run | One `run end` with its Run id and outcome `cancelled` |
 | Queued Host Delivery | One `run end` with delivery id, any broadcast id and outcome `cancelled`, without Run or Handler |
-| Queued internal message | No invented Delivery or Run. Fail any outstanding reply |
-| Outstanding Request, Host call or waiting sender | `send failed` with reason `cancelled`, once |
+| Queued internal message | Remove without inventing a Delivery or Run id. Any sender still waiting shares the root and its wait is abandoned in this sweep |
+| Outstanding Host Request or Function Value call | `send failed` with reason `cancelled`, once |
 | Open Decision | `undecided` with outcome `cancelled`, omitting a Run id if none started |
 | Sealed Decision | Preserve its Verdict, even if a continuing Run ends here |
 | Broadcast after recipient selection | Settle each affected recipient separately. Retain sealed ballots and unaffected recipients. Aggregate once all ballots settle, with veto precedence |
@@ -114,7 +118,10 @@ using the Group's last Clock. Inputs admitted during cleanup remain outside
 the selection even if their newly assigned ids occur in the batch. Preserve
 queued answers and [metering requests](metered-operations.md#asynchronous-authorization).
 A charge for an abandoned call settles `inactive` in the Pump that drains it.
-An unresolved charge still prevents Save.
+While the charge remains unresolved, Save returns `effects pending`.
+Cancellation itself is complete. A Host that needs a Snapshot can retry
+Save after its next ordinary in-transaction Pump drains the charge and all
+other [Save conditions](../10-save-and-restore.md#saving) hold.
 
 Failed scope abandonment reports `effect failure`, disables the affected
 named Grant and continues cleanup. Retain the cancellation outcome. Any
@@ -167,10 +174,10 @@ with a `talk_broadcast_id` payload. Use the ordinary Elixir Report mapping.
 
 ## Save and Restore
 
-Write save format **8** and retain readers for versions 1–7. Extend
-[chapter 10's sections](../10-save-and-restore.md#sections) in tag order.
-Use the existing list and `uint` encodings. This contract governs version 8
-until the [catalogue is activated](../../docs/handoffs/2596-causal-work-cancellation.md).
+This extension is staged for [activation with the version 8 catalogue](../../docs/handoffs/2596-causal-work-cancellation.md).
+Version 8 writers extend [chapter 10's sections](../10-save-and-restore.md#sections)
+in tag order using the existing list and `uint` encodings. Version 8 readers
+retain support for versions 1–7.
 
 ### 16. Broadcast ancestry (required)
 
