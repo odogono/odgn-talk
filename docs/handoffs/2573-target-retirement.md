@@ -8,11 +8,11 @@ The [specification](../../spec/embedding/target-retirement.md) and [ADR 0207](..
 2. Tag a `reactor-v*` release from the merge commit, then pin its tag and SHA-256 in `impl/elixir/lib/north_talk/artifact.ex` and `impl/go/internal/zigwasm/artifact.json` ([#2578](https://github.com/odogono/odgn-talk/issues/2578)). The pin removes the temporary `zig/6` compatibility in `impl/elixir/lib/north_talk/owner.ex`.
 3. Release `@northtalk/ts`, `northtalk.org/go` with `northtalk.org/go/sqlite`, and `north_talk`.
 
-Until the pin, Elixir Hosts can use `NORTH_TALK_WASM` with a local build. The new `host error` Report field changes the binary Report's field count, so a binding and its reactor must both come from after the implementation PR.
+[Reactor 0.41.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.41.0) is the first release supporting Target Retirement, pinned by [#2593](https://github.com/odogono/odgn-talk/pull/2593). It also carries the queued-input save fix from [#2582](https://github.com/odogono/odgn-talk/issues/2582). The new `host error` Report field changes the binary Report's field count, so a binding and its reactor must both come from after the implementation PR.
 
-| Binding | Retirement call |
-| --- | --- |
-| `@northtalk/ts` (native and WASM) | `retireTarget` |
-| `northtalk.org/go` | `RetireTarget` |
-| `north_talk` | `retire_target` |
-| C (`talk.h`) | `talk_retire_target` |
+| Binding | First version | Retirement call |
+| --- | --- | --- |
+| `@northtalk/ts` (native and WASM) | `0.17.0` | `retireTarget` |
+| `northtalk.org/go` | `v0.11.0` | `RetireTarget` |
+| `north_talk` | `0.4.0` | `retire_target` |
+| C (`talk.h`) | reactor `0.41.0` | `talk_retire_target` |

@@ -9,6 +9,18 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-17
+
+### Added
+
+- **go:** The embedded reactor 0.41.0 supports Target retirement, so `CoreVersions()` reports `zig/0.41.0`, and a save taken while a Host Delivery or Request is queued saves again unchanged after a restore (#2578, #2582).
+- **go:** Hosts can retire a Target once rollback is impossible: later sends to it fail with `target retired`, while surviving Runs read its properties as Nothing and its Elements as an empty collection, across Save and Restore (save format 7).
+- **spec:** Specify Target Retirement, which lets a Host cancel a Target's work and dispose it permanently: later Script and Host sends are refused, while surviving Runs read its properties as Nothing and its Elements as an empty collection.
+
+### Fixed
+
+- **spec:** A save taken while a Host Delivery or Request is still queued now round-trips: saving the restored Group before its next Pump gives the same bytes and State Fingerprint on both Cores (#2582).
+
 ## [0.10.1] - 2026-12-16
 
 ### Fixed

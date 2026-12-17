@@ -7,6 +7,17 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-17
+
+### Added
+
+- **spec:** Specify Target Retirement, which lets a Host cancel a Target's work and dispose it permanently: later Script and Host sends are refused, while surviving Runs read its properties as Nothing and its Elements as an empty collection.
+- **ts:** Hosts can retire a Target once rollback is impossible: later sends to it fail with `target retired`, while surviving Runs read its properties as Nothing and its Elements as an empty collection, across Save and Restore (save format 7).
+
+### Fixed
+
+- **spec:** A save taken while a Host Delivery or Request is still queued now round-trips: saving the restored Group before its next Pump gives the same bytes and State Fingerprint on both Cores (#2582).
+
 ## [0.16.0] - 2026-12-16
 
 ### Added
