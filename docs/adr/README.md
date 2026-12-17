@@ -199,3 +199,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0206: Cancelling work by Target skips Script cleanup](0206-cancelling-work-by-target-skips-script-cleanup.md)
 - [0207: A retired Target refuses sends and reads as Nothing](0207-a-retired-target-refuses-sends-and-reads-as-nothing.md)
 - [0208: Bound value output across a whole request](0208-bound-value-output-across-a-whole-request.md)
+- [0209: Fuel Bounds cover failures](0209-fuel-bounds-cover-failures.md)
