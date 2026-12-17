@@ -98,6 +98,8 @@ const jumps = new Set<string>(jumping);
 const mayRaise = new Set<string>(raising);
 const ends = new Set<string>(ending);
 const clauseFuel = fuelRates.find(r => r.key === 'clause')!.fixed;
+const unwindTerm = fuelRates.find(rate => rate.key === 'unwind')!.open[0]!;
+const unwindFuel = Number(unwindTerm.split(' ')[0]);
 const capabilityCalls = new Set(['ask', 'ask-wait', 'tell', 'join-ask']);
 const propertyReads = new Set([
   'get-key',
@@ -206,6 +208,7 @@ export type FuelCaps = {
   valueSize?: number;
 };
 
+export const minimumSizeCap = 16;
 export const defaultFuelCaps: Required<FuelCaps> = {
   valueSize: 262_144,
   failureDataSize: 4096,
@@ -237,6 +240,41 @@ const shapeLimit = (shape: Shape | null, caps: FuelCaps): number => {
       return Math.max(8, shapeSize(shape.of, caps));
     case 'oneOf':
       return Math.max(...shape.of.map(s => shapeSize(s, caps)));
+    case 'list': {
+      if (!caps.collection) {
+        return 16;
+      }
+      const item = shapeSize(shape.of, {
+        ...caps,
+        collection: caps.collection - 1,
+      });
+      return 16 + caps.collection * (8 + item);
+    }
+    case 'map': {
+      if (!caps.collection) {
+        return 16;
+      }
+      if (shape.open) {
+        return sizeCap(caps);
+      }
+      // Required entries share the item budget. Allow each field all the
+      // remaining slots to avoid assuming how siblings divide them.
+      const required = shape.fields.filter(field => !field.optional).length;
+      const encoder = new TextEncoder();
+      let size = 16;
+      for (const field of shape.fields) {
+        const collection = caps.collection - required - Number(field.optional);
+        if (collection < 0) {
+          continue;
+        }
+        size +=
+          8 +
+          16 +
+          encoder.encode(field.key).length +
+          shapeSize(field.shape, { ...caps, collection });
+      }
+      return size;
+    }
     case 'object':
       return 16;
     case 'quantity':
@@ -295,8 +333,13 @@ export const boundFuel = (
 ): FuelBound[] => {
   for (const key of ['valueSize', 'failureDataSize'] as const) {
     const cap = caps[key];
-    if (cap !== undefined && (!Number.isSafeInteger(cap) || cap < 16)) {
-      throw new RangeError(`${key} must be a safe integer of at least 16`);
+    if (
+      cap !== undefined &&
+      (!Number.isSafeInteger(cap) || cap < minimumSizeCap)
+    ) {
+      throw new RangeError(
+        `${key} must be a safe integer of at least ${minimumSizeCap}`,
+      );
     }
   }
   const estimator = new Estimator(declared, caps, results, peer, objects);
@@ -941,7 +984,8 @@ class Estimator {
           }
         }
         failed = Math.max(
-          failed,
+          // Local delivery may fail after paying the full send rate.
+          fuel,
           remote.fuel +
             (remote.open.find(t => t.term === 'declared')?.cost ?? 0) +
             conversion,
@@ -982,7 +1026,7 @@ class Estimator {
     }
     for (const u of unit.unwind) {
       if (u.kind === 'catch' && body.start <= u.start && u.start < body.end) {
-        reasons.push({ at: at(u.start), key: 'unwind', term: '4 * frames' });
+        reasons.push({ at: at(u.start), key: 'unwind', term: unwindTerm });
       }
     }
     const index = (pc: number) => pc - body.start;
@@ -1068,7 +1112,7 @@ class Estimator {
       kind: 'bounded',
       miss: Math.max(0, miss[0] ?? 0),
       normal: normal[0] ?? 0,
-      error: (error[0] ?? -Infinity) + 4,
+      error: (error[0] ?? -Infinity) + unwindFuel,
     };
   }
 
@@ -1243,7 +1287,7 @@ class Estimator {
     // instruction's rate.
     for (const u of unit.unwind) {
       if (u.kind === 'catch' && body.start <= u.start && u.start < body.end) {
-        terms.push({ at: at(u.start), key: 'unwind', term: '4 * frames' });
+        terms.push({ at: at(u.start), key: 'unwind', term: unwindTerm });
       }
     }
     // Cheapest and dearest constant Fuel from each instruction to an exit. A
@@ -1395,7 +1439,7 @@ const capsText = (caps: FuelCaps) => {
 const reasonText = ({ key, term }: FuelTerm) => {
   const named: Record<string, string> = {
     'arithmetic overflow': 'arithmetic overflow',
-    '4 * frames': 'catch search',
+    [unwindTerm]: 'catch search',
     'a loop with no bound': 'a loop with no bound',
     declared: `${key}'s undeclared cost`,
     'its event tests': 'event tests',

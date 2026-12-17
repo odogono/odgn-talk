@@ -9,6 +9,8 @@ import {
   parseInstant,
   peerCapability,
   peerKind,
+  shape,
+  type Shape,
   type Value,
 } from '@northtalk/ts';
 import {
@@ -511,6 +513,38 @@ test('only the last reached getter can charge failure Data on a straight path', 
   expect(
     boundFuel(loaded, undefined, undefined, undefined, undefined, objects)[0],
   ).toEqual({ kind: 'bounded', fuel: 156, success: 27 });
+});
+
+test('a peer Grant preserves the local send failure path', () => {
+  const loaded = code('on go x\n send hi with x to x\nend go');
+  const local = boundFuel(loaded);
+  expect(local[0]).toEqual({ kind: 'bounded', fuel: 8222, success: 8221 });
+  expect(boundFuel(loaded, undefined, () => 1, undefined, 'peer')).toEqual(
+    local,
+  );
+});
+
+test('closed result Shapes count UTF-8 keys, list slots and nested contents', () => {
+  const loaded = code('on go\n return the value of me\nend go');
+  const bound = (result: Shape, collection: number) =>
+    boundFuel(
+      loaded,
+      { ...defaultFuelCaps, collection, bytes: 64, failureDataSize: 16 },
+      undefined,
+      undefined,
+      undefined,
+      {
+        kinds: new Map([
+          ['door', new Map([['value', { fuel: 0, shape: result }]])],
+        ]),
+      },
+    )[0];
+  // Map header + entry + key + list header + slot + Bytes = 208.
+  expect(
+    bound(shape.map({ ['🌱'.repeat(16)]: shape.listOf(shape.bytes) }), 2),
+  ).toEqual({ kind: 'bounded', fuel: 17 });
+  expect(bound(shape.text, 0)).toEqual({ kind: 'bounded', fuel: 43 });
+  expect(bound(shape.openMap({}), 2)).toEqual({ kind: 'bounded', fuel: 8202 });
 });
 
 test('unknown getter results allow long Map keys, nested contents and scalar text even at zero items', () => {

@@ -179,7 +179,8 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
   let exact = 0;
   let bounded = 0;
   let errored = 0;
-  let unattributed = 0;
+  const exclusions = new Set<string>();
+  const failures = new Set<string>();
   const wrong: string[] = [];
   // Compare the same Scripts with their declared Host costs zeroed. The
   // property Handler catches Errors, so its numerical check uses estimates.
@@ -211,7 +212,16 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       const clauses = picked.map(i => unit!.estimates[i]!);
       if (!m || !clauses.length) {
         if (line.startsWith('run ') && line.includes(' outcome=errored ')) {
-          unattributed++;
+          const name = relative(corpus, dir);
+          if (line.includes(' fallback=yes ')) {
+            exclusions.add('fallback dispatch');
+          } else if (line.includes(' fn=')) {
+            exclusions.add('Function Value entry');
+          } else if (name.startsWith('capabilities/standard-') && !unit) {
+            exclusions.add('unloaded Standard Capability Script');
+          } else {
+            wrong.push(`Unattributed errored Run in ${name}: ${line}`);
+          }
         }
         continue;
       }
@@ -252,6 +262,18 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
             objectCases.set(where, current.fuel - zero.fuel);
           }
         }
+        if (where === 'libraries/errors meter.go') {
+          // A caught failure completes. Check its lower estimate and
+          // verify the unresolved catch search prevents a numeric bound.
+          expect(lines.some(l => l.startsWith('raise meter/r1 '))).toBe(true);
+          expect(unit!.bounds[picked[0]!]).toMatchObject({
+            kind: 'unbounded',
+            reasons: expect.arrayContaining([
+              expect.objectContaining({ key: 'unwind' }),
+            ]),
+          });
+          failures.add('caught');
+        }
         lower++;
         if (fuel < min) {
           wrong.push(`${where}: ${fuel} < ${min}`);
@@ -275,6 +297,9 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       ) {
         const most = Math.max(...bounds.map(b => b.fuel));
         if (m[2] === 'errored') {
+          if (where === 'libraries/errors meter.leak') {
+            failures.add('uncaught');
+          }
           errored++;
         } else {
           bounded++;
@@ -285,17 +310,17 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       }
     }
   }
-  expect(errored).toBeGreaterThan(0);
-  expect(unattributed).toBeLessThan(errored);
   expect(Object.fromEntries(objectCases)).toEqual({
     'objects/properties lamp.go': 10,
     // Two Counts, nine positional selectors and three names at 2 Fuel.
     'objects/element-references board.look': 17,
     'objects/element-walks game.walk': 202,
   });
+  expect(failures).toEqual(new Set(['caught', 'uncaught']));
+  expect(exclusions.has('fallback dispatch')).toBe(true);
+  expect(errored).toBeGreaterThanOrEqual(100);
   expect(wrong).toEqual([]);
-  // Guards the loader: of 956 completed corpus Runs, 528 were checked, 64
-  // exactly (#1606) and 268 against their Fuel Bound (#1610) when written.
+  // Preserve coverage of completed Runs independently of errored Runs.
   expect(lower).toBeGreaterThanOrEqual(500);
   expect(exact).toBeGreaterThanOrEqual(60);
   expect(bounded).toBeGreaterThanOrEqual(250);
