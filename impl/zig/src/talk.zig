@@ -39,6 +39,7 @@ pub fn status(err: anyerror) HostErrorCode {
         error.LibraryMismatch => .library_mismatch,
         error.ReentrantCall => .reentrant_call,
         error.ClockBackwards => .clock_backwards,
+        error.UnknownBroadcastAncestry => .unknown_broadcast_ancestry,
         error.EffectStateUnknown => .effect_state_unknown,
         else => .invalid_value,
     };
@@ -383,6 +384,7 @@ pub const HostErrorCode = enum(c_int) {
     load_refused,
     out_of_memory,
     script_failed,
+    unknown_broadcast_ancestry,
 };
 
 // ---------------------------------------------------------------- Groups
@@ -895,6 +897,7 @@ pub fn hostCodeName(code: HostErrorCode) []const u8 {
         .effect_state_unknown => "effect state unknown",
         .invalid_checkpoint => "invalid checkpoint",
         .target_retired => "target retired",
+        .unknown_broadcast_ancestry => "unknown broadcast ancestry",
         .err_limit => "limit",
         .err_mailbox_full => "mailbox full",
         .load_refused => "load error",
@@ -931,7 +934,7 @@ pub const RunDiscarded = extern struct { ancestry: RunAncestry, script: [*]const
 pub const RunAccounting = extern struct { ancestry: RunAncestry, script: [*]const u8, script_len: usize, run: [*]const u8, run_len: usize, fuel: i64, state: [*]const u8, state_len: usize };
 pub const CausalWork = extern struct { root_delivery: [*]const u8, root_delivery_len: usize, live_runs: i64, queued_messages: i64, discarded_messages: i64 };
 pub const ChargeResult = extern struct { request: [*]const u8, request_len: usize, call: [*]const u8, call_len: usize, fuel: i64, status: [*]const u8, status_len: usize };
-pub const ReportKind = enum(c_int) { run_end, stop, unhandled, call_failed, effect_failure, decided, host_error, run_started, run_discarded, run_accounting, causal_work, charge_result };
+pub const ReportKind = enum(c_int) { run_end, stop, unhandled, call_failed, effect_failure, decided, host_error, run_started, run_discarded, run_accounting, causal_work, charge_result, broadcast_cancelled };
 pub const Report = extern struct {
     kind: ReportKind,
     as: extern union {
@@ -947,6 +950,7 @@ pub const Report = extern struct {
         run_accounting: RunAccounting,
         causal_work: CausalWork,
         charge_result: ChargeResult,
+        broadcast_cancelled: Id,
     },
 };
 
@@ -980,6 +984,7 @@ fn viewReports(held: *machine.report.Reports) ![]Report {
     const a = held.arena.allocator();
     const out = try a.alloc(Report, held.list.items.len);
     for (held.list.items, out) |r, *o| o.* = switch (r) {
+        .broadcast_cancelled => |id| .{ .kind = .broadcast_cancelled, .as = .{ .broadcast_cancelled = .{ .data = id.ptr, .len = id.len } } },
         .charge_result => |x| .{ .kind = .charge_result, .as = .{ .charge_result = chargeView(x.request, x.call, x.fuel, x.status) } },
         .run_end => |x| .{ .kind = .run_end, .as = .{ .run_end = .{
             .script = x.script.ptr,
@@ -1637,6 +1642,35 @@ export fn talk_pump(g: *Group, seconds: i64, micros: i32, o: ?*const PumpOptions
     if (code != .ok) return code;
     defer g.flush();
     return pumpOwned(g, seconds, micros, o, out, true);
+}
+
+pub const CancelCausalWorkResult = extern struct {
+    has_next_deadline: bool = false,
+    next_deadline_seconds: i64 = 0,
+    next_deadline_micros: i32 = 0,
+    reports: ?*Reports = null,
+};
+
+export fn talk_cancel_causal_work(g: *Group, ids: ?[*]const Id, len: usize, out: *CancelCausalWorkResult) HostErrorCode {
+    out.* = .{};
+    if (g.memory.refused) return .out_of_memory;
+    defer g.flush();
+    const input: []const Id = if (len == 0) &.{} else (ids orelse return .invalid_value)[0..len];
+    const names = allocator.alloc([]const u8, len) catch return .out_of_memory;
+    defer allocator.free(names);
+    for (input, names) |id, *slot| slot.* = id.data[0..id.len];
+    var result_code = g.group.cancelCausalWork(names) catch |err| return status(err);
+    while (result_code == .paused) result_code = (g.group.resumeWork() catch |err| return status(err)).causal;
+    if (g.group.nextInstant()) |at| {
+        out.has_next_deadline = true;
+        out.next_deadline_seconds = at.seconds;
+        out.next_deadline_micros = at.micros;
+    }
+    out.reports = takeReports(g);
+    if (result_code == .ready) {
+        if (g.group.on_ready) |ready| ready(g.group.ready_context);
+    }
+    return .ok;
 }
 
 fn pumpState(g: *Group) GroupState {
@@ -2586,6 +2620,7 @@ pub const direct = struct {
     pub const replaceLibrary = talk_replace_library;
     pub const liveRuns = talk_live_runs;
     pub const liveRunListRelease = talk_live_run_list_release;
+    pub const cancelCausalWork = talk_cancel_causal_work;
     pub const inspect = talk_inspect;
     pub const inspectionRelease = talk_inspection_release;
     pub const scriptGrants = talk_script_grants;
@@ -2683,6 +2718,41 @@ test "a Group loads, pumps and inspects through the exports" {
     try std.testing.expectEqual(HostErrorCode.ok, talk_pending_result(pending.?, &result_value));
     defer talk_value_release(result_value);
     try std.testing.expectEqualStrings("41!", result_value.?.data.text);
+}
+
+test "C causal cancellation returns owned Reports and the surviving deadline" {
+    const core = talk_new().?;
+    defer talk_core_release(core);
+    var group: ?*Group = null;
+    const options: GroupOptions = .{ .name = "g", .name_len = 1, .trace = null, .trace_context = null };
+    try std.testing.expectEqual(HostErrorCode.ok, talk_new_group(core, &options, &group));
+    defer talk_group_release(group);
+    const g = group.?;
+    var out: CancelCausalWorkResult = undefined;
+    try std.testing.expectEqual(HostErrorCode.ok, talk_cancel_causal_work(g, null, 0, &out));
+    try std.testing.expect(!out.has_next_deadline);
+    talk_reports_release(out.reports);
+    const source = "on slow\n wait 2 s\nend slow";
+    var script: ?*Script = null;
+    try std.testing.expectEqual(HostErrorCode.ok, talk_load(g, &.{ .name = "s", .name_len = 1, .source = source, .source_len = source.len }, &script));
+    const msg: Message = .{ .name = "slow", .name_len = 4, .args = null, .args_len = 0 };
+    try std.testing.expectEqual(HostErrorCode.ok, talk_script_deliver(script.?, &msg, null));
+    var pumped: PumpResult = undefined;
+    try std.testing.expectEqual(HostErrorCode.ok, talk_pump(g, 7, 42, null, &pumped));
+    talk_reports_release(pumped.reports);
+    try std.testing.expectEqual(HostErrorCode.ok, talk_broadcast(g, &msg, null));
+    const ids = [_]Id{ .{ .data = "b1", .len = 2 }, .{ .data = "d0", .len = 2 } };
+    try std.testing.expectEqual(HostErrorCode.invalid_value, talk_cancel_causal_work(g, &ids, 2, &out));
+    try std.testing.expectEqual(HostErrorCode.ok, talk_cancel_causal_work(g, &ids, 1, &out));
+    defer talk_reports_release(out.reports);
+    try std.testing.expect(out.has_next_deadline);
+    try std.testing.expectEqual(@as(i64, 9), out.next_deadline_seconds);
+    try std.testing.expectEqual(@as(i32, 42), out.next_deadline_micros);
+    const items = out.reports.?.items;
+    try std.testing.expectEqual(@as(usize, 1), items.len);
+    try std.testing.expectEqual(ReportKind.broadcast_cancelled, items[0].kind);
+    const id = items[0].as.broadcast_cancelled;
+    try std.testing.expectEqualStrings("b1", id.data[0..id.len]);
 }
 
 test "ordinary C Pumps reject backwards seconds and microseconds" {

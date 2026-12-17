@@ -44,14 +44,19 @@ import type { Waits } from './waits';
 export type GroupSnapshot = {
   accounting: AccountingSave;
   /** Each live Run's place in Run order and last-reported Fuel. */
-  accountingRows: Pick<RunAccountingTable, 'savedRow'>;
+  accountingRows: Pick<RunAccountingTable, 'savedRow' | 'saveBroadcasts'>;
   broadcasts: number;
   /** The last charge request id issued. */
   chargeCounter: number;
   deliveries: number;
   discardedDecisions: Decision[];
   fingerprint: Uint8Array;
-  inputs: readonly { action: InputAction; line: unknown; urgent?: boolean }[];
+  inputs: readonly {
+    action: InputAction;
+    line: unknown;
+    traced?: boolean;
+    urgent?: boolean;
+  }[];
   /** Each Run's issued call numbers and their charge eligibility, by Run id. */
   issued: ReadonlyMap<string, readonly (readonly [number, number, boolean])[]>;
   lastClock: bigint | null;
@@ -96,6 +101,9 @@ export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
   const runs = runRecords(g, places);
   const delivery = (d: Delivery): DeliveryRecord<Value> =>
     deliveryRecord(d, ref);
+  const recorded = g.inputs.some(x => x.action.k === 'target')
+    ? g.inputs.length
+    : g.inputs.filter(x => x.traced).length;
   return writeSections(
     {
       language: languageVersion,
@@ -199,6 +207,9 @@ export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
       decisions: w => w.decisions(decisionRecords(g)),
       // Last, once every value has added its function.
       functions: w => w.functions(values.functions),
+      broadcastAncestry: w =>
+        w.broadcastAncestry(g.accountingRows.saveBroadcasts()),
+      ...(recorded ? { recordedInputs: w => w.recordedInputs(recorded) } : {}),
       accounting: w => {
         w.accounting(g.accounting.discards, g.accounting.changedRoots);
       },

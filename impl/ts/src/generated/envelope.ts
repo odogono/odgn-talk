@@ -522,6 +522,12 @@ export const envelopeReports: readonly EnvelopeEntry[] = [
       { name: 'status', kind: 'text', required: false },
     ],
   },
+  {
+    tag: 13,
+    name: 'broadcast cancelled',
+    direction: 'guest-to-host',
+    fields: [{ name: 'broadcast', kind: 'text', required: true }],
+  },
 ];
 export const envelopeSettlement: readonly EnvelopeField[] = [
   { name: 'call', kind: 'text', required: true },
@@ -937,6 +943,10 @@ export type EnvelopeChargeResultReport = {
   readonly call?: string;
   readonly fuel?: bigint;
   readonly status?: string;
+};
+/** The Report `broadcast cancelled`. */
+export type EnvelopeBroadcastCancelledReport = {
+  readonly broadcast: string;
 };
 /** The settlement `settlement`. */
 export type EnvelopeSettlementRecord = {

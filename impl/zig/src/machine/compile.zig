@@ -916,6 +916,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
             const work = g.paused_work.?;
             g.paused_work = null;
             switch (work) {
+                .causal => |sel| return .{ .causal = try g.finishCausal(sel) },
                 .reload => |x| {
                     const result = finishReload(g, x.script, x.fresh, x.keep_mailbox, true) catch |e| {
                         dropFresh(g, x.fresh);

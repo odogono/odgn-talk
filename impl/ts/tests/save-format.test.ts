@@ -141,10 +141,10 @@ describe('primitives', () => {
 });
 
 describe('frames', () => {
-  // The fixture is a version 1 save, which a version 7 reader reads as it
+  // The fixture is a version 1 save, which a version 8 reader reads as it
   // was written (ADR 0184, ADR 0185, ADR 0199, ADR 0200, ADR 0206, ADR 0207);
-  // re-framing writes version 7.
-  test('a Zig version 1 save reads, and re-frames at version 7', () => {
+  // re-framing writes version 8.
+  test('a Zig version 1 save reads, and re-frames at version 8', () => {
     const read = readSave(zigSave);
     expect(read.language).toBe('1.0-rc.3');
     expect(read.sections.map(s => s.tag)).toEqual([
@@ -152,9 +152,12 @@ describe('frames', () => {
     ]);
     expect(read.body(saveSections.sources)).toBeDefined();
     expect(zigSave[4]).toBe(1);
-    const reframed = writeSave(read, read.sections);
-    expect(reframed[4]).toBe(7);
-    expect(readSave(reframed).sections).toEqual(read.sections);
+    const reframed = writeSave(read, [
+      ...read.sections,
+      { tag: 16, optional: false, body: new Uint8Array(4) },
+    ]);
+    expect(reframed[4]).toBe(8);
+    expect(readSave(reframed).sections.slice(0, -1)).toEqual(read.sections);
     expect(stateFingerprint(zigSave)).toEqual(read.stateFingerprint);
   });
 
@@ -189,7 +192,7 @@ describe('frames', () => {
       tag: i + 1,
       optional: false,
       body: Uint8Array.of(i),
-    }));
+    })).concat({ tag: 16, optional: false, body: new Uint8Array(4) });
 
   test('the State Fingerprint covers required sections only, the body digest every frame', () => {
     const plain = writeSave(header, required());
@@ -256,7 +259,7 @@ describe('frames', () => {
   test('another format version is save mismatch', () => {
     const bytes = writeSave(header, required());
     const other = bytes.slice();
-    other[4] = 8;
+    other[4] = 9;
     rejects(() => readSave(other), 'save mismatch');
   });
 });

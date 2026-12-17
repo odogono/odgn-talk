@@ -15,10 +15,10 @@ Catch dispatch can be saved at any instruction boundary, including ordinary catc
 
 ## Saving
 
-The [staged version 8 extensions](embedding/causal-work-cancellation.md#save-and-restore)
-define Broadcast ancestry and the recorded input prefix for replay. The
-current catalogue and readers use version 7. The [handoff](../docs/handoffs/2596-causal-work-cancellation.md)
-tracks activation of version 8.
+[Version 8](embedding/causal-work-cancellation.md#save-and-restore) preserves
+Broadcast ancestry and the recorded input prefix for replay. The required
+ancestry section contributes to the State Fingerprint. The optional prefix
+section records observations only.
 
 The [Target Hold extensions](embedding/target-holds.md#save-and-restore) specify version 6, including its compatibility with older saves, the held bit on each object, pending inputs and resolution of held objects. The [Target Retirement extensions](embedding/target-retirement.md#save-and-restore) specify version 7, adding a retired bit on each object and a `retire target` input.
 
@@ -32,8 +32,8 @@ The [Target Hold extensions](embedding/target-holds.md#save-and-restore) specify
 A **State Fingerprint** lets a Host tell whether two saved Groups are in the same state, which their bytes can't show because each save advances the Trace save id counter ([ADR 0142](../docs/adr/0142-saved-state-is-compared-by-state-fingerprint.md)).
 
 - **Two forms:** `group.stateFingerprint()` gives a live Group's, and `core.stateFingerprint(save)` gives a save's. Each is 32 bytes. The second equals the first taken from the Group a full restore of that save would rebuild, without restoring it.
-- **What it covers:** everything [a save holds](#what-a-save-holds) except the Trace save id counter. Code counts by its identity, so an Embedded-source and an External-source Snapshot of the same state give the same fingerprint. Host Objects count by kind, id, parent and disposal, never by native handle, so a restored Group's fingerprint equals its save's.
-- **What it leaves out:** the Trace save id counter, and anything [a save leaves out](#what-a-save-leaves-out). A Session Host's observation state is saved beside the Group, not in it, so it is never covered.
+- **What it covers:** everything [a save holds](#what-a-save-holds) except the Trace save id counter and recorded input prefix. Code counts by its identity, so an Embedded-source and an External-source Snapshot of the same state give the same fingerprint. Host Objects count by kind, id, parent and disposal, never by native handle, so a restored Group's fingerprint equals its save's.
+- **What it leaves out:** the Trace save id counter, the recorded input prefix and anything [a save leaves out](#what-a-save-leaves-out). A Session Host's observation state is saved beside the Group, not in it, so it is never covered.
 - **The guarantee:** on one save-format version, two Groups have the same State Fingerprint exactly when everything it covers is equal, whichever Core holds them. So two saves with nothing run between them give the same fingerprint, as does a save, its restore on either Core and a save of that restore. Fingerprints from different save-format versions are not comparable.
 - **How it is computed:** it is the SHA-256 of each required section's tag byte and digest, in tag order, and a save carries it in [its header](#the-header). So `core.stateFingerprint(save)` checks the body digest and reads 32 bytes, without decoding the sections.
 - **Unobservable:** taking it charges nothing, changes no state or counter, and writes no Trace record. The live form follows the rules for [when a save can be attempted](#saving): it is a worker call, `reentrant call` during a Pump, and `effects pending` when a save would be refused. The save form fails with `invalid save` for bytes the Core can't read, and `save mismatch` for a save of another save-format version.
@@ -315,6 +315,25 @@ The Scripts loaded with `forbidSuspension` (chapter 9). A save without one leave
 | --- | --- | --- |
 | forbidden | `list of uint` | Each such Script's position in `scripts`, from 0, ascending, and at least one. |
 
+#### 16: broadcast ancestry (required)
+
+Active recipient roots and uncertainty inherited from versions 1–7 ([ADR 0210](../docs/adr/0210-cancelling-causal-work-between-pumps.md)).
+
+| Field | Type | Is |
+| --- | --- | --- |
+| associations | `list of broadcast association` | One per known active recipient root, by root id, ascending. |
+| legacy ceiling | `uint` | Last drained Broadcast id at migration, or zero without uncertainty. |
+| known complete | `list of uint` | Broadcast ids at or below the ceiling with complete membership, ascending. |
+| uncertain roots | `list of uint` | Active roots of uncertain origin, ascending. |
+
+#### 17: recorded inputs (optional)
+
+Trace observation metadata outside the State Fingerprint.
+
+| Field | Type | Is |
+| --- | --- | --- |
+| count | `uint` | Length of the already recorded input prefix, omitted at zero. |
+
 <!-- end -->
 
 ### Unions
@@ -502,6 +521,15 @@ One section's frame.
 | length | `uint` | The body's length in bytes. |
 | digest | `digest` | The SHA-256 of the body. |
 | body | `raw` | `length` bytes: the section's fields, in order. Bytes left over after its last field are `invalid save`. |
+
+#### broadcast association
+
+An active recipient and its Broadcast.
+
+| Field | Type | Is |
+| --- | --- | --- |
+| root | `uint` | Root Delivery id. |
+| broadcast | `uint` | Broadcast id. |
 
 #### instant
 
@@ -1066,7 +1094,7 @@ A Map pair.
 
 `Core.Restore(save, options)` builds a new Group from a save. It hasn't been pumped, and it is ready for Host Inputs. Restoring takes these steps, in order, and if any step fails, nothing is made:
 
-1. **Reading:** every Core reads exactly the current [save format](#the-save-format) version, with no automatic snapshot migration, except that version 7 readers also read versions 1 to 6. Version 2 adds only the `path` value tag (ADR 0184), so a version 1 save, which holds no Path, reads as it was written. Version 3 adds only an Operation's `ask for` field (ADR 0185), which an earlier save lacks and reads as false. Version 4 adds only a Join's `mode` field and the `join won` resume variant (ADR 0199), so an earlier save's Joins read with `mode` as `all`. Version 5 adds only the `stepped iterator` slot variant (ADR 0200), so an earlier save, which holds no stepped iterator, reads as it was written. [Version 6](embedding/target-holds.md#save-and-restore) adds Target Holds. Earlier saves have no holds or queued target controls. [Version 7](embedding/target-retirement.md#save-and-restore) adds Target Retirement. Earlier saves have no retired objects or queued retirements. A later save of the restored Group is version 7. Bytes that aren't a save, a body digest or section digest that doesn't match, an unknown required section, or bytes a section's fields don't account for, are the Host error `invalid save`; so is an older format, including each Core's own formats from before ADR 0144. A save written under nanosecond time resolution is such a format, and its Host starts a fresh Group ([ADR 0091](../docs/adr/0091-time-has-microsecond-resolution.md)).
+1. **Reading:** every Core reads [save format](#the-save-format) versions 1 to 8. Version 2 adds only the `path` value tag (ADR 0184), so a version 1 save, which holds no Path, reads as it was written. Version 3 adds only an Operation's `ask for` field (ADR 0185), which an earlier save lacks and reads as false. Version 4 adds only a Join's `mode` field and the `join won` resume variant (ADR 0199), so an earlier save's Joins read with `mode` as `all`. Version 5 adds only the `stepped iterator` slot variant (ADR 0200), so an earlier save, which holds no stepped iterator, reads as it was written. [Version 6](embedding/target-holds.md#save-and-restore) adds Target Holds. Earlier saves have no holds or queued target controls. [Version 7](embedding/target-retirement.md#save-and-restore) adds Target Retirement. Earlier saves have no retired objects or queued retirements. [Version 8](embedding/causal-work-cancellation.md#save-and-restore) adds Broadcast ancestry, including uncertainty for older saves, and the recorded input prefix. A later save of the restored Group is version 8. Bytes that aren't a save, a body digest or section digest that doesn't match, an unknown required section, or bytes a section's fields don't account for, are the Host error `invalid save`; so is an older format, including each Core's own formats from before ADR 0144. A save written under nanosecond time resolution is such a format, and its Host starts a fresh Group ([ADR 0091](../docs/adr/0091-time-has-microsecond-resolution.md)).
 2. **Libraries:** the Host passes compiled Libraries for the saved identities. The Core matches them by identity, and a Library it needs that isn't given is a mismatch. A Host that has replaced a Library restores with what the Group's `Libraries` gives, not the Libraries it compiled itself, since the replacement recompiled every Library that imports it under a new identity ([chapter 9](09-embedding.md#threads-and-the-input-queue)).
 3. **Grants:** disabled status is preserved, including with variables-only policy, independently of rebinding. The Host's `Grants` function re-binds each Script's Grants, by the Script's name and the Grant's name. A Grant whose Capability, or kept Operations' declarations, differ from the saved ones is a mismatch, including declarations that differ only in their `labels` ([ADR 0115](../docs/adr/0115-operation-declarations-may-declare-argument-labels.md)) or their Ask Word ([ADR 0185](../docs/adr/0185-an-operation-named-for-what-it-gives-is-asked-for.md)). A declaration's `description` and `examples` are never saved or compared ([ADR 0076](../docs/adr/0076-operation-declarations-carry-documentation-that-only-tooling-reads.md)). Only the saved Operation set is retained; additional Operations the Host offers, and their declarations, are ignored. A Grant the Host doesn't return is restored as revoked, so a call through it raises `capability revoked`. It still binds its name, so the Script still loads, in a variables-only restore too. The Core reconstructs all saved source units before applying revocation state, so an existing extension may still call a revoked Grant. It keeps its saved Capability and declarations for step 4, so on its own it never makes a mismatch.
 4. **Versions:** the Core computes the Group Fingerprint from the saved Scripts, limits and `forbidSuspension`, the Libraries and Grants from steps 2 and 3, and its own language and Cost Model versions. If it equals the saved one, the restore is **full**. Otherwise it is a mismatch, and the Host's `Mismatch` policy decides: `RejectMismatch` fails with the Host error `save mismatch`, `VariablesOnly` does a [variables-only restore](#variables-only-restore), and `ReloadChanged` does a [Partial Restore](#partial-restore) when the only mismatch is Script code, and a variables-only restore otherwise.

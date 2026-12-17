@@ -64,6 +64,7 @@ export const features = [
 export const optionalFeatures = [
   'live-runs-v1',
   'target-holds-v1',
+  'cancel-causal-work-v1',
   'target-retirement-v1',
   'object-elements-v1',
   requestPumpFeature,
@@ -148,6 +149,7 @@ export class Session {
   readonly #kinds = new Set<string>();
   readonly #libraries = new Set<string>();
   readonly liveRuns: boolean;
+  readonly causalWork: boolean;
   readonly targetHolds: boolean;
   readonly targetRetirement: boolean;
   /** Whether the guest accepts Object Collection declarations. */
@@ -221,6 +223,7 @@ export class Session {
     const offered = new Set(textsOf(field(hello, 'features')));
     const negotiated = (f: string) => requested.includes(f) && offered.has(f);
     this.liveRuns = negotiated('live-runs-v1');
+    this.causalWork = negotiated('cancel-causal-work-v1');
     this.targetHolds = negotiated('target-holds-v1');
     this.targetRetirement = negotiated('target-retirement-v1');
     this.elements = negotiated('object-elements-v1');

@@ -718,6 +718,19 @@ pub const corpus: CorpusTable = .{
             },
         },
         .{
+            .name = "cancel-causal-work",
+            .input = true,
+            .ids = &.{},
+            .is = "cancels Causal Work between Pumps",
+            .key = &.{
+                .{
+                    .key = "ids",
+                    .type = "value",
+                    .is = "the supplied Delivery and Broadcast ids in order",
+                },
+            },
+        },
+        .{
             .name = "retire-target",
             .input = true,
             .ids = &.{},
@@ -1582,6 +1595,14 @@ pub const corpus: CorpusTable = .{
                     .is = "the Operation, as `<granted name>.<operation>`",
                 },
             },
+        },
+        .{
+            .name = "broadcast-cancelled",
+            .input = false,
+            .ids = &.{
+                "broadcast",
+            },
+            .is = "a Broadcast cancelled before recipient selection",
         },
         .{
             .name = "decided",

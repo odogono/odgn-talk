@@ -76,7 +76,8 @@ typedef enum talk_host_error_code {
     TALK_OUT_OF_MEMORY,
     /* C only: talk_add's `+` raised a Script error, which talk.go returns as
      * a *ScriptError. It is in the call's talk_script_error. */
-    TALK_SCRIPT_FAILED
+    TALK_SCRIPT_FAILED,
+    TALK_UNKNOWN_BROADCAST_ANCESTRY
 } talk_host_error_code;
 
 typedef enum talk_kind {
@@ -1064,6 +1065,7 @@ typedef struct talk_id { const char *data; size_t len; } talk_id;
 /* A Delivery's, a Broadcast's and a Run's id, as chapter 11 assigns them. */
 typedef talk_id talk_delivery_id;
 typedef talk_id talk_broadcast_id;
+typedef talk_broadcast_id talk_broadcast_cancelled;
 typedef talk_id talk_run_id;
 
 /* A load-time diagnostic: its catalogue code, the unit it is in, its
@@ -1326,7 +1328,9 @@ typedef enum talk_report_kind {
     /* C only */
     TALK_REPORT_CAUSAL_WORK,
     /* C only: metering target. */
-    TALK_REPORT_CHARGE_RESULT
+    TALK_REPORT_CHARGE_RESULT,
+    /* C only */
+    TALK_REPORT_BROADCAST_CANCELLED
 } talk_report_kind;
 
 /* One report, in the order they happened (ADR 0015). Every pointer in it
@@ -1346,6 +1350,7 @@ typedef struct talk_report {
         talk_run_accounting run_accounting;
         talk_causal_work causal_work;
         talk_charge_result charge_result;
+        talk_broadcast_cancelled broadcast_cancelled;
     } as;
 } talk_report;
 
@@ -1517,6 +1522,17 @@ const talk_decided *talk_deciding_decided(talk_deciding *d);
  * answered during its Start is settled by a further Pump at the same
  * reading before this returns; out sums their fuel and reports. */
 talk_host_error_code talk_pump(talk_group *g, int64_t seconds, int32_t micros, const talk_pump_options *o, talk_pump_result *out);
+
+/* Cancel outstanding Delivery and Broadcast roots between Pumps. ids is
+ * borrowed and may be NULL at length zero. Release the returned Reports
+ * with talk_reports_release. The deadline uses the Pump clock. */
+typedef struct talk_cancel_causal_work_result {
+    bool has_next_deadline;
+    int64_t next_deadline_seconds;
+    int32_t next_deadline_micros;
+    talk_reports *reports;
+} talk_cancel_causal_work_result;
+talk_host_error_code talk_cancel_causal_work(talk_group *g, const talk_id *ids, size_t len, talk_cancel_causal_work_result *out);
 /* C only: which callback a Crossing Pause stopped at. */
 typedef enum talk_crossing_op {
     /* C only: a property's Get. */

@@ -110,6 +110,8 @@ defmodule NorthTalk.CallbackFieldsTest do
                    "live-runs-v1",
                    "target-holds-v1",
                    "target-retirement-v1",
+                   "abandoned-before-needs-v1",
+                   "cancel-causal-work-v1",
                    "object-elements-v1",
                    "climb-v1"
                  ]

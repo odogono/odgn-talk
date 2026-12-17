@@ -174,7 +174,6 @@ with a `talk_broadcast_id` payload. Use the ordinary Elixir Report mapping.
 
 ## Save and Restore
 
-This extension is staged for [activation with the version 8 catalogue](../../docs/handoffs/2596-causal-work-cancellation.md).
 Version 8 writers extend [chapter 10's sections](../10-save-and-restore.md#sections)
 in tag order using the existing list and `uint` encodings. Version 8 readers
 retain support for versions 1–7.

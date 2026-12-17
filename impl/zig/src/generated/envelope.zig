@@ -51,6 +51,7 @@ pub const reports: []const Entry = &.{
     .{ .tag = 0xa, .name = "decided", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "delivery", .kind = .text, .required = false }, .{ .name = "broadcast", .kind = .text, .required = false }, .{ .name = "verdict", .kind = .text, .required = false }, .{ .name = "vetoes", .kind = .record, .required = false }, .{ .name = "undecided", .kind = .record, .required = false } } },
     .{ .tag = 0xb, .name = "host error", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "code", .kind = .text, .required = false }, .{ .name = "detail", .kind = .text, .required = false }, .{ .name = "delivery", .kind = .text, .required = false } } },
     .{ .tag = 0xc, .name = "charge result", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{ .{ .name = "request", .kind = .text, .required = false }, .{ .name = "call", .kind = .text, .required = false }, .{ .name = "fuel", .kind = .uint, .required = false }, .{ .name = "status", .kind = .text, .required = false } } },
+    .{ .tag = 0xd, .name = "broadcast cancelled", .direction = .guest_to_host, .layouts = &.{}, .fields = &.{.{ .name = "broadcast", .kind = .text, .required = true }} },
 };
 pub const settlement: []const Field = &.{ .{ .name = "call", .kind = .text, .required = true }, .{ .name = "outcome", .kind = .text, .required = true }, .{ .name = "value", .kind = .value, .required = false }, .{ .name = "fuel", .kind = .int, .required = false }, .{ .name = "code", .kind = .text, .required = false }, .{ .name = "message", .kind = .text, .required = false } };
 pub const json_messages: []const JsonMessage = &.{
@@ -393,6 +394,10 @@ pub const ChargeResultReport = struct {
     fuel: ?u64 = null,
     status: ?[]const u8 = null,
 };
+/// The Report `broadcast cancelled`.
+pub const BroadcastCancelledReport = struct {
+    broadcast: []const u8,
+};
 /// The settlement `settlement`.
 pub const SettlementRecord = struct {
     call: []const u8,
@@ -478,6 +483,7 @@ pub const records = .{
     .{ "Report", "decided", DecidedReport },
     .{ "Report", "host error", HostErrorReport },
     .{ "Report", "charge result", ChargeResultReport },
+    .{ "Report", "broadcast cancelled", BroadcastCancelledReport },
     .{ "settlement", "settlement", SettlementRecord },
     .{ "view", "inspection", Inspection },
     .{ "view", "inspected-script", InspectedScript },

@@ -19,7 +19,8 @@ export type HostErrorCode =
   | 'effects pending'
   | 'effect state unknown'
   | 'invalid checkpoint'
-  | 'target retired';
+  | 'target retired'
+  | 'unknown broadcast ancestry';
 
 export class HostError extends Error {
   constructor(

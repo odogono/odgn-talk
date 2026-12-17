@@ -56,6 +56,7 @@ defmodule NorthTalk.Owner do
     live_runs: false,
     target_holds: false,
     target_retirement: false,
+    causal_work: false,
     ref: 0,
     # The last correlation token sent; tokens are never reused.
     token: 0,
@@ -142,6 +143,7 @@ defmodule NorthTalk.Owner do
     live_runs? = "live-runs-v1" in offered
     holds? = paused? and "target-holds-v1" in offered
     retirement? = holds? and "target-retirement-v1" in offered
+    causal? = paused? and "abandoned-before-needs-v1" in offered and "cancel-causal-work-v1" in offered
     elements? = @elements in offered
     climb? = @climb in offered
 
@@ -152,6 +154,7 @@ defmodule NorthTalk.Owner do
         if(live_runs?, do: ["live-runs-v1"], else: []) ++
         if(holds?, do: ["target-holds-v1"], else: []) ++
         if(retirement?, do: ["target-retirement-v1"], else: []) ++
+        if(causal?, do: ["abandoned-before-needs-v1", "cancel-causal-work-v1"], else: []) ++
         if(elements?, do: [@elements], else: []) ++ if(climb?, do: [@climb], else: [])
 
     if features == [] do
@@ -168,6 +171,7 @@ defmodule NorthTalk.Owner do
                paused_inputs: paused?,
                target_holds: holds?,
                target_retirement: retirement?,
+               causal_work: causal?,
                elements: elements?
            }}
 
@@ -199,7 +203,7 @@ defmodule NorthTalk.Owner do
     :ok
   end
 
-  defp supported_save_format?(format), do: format == NorthTalk.Artifact.save_format()
+  defp supported_save_format?(format), do: format in ["zig/7", NorthTalk.Artifact.save_format()]
 
   defp check_versions(versions) do
     features = versions["features"] || []
@@ -519,6 +523,28 @@ defmodule NorthTalk.Owner do
     {:reply, ok(reply, held), state}
   end
 
+  def handle_call({:group, g, :worker, {:cancel_causal_work, ids}}, _from, state) do
+    cond do
+      not state.causal_work ->
+        {:reply, {:error, %HostError{code: "incompatible core", detail: "cancel-causal-work-v1 required"}}, state}
+
+      not is_list(ids) or not Enum.all?(ids, &(is_binary(&1) and String.valid?(&1))) ->
+        {:reply, {:error, %HostError{code: "invalid value"}}, state}
+
+      true ->
+        case exchange(state, "cancel-causal-work", %{"group" => g, "ids" => ids}) do
+          {{:ok, ok}, state} ->
+            {reports, state} = reports(state, g, ok)
+            deadline = ok["nextDeadline"]
+            state = refresh_deadline(state, g, deadline, ok["ready"])
+            {:reply, {:ok, %{reports: reports, next_deadline: deadline}}, state}
+
+          {error, state} ->
+            {:reply, error, state}
+        end
+    end
+  end
+
   def handle_call({:group, g, :worker, {:reload, script, source, opts}}, _from, state) do
     fields = %{
       "group" => g,
@@ -758,6 +784,14 @@ defmodule NorthTalk.Owner do
   end
 
   @impl true
+  # A cancelled timer may already have delivered its message.
+  def handle_info({:timeout, ref, {:pump, g}}, state) do
+    case state.groups[g] do
+      %{timer: ^ref} -> handle_info({:pump, g}, state)
+      _ -> {:noreply, state}
+    end
+  end
+
   def handle_info({:pump, g}, state) when not is_map_key(state.groups, g), do: {:noreply, state}
 
   def handle_info({:pump, g}, state) do
@@ -1193,11 +1227,32 @@ defmodule NorthTalk.Owner do
 
   defp schedule_pump(state, _), do: state
 
+  defp refresh_deadline(%{drive: :auto} = state, g, deadline, ready) do
+    group = state.groups[g]
+
+    cond do
+      group.queued ->
+        state
+
+      ready ->
+        schedule_pump(state, g)
+
+      deadline ->
+        schedule_at(state, g, Clock.parse(deadline))
+
+      true ->
+        if group.timer, do: Process.cancel_timer(group.timer)
+        put_in(state.groups[g].timer, nil)
+    end
+  end
+
+  defp refresh_deadline(state, _, _, _), do: state
+
   defp schedule_at(state, g, at) do
     group = state.groups[g]
     if group.timer, do: Process.cancel_timer(group.timer)
     delay = max(0, div(at - Clock.now(state.clock) + 999, 1000))
-    put_in(state.groups[g], %{group | timer: Process.send_after(self(), {:pump, g}, delay)})
+    put_in(state.groups[g], %{group | timer: :erlang.start_timer(delay, self(), {:pump, g})})
   end
 
   # A generated record's JSON layout: each set field under its wire name.

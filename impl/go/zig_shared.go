@@ -35,6 +35,7 @@ type zigRegistry struct {
 	targetHolds      bool
 	targetRetirement bool
 	liveRuns         bool
+	causalWork       bool
 	// binary is whether the guest took request-pump-fields-v1 (#1245), so
 	// Request, Function call and Pump frames are binary.
 	binary bool

@@ -46,15 +46,15 @@ const magic = "NTSV";
 /// version 5 adds the `stepped iterator` slot variant (ADR 0200), version 6
 /// adds Target Holds (ADR 0206), and version 7 Target Retirement (ADR 0207).
 /// Earlier versions read without them.
-pub const format_version: u32 = 7;
+pub const format_version: u32 = 8;
 
-/// The sections, by tag; every one but `sources` and `suspension` is
+/// The sections, by tag; all but sources, suspension and recorded inputs are
 /// required.
-const Section = enum(u8) { texts = 1, group, libraries, objects, functions, calls, scripts, runs, work, waits, inputs, decisions, accounting, sources, suspension };
+const Section = enum(u8) { texts = 1, group, libraries, objects, functions, calls, scripts, runs, work, waits, inputs, decisions, accounting, sources, suspension, broadcast_ancestry, recorded_inputs };
 const last_required: u8 = @backingInt(Section.accounting);
 
 fn optional(tag: Section) bool {
-    return @backingInt(tag) > last_required;
+    return tag == .sources or tag == .suspension or tag == .recorded_inputs;
 }
 
 pub const Error = error{
@@ -1259,7 +1259,7 @@ const Header = struct {
     saves: u64,
     state: [32]u8,
     /// Each known section's body, by tag; null when it is absent.
-    bodies: [@backingInt(Section.suspension) + 1]?[]const u8 = @splat(null),
+    bodies: [@backingInt(Section.recorded_inputs) + 1]?[]const u8 = @splat(null),
 };
 
 /// Reads a save's header and section frames, checking the body digest and
@@ -1315,6 +1315,8 @@ fn readFrame(bytes: []const u8, bodies: bool) error{ InvalidSave, Mismatch }!Hea
     }
     if (i.pos != i.bytes.len) return error.InvalidSave;
     for (1..last_required + 1) |t| if (f.bodies[t] == null) return error.InvalidSave;
+    if ((saved >= 8) != (f.bodies[@backingInt(Section.broadcast_ancestry)] != null)) return error.InvalidSave;
+    if (saved < 8 and f.bodies[@backingInt(Section.recorded_inputs)] != null) return error.InvalidSave;
     if (!std.mem.eql(u8, &body.finalResult(), &given)) return error.InvalidSave;
     if (!std.mem.eql(u8, &state.finalResult(), &f.state)) return error.InvalidSave;
     return f;
@@ -1361,7 +1363,7 @@ fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
     defer s.deinit();
     defer s.o.bytes.deinit(gpa);
     const o = &s.o;
-    var sections: [@backingInt(Section.suspension)]Written = undefined;
+    var sections: [@backingInt(Section.recorded_inputs)]Written = undefined;
     var n: usize = 0;
     const Sections = struct {
         fn begin(list: []Written, at: *usize, out: *Out, tag: Section) void {
@@ -1628,6 +1630,31 @@ fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
         try o.int(forbidden);
         for (g.scripts.items, 0..) |x, position| if (x.forbid_suspension) try o.int(position);
         Sections.end(&sections, &n, o);
+    }
+
+    if (written >= 8) {
+        Sections.begin(&sections, &n, o, .broadcast_ancestry);
+        const associations = try sortedKeys(u64, gpa, g.broadcast_roots);
+        defer gpa.free(associations);
+        try o.int(associations.len);
+        for (associations) |root| {
+            try o.int(root);
+            try o.int(g.broadcast_roots.get(root).?);
+        }
+        try o.int(g.legacy_ceiling);
+        for ([_]std.AutoHashMapUnmanaged(u64, void){ g.complete_broadcasts, g.uncertain_roots }) |set| {
+            const keys = try sortedKeys(void, gpa, set);
+            defer gpa.free(keys);
+            try o.int(keys.len);
+            for (keys) |id| try o.int(id);
+        }
+        Sections.end(&sections, &n, o);
+        const recorded = if (g.hasTargetInputs()) g.inputs.items.len else g.traced_inputs;
+        if (recorded > 0) {
+            Sections.begin(&sections, &n, o, .recorded_inputs);
+            try o.int(recorded);
+            Sections.end(&sections, &n, o);
+        }
     }
 
     // 5: Function Value code, only what the save reaches, numbered as the
@@ -3294,7 +3321,7 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
             return e;
         };
     }
-    if (g.hasTargetInputs()) g.traced_inputs = inputs;
+    if (header.version < 8 and g.hasTargetInputs()) g.traced_inputs = inputs;
     try sectionAt(&header, i, .decisions);
     const open = try i.count();
     for (0..open) |_| {
@@ -3347,6 +3374,12 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
     }
     g.keep_through_tail = full;
     if (i.pos != i.bytes.len) return error.InvalidSave;
+    try restoreAncestry(g, &header);
+    if (header.bodies[@backingInt(Section.recorded_inputs)]) |body| {
+        var recorded: In = .{ .bytes = body };
+        g.traced_inputs = std.math.cast(usize, try recorded.int()) orelse return error.InvalidSave;
+        if (g.traced_inputs == 0 or g.traced_inputs > inputs or recorded.pos != body.len) return error.InvalidSave;
+    }
     // Each call's Grant binding.
     for (calls) |c| {
         const s = g.script(c.script) orelse return error.InvalidSave;
@@ -3418,6 +3451,102 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
         w.writeAll("\n") catch {};
     }
     return if (variables_only) .variables_only else if (partial) .partial else .full;
+}
+
+// Validate before partial or variables-only Restore discards the evidence.
+// Zero in direct means the root is known to be a non-Broadcast Delivery.
+const Origins = struct {
+    g: *Group,
+    queued: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    active: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    direct: std.AutoHashMapUnmanaged(u64, u64) = .empty,
+
+    fn deinit(x: *Origins) void {
+        x.queued.deinit(x.g.gpa);
+        x.active.deinit(x.g.gpa);
+        x.direct.deinit(x.g.gpa);
+    }
+
+    fn evidence(x: *Origins, root: u64, b: u64) !void {
+        if (root == 0 or root > x.g.deliveries or b > x.g.broadcasts or x.queued.contains(b)) return error.InvalidSave;
+        const row = try x.direct.getOrPut(x.g.gpa, root);
+        if (row.found_existing and row.value_ptr.* != b) return error.InvalidSave;
+        row.value_ptr.* = b;
+    }
+
+    fn visit(x: *Origins, d: machine.Delivery) !void {
+        const root = machine.rootOf(d);
+        if (root == 0 or root > x.g.deliveries) return error.InvalidSave;
+        try x.active.put(x.g.gpa, root, {});
+        if (d.id != 0) try x.evidence(root, d.broadcast);
+    }
+};
+
+fn restoreAncestry(g: *Group, h: *const Header) !void {
+    const a = g.gpa;
+    var x: Origins = .{ .g = g };
+    defer x.deinit();
+    for (g.inputs.items) |input| if (input == .broadcast) {
+        const b = input.broadcast.id;
+        if (b == 0 or b > g.broadcasts or x.queued.contains(b)) return error.InvalidSave;
+        try x.queued.put(a, b, {});
+    };
+    for (g.inputs.items) |input| if (input == .deliver) try x.visit(input.deliver.delivery);
+    for (g.scripts.items) |s| {
+        for (s.live.items) |run| try x.visit(run.delivery);
+        for (s.work.items) |w| if (w == .message) try x.visit(w.message);
+    }
+    var open = g.open_broadcasts.iterator();
+    while (open.next()) |entry| {
+        for (entry.value_ptr.deliveries) |root| try x.evidence(root, entry.key_ptr.*);
+    }
+    var active = x.active.keyIterator();
+    if (h.version < 8) {
+        const ceiling = g.broadcasts - x.queued.count();
+        while (active.next()) |root| {
+            if (x.direct.get(root.*)) |b| {
+                if (b != 0) try g.broadcast_roots.put(a, root.*, b);
+            } else if (g.open_broadcasts.count() < ceiling) try g.uncertain_roots.put(a, root.*, {});
+        }
+        if (g.uncertain_roots.count() > 0) {
+            g.legacy_ceiling = ceiling;
+            var keys = g.open_broadcasts.keyIterator();
+            while (keys.next()) |b| try g.complete_broadcasts.put(a, b.*, {});
+        }
+        return;
+    }
+    var i: In = .{ .bytes = h.bodies[@backingInt(Section.broadcast_ancestry)].? };
+    var last: u64 = 0;
+    for (0..try i.count()) |_| {
+        const root = try i.int();
+        const b = try i.int();
+        if (root <= last or b == 0 or !x.active.contains(root)) return error.InvalidSave;
+        try x.evidence(root, b);
+        try g.broadcast_roots.put(a, root, b);
+        last = root;
+    }
+    while (active.next()) |root| if ((x.direct.get(root.*) orelse 0) != 0 and !g.broadcast_roots.contains(root.*)) return error.InvalidSave;
+    const ceiling = try i.int();
+    if (ceiling > g.broadcasts) return error.InvalidSave;
+    g.legacy_ceiling = ceiling;
+    last = 0;
+    for (0..try i.count()) |_| {
+        const b = try i.int();
+        if (b <= last or b > ceiling) return error.InvalidSave;
+        try g.complete_broadcasts.put(a, b, {});
+        last = b;
+    }
+    last = 0;
+    for (0..try i.count()) |_| {
+        const root = try i.int();
+        if (root <= last or !x.active.contains(root) or x.direct.contains(root)) return error.InvalidSave;
+        try g.uncertain_roots.put(a, root, {});
+        last = root;
+    }
+    if (i.pos != i.bytes.len) return error.InvalidSave;
+    if (g.uncertain_roots.count() == 0) {
+        if (ceiling != 0) return error.InvalidSave;
+    } else if (g.complete_broadcasts.count() >= ceiling) return error.InvalidSave;
 }
 
 /// A full restore's accounting baseline (chapter 9, Run accounting): every
@@ -4770,9 +4899,9 @@ test "an External-source Snapshot has the same State Fingerprint, and restores o
     defer g.deinit();
     const bytes = try save(&g, gpa, try g.groupFingerprint());
     defer gpa.free(bytes);
-    // Drop the `sources` section, the last, from the frame.
+    // Drop only the `sources` section, retaining Broadcast ancestry.
     const count_at = magic.len + 2 + version.language.len + 1 + 32 + 1 + 32 + 32;
-    try testing.expectEqual(@as(u8, 14), bytes[count_at]);
+    try testing.expectEqual(@as(u8, 15), bytes[count_at]);
     var i: In = .{ .bytes = bytes, .pos = count_at + 1 };
     for (0..13) |_| {
         i.pos += 2;
@@ -4780,9 +4909,13 @@ test "an External-source Snapshot has the same State Fingerprint, and restores o
         i.pos += 32 + len;
     }
     try testing.expectEqual(@backingInt(Section.sources), bytes[i.pos]);
-    const external = try gpa.dupe(u8, bytes[0..i.pos]);
+    const start = i.pos;
+    i.pos += 2;
+    const source_len = try i.int();
+    i.pos += 32 + source_len;
+    const external = try std.mem.concat(gpa, u8, &.{ bytes[0..start], bytes[i.pos..] });
     defer gpa.free(external);
-    external[count_at] = 13;
+    external[count_at] = 14;
     reseal(external);
     try testing.expectEqual(try stateFingerprint(bytes), try stateFingerprint(external));
     for ([_]Options{ .{}, .{ .variables_only = true }, .{ .reload_changed = true } }) |options| {

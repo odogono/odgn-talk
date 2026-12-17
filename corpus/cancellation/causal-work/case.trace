@@ -1,0 +1,30 @@
+# Unblessed: Causal Work cancellation (#2596); first blessing awaits human review.
+> load bell identity=94017197a09a36a3f824a0868901b9782cb528c6b3daf654aa34a2cdd4a22170
+> request d1 to=bell message=slow
+> deliver d2 to=bell message=leak
+> cancel-causal-work ids=["d2", "d2", "b90"]
+run outcome=cancelled delivery=d2 fuel=0 alloc=0
+> cancel-causal-work ids=[]
+> pump clock=2026-12-17T00:00:00Z
+seg bell/r1 start delivery=d1 handler=slow clause=1 fuel=15 alloc=0 state=208 end=wait until=2026-12-17T00:00:02Z
+pumped state=idle fuel=15 next=2026-12-17T00:00:02Z
+> deliver d3 to=bell message=leak
+> pump clock=2026-12-17T00:00:00Z
+seg bell/r2 start delivery=d3 handler=leak clause=1 fuel=15 alloc=0 state=400 end=wait until=2026-12-17T00:00:01Z
+pumped state=idle fuel=15 next=2026-12-17T00:00:01Z
+> cancel-causal-work ids=["d3"]
+run bell/r2 outcome=cancelled delivery=d3 handler=leak fuel=15 alloc=0
+> broadcast b1 message=leak
+> decide-broadcast b2 message=leak
+> cancel-causal-work ids=["b2", "b1"]
+broadcast-cancelled b1
+broadcast-cancelled b2
+decided b2 verdict=undecided
+> pump clock=2026-12-17T00:00:01Z
+pumped state=idle fuel=0 next=2026-12-17T00:00:02Z
+> pump clock=2026-12-17T00:00:02Z
+seg bell/r1 resume fuel=12 alloc=29 state=45 end=return
+run bell/r1 outcome=completed delivery=d1 handler=slow value="done" fuel=27 alloc=29
+pumped state=idle fuel=12
+> vars
+vars bell seen=["Slow."]

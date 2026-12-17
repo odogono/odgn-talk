@@ -68,24 +68,25 @@ func (e *HostError) Error() string
 type HostErrorCode string
 
 const (
-	ClockBackwards     HostErrorCode = "clock backwards"
-	ParentCycle        HostErrorCode = "parent cycle"
-	DuplicateObjectID  HostErrorCode = "duplicate object id"
-	NameReused         HostErrorCode = "name reused"
-	ReentrantCall      HostErrorCode = "reentrant call"
-	WrongGroup         HostErrorCode = "wrong group"
-	LibraryMismatch    HostErrorCode = "library mismatch"
-	ReservedName       HostErrorCode = "reserved name"
-	NotAdoptable       HostErrorCode = "not adoptable"
-	InvalidValue       HostErrorCode = "invalid value"
-	InvalidSave        HostErrorCode = "invalid save"
-	SaveMismatch       HostErrorCode = "save mismatch"
-	UnknownCall        HostErrorCode = "unknown call"
-	StateTooLarge      HostErrorCode = "state too large"
-	EffectsPending     HostErrorCode = "effects pending"
-	EffectStateUnknown HostErrorCode = "effect state unknown"
-	InvalidCheckpoint  HostErrorCode = "invalid checkpoint"
-	TargetRetired      HostErrorCode = "target retired"
+	ClockBackwards           HostErrorCode = "clock backwards"
+	ParentCycle              HostErrorCode = "parent cycle"
+	DuplicateObjectID        HostErrorCode = "duplicate object id"
+	NameReused               HostErrorCode = "name reused"
+	ReentrantCall            HostErrorCode = "reentrant call"
+	WrongGroup               HostErrorCode = "wrong group"
+	LibraryMismatch          HostErrorCode = "library mismatch"
+	ReservedName             HostErrorCode = "reserved name"
+	NotAdoptable             HostErrorCode = "not adoptable"
+	InvalidValue             HostErrorCode = "invalid value"
+	InvalidSave              HostErrorCode = "invalid save"
+	SaveMismatch             HostErrorCode = "save mismatch"
+	UnknownCall              HostErrorCode = "unknown call"
+	StateTooLarge            HostErrorCode = "state too large"
+	EffectsPending           HostErrorCode = "effects pending"
+	EffectStateUnknown       HostErrorCode = "effect state unknown"
+	InvalidCheckpoint        HostErrorCode = "invalid checkpoint"
+	TargetRetired            HostErrorCode = "target retired"
+	UnknownBroadcastAncestry HostErrorCode = "unknown broadcast ancestry"
 )
 
 // ErrMailboxFull is load shedding, not a bug: the Host decides whether to
@@ -134,10 +135,10 @@ func FromFloat(f float64) (Value, error)             // shortest round-trip digi
 func Dec(s string) (Value, error)                    // the `as number` grammar; more than 34 significant digits or |n| >= 1e34 is refused
 func Quantity(n Decimal, unit string) (Value, error) // unit as spelled in a Script ("kg", "GBP"); normalised (ADR 0022)
 func CivilDate(f DateFields) (Value, error)
-func ParseCivilDate(s string) (Value, error) // the `as civil date` grammar
+func ParseCivilDate(s string) (Value, error)             // the `as civil date` grammar
 func Instant(seconds int64, micros int32) (Value, error) // micros from 0 to 999999, or refused
-func InstantFromTime(t time.Time) Value // drops the monotonic reading and the zone, truncating toward the past to the microsecond
-func Bytes(b []byte) Value              // copied in
+func InstantFromTime(t time.Time) Value                  // drops the monotonic reading and the zone, truncating toward the past to the microsecond
+func Bytes(b []byte) Value                               // copied in
 func List(vs ...Value) Value
 
 // Range builds a range from two numbers, or two Quantities of one dimension,
@@ -1152,6 +1153,21 @@ type PumpOptions struct {
 // Pump's is "clock backwards". A game pauses by not pumping, and freezes time
 // by passing the same now.
 func (g *Group) Pump(now time.Time, o PumpOptions) (PumpResult, error) // now is truncated toward the past to the microsecond
+
+// CancelCausalWorkResult describes the sweep and the earliest surviving deadline.
+type CancelCausalWorkResult struct {
+	Reports      []Report
+	NextDeadline time.Time
+}
+
+// BroadcastCancelled ends an unexpanded Broadcast without selecting recipients.
+type BroadcastCancelled struct {
+	Broadcast BroadcastID
+}
+
+func (*BroadcastCancelled) isReport()
+
+func (g *Group) CancelCausalWork(ids []string) (CancelCausalWorkResult, error)
 
 type PumpResult struct {
 	State        GroupState

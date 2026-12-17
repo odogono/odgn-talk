@@ -579,6 +579,17 @@ optional = true
 is = "the control already blocked its Target during a Pump"
 
 [[record]]
+name = "cancel-causal-work"
+input = true
+ids = []
+is = "cancels Causal Work between Pumps"
+
+[[record.key]]
+key = "ids"
+type = "value"
+is = "the supplied Delivery and Broadcast ids in order"
+
+[[record]]
 name = "retire-target"
 input = true
 ids = []
@@ -1293,6 +1304,12 @@ is = "a `call failed` report, whose detail is left out"
 key = "op"
 type = "id"
 is = "the Operation, as `<granted name>.<operation>`"
+
+[[record]]
+name = "broadcast-cancelled"
+input = false
+ids = ["broadcast"]
+is = "a Broadcast cancelled before recipient selection"
 
 [[record]]
 name = "decided"

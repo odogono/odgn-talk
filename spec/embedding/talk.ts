@@ -45,7 +45,8 @@ export type HostErrorCode =
   | "reserved name" | "not adoptable" | "invalid value"
   | "invalid save" | "save mismatch" | "unknown call" | "state too large"
   | "effects pending" | "effect state unknown" | "invalid checkpoint"
-  | "target retired";
+  | "target retired"
+  | "unknown broadcast ancestry";
 
 /** Host misuse, refused at the call that made it (09-embedding.md). */
 export declare class HostError extends Error {
@@ -811,6 +812,7 @@ export interface PumpOptions {
   fuelSlice?: number; // per Script, per Pump
   fuelCap?: number;   // across the Group
 }
+export interface CancelCausalWorkResult { reports: Report[]; nextDeadline?: bigint }
 export interface PumpResult {
   state: "idle" | "sliced" | "stopped" | "rewound"; // rewound: a Rewind landed, and the Pump returned at once
   nextDeadline?: bigint;
@@ -854,6 +856,8 @@ export interface Group {
   cancelTarget(o: HostObject): void;
   /** Queued. Cancels the Target's work and disposes it permanently (embedding/target-retirement.md). */
   retireTarget(o: HostObject): void;
+  /** Worker. Ends selected Causal Work between Pumps. */
+  cancelCausalWork(ids: readonly string[]): CancelCausalWorkResult;
   /** Queued. Returns the delivery id. Throws MailboxFull or HostError. */
   deliver(to: HostObject, m: Message): string;
   /**
@@ -1021,6 +1025,7 @@ export interface CausalWork {
 export type Report =
   | { kind: "host error"; code: HostErrorCode; detail?: string; delivery?: string } // drain-time Host refusal; detail is outside parity; delivery names a refused Delivery, Request or Decision
   | ChargeResult
+  | { kind: "broadcast cancelled"; broadcast: string }
   | RunStarted | RunDiscarded | RunAccounting | CausalWork
   | {
       kind: "run end";

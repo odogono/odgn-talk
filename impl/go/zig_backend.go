@@ -101,12 +101,13 @@ var zigFeatures = []string{"paused-inputs-v1", "abandoned-before-needs-v1", "cro
 const (
 	zigLiveRunsFeature         = "live-runs-v1"
 	zigTargetHoldsFeature      = "target-holds-v1"
+	zigCausalWorkFeature       = "cancel-causal-work-v1"
 	zigTargetRetirementFeature = "target-retirement-v1"
 )
 
 // zigOptionalFeatures are used when the guest offers them: Object Collection
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
-var zigOptionalFeatures = []string{zigLiveRunsFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
+var zigOptionalFeatures = []string{zigLiveRunsFeature, zigCausalWorkFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
 func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
@@ -921,6 +922,7 @@ func (b *Group) checkHello() error {
 	}
 	b.reg.load = negotiated[generated.EnvelopeFeatureLoadFieldsV1]
 	b.reg.liveRuns = negotiated[zigLiveRunsFeature]
+	b.reg.causalWork = negotiated[zigCausalWorkFeature]
 	b.reg.targetHolds = negotiated[zigTargetHoldsFeature]
 	b.reg.targetRetirement = negotiated[zigTargetRetirementFeature]
 	b.reg.elements = negotiated["object-elements-v1"]

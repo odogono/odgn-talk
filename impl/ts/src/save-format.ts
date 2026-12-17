@@ -6,10 +6,10 @@ import { HostError } from './errors';
 import { Sha256, sha256Bytes } from './sha256';
 
 export const saveMagic = 'NTSV';
-/** The save format this Core writes; it also reads versions 1–6 (chapter 10). */
-export const saveFormat = 7;
+/** The save format this Core writes; it also reads versions 1–7 (chapter 10). */
+export const saveFormat = 8;
 
-/** The sections, by tag. Every one but `sources` is required. */
+/** The sections, by tag. Optional tags are listed below. */
 export const saveSections = {
   texts: 1,
   group: 2,
@@ -26,12 +26,16 @@ export const saveSections = {
   accounting: 13,
   sources: 14,
   suspension: 15,
+  broadcastAncestry: 16,
+  recordedInputs: 17,
 } as const;
 const lastRequired = saveSections.accounting;
-const isKnown = (tag: number) => tag >= 1 && tag <= saveSections.suspension;
+const isKnown = (tag: number) => tag >= 1 && tag <= saveSections.recordedInputs;
 /** Whether a section is one of the known optional ones. */
 export const isOptionalKnown = (tag: number) =>
-  tag === saveSections.sources || tag === saveSections.suspension;
+  tag === saveSections.recordedInputs ||
+  tag === saveSections.sources ||
+  tag === saveSections.suspension;
 
 export const invalidSave = (): never => {
   throw new HostError('invalid save');
@@ -587,7 +591,8 @@ const readFrames = (bytes: Uint8Array, bodies: boolean): ReadSave => {
   // an Operation's `ask for` (ADR 0185), version 4 adds Join mode and
   // `join won` (ADR 0199), and version 5 adds the `stepped iterator` slot
   // variant (ADR 0200). Version 6 adds Target Holds (ADR 0206), and version
-  // 7 Target Retirement (ADR 0207). Earlier saves read without them.
+  // 7 Target Retirement (ADR 0207). Version 8 adds Broadcast ancestry
+  // and the recorded input prefix (ADR 0210).
   const version = r.uint();
   if (version < 1 || version > saveFormat) {
     throw new HostError('save mismatch');
@@ -632,6 +637,12 @@ const readFrames = (bytes: Uint8Array, bodies: boolean): ReadSave => {
     if (!known.has(tag)) {
       invalid();
     }
+  }
+  if (
+    known.has(saveSections.broadcastAncestry) !== version >= 8 ||
+    (version < 8 && known.has(saveSections.recordedInputs))
+  ) {
+    invalid();
   }
   if (
     !sameBytes(

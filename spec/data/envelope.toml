@@ -504,6 +504,14 @@ fields = [
   { name = "status", kind = "text", required = false },
 ]
 
+[[reports]]
+tag = 0x0d
+name = "broadcast cancelled"
+direction = "guest-to-host"
+fields = [
+  { name = "broadcast", kind = "text", required = true },
+]
+
 [settlement]
 fields = [
   { name = "call", kind = "text", required = true },

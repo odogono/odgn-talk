@@ -10,18 +10,19 @@ import (
 )
 
 const (
-	StateTooLarge      HostErrorCode = "state too large"
-	EffectsPending     HostErrorCode = "effects pending"
-	InvalidSave        HostErrorCode = "invalid save"
-	SaveMismatch       HostErrorCode = "save mismatch"
-	UnknownCall        HostErrorCode = "unknown call"
-	ClockBackwards     HostErrorCode = "clock backwards"
-	NameReused         HostErrorCode = "name reused"
-	ReentrantCall      HostErrorCode = "reentrant call"
-	WrongGroup         HostErrorCode = "wrong group"
-	EffectStateUnknown HostErrorCode = "effect state unknown"
-	InvalidCheckpoint  HostErrorCode = "invalid checkpoint"
-	TargetRetired      HostErrorCode = "target retired"
+	StateTooLarge            HostErrorCode = "state too large"
+	EffectsPending           HostErrorCode = "effects pending"
+	InvalidSave              HostErrorCode = "invalid save"
+	SaveMismatch             HostErrorCode = "save mismatch"
+	UnknownCall              HostErrorCode = "unknown call"
+	ClockBackwards           HostErrorCode = "clock backwards"
+	NameReused               HostErrorCode = "name reused"
+	ReentrantCall            HostErrorCode = "reentrant call"
+	WrongGroup               HostErrorCode = "wrong group"
+	EffectStateUnknown       HostErrorCode = "effect state unknown"
+	InvalidCheckpoint        HostErrorCode = "invalid checkpoint"
+	TargetRetired            HostErrorCode = "target retired"
+	UnknownBroadcastAncestry HostErrorCode = "unknown broadcast ancestry"
 )
 
 type Core struct {

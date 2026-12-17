@@ -152,8 +152,7 @@ func TestZigBackendRestoresFormat1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prior := parseZigSave(t, saved)
-	prior.format = 1
+	prior := parseZigSave(t, saved).legacy(t, 1)
 	restored, _, err := New().Restore(prior.encode(), RestoreOptions{})
 	if err != nil || restored == nil {
 		t.Fatalf("format 1 save refused: %v", err)

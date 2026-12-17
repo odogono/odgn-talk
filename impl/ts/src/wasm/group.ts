@@ -599,6 +599,16 @@ export class WasmGroup implements Group {
     return this.#exchange.waiting(id, o?.signal);
   }
 
+  cancelCausalWork(ids: readonly string[]) {
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) {
+      throw new HostError('invalid value');
+    }
+    if (!this.#session.causalWork) {
+      throw new Error('talk.wasm lacks cancel-causal-work-v1');
+    }
+    return this.#exchange.cancelCausalWork(ids);
+  }
+
   pump(now: bigint, o?: PumpOptions): PumpResult {
     return this.#exchange.pump(now, o);
   }

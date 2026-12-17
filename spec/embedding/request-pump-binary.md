@@ -117,11 +117,12 @@ using Nothing for absent fields and retaining ordinary nested record shapes:
 | `0a` | decided | guest-to-host | delivery, broadcast, verdict, vetoes, undecided |
 | `0b` | host error | guest-to-host | code, detail, delivery |
 | `0c` | charge result | guest-to-host | request, call, fuel, status |
+| `0d` | broadcast cancelled | guest-to-host | broadcast |
 
 <!-- end -->
 
-The [staged Broadcast cancellation Report](causal-work-cancellation.md#message-layer)
-reserves tag `0d` in this catalogue. Only the separate worker returns it.
+The [Broadcast cancellation Report](causal-work-cancellation.md#message-layer)
+uses tag `0d` in this catalogue. Only the separate worker returns it.
 
 A common-case-only prototype is not an acceptance result.
 
@@ -160,7 +161,7 @@ A Report Value the Core cannot encode is Nothing.
 | `args` | `values` |
 | `at` | `record` |
 | `automatic` | `bool` |
-| `broadcast` | `bool` (decide); `text` (run end, decided) |
+| `broadcast` | `bool` (decide); `text` (run end, decided, broadcast cancelled) |
 | `call` | `text` |
 | `capability` | `text` |
 | `charged` | `uint` |

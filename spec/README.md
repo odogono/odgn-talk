@@ -40,7 +40,7 @@ Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-st
 
 ## Causal Work cancellation
 
-[Causal Work cancellation](embedding/causal-work-cancellation.md) lets the Host end work by Root Delivery or Broadcast between Pumps. [ADR 0210](../docs/adr/0210-cancelling-causal-work-between-pumps.md) gives the rationale. The [handoff](../docs/handoffs/2596-causal-work-cancellation.md) identifies the staged interfaces, catalogues and conformance cases.
+[Causal Work cancellation](embedding/causal-work-cancellation.md) lets the Host end work by Root Delivery or Broadcast between Pumps. [ADR 0210](../docs/adr/0210-cancelling-causal-work-between-pumps.md) gives the rationale. The [handoff](../docs/handoffs/2596-causal-work-cancellation.md) tracks conformance review and supporting releases.
 
 ## Live Runs
 

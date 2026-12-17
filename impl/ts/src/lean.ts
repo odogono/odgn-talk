@@ -83,6 +83,7 @@ export {
   type LoadOptions,
   type Message,
   type PumpOptions,
+  type CancelCausalWorkResult,
   type PumpResult,
   type Report,
   type EffectFailure,

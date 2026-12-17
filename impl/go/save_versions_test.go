@@ -75,6 +75,46 @@ func parseZigSave(t *testing.T, saved []byte) zigSave {
 	return z
 }
 
+// legacy removes version 8's ancestry and recorded prefix from a fixture
+// and recomputes the State Fingerprint over the remaining required frames.
+func (z zigSave) legacy(t *testing.T, version uint64) zigSave {
+	t.Helper()
+	r := bytes.NewReader(z.sections)
+	count, err := binary.ReadUvarint(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := sha256.New()
+	for index := uint64(0); index < count; index++ {
+		start := len(z.sections) - r.Len()
+		tag, _ := r.ReadByte()
+		flags, _ := r.ReadByte()
+		if tag == 16 {
+			z.sections = append(binary.AppendUvarint(nil, index), z.sections[1:start]...)
+			z.format = version
+			z.state = state.Sum(nil)
+			return z
+		}
+		length, err := binary.ReadUvarint(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := make([]byte, sha256.Size)
+		if _, err := io.ReadFull(r, digest); err != nil {
+			t.Fatal(err)
+		}
+		if flags == 0 {
+			state.Write([]byte{tag})
+			state.Write(digest)
+		}
+		if _, err := r.Seek(int64(length), io.SeekCurrent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Fatal("missing version 8 section")
+	return z
+}
+
 // encode writes the save with its body digest made good again, over each
 // section frame that still parses.
 func (z zigSave) encode() []byte {

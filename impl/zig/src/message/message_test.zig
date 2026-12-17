@@ -353,6 +353,18 @@ test "incoming frames have no nesting cap and preserve the Session" {
     _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"ignored\":\"{s}\\\"\\\\\"}}", .{ 4, text }));
 }
 
+test "causal cancellation requires paused inputs and early abandonment in the same hello" {
+    const s = Session.init(std.testing.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"abandoned-before-needs-v1\"]}}", .{1}));
+    try std.testing.expectEqualStrings("protocol error", try errKind(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"cancel-causal-work-v1\",\"paused-inputs-v1\"]}}", .{2})));
+    try std.testing.expectEqualStrings("protocol error", try errKind(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"cancel-causal-work-v1\",\"abandoned-before-needs-v1\"]}}", .{3})));
+    try std.testing.expectEqualStrings("protocol error", try errKind(try c.send("{{\"m\":\"cancel-causal-work\",\"ref\":{d},\"group\":\"g\",\"ids\":[]}}", .{4})));
+    try std.testing.expect(!s.causal_work);
+}
+
 test "each hello requesting Target Holds must also request paused inputs" {
     const s = Session.init(std.testing.allocator).?;
     defer s.deinit();
@@ -3608,6 +3620,7 @@ fn reportSample(a: Allocator, comptime kind: std.meta.Tag(machine.report.Report)
     const R = machine.report;
     const ancestry: R.Ancestry = .{ .root = "d1", .parent_run = "r1", .parent_call = "c1" };
     return switch (kind) {
+        .broadcast_cancelled => .{ .broadcast_cancelled = "b1" },
         .charge_result => .{ .charge_result = .{ .request = "q1", .call = "c1", .fuel = 7, .status = .accepted } },
         .run_end => .{ .run_end = .{
             .script = "s",

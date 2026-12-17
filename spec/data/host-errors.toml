@@ -82,3 +82,7 @@ raised_when = "A checkpoint's routing state is missing, unreadable or doesn't ma
 [[error]]
 code = "target retired"
 raised_when = "A Delivery, Request or Decision is addressed to a retired Host Object ([Target Retirement](embedding/target-retirement.md#host-sends))"
+
+[[error]]
+code = "unknown broadcast ancestry"
+raised_when = "A Broadcast selection could include work of uncertain origin in a [legacy save](embedding/causal-work-cancellation.md#save-and-restore)"

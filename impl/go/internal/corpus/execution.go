@@ -180,7 +180,7 @@ func (executionBackend) Support(c Case) string {
 				}
 			}
 		}
-		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|hold-target|release-target|cancel-target|retire-target|block-target|dispose|set-parent|call-value|", "|"+r.Name+"|") {
+		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|hold-target|release-target|cancel-target|cancel-causal-work|retire-target|block-target|dispose|set-parent|call-value|", "|"+r.Name+"|") {
 			return r.Name + " replay belongs to a later Go step"
 		}
 	}
@@ -449,6 +449,16 @@ func (x *executionReplay) apply(i int) error {
 			deliveries[string(id)] = &replayDelivery{cancel: cancel, done: pending.Done()}
 		} else {
 			if _, ok := err.(*talk.HostError); !ok && err != talk.ErrMailboxFull {
+				return err
+			}
+		}
+	case "cancel-causal-work":
+		var ids []string
+		for _, item := range fields["ids"].Value.Items() {
+			ids = append(ids, item.Text())
+		}
+		if _, err := x.g.CancelCausalWork(ids); err != nil {
+			if e, ok := err.(*talk.HostError); !ok || (e.Code != talk.InvalidValue && e.Code != talk.UnknownBroadcastAncestry) {
 				return err
 			}
 		}

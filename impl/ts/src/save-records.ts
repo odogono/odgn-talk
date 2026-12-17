@@ -404,8 +404,16 @@ export type GroupRecord = {
   timers: number;
 };
 
+export type BroadcastAncestry = {
+  associations: { broadcast: number; root: number }[];
+  ceiling: number;
+  complete: number[];
+  uncertain: number[];
+};
+
 /** Every section's records. */
 export type SaveRecords<V> = {
+  broadcastAncestry: BroadcastAncestry;
   calls: CallRecord<V>[];
   changedRoots: number[];
   decisions: { deferred: Deferred<V>[]; open: OpenBroadcast<V>[] };
@@ -416,6 +424,7 @@ export type SaveRecords<V> = {
   libraries: LibraryRecord[];
   objects: ObjectRecord[];
   perScript: number[];
+  recordedInputs: number;
   runs: RunRecord<V>[];
   scripts: ScriptRecord<V>[];
   sources: { extensions: string[]; source: string }[] | undefined;
@@ -1108,6 +1117,18 @@ export class RecordWriter<V> {
     this.w.list(ss, (w, s) =>
       w.text(s.source).list(s.extensions, (w, e) => w.text(e)),
     );
+  }
+
+  broadcastAncestry(x: BroadcastAncestry) {
+    this.w.list(x.associations, (w, a) => w.uint(a.root).uint(a.broadcast));
+    this.w
+      .uint(x.ceiling)
+      .list(x.complete, (w, id) => w.uint(id))
+      .list(x.uncertain, (w, id) => w.uint(id));
+  }
+
+  recordedInputs(count: number) {
+    this.w.uint(count);
   }
 
   suspension(forbidden: readonly number[]) {
@@ -1866,6 +1887,19 @@ export class RecordReader<V> {
       source: r.text(),
       extensions: r.list(r => r.text()),
     }));
+  }
+
+  broadcastAncestry(): BroadcastAncestry {
+    return {
+      associations: this.r.list(r => ({ root: r.uint(), broadcast: r.uint() })),
+      ceiling: this.r.uint(),
+      complete: this.r.list(r => r.uint()),
+      uncertain: this.r.list(r => r.uint()),
+    };
+  }
+
+  recordedInputs() {
+    return this.r.uint();
   }
 
   suspension(): number[] {

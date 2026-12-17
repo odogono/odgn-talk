@@ -18,9 +18,10 @@ import (
 var ErrMailboxFull error = errors.New("mailbox full")
 
 type Group struct {
-	traceMu    sync.Mutex
-	traceQueue []string
-	recording  bool
+	refreshDeadline func(time.Time)
+	traceMu         sync.Mutex
+	traceQueue      []string
+	recording       bool
 
 	mu        sync.Mutex
 	core      *Core

@@ -1079,10 +1079,9 @@ const applyState = (
         action.state.blocks = (action.state.blocks ?? 0) + 1;
       }
     }
-    if (inputs.some(i => i.action.k === 'target')) {
-      for (const input of inputs) {
-        input.traced = true;
-      }
+    host.accounting.restoreBroadcasts(state.save.broadcastAncestry);
+    for (const input of inputs.slice(0, state.save.recordedInputs)) {
+      input.traced = true;
     }
     host.setInputs(inputs);
     for (const x of restored) {

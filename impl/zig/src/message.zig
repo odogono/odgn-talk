@@ -377,6 +377,7 @@ pub const Session = struct {
     target_holds: bool = false,
     /// `target-retirement-v1`: admit `retire-target`, with Target Holds (#2573).
     target_retirement: bool = false,
+    causal_work: bool = false,
     /// `object-elements-v1`: Object Kinds may declare a collection (#1143).
     object_elements: bool = false,
     /// OOM inside a Host function, which cannot report it there.
@@ -1623,6 +1624,10 @@ fn outcomeWord(outcome: machine.report.Outcome) []const u8 {
 /// record, never core-marked), `map`/`endMap` and `list`/`item`/`endList`.
 pub fn reportFields(e: anytype, report: machine.report.Report, climbed: bool) Allocator.Error!void {
     switch (report) {
+        .broadcast_cancelled => |id| {
+            try e.key("broadcast");
+            try e.text(id);
+        },
         .charge_result => |r| {
             try e.key("request");
             try e.text(r.request);
@@ -2285,7 +2290,7 @@ fn helloReply(s: *Session, ref: i64) []u8 {
     o.raw(",\"saveFormat\":") catch {};
     o.text(v.save_format) catch return oomReply();
     o.raw(",\"features\":[\"paused-inputs-v1\",\"abandoned-before-needs-v1\",\"crossing-trace-v1\",\"climb-v1\",\"function-gone-v1\",\"function-metadata-v1\",\"core-message-v1\",\"standard-refinements-v1\",\"restore-bindings-v1\",\"analysis-v1\",\"group-exchanges-v1\",\"object-elements-v1\",\"queued-inputs-v1\",\"live-runs-v1\"") catch return oomReply();
-    o.raw(",\"target-holds-v1\",\"target-retirement-v1\"") catch return oomReply();
+    o.raw(",\"target-holds-v1\",\"target-retirement-v1\",\"cancel-causal-work-v1\"") catch return oomReply();
     if (builtin.target.os.tag == .wasi) o.raw(",\"chunked-wasi-v1\"") catch return oomReply();
     if (s.inline_io != null) o.raw(",\"inline-inputs-v1\"") catch return oomReply();
     if (s.extension) |e| {
@@ -3263,6 +3268,7 @@ fn libraryInputReply(s: *Session, msg: Json, ref: i64, is_replace: bool) []u8 {
 
 /// A Reload or library replacement to start, or one paused to go on with.
 const Work = union(enum) {
+    causal: []const []const u8,
     reload: struct { script: *machine.Script, source: []const u8, carry: bool, keep_mailbox: bool },
     replace: struct { library: *machine.Library, carry: bool, keep_mailbox: bool },
     resume_work,
@@ -3279,6 +3285,7 @@ fn runWork(s: *Session, ref: i64, entry: *GroupEntry, work: Work) []u8 {
     const c = s.core;
     s.x.start(entry, .work);
     const outcome: machine.Group.Resumed = switch (work) {
+        .causal => |ids| .{ .causal = mg.cancelCausalWork(ids) catch |err| return workError(s, ref, entry, talk.status(err)) },
         .reload => |x| .{ .reload = mg.reload(x.script, x.source, x.carry, x.keep_mailbox) catch |e| return workError(s, ref, entry, talk.status(e)) },
         .replace => |x| blk: {
             // Room for every Library it could recompile, which the Core
@@ -3291,11 +3298,13 @@ fn runWork(s: *Session, ref: i64, entry: *GroupEntry, work: Work) []u8 {
     };
     entry.group.flush();
     const paused = switch (outcome) {
+        .causal => |r| r == .paused,
         .reload => |r| r == .paused,
         .replace => |r| r == .paused,
     };
     if (paused) return pausedReply(s, ref);
     switch (outcome) {
+        .causal => {},
         .reload => |r| switch (r) {
             .reloaded => {},
             .refused => return workRefused(s, ref, entry),
@@ -3324,6 +3333,13 @@ fn runWork(s: *Session, ref: i64, entry: *GroupEntry, work: Work) []u8 {
     defer held.deinit();
     o.climbed = entry.climb;
     writeHeld(&o, &held) catch return oomReply();
+    if (outcome == .causal) {
+        if (mg.nextInstant()) |at| {
+            o.raw(",\"nextDeadline\":") catch return oomReply();
+            o.instant(s.gpa, at) catch return oomReply();
+        }
+        if (outcome.causal == .ready) o.raw(",\"ready\":true") catch return oomReply();
+    }
     return holdForReleases(s, ref, entry, finishOk(s, &o, entry), .ok);
 }
 
@@ -4482,7 +4498,7 @@ fn handleMessage(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const
     // running, then reached this boundary before servicing its queued frame.
     if (s.inline_inputs and (asBool(field(msg, "refuseWorker")) orelse false)) {
         const entry = groupOf(s, msg) orelse return hostError(s.gpa, ref, .invalid_value);
-        if (!messageIn(m, &.{ "reload", "extend", "add-library", "replace-library", "pump", "save", "fingerprint", "state-fingerprint", "live-runs", "inspect", "grants", "counters" })) return protocolError(s.gpa, ref, "refuseWorker requires a worker message");
+        if (!messageIn(m, &.{ "reload", "extend", "add-library", "replace-library", "cancel-causal-work", "pump", "save", "fingerprint", "state-fingerprint", "live-runs", "inspect", "grants", "counters" })) return protocolError(s.gpa, ref, "refuseWorker requires a worker message");
         recordWorkerRefusal(s, entry, msg, m);
         return hostError(s.gpa, ref, .reentrant_call);
     }
@@ -4495,6 +4511,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
         if (field(msg, "features")) |features| {
             if (features != .array) return protocolError(s.gpa, ref, "features must be text names");
             var early = s.early_abandoned;
+            var requested_early = false;
             var crossing_trace = s.crossing_trace;
             var climb = s.climb;
             var gone = s.gone;
@@ -4506,6 +4523,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             var group_exchanges = s.group_exchanges;
             var target_holds = false;
             var target_retirement = false;
+            var causal_work = false;
             var paused_inputs = false;
             var object_elements = s.object_elements;
             var queued_inputs = s.queued_inputs;
@@ -4531,6 +4549,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     queue_fields = true;
                 } else if (std.mem.eql(u8, name, "abandoned-before-needs-v1")) {
                     early = true;
+                    requested_early = true;
                 } else if (std.mem.eql(u8, name, "crossing-trace-v1")) {
                     crossing_trace = true;
                 } else if (std.mem.eql(u8, name, "climb-v1")) {
@@ -4561,6 +4580,8 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     target_holds = true;
                 } else if (std.mem.eql(u8, name, "target-retirement-v1")) {
                     target_retirement = true;
+                } else if (std.mem.eql(u8, name, "cancel-causal-work-v1")) {
+                    causal_work = true;
                 } else if (std.mem.eql(u8, name, "paused-inputs-v1")) {
                     paused_inputs = true;
                 } else if (std.mem.eql(u8, name, "standard-refinements-v1")) {
@@ -4571,6 +4592,8 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             if (queue_fields and !request_pump) return protocolError(s.gpa, ref, "queue-fields-v1 needs request-pump-fields-v1");
             if (target_holds and !paused_inputs) return protocolError(s.gpa, ref, "target-holds-v1 needs paused-inputs-v1");
             if (target_retirement and !target_holds) return protocolError(s.gpa, ref, "target-retirement-v1 needs target-holds-v1");
+            if (causal_work and (!paused_inputs or !requested_early)) return protocolError(s.gpa, ref, "cancel-causal-work-v1 needs paused-inputs-v1 and abandoned-before-needs-v1");
+            if (causal_work) s.causal_work = true;
             if (target_holds) s.target_holds = true;
             if (target_retirement) s.target_retirement = true;
             s.request_pump = request_pump;
@@ -4661,6 +4684,15 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
         return compileLibraryReply(s, msg, ref);
     } else if (std.mem.eql(u8, m, "add-library")) {
         return libraryInputReply(s, msg, ref, false);
+    } else if (std.mem.eql(u8, m, "cancel-causal-work")) {
+        if (!s.causal_work) return protocolError(s.gpa, ref, "cancel-causal-work-v1 required");
+        const entry = groupOf(s, msg) orelse return hostError(s.gpa, ref, .invalid_value);
+        const given = field(msg, "ids") orelse return hostError(s.gpa, ref, .invalid_value);
+        if (given != .array) return hostError(s.gpa, ref, .invalid_value);
+        const ids = s.gpa.alloc([]const u8, given.array.items.len) catch return oomReply();
+        defer s.gpa.free(ids);
+        for (given.array.items, ids) |item, *slot| slot.* = asText(item) orelse return hostError(s.gpa, ref, .invalid_value);
+        return runWork(s, ref, entry, .{ .causal = ids });
     } else if (std.mem.eql(u8, m, "replace-library")) {
         return libraryInputReply(s, msg, ref, true);
     } else if (std.mem.eql(u8, m, "reload")) {
@@ -4763,7 +4795,7 @@ pub const PausedWorker = exchange.Paused(*GroupEntry);
 fn pausedAdmission(s: *Session, msg: Json, ref: i64, m: []const u8, paused: PausedWorker) []u8 {
     // An inline round's Load reaches here as JSON; a worker, it is never
     // admitted.
-    const input: exchange.Input = if (messageIn(m, &.{ "load", "reload", "extend", "add-library", "replace-library", "pump", "save", "fingerprint", "state-fingerprint", "live-runs", "inspect", "grants", "counters" }))
+    const input: exchange.Input = if (messageIn(m, &.{ "load", "reload", "extend", "add-library", "replace-library", "cancel-causal-work", "pump", "save", "fingerprint", "state-fingerprint", "live-runs", "inspect", "grants", "counters" }))
         .worker
     else if (messageIn(m, &.{ "deliver", "request", "broadcast", "decide", "call", "set-parent", "dispose", "hold-target", "release-target", "cancel-target", "retire-target", "stop", "cancel-run", "rewind-run", "revoke", "answer", "fail", "cancel-delivery", "cancel-correlated", "queued-inputs", "request-charge", "settle", "object", "libraries" }))
         .admitted
@@ -4806,6 +4838,17 @@ pub fn leavePaused(s: *Session, held: Paused) void {
 
 fn recordWorkerRefusal(s: *Session, entry: *GroupEntry, msg: Json, m: []const u8) void {
     const g = &entry.group.group;
+    if (std.mem.eql(u8, m, "cancel-causal-work")) {
+        const xs = field(msg, "ids") orelse return;
+        if (xs != .array) return;
+        const ids = s.gpa.alloc([]const u8, xs.array.items.len) catch return;
+        defer s.gpa.free(ids);
+        for (xs.array.items, ids) |v, *slot| slot.* = asText(v) orelse return;
+        g.traceCausal(ids);
+        g.write("refused code=\"reentrant call\"\n", .{});
+        return;
+    }
+
     if (std.mem.eql(u8, m, "pump")) {
         const now = model.dates.parseInstant(asText(field(msg, "now")) orelse return) catch return;
         g.refuseWorker(.{ .pump = .{ .now = now, .slice = asInt(field(msg, "fuelSlice")) orelse 0, .cap = asInt(field(msg, "fuelCap")) orelse 0 } });

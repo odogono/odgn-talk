@@ -113,6 +113,7 @@ import {
   type Library,
   type OperationRef,
 } from './library';
+import { refreshDeadline } from './driver-deadline';
 import { idList, recordLine, traceValue } from './trace';
 import { ScriptError as OpScriptError } from './operations';
 import {
@@ -314,6 +315,7 @@ export type EffectFailure = {
   status: 'failed' | 'unknown';
 };
 export type Report =
+  | { broadcast: string; kind: 'broadcast cancelled' }
   | AccountingReport
   | ChargeResult
   | {
@@ -369,6 +371,10 @@ export type Report =
     }
   | ({ kind: 'decided' } & Decided);
 type RunEnd = Extract<Report, { kind: 'run end' }>;
+export type CancelCausalWorkResult = {
+  nextDeadline?: bigint;
+  reports: Report[];
+};
 export type PumpResult = {
   fuelUsed: number;
   /** The earliest deadline the next Pump could fire, if there is one. */
@@ -1036,29 +1042,38 @@ export class TsGroup implements Group {
     });
     // A saved target control needs its FIFO position as well as any early
     // block. Do not select Broadcast recipients before the actual drain.
-    if (this.trace && this.inputs.some(i => i.action.k === 'target')) {
-      for (const input of this.inputs.slice()) {
-        if (input.traced) {
-          continue;
-        }
-        const a = input.action;
-        input.traced = true;
-        this.trace(
-          a.k === 'broadcast'
-            ? recordLine(
-                a.decision ? 'decide-broadcast' : 'broadcast',
-                [a.id],
-                messageFields(a.m),
-                true,
-              )
-            : typeof input.line === 'string'
-              ? input.line
-              : input.line(),
-        );
-      }
+    if (this.inputs.some(i => i.action.k === 'target')) {
+      this.traceAdmissions(this.inputs.slice());
     }
     this.trace?.(recordLine('save', [id], [], true));
     return bytes;
+  }
+
+  private traceAdmissions(inputs: readonly QueuedInput[]) {
+    for (const input of inputs) {
+      if (input.traced) {
+        continue;
+      }
+      const a = input.action;
+      input.traced = true;
+      this.trace?.(
+        a.k === 'broadcast'
+          ? recordLine(
+              a.decision ? 'decide-broadcast' : 'broadcast',
+              [a.id],
+              messageFields(a.m),
+              true,
+            )
+          : typeof input.line === 'string'
+            ? input.line
+            : input.line(),
+      );
+      if (a.k === 'refusal') {
+        this.trace?.(
+          recordLine('refused', [], [['code', JSON.stringify(a.code)]]),
+        );
+      }
+    }
   }
 
   /** Worker. Refused as a save would be, but writes no Trace record. */
@@ -1482,8 +1497,10 @@ export class TsGroup implements Group {
     }
   }
 
-  private cancelQueued(s: ScriptState, d: Delivery) {
-    s.queue = s.queue.filter(q => q !== d);
+  private cancelQueued(s: ScriptState | null, d: Delivery) {
+    if (s) {
+      s.queue = s.queue.filter(q => q !== d);
+    }
     d.unsubscribe?.();
     if (d.id) {
       this.trace?.(
@@ -1502,7 +1519,7 @@ export class TsGroup implements Group {
       );
       this.drainReports.push({
         kind: 'run end',
-        script: s.name,
+        script: s?.name ?? '',
         ...(d.id ? { delivery: d.id } : {}),
         ...(d.broadcast ? { broadcast: d.broadcast } : {}),
         outcome: 'cancelled',
@@ -1512,7 +1529,7 @@ export class TsGroup implements Group {
     }
     this.seal(d, {
       verdict: 'undecided',
-      undecided: { script: s.name, outcome: 'cancelled' },
+      undecided: { script: s?.name ?? '', outcome: 'cancelled' },
     });
     this.answer(d, { kind: 'cancelled' });
   }
@@ -1535,9 +1552,106 @@ export class TsGroup implements Group {
     );
   }
 
+  private cancellingWork = false;
+
+  private nextDeadline() {
+    const next = this.waits.next();
+    if (next === null || isInstant(next)) {
+      return next;
+    }
+    return this.lastClock !== null && next < this.lastClock
+      ? this.lastClock
+      : null;
+  }
+
+  cancelCausalWork(ids: readonly string[]): CancelCausalWorkResult {
+    this.worker();
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) {
+      throw new HostError('invalid value');
+    }
+    const line = recordLine(
+      'cancel-causal-work',
+      [],
+      [['ids', traceValue(listValues(ids.map(id => text(id))))]],
+      true,
+    );
+    const invalid = ids.some(id => !/^[bd][1-9]\d*$/.test(id));
+    const code = invalid
+      ? 'invalid value'
+      : ids.some(id => this.accounting.ambiguous(id))
+        ? 'unknown broadcast ancestry'
+        : null;
+    if (code) {
+      this.recordRefusal(line, code);
+      throw new HostError(code);
+    }
+    const roots = new Set(ids);
+    for (const [root, b] of this.accounting.broadcasts) {
+      if (roots.has(b)) {
+        roots.add(root);
+      }
+    }
+    const inputs = this.inputs.slice();
+    const selected = new Set(
+      inputs.filter(({ action: a }) =>
+        a.k === 'delivery'
+          ? roots.has(this.ancestry(a.delivery).rootDelivery)
+          : a.k === 'broadcast' && roots.has(a.id),
+      ),
+    );
+    const parked = this.scripts.flatMap(s => s.parked.map(r => ({ s, r })));
+    const reports: Report[] = [];
+    const previous = this.drainReports;
+    this.drainReports = reports;
+    this.cancellingWork = true;
+    try {
+      this.traceAdmissions(inputs);
+      this.trace?.(line);
+      this.sweepWork((_, d) => roots.has(this.ancestry(d).rootDelivery));
+      if (!this.effectStateUnknown) {
+        for (const input of selected) {
+          const a = input.action;
+          if (a.k === 'delivery') {
+            if (a.state) {
+              a.state.incoming--;
+            }
+            this.cancelQueued(a.state, a.delivery);
+          } else if (a.k === 'broadcast') {
+            this.trace?.(recordLine('broadcast-cancelled', [a.id], []));
+            reports.push({ kind: 'broadcast cancelled', broadcast: a.id });
+            if (a.decision) {
+              a.decision.discarded = true;
+              this.reportDecision(a.decision);
+            }
+          }
+        }
+        this.setInputs(this.inputs.filter(i => !selected.has(i)));
+      }
+      this.flushAccounting(reports);
+    } finally {
+      this.drainReports = previous;
+      this.cancellingWork = false;
+    }
+    const next = this.nextDeadline();
+    refreshDeadline(this, next ?? undefined);
+    if (
+      this.onReady &&
+      parked.some(
+        ({ s, r }) => s.queue.includes(r) && !this.blocked(s, r.delivery),
+      )
+    ) {
+      queueMicrotask(() => this.onReady?.());
+    }
+    return { reports, ...(next === null ? {} : { nextDeadline: next }) };
+  }
+
   private cancelTargetWork(state: ObjectState) {
+    this.sweepWork((s, d) => this.targetOf(s, d) === state);
+  }
+
+  private sweepWork(selected: (s: ScriptState, d: Delivery) => boolean) {
     const runs = [...this.holders()]
-      .filter(({ s, running }) => this.targetOf(s, running.delivery) === state)
+      .filter(({ s, running }) => selected(s, running.delivery))
       .map(entry => ({
         ...entry,
         order: this.accounting.savedRow(entry.running.id)!.order,
@@ -1566,7 +1680,7 @@ export class TsGroup implements Group {
     }
     for (const s of this.scripts) {
       for (const q of s.queue) {
-        if (!('run' in q) && this.targetOf(s, q) === state) {
+        if (!('run' in q) && selected(s, q)) {
           this.cancelQueued(s, q);
         }
       }
@@ -2205,7 +2319,7 @@ export class TsGroup implements Group {
       return;
     }
     if (this.onReady) {
-      if (this.pumping || this.cleaning) {
+      if (this.pumping || this.cleaning || this.cancellingWork) {
         // Host crossings may queue inputs. Notify after the Pump or replacement
         // returns, so a readiness callback cannot reenter lifecycle cleanup.
         queueMicrotask(() => this.onReady?.());
@@ -2216,7 +2330,12 @@ export class TsGroup implements Group {
   }
 
   private worker() {
-    if (this.pumping || this.cleaning || this.combining) {
+    if (
+      this.pumping ||
+      this.cleaning ||
+      this.combining ||
+      this.cancellingWork
+    ) {
       throw new HostError('reentrant call');
     }
   }
@@ -3673,6 +3792,7 @@ export class TsGroup implements Group {
           decision!.ballots.push(ballot);
         }
         const deliveryId = `d${++this.deliveries}`;
+        this.accounting.broadcasts.set(deliveryId, id);
         if (ballot) {
           ballot.delivery = deliveryId;
         }
@@ -4322,6 +4442,9 @@ export class TsGroup implements Group {
         }
         // A held charge refusal's `refused` stays with its input line.
         if (input.action.k === 'refusal') {
+          if (input.traced) {
+            continue;
+          }
           inputLines.push(
             recordLine(
               'refused',
@@ -4450,13 +4573,7 @@ export class TsGroup implements Group {
           ? 'sliced'
           : 'idle';
     this.rewound = false;
-    const mathematicalNext = this.waits.next();
-    const next =
-      mathematicalNext === null || isInstant(mathematicalNext)
-        ? mathematicalNext
-        : mathematicalNext < now
-          ? now
-          : null;
+    const next = this.nextDeadline();
     this.finishingPump = true;
     this.trace?.(
       recordLine(

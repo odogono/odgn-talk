@@ -210,6 +210,13 @@
     "tree": "{\"m\":\"settle-pump\",\"ref\":1,\"group\":\"g\",\"now\":\"2026-10-19T12:00:00Z\",\"settlements\":[]}"
   },
   {
+    "name": "codec-broadcast-cancelled",
+    "tag": 130,
+    "direction": "guest-to-host",
+    "hex": "4e5442010182060c03010000120469646c6500030006010d0601120262310000000000",
+    "tree": "{\"ref\":1,\"ok\":{\"state\":\"idle\",\"fuelUsed\":0,\"reports\":[{\"kind\":\"broadcast cancelled\",\"broadcast\":\"b1\"}]}}"
+  },
+  {
     "name": "completion-empty",
     "tag": 130,
     "direction": "guest-to-host",
