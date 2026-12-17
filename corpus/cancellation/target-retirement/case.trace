@@ -1,4 +1,3 @@
-# Unblessed: Target Retirement reads, sweep and refused Host sends (#2573); first blessing awaits human review.
 > load s identity=f0341de8df3dd02c0668ebba486d2d38b3b1772dacd0e6aa922dba940556449d
 > load reader identity=09fea052ebe41d35f056840a062304ee0f186bd878a5cabea1ba738f55b91bc6
 > set-parent object=<object item "a"> parent=<object item "p">

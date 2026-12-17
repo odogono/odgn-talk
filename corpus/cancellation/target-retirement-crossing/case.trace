@@ -1,4 +1,3 @@
-# Unblessed: a retirement admitted during a property crossing blocks the Target at once (#2573); first blessing awaits human review.
 > load s identity=a5faa6d9e73ad09b659924942afc50f616905b46a189e8d94b0e554d1a9398ac
 > set-parent object=<object item "a"> parent=<object item "p">
 > set-parent object=<object item "b"> parent=<object item "p">

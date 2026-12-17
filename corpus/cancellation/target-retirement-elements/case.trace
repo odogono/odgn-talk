@@ -1,4 +1,3 @@
-# Unblessed: a retired Target reads as an empty collection (#2573); first blessing awaits human review.
 > load reader identity=e5652e794b6a5f5f298278b5668948c515cc545a669e5a69d0e4951760fc84bb
 > retire-target object=<object page "main">
 > retire-target object=<object item "plain">

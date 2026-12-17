@@ -1,4 +1,3 @@
-# Unblessed: a retired Target and a pending retirement survive Save and Restore (#2573); first blessing awaits human review.
 > load s identity=f0341de8df3dd02c0668ebba486d2d38b3b1772dacd0e6aa922dba940556449d
 > load reader identity=b6aed21b4a3daca4060fa8b1f6db9e3064d1d4e2f62634896b4d2458db514a69
 > set-parent object=<object item "a"> parent=<object item "p">
