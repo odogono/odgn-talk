@@ -2307,6 +2307,86 @@ export fn talk_fingerprint(g: *Group, out: *[32]u8) HostErrorCode {
 }
 
 pub const RunStatus = enum(c_int) { ready, suspended, parked, preempted };
+fn runsInStartOrder(a: std.mem.Allocator, s: *const machine.Script) ![]*machine.Run {
+    const live = try a.dupe(*machine.Run, s.live.items);
+    sorting.stable(*machine.Run, live, {}, struct {
+        fn less(_: void, p: *machine.Run, q: *machine.Run) bool {
+            return machine.runNumber(p.id) < machine.runNumber(q.id);
+        }
+    }.less);
+    return live;
+}
+
+fn runStatus(r: *const machine.Run) RunStatus {
+    if (machine.run_lifecycle.continuing(r)) return .preempted;
+    if (r.resume_with != null) return .ready;
+    return if (r.state == .parked) .parked else .suspended;
+}
+
+pub const LiveRun = extern struct {
+    id: [*]const u8,
+    id_len: usize,
+    script: [*]const u8,
+    script_len: usize,
+    status: RunStatus,
+    target: ?*const ObjectRef,
+};
+pub const LiveRunList = extern struct { runs: [*]const LiveRun, runs_len: usize };
+const OwnedRuns = struct { view: LiveRunList, arena: std.heap.ArenaAllocator };
+
+/// A list may outlive its Group. Copy even the text into a separate arena,
+/// so a failed read cannot trip the Group's sticky memory cap.
+fn copyLiveRuns(gpa: std.mem.Allocator, group: *const machine.Group) !*LiveRunList {
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    errdefer arena.deinit();
+    const a = arena.allocator();
+    const owned = try a.create(OwnedRuns);
+    var count: usize = 0;
+    for (group.scripts.items) |s| count += s.live.items.len;
+    const rows = try a.alloc(LiveRun, count);
+    var i: usize = 0;
+    for (group.scripts.items) |s| {
+        if (s.live.items.len == 0) continue;
+        const name = try a.dupe(u8, s.name);
+        for (try runsInStartOrder(a, s)) |r| {
+            const target = if (machine.Group.targetOf(s, r.delivery)) |o| blk: {
+                const ref = try a.create(ObjectRef);
+                ref.* = .{
+                    .kind = (try a.dupe(u8, o.kind.name)).ptr,
+                    .kind_len = o.kind.name.len,
+                    .id = (try a.dupe(u8, o.id)).ptr,
+                    .id_len = o.id.len,
+                };
+                break :blk ref;
+            } else null;
+            rows[i] = .{
+                .id = (try a.dupe(u8, r.id)).ptr,
+                .id_len = r.id.len,
+                .script = name.ptr,
+                .script_len = name.len,
+                .status = runStatus(r),
+                .target = target,
+            };
+            i += 1;
+        }
+    }
+    owned.* = .{ .arena = arena, .view = .{ .runs = rows.ptr, .runs_len = rows.len } };
+    return &owned.view;
+}
+
+export fn talk_live_runs(g: *Group, out: *?*LiveRunList) HostErrorCode {
+    out.* = null;
+    g.group.checkWorker() catch |err| return status(err);
+    out.* = copyLiveRuns(g.core.gpa, &g.group) catch return .out_of_memory;
+    return .ok;
+}
+
+export fn talk_live_run_list_release(list: ?*LiveRunList) void {
+    const owned: *OwnedRuns = @fieldParentPtr("view", list orelse return);
+    const arena = owned.arena;
+    arena.deinit();
+}
+
 pub const RunView = extern struct {
     id: [*]const u8,
     id_len: usize,
@@ -2383,13 +2463,7 @@ fn inspect(g: *machine.Group, x: *Inspecting) !void {
         }.less);
         const vars = try a.alloc(Pair, s.variables.len);
         for (s.variableNames(), s.variables, vars) |name, v, *pair| pair.* = .{ .key = name.ptr, .key_len = name.len, .value = try x.value(v) };
-        // Runs in the order they started.
-        const live = try a.dupe(*machine.Run, s.live.items);
-        sorting.stable(*machine.Run, live, {}, struct {
-            fn less(_: void, p: *machine.Run, q: *machine.Run) bool {
-                return runNumber(p.id) < runNumber(q.id);
-            }
-        }.less);
+        const live = try runsInStartOrder(a, s);
         const runs = try a.alloc(RunView, live.len);
         for (live, runs) |r, *rv| rv.* = try runView(a, r);
         var mailbox: std.ArrayList(MessageView) = .empty;
@@ -2428,26 +2502,12 @@ fn inspect(g: *machine.Group, x: *Inspecting) !void {
     x.view = .{ .scripts = scripts.ptr, .scripts_len = scripts.len, .held_targets = held.items.ptr, .held_targets_len = held.items.len };
 }
 
-fn runNumber(id: []const u8) u64 {
-    const at = std.mem.lastIndexOfScalar(u8, id, 'r') orelse return 0;
-    return std.fmt.parseInt(u64, id[at + 1 ..], 10) catch 0;
-}
-
 /// A live Run as Inspect shows it: preempted mid-Segment, parked by its
 /// clause's Queueing Policy, suspended at a wait, or ready to go on.
 fn runView(a: std.mem.Allocator, r: *const machine.Run) !RunView {
     const handler: []const u8 = if (r.delivery.function) |f| try display.string(a, f) else r.handler;
-    var out: RunView = .{ .id = r.id.ptr, .id_len = r.id.len, .status = .ready, .handler = handler.ptr, .handler_len = handler.len };
-    if (machine.run_lifecycle.continuing(r)) {
-        out.status = .preempted;
-        return out;
-    }
-    if (r.resume_with != null) return out;
-    if (r.state == .parked) {
-        out.status = .parked;
-        return out;
-    }
-    out.status = .suspended;
+    var out: RunView = .{ .id = r.id.ptr, .id_len = r.id.len, .status = runStatus(r), .handler = handler.ptr, .handler_len = handler.len };
+    if (out.status != .suspended) return out;
     out.wait = r.suspended_at.ptr;
     out.wait_len = r.suspended_at.len;
     var calls: std.ArrayList(Id) = .empty;
@@ -2524,6 +2584,8 @@ pub const direct = struct {
     pub const loadErrorRelease = talk_load_error_release;
     pub const addLibrary = talk_add_library;
     pub const replaceLibrary = talk_replace_library;
+    pub const liveRuns = talk_live_runs;
+    pub const liveRunListRelease = talk_live_run_list_release;
     pub const inspect = talk_inspect;
     pub const inspectionRelease = talk_inspection_release;
     pub const scriptGrants = talk_script_grants;

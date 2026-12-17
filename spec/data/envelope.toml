@@ -36,6 +36,11 @@ name = "fuel"
 kinds = ["int", "uint"]
 reason = "Reports carry nonnegative consumption; settlement late costs cross as signed integers before admission checks."
 
+[[intentional_kinds]]
+name = "target"
+kinds = ["texts", "value"]
+reason = "Live Runs expose a detached kind and id. An unhandled Report carries a Value."
+
 [[messages]]
 tag = 0x01
 name = "request"
@@ -555,4 +560,28 @@ fields = [
   { name = "delivery", kind = "text", required = false },
   { name = "from", kind = "text", required = false },
   { name = "message", kind = "message", required = true },
+]
+
+[[json_messages]]
+name = "live-runs"
+direction = "host-to-guest"
+reply = "live-run-list"
+fields = [
+  { name = "ref", kind = "int", required = true, host = false },
+  { name = "group", kind = "text", required = true, host = false },
+]
+
+[[views]]
+name = "live-run-list"
+fields = [
+  { name = "runs", kind = "views", view = "live-run", required = true },
+]
+
+[[views]]
+name = "live-run"
+fields = [
+  { name = "id", kind = "text", required = true },
+  { name = "script", kind = "text", required = true },
+  { name = "status", kind = "text", required = true },
+  { name = "target", kind = "texts", required = false },
 ]

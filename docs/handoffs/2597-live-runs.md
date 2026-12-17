@@ -11,24 +11,17 @@ maps Targets to Entity Receivers. That mapping stays in the Host.
   Read [Scripts and Runs](../../spec/05-handlers-messages-and-scheduling.md#scripts-and-runs),
   [Live Runs](../../spec/09-embedding.md#live-runs) and the
   [Message Layer rules](../../spec/embedding/live-runs.md#message-layer).
-- **Implemented in:** no binding or reactor release yet.
-- **Remaining work:** land the declarations, both Cores, Host Adapters,
-  generated codecs and tests together. Update [talk.ts](../../spec/embedding/talk.ts),
-  [talk.go](../../spec/embedding/talk.go) and [talk.h](../../impl/zig/include/talk.h)
-  with the [public calls](../../spec/embedding/live-runs.md#public-bindings).
-  Amend the shared `talk_object_ref` comment in `talk.h` to refer to the
-  lifetime specified by each returning call. Document list ownership on
-  `talk_live_runs` and keep the existing Restore and inspection lifetimes.
-  Include the shared TS interface, native TS, TS/WASM, Zig/C, the reactor,
-  Go and Elixir. Add the JSON message and reply view to
-  [envelope.toml](../../spec/data/envelope.toml) and run
-  `bun run envelope:generate`. Keep the existing Request/Pump binary layout,
-  protocol, language, Cost Model and save format versions.
-- **Approval still needed:** the implementation change must include the new
-  JSON request and reply vectors in
-  [envelope-frames.json](../../impl/testdata/envelope-frames.json) for
-  [first human review](../agents/spec-changes.md). No Trace Case changes
-  are expected for this read.
+- **Implementation.** [Native TypeScript and TS/WASM](../../impl/ts/README.md#live-runs),
+  [Zig/C and the reactor](../../impl/zig/README.md#live-runs),
+  [Go](../../impl/go/README.md#live-runs) and
+  [Elixir](../../impl/elixir/README.md#live-runs) expose the
+  [public calls](../../spec/embedding/live-runs.md#public-bindings).
+  The JSON message and reply views come from
+  [envelope.toml](../../spec/data/envelope.toml). The Request/Pump binary
+  layout, protocol, language, Cost Model and save format versions stay unchanged.
+- **Approval still needed.** The new JSON request and reply vectors in
+  [envelope-frames.json](../../impl/testdata/envelope-frames.json) need
+  [first human review](../agents/spec-changes.md). The read adds no Trace Cases.
 - **Release.** Verify the bindings against the implementation build. After
   the reactor release, pin its tag and digest in Go and Elixir and identify
   the first supporting package versions for the consumer, following the

@@ -13,7 +13,7 @@
 //	Core ── NewGroup / Restore ──> Group ── Load ──> Script
 //
 // A Host defines Capabilities and Object Kinds once per process, on the Core.
-// Everything it does to a Group is a Host Input, recorded in the Trace. Calls
+// A Host Input is recorded in the Trace. LiveRuns is an untraced read. Calls
 // marked "any goroutine" append to the Group's input queue and return at once.
 // The next Pump drains the queue in call order, right after it takes its
 // Clock reading. Stop, CancelRun and RewindRun land at the latest at the running Pump's
@@ -1187,6 +1187,16 @@ func (g *Group) Fingerprint() [32]byte
 // Input `vars`, which writes a `vars` record for each Script (chapter 11).
 // A REPL renders :vars, :runs and :mailbox from it (chapter 12).
 func (g *Group) Inspect() Inspection
+
+// LiveRuns is a worker read between Pumps, detached and Trace-silent.
+func (g *Group) LiveRuns() ([]LiveRun, error)
+
+type LiveRun struct {
+	ID     RunID
+	Script string
+	Status RunStatus
+	Target *ObjectRef
+}
 
 type Inspection struct {
 	HeldTargets []ObjectRef

@@ -113,6 +113,8 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 ## Public embedding API
 
+For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Compare [native](src/group.ts) and [WASM](src/wasm/group.ts) with the [shared tests](tests/live-runs.test.ts).
+
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `group.retireTarget` ([group.ts](src/group.ts), [wasm/group.ts](src/wasm/group.ts)).
 
 - Implementation: [declarations](../../spec/embedding/talk.ts); the `Core`, `Group` and `Script` interfaces both Cores implement in [embedding.ts](src/embedding.ts) ([ADR 0121](../../docs/adr/0121-ts-host-code-types-against-one-embedding-interface.md)), exported from [index.ts](src/index.ts) and [wasm/index.ts](src/wasm/index.ts)

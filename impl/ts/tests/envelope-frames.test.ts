@@ -83,6 +83,21 @@ const plainDeep = (x: unknown): unknown =>
             Object.entries(x).map(([k, v]) => [k, plainDeep(v)]),
           );
 
+test('the Live Runs JSON vectors carry only the Group request and detached rows', () => {
+  const request = frames.find(v => v.name === 'live-runs')!;
+  const fields = encodeJsonMessage('live-runs', {});
+  expect(plain(readOrderedJSON(request.tree))).toEqual({
+    m: 'live-runs',
+    ref: 7,
+    group: 'g',
+    ...fields,
+  });
+  const tree = readOrderedJSON(
+    frames.find(v => v.name === 'live-run-list')!.tree,
+  );
+  expect(plain(tree)).toEqual(decodeJsonView('live-run-list', tree));
+});
+
 test('the JSON layout decodes the inspection vector to every field', () => {
   const frame = frames.find(v => v.name === 'inspection')!;
   const tree = readOrderedJSON(frame.tree);

@@ -64,6 +64,9 @@ test('the matched Script resumes and the changed Script carries its variables', 
   g.pump(0n);
   const trace: string[] = [];
   const { group: copy, result } = restore(g.save(), options(trace));
+  expect(copy.liveRuns()).toEqual([
+    { id: 'b/r1', script: 'b', status: 'suspended' },
+  ]);
   expect(result).toMatchObject({
     variablesOnly: false,
     reloaded: ['a'],

@@ -4,6 +4,12 @@ An Elixir embedding of NorthTalk, backed by the Zig Core's `wasm32-wasi` reactor
 
 It supports Elixir 1.17 or later on OTP 27 or later, with Wasmex 0.15.1. To change this package, start with the [task map](NAVIGATION.md).
 
+## Live Runs
+
+Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map holds `:id`, `:script`, `:status` and a `:target` of `{kind, id}` or `nil`. The owner reads when it handles the call. An automatic driver may Pump again before you use the result. Until a supporting reactor is pinned, use a reactor override with `live-runs-v1`. An older reactor returns a Host error with code `incompatible core` for this query.
+
+The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
+
 ## Target Holds
 
 Use `NorthTalk.hold_target(group, object)`, `NorthTalk.release_target(group, object)`, `NorthTalk.cancel_target(group, object)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature. The pinned [reactor 0.41.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.41.0) supports these calls. An override must support both `target-holds-v1` and `paused-inputs-v1` to use them.

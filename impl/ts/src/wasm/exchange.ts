@@ -163,6 +163,16 @@ export class WasmExchange {
     if (this.#combining) {
       throw new HostError('reentrant call');
     }
+    if (m === 'live-runs') {
+      if (this.#exchanging) {
+        throw new HostError('reentrant call');
+      }
+      // No declaration sync, callback dispatch or flushing deferred answers.
+      return this.#host.session.exchange(m, {
+        group: this.#host.name,
+        ...fields,
+      });
+    }
     this.#host.session.syncKinds();
     return this.send(m, fields);
   }

@@ -11,6 +11,8 @@ import {
   type EnvelopeInspectedRun,
   type EnvelopeInspectedScript,
   type EnvelopeInspection,
+  type EnvelopeLiveRuns,
+  type EnvelopeLiveRunList,
   type EnvelopeLoad,
 } from '../generated/envelope';
 import { isJsonNumber, type Json } from '../readers';
@@ -26,13 +28,18 @@ import {
 } from './wire';
 
 /** The messages TS sends in the JSON layout through this encoder. */
-type JsonMessages = { inspect: EnvelopeInspect; load: EnvelopeLoad };
+type JsonMessages = {
+  inspect: EnvelopeInspect;
+  'live-runs': EnvelopeLiveRuns;
+  load: EnvelopeLoad;
+};
 /** The reply views TS reads through this decoder. */
 type JsonViews = {
   'inspected-message': EnvelopeInspectedMessage;
   'inspected-run': EnvelopeInspectedRun;
   'inspected-script': EnvelopeInspectedScript;
   inspection: EnvelopeInspection;
+  'live-run-list': EnvelopeLiveRunList;
 };
 
 /** An opaque field goes out as a frame; text, numbers and booleans stay. */
@@ -105,7 +112,7 @@ const decodeField = (f: EnvelopeField, j: Json): unknown => {
         return [textOf(k) ?? '', v ?? null] as const;
       });
     case 'views':
-      return listOf(j).map(x => decodeView(f.view!, x));
+      return Array.isArray(j) ? j.map(x => decodeView(f.view!, x)) : undefined;
     default:
       // Records, Values and messages stay as read; their reader decodes them.
       return j;

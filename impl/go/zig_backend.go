@@ -96,16 +96,17 @@ func zigEngine() *zigwasm.Engine {
 }
 
 // zigFeatures are the guest protocol features the adapter requests and requires.
-var zigFeatures = []any{"paused-inputs-v1", "abandoned-before-needs-v1", "crossing-trace-v1", "climb-v1", "function-gone-v1", "function-metadata-v1", "core-message-v1", "standard-refinements-v1", "inline-inputs-v1", "restore-bindings-v1", "group-exchanges-v1", "queued-inputs-v1", "chunked-wasi-v1"}
+var zigFeatures = []string{"paused-inputs-v1", "abandoned-before-needs-v1", "crossing-trace-v1", "climb-v1", "function-gone-v1", "function-metadata-v1", "core-message-v1", "standard-refinements-v1", "inline-inputs-v1", "restore-bindings-v1", "group-exchanges-v1", "queued-inputs-v1", "chunked-wasi-v1"}
 
 const (
+	zigLiveRunsFeature         = "live-runs-v1"
 	zigTargetHoldsFeature      = "target-holds-v1"
 	zigTargetRetirementFeature = "target-retirement-v1"
 )
 
 // zigOptionalFeatures are used when the guest offers them: Object Collection
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
-var zigOptionalFeatures = []any{zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
+var zigOptionalFeatures = []string{zigLiveRunsFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
 func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
@@ -164,7 +165,7 @@ func (b *Group) exchangeFrame(m string, out zigOut, receipt zigReceipt) (zigResp
 	defer runtime.KeepAlive(b)
 	// Queued settlements go first, unless this frame carries them or is
 	// one of them.
-	if b.reg.settlements && m != "answer" && m != "fail" && (out.bin == nil || out.bin.trailer == nil) {
+	if b.reg.settlements && m != "live-runs" && m != "answer" && m != "fail" && (out.bin == nil || out.bin.trailer == nil) {
 		if err := b.flushSettlements(); err != nil {
 			return zigResponse{}, err
 		}
@@ -177,7 +178,7 @@ func (b *Group) exchangeFrame(m string, out zigOut, receipt zigReceipt) (zigResp
 			ref = b.ref
 		}
 		out.fields["m"], out.fields["ref"], out.fields["group"] = m, ref, b.groupHandle()
-		if m != "new-group" && m != "define-object-kind" {
+		if m != "live-runs" && m != "new-group" && m != "define-object-kind" {
 			b.untouched = false
 		}
 		b.frameMu.Unlock()
@@ -879,10 +880,6 @@ func (b *Group) checkHello() error {
 	if err != nil {
 		return err
 	}
-	wantedHolds := true
-	wantedRetirement := true
-	wantedLoad := true
-	wantedQueue := wanted
 	features := append(slices.Clone(zigFeatures), zigOptionalFeatures...)
 	if wanted {
 		features = append(features, binary)
@@ -895,72 +892,40 @@ func (b *Group) checkHello() error {
 	}
 	hello, err := b.send("hello", map[string]any{"protocol": 1, "features": features})
 	if errors.Is(err, errUnsupportedFeature) {
-		// An older guest may know Target Holds but not retirement.
-		wantedRetirement = false
-		features = slices.DeleteFunc(features, func(feature any) bool { return feature == zigTargetRetirementFeature })
-		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": features})
-	}
-	if errors.Is(err, errUnsupportedFeature) {
-		wantedHolds = false
-		features = slices.DeleteFunc(features, func(feature any) bool { return feature == zigTargetHoldsFeature })
-		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": features})
-	}
-	if errors.Is(err, errUnsupportedFeature) {
-		// Older guests may support every earlier optional feature but not
-		// Load or queue fields. Keep those negotiations when falling back to
-		// JSON Load and queued inputs.
-		wantedLoad = false
-		wantedQueue = false
-		features = slices.DeleteFunc(features, func(feature any) bool {
-			return feature == generated.EnvelopeFeatureLoadFieldsV1 || feature == zigQueueFeature
-		})
-		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": features})
-	}
-	wantedElements := true
-	if errors.Is(err, errUnsupportedFeature) {
-		// A guest refuses a feature it does not know, leaving its session
-		// unchanged, so ask again without the optional ones.
-		wanted = false
-		wantedLoad = false
-		wantedElements = false
-		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": zigFeatures})
-	}
-	if err == nil {
-		features := hello.get("features").items()
-		for _, offered := range features {
-			switch zigText(offered) {
-			case generated.EnvelopeFeatureLoadFieldsV1:
-				b.reg.load = wantedLoad
-			case zigTargetHoldsFeature:
-				b.reg.targetHolds = wantedHolds
-			case zigTargetRetirementFeature:
-				b.reg.targetRetirement = wantedRetirement
-			case "object-elements-v1":
-				b.reg.elements = wantedElements
-			case binary:
-				// Binary frames only after the reply shows the feature.
-				b.reg.binary = wanted
-			case zigSettlementsFeature:
-				b.reg.settlements = wanted
-			case zigQueueFeature:
-				b.reg.queue = wanted && wantedQueue
-			}
+		// A refused hello changes nothing. Probe before retrying so that
+		// missing optional features do not disable unrelated ones.
+		var probe zigReply
+		probe, err = b.send("hello", map[string]any{"protocol": 1})
+		if err != nil {
+			return err
 		}
-		for _, required := range zigFeatures {
-			found := false
-			for _, offered := range features {
-				if zigText(offered) == required {
-					found = true
-				}
-			}
-			if !found {
-				err = fmt.Errorf("embedded Zig artifact omits %s", required)
-				break
-			}
+		available := make(map[string]bool)
+		for _, f := range probe.get("features").items() {
+			available[zigText(f)] = true
+		}
+		features = slices.DeleteFunc(features, func(f string) bool { return !available[f] })
+		hello, err = b.send("hello", map[string]any{"protocol": 1, "features": features})
+	}
+	if err != nil {
+		return err
+	}
+	negotiated := make(map[string]bool)
+	for _, f := range hello.get("features").items() {
+		name := zigText(f)
+		negotiated[name] = slices.Contains(features, name)
+	}
+	for _, required := range zigFeatures {
+		if !negotiated[required] {
+			return fmt.Errorf("embedded Zig artifact omits %s", required)
 		}
 	}
-	if err == nil {
-		err = b.reactor.EnableChunking()
-	}
-	return err
+	b.reg.load = negotiated[generated.EnvelopeFeatureLoadFieldsV1]
+	b.reg.liveRuns = negotiated[zigLiveRunsFeature]
+	b.reg.targetHolds = negotiated[zigTargetHoldsFeature]
+	b.reg.targetRetirement = negotiated[zigTargetRetirementFeature]
+	b.reg.elements = negotiated["object-elements-v1"]
+	b.reg.binary = negotiated[binary]
+	b.reg.settlements = b.reg.binary && negotiated[zigSettlementsFeature]
+	b.reg.queue = b.reg.binary && negotiated[zigQueueFeature]
+	return b.reactor.EnableChunking()
 }

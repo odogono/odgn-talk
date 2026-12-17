@@ -31,6 +31,8 @@ Commands run from `impl/elixir/` unless they say otherwise.
 
 ## Public API, Results and Script Groups
 
+For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Check negotiation and worker dispatch in [the owner](lib/north_talk/owner.ex) against the [manual Pump and transport tests](test/live_runs_test.exs).
+
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `NorthTalk.retire_target/2` ([north_talk.ex](lib/north_talk.ex), [owner.ex](lib/north_talk/owner.ex)).
 
 - Files: [`north_talk.ex`](lib/north_talk.ex), [`group.ex`](lib/north_talk/group.ex), [`errors.ex`](lib/north_talk/errors.ex)

@@ -51,6 +51,12 @@ properties are checked at runtime ([ADR 0085](../../docs/adr/0085-property-write
 
 `a otherwise b` and `the optional k of x` follow [chapter 4](../../spec/04-expressions-and-statements.md#nothing-defaults) of language 1.0-rc.3. `otherwise` parses as the lowest binary operator and lowers to `branch-not-nothing` and `pop` at its own token, so the left side runs once and the fallback only on Nothing. Optional reads parse into their own `optional_key` node, so they are never Containers; `the optional of m` stays the ordinary key read by the `optional-key` decision. They lower to `get-optional-key` instructions at their `the`, which read maps, Nothing and Host Objects (returning Nothing when a Host Object's kind doesn't declare that property). The checker checks both forms in every operand in Guards, Constants and other restricted expressions. An unknown name in an initialiser or parameter default is both `unknown name` and `not constant`. The Zig Core passes the shared `disassembly/nothing-defaults` case and the `nothing-defaults/`, `load-diagnostics/nothing-defaults` and `load-diagnostics/constant-unknown-name` Trace Cases.
 
+## Live Runs
+
+Call `talk_live_runs(g, &list)` between Pumps. A successful list owns every row, Target and string, including after Group release. Free it with `talk_live_run_list_release(list)`. A NULL Target means the Run has no Host Object. On allocation failure the call returns `TALK_OUT_OF_MEMORY` and sets the output to NULL.
+
+The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
+
 ## Target Holds
 
 Use `talk_hold_target(g, o)`, `talk_release_target(g, o)`, `talk_cancel_target(g, o)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature.

@@ -105,7 +105,14 @@ defmodule NorthTalk.CallbackFieldsTest do
 
       assert length(
                features --
-                 ["paused-inputs-v1", "target-holds-v1", "target-retirement-v1", "object-elements-v1", "climb-v1"]
+                 [
+                   "paused-inputs-v1",
+                   "live-runs-v1",
+                   "target-holds-v1",
+                   "target-retirement-v1",
+                   "object-elements-v1",
+                   "climb-v1"
+                 ]
              ) == 1
     end
   end

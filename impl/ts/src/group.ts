@@ -385,6 +385,12 @@ export type Counters = {
   persistentState: number;
   runs: number;
 };
+export type LiveRun = {
+  id: string;
+  script: string;
+  status: RunView['status'];
+  target?: [kind: string, id: string];
+};
 export type RunView = {
   /** Suspended: the calls, replies or Join Members it still waits for. */
   calls?: string[];
@@ -1773,7 +1779,7 @@ export class TsGroup implements Group {
       return runs;
     }
     return runs
-      .map(r => ({ n: Number(r.id.split('/r')[1]), r }))
+      .map(r => ({ n: Number(r.id.slice(s.name.length + 2)), r }))
       .sort((a, b) => a.n - b.n)
       .map(x => x.r);
   }
@@ -5536,6 +5542,32 @@ export class TsGroup implements Group {
     };
   }
 
+  private runStatus(s: ScriptState, item: Running): RunView['status'] {
+    if (item.parked) {
+      return 'parked';
+    }
+    if (s.suspended.has(item)) {
+      return 'suspended';
+    }
+    return item.resuming ? 'ready' : 'preempted';
+  }
+
+  liveRuns(): LiveRun[] {
+    this.worker();
+    return Array.from(this.holders(), ({ running, s }): LiveRun => {
+      const target = this.targetOf(s, running.delivery)?.handle;
+      const row: LiveRun = {
+        id: running.id,
+        script: s.name,
+        status: this.runStatus(s, running),
+      };
+      if (target) {
+        row.target = [target.kind.name, target.id];
+      }
+      return row;
+    });
+  }
+
   inspect(): Inspection {
     this.worker();
     this.trace?.(recordLine('vars', [], [], true));
@@ -5566,13 +5598,7 @@ export class TsGroup implements Group {
         vars,
         runs: this.runsOf(s).map(item => ({
           id: item.id,
-          status: item.parked
-            ? ('parked' as const)
-            : s.suspended.has(item)
-              ? ('suspended' as const)
-              : item.resuming
-                ? ('ready' as const)
-                : ('preempted' as const),
+          status: this.runStatus(s, item),
           handler: item.delivery.fn?.toString() ?? item.delivery.message,
           ...(s.suspended.has(item) ? this.waitView(item) : {}),
         })),

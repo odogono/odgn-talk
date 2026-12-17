@@ -369,6 +369,18 @@ defmodule NorthTalk do
   def close_group(%Group{} = group), do: group_call(group, :worker, :close_group)
 
   @doc """
+  Reads the Group's Live Runs in Script load order, then Run start order.
+  Each map has an `:id`, `:script`, `:status` and a `:target` pair of Object
+  Kind and id, or `nil` for a Run without a Target. Requires `live-runs-v1`.
+  """
+  def live_runs(%Group{} = group) do
+    group_call(group, :worker, :live_runs)
+  catch
+    :exit, {{:shutdown, {:instance_lost, _}}, _} -> {:error, %NorthTalk.HostError{code: "instance lost"}}
+    :exit, {{:shutdown, :trapped}, _} -> {:error, %NorthTalk.HostError{code: "instance lost"}}
+  end
+
+  @doc """
   Pumps a Group once. For `drive: :manual`; an automatic owner Pumps itself.
   Options: `:now`, a `DateTime` Clock reading, and `:fuel_slice`.
   Returns the Group's `state`, `next_deadline`, `fuel_used` and `reports`.
@@ -503,6 +515,7 @@ defmodule NorthTalk do
         decide_broadcast: 3,
         request: 5,
         send_request: 4,
+        live_runs: 1,
         pump: 2,
         stop: 3,
         reload: 4,

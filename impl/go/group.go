@@ -479,6 +479,31 @@ func overrideDisplay(o LimitOverride) string {
 	return v.Display()
 }
 
+// LiveRuns returns detached records in Script load and Run start order.
+// Call it between Pumps. Neither a read nor a refusal writes to the Trace.
+func (g *Group) LiveRuns() ([]LiveRun, error) {
+	if err := g.beginWorker(); err != nil {
+		return nil, err
+	}
+	defer g.endWorker()
+	if !g.reg.liveRuns {
+		return nil, reactorUnsupported(zigLiveRunsFeature)
+	}
+	// A shared guest creates the Group lazily. Until its first input it
+	// cannot have any Runs and a read must not allocate guest state.
+	g.frameMu.Lock()
+	untouched := g.untouched
+	g.frameMu.Unlock()
+	if untouched {
+		return []LiveRun{}, nil
+	}
+	reply, err := g.send("live-runs", map[string]any{})
+	if err != nil {
+		return nil, err
+	}
+	return zigLiveRuns(reply)
+}
+
 func (g *Group) Inspect() Inspection {
 	return g.inspect()
 }

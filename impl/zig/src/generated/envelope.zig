@@ -55,12 +55,15 @@ pub const reports: []const Entry = &.{
 pub const settlement: []const Field = &.{ .{ .name = "call", .kind = .text, .required = true }, .{ .name = "outcome", .kind = .text, .required = true }, .{ .name = "value", .kind = .value, .required = false }, .{ .name = "fuel", .kind = .int, .required = false }, .{ .name = "code", .kind = .text, .required = false }, .{ .name = "message", .kind = .text, .required = false } };
 pub const json_messages: []const JsonMessage = &.{
     .{ .name = "inspect", .direction = .host_to_guest, .reply = "inspection", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false } } },
+    .{ .name = "live-runs", .direction = .host_to_guest, .reply = "live-run-list", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false } } },
 };
 pub const views: []const View = &.{
     .{ .name = "inspection", .fields = &.{ .{ .name = "scripts", .kind = .views, .required = true, .view = "inspected-script" }, .{ .name = "heldTargets", .kind = .pairs, .required = false } } },
     .{ .name = "inspected-script", .fields = &.{ .{ .name = "name", .kind = .text, .required = true }, .{ .name = "disabledGrants", .kind = .texts, .required = false }, .{ .name = "forbidSuspension", .kind = .bool, .required = false }, .{ .name = "vars", .kind = .pairs, .required = true }, .{ .name = "runs", .kind = .views, .required = true, .view = "inspected-run" }, .{ .name = "mailbox", .kind = .views, .required = true, .view = "inspected-message" } } },
     .{ .name = "inspected-run", .fields = &.{ .{ .name = "id", .kind = .text, .required = true }, .{ .name = "status", .kind = .text, .required = true }, .{ .name = "handler", .kind = .text, .required = true }, .{ .name = "wait", .kind = .text, .required = false }, .{ .name = "until", .kind = .instant, .required = false }, .{ .name = "calls", .kind = .texts, .required = false } } },
     .{ .name = "inspected-message", .fields = &.{ .{ .name = "delivery", .kind = .text, .required = false }, .{ .name = "from", .kind = .text, .required = false }, .{ .name = "message", .kind = .message, .required = true } } },
+    .{ .name = "live-run-list", .fields = &.{.{ .name = "runs", .kind = .views, .required = true, .view = "live-run" }} },
+    .{ .name = "live-run", .fields = &.{ .{ .name = "id", .kind = .text, .required = true }, .{ .name = "script", .kind = .text, .required = true }, .{ .name = "status", .kind = .text, .required = true }, .{ .name = "target", .kind = .texts, .required = false } } },
 };
 
 /// A `pairs` item: a name and its Value Encoding.
@@ -276,6 +279,11 @@ pub const Inspect = struct {
     ref: i64,
     group: []const u8,
 };
+/// The json message `live-runs`.
+pub const LiveRuns = struct {
+    ref: i64,
+    group: []const u8,
+};
 /// The Report `run end`.
 pub const RunEndReport = struct {
     script: ?[]const u8 = null,
@@ -423,6 +431,17 @@ pub const InspectedMessage = struct {
     from: ?[]const u8 = null,
     message: std.json.Value,
 };
+/// The view `live-run-list`.
+pub const LiveRunList = struct {
+    runs: []const LiveRun,
+};
+/// The view `live-run`.
+pub const LiveRun = struct {
+    id: []const u8,
+    script: []const u8,
+    status: []const u8,
+    target: ?[]const []const u8 = null,
+};
 /// Each record by family and catalogue name.
 pub const records = .{
     .{ "message", "request", Request },
@@ -446,6 +465,7 @@ pub const records = .{
     .{ "message", "effect", Effect },
     .{ "message", "release", Release },
     .{ "json message", "inspect", Inspect },
+    .{ "json message", "live-runs", LiveRuns },
     .{ "Report", "run end", RunEndReport },
     .{ "Report", "run started", RunStartedReport },
     .{ "Report", "run discarded", RunDiscardedReport },
@@ -463,4 +483,6 @@ pub const records = .{
     .{ "view", "inspected-script", InspectedScript },
     .{ "view", "inspected-run", InspectedRun },
     .{ "view", "inspected-message", InspectedMessage },
+    .{ "view", "live-run-list", LiveRunList },
+    .{ "view", "live-run", LiveRun },
 };

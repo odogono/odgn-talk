@@ -82,6 +82,8 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Public embedding API
 
+For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Follow [Group.LiveRuns](group.go) through [the reply decoder](zig_record.go) and [public API tests](live_runs_test.go). Check buffered answers in [zig_settle_test.go](zig_settle_test.go).
+
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `(*Group).RetireTarget` ([object.go](object.go)).
 
 - Implementation: [declarations](../../spec/embedding/talk.go) mirrored by the root package

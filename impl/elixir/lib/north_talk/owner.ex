@@ -53,6 +53,7 @@ defmodule NorthTalk.Owner do
     callbacks: false,
     # Whether a callback's inputs are admitted before its result (#884).
     paused_inputs: false,
+    live_runs: false,
     target_holds: false,
     target_retirement: false,
     ref: 0,
@@ -138,6 +139,7 @@ defmodule NorthTalk.Owner do
     pump? = Binary.feature() in offered
     callbacks? = want_callbacks? and Binary.callbacks_feature() in offered
     paused? = @paused_inputs in offered
+    live_runs? = "live-runs-v1" in offered
     holds? = paused? and "target-holds-v1" in offered
     retirement? = holds? and "target-retirement-v1" in offered
     elements? = @elements in offered
@@ -147,6 +149,7 @@ defmodule NorthTalk.Owner do
       if(pump?, do: [Binary.feature()], else: []) ++
         if(callbacks?, do: [Binary.callbacks_feature()], else: []) ++
         if(paused?, do: [@paused_inputs], else: []) ++
+        if(live_runs?, do: ["live-runs-v1"], else: []) ++
         if(holds?, do: ["target-holds-v1"], else: []) ++
         if(retirement?, do: ["target-retirement-v1"], else: []) ++
         if(elements?, do: [@elements], else: []) ++ if(climb?, do: [@climb], else: [])
@@ -155,11 +158,12 @@ defmodule NorthTalk.Owner do
       {:ok, state}
     else
       case exchange(state, "hello", %{"protocol" => @protocol, "features" => features}) do
-        {{:ok, _}, state} ->
+        {{:ok, hello}, state} ->
           {:ok,
            %{
              state
              | request_pump: pump?,
+               live_runs: live_runs? and "live-runs-v1" in (hello["features"] || []),
                callbacks: callbacks?,
                paused_inputs: paused?,
                target_holds: holds?,
@@ -643,6 +647,15 @@ defmodule NorthTalk.Owner do
 
   def handle_call({:explain, value, shape}, _from, state),
     do: explain(state, nil, value, shape)
+
+  def handle_call({:group, g, :worker, :live_runs}, _from, state) do
+    if state.live_runs do
+      {reply, state} = exchange(state, "live-runs", json_fields(%Envelope.LiveRuns{group: g}))
+      {:reply, ok(reply, &live_runs/1), state}
+    else
+      {:reply, {:error, %HostError{code: "incompatible core", detail: "live-runs-v1 required"}}, state}
+    end
+  end
 
   def handle_call({:group, g, :worker, {:pump, opts}}, _from, state) do
     {reply, state} = pump(state, g, now(state, opts), Keyword.get(opts, :fuel_slice, state.fuel_slice))
@@ -1194,6 +1207,17 @@ defmodule NorthTalk.Owner do
         (value = Map.fetch!(record, key)) != nil,
         into: %{},
         do: {name, value}
+  end
+
+  defp live_runs(reply) do
+    for row <- view(Envelope.LiveRunList, reply).runs do
+      run = view(Envelope.LiveRun, row)
+      %{run | target: if(run.target, do: List.to_tuple(run.target))}
+    end
+  end
+
+  defp view(module, value) do
+    for %{key: key, name: name} <- module.fields(), into: %{}, do: {key, value[name]}
   end
 
   # One complete exchange: the message, then every need the Core replies

@@ -405,6 +405,7 @@ pub const Session = struct {
     analysis: bool = false,
     /// `queued-inputs-v1`: Trace-silent pending Host Input queries.
     queued_inputs: bool = false,
+    live_runs: bool = false,
     reply_error: bool = false,
     /// `request-pump-fields-v1` (#1245): Request/Pump inputs may cross as
     /// binary fields-layout frames.
@@ -2283,7 +2284,7 @@ fn helloReply(s: *Session, ref: i64) []u8 {
     o.text(v.core) catch {};
     o.raw(",\"saveFormat\":") catch {};
     o.text(v.save_format) catch return oomReply();
-    o.raw(",\"features\":[\"paused-inputs-v1\",\"abandoned-before-needs-v1\",\"crossing-trace-v1\",\"climb-v1\",\"function-gone-v1\",\"function-metadata-v1\",\"core-message-v1\",\"standard-refinements-v1\",\"restore-bindings-v1\",\"analysis-v1\",\"group-exchanges-v1\",\"object-elements-v1\",\"queued-inputs-v1\"") catch return oomReply();
+    o.raw(",\"features\":[\"paused-inputs-v1\",\"abandoned-before-needs-v1\",\"crossing-trace-v1\",\"climb-v1\",\"function-gone-v1\",\"function-metadata-v1\",\"core-message-v1\",\"standard-refinements-v1\",\"restore-bindings-v1\",\"analysis-v1\",\"group-exchanges-v1\",\"object-elements-v1\",\"queued-inputs-v1\",\"live-runs-v1\"") catch return oomReply();
     o.raw(",\"target-holds-v1\",\"target-retirement-v1\"") catch return oomReply();
     if (builtin.target.os.tag == .wasi) o.raw(",\"chunked-wasi-v1\"") catch return oomReply();
     if (s.inline_io != null) o.raw(",\"inline-inputs-v1\"") catch return oomReply();
@@ -3368,6 +3369,23 @@ fn queuedInputsReply(s: *Session, msg: Json, ref: i64) []u8 {
     return finishOk(s, &o, null);
 }
 
+/// Close the reply without touching buffered Trace or pending notifications.
+/// Keep every allocation fallible until the complete result is available.
+fn liveRunsReply(s: *Session, msg: Json, ref: i64) ![]u8 {
+    const entry = groupOf(s, msg) orelse return hostError(s.gpa, ref, .invalid_value);
+    var list: ?*talk.LiveRunList = null;
+    const code = Direct.liveRuns(entry.group, &list);
+    if (code == .out_of_memory) return error.OutOfMemory;
+    if (code != .ok) return hostError(s.gpa, ref, code);
+    defer Direct.liveRunListRelease(list);
+    var o = Out.init(s.gpa);
+    defer o.deinit();
+    try beginOk(&o, ref);
+    try writeViewFields(&o, s.gpa, "live-run-list", Inspected.LiveRunList{ .of = list.? });
+    try o.raw("}}");
+    return o.finish();
+}
+
 /// `inspect`: every Script's variables, live Runs and mailbox, as
 /// `talk.ts`'s Inspection.
 fn inspectReply(s: *Session, msg: Json, ref: i64) []u8 {
@@ -3408,6 +3426,28 @@ pub fn writeInspection(o: *Out, gpa: Allocator, i: *const talk.Inspection) (Allo
 /// the C view `of`. A getter returns an optional for an optional field,
 /// null when the reply omits it.
 const Inspected = struct {
+    const LiveRunList = struct {
+        of: *const talk.LiveRunList,
+        fn runs(v: @This()) []const talk.LiveRun {
+            return v.of.runs[0..v.of.runs_len];
+        }
+    };
+    const LiveRun = struct {
+        of: *const talk.LiveRun,
+        fn id(v: @This()) []const u8 {
+            return v.of.id[0..v.of.id_len];
+        }
+        fn script(v: @This()) []const u8 {
+            return v.of.script[0..v.of.script_len];
+        }
+        fn status(v: @This()) []const u8 {
+            return @tagName(v.of.status);
+        }
+        fn target(v: @This()) ?[2]talk.Id {
+            const t = v.of.target orelse return null;
+            return .{ .{ .data = t.kind, .len = t.kind_len }, .{ .data = t.id, .len = t.id_len } };
+        }
+    };
     const Inspection = struct {
         of: *const talk.Inspection,
         fn heldTargets(v: @This()) ?[]const talk.ObjectRef {
@@ -3480,7 +3520,7 @@ const Inspected = struct {
 
     /// The getters of the view `name`, over one of its C items.
     fn Getters(comptime name: []const u8) type {
-        const by_view = .{ .{ "inspection", Inspection }, .{ "inspected-script", Script }, .{ "inspected-run", Run }, .{ "inspected-message", Message } };
+        const by_view = .{ .{ "live-run-list", LiveRunList }, .{ "live-run", LiveRun }, .{ "inspection", Inspection }, .{ "inspected-script", Script }, .{ "inspected-run", Run }, .{ "inspected-message", Message } };
         inline for (by_view) |pair| if (comptime std.mem.eql(u8, pair[0], name)) return pair[1];
         @compileError("no getters for the view " ++ name);
     }
@@ -4382,6 +4422,7 @@ pub fn handle(s: *Session, frame: []const u8) []u8 {
     // records held in the machine are still held until their crossing returns.
     const parsed = std.json.parseFromSlice(Json, s.gpa, frame, .{ .parse_numbers = false, .max_value_len = frame.len }) catch return reply;
     defer parsed.deinit();
+    if (std.mem.eql(u8, asText(field(parsed.value, "m")) orelse "", "live-runs")) return reply;
     const entry = groupOf(s, parsed.value) orelse return reply;
     return withTrace(s, entry, reply);
 }
@@ -4405,6 +4446,7 @@ fn handleFrame(s: *Session, frame: []const u8) []u8 {
 
 fn handleMessage(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) []u8 {
     s.active_ref = ref;
+    if (!s.live_runs and std.mem.eql(u8, m, "live-runs")) return protocolError(s.gpa, ref, "unsupported feature");
     if (s.group_exchanges and s.restoring == null) {
         // Each Group's exchange gates only that Group's frames. A frame
         // naming no Group, or one not made yet, waits on no exchange.
@@ -4440,7 +4482,7 @@ fn handleMessage(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const
     // running, then reached this boundary before servicing its queued frame.
     if (s.inline_inputs and (asBool(field(msg, "refuseWorker")) orelse false)) {
         const entry = groupOf(s, msg) orelse return hostError(s.gpa, ref, .invalid_value);
-        if (!messageIn(m, &.{ "reload", "extend", "add-library", "replace-library", "pump", "save", "fingerprint", "state-fingerprint", "inspect", "grants", "counters" })) return protocolError(s.gpa, ref, "refuseWorker requires a worker message");
+        if (!messageIn(m, &.{ "reload", "extend", "add-library", "replace-library", "pump", "save", "fingerprint", "state-fingerprint", "live-runs", "inspect", "grants", "counters" })) return protocolError(s.gpa, ref, "refuseWorker requires a worker message");
         recordWorkerRefusal(s, entry, msg, m);
         return hostError(s.gpa, ref, .reentrant_call);
     }
@@ -4467,6 +4509,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             var paused_inputs = false;
             var object_elements = s.object_elements;
             var queued_inputs = s.queued_inputs;
+            var live_runs = s.live_runs;
             var request_pump = s.request_pump;
             var callbacks = s.callbacks;
             var settlements = s.settlements;
@@ -4504,6 +4547,8 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     group_exchanges = true;
                 } else if (std.mem.eql(u8, name, "queued-inputs-v1")) {
                     queued_inputs = true;
+                } else if (std.mem.eql(u8, name, "live-runs-v1")) {
+                    live_runs = true;
                 } else if (std.mem.eql(u8, name, "object-elements-v1")) {
                     object_elements = true;
                 } else if (std.mem.eql(u8, name, "chunked-wasi-v1") and builtin.target.os.tag == .wasi) {
@@ -4545,6 +4590,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             s.group_exchanges = group_exchanges;
             s.object_elements = object_elements;
             s.queued_inputs = queued_inputs;
+            s.live_runs = live_runs;
             s.extension_on = extension_on;
         }
         return helloReply(s, ref);
@@ -4633,6 +4679,8 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
         return settleRestoredReply(s, msg, ref);
     } else if (s.function_metadata and std.mem.eql(u8, m, "script-units")) {
         return scriptUnitsReply(s, msg, ref);
+    } else if (s.live_runs and std.mem.eql(u8, m, "live-runs")) {
+        return liveRunsReply(s, msg, ref) catch protocolError(s.gpa, ref, "out of memory");
     } else if (s.queued_inputs and std.mem.eql(u8, m, "queued-inputs")) {
         return queuedInputsReply(s, msg, ref);
     } else if (std.mem.eql(u8, m, "libraries")) {
@@ -4715,7 +4763,7 @@ pub const PausedWorker = exchange.Paused(*GroupEntry);
 fn pausedAdmission(s: *Session, msg: Json, ref: i64, m: []const u8, paused: PausedWorker) []u8 {
     // An inline round's Load reaches here as JSON; a worker, it is never
     // admitted.
-    const input: exchange.Input = if (messageIn(m, &.{ "load", "reload", "extend", "add-library", "replace-library", "pump", "save", "fingerprint", "state-fingerprint", "inspect", "grants", "counters" }))
+    const input: exchange.Input = if (messageIn(m, &.{ "load", "reload", "extend", "add-library", "replace-library", "pump", "save", "fingerprint", "state-fingerprint", "live-runs", "inspect", "grants", "counters" }))
         .worker
     else if (messageIn(m, &.{ "deliver", "request", "broadcast", "decide", "call", "set-parent", "dispose", "hold-target", "release-target", "cancel-target", "retire-target", "stop", "cancel-run", "rewind-run", "revoke", "answer", "fail", "cancel-delivery", "cancel-correlated", "queued-inputs", "request-charge", "settle", "object", "libraries" }))
         .admitted
@@ -4951,7 +4999,9 @@ fn inlineRound(s: *Session, entry: *GroupEntry, event: []const u8) void {
         const m = asText(field(msg, "m")) orelse @trap();
         // Admission joins the producing worker, whichever exchange is open.
         const producing: PausedWorker = .{ .ref = s.active_ref, .entry = entry, .worker = if (entry.group.group.isPumping()) .pump else .work };
-        const reply = withTrace(s, entry, pausedAdmission(s, msg, ref, m, producing));
+        const reading = std.mem.eql(u8, m, "live-runs");
+        const admitted = if (reading and !s.live_runs) protocolError(s.gpa, ref, "unsupported feature") else pausedAdmission(s, msg, ref, m, producing);
+        const reply = if (reading) admitted else withTrace(s, entry, admitted);
         defer freeReply(s.gpa, reply);
         var out = Out.init(s.gpa);
         defer out.deinit();

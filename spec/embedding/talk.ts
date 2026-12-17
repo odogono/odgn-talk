@@ -885,6 +885,8 @@ export interface Group {
   stateFingerprint(): Uint8Array;
   /** Worker, and the Host Input `vars`. Reads the Group without changing it. */
   inspect(): Inspection;
+  /** Worker. Detached Live Runs between Pumps, without a Host Input. */
+  liveRuns(): LiveRun[];
   /**
    * Queued, before the first Pump after a restore. Throws HostError "unknown call"
    * for a call that isn't pending, one already settled, or once the first Pump has
@@ -904,6 +906,12 @@ export interface ScriptView {
   vars: [string, Value][]; // its Script Variables, in declaration order
   runs: RunView[];         // every Run that hasn't ended, in the order they started
   mailbox: MessageView[];  // in mailbox order
+}
+export interface LiveRun {
+  id: string;
+  script: string;
+  status: RunView["status"];
+  target?: [kind: string, id: string];
 }
 export interface RunView {
   id: string;

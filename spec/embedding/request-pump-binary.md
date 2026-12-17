@@ -229,7 +229,7 @@ A Report Value the Core cannot encode is Nothing.
 | `source` | `text` |
 | `state` | `text` |
 | `status` | `text` |
-| `target` | `value` |
+| `target` | `value` (unhandled) |
 | `to` | `target` |
 | `token` | `uint` |
 | `trace` | `texts` |
