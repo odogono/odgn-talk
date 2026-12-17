@@ -262,8 +262,8 @@ export class RunAccountingTable {
   }
 
   /**
-   * The roots the next accounting tail would report, by number, without
-   * reporting them: what a save holds.
+   * What a save holds: the roots the next accounting tail would report,
+   * with a restored save's kept roots, which it won't, by number.
    */
   changedRoots(census: AccountingCensus): number[] {
     const changed = new Set(this.kept);

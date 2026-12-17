@@ -1597,12 +1597,17 @@ fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
         try o.int(root);
         try o.int(g.root_discards.get(root).?);
     }
-    // A restored save's kept roots first, in its order, then the rest.
-    var more: usize = 0;
-    for (g.changed_roots.keys()) |root| more += @intFromBool(std.mem.indexOfScalar(u64, g.kept_roots.items, root) == null);
-    try o.int(g.kept_roots.items.len + more);
-    for (g.kept_roots.items) |root| try o.int(root);
-    for (g.changed_roots.keys()) |root| if (std.mem.indexOfScalar(u64, g.kept_roots.items, root) == null) try o.int(root);
+    // The changed roots and a restored save's kept roots, once each, by
+    // root, as the TS Core writes them.
+    var roots: std.ArrayList(u64) = .empty;
+    defer roots.deinit(gpa);
+    try roots.appendSlice(gpa, g.changed_roots.keys());
+    try roots.appendSlice(gpa, g.kept_roots.items);
+    sorting.stable(u64, roots.items, {}, std.sort.asc(u64));
+    var unique: usize = 0;
+    for (roots.items, 0..) |root, k| unique += @intFromBool(k == 0 or roots.items[k - 1] != root);
+    try o.int(unique);
+    for (roots.items, 0..) |root, k| if (k == 0 or roots.items[k - 1] != root) try o.int(root);
     Sections.end(&sections, &n, o);
     // 14: the sources, since this Core writes only Embedded-source
     // Snapshots.
@@ -3332,13 +3337,15 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
         try g.root_discards.put(a, root, try i.int());
     }
     const changed = try i.count();
-    try g.kept_roots.ensureTotalCapacity(a, changed);
+    // Only a full restore keeps them: the others change the state.
+    const full = !partial and !variables_only;
+    if (full) try g.kept_roots.ensureTotalCapacity(a, changed);
     for (0..changed) |_| {
         const root = try i.int();
         try g.changed_roots.put(a, root, {});
-        g.kept_roots.appendAssumeCapacity(root);
+        if (full) g.kept_roots.appendAssumeCapacity(root);
     }
-    g.keep_through_tail = true;
+    g.keep_through_tail = full;
     if (i.pos != i.bytes.len) return error.InvalidSave;
     // Each call's Grant binding.
     for (calls) |c| {

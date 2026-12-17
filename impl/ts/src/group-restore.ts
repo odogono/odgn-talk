@@ -471,7 +471,10 @@ export const restoreGroup = <G>(
     keepMailbox: partial && !!o.keepMailbox,
   });
   group.flushAccounting(result.reports);
-  group.accounting.keepChanged(state.accounting.changedRoots);
+  // Only a full restore keeps them: the others change the state.
+  if (!partial && !variablesOnly) {
+    group.accounting.keepChanged(state.accounting.changedRoots);
+  }
   emitting = true;
   o.trace?.(restoreLine(result));
   if (o.session) {
