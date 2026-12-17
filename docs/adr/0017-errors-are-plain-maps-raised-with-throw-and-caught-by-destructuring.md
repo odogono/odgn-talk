@@ -57,6 +57,7 @@ A Script handles ordinary errors with `try … catch … finally … end try`. A
   - It runs on completion and on errors, on the Run's own budgets. An error inside it replaces the error in flight, and the old error goes in the new map's `during` field.
   - It runs on ordinary cancellation (`, replacing`, `CancelRun`, a cancelled `Request`) after the current Segment is rolled back (ADR 0006), innermost first, all under one Cleanup Budget. An error or an exhausted Cleanup Budget ends the remaining cleanup, outer blocks included, and the Run still reports `cancelled`, with `cleanup failed` and the code in the report and Trace.
   - [ADR 0206](0206-cancelling-work-by-target-skips-script-cleanup.md) amends this rule. Target cancellation skips `finally` so cleanup cannot change the Host's world after deletion.
+  - [ADR 0210](0210-cancelling-causal-work-between-pumps.md) also amends this rule. Causal Work cancellation skips `finally` so the Host can recover between transactions without executing Script code.
   - It never runs on a Limit Fault or Stop Script.
 - **What `catch` never sees:** cancellation, Limit Faults and Stop Script. A `catch e` in a loop can't soak up any of them.
 - **Guards:** an error in a Guard skips the clause and is invisible to `try`, `on error` and reports. The same applies to Guards on `catch` clauses. The Trace records the skip with the code. A failed test in `let` stays an ordinary `no match` error (ADR 0010).

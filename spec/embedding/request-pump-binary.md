@@ -120,6 +120,9 @@ using Nothing for absent fields and retaining ordinary nested record shapes:
 
 <!-- end -->
 
+The [staged Broadcast cancellation Report](causal-work-cancellation.md#message-layer)
+reserves tag `0d` in this catalogue. Only the separate worker returns it.
+
 A common-case-only prototype is not an acceptance result.
 
 ### Envelope fields

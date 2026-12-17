@@ -38,6 +38,10 @@ Recovery Offers and two-phase catch search are specified in [chapter 4](04-expre
 
 Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-standard-library.md#store-watch-operations), with the Grant release hook and router in [chapter 9](09-embedding.md#the-grant-release-hook), checkpoints in [chapter 10](10-save-and-restore.md#store-notification-checkpoints), conformance scenarios in [chapter 11](11-the-trace-and-conformance.md#store-notification-conformance-scenarios) and Session driving in [chapter 12](12-sessions-and-tooling.md#session-store-notifications). [ADR 0061](../docs/adr/0061-host-notifications-share-routing-and-are-scoped-by-grant-bindings.md) records the design. Both Cores and Session Hosts implement the contract, and its Operation and Error Data Files are active.
 
+## Causal Work cancellation
+
+[Causal Work cancellation](embedding/causal-work-cancellation.md) lets the Host end work by Root Delivery or Broadcast between Pumps. [ADR 0210](../docs/adr/0210-cancelling-causal-work-between-pumps.md) gives the rationale. The [handoff](../docs/handoffs/2596-causal-work-cancellation.md) identifies the staged interfaces, catalogues and conformance cases.
+
 ## Target Holds
 
 [Target Holds](embedding/target-holds.md) specifies how the Host blocks, releases and cancels work by Target within a Script Group. [ADR 0206](../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md) records the rationale. The [handoff](../docs/handoffs/2563-target-holds.md) tracks release and review status.

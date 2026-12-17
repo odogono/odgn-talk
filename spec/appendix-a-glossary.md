@@ -115,7 +115,7 @@ A Pump stopped at a Host Crossing until its Host answers, acknowledges a Grant r
 _Avoid_: deferral, crossing (alone)
 
 **Exchange**:
-A Host-started Message Layer call that may pause before its final reply: a Pump, Reload or library replacement, with the needs, Grant releases and Trace it pauses for and the Host's answers to them. It reserves its call's ref until the final reply. With `group-exchanges-v1` each Script Group has its own, and one Group's open Exchange gates only that Group's frames.
+A **Host** call through the **Message Layer** that can pause during a **Pump**, Reload, Library replacement or **Causal Work cancellation**. It includes interim requests and replies, Grant releases and Trace records, and reserves its reference until the final reply. With `group-exchanges-v1`, an open Exchange blocks only its own **Script Group**.
 _Avoid_: conversation, round trip, transaction
 
 **Need**:
@@ -206,13 +206,21 @@ _Avoid_: decision-mode event, before-event, hook, query
 The answer to a Decision: allowed, vetoed (with a reason from each veto) or undecided, when the deciding Run failed or was stopped before it answered. It is sealed at the end of the deciding Run's first Segment, so it never waits on a Suspension Point.
 _Avoid_: result, response, outcome (a Run has an outcome)
 
+**Root Delivery**:
+The **Delivery** from which a **Run** or queued message descends, directly or through work spawned by other Runs. Each recipient of a **Broadcast** has its own Root Delivery.
+_Avoid_: causal family, initiating Run
+
 **Run Accounting**:
-The reports a Core appends to a Pump, Reload, Library replacement or successful Restore that changed any Run or root: a cumulative Fuel row for every Run started, charged, ended or discarded in it, then the **Causal Work** of every root Delivery whose work changed. A Host builds each **Fuel Measurement** from them.
+The reports a **Core** returns to the **Host** giving cumulative **Fuel** for each affected **Run**, followed by the **Causal Work** of each **Root Delivery** whose work changed. The Host builds each **Fuel Measurement** from them.
 _Avoid_: Fuel Measurement (that is the Host's per-Entry total), metering, cost report
 
 **Causal Work**:
-What remains of one root Delivery's work: its live Runs, its queued messages, and how many of its queued messages were discarded so far. A root with no live Runs and no queued messages is finished.
+The live **Runs** and queued messages of one **Root Delivery**, together with the count of its queued messages discarded so far. Its work is finished when no live Runs or queued messages remain.
 _Avoid_: pending work, family, causal family
+
+**Causal Work cancellation**:
+The **Host** ending the outstanding work of a **Root Delivery** across a **Script Group** without running Script cleanup. Cancelling a **Broadcast** covers all its recipients and their descendants.
+_Avoid_: transaction rollback, lifecycle discard
 
 ## Conformance
 
@@ -782,7 +790,7 @@ The end of a Run caused by exceeding a resource limit. A Script can never catch 
 _Avoid_: out-of-memory, resource error, exception
 
 **Cleanup Budget**:
-The **Host**-set **Fuel** allowance shared by a **Run**'s `finally` blocks during ordinary cancellation. Cleanup ends when it runs out, and **Target cancellation** skips Script cleanup entirely.
+The **Host**-set **Fuel** allowance shared by a **Run**'s `finally` blocks during ordinary cancellation. Cleanup ends when it runs out. **Target cancellation** and **Causal Work cancellation** skip Script cleanup entirely.
 _Avoid_: grace period, finaliser budget
 
 **Clock**:

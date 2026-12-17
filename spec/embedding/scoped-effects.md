@@ -92,7 +92,8 @@ Hooks have no Script result, argument conversion or Script cost. A Grant is enro
 | Actual suspension without an open scope | Commit after boundary checks, before publishing suspension or sealing a Verdict; a started unrelated suspending call remains outside the transaction |
 | Caught error or preemption | No finalization |
 | Limit Fault, Stop, disposal, successful Reload or replacement | Abandon scopes, then roll back the current participant; no Script `finally` |
-| Cancellation | Abandon scopes on the participating Grants, roll back that participant and Script Variables, then run `finally` as a fresh cleanup Segment; abandon other remaining scopes when cleanup ends |
+| [Causal Work cancellation](causal-work-cancellation.md#host-callbacks-and-failure) | Abandon scopes and roll back unfinished work between Pumps, skipping Script cleanup |
+| Ordinary cancellation | Abandon scopes on the participating Grants, roll back that participant and Script Variables, then run `finally` as a fresh cleanup Segment; abandon other remaining scopes when cleanup ends |
 | Cleanup Segment succeeds or ends with ordinary error | Commit its participant after abandoning remaining scopes |
 | Cleanup Segment exceeds a limit or is stopped | Abandon remaining scopes and roll back its participant |
 
@@ -108,7 +109,7 @@ The guarantee covers Script Variables and this participant only. Messages, prope
 
 Reload and library replacement validate and check carried state before terminating old Runs. CarryVariables uses a side-effect-free view of the prospective post-rollback Script Variable bindings, not a preempted Segment's provisional writes; library replacement computes this view for every affected Script before any termination. Validation failure invokes no lifecycle calls. Successful termination performs abandonment and rollback before publishing replacement or returning reports; use the Group's last Clock reading, without consulting wall time. A fatal lifecycle failure stops the Group and prevents replacement; already performed external cleanup is not undone. Reentry from a lifecycle callback is refused as `reentrant call`, outside a Pump too.
 
-No successful snapshot has a live scope or participant, so Restore and Settle acquire no new responsibilities for these resources. Disabled Grant state still restores. The Message Layer carries lifecycle requests as interim replies to `pump`, `reload` or `replace-library` under the initiating `ref`; final replies wait until all cleanup exchanges complete.
+No successful snapshot has a live scope or participant, so Restore and Settle acquire no new responsibilities for these resources. Disabled Grant state still restores. The Message Layer carries lifecycle requests as interim replies to `pump`, `reload`, `replace-library` or `cancel-causal-work` under the initiating `ref`; final replies wait until all cleanup exchanges complete.
 
 ## Worked examples
 

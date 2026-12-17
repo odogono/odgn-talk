@@ -29,7 +29,7 @@ production Go binding, alternative ABI, performance limits or Go Core retirement
 An interim `op`, `prop`, `effect` or `release` keeps its enclosing worker exchange
 open until its matching result arrives. The Session retains the worker's Group,
 ref, need kind and continuation throughout the pause, including pauses during
-Reload or library replacement. The embedding reentry guard remains active even
+Reload, library replacement or [Causal Work cancellation](causal-work-cancellation.md#message-layer). The embedding reentry guard remains active even
 when the WASM export has returned to the Host.
 
 Before answering that need, the Host may send the following ordinary messages
@@ -102,7 +102,7 @@ permission to run the Delivery during the callback. In particular:
   crossing.
 - `answer`, `fail` and `request-charge` enqueue only. They cannot resume another
   Run, authorize work or return charge outcomes inside the paused callback.
-- Inputs made during Reload or library replacement remain queued for a later
+- Inputs made during Reload, library replacement or Causal Work cancellation remain queued for a later
   Pump, including Stop/cancel/rewind. Lifecycle finalization is not a Pump.
 
 The callback's `call` or `prop` record precedes control and refusal records
@@ -139,8 +139,8 @@ alongside `ref` and `need`, before the Host services that need:
 {"ref": 8, "need": {"m": "release", "script": "s", "grant": "api", "reason": "stop", "now": "2026-10-15T12:00:00Z"}, "abandoned": ["s/r1.c1"]}
 ```
 
-This applies to `op`, `prop`, `effect` and `release` needs from Pump, Reload and
-Library replacement. It lists actual Core abandonments in Call order, once
+This applies to `op`, `prop`, `effect` and `release` needs from Pump, Reload,
+Library replacement and Causal Work cancellation. It lists actual Core abandonments in Call order, once
 across the worker's replies. Final success replies retain `ok.abandoned` for
 notices not already emitted; final worker errors carry them at the outer level.
 The Host processes notices before invoking a callback or completing the worker.
