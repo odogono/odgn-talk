@@ -2153,6 +2153,15 @@ test('northtalk.fuelCaps changes the hover’s Fuel Bound and refuses a bad cap 
   expect(JSON.stringify(sent.at(-1))).toContain(
     'northtalk.fuelCaps.text must be a whole number',
   );
+  server.handle({
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'workspace/didChangeConfiguration',
+    params: { settings: { northtalk: { fuelCaps: { failureDataSize: 15 } } } },
+  });
+  expect(JSON.stringify(sent.at(-1))).toContain(
+    'failureDataSize must be at least 16',
+  );
 });
 const paddedSource = (expected: string) =>
   [

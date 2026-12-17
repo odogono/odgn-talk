@@ -92,6 +92,15 @@ const fuelCaps = (value: unknown): FuelCaps => {
         `northtalk.fuelCaps.${key} must be a whole number`,
       );
     }
+    if (
+      (key === 'valueSize' || key === 'failureDataSize') &&
+      (cap as number) < 16
+    ) {
+      throw new RpcError(
+        -32_602,
+        `northtalk.fuelCaps.${key} must be at least 16 logical bytes`,
+      );
+    }
     caps[key] = cap as number;
   }
   if (!given) {

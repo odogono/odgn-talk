@@ -125,7 +125,7 @@ test("a bound over a frame's Fuel says how many frames it may take", () => {
     fuelBoundText({ fuel: 12_000, kind: 'bounded' }, 's', undefined, 5000),
   ).toBe(
     "Fuel Bound: 12,000, more than one frame's 5,000 (it may spread over 3 frames)\n" +
-      'with text ≤ 256 Characters, numbers ≤ 20 digits, collections ≤ 100 items, Bytes ≤ 1,024, repeat n times ≤ 100',
+      'with text ≤ 256 Characters, numbers ≤ 20 digits, collections ≤ 100 items, Bytes ≤ 1,024, repeat n times ≤ 100, Object Collection lookups per walk ≤ 100, value ≤ 262,144 logical bytes, failure Data ≤ 4,096 logical bytes',
   );
 });
 
@@ -297,11 +297,10 @@ test('Fuel Bound counts passes over constant integer Ranges, falling back to cap
   expect(ten! - reversed!).toBe(10 * pass);
   // -5..5 visits 11 values; 5..-5 visits none.
   expect(eleven! - negatedReversed!).toBe(11 * pass);
-  // Unknown ends, a count past Number.MAX_SAFE_INTEGER, or an end past it,
-  // assume 5 passes.
+  // Dynamic ends use the cap. Exact BigInt differences preserve a single pass.
   expect(dynamic! - reversed!).toBe(5 * pass);
-  expect(huge! - reversed!).toBe(5 * pass);
-  expect(hugeEnds! - reversed!).toBe(5 * pass);
+  expect(huge!).toBeNaN();
+  expect(hugeEnds!).toBe(one!);
 });
 
 test('Fuel Bound keeps the collection cap when a branch reaches a Range loop without its Range', () => {
@@ -364,8 +363,16 @@ test('Host Object property reads through the target, me, named objects and varia
   ]);
   expect(noObjectsBounds[2]!.kind).toBe('unbounded');
   expect(noObjectsBounds[3]!.kind).toBe('unbounded');
-  expect(noObjectsBounds[4]).toEqual({ fuel: 10, kind: 'bounded' });
-  expect(noObjectsBounds[6]).toEqual({ fuel: 10, kind: 'bounded' });
+  expect(noObjectsBounds[4]).toEqual({
+    fuel: 12,
+    success: 10,
+    kind: 'bounded',
+  });
+  expect(noObjectsBounds[6]).toEqual({
+    fuel: 12,
+    success: 10,
+    kind: 'bounded',
+  });
   expect(noObjectsEstimates[6]!.terms).toEqual([]);
   expect(noObjectsBounds[7]!.kind).toBe('unbounded');
 
@@ -399,7 +406,7 @@ test('Host Object property reads through the target, me, named objects and varia
   const withEstimates = estimateFuel(code, undefined, undefined, objects);
 
   // `the value of the target`: worst case across `item` (0+1) and `heavy` (5+1) -> 10 + 6 = 16.
-  expect(withBounds[0]).toEqual({ fuel: 16, kind: 'bounded' });
+  expect(withBounds[0]).toEqual({ fuel: 145, success: 16, kind: 'bounded' });
   expect(withEstimates[0]!.min).toBe(6);
   expect(withEstimates[0]!.max).toBe(11);
   expect(withEstimates[0]!.terms.map(t => t.term)).toEqual([
@@ -407,24 +414,114 @@ test('Host Object property reads through the target, me, named objects and varia
   ]);
 
   // `the costly of the target`: only `item` has `costly` (2+1) -> 10 + 3 = 13.
-  expect(withBounds[1]).toEqual({ fuel: 13, kind: 'bounded' });
+  expect(withBounds[1]).toEqual({ fuel: 142, success: 13, kind: 'bounded' });
   expect(withEstimates[1]!.min).toBe(6);
   expect(withEstimates[1]!.max).toBe(8);
 
   // `the value of me` and `the value of door`: narrowed to `item` (0+1) -> 10 + 1 = 11.
-  expect(withBounds[2]).toEqual({ fuel: 11, kind: 'bounded' });
-  expect(withBounds[3]).toEqual({ fuel: 11, kind: 'bounded' });
+  expect(withBounds[2]).toEqual({ fuel: 140, success: 11, kind: 'bounded' });
+  expect(withBounds[3]).toEqual({ fuel: 140, success: 11, kind: 'bounded' });
 
   // `the value of x`: may be a Host Object -> 10 + 6 = 16.
-  expect(withBounds[4]).toEqual({ fuel: 16, kind: 'bounded' });
+  expect(withBounds[4]).toEqual({ fuel: 145, success: 16, kind: 'bounded' });
 
   // `the other of x`: no declared Object Kind has `other` -> plain Map (10).
-  expect(withBounds[5]).toEqual({ fuel: 10, kind: 'bounded' });
+  expect(withBounds[5]).toEqual({ fuel: 12, success: 10, kind: 'bounded' });
   expect(withEstimates[5]!.terms).toEqual([]);
 
   // `the id of the target`: never calls the Host -> 10.
-  expect(withBounds[6]).toEqual({ fuel: 10, kind: 'bounded' });
+  expect(withBounds[6]).toEqual({ fuel: 12, success: 10, kind: 'bounded' });
 
   // `the (k) of the target`: load k (1) + target (1) + get-key-computed (3 + 5 + 1) + return (2) + clause (4) = 17.
-  expect(withBounds[7]).toEqual({ fuel: 17, kind: 'bounded' });
+  expect(withBounds[7]).toEqual({ fuel: 146, success: 17, kind: 'bounded' });
+});
+
+test('logical byte caps validate the empty Map minimum and show effective assumptions', () => {
+  const loaded = code('on go\n  return 1\nend go');
+  for (const key of ['valueSize', 'failureDataSize']) {
+    expect(() => boundFuel(loaded, { ...defaultFuelCaps, [key]: 15 })).toThrow(
+      key,
+    );
+  }
+  const caps = { ...defaultFuelCaps, valueSize: 64 };
+  expect(fuelBoundText(boundFuel(loaded, caps)[0]!, 's', caps)).toContain(
+    'value ≤ 64 logical bytes, failure Data ≤ 64 logical bytes',
+  );
+});
+
+test('failure Data replaces result conversion and unwinds one frame per call', () => {
+  const loaded = code(
+    'on go\n  return readIt()\nend go\nfunction readIt\n  return the value of me\nend readIt',
+  );
+  const objects = {
+    kinds: new Map([
+      [
+        'door',
+        new Map([
+          ['value', { fuel: 5, shape: { k: 'object' as const, kind: 'door' } }],
+        ]),
+      ],
+    ]),
+  };
+  const bounds = boundFuel(
+    loaded,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    objects,
+  );
+  // me + get-key + declared + failure conversion + unwind
+  expect(bounds[1]).toMatchObject({ fuel: 141, success: 12 });
+  expect(bounds[0]).toMatchObject({ fuel: 157, success: 26 });
+  expect(fuelBoundText(bounds[0]!, 's')).toContain('Exceptional exit');
+});
+
+test('unsafe loop arithmetic leaves the Fuel Bound open', () => {
+  const [bound] = boundFuel(code(rangeLoop('huge', '0..9007199254740991')));
+  expect(fuelBoundText(bound!, 's')).toContain('arithmetic overflow');
+});
+
+test('only the last reached getter can charge failure Data on a straight path', () => {
+  const loaded = code(
+    'on go\n  put the value of me into x\n  return the value of me\nend go',
+  );
+  const objects = {
+    kinds: new Map([
+      [
+        'door',
+        new Map([
+          [
+            'value',
+            { fuel: 5, shape: { k: 'kind' as const, kind: 'number' as const } },
+          ],
+        ]),
+      ],
+    ]),
+  };
+  // 4 dispatch + 11 for first read and store + 141 for a failing read.
+  expect(
+    boundFuel(loaded, undefined, undefined, undefined, undefined, objects)[0],
+  ).toEqual({ kind: 'bounded', fuel: 156, success: 27 });
+});
+
+test('unknown getter results allow long Map keys, nested contents and scalar text even at zero items', () => {
+  const loaded = code('on go\n return the value of me\nend go');
+  const objects = {
+    kinds: new Map([['door', new Map([['value', { fuel: 0 }]])]]),
+  };
+  const bound = (collection: number, valueSize: number) =>
+    boundFuel(
+      loaded,
+      { ...defaultFuelCaps, collection, valueSize, failureDataSize: 16 },
+      undefined,
+      undefined,
+      undefined,
+      objects,
+    )[0];
+  // 100 entries, each with a 1024-byte text key and a 1024-byte Bytes value.
+  expect(bound(100, 208_816)).toEqual({ kind: 'bounded', fuel: 6536 });
+  // A Map holding a one-item list with 64 bytes of contents.
+  expect(bound(2, 144)).toEqual({ kind: 'bounded', fuel: 15 });
+  expect(bound(0, 1040)).toEqual({ kind: 'bounded', fuel: 43 });
 });

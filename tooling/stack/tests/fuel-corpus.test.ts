@@ -31,8 +31,8 @@ type Case = Setup & {
   libraries?: { name: string; source: string; version: string }[];
 };
 const corpus = join(import.meta.dir, '../../../corpus');
-const completed =
-  /^run (\S+)\/\S+ outcome=completed .*?handler=(\S+) .*?fuel=(\d+)/;
+const terminal =
+  /^run (\S+)\/\S+ outcome=(completed|errored) .*?handler=(\S+) .*?fuel=(\d+)/;
 
 /** Each Script's estimates, or null if this loader can't load it. */
 const estimatesOf = (dir: string, spec: Case) => {
@@ -160,6 +160,8 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
   let lower = 0;
   let exact = 0;
   let bounded = 0;
+  let errored = 0;
+  let unattributed = 0;
   const wrong: string[] = [];
   for await (const path of new Glob('**/case.toml').scan(corpus)) {
     const dir = dirname(join(corpus, path));
@@ -180,29 +182,34 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       continue;
     }
     for (const line of lines) {
-      const m = completed.exec(line);
+      const m = terminal.exec(line);
       const unit = m ? units.get(m[1]!) : undefined;
       const picked = (unit?.estimates ?? []).flatMap((e, i) =>
-        e.kind === 'handler' && e.name === m![2] ? [i] : [],
+        e.kind === 'handler' && e.name === m![3] ? [i] : [],
       );
       const clauses = picked.map(i => unit!.estimates[i]!);
       if (!m || !clauses.length) {
+        if (line.startsWith('run ') && line.includes(' outcome=errored ')) {
+          unattributed++;
+        }
         continue;
       }
-      const fuel = Number(m[3]);
-      const where = `${relative(corpus, dir)} ${m[1]}.${m[2]}`;
-      const min = Math.min(...clauses.map(c => c.min)) + clauses[0]!.clause;
-      lower++;
-      if (fuel < min) {
-        wrong.push(`${where}: ${fuel} < ${min}`);
-      }
-      if (clauses.every(c => !c.loops.length && !c.terms.length)) {
-        const max = Math.max(
-          ...clauses.map((c, i) => c.max + c.clause * (i + 1)),
-        );
-        exact++;
-        if (fuel > max) {
-          wrong.push(`${where}: ${fuel} > ${max}`);
+      const fuel = Number(m[4]);
+      const where = `${relative(corpus, dir)} ${m[1]}.${m[3]}`;
+      if (m[2] === 'completed') {
+        const min = Math.min(...clauses.map(c => c.min)) + clauses[0]!.clause;
+        lower++;
+        if (fuel < min) {
+          wrong.push(`${where}: ${fuel} < ${min}`);
+        }
+        if (clauses.every(c => !c.loops.length && !c.terms.length)) {
+          const max = Math.max(
+            ...clauses.map((c, i) => c.max + c.clause * (i + 1)),
+          );
+          exact++;
+          if (fuel > max) {
+            wrong.push(`${where}: ${fuel} > ${max}`);
+          }
         }
       }
       // Under the default caps, which the corpus's values stay inside except
@@ -213,13 +220,19 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
         bounds.every(b => b.kind === 'bounded')
       ) {
         const most = Math.max(...bounds.map(b => b.fuel));
-        bounded++;
+        if (m[2] === 'errored') {
+          errored++;
+        } else {
+          bounded++;
+        }
         if (fuel > most) {
           wrong.push(`${where}: ${fuel} > bound ${most}`);
         }
       }
     }
   }
+  expect(errored).toBeGreaterThan(0);
+  expect(unattributed).toBeLessThan(errored);
   expect(wrong).toEqual([]);
   // Guards the loader: of 956 completed corpus Runs, 528 were checked, 64
   // exactly (#1606) and 268 against their Fuel Bound (#1610) when written.

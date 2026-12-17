@@ -6,7 +6,7 @@
 // can see add their callee's bounds, and Capability calls add the Host
 // Manifest's declared cost.
 import type { CodeUnit, Shape } from '@northtalk/ts';
-import { countAt, ending, fuelRates, jumping } from './generated/fuel';
+import { countAt, ending, fuelRates, jumping, raising } from './generated/fuel';
 
 /** What the estimate reads of a loaded Script or Library. */
 export type FuelCode = {
@@ -68,6 +68,7 @@ export type FuelObjects = {
 };
 
 const jumps = new Set<string>(jumping);
+const mayRaise = new Set<string>(raising);
 const ends = new Set<string>(ending);
 const clauseFuel = fuelRates.find(r => r.key === 'clause')!.fixed;
 const capabilityCalls = new Set(['ask', 'ask-wait', 'tell', 'join-ask']);
@@ -172,11 +173,15 @@ export type FuelCaps = {
   bytes: number;
   collection: number;
   digits: number;
+  failureDataSize?: number;
   text: number;
   times: number;
+  valueSize?: number;
 };
 
-export const defaultFuelCaps: FuelCaps = {
+export const defaultFuelCaps: Required<FuelCaps> = {
+  valueSize: 262_144,
+  failureDataSize: 4096,
   bytes: 1024,
   collection: 100,
   digits: 20,
@@ -194,7 +199,9 @@ export type DeclaredResult = (
 ) => Shape | null | undefined;
 
 // The most a value of `shape` can count as, under the caps.
-const shapeSize = (shape: Shape | null, caps: FuelCaps): number => {
+const shapeSize = (shape: Shape | null, caps: FuelCaps): number =>
+  Math.min(sizeCap(caps), shapeLimit(shape, caps));
+const shapeLimit = (shape: Shape | null, caps: FuelCaps): number => {
   if (!shape) {
     return 8;
   }
@@ -234,8 +241,16 @@ const shapeSize = (shape: Shape | null, caps: FuelCaps): number => {
 
 /** A Fuel Bound, or every reason it has none. */
 export type FuelBound =
-  | { fuel: number; kind: 'bounded' }
+  | { fuel: number; kind: 'bounded'; success?: number }
   | { kind: 'unbounded'; reasons: FuelTerm[] };
+
+type Exits =
+  | { error: number; kind: 'bounded'; miss: number; normal: number }
+  | Extract<FuelBound, { kind: 'unbounded' }>;
+const overflow = (at: FuelAt): Extract<FuelBound, { kind: 'unbounded' }> => ({
+  kind: 'unbounded',
+  reasons: [{ at, key: 'arithmetic', term: 'arithmetic overflow' }],
+});
 
 /**
  * Each body's Fuel Bound under `caps`, but the initialiser's, in the order
@@ -251,6 +266,12 @@ export const boundFuel = (
   /** The Host's Object Kinds and statically known Host Objects. */
   objects?: FuelObjects,
 ): FuelBound[] => {
+  for (const key of ['valueSize', 'failureDataSize'] as const) {
+    const cap = caps[key];
+    if (cap !== undefined && (!Number.isSafeInteger(cap) || cap < 16)) {
+      throw new RangeError(`${key} must be a safe integer of at least 16`);
+    }
+  }
   const estimator = new Estimator(declared, caps, results, peer, objects);
   const bodies = code.unit.bodies;
   return bodies
@@ -258,27 +279,53 @@ export const boundFuel = (
     .map(body => {
       const bound = estimator.bound(code, body);
       // A message reaches a clause after trying each clause before it.
-      const tried = bodies.filter(
-        b =>
-          b.kind === 'handler' && b.name === body.name && b.index <= body.index,
-      ).length;
-      return bound.kind === 'bounded'
-        ? { ...bound, fuel: bound.fuel + clauseFuel * tried }
-        : bound;
+      if (bound.kind === 'unbounded') {
+        return bound;
+      }
+      let dispatch = 0;
+      if (body.kind === 'handler') {
+        dispatch = clauseFuel;
+        for (const prior of bodies) {
+          if (prior === body) {
+            break;
+          }
+          if (prior.kind !== 'handler' || prior.name !== body.name) {
+            continue;
+          }
+          const previous = estimator.bound(code, prior);
+          if (previous.kind === 'unbounded') {
+            return previous;
+          }
+          dispatch += clauseFuel + previous.miss;
+        }
+      }
+      const success = Math.max(0, bound.normal) + dispatch;
+      const fuel = Math.max(success, bound.error + dispatch);
+      if (!Number.isSafeInteger(fuel)) {
+        return overflow({
+          unit: code.unit.name,
+          line: code.unit.code[body.start]!.line,
+          col: 1,
+        });
+      }
+      return { kind: 'bounded', fuel, ...(fuel > success ? { success } : {}) };
     });
 };
 
-// The cap on the logical size of any value: the [[size]] table's largest
-// scalar, text or Bytes, as items of collections whose items all count
-// against the collection cap, with a header for each container.
-const sizeCap = ({ bytes, collection, text }: FuelCaps) =>
-  (collection + 1) * 16 + collection * (8 + 16 + Math.max(4 * text, bytes));
+// Logical size includes Map keys, nested contents, captures and Pattern
+// programs. Item and text counts alone cannot bound all of these.
+const sizeCap = (caps: FuelCaps) => caps.valueSize ?? defaultFuelCaps.valueSize;
+const failureSize = (caps: FuelCaps) =>
+  Math.min(
+    sizeCap(caps),
+    caps.failureDataSize ?? defaultFuelCaps.failureDataSize,
+  );
 
 class Estimator {
   private readonly done = new Map<Body, FuelEstimate>();
   private readonly active = new Set<Body>();
 
-  private readonly bounds = new Map<Body, FuelBound>();
+  private readonly bounds = new Map<Body, Exits>();
 
   constructor(
     private readonly declared: DeclaredFuel,
@@ -413,7 +460,7 @@ class Estimator {
     return { fuel: capabilityFuel, open };
   }
 
-  bound(code: FuelCode, body: Body): FuelBound {
+  bound(code: FuelCode, body: Body): Exits {
     const known = this.bounds.get(body);
     if (known) {
       return known;
@@ -462,9 +509,13 @@ class Estimator {
       utf8: 4 * text,
     };
     const measure = measures[parts[2]!];
-    return measure === undefined
-      ? undefined
-      : Math.ceil((Number(parts[1] ?? 1) * measure) / Number(parts[3] ?? 1));
+    if (measure === undefined) {
+      return undefined;
+    }
+    const product = Number(parts[1] ?? 1) * measure;
+    return Number.isSafeInteger(product)
+      ? Math.ceil(product / Number(parts[3] ?? 1))
+      : Infinity;
   }
 
   /** Reads a statically known integer literal (with optional unary `negate`) ending at `endPc`. */
@@ -539,8 +590,7 @@ class Estimator {
         : Math.max(this.caps.text, this.caps.collection);
     }
     return (
-      this.rangePasses(unit, from - 2, from - 1, 1n, true) ??
-      this.caps.collection
+      this.rangePasses(unit, from - 2, from - 1, 1n) ?? this.caps.collection
     );
   }
 
@@ -549,15 +599,13 @@ class Estimator {
    * both ends are statically known integers and the count is a safe integer.
    * Every path into the loop's `iterate` instruction at `iteratePc` must build
    * that Range: a jump or catch landing after its first end could reach the
-   * loop with another subject. `safeEnds` also requires each end to be a safe
-   * integer.
+   * loop with another subject. A count outside the safe range signals overflow.
    */
   private rangePasses(
     unit: Unit,
     rangePc: number,
     iteratePc: number,
     step: bigint,
-    safeEnds = false,
   ): number | undefined {
     if (rangePc < 0 || unit.code[rangePc]?.op !== 'range') {
       return undefined;
@@ -568,9 +616,6 @@ class Estimator {
       return undefined;
     }
     const safe = BigInt(Number.MAX_SAFE_INTEGER);
-    if (safeEnds && [begin.value, end.value].some(v => v > safe || v < -safe)) {
-      return undefined;
-    }
     const enters = (to: number) => begin.startPc < to && to <= iteratePc;
     if (
       unit.code.some(
@@ -585,10 +630,10 @@ class Estimator {
       return 0;
     }
     const passes = 1n + diff / (step > 0n ? step : -step);
-    return passes <= safe ? Number(passes) : undefined;
+    return passes <= safe ? Number(passes) : Infinity;
   }
 
-  private limit(code: FuelCode, body: Body): FuelBound {
+  private limit(code: FuelCode, body: Body): Exits {
     const unit = code.unit;
     const at = (pc: number): FuelAt => ({
       col: unit.code[pc]!.col,
@@ -597,11 +642,14 @@ class Estimator {
     });
     const reasons: FuelTerm[] = [];
     const weight: number[] = [];
+    const failure: number[] = [];
+    const conversion = Math.ceil(failureSize(this.caps) / 32);
     const jumpTargets = this.jumpTargetsOf(unit, body);
     for (let pc = body.start; pc < body.end; pc++) {
       const { op, operands, rate } = unit.code[pc]!;
       const { fixed, key, open } = fuelRates[rate]!;
       let fuel: number = fixed;
+      let failed = -Infinity;
       for (const term of open) {
         // A declared result Shape caps a Capability result's size further.
         const result = capabilityCalls.has(op)
@@ -619,6 +667,9 @@ class Estimator {
         if (cost === undefined) {
           reasons.push({ at: at(pc), key, term });
         } else {
+          if (capabilityCalls.has(op) && term.includes('result')) {
+            failed = fuel + conversion;
+          }
           fuel += cost;
         }
       }
@@ -634,13 +685,20 @@ class Estimator {
             : found.bodies.every(([, b]) => !this.active.has(b)) && found;
         if (usable) {
           let most = 0;
-          usable.bodies.forEach(([c, b], i) => {
+          let dispatch = 0;
+          usable.bodies.forEach(([c, b]) => {
             const callee = this.bound(c, b);
             if (callee.kind === 'unbounded') {
               reasons.push(...callee.reasons);
             } else {
-              const dispatch = usable.dispatch ? clauseFuel * (i + 1) : 0;
-              most = Math.max(most, callee.fuel + dispatch);
+              if (usable.dispatch) {
+                dispatch += clauseFuel;
+              }
+              failed = Math.max(failed, fuel + callee.error + dispatch);
+              most = Math.max(most, callee.normal + dispatch);
+              if (usable.dispatch) {
+                dispatch += callee.miss;
+              }
             }
           });
           fuel += most;
@@ -675,6 +733,12 @@ class Estimator {
             most += capped;
           }
         }
+        failed = Math.max(
+          failed,
+          remote.fuel +
+            (remote.open.find(t => t.term === 'declared')?.cost ?? 0) +
+            conversion,
+        );
         fuel = Math.max(fuel, most);
       }
       const prop = this.propertyRead(unit, body, pc, jumpTargets);
@@ -682,10 +746,30 @@ class Estimator {
         if (prop.bound === undefined) {
           reasons.push({ at: at(pc), key: 'get-key', term: 'declared' });
         } else {
+          failed = fuel + prop.fuel + conversion;
           fuel += prop.bound;
         }
       }
+      // A failed callee already includes its own unwind. Add this
+      // body's frame only when the error leaves this body.
+      if (
+        failed === -Infinity &&
+        (mayRaise.has(op) ||
+          op === 'throw' ||
+          op === 'raise' ||
+          op === 'veto' ||
+          op === 'end-cleanup')
+      ) {
+        failed = fuel;
+      }
+      failure.push(failed);
       weight.push(fuel);
+      if (
+        !Number.isSafeInteger(fuel) ||
+        (failed !== -Infinity && !Number.isSafeInteger(failed))
+      ) {
+        return overflow(at(pc));
+      }
     }
     for (const u of unit.unwind) {
       if (u.kind === 'catch' && body.start <= u.start && u.start < body.end) {
@@ -694,6 +778,7 @@ class Estimator {
     }
     const index = (pc: number) => pc - body.start;
     const { backs, edges, raises } = graphOf(unit, body);
+    const passes = new Map<number, { cost: number; times: number }>();
     // Fold loops into their headers, innermost first: a header then costs
     // its own pass for every iteration, nested loops' passes included.
     for (const [from, to] of [...backs].sort(
@@ -720,27 +805,61 @@ class Estimator {
           }
         }
       }
-      weight[index(from)]! += times * (most.get(to) ?? 0);
+      const cost = most.get(to) ?? 0;
+      passes.set(from, { times, cost });
+      weight[index(from)]! += times * cost;
+      if (!Number.isSafeInteger(weight[index(from)])) {
+        return overflow(at(from));
+      }
     }
     if (reasons.length) {
       return { kind: 'unbounded', reasons };
     }
-    const toMax: number[] = [];
+    // A failing instruction ends the normal path. At a loop header
+    // the final trip into the body replaces one complete pass.
+    const normal: number[] = [];
+    const error: number[] = [];
+    const miss: number[] = [];
     for (let pc = body.end - 1; pc >= body.start; pc--) {
       const i = index(pc);
-      const exits = ends.has(unit.code[pc]!.op) && unit.code[pc]!.op !== 'jump';
-      toMax[i] =
-        weight[i]! +
-        Math.max(
-          exits
-            ? 0
-            : Math.max(-Infinity, ...edges[i]!.map(t => toMax[index(t)]!)),
-          ...raises[i]!.map(t => toMax[index(t)]!),
+      const op = unit.code[pc]!.op;
+      const loop = passes.get(pc);
+      const exits =
+        ends.has(op) &&
+        op !== 'jump' &&
+        op !== 'throw' &&
+        op !== 'raise' &&
+        op !== 'veto';
+      miss[i] = op === 'clause-fail' ? weight[i]! : -Infinity;
+      normal[i] = exits ? weight[i]! : -Infinity;
+      error[i] = failure[i]! + (loop ? loop.times * loop.cost : 0);
+      // Cleanup executes after the failing instruction, before this frame
+      // is left. It may itself propagate a different Error.
+      for (const next of raises[i]!) {
+        error[i] = Math.max(
+          error[i]!,
+          failure[i]! + Math.max(normal[index(next)]!, error[index(next)]!),
         );
+      }
+      for (const next of edges[i]!) {
+        const enter = loop && next === pc + 1;
+        if (enter && !loop.times) {
+          continue;
+        }
+        const prefix = weight[i]! - (enter ? loop.cost : 0);
+        miss[i] = Math.max(miss[i]!, prefix + miss[index(next)]!);
+        normal[i] = Math.max(normal[i]!, prefix + normal[index(next)]!);
+        error[i] = Math.max(error[i]!, prefix + error[index(next)]!);
+      }
+      if (Math.max(normal[i]!, error[i]!) > Number.MAX_SAFE_INTEGER) {
+        return overflow(at(pc));
+      }
     }
     return {
-      fuel: Math.max(toMax[0] ?? 0, 0),
       kind: 'bounded',
+      miss: Math.max(0, miss[0] ?? 0),
+      normal: normal[0] ?? 0,
+      error: (error[0] ?? -Infinity) + 4,
     };
   }
 
@@ -1041,14 +1160,20 @@ const counted = (terms: FuelTerm[], where: (at: FuelAt) => string) => {
     .join(', ');
 };
 
-const capsText = ({ bytes, collection, digits, text, times }: FuelCaps) =>
-  `text ≤ ${text} Characters, numbers ≤ ${digits} digits, ` +
-  `collections ≤ ${collection} items, Bytes ≤ ${bytes.toLocaleString('en')}, ` +
-  `repeat n times ≤ ${times}`;
+const capsText = (caps: FuelCaps) => {
+  const { bytes, collection, digits, text, times } = caps;
+  return (
+    `text ≤ ${text} Characters, numbers ≤ ${digits} digits, ` +
+    `collections ≤ ${collection} items, Bytes ≤ ${bytes.toLocaleString('en')}, ` +
+    `repeat n times ≤ ${times}, Object Collection lookups per walk ≤ ${collection}, ` +
+    `value ≤ ${sizeCap(caps).toLocaleString('en')} logical bytes, failure Data ≤ ${failureSize(caps).toLocaleString('en')} logical bytes`
+  );
+};
 
 // What makes a bound unbounded, as a phrase: a term names its measure.
 const reasonText = ({ key, term }: FuelTerm) => {
   const named: Record<string, string> = {
+    'arithmetic overflow': 'arithmetic overflow',
     '4 * frames': 'catch search',
     'a loop with no bound': 'a loop with no bound',
     declared: `${key}'s undeclared cost`,
@@ -1091,5 +1216,9 @@ export const fuelBoundText = (
     frame && bound.fuel > frame
       ? `, more than one frame's ${frame.toLocaleString('en')} (it may spread over ${Math.ceil(bound.fuel / frame)} frames)`
       : '';
-  return `Fuel Bound: ${fuel}${frames}\nwith ${capsText(caps)}`;
+  const breakdown =
+    bound.success === undefined
+      ? ''
+      : `\nSuccessful completion ≤ ${bound.success.toLocaleString('en')}\nExceptional exit ≤ ${fuel}`;
+  return `Fuel Bound: ${fuel}${frames}${breakdown}\nwith ${capsText(caps)}`;
 };
