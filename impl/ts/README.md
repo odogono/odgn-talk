@@ -50,6 +50,12 @@ Container mutations. `set` does not modify chunks inside a property's value.
 Direct known-owner read-only properties are checked at load; `it` and Target
 properties are checked at runtime ([ADR 0085](../../docs/adr/0085-property-writes-do-not-replace-implicit-bindings.md)).
 
+## Live Runs
+
+Use `group.liveRuns()` between Pumps in either Core. Each detached row gives the Run id, Script name, status and optional `[kind, id]` Target. The WASM adapter requires `live-runs-v1` for this query and reports a missing feature on older reactors.
+
+The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
+
 ## Target Holds
 
 Use `group.holdTarget(o)`, `group.releaseTarget(o)`, `group.cancelTarget(o)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature.

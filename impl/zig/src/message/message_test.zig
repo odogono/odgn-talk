@@ -265,12 +265,14 @@ test "worker refusals during a paused callback keep Trace after its return" {
     defer s.deinit();
     var c = Client.init(s);
     defer c.deinit();
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"live-runs-v1\"]}}", .{12}));
     _ = try pausedFixture(&c, "immediate", "on go\n ask api to read\n return it\nend go", false);
     const inputs = [_][]const u8{
         "{\"m\":\"pump\",\"ref\":7,\"group\":\"g\",\"now\":\"2026-10-14T12:00:00Z\"}",
         "{\"m\":\"load\",\"ref\":8,\"group\":\"g\",\"name\":\"nested\",\"source\":\"\"}",
         "{\"m\":\"inspect\",\"ref\":9,\"group\":\"g\"}",
         "{\"m\":\"save\",\"ref\":10,\"group\":\"g\"}",
+        "{\"m\":\"live-runs\",\"ref\":11,\"group\":\"g\"}",
     };
     for (inputs, 7..) |input, ref| {
         const refused = try c.common(@intCast(ref), "{s}", .{input});
@@ -3752,4 +3754,51 @@ test "defineObjectKindReply releases props on invalid parentKinds and defineCapa
         try std.testing.expectEqualStrings("api", d1.name);
         try std.testing.expectEqualStrings("api", d2.name);
     }
+}
+
+test "Live Runs negotiate independently, retain Trace and recover from allocation failure" {
+    const s = Session.init(std.testing.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    _ = try okOf(try c.send("{{\"m\":\"new-group\",\"ref\":{d},\"name\":\"g\",\"trace\":true}}", .{1}));
+    const query = "{{\"m\":\"live-runs\",\"ref\":{d},\"group\":\"g\"}}";
+    try std.testing.expectEqualStrings("protocol error", try errKind(try c.send(query, .{2})));
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"live-runs-v1\",\"crossing-trace-v1\"]}}", .{3}));
+    _ = try okOf(try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"s\",\"source\":\"on go\\n wait 1 s\\nend go\"}}", .{4}));
+    _ = try okOf(try c.send("{{\"m\":\"deliver\",\"ref\":{d},\"group\":\"g\",\"to\":{{\"script\":\"s\"}},\"message\":{{\"name\":\"go\",\"args\":[]}}}}", .{5}));
+    _ = try okOf(try c.send("{{\"m\":\"pump\",\"ref\":{d},\"group\":\"g\",\"now\":\"2026-10-17T12:00:00Z\"}}", .{6}));
+    const entry = s.groupNamed("g").?;
+    try entry.pending_trace.append(s.gpa, try s.gpa.dupe(u8, "held across read"));
+    const original = s.core.gpa;
+    {
+        defer s.core.gpa = original;
+        var fail_at: usize = 0;
+        while (true) : (fail_at += 1) {
+            var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = fail_at });
+            s.core.gpa = failing.allocator();
+            var list: ?*talk.LiveRunList = undefined;
+            const code = Direct.liveRuns(entry.group, &list);
+            if (code == .ok) {
+                Direct.liveRunListRelease(list);
+                break;
+            }
+            try std.testing.expectEqual(talk.HostErrorCode.out_of_memory, code);
+            try std.testing.expect(list == null);
+        }
+        var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
+        s.core.gpa = failing.allocator();
+        const failed = try c.send(query, .{7});
+        try std.testing.expectEqualStrings("protocol error", try errKind(failed));
+        try std.testing.expectEqualStrings("out of memory", failed.object.get("err").?.object.get("detail").?.string);
+        try std.testing.expect(failed.object.get("ok") == null and failed.object.get("trace") == null);
+    }
+    const reply = try c.send(query, .{8});
+    const runs = (try okOf(reply)).object.get("runs").?.array.items;
+    try std.testing.expectEqual(1, runs.len);
+    try std.testing.expectEqualStrings("s/r1", runs[0].object.get("id").?.string);
+    try std.testing.expect(runs[0].object.get("target") == null and reply.object.get("trace") == null);
+    try std.testing.expectEqual(1, entry.pending_trace.items.len);
+    _ = try okOf(try c.send("{{\"m\":\"pump\",\"ref\":{d},\"group\":\"g\",\"now\":\"2026-10-17T12:00:01Z\"}}", .{9}));
+    try std.testing.expectEqual(0, (try okOf(try c.send(query, .{10}))).object.get("runs").?.array.items.len);
 }

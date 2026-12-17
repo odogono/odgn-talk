@@ -326,5 +326,15 @@
     "name": "inspected-run-timed-wait",
     "view": "inspected-run",
     "tree": "{\"id\":\"r1\",\"status\":\"suspended\",\"handler\":\"go\",\"wait\":\"wait\",\"until\":\"2026-10-19T12:00:00.005Z\"}"
+  },
+  {
+    "name": "live-runs",
+    "message": "live-runs",
+    "tree": "{\"m\":\"live-runs\",\"ref\":7,\"group\":\"g\"}"
+  },
+  {
+    "name": "live-run-list",
+    "view": "live-run-list",
+    "tree": "{\"runs\":[{\"id\":\"doors/r1\",\"script\":\"doors\",\"status\":\"suspended\",\"target\":[\"door\",\"A\"]},{\"id\":\"doors/r2\",\"script\":\"doors\",\"status\":\"suspended\",\"target\":[\"door\",\"B\"]},{\"id\":\"helper/r1\",\"script\":\"helper\",\"status\":\"ready\"}]}"
   }
 ]

@@ -2652,7 +2652,7 @@ pub const Group = struct {
         if (blocked) o.blocks += 1;
     }
 
-    fn targetOf(s: *const Script, d: Delivery) ?*objects.Object {
+    pub fn targetOf(s: *const Script, d: Delivery) ?*objects.Object {
         if (d.function != null) return null;
         return d.target orelse s.owner;
     }

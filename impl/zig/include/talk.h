@@ -1741,7 +1741,7 @@ typedef struct talk_pending_call {
     const char *operation;
     size_t operation_len;
 } talk_pending_call;
-/* A Host Object by kind and id, borrowing from the Group. */
+/* A Host Object by kind and id. The returning call specifies its lifetime. */
 typedef struct talk_object_ref {
     const char *kind;
     size_t kind_len;
@@ -1918,6 +1918,26 @@ typedef enum talk_run_status {
     TALK_PARKED,
     TALK_PREEMPTED
 } talk_run_status;
+
+typedef struct talk_live_run {
+    const char *id;
+    size_t id_len;
+    const char *script;
+    size_t script_len;
+    talk_run_status status;
+    const talk_object_ref *target; /* NULL when absent */
+} talk_live_run;
+
+/* C only: owns the rows, references and strings, even after Group release. */
+typedef struct talk_live_run_list {
+    const talk_live_run *runs;
+    size_t runs_len;
+} talk_live_run_list;
+
+/* Worker read between Pumps. Writes no Trace. On failure *out is NULL. */
+talk_host_error_code talk_live_runs(talk_group *g, talk_live_run_list **out);
+/* C only: invalidates all pointers into this list. */
+void talk_live_run_list_release(talk_live_run_list *list);
 
 /* A Run that hasn't ended. */
 typedef struct talk_run_view {

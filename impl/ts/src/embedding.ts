@@ -13,6 +13,7 @@ import type {
   Deciding,
   GroupOptions,
   Inspection,
+  LiveRun,
   LimitOverride,
   LoadOptions,
   Message,
@@ -108,6 +109,8 @@ export type Group = {
   holdTarget(o: HostObject): void;
   inspect(): Inspection;
   libraries(): Library[];
+  /** Worker. A detached list between Pumps, with no Trace records. */
+  liveRuns(): LiveRun[];
   load(o: LoadOptions): Script;
   readonly name: string;
   object<N>(

@@ -62,6 +62,7 @@ export const features = [
 
 /** Features this Host uses when the guest offers them (#1143). */
 export const optionalFeatures = [
+  'live-runs-v1',
   'target-holds-v1',
   'target-retirement-v1',
   'object-elements-v1',
@@ -146,6 +147,7 @@ export class Session {
   readonly #coordinators = new Map<SegmentCoordinator, string>();
   readonly #kinds = new Set<string>();
   readonly #libraries = new Set<string>();
+  readonly liveRuns: boolean;
   readonly targetHolds: boolean;
   readonly targetRetirement: boolean;
   /** Whether the guest accepts Object Collection declarations. */
@@ -198,41 +200,33 @@ export class Session {
       this.registry = registryOrBinaryCallbacks as Registry;
       binary = binaryCallbacks;
     }
-    const requested = [
+    let requested: string[] = [
       ...features,
       ...optionalFeatures.filter(f => binary || f !== callbacksFeature),
     ];
-    // A refused hello leaves the session unchanged, so an older reactor is
-    // asked again without the newest Target features it may not know.
-    let hello: Json | undefined;
-    let dropped: string[] = [];
-    for (const drop of [
-      [],
-      ['target-retirement-v1'],
-      ['target-retirement-v1', 'target-holds-v1'],
-    ]) {
-      try {
-        hello = this.exchange('hello', {
-          protocol: 1,
-          features: requested.filter(f => !drop.includes(f)),
-        });
-        dropped = drop;
-        break;
-      } catch (error) {
-        if (error !== unsupportedFeature || drop.length === 2) {
-          throw error;
-        }
+    // A refused hello changes nothing. Probe the guest before retrying so
+    // missing optional features never disable unrelated ones.
+    let hello: Json;
+    try {
+      hello = this.exchange('hello', { protocol: 1, features: requested });
+    } catch (error) {
+      if (error !== unsupportedFeature) {
+        throw error;
       }
+      const probe = this.exchange('hello', { protocol: 1 });
+      const available = new Set(textsOf(field(probe, 'features')));
+      requested = requested.filter(f => available.has(f));
+      hello = this.exchange('hello', { protocol: 1, features: requested });
     }
-    const offered = new Set(textsOf(field(hello!, 'features')));
-    this.targetHolds =
-      !dropped.includes('target-holds-v1') && offered.has('target-holds-v1');
-    this.targetRetirement =
-      !dropped.length && offered.has('target-retirement-v1');
-    this.elements = offered.has('object-elements-v1');
-    this.requestPump = offered.has(requestPumpFeature);
-    this.callbacks = binary && offered.has(callbacksFeature);
-    const missing = features.filter(f => !offered.has(f));
+    const offered = new Set(textsOf(field(hello, 'features')));
+    const negotiated = (f: string) => requested.includes(f) && offered.has(f);
+    this.liveRuns = negotiated('live-runs-v1');
+    this.targetHolds = negotiated('target-holds-v1');
+    this.targetRetirement = negotiated('target-retirement-v1');
+    this.elements = negotiated('object-elements-v1');
+    this.requestPump = negotiated(requestPumpFeature);
+    this.callbacks = negotiated(callbacksFeature);
+    const missing = features.filter(f => !negotiated(f));
     if (missing.length) {
       throw new InstanceLostError(`talk.wasm lacks ${missing.join(', ')}`);
     }

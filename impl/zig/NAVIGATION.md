@@ -248,6 +248,8 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## The C API
 
+For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Follow [talk_live_runs](src/talk.zig) and [the reactor reply](src/message.zig). Check ownership in [the C tests](tests/talk_h_test.c) and negotiation and allocation failures in [the Message Layer tests](src/message/message_test.zig).
+
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `talk_retire_target` ([talk.zig](src/talk.zig), `Group.targetControl` in [machine.zig](src/machine/machine.zig)).
 
 - Implementation: [`talk.h`](include/talk.h), [exports](src/talk.zig)

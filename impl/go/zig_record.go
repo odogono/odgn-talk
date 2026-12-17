@@ -84,6 +84,33 @@ func zigLoadJSON(rec *generated.EnvelopeLoad) ([]byte, error) {
 	return zigJSON(nil, fields)
 }
 
+var zigLiveRunRecord = newZigRecord(reflect.TypeFor[generated.EnvelopeLiveRunList](), zigView("live-run-list"))
+
+func zigLiveRuns(reply zigReply) ([]LiveRun, error) {
+	var view generated.EnvelopeLiveRunList
+	if err := zigLiveRunRecord.decode(reply, reflect.ValueOf(&view).Elem()); err != nil {
+		return nil, err
+	}
+	if view.Runs == nil {
+		return nil, fmt.Errorf("missing Live Runs")
+	}
+	rows := make([]LiveRun, len(view.Runs))
+	for i, r := range view.Runs {
+		status, ok := zigEnums[reflect.TypeFor[RunStatus]()][r.Status]
+		if !ok || r.Id == "" {
+			return nil, fmt.Errorf("invalid Live Run %q with status %q", r.Id, r.Status)
+		}
+		rows[i] = LiveRun{ID: RunID(r.Id), Script: r.Script, Status: RunStatus(status)}
+		if r.Target != nil {
+			if len(r.Target) != 2 {
+				return nil, fmt.Errorf("invalid Live Run Target")
+			}
+			rows[i].Target = &ObjectRef{Kind: r.Target[0], ID: r.Target[1]}
+		}
+	}
+	return rows, nil
+}
+
 // zigInspectionRecord reads the Inspect reply view.
 var zigInspectionRecord = newZigRecord(reflect.TypeFor[generated.EnvelopeInspection](), zigView("inspection"))
 

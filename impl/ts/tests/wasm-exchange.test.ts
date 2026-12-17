@@ -8,6 +8,7 @@ import {
   type Grant,
 } from '../src/capabilities';
 import type { Group } from '../src/embedding';
+import { defineObjectKind } from '../src/objects';
 import { HostError, ScriptError } from '../src/errors';
 import {
   decodeBinaryFrame,
@@ -174,7 +175,7 @@ const settleError = async (promise: Promise<Value>): Promise<ScriptError> => {
 };
 
 // A guest refuses a hello naming a feature it doesn't know, so the session
-// asks again without the newest Target features.
+// probes for support and requests just the features the guest offers.
 const olderGuest = (unknown: string[], offered: string[]) => {
   const requests: string[] = [];
   const transport: FrameTransport = {
@@ -268,6 +269,83 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     expect(traced).toEqual(['trace-line']);
   });
 
+  test('Live Runs negotiate without Target controls', () => {
+    const { requests, session } = olderGuest(
+      ['target-holds-v1'],
+      ['live-runs-v1'],
+    );
+    expect(requests[2]).toContain('live-runs-v1');
+    expect(session.liveRuns).toBe(true);
+    expect(session.targetHolds).toBe(false);
+  });
+
+  test('Live Runs preserve pending declarations across a refused read and report instance loss', () => {
+    let reads = 0;
+    const { sent, transport } = scriptedTransport(
+      ({ m, ref }) => {
+        if (m === 'live-runs') {
+          reads++;
+          if (reads === 1) {
+            return {
+              ref,
+              err: { kind: 'protocol error', detail: 'out of memory' },
+            };
+          }
+          if (reads === 2) {
+            return { ref, ok: { runs: [] } };
+          }
+          throw new InstanceLostError('trap');
+        }
+        return {
+          ref,
+          ok: m === 'pump' ? { state: 'idle', fuelUsed: 0, reports: [] } : {},
+        };
+      },
+      { helloFeatures: ['live-runs-v1'] },
+    );
+    const kinds: ReturnType<typeof defineObjectKind>[] = [];
+    const session = new Session(transport, { ...emptyRegistry, kinds }, false);
+    const group = new WasmGroup(
+      {
+        session: () => session,
+        install: () => {},
+        recompile: lib => lib,
+        kind: () => undefined,
+      },
+      { name: 'g' },
+    );
+    kinds.push(defineObjectKind({ name: 'late', props: {} }));
+    expect(() => group.liveRuns()).toThrow('out of memory');
+    expect(group.liveRuns()).toEqual([]);
+    expect(group.pump(0n)).toMatchObject({
+      state: 'idle',
+      fuelUsed: 0,
+      reports: [],
+    });
+    expect(sent.map(r => r.m)).toEqual([
+      'hello',
+      'new-group',
+      'live-runs',
+      'live-runs',
+      'define-object-kind',
+      'pump',
+    ]);
+    expect(() => group.liveRuns()).toThrow(InstanceLostError);
+  });
+
+  test('a pre-Live Runs guest keeps Target controls and receives no query', () => {
+    const { requests, session, group } = olderGuest(
+      ['live-runs-v1'],
+      ['target-holds-v1', 'target-retirement-v1'],
+    );
+    expect(session.targetRetirement).toBe(true);
+    expect(requests[0]).toContain('live-runs-v1');
+    expect(requests[1]).not.toContain('live-runs-v1');
+    const sent = requests.length;
+    expect(() => group.liveRuns()).toThrow('live-runs-v1');
+    expect(requests).toHaveLength(sent);
+  });
+
   test('a pre-hold guest keeps its earlier features and receives no target controls', () => {
     const { requests, session, group } = olderGuest(
       ['target-holds-v1', 'target-retirement-v1'],
@@ -277,8 +355,8 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     expect(session.targetHolds).toBe(false);
     expect(session.targetRetirement).toBe(false);
     expect(requests[0]).toContain('target-retirement-v1');
-    expect(requests[1]).toContain('target-holds-v1');
-    expect(requests[1]).not.toContain('target-retirement-v1');
+    expect(requests[2]).toContain('object-elements-v1');
+    expect(requests[2]).not.toContain('target-retirement-v1');
     expect(requests[2]).not.toContain('target-holds-v1');
     const sent = requests.length;
     expect(() => group.holdTarget(null!)).toThrow('target-holds-v1');
@@ -293,8 +371,8 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     );
     expect(session.targetHolds).toBe(true);
     expect(session.targetRetirement).toBe(false);
-    expect(requests[1]).toContain('target-holds-v1');
-    expect(requests[1]).not.toContain('target-retirement-v1');
+    expect(requests[2]).toContain('target-holds-v1');
+    expect(requests[2]).not.toContain('target-retirement-v1');
     const sent = requests.length;
     expect(() => group.retireTarget(null!)).toThrow('target-retirement-v1');
     expect(requests).toHaveLength(sent);

@@ -116,6 +116,14 @@ type PumpResult struct {
 
 type GroupState int
 
+// LiveRun identifies one unfinished Run. Target is nil without a Host Object.
+type LiveRun struct {
+	ID     RunID
+	Script string
+	Status RunStatus
+	Target *ObjectRef
+}
+
 type Inspection struct {
 	HeldTargets []ObjectRef
 	Scripts     []ScriptView // in load order

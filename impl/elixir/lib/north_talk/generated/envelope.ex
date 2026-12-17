@@ -1241,6 +1241,26 @@ defmodule NorthTalk.Generated.Envelope.Inspect do
   def fields, do: @fields
 end
 
+defmodule NorthTalk.Generated.Envelope.LiveRuns do
+  @moduledoc false
+  # The json message "live-runs".
+  defstruct [
+    :ref,
+    :group
+  ]
+
+  @type t :: %__MODULE__{
+          ref: integer(),
+          group: String.t()
+        }
+
+  @fields [
+    %{key: :ref, name: "ref", kind: :int, required: true, host: false},
+    %{key: :group, name: "group", kind: :text, required: true, host: false}
+  ]
+  def fields, do: @fields
+end
+
 defmodule NorthTalk.Generated.Envelope.RunEndReport do
   @moduledoc false
   # The Report "run end".
@@ -1767,6 +1787,49 @@ defmodule NorthTalk.Generated.Envelope.InspectedMessage do
   def fields, do: @fields
 end
 
+defmodule NorthTalk.Generated.Envelope.LiveRunList do
+  @moduledoc false
+  # The view "live-run-list".
+  defstruct [
+    :runs
+  ]
+
+  @type t :: %__MODULE__{
+          runs: [NorthTalk.Generated.Envelope.LiveRun.t()]
+        }
+
+  @fields [
+    %{key: :runs, name: "runs", kind: :views, required: true, host: true, view: "live-run"}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.LiveRun do
+  @moduledoc false
+  # The view "live-run".
+  defstruct [
+    :id,
+    :script,
+    :status,
+    :target
+  ]
+
+  @type t :: %__MODULE__{
+          id: String.t(),
+          script: String.t(),
+          status: String.t(),
+          target: [String.t()] | nil
+        }
+
+  @fields [
+    %{key: :id, name: "id", kind: :text, required: true, host: true},
+    %{key: :script, name: "script", kind: :text, required: true, host: true},
+    %{key: :status, name: "status", kind: :text, required: true, host: true},
+    %{key: :target, name: "target", kind: :texts, required: false, host: true}
+  ]
+  def fields, do: @fields
+end
+
 defmodule NorthTalk.Generated.Envelope.Records do
   @moduledoc false
   @records %{
@@ -1791,6 +1854,7 @@ defmodule NorthTalk.Generated.Envelope.Records do
     {"message", "effect"} => NorthTalk.Generated.Envelope.Effect,
     {"message", "release"} => NorthTalk.Generated.Envelope.Release,
     {"json message", "inspect"} => NorthTalk.Generated.Envelope.Inspect,
+    {"json message", "live-runs"} => NorthTalk.Generated.Envelope.LiveRuns,
     {"Report", "run end"} => NorthTalk.Generated.Envelope.RunEndReport,
     {"Report", "run started"} => NorthTalk.Generated.Envelope.RunStartedReport,
     {"Report", "run discarded"} => NorthTalk.Generated.Envelope.RunDiscardedReport,
@@ -1807,7 +1871,9 @@ defmodule NorthTalk.Generated.Envelope.Records do
     {"view", "inspection"} => NorthTalk.Generated.Envelope.Inspection,
     {"view", "inspected-script"} => NorthTalk.Generated.Envelope.InspectedScript,
     {"view", "inspected-run"} => NorthTalk.Generated.Envelope.InspectedRun,
-    {"view", "inspected-message"} => NorthTalk.Generated.Envelope.InspectedMessage
+    {"view", "inspected-message"} => NorthTalk.Generated.Envelope.InspectedMessage,
+    {"view", "live-run-list"} => NorthTalk.Generated.Envelope.LiveRunList,
+    {"view", "live-run"} => NorthTalk.Generated.Envelope.LiveRun
   }
   def records, do: @records
 end

@@ -11,6 +11,9 @@ func TestTargetControlDuringProperty(t *testing.T) {
 	g := core.NewGroup(talk.GroupOptions{Name: "g"})
 	kind, err := core.DefineObjectKind(talk.ObjectKindDef{Name: "item", Props: []talk.Prop{
 		{Name: "poke", Shape: talk.NothingShape, Get: func(self *talk.Object) (talk.Value, error) {
+			if rows, err := g.LiveRuns(); rows != nil || err == nil || err.(*talk.HostError).Code != talk.ReentrantCall {
+				t.Errorf("LiveRuns from property: %v %v", rows, err)
+			}
 			return talk.Nothing, g.HoldTarget(self)
 		}},
 	}})

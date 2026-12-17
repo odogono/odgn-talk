@@ -73,13 +73,16 @@ func TestZigBackendDeferredAnswerRidesThePump(t *testing.T) {
 		t.Fatal(err)
 	}
 	(<-started).Answer(Int(41))
+	if rows, err := g.LiveRuns(); err != nil || len(rows) != 1 || rows[0].Status != Suspended {
+		t.Fatal(rows, err)
+	}
 	if _, err := g.Pump(now, PumpOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := p.Result(); err != nil || !v.Equal(Int(42)) {
 		t.Fatal(v, err)
 	}
-	want := []string{"binary request", "binary settle-pump", "binary result", "binary settle-pump"}
+	want := []string{"binary request", "binary settle-pump", "binary result", "json live-runs", "binary settle-pump"}
 	if got := frames(); !equalStrings(got, want) {
 		t.Fatalf("frames = %q, want %q", got, want)
 	}

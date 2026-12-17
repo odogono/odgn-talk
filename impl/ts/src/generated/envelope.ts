@@ -541,6 +541,15 @@ export const envelopeJsonMessages: readonly EnvelopeJsonMessage[] = [
       { name: 'group', kind: 'text', required: true, host: false },
     ],
   },
+  {
+    name: 'live-runs',
+    direction: 'host-to-guest',
+    reply: 'live-run-list',
+    fields: [
+      { name: 'ref', kind: 'int', required: true, host: false },
+      { name: 'group', kind: 'text', required: true, host: false },
+    ],
+  },
 ];
 export const envelopeViews: readonly EnvelopeView[] = [
   {
@@ -588,6 +597,19 @@ export const envelopeViews: readonly EnvelopeView[] = [
       { name: 'delivery', kind: 'text', required: false },
       { name: 'from', kind: 'text', required: false },
       { name: 'message', kind: 'message', required: true },
+    ],
+  },
+  {
+    name: 'live-run-list',
+    fields: [{ name: 'runs', kind: 'views', view: 'live-run', required: true }],
+  },
+  {
+    name: 'live-run',
+    fields: [
+      { name: 'id', kind: 'text', required: true },
+      { name: 'script', kind: 'text', required: true },
+      { name: 'status', kind: 'text', required: true },
+      { name: 'target', kind: 'texts', required: false },
     ],
   },
 ];
@@ -802,6 +824,11 @@ export type EnvelopeInspect = {
   readonly ref: number;
   readonly group: string;
 };
+/** The json message `live-runs`. */
+export type EnvelopeLiveRuns = {
+  readonly ref: number;
+  readonly group: string;
+};
 /** The Report `run end`. */
 export type EnvelopeRunEndReport = {
   readonly script?: string;
@@ -948,4 +975,15 @@ export type EnvelopeInspectedMessage = {
   readonly delivery?: string;
   readonly from?: string;
   readonly message: Json;
+};
+/** The view `live-run-list`. */
+export type EnvelopeLiveRunList = {
+  readonly runs: readonly EnvelopeLiveRun[];
+};
+/** The view `live-run`. */
+export type EnvelopeLiveRun = {
+  readonly id: string;
+  readonly script: string;
+  readonly status: string;
+  readonly target?: readonly string[];
 };

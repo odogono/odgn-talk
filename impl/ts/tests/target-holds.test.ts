@@ -184,6 +184,7 @@ end ping`,
         props: {
           value: {
             get: o => {
+              expect(() => g.liveRuns()).toThrow('reentrant call');
               g.holdTarget(o);
               g.releaseTarget(o);
               g.holdTarget(o);

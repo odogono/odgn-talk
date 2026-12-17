@@ -15,6 +15,7 @@ import type {
   Counters,
   Deciding,
   Inspection,
+  LiveRun,
   LoadOptions,
   Message,
   PendingCall,
@@ -614,6 +615,31 @@ export class WasmGroup implements Group {
   stateFingerprint(): Uint8Array {
     return bytesOfFrame(
       field(this.worker('state-fingerprint'), 'stateFingerprint'),
+    );
+  }
+
+  liveRuns(): LiveRun[] {
+    if (!this.#session.liveRuns) {
+      throw new Error('talk.wasm lacks live-runs-v1');
+    }
+    const ok = this.worker('live-runs', encodeJsonMessage('live-runs', {}));
+    return decodeJsonView('live-run-list', ok).runs.map(
+      ({ id, script, status, target }) => {
+        if (
+          (status !== 'parked' &&
+            status !== 'preempted' &&
+            status !== 'suspended' &&
+            status !== 'ready') ||
+          (target && target.length !== 2)
+        ) {
+          throw new Error('Invalid Live Run');
+        }
+        const row: LiveRun = { id, script, status };
+        if (target) {
+          row.target = [target[0]!, target[1]!];
+        }
+        return row;
+      },
     );
   }
 
