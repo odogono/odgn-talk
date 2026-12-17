@@ -353,6 +353,7 @@ A definite failure to commit a Segment participant rolls back Script Variables a
 
 ## Cancellation and Stop
 
+- **Causal Work cancellation:** [Cancelling outstanding work by ancestry](embedding/causal-work-cancellation.md#sweep-and-settlement) rolls back unfinished Segments and abandons pending Host work between Pumps. It skips Script cleanup, including any already scheduled cleanup.
 - **Target cancellation:** [Cancelling outstanding work by Target](embedding/target-holds.md#terminal-outcomes) performs Host abandonment and rollback without Script cleanup. [Retirement](embedding/target-retirement.md#admission-and-draining) performs it too. A hold defers a new cleanup Segment for an ordinary cancellation.
 - **Cancelling a Run:** `, replacing`, `CancelRun`, and `cancel-delivery` from a cancelled `Request`, `Decide` or `Call`, cancel a Run.
   1. Scopes on the participating Grants are abandoned, then the Run's current Segment and its participant are rolled back, as for a Limit Fault. A suspended Run is between Segments, so nothing is rolled back.

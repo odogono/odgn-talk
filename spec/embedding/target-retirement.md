@@ -125,8 +125,8 @@ retired, the Delivery never routes to an ancestor's Owning Script.
   then ended by the owner Stop or the sweep, as
   [above](#admission-and-draining).
 
-This is the only exception to chapter 9's guarantee that a Delivery accepted
-at the call [always joins its mailbox](../09-embedding.md#deliveries).
+This is the only drain-time exception to [mailbox admission](../09-embedding.md#deliveries).
+[Causal Work cancellation](causal-work-cancellation.md) can remove a Delivery before drain.
 
 A Broadcast is addressed to Scripts, so retirement never refuses one. A
 retired handle passed as an argument is an ordinary value.
