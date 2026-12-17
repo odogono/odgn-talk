@@ -23,6 +23,7 @@ import {
   estimateFuel,
   type FuelBound,
   type FuelEstimate,
+  type FuelObjects,
 } from '../src/fuel';
 
 type Case = Setup & {
@@ -49,6 +50,20 @@ const estimatesOf = (dir: string, spec: Case) => {
   } catch {
     return null;
   }
+  const kinds = new Map(
+    (spec.objectKinds ?? []).map(kind => [
+      kind.name,
+      new Map(
+        (kind.props ?? []).map(prop => [
+          prop.name,
+          {
+            fuel: prop.getCost?.fuel ?? 0,
+            ...(prop.shape ? { shape: shapeOf(prop.shape) } : {}),
+          },
+        ]),
+      ),
+    ]),
+  );
   const out = new Map<
     string,
     { bounds: FuelBound[]; estimates: FuelEstimate[] }
@@ -110,6 +125,16 @@ const estimatesOf = (dir: string, spec: Case) => {
         grant === peer
           ? peerCosts?.[op]?.fuel
           : granted.get(grant)?.find(o => o.name === op)?.cost?.fuel;
+      const objects: FuelObjects = {
+        kinds,
+        named: new Map(
+          Object.entries(s.objects ?? {}).map(([name, ref]) => [
+            name,
+            ref.kind,
+          ]),
+        ),
+        owner: s.owner?.kind,
+      };
       out.set(s.name, {
         bounds: boundFuel(
           code,
@@ -120,8 +145,9 @@ const estimatesOf = (dir: string, spec: Case) => {
             return found && (found.result ? shapeOf(found.result) : null);
           },
           peer,
+          objects,
         ),
-        estimates: estimateFuel(code, declared, peer),
+        estimates: estimateFuel(code, declared, peer, objects),
       });
     } catch {
       continue;

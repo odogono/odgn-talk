@@ -51,7 +51,10 @@ export type ManifestObjectKind = {
     shape: Shape;
   };
   name: string;
-  props: Map<string, { readOnly: boolean; shape: Shape }>;
+  props: Map<
+    string,
+    { getCost?: ManifestCost; readOnly: boolean; shape: Shape }
+  >;
 };
 export type HostManifest = {
   /** Each Grant's Capability, by Grant name. */
@@ -255,10 +258,14 @@ export const readManifest = (value: unknown): HostManifest => {
     if (objectKinds.has(name)) {
       throw new Error(`Duplicate Object Kind ${name}`);
     }
-    const props = new Map<string, { readOnly: boolean; shape: Shape }>();
+    const props = new Map<
+      string,
+      { getCost?: ManifestCost; readOnly: boolean; shape: Shape }
+    >();
     for (const value of array(kind.props ?? [])) {
       const prop = record(value);
       props.set(string(prop.name), {
+        ...(prop.getCost !== undefined ? { getCost: cost(prop.getCost) } : {}),
         readOnly: prop.readOnly === true,
         shape: shape(prop.shape ?? 'value'),
       });

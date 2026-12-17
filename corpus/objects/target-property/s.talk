@@ -1,0 +1,7 @@
+on readValue
+  return the value of the target
+end readValue
+
+on readCostly
+  return the costly of the target
+end readCostly

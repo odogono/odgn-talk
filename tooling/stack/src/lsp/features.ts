@@ -25,6 +25,7 @@ import {
   type FuelBound,
   type FuelCaps,
   type FuelEstimate,
+  type FuelObjects,
 } from '../fuel';
 
 /** The caps a hover's Fuel Bound assumes, and a Host's Fuel per frame. */
@@ -1033,6 +1034,23 @@ const fuelAt = (
     const peer = [...(manifest?.capabilities ?? [])].find(
       ([, capability]) => capability === 'peer',
     )?.[0];
+    const objects: FuelObjects | undefined = manifest
+      ? {
+          kinds: new Map(
+            [...manifest.objectKinds].map(([kindName, kind]) => [
+              kindName,
+              new Map(
+                [...kind.props].map(([propName, prop]) => [
+                  propName,
+                  { fuel: prop.getCost?.fuel ?? 0, shape: prop.shape },
+                ]),
+              ),
+            ]),
+          ),
+          named: manifest.objectsKinds,
+          owner: manifest.ownerKind,
+        }
+      : undefined;
     cached = {
       bounds: boundFuel(
         loaded,
@@ -1043,9 +1061,10 @@ const fuelAt = (
           return operation && (operation.result ?? null);
         },
         peer,
+        objects,
       ),
       caps,
-      estimates: estimateFuel(loaded, declared, peer),
+      estimates: estimateFuel(loaded, declared, peer, objects),
       manifest,
     };
     fuelEstimates.set(loaded, cached);

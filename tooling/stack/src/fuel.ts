@@ -51,10 +51,33 @@ export type DeclaredFuel = (
   operation: string,
 ) => number | undefined;
 
+/** A Host Object property's declared getter Fuel and result Shape. */
+export type FuelProperty = {
+  fuel: number;
+  shape?: Shape;
+};
+
+/** The Host's Object Kinds and statically known Host Objects. */
+export type FuelObjects = {
+  /** Declared properties per Object Kind, by Object Kind name then property name. */
+  readonly kinds: ReadonlyMap<string, ReadonlyMap<string, FuelProperty>>;
+  /** Well-known objects' Object Kinds, by object name (`load-object`). */
+  readonly named?: ReadonlyMap<string, string>;
+  /** The Script's Owner Kind (`me`), when known. */
+  readonly owner?: string;
+};
+
 const jumps = new Set<string>(jumping);
 const ends = new Set<string>(ending);
 const clauseFuel = fuelRates.find(r => r.key === 'clause')!.fixed;
 const capabilityCalls = new Set(['ask', 'ask-wait', 'tell', 'join-ask']);
+const propertyReads = new Set([
+  'get-key',
+  'get-key-computed',
+  'get-optional-key',
+  'get-optional-key-computed',
+]);
+const hostReceivers = new Set(['me', 'target', 'load-object']);
 // A send whose receiver may be a Peer: a Remote Send is charged at the
 // `capability` rate instead, which may cost less (chapter 5, Remote Sends).
 const sends = new Set([
@@ -124,8 +147,16 @@ export const estimateFuel = (
   declared: DeclaredFuel = () => undefined,
   /** The Script's `peer` Grant, whose `send`s may be Remote Sends. */
   peer?: string,
+  /** The Host's Object Kinds and statically known Host Objects. */
+  objects?: FuelObjects,
 ): FuelEstimate[] => {
-  const estimator = new Estimator(declared, undefined, undefined, peer);
+  const estimator = new Estimator(
+    declared,
+    undefined,
+    undefined,
+    peer,
+    objects,
+  );
   return code.unit.bodies
     .filter(body => body.kind !== 'init')
     .map(body => estimator.body(code, body));
@@ -217,8 +248,10 @@ export const boundFuel = (
   results: DeclaredResult = () => undefined,
   /** The Script's `peer` Grant, whose `send`s may be Remote Sends. */
   peer?: string,
+  /** The Host's Object Kinds and statically known Host Objects. */
+  objects?: FuelObjects,
 ): FuelBound[] => {
-  const estimator = new Estimator(declared, caps, results, peer);
+  const estimator = new Estimator(declared, caps, results, peer, objects);
   const bodies = code.unit.bodies;
   return bodies
     .filter(body => body.kind !== 'init')
@@ -252,7 +285,106 @@ class Estimator {
     private readonly caps: FuelCaps = defaultFuelCaps,
     private readonly results: DeclaredResult = () => undefined,
     private readonly peer?: string,
+    private readonly objects?: FuelObjects,
   ) {}
+
+  /**
+   * Extra Fuel a `get-key*` instruction may charge when its receiver is a
+   * Host Object: the getter's declared `getCost` and the result's conversion
+   * (`size(result) / 32`). Reading `"id"` never crosses to the Host.
+   */
+  private propertyRead(
+    unit: Unit,
+    body: Body,
+    pc: number,
+    jumpTargets: ReadonlySet<number>,
+  ):
+    | {
+        /** Worst-case `getCost + ceil(size(result) / 32)` under `this.caps`, or undefined if unbounded. */
+        bound?: number;
+        /** Worst-case known `getCost.fuel` across matching properties. */
+        fuel: number;
+        /** Open terms this read adds to `estimateFuel`. */
+        open: string[];
+      }
+    | undefined {
+    const { op, operands } = unit.code[pc]!;
+    if (!propertyReads.has(op)) {
+      return undefined;
+    }
+    const literalKey =
+      op === 'get-key' || op === 'get-optional-key'
+        ? String(operands[0])
+        : undefined;
+    if (literalKey === 'id') {
+      return undefined;
+    }
+    const prev = pc > body.start ? unit.code[pc - 1] : undefined;
+    if (this.objects === undefined) {
+      if (prev && hostReceivers.has(prev.op)) {
+        return { fuel: 0, open: ['declared', 'size(result) / 32'] };
+      }
+      return undefined;
+    }
+    let candidates: ReadonlyMap<string, FuelProperty>[] | undefined;
+    if (prev && !jumpTargets.has(pc)) {
+      if (prev.op === 'me' && this.objects.owner !== undefined) {
+        const kind = this.objects.kinds.get(this.objects.owner);
+        candidates = kind ? [kind] : [];
+      } else if (prev.op === 'load-object') {
+        const objectName = unit.objects[Number(prev.operands[0])];
+        const kindName =
+          objectName !== undefined
+            ? this.objects.named?.get(objectName)
+            : undefined;
+        if (kindName !== undefined) {
+          const kind = this.objects.kinds.get(kindName);
+          candidates = kind ? [kind] : [];
+        }
+      }
+    }
+    const kinds = candidates ?? [...this.objects.kinds.values()];
+    const matched: FuelProperty[] = [];
+    for (const props of kinds) {
+      if (literalKey !== undefined) {
+        const prop = props.get(literalKey);
+        if (prop) {
+          matched.push(prop);
+        }
+      } else {
+        matched.push(...props.values());
+      }
+    }
+    if (!matched.length) {
+      return undefined;
+    }
+    let fuel = 0;
+    let bound = 0;
+    for (const prop of matched) {
+      fuel = Math.max(fuel, prop.fuel);
+      const size = prop.shape
+        ? shapeSize(prop.shape, this.caps)
+        : sizeCap(this.caps);
+      bound = Math.max(bound, prop.fuel + Math.ceil(size / 32));
+    }
+    return { bound, fuel, open: ['size(result) / 32'] };
+  }
+
+  private jumpTargetsOf(unit: Unit, body: Body): Set<number> {
+    const targets = new Set<number>();
+    for (let pc = body.start; pc < body.end; pc++) {
+      const { op, operands } = unit.code[pc]!;
+      if (jumps.has(op)) {
+        targets.add(Number(operands.at(-1)));
+      }
+    }
+    for (const u of unit.unwind) {
+      if (body.start <= u.target && u.target < body.end) {
+        targets.add(u.target);
+      }
+    }
+    return targets;
+  }
 
   /**
    * A `send` that may be a Remote Send, as its Grant's `post` or `call` at
@@ -461,6 +593,7 @@ class Estimator {
     });
     const reasons: FuelTerm[] = [];
     const weight: number[] = [];
+    const jumpTargets = this.jumpTargetsOf(unit, body);
     for (let pc = body.start; pc < body.end; pc++) {
       const { op, operands, rate } = unit.code[pc]!;
       const { fixed, key, open } = fuelRates[rate]!;
@@ -539,6 +672,14 @@ class Estimator {
           }
         }
         fuel = Math.max(fuel, most);
+      }
+      const prop = this.propertyRead(unit, body, pc, jumpTargets);
+      if (prop) {
+        if (prop.bound === undefined) {
+          reasons.push({ at: at(pc), key: 'get-key', term: 'declared' });
+        } else {
+          fuel += prop.bound;
+        }
       }
       weight.push(fuel);
     }
@@ -681,6 +822,7 @@ class Estimator {
     // Each instruction's constant Fuel range: a callee's adds its own.
     const low: number[] = [];
     const high: number[] = [];
+    const jumpTargets = this.jumpTargetsOf(unit, body);
     for (let pc = body.start; pc < body.end; pc++) {
       const { op, operands, rate } = unit.code[pc]!;
       const { fixed, key, open } = fuelRates[rate]!;
@@ -744,6 +886,13 @@ class Estimator {
         terms.push({ at: at(pc), key, term: 'its event tests' });
       } else if (op === 'choose-offer') {
         terms.push({ at: at(pc), key, term: 'the chosen action' });
+      }
+      const prop = this.propertyRead(unit, body, pc, jumpTargets);
+      if (prop) {
+        max += prop.fuel;
+        for (const term of prop.open) {
+          terms.push({ at: at(pc), key: 'get-key', term });
+        }
       }
       low.push(min);
       high.push(max);

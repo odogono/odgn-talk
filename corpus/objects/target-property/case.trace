@@ -1,0 +1,15 @@
+> load s identity=c7f783cbdb9e1818b42b1f6662e1c2834ee017bd863ed930924b0f3143b084c8
+> deliver d1 to=s message=readValue
+> pump clock=2026-10-01T09:00:00Z
+prop s/r1 object=<object item "a"> name=value op=get value=1
+seg s/r1 start delivery=d1 handler=readValue clause=1 fuel=11 alloc=16 state=0 end=return
+run s/r1 outcome=completed delivery=d1 handler=readValue value=1 fuel=11 alloc=16
+pumped state=idle fuel=11
+> deliver d2 to=s message=readCostly
+> pump clock=2026-10-01T09:00:00Z
+prop s/r2 object=<object item "a"> name=costly op=get value=7
+seg s/r2 start delivery=d2 handler=readCostly clause=1 fuel=13 alloc=16 state=0 end=return
+run s/r2 outcome=completed delivery=d2 handler=readCostly value=7 fuel=13 alloc=16
+pumped state=idle fuel=13
+> vars
+vars s
