@@ -38,6 +38,10 @@ Recovery Offers and two-phase catch search are specified in [chapter 4](04-expre
 
 Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-standard-library.md#store-watch-operations), with the Grant release hook and router in [chapter 9](09-embedding.md#the-grant-release-hook), checkpoints in [chapter 10](10-save-and-restore.md#store-notification-checkpoints), conformance scenarios in [chapter 11](11-the-trace-and-conformance.md#store-notification-conformance-scenarios) and Session driving in [chapter 12](12-sessions-and-tooling.md#session-store-notifications). [ADR 0061](../docs/adr/0061-host-notifications-share-routing-and-are-scoped-by-grant-bindings.md) records the design. Both Cores and Session Hosts implement the contract, and its Operation and Error Data Files are active.
 
+## Live Runs
+
+[Live Runs](embedding/live-runs.md) specifies how a Host reads the current Runs of a Script Group and their Targets between Pumps without changing the Trace. [ADR 0210](../docs/adr/0210-hosts-can-read-live-runs-without-adding-a-host-input.md) explains the observation boundary. The [handoff](../docs/handoffs/2597-live-runs.md) covers implementation and verification.
+
 ## Target Holds
 
 [Target Holds](embedding/target-holds.md) specifies how the Host blocks, releases and cancels work by Target within a Script Group. [ADR 0206](../docs/adr/0206-cancelling-work-by-target-skips-script-cleanup.md) records the rationale. The [handoff](../docs/handoffs/2563-target-holds.md) tracks release and review status.
