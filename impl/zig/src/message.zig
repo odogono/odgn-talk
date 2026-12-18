@@ -45,7 +45,7 @@ const Binding = message_binary.Binding;
 pub const binReport = message_binary.binReport;
 const binNeed = message_binary.binNeed;
 const binNoticed = message_binary.binNoticed;
-const binRelease = message_binary.binRelease;
+pub const binRelease = message_binary.binRelease;
 const binTrace = message_binary.binTrace;
 const binValue = message_binary.binValue;
 const binaryPumpOk = message_binary.binaryPumpOk;
@@ -123,7 +123,7 @@ fn asSeed(j: Json) ?u64 {
 
 /// Writes an integer as chapter 9 encodes it: a JSON integer below 2^53,
 /// else its decimal text in a string.
-fn writeInt(w: *std.Io.Writer, n: i128) !void {
+pub fn writeInt(w: *std.Io.Writer, n: i128) !void {
     if (@abs(n) < encoding.plain_integer_limit) {
         try w.print("{d}", .{@as(i64, @intCast(n))});
     } else {
@@ -371,6 +371,8 @@ pub const Session = struct {
     /// `group-exchanges-v1` it is the Session's only exchange; with it,
     /// each Group parks its own in its entry while another's is loaded.
     x: Exchange = .{},
+    // Set only on the worker stack while advancing a prepared publication.
+    batch_releases: ?*@import("message/batch_releases.zig").Releases = null,
     /// `group-exchanges-v1`: each Group has its own exchange.
     group_exchanges: bool = false,
     /// `target-holds-v1`: admit Target controls during paused crossings (#2563).
@@ -1181,6 +1183,7 @@ fn effectHook(context: ?*anyopaque, phase: caps.Phase, sc: *const caps.SegmentCo
 /// the reply it comes before. It has no result and can't refuse.
 pub fn releaseHook(context: ?*anyopaque, gc: *const caps.GrantContext) void {
     const s: *Session = @ptrCast(@alignCast(context.?));
+    if (s.batch_releases) |releases| return releases.pause(gc);
     const entry = switch (s.x.route(s.inline_inputs and !s.inline_active)) {
         .inline_to => |e| e,
         .drop => return,
@@ -1563,7 +1566,7 @@ fn needReply(s: *Session, ref: i64) []u8 {
 }
 
 /// `{"ref":…,"need":{"m":…,…}}`, the need's fields as need.zig lists them.
-fn jsonNeed(o: *Out, ref: i64, m: []const u8, n: anytype) Allocator.Error!void {
+pub fn jsonNeed(o: *Out, ref: i64, m: []const u8, n: anytype) Allocator.Error!void {
     try o.raw("{\"ref\":");
     try o.int(ref);
     try o.raw(",\"need\":{\"m\":");
@@ -1599,7 +1602,7 @@ fn writeReports(s: *Session, o: *Out, entry: *GroupEntry) Allocator.Error!void {
 }
 
 /// The `reports` field, from reports already taken from the Group.
-fn writeHeld(o: *Out, held: *const machine.report.Reports) Allocator.Error!void {
+pub fn writeHeld(o: *Out, held: *const machine.report.Reports) Allocator.Error!void {
     try o.raw("\"reports\":[");
     for (held.list.items, 0..) |r, i| {
         if (i > 0) try o.raw(",");
@@ -5085,4 +5088,6 @@ fn inlineRound(s: *Session, entry: *GroupEntry, event: []const u8) void {
 
 test {
     _ = @import("message/message_test.zig");
+    _ = @import("message/batch_releases.zig");
+    _ = @import("message/batch_decision.zig");
 }

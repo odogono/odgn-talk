@@ -80,6 +80,12 @@ pub const Stage = struct {
     trace: std.Io.Writer.Allocating,
     prefix: std.Io.Writer.Allocating,
     destination: ?*std.Io.Writer.Allocating = null,
+    // A transport carrying Trace in its final frame stages the initial
+    // prefix and publication at preparation, then each late input here.
+    transport: ?struct {
+        context: *anyopaque,
+        append: *const fn (*anyopaque, []const u8) std.mem.Allocator.Error!void,
+    } = null,
     prefix_closed: bool = false,
     state: enum { built, reserved, releasing, installed } = .built,
     script_index: usize = 0,
@@ -211,6 +217,7 @@ pub const Stage = struct {
         errdefer self.prefix.shrinkRetainingCapacity(start);
         self.group.writeInputTo(&self.prefix.writer, input) catch return error.OutOfMemory;
         if (self.destination) |dest| try dest.ensureUnusedCapacity(self.prefix.written().len + self.trace.written().len);
+        if (self.transport) |t| try t.append(t.context, self.prefix.written()[start..]);
     }
 
     fn formatTrace(self: *Stage) !void {
@@ -257,8 +264,10 @@ pub const Stage = struct {
             defer g.input_lock.unlock();
             self.prefix_closed = true;
             g.traced_inputs = g.inputs.items.len;
-            g.trace.?.writeAll(self.prefix.written()) catch {};
-            g.trace.?.writeAll(self.trace.written()) catch {};
+            if (self.transport == null) {
+                g.trace.?.writeAll(self.prefix.written()) catch {};
+                g.trace.?.writeAll(self.trace.written()) catch {};
+            }
         }
         return true;
     }
