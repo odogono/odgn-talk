@@ -15,8 +15,9 @@ defmodule NorthTalk do
   ## Driving
 
   By default an owner drives its Groups itself (`drive: :auto`): after each
-  delivery it Pumps the Group, one Fuel Slice per Pump, until it is idle,
-  and Pumps again at its next deadline. Each slice is a separate message to
+  delivery it Pumps the Group until it is idle, and Pumps again at its next
+  deadline. A Pump ends once every Script with work has spent its Fuel Slice,
+  or the Group has spent its Fuel Cap. Each Pump is a separate message to
   the owner, so other callers' work is interleaved, and other owners are
   never held up. The Clock reading is the wall clock when the owner started,
   advanced by monotonic time, so it never goes backwards.
@@ -42,7 +43,11 @@ defmodule NorthTalk do
 
     * `:name` - registers the owner.
     * `:drive` - `:auto` (the default) or `:manual`.
-    * `:fuel_slice` - the Fuel one Pump may spend; 10,000 by default.
+    * `:fuel_slice` - the Fuel Slice: the Fuel each Script may spend in one
+      Pump; 10,000 by default, and 0 for no slicing.
+    * `:fuel_cap` - the Fuel Cap: the Fuel all of a Group's Scripts together
+      may spend in one Pump; 0, no cap, by default. If the cap preempts a
+      Run, the Pump returns `sliced`.
     * `:reports_to` - a pid sent `{:north_talk, group, report}` for every
       report a Pump returns.
     * `:limits` - the Script limits every `load/4` starts from, as
@@ -290,8 +295,8 @@ defmodule NorthTalk do
   Pump leaves the request queued. Earlier inputs run first, and the Run may
   still be going after the Pump; an automatic owner Pumps on afterwards.
 
-  Options: `:now`, a `DateTime` Clock reading, and `:fuel_slice`, as for
-  `pump/2`. A reactor without `request-pump-fields-v1` refuses it before
+  Options: `:now`, a `DateTime` Clock reading, `:fuel_slice` and `:fuel_cap`,
+  as for `pump/2`. A reactor without `request-pump-fields-v1` refuses it before
   admission with `invalid value`; `request/5` and `pump/2` still work there.
   """
   def request_pump(%Group{} = group, to, name, args \\ [], opts \\ []),
@@ -382,7 +387,10 @@ defmodule NorthTalk do
 
   @doc """
   Pumps a Group once. For `drive: :manual`; an automatic owner Pumps itself.
-  Options: `:now`, a `DateTime` Clock reading, and `:fuel_slice`.
+  Options: `:now`, a `DateTime` Clock reading, and `:fuel_slice` and
+  `:fuel_cap`, which override the owner's for this Pump. They are
+  independent: `fuel_slice: 0, fuel_cap: 100` keeps slicing off while
+  bounding the whole Group's Fuel.
   Returns the Group's `state`, `next_deadline`, `fuel_used` and `reports`.
   """
   def pump(%Group{} = group, opts \\ []), do: group_call(group, :worker, {:pump, opts})
