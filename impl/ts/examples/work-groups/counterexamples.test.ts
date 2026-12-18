@@ -119,7 +119,7 @@ for (const [name, core] of cores) {
       restored.close(kept);
       restored.release(kept);
       const reopened = restored.open('same');
-      expect(reopened.generation).not.toBe(kept.generation);
+      expect(reopened.generation).toBe(kept.generation + 1);
       expect(() => restored.status(kept)).toThrow('released Work Group handle');
     });
   });

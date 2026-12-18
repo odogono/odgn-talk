@@ -15,8 +15,8 @@ after losing a batch. No such Host is known today. Fix
 test can overspend Fuel per Run, and any future pool needs the same rule.
 
 The prototype answered every question the issue asked. A shared pool can be
-strict, and with a running total it costs 2–8% on call-heavy work and
-9–13% on instruction-heavy loops. Its cost is
+strict, and with a running total it costs −8% to 8% on call-heavy work,
+within the benchmark's noise, and 9–13% on instruction-heavy loops. Its cost is
 permanent: a new save section, replay inputs, a Limit word and five calls on
 every binding, for a guarantee no current Host has asked for.
 
@@ -24,7 +24,8 @@ every binding, for a guarantee no current Host has asked for.
 
 - **On `main`.** [`counterexamples.test.ts`](../../impl/ts/examples/work-groups/counterexamples.test.ts)
   reproduces both counterexamples with public calls on native TS and
-  Zig/WASM.
+  Zig/WASM. These are the only results checked on Zig. The pool, lost-batch,
+  Core-label and overhead results below are native TS only.
 - **Prototype.** Branch [`prototype/core-work-groups-2609`](https://github.com/odogono/odgn-talk/tree/0ab7b386075261b0e774f159f5e601c7d1a77ea6)
   adds Work Groups to the native TS Core only. A `CoreDriver` implements the
   [#2608 interface](../../impl/ts/examples/work-groups/helper.ts), so the
@@ -33,7 +34,7 @@ every binding, for a guarantee no current Host has asked for.
   [`pool.test.ts`](https://github.com/odogono/odgn-talk/blob/0ab7b386075261b0e774f159f5e601c7d1a77ea6/impl/ts/examples/work-groups/pool.test.ts)
   holds the comparisons below.
 - **Estimated, not built.** Zig, Trace and replay, State Fingerprint coverage,
-  Decisions and the bindings.
+  Decisions, the bindings, and Reissue of restored calls against a pool.
 
 ## A strict shared pool
 
@@ -57,7 +58,7 @@ Limit Fault with the new Limit word `pool`, or a `limit` charge result.
   order, and each guard test. A guard test is charged to the waiting Run and
   runs within what the pool has left. If it can't finish, the waiting Run
   faults at its wait. Restored-call Reissue charges through the same paths,
-  but no test exercised it.
+  so it should be covered, but no test exercised it.
 - **Counted but never refused.** Cleanup after ordinary cancellation. The
   guarantee is the pool plus at most one Cleanup Budget per cancelled member
   Run. Causal Work cancellation runs no cleanup, so a Host sweep adds nothing.
@@ -95,19 +96,28 @@ then saves, restores and pumps to completion.
 
 Core tracking recovers membership, outstanding work, interruption and
 cumulative Fuel, including Runs that ended in the lost batch. Neither design
-recovers individual outcomes: the Core does not retain them. Retaining them
+recovers individual outcomes from the lost batch: the Core does not retain
+them. Core tracking's one outcome is the slow recipient's, which ended after
+Restore. Retaining them
 would cost roughly 12–20 bytes per Run (id, root, outcome tag, Fuel) until
 release, growing with every Run rather than every group, and replay would
 need them. The Host already receives each outcome once in a report.
 
+The prototype keeps a group's record until the Host releases it, and refuses
+`release` while the group is open, has an active root or has an undrained
+Broadcast. A released record leaves nothing in the save.
+
 ## Identity
 
-| Case | Raw Delivery id | Core label | #2608 handle |
+| Case | Raw Delivery id | Core label (prototype only) | #2608 handle |
 | --- | --- | --- | --- |
 | Restore, then reuse the spelling | Ends the unrelated new `d1` | Ends the new group's work | Refused: `stale Work Group handle` |
 | Release, then reopen the label on the same timeline | – | Ends the new group's work | Refused: `released Work Group handle` |
 
-A label is no safer than a Delivery id: both are reused after Restore.
+The Core-label column comes from the prototype's `pool.test.ts`, because
+`main` has no Core labels. The other two columns run on `main` in
+`counterexamples.test.ts`. A label is no safer than a Delivery id: both are
+reused after Restore.
 Handles bound to a timeline close the Restore case without Core support.
 Release and reopen needed a second fix: the #2608 handle first carried no
 generation, so a handle kept from before `release` reached the reopened
@@ -149,11 +159,12 @@ check, and was skipped at 1,000 Runs.
 | loop | 1000 | 10 | 904.3 | 1007.9 | 11% | not run |
 | loop | 1000 | 100 | 900.9 | 998.5 | 11% | not run |
 
-- **A running total is flat.** It costs 2–8% on calls, within the bench's
-  noise band, and 9–13% on the loop, independent of suspended Runs and groups.
+- **A running total is flat.** It costs −8% to 8% on calls, within the
+  bench's noise band, and 9–13% on the loop, independent of suspended Runs and groups.
   The loop cost is one cached pool read per charge on the slow path.
-- **Scanning is not viable.** It grows with the number of live Runs, to
-  about 200× at 100 suspended Runs.
+- **Scanning is not viable.** It grows with the number of live Runs. At 100
+  suspended Runs it is about 50× slower on `calls` and about 200× slower on
+  `loop`.
 - **Not measured.** `none` already includes the prototype's hooks, so
   it slightly understates the cost against `main`. Zig was not measured.
 

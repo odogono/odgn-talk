@@ -126,8 +126,11 @@ type CheckpointRecord = {
   gaps: string[];
   /** Highest Run number seen per Script, to detect skipped batches. */
   lastRun: Record<string, number>;
-  /** Groups opened so far; the next `open` takes the next generation. */
-  opened: number;
+  /**
+   * Groups opened so far; the next `open` takes the next generation. Absent
+   * from records written before generations, whose groups have none.
+   */
+  opened?: number;
   runRoot: Record<string, string>;
   ungrouped: { broadcasts: string[]; roots: string[] };
   works: Work[];
@@ -180,7 +183,7 @@ export class Driver implements WorkGroups {
     this.ungroupedBroadcasts = new Set(record.ungrouped.broadcasts);
     this.runRoot = new Map(Object.entries(record.runRoot));
     this.lastRun = new Map(Object.entries(record.lastRun));
-    this.opened = record.opened;
+    this.opened = record.opened ?? 0;
     this.gaps = record.gaps;
   }
 
