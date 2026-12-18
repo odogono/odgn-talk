@@ -64,7 +64,7 @@ outside a Join. It owns no resources itself.
 
 ## What the Host can track
 
-The [example Host](../../impl/ts/examples/work-groups/host.ts) consumes the
+The [example Host](../../impl/ts/examples/work-groups/helper.ts) consumes the
 public [Run Accounting](../../spec/09-embedding.md#run-accounting) reports.
 The driver supplies every batch once, including those returned by Reload,
 Restore and cancellation. Trace alone omits accounting.
@@ -222,3 +222,12 @@ membership and shared budgets. It would also need rules for admission,
 Restore and querying existing work. A label alone cannot report an empty
 Broadcast or recover spent Fuel for vanished Runs. Prefer the smaller drain
 observation while the need for a shared pool remains unproven.
+
+## Follow-up: a helper using drain Reports
+
+[#2608](https://github.com/odogono/odgn-talk/issues/2608) replaced the
+example Host with an [experimental helper](../../impl/ts/examples/work-groups/helper.ts)
+built on the drain Report. It detects some lost batches, checks that each
+checkpoint's record matches its bytes, and refuses handles from another
+timeline. The [handoff](../handoffs/2608-work-group-helper.md) lists the
+guarantees to accept before publishing it.
