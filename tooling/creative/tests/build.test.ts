@@ -25,16 +25,31 @@ import {
   shellFile,
 } from '../tools/build';
 
-test('the build writes the page, its script and the LSP worker', async () => {
-  await build({ minify: false });
+test('the page and both workers share code and precache every chunk', async () => {
+  await build();
+  const scripts = ['main.js', 'lsp.worker.js', 'play.worker.js'];
   for (const file of [
     'index.html',
     'style.css',
-    'main.js',
-    'lsp.worker.js',
+    ...scripts,
+    'instruments.worklet.js',
     'UNICODE-LICENSE.txt',
   ]) {
     expect(existsSync(resolve(dist, file))).toBe(true);
+  }
+  const chunks = readdirSync(dist).filter(
+    file => file.startsWith('chunk-') && file.endsWith('.js'),
+  );
+  const entries = scripts.map(file =>
+    readFileSync(resolve(dist, file), 'utf8'),
+  );
+  expect(
+    chunks.some(file => entries.every(js => js.includes(`./${file}`))),
+  ).toBe(true);
+  const worker = readFileSync(resolve(dist, 'sw.js'), 'utf8');
+  for (const file of chunks) {
+    expect(worker).toContain(JSON.stringify(`./${file}`));
+    expect(worker).not.toContain(`${file}.map`);
   }
 }, 60_000);
 
