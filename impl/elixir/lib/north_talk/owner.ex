@@ -43,6 +43,7 @@ defmodule NorthTalk.Owner do
     :drive,
     :clock,
     :fuel_slice,
+    :fuel_cap,
     :reports_to,
     :limits,
     :tasks,
@@ -99,7 +100,9 @@ defmodule NorthTalk.Owner do
   @impl true
   def init(opts) do
     module = Keyword.get(opts, :transport, Transport.Wasi)
-    transport_opts = Keyword.drop(opts, [:transport, :drive, :fuel_slice, :reports_to, :limits, :binary_callbacks])
+
+    transport_opts =
+      Keyword.drop(opts, [:transport, :drive, :fuel_slice, :fuel_cap, :reports_to, :limits, :binary_callbacks])
 
     {:ok, tasks} = Task.Supervisor.start_link()
 
@@ -113,6 +116,7 @@ defmodule NorthTalk.Owner do
            drive: Keyword.get(opts, :drive, :auto),
            clock: Clock.start(),
            fuel_slice: Keyword.get(opts, :fuel_slice, @default_fuel_slice),
+           fuel_cap: Keyword.get(opts, :fuel_cap, 0),
            reports_to: opts[:reports_to],
            limits: limits
          },
@@ -682,7 +686,7 @@ defmodule NorthTalk.Owner do
   end
 
   def handle_call({:group, g, :worker, {:pump, opts}}, _from, state) do
-    {reply, state} = pump(state, g, now(state, opts), Keyword.get(opts, :fuel_slice, state.fuel_slice))
+    {reply, state} = pump(state, g, now(state, opts), fuel(state, opts))
     {:reply, reply, state}
   end
 
@@ -795,7 +799,7 @@ defmodule NorthTalk.Owner do
   def handle_info({:pump, g}, state) do
     state = update_in(state.groups[g], &%{&1 | queued: false, timer: nil, unsettled: MapSet.new()})
 
-    case pump(state, g, Clock.format(Clock.now(state.clock)), state.fuel_slice) do
+    case pump(state, g, Clock.format(Clock.now(state.clock)), fuel(state, [])) do
       {{:ok, _}, state} -> {:noreply, state}
       {{:error, error}, state} -> {:noreply, fail_group_waiters(state, g, error)}
     end
@@ -909,10 +913,10 @@ defmodule NorthTalk.Owner do
 
   # One Pump, its reports, and the next Pump it calls for when driving
   # automatically: at once if it was sliced, otherwise at its next deadline.
-  defp pump(state, g, now, fuel_slice) do
+  defp pump(state, g, now, fuel) do
     {pending, state} = drain_disposals(state, g)
 
-    case exchange(state, "pump", %{"group" => g, "now" => now, "fuelSlice" => fuel_slice}) do
+    case exchange(state, "pump", Map.merge(%{"group" => g, "now" => now}, fuel)) do
       {{:ok, ok}, state} -> pumped(state, g, ok)
       {error, state} -> {error, restore_disposals(state, g, pending)}
     end
@@ -940,6 +944,18 @@ defmodule NorthTalk.Owner do
     {{:ok, result}, state}
   end
 
+  # A Pump's Fuel Slice, per Script, and the Group's Fuel Cap, across all its
+  # Scripts. Each falls back to the owner's; a cap of 0 means none, and is
+  # left out.
+  defp fuel(state, opts) do
+    slice = Keyword.get(opts, :fuel_slice, state.fuel_slice)
+
+    case Keyword.get(opts, :fuel_cap, state.fuel_cap) do
+      0 -> %{"fuelSlice" => slice}
+      cap -> %{"fuelSlice" => slice, "fuelCap" => cap}
+    end
+  end
+
   defp now(state, opts),
     do: if(dt = opts[:now], do: Clock.format(dt), else: Clock.format(Clock.now(state.clock)))
 
@@ -957,14 +973,9 @@ defmodule NorthTalk.Owner do
     ref = state.ref + 1
 
     frame =
-      Map.merge(fields, %{
-        "m" => kind,
-        "ref" => ref,
-        "group" => g,
-        "token" => token,
-        "now" => now(state, opts),
-        "fuelSlice" => Keyword.get(opts, :fuel_slice, state.fuel_slice)
-      })
+      fields
+      |> Map.merge(%{"m" => kind, "ref" => ref, "group" => g, "token" => token, "now" => now(state, opts)})
+      |> Map.merge(fuel(state, opts))
 
     bin = Binary.encode(frame)
     state = %{state | ref: ref, token: token}

@@ -147,7 +147,7 @@ A hash, defined by the spec, of everything that must match for two Script Groups
 _Avoid_: checksum, version hash, handshake
 
 **Pump**:
-One Host call that runs a Script Group until nothing in it is runnable or its Fuel Slices are spent, leaving it Quiescent. A Group makes progress only inside a Pump.
+One Host call that runs a Script Group until nothing in it is runnable, its Fuel Slices are spent or its Fuel Cap is spent, leaving it Quiescent. A Group makes progress only inside a Pump.
 _Avoid_: tick, step, run (a Run is something else)
 
 **Delivery**:
@@ -769,6 +769,10 @@ _Avoid_: exception table, handler table (a Handler is something else), landing p
 A Host-set amount of Fuel after which a Run is preempted at the next instruction boundary, e.g. once per game tick. Fuel spent past the end of a slice is carried as debt into the next one.
 _Avoid_: quantum, time slice (unqualified), tick budget
 
+**Fuel Cap**:
+A Host-set amount of Fuel that all of a Group's Scripts together may spend in one Pump. Once it is spent, the running Run is preempted and the Pump ends. Unlike a Fuel Slice, it bounds the whole Group, not each Script.
+_Avoid_: Group slice, Pump budget
+
 **Fuel Estimate**:
 An advisory account of the Fuel a Handler or function would use, worked out from its lowering and the Cost Model without running it: fixed bounds, a cost per pass of each loop, and the terms that depend on values. A Run is always charged by the Cost Model, never by its estimate.
 _Avoid_: cost estimate, static cost, gas estimate
@@ -778,7 +782,7 @@ The most **Fuel** a Handler or function can use under stated caps on value sizes
 _Avoid_: total estimate, worst case (unqualified)
 
 **Preemption**:
-Stopping a Run at an instruction boundary once its Fuel Slice is spent, so other work can run. The Run later continues from the same point in the same Segment, starting a new Stretch.
+Stopping a Run at an instruction boundary once its Fuel Slice or the Group's Fuel Cap is spent, so other work can run. The Run later continues from the same point in the same Segment, starting a new Stretch.
 _Avoid_: yield, interrupt
 
 **Allocation Budget**:
