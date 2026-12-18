@@ -234,3 +234,11 @@ built on the drain Report. It detects some lost batches, checks that each
 checkpoint's record matches its bytes, and refuses handles from another
 timeline. The [handoff](../handoffs/2608-work-group-helper.md) lists the
 guarantees to accept before publishing it.
+
+## Follow-up: Core-tracked Work Groups
+
+[#2609](https://github.com/odogono/odgn-talk/issues/2609) prototyped a
+strict shared Fuel pool and retained Core records. The
+[comparison](core-tracked-work-groups.md) recommends keeping Work Groups in
+the Host unless a Host needs a strict shared ceiling or recovery after a
+lost batch.
