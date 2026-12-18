@@ -16,7 +16,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import {
   EXAMPLE_META,
   EXAMPLE_PROJECTS,
@@ -200,7 +200,8 @@ export const build = async ({
     outdir: dist,
     target: 'browser',
     format: 'esm',
-    naming: '[name].[ext]',
+    splitting: true,
+    naming: { entry: '[name].[ext]', chunk: 'chunk-[hash].[ext]' },
     minify,
     sourcemap: 'linked',
   });
@@ -225,7 +226,13 @@ export const build = async ({
   await writeExamples();
   await buildAddOns(addOns, minify);
 
-  const precache = [...precacheFiles, ...examplePrecacheFiles];
+  // The page, workers and worklet import these chunks by content hash.
+  // Keep them in the same offline version as the entry points.
+  const chunks = result.outputs
+    .filter(output => output.kind === 'chunk')
+    .map(output => `./${basename(output.path)}`)
+    .sort();
+  const precache = [...precacheFiles, ...chunks, ...examplePrecacheFiles];
   const hash = createHash('sha256');
   for (const entry of precache) {
     hash.update(entry);

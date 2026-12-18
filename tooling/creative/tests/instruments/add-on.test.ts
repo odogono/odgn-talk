@@ -1,6 +1,6 @@
 // The synth and YM2149 as the built-in Instruments Add-on (ADR 0162, #1901).
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createProject } from '../../src/model';
 import { PlaySession } from '../../src/play';
@@ -87,8 +87,9 @@ test('adding an Add-on Instrument lists its Add-on once', () => {
 
 test("Folio's own bundle leaves the synth and YM2149 to the Add-on", async () => {
   await build({ minify: true });
-  const main = readFileSync(resolve(dist, 'main.js'), 'utf8');
-  const worklet = readFileSync(resolve(dist, 'instruments.worklet.js'), 'utf8');
+  const shell = readdirSync(dist)
+    .filter(file => file.endsWith('.js'))
+    .map(file => readFileSync(resolve(dist, file), 'utf8'));
   const chunk = readFileSync(
     resolve(dist, 'add-ons/instruments-1.0.0.js'),
     'utf8',
@@ -100,8 +101,9 @@ test("Folio's own bundle leaves the synth and YM2149 to the Add-on", async () =>
   const synth = "The low-pass filter's cutoff, in hertz.";
   const ym = "Whether each voice plays the chip's noise.";
   for (const text of [synth, ym]) {
-    expect(main).not.toContain(text);
-    expect(worklet).not.toContain(text);
+    for (const script of shell) {
+      expect(script).not.toContain(text);
+    }
     expect(chunk).toContain(text);
     expect(engines).toContain(text);
   }
