@@ -17,16 +17,16 @@ See [chapter 9](../../spec/09-embedding.md#broadcast-drain-reports), the
   and automatic driving. [#2605](https://github.com/odogono/odgn-talk/pull/2605)
   is absent from the implementation base. When integrating its example,
   retain the pinned baseline and check the distinction on supporting Cores.
-- **First human review pending.** Review `codec-broadcast-drained-empty`
-  and `codec-broadcast-drained-multiple` in the
-  [shared frames](../../impl/testdata/envelope-frames.json) before merge.
-  Check tag `0x0e` within completion `0x82`, the required protocol text
-  `b1` and the explicit lists `[]` and `["d3", "d4"]`.
-  Record the reviewed revision and review link here and on #2607.
+- **First human review complete.** On 2026-12-18 the maintainer confirmed
+  the [two vectors at `cff709f1e`](https://github.com/odogono/odgn-talk/blob/cff709f1e990b7140d6b37360fc9796c948bf358/impl/testdata/envelope-frames.json#L219-L232)
+  for [#2613](https://github.com/odogono/odgn-talk/pull/2613).
+  `codec-broadcast-drained-empty` and `codec-broadcast-drained-multiple`
+  encode Report `0x0e` inside completion `0x82` for Broadcast `b1` with
+  `[]` and `["d3", "d4"]` respectively.
 
 ## Release and adoption
 
-Keep #2607 open through review and rollout. Development bindings request
+Keep #2607 open through rollout. Development bindings request
 the feature when available. Legacy reactors can still start during this
 stage. Do not publish these bindings as requiring drain Reports yet.
 
