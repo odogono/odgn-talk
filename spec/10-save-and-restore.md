@@ -18,7 +18,10 @@ Catch dispatch can be saved at any instruction boundary, including ordinary catc
 [Version 8](embedding/causal-work-cancellation.md#save-and-restore) preserves
 Broadcast ancestry and the recorded input prefix for replay. The required
 ancestry section contributes to the State Fingerprint. The optional prefix
-section records observations only.
+section records observations only. A save adds no history of
+[Broadcast drain Reports](embedding/broadcast-drain.md#cancellation-and-restore).
+A pending Broadcast selects recipients when it drains after Restore.
+Restore never repeats the Report for a Broadcast that already drained.
 
 The [Target Hold extensions](embedding/target-holds.md#save-and-restore) specify version 6, including its compatibility with older saves, the held bit on each object, pending inputs and resolution of held objects. The [Target Retirement extensions](embedding/target-retirement.md#save-and-restore) specify version 7, adding a retired bit on each object and a `retire target` input.
 

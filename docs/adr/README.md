@@ -202,3 +202,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0209: Fuel Bounds cover failures](0209-fuel-bounds-cover-failures.md)
 - [0210: Hosts can cancel Causal Work between Pumps](0210-cancelling-causal-work-between-pumps.md)
 - [0211: Hosts can read Live Runs without adding a Host Input](0211-hosts-can-read-live-runs-without-adding-a-host-input.md)
+- [0212: Hosts learn all Broadcast recipients when the input drains](0212-hosts-learn-all-broadcast-recipients-when-the-input-drains.md)
