@@ -327,6 +327,123 @@ test('release hooks and Trace observers cannot veto publication or enter new wor
   expect(g.broadcast({ name: 'go' })).toBe('b1');
 });
 
+// Let a previously scheduled Pump reach the reservation before checking idle.
+const expectPending = async (idle: Promise<void>) => {
+  let settled = false;
+  void idle.then(() => {
+    settled = true;
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(settled).toBe(false);
+};
+
+test('an answer alone keeps the driver busy until the deferred Pump runs', async () => {
+  let pending!: Call<unknown>;
+  const api = defineCapability('api', {
+    hold: {
+      mode: 'suspending',
+      cost: { fuel: 0 },
+      start: call => {
+        pending = call;
+      },
+    },
+  });
+  const { group, drive } = newDrivenGroup(createCore(), { name: 'g' });
+  try {
+    const script = group.load({
+      name: 'prompt',
+      source: 'on go\n ask api to hold and wait\n return it\nend go',
+      grants: { api: api.grant('all', undefined) },
+    });
+    const r = script.request({ name: 'go' });
+    await drive.idle();
+    const x = prepare(group, []);
+    await drive.idle();
+    pending.answer(num(3));
+    const idle = drive.idle();
+    await expectPending(idle);
+    x.publish();
+    await idle;
+    expect(group.liveRuns()).toEqual([]);
+    expect((await r.result).toString()).toBe('3');
+  } finally {
+    drive.stop();
+  }
+});
+
+test('stopping a driver releases deferred idle waiters without resolving the attempt', async () => {
+  let reads = 0;
+  const { group, drive } = newDrivenGroup(createCore(), {
+    name: 'g',
+    clock: () => BigInt(++reads),
+  });
+  group.load(weather).deliver({ name: 'readWeather' });
+  const x = prepare(group, []);
+  const idle = drive.idle();
+  await expectPending(idle);
+  drive.stop();
+  await idle;
+  await drive.idle();
+  expect(group.reloadAttempt('attempt')).toBe(x);
+  x.abort();
+  expect(reads).toBe(0);
+});
+
+test('refusal Trace failures surface during reservation and publication continues past sink failures', () => {
+  const lines: string[] = [];
+  const sink = new Error('sink');
+  const g = newGroup({
+    name: 'g',
+    trace: line => {
+      if (!line.startsWith('> load ')) {
+        lines.push(line);
+        throw sink;
+      }
+    },
+  });
+  g.load({ name: 'doors', source: '' }).deliver({ name: 'status' });
+  const x = prepare(g, [doors]);
+  expect(() => g.settle('unknown', { answer: num(1) })).toThrow(sink);
+  expect(g.reloadAttempt('attempt')).toBe(x);
+  expect(x.publish()).toBe(x.publish());
+  expect(lines.map(line => line.replace(/^> /, '').split(' ')[0])).toEqual([
+    'settle',
+    'deliver',
+    'batch-reload',
+    'stopped',
+  ]);
+});
+
+test('publication records a cancellation appended after preparation exactly once', async () => {
+  const trace: string[] = [];
+  const g = newGroup({ name: 'g', trace: line => trace.push(line) });
+  const s = g.load({ name: 'doors', source: '' });
+  const controller = new AbortController();
+  const request = s.request({ name: 'status' }, { signal: controller.signal });
+  const x = prepare(g, [doors]);
+  controller.abort();
+  x.publish();
+  g.pump(0n);
+  await expect(request.result).rejects.toThrow('cancelled');
+  expect(
+    trace.filter(line => line.startsWith('> ')).map(line => line.split(' ')[1]),
+  ).toEqual(['load', 'request', 'cancel-delivery', 'batch-reload', 'pump']);
+});
+
+test('admitted Requests snapshot both arguments and limits before review', async () => {
+  const g = newGroup({ name: 'g' });
+  const s = g.load({
+    name: 'doors',
+    source: 'on readIt x\n return x\nend readIt',
+  });
+  const m = { name: 'readIt', args: [num(7)], limits: { fuelPerRun: 100 } };
+  const request = s.request(m);
+  m.args[0] = num(8);
+  m.limits.fuelPerRun = 1;
+  g.pump(0n);
+  expect((await request.result).toString()).toBe('7');
+});
+
 test('automatic Pump defers a queued Request and its cancellation until abort', async () => {
   let reads = 0;
   const errors: unknown[] = [];
@@ -340,14 +457,18 @@ test('automatic Pump defers a queued Request and its cancellation until abort', 
     const controller = new AbortController();
     const r = s.request({ name: 'readWeather' }, { signal: controller.signal });
     const prepared = prepare(group, []);
+    const before = drive.idle();
     controller.abort();
-    await drive.idle();
+    await expectPending(before);
+    const during = drive.idle();
+    await expectPending(during);
     expect(reads).toBe(0);
     expect(() => s.cancelRun('weather/r1')).toThrow('reload busy');
     expect(() => group.cancelCausalWork([r.id])).toThrow('reload busy');
     prepared.abort();
-    await expect(r.result).rejects.toThrow('cancelled');
+    await Promise.all([before, during]);
     expect(reads).toBe(1);
+    await expect(r.result).rejects.toThrow('cancelled');
     expect(errors).toEqual([]);
   } finally {
     drive.stop();
@@ -521,9 +642,13 @@ test('automatic driving holds a Promise completion and an expired deadline throu
     now = 1_000_000n;
     fire!();
     resolve();
-    await drive.idle();
+    const idle = drive.idle();
+    await expectPending(idle);
     expect(reads).toBe(1);
+    expect(group.reloadAttempt('attempt')).toBe(prepared);
     prepared.publish();
+    await idle;
+    expect(reads).toBe(2);
     expect((await caller.result).toString()).toBe('12');
     expect((await timer.result).toString()).toBe('8');
     expect(errors).toEqual([]);

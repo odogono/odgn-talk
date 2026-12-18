@@ -1298,11 +1298,12 @@ export interface AutoDriveOptions {
   setDeadline?: (at: bigint, fire: () => void) => () => void;
 }
 export interface Drive {
-  /** Stops all loaded Scripts, drains, waits for run Promises (bounded by closeTimeoutMs), then stops scheduling. */
+  /** Stops all loaded Scripts, drains, waits for run Promises (bounded by closeTimeoutMs), then stops scheduling.
+   * A Prepared Reload rejects close with "reload busy" before shutdown starts. */
   close(reason?: string): Promise<void>;
   /** Equivalent to close(), with the default reason "Host shutdown". */
   [Symbol.asyncDispose](): Promise<void>;
-  /** Resolves when no Pump is scheduled or running; a deadline alone counts as idle. */
+  /** Resolves when no Pump is scheduled or running. A deferred Pump counts as scheduled. A future deadline alone counts as idle. */
   idle(): Promise<void>;
   /** Schedules one Pump on a later macrotask. */
   ready(): void;

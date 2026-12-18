@@ -9,9 +9,12 @@
   alone lacks the design. Read the [embedding rules](../../spec/09-embedding.md#batch-reload),
   [Reload](../../spec/10-save-and-restore.md#reload) and
   [Trace exceptions](../../spec/11-the-trace-and-conformance.md#what-is-recorded-and-when).
-- **Implemented in this change** — specification, ADR, glossary and acceptance
-  plan only. No runtime advertises support on the strength of these documents.
-- **Remaining work** — all stages below. Keep the Host's World transaction,
+- **Implemented** — the specification, ADR, glossary, acceptance plan,
+  [native TypeScript operations](../../impl/ts/README.md#batch-reload), shared
+  TS interface and [`reload busy` Host error](../../spec/data/host-errors.toml).
+  The WASM adapter refuses Batch Reload before sending an exchange.
+- **Remaining work** — stages 2–5 below, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
+  Keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
   A Group replacement via Restore cannot preserve the original caller.
 - **Approval still needed** — no expectation files changed here. At activation,
@@ -21,13 +24,11 @@
 
 ## Staged implementation
 
-1. **Native TS and shared API.** Build the [Group operations](../../spec/embedding/batch-reload.md#group-operations)
-   with immutable plans, complete findings, reservation and recoverable
-   results. Stage [talk.ts](../../spec/embedding/talk.ts) and the
-   [shared interface](../../impl/ts/src/embedding.ts) together with native
-   and WASM support or explicit unsupported-feature handling. Exercise
-   direct Groups, the driver, original promises, AbortSignals and task
-   completions. A read must avoid flushing declarations or answers.
+1. **Native TS and shared API.** The [Group operations](../../spec/embedding/batch-reload.md#group-operations)
+   in [talk.ts](../../spec/embedding/talk.ts) and the [shared interface](../../impl/ts/src/embedding.ts)
+   have [binding tests](../../impl/ts/tests/batch-reload.test.ts) for direct Groups,
+   the driver, original promises, AbortSignals, task completions and explicit
+   refusal on WASM. Keep reads independent of declaration and answer flushes.
 2. **Zig Core, C and reactor.** Reserve installation, completion and
    resolution capacity before acknowledging preparation. Include the
    decision frame itself, release exchanges, Trace delivery, Reports and
@@ -64,10 +65,6 @@ changes with the consumers that check them.
   Update [envelope.toml](../../spec/data/envelope.toml), generated tables,
   all four codecs and vectors together. Cover JSON, negotiated binary
   layouts, missing support, malformed replies and resource failures.
-- Add the Host error `reload busy` for work refused during a reservation.
-  Activate it and any new attempt errors in [host-errors.toml](../../spec/data/host-errors.toml),
-  declarations, hand-written unions, C enum and Zig exports together.
-  Keep `stale` as a structured preparation result with evidence.
 - Add the [publication input](../../spec/embedding/batch-reload.md#trace-and-replay)
   to [corpus.toml](../../spec/data/corpus.toml) with the ordered replacements.
   Extend exact source handling to nested sources. Regenerate Spec, Go and

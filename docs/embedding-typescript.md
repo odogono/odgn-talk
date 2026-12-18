@@ -385,7 +385,10 @@ controller.abort(); // Queues cancellation; the driver applies it.
 await reply.result; // Rejects if cancellation wins the race.
 ```
 
-On shutdown, stop accepting app work, including new Scripts and Reloads, then
+On shutdown, stop accepting app work, including new Scripts and Reloads.
+Resolve any [Prepared Reload](../spec/embedding/batch-reload.md#while-reserved)
+first. Closing or disposing a reserved Group rejects with `reload busy` and
+leaves the attempt intact. Once the Group is available,
 call `await drive.close('Application shutdown')` before releasing app-owned
 resources. It stops every loaded Script, aborts pending Operations, settles their
 Requests, waits for Promise-backed `run` callbacks to finish, drains late answers
@@ -419,9 +422,11 @@ The driver declarations reference TypeScript's `ESNext.Disposable` library.
 `await using` also needs runtime support for `Symbol.asyncDispose`; explicit
 `close()` works on older browser runtimes.
 
-`drive.idle()` only means no Pump is scheduled or running; it can resolve while
-I/O is pending. `drive.stop()` only cancels scheduling. Closing works after a
-previous stop, and calling stop during a close does not interrupt shutdown.
+`drive.idle()` waits until no Pump is scheduled or running. It can resolve while
+I/O is pending. A deferred Pump counts as scheduled, so resolve the Prepared
+Reload before waiting for buffered work to drain. `drive.stop()` only cancels
+scheduling. Closing works after a previous stop, and calling stop during a
+close does not interrupt shutdown.
 
 Operation and property callbacks run during a Pump. They may enqueue messages,
 but must not call worker methods such as `pump`, `load`, `save` or `inspect` on

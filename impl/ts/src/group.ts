@@ -118,6 +118,7 @@ import { BatchReload, type Publication } from './batch-reload';
 import { reviewReload, type Replacement } from './reload-review';
 import type { ReloadCandidate, ReloadPlan } from './reload-types';
 import {
+  deferPump,
   pauseDriving,
   resumeDriving,
   refreshDeadline,
@@ -231,6 +232,11 @@ export type LimitOverride = Partial<
   Pick<Limits, 'fuelPerRun' | 'allocPerRun' | 'maxWaitMs' | 'maxJoin'>
 >;
 export type Message = { args?: Value[]; limits?: LimitOverride; name: string };
+const copyMessage = (m: Message): Message => ({
+  name: m.name,
+  args: m.args?.slice(),
+  limits: m.limits && { ...m.limits },
+});
 export type Verdict = 'allowed' | 'vetoed' | 'undecided';
 export type Decided = {
   broadcast?: string;
@@ -1707,7 +1713,6 @@ export class TsGroup implements Group {
   }
 
   private queueCancelRun(name: string, id: string): void {
-    this.requireUnreserved();
     this.queueInput({
       urgent: true,
       line: recordLine('cancel-run', [id], [], true),
@@ -1716,7 +1721,6 @@ export class TsGroup implements Group {
   }
 
   private queueRewindRun(name: string, id: string): void {
-    this.requireUnreserved();
     this.queueInput({
       urgent: true,
       line: recordLine('rewind-run', [id], [], true),
@@ -1740,7 +1744,6 @@ export class TsGroup implements Group {
   }
 
   private queueRevoke(name: string, grant: string): void {
-    this.requireUnreserved();
     this.queueInput({
       line: recordLine('revoke', [name], [['grant', grant]], true),
       action: { k: 'revoke', name, grant },
@@ -2247,7 +2250,21 @@ export class TsGroup implements Group {
     }
   }
 
+  // Keep early checks on paths that allocate ids, mutate state or record a
+  // refusal before enqueueing. This last check denies new input kinds by default.
   private pushInput(input: QueuedInput) {
+    if (this.batch.reserved) {
+      const a = input.action;
+      const completion =
+        a.k === 'answer' ||
+        a.k === 'fail' ||
+        a.k === 'cancel-delivery' ||
+        (a.k === 'settle' &&
+          ('answer' in a.settlement || 'fail' in a.settlement));
+      if (!completion || typeof input.line !== 'string') {
+        throw new HostError('reload busy');
+      }
+    }
     this.inputs.push(input);
     if (input.urgent) {
       this.urgentInputs++;
@@ -2308,14 +2325,7 @@ export class TsGroup implements Group {
           if (this.drainingTrace) {
             this.drainingTrace.push(line);
           } else {
-            try {
-              options.trace!(line);
-            } catch (error) {
-              // Trace observers cannot veto a committed Batch Reload.
-              if (!this.batch.reserved) {
-                throw error;
-              }
-            }
+            options.trace!(line);
           }
         }
       : undefined;
@@ -2358,6 +2368,9 @@ export class TsGroup implements Group {
     }
     this.pushInput(input);
     if (this.batch.reserved) {
+      if (this.onReady) {
+        deferPump(this);
+      }
       this.deferredReady++;
       return;
     }
@@ -2731,6 +2744,14 @@ export class TsGroup implements Group {
     this.batch.release(attemptId);
   }
 
+  private tracePublication(line: string) {
+    try {
+      this.trace?.(line);
+    } catch {
+      // A sink failure cannot veto publication or skip the remaining records.
+    }
+  }
+
   // Every changed Script has zero Runs. No participant rollback, abandonment,
   // mailbox disposal or accounting flush belongs on this path.
   private publishReload(
@@ -2744,6 +2765,9 @@ export class TsGroup implements Group {
     }
     this.cleaning = true;
     try {
+      // The reservation keeps the prepared prefix in place. pushInput only
+      // appends completions and cancellations with preformatted lines. Exclude
+      // inputs arriving from Trace or release callbacks during publication.
       const length = this.inputs.length;
       for (let i = 0; i < length; i++) {
         const input = this.inputs[i]!;
@@ -2754,13 +2778,13 @@ export class TsGroup implements Group {
         const lines = prefix[i];
         if (lines) {
           for (const text of lines) {
-            this.trace?.(text);
+            this.tracePublication(text);
           }
         } else if (typeof input.line === 'string') {
-          this.trace?.(input.line);
+          this.tracePublication(input.line);
         }
       }
-      this.trace?.(line);
+      this.tracePublication(line);
       for (const release of releases) {
         release();
       }
@@ -2768,7 +2792,7 @@ export class TsGroup implements Group {
         this.installReplacement(replacement);
       }
       for (const { stopped } of scripts) {
-        this.trace?.(stopped);
+        this.tracePublication(stopped);
       }
     } finally {
       this.cleaning = false;
@@ -3786,11 +3810,7 @@ export class TsGroup implements Group {
       fn ? 'call' : `${record}('${m.name}')`,
       fn ? undefined : m.name,
     );
-    m = {
-      name: m.name,
-      args: m.args?.slice(),
-      limits: m.limits && { ...m.limits },
-    };
+    m = copyMessage(m);
     const named = typeof to === 'string';
     const toText = () => (named ? to : traceValue(to.handle.value));
     // The Script it routes to at the call, whose mailbox depth it counts
@@ -3982,11 +4002,7 @@ export class TsGroup implements Group {
     }
     const action: Extract<InputAction, { k: 'broadcast' }> = {
       k: 'broadcast',
-      m: {
-        name: m.name,
-        args: m.args?.slice(),
-        limits: m.limits && { ...m.limits },
-      },
+      m: copyMessage(m),
       id,
       decision,
     };

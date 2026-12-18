@@ -187,6 +187,12 @@ already scheduled Pumps and timer wakeups without failing waiters. Remember
 readiness and absolute deadlines. Never advance the Clock to compensate for
 time spent reserved.
 
+For the [TS driver](../09-embedding.md#driving-a-ts-group), a deferred Pump
+counts as scheduled for `drive.idle()`. This includes buffered completions,
+cancellations and a deadline that has fired. Existing and new `idle()` calls
+resolve when resumed driving becomes idle or `drive.stop()` cancels scheduling.
+A reservation by itself schedules no work.
+
 For [queued calls](../09-embedding.md#threads-and-the-input-queue), distinguish
 the original caller withdrawing an accepted Delivery from the Host issuing
 a new control command. Refuse new work with Host error `reload busy` before
@@ -203,6 +209,7 @@ late-answer rules.
 | `Stop`, `CancelRun`, `RewindRun`, `Revoke`, `CancelCausalWork` | Refuse new control commands even when they name existing work. |
 | `RequestCharge`, `Settle` with Adopt or Reissue | Refuse new authorization, adoption or execution. |
 | Manual Pump, Save, Load, Extend, Library changes, Reload or another preparation | Refuse new work. |
+| TS driver `close()`, including `createGroup` close and async disposal | Reject with `reload busy` before starting shutdown. Closing queues Stop and drives Pumps. The attempt stays recoverable. |
 | Recovery, resolution or explicit destruction | Serialize with the reservation and apply the rules below. |
 
 Apply the admission rule at both the adapter and the Core. A refused

@@ -3,4 +3,4 @@ type: feat
 scope: ts
 ---
 
-Native TypeScript Hosts can review, prepare and atomically publish Script replacements while preserving Live Runs, queued messages and original callers.
+Native TypeScript Hosts can atomically reload Scripts while preserving Live Runs and original callers, and queued messages now retain the arguments and limit overrides supplied at admission.
