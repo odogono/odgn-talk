@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Core } from '../../src/index';
-import { Host, admit, status } from './host';
+import { Host, status } from './host';
 
 const second = 1_000_000n;
 
@@ -41,13 +41,13 @@ end unlock`,
   });
 
   const patrol = host.open();
-  const watch = admit(patrol, () => guard.request({ name: 'patrol' }));
-  patrol.closed = true;
+  const watch = host.request(patrol, guard.name, { name: 'patrol' });
+  patrol.close();
   let total = host.pump(0n).fuelUsed;
 
   const opening = host.open();
-  const request = admit(opening, () => entrance.request({ name: 'unlock' }));
-  opening.closed = true;
+  const request = host.request(opening, entrance.name, { name: 'unlock' });
+  opening.close();
   total += host.pump(0n).fuelUsed;
   const reply = String(await request.result);
   assert.equal(reply, '"opened"');
@@ -61,7 +61,7 @@ end unlock`,
   assert.equal(String(last.result), '"sprung"');
   const finished = status(opening);
   assert.equal(finished.state, 'complete');
-  assert.equal(opening.outcomes.size, 4);
+  assert.equal(opening.totals.outcomes.size, 4);
   assert.equal(status(patrol).state, 'pending');
 
   total += host.pump(2n * second).fuelUsed;
@@ -70,6 +70,7 @@ end unlock`,
   const watched = status(patrol);
   assert.equal(watched.state, 'complete');
   // Each unit spent in these Pumps belongs to exactly one of the two roots.
+  assert(finished.fuel !== undefined && watched.fuel !== undefined);
   assert.equal(finished.fuel + watched.fuel, total);
   assert.deepEqual(status(opening), finished);
   return [

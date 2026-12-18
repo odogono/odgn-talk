@@ -4,7 +4,7 @@ import { createCore, nothing, type Call, type Core } from '../../src/index';
 import { createCore as wasmCore } from '../../src/wasm/index';
 import { artifact } from '../../tests/reactor-artifact';
 import { door } from './door';
-import { Host, admit, status } from './host';
+import { Host, status } from './host';
 import { measurements } from './measurements';
 
 const cores: [string, Core][] = [['TypeScript', createCore()]];
@@ -18,7 +18,7 @@ const setup = (core: Core, source: string) => {
   return { host, script };
 };
 
-const waiting = (core: Core) => {
+const waiting = (core: Core, onStart?: () => void) => {
   const calls: Call<void>[] = [];
   const remote = core.defineCapability('remote', {
     read: {
@@ -27,6 +27,7 @@ const waiting = (core: Core) => {
       metering: 'read-only',
       start: call => {
         calls.push(call);
+        onStart?.();
       },
     },
   });
@@ -53,16 +54,104 @@ for (const [name, core] of cores) {
       const { host, script } = setup(core, 'on go\nend go');
       const empty = host.open();
       expect(status(empty).state).toBe('pending');
-      empty.closed = true;
+      empty.close();
       expect(status(empty)).toMatchObject({ state: 'complete', fuel: 0 });
-      expect(() => admit(empty, () => script.deliver({ name: 'go' }))).toThrow(
+      expect(() => host.deliver(empty, script.name, { name: 'go' })).toThrow(
         'admission closed',
       );
       const work = host.open();
-      admit(work, () => host.group.broadcast({ name: 'go' }));
+      host.broadcast(work, { name: 'go' });
       host.cancel(work);
       expect(status(work)).toMatchObject({ state: 'complete', fuel: 0 });
       expect(host.pump(0n).reports).toEqual([]);
+    });
+
+    test('a zero budget only cancels admitted work with exact accounting', () => {
+      const { host, script } = setup(core, 'on go\n wait 1 s\nend go');
+      const empty = host.open({ budget: 0 });
+      const broadcast = host.open({ budget: 0 });
+      host.broadcast(broadcast, { name: 'go' });
+      expect(status(broadcast).state).toBe('uncertain');
+      host.pump(0n);
+      expect(empty.closed).toBe(false);
+      expect(status(broadcast).state).toBe('uncertain');
+      expect(host.group.liveRuns()).toHaveLength(1);
+      host.deliver(empty, script.name, { name: 'go' });
+      host.pump(0n);
+      expect(status(empty)).toMatchObject({ state: 'complete', fuel: 0 });
+      expect(host.group.liveRuns()).toHaveLength(1);
+    });
+
+    test('a sweep identifies a Broadcast recipient after its child ended before Restore', () => {
+      const { host } = setup(
+        core,
+        `on go
+  send child to me
+  wait 2 s
+end go
+on child
+  return 5
+end child`,
+      );
+      const work = host.open();
+      host.broadcast(work, { name: 'go' });
+      work.close();
+      const { fuelUsed } = host.pump(0n);
+      expect(fuelUsed).toBeGreaterThan(0);
+      expect(status(work)).toEqual({ state: 'uncertain', partialFuel: 0 });
+      const restored = Host.restore(core, host.save());
+      const saved = restored.workGroups[0]!;
+      restored.cancel(saved);
+      expect(status(saved)).toEqual({
+        state: 'complete',
+        partialFuel: fuelUsed,
+      });
+      expect([...saved.totals.outcomes.values()]).toEqual([
+        'completed',
+        'cancelled',
+      ]);
+      restored.pump(2_000_000n);
+      expect(status(saved)).toEqual({
+        state: 'complete',
+        partialFuel: fuelUsed,
+      });
+    });
+
+    test('known Broadcast Fuel stays partial when the number of recipients is unknown', () => {
+      const { host } = setup(core, 'on go\n return 1\nend go');
+      const work = host.open();
+      host.broadcast(work, { name: 'go' });
+      work.close();
+      const { fuelUsed } = host.pump(0n);
+      expect(fuelUsed).toBeGreaterThan(0);
+      expect(status(work)).toEqual({
+        state: 'uncertain',
+        partialFuel: fuelUsed,
+      });
+      host.cancel(work);
+      expect(status(work)).toEqual({
+        state: 'complete',
+        partialFuel: fuelUsed,
+      });
+    });
+
+    test('a refused reentrant cancellation leaves admission open', () => {
+      let refusal: unknown;
+      const { host, script } = waiting(core, () => {
+        try {
+          host.cancel(work);
+        } catch (error) {
+          refusal = error;
+        }
+      });
+      const work = host.open();
+      host.deliver(work, script.name, { name: 'go' });
+      host.pump(0n);
+      expect(String(refusal)).toContain('reentrant');
+      expect(work.closed).toBe(false);
+      host.deliver(work, script.name, { name: 'go' });
+      host.cancel(work);
+      expect(status(work).state).toBe('complete');
     });
 
     test('restore between parent and child, then finish or cancel only one Work Group', () => {
@@ -80,16 +169,16 @@ on child
 end child`,
       );
       const patrol = host.open();
-      admit(patrol, () => script.deliver({ name: 'patrol' }));
-      patrol.closed = true;
+      host.deliver(patrol, script.name, { name: 'patrol' });
+      patrol.close();
       host.pump(0n);
       const work = host.open();
-      const root = admit(work, () => script.deliver({ name: 'go' }));
-      work.closed = true;
-      for (let i = 0; i < 50 && !work.outcomes.size; i++) {
+      const root = host.deliver(work, script.name, { name: 'go' });
+      work.close();
+      for (let i = 0; i < 50 && !work.totals.outcomes.size; i++) {
         host.pump(0n, { fuelCap: 1 });
       }
-      expect(work.outcomes.size).toBe(1);
+      expect(work.totals.outcomes.size).toBe(1);
       expect(work.roots.get(root)).toEqual({ live: 0, queued: 1 });
       expect(status(work).state).toBe('pending');
       const before = status(work);
@@ -97,23 +186,26 @@ end child`,
       host.pump(0n);
       expect(status(work).state).toBe('complete');
       const resumed = Host.restore(core, saved);
-      expect(status(resumed.works[1]!)).toEqual(before);
+      expect(status(resumed.workGroups[1]!)).toEqual(before);
       resumed.pump(0n);
-      expect(resumed.works).toEqual(host.works);
+      expect(resumed.workGroups).toEqual(host.workGroups);
       const cancelled = Host.restore(core, saved);
       expect(() => cancelled.cancel(work)).toThrow('different Group timeline');
-      const target = cancelled.works[1]!;
+      expect(() =>
+        cancelled.deliver(work, script.name, { name: 'go' }),
+      ).toThrow('different Group timeline');
+      const target = cancelled.workGroups[1]!;
       expect(cancelled.cancel(target).nextDeadline).toBe(2_000_000n);
       expect(status(target)).toMatchObject({
         state: 'complete',
         fuel: before.fuel,
       });
-      expect(target.interrupted).toBe(false);
+      expect(target.totals.interrupted).toBe(false);
       const { reports } = cancelled.pump(2_000_000n);
       expect(
         reports.filter(r => r.kind === 'run end').map(r => String(r.result)),
       ).toEqual(['"safe"']);
-      expect(status(cancelled.works[0]!).state).toBe('complete');
+      expect(status(cancelled.workGroups[0]!).state).toBe('complete');
     });
 
     test('Reload latches interruption while another root survives', () => {
@@ -124,17 +216,17 @@ end child`,
       });
       const work = host.open();
       for (const target of [script, other]) {
-        admit(work, () => target.deliver({ name: 'go' }));
+        host.deliver(work, target.name, { name: 'go' });
       }
-      work.closed = true;
+      work.close();
       host.pump(0n);
       const before = status(work);
       host.observe(script.reload('on go\nend go', 'carry variables'));
-      expect(work.interrupted).toBe(true);
+      expect(work.totals.interrupted).toBe(true);
       expect(status(work)).toEqual(before);
       host.pump(2_000_000n);
-      expect(status(work).state).toBe('complete');
-      expect(work.interrupted).toBe(true);
+      expect(status(work).state).toBe('interrupted');
+      expect(work.totals.interrupted).toBe(true);
     });
 
     test('cancel detached work after its reply and keep an unrelated wait', async () => {
@@ -150,16 +242,16 @@ end go`,
         source: 'on child\n wait 1 s\n return "done"\nend child',
       });
       const work = host.open();
-      const reply = admit(work, () => script.request({ name: 'go' }));
-      admit(work, () => trap.deliver({ name: 'child' }));
+      const reply = host.request(work, script.name, { name: 'go' });
+      host.deliver(work, trap.name, { name: 'child' });
       const other = host.open();
-      const survivor = admit(other, () => trap.request({ name: 'child' }));
-      other.closed = true;
+      const survivor = host.request(other, trap.name, { name: 'child' });
+      other.close();
       host.pump(0n);
       expect(String(await reply.result)).toBe('"opened"');
       const before = status(work).fuel;
       host.cancel(work);
-      expect([...work.outcomes.values()]).toEqual([
+      expect([...work.totals.outcomes.values()]).toEqual([
         'completed',
         'cancelled',
         'cancelled',
@@ -185,6 +277,10 @@ on go
     return "recovered"
   end try
 end go
+on sibling
+  wait 1 s
+  return 42
+end sibling
 on check
   return seen
 end check`,
@@ -194,9 +290,19 @@ end check`,
           source: 'on bad\n throw "failed"\nend bad',
         });
         const work = host.open({ failFast });
-        admit(work, () => script.deliver({ name: 'go' }));
-        work.closed = true;
-        host.pump(0n);
+        host.deliver(work, script.name, { name: 'go' });
+        const sibling = host.deliver(work, script.name, { name: 'sibling' });
+        work.close();
+        const first = host.pump(0n);
+        const start = first.reports.find(
+          r => r.kind === 'run started' && r.delivery === sibling,
+        );
+        if (start?.kind !== 'run started') {
+          throw new Error('missing sibling');
+        }
+        expect(work.totals.outcomes.get(start.run)).toBe(
+          failFast ? 'cancelled' : undefined,
+        );
         expect(status(work).state).toBe(failFast ? 'complete' : 'pending');
         script.deliver({ name: 'check' });
         const { reports } = host.pump(1_000_000n);
@@ -205,11 +311,13 @@ end check`,
             r => r.kind === 'run end' && String(r.result) === 'true',
           ),
         ).toBe(true);
-        expect([...work.outcomes.values()]).toContain('errored');
-        expect([...work.outcomes.values()]).toContain(
-          failFast ? 'cancelled' : 'completed',
-        );
-        expect(work.interrupted).toBe(false);
+        expect([...work.totals.outcomes.values()]).toContain('errored');
+        const outcome = failFast ? 'cancelled' : 'completed';
+        expect(work.totals.outcomes.get(start.run)).toBe(outcome);
+        expect(
+          [...work.totals.outcomes.values()].filter(o => o === outcome),
+        ).toHaveLength(2);
+        expect(work.totals.interrupted).toBe(false);
       });
     }
 
@@ -219,8 +327,8 @@ end check`,
         'on go\n wait for\n when ring then return 1\n end wait\nend go',
       );
       const work = host.open();
-      admit(work, () => script.deliver({ name: 'go' }));
-      work.closed = true;
+      host.deliver(work, script.name, { name: 'go' });
+      work.close();
       expect(host.pump(0n).nextDeadline).toBeUndefined();
       expect(status(work).state).toBe('pending');
       host.cancel(work);
@@ -230,9 +338,9 @@ end check`,
     test('draining two pending charges can exceed the Pump cap before a turn', () => {
       const { host, calls, script } = waiting(core);
       const work = host.open({ budget: 100 });
-      admit(work, () => script.deliver({ name: 'go' }));
-      admit(work, () => script.deliver({ name: 'go' }));
-      work.closed = true;
+      host.deliver(work, script.name, { name: 'go' });
+      host.deliver(work, script.name, { name: 'go' });
+      work.close();
       host.pump(0n);
       const before = status(work).fuel!;
       expect(calls.length).toBe(2);
@@ -245,17 +353,20 @@ end check`,
         fuel: before + 160,
         over: before + 60,
       });
-      expect([...work.outcomes.values()]).toEqual(['cancelled', 'cancelled']);
+      expect([...work.totals.outcomes.values()]).toEqual([
+        'cancelled',
+        'cancelled',
+      ]);
     });
 
     test('a deadline beats an answer already queued at equality', () => {
       const { host, calls, script } = waiting(core);
       const work = host.open({ deadline: 100n });
-      admit(work, () => script.deliver({ name: 'go' }));
+      host.deliver(work, script.name, { name: 'go' });
       host.pump(0n);
       calls[0]!.answer(nothing);
       host.pump(100n);
-      expect([...work.outcomes.values()]).toEqual(['cancelled']);
+      expect([...work.totals.outcomes.values()]).toEqual(['cancelled']);
       expect(status(work).state).toBe('complete');
     });
   });

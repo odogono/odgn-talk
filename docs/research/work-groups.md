@@ -6,10 +6,16 @@ one TypeScript Host tracked completion and cumulative Fuel across Scripts,
 Save and Restore on both Cores. It cancelled outstanding work after a reply
 while a second Work Group continued on the same Script.
 
-Two guarantees remain out of reach. Public reports cannot always identify
-a Broadcast's recipients. A Host can detect a Fuel overspend only after
-the Core has spent it. Keep the example outside the published API while
-investigating those limits. Public names and Script syntax remain open.
+A **Work Group** is the experiment's term for Root Deliveries and Broadcasts
+managed together in one Script Group. This resembles job control. Work can
+outlive the reply and a descendant's failure need never reach the caller.
+Public API names and Script syntax remain open.
+
+| Who provides it | Guarantee or choice |
+| --- | --- |
+| Host helper | Track known roots, measure cumulative Fuel, pair Host state with saves and cancel surviving work between Pumps. |
+| Application policy | Choose admissions, failure triggers, deadlines, reactions to overspend and transaction boundaries. |
+| Core change | Report complete Broadcast membership at drain, including zero recipients. A strict shared Fuel ceiling also requires checks inside the Core. |
 
 ## Reproduce the experiment
 
@@ -44,6 +50,11 @@ The Guard's alert Handler belongs to the Door's Work Group. The patrol
 awakened by the same alert keeps its original root. The two totals together
 account for all Fuel spent in the four Pumps.
 
+An existing `wait for` loop can do arbitrarily expensive work in response
+to the alert. The patrol pays that Fuel and survives cancellation of the
+Door's work. Root ancestry tracks spawned work, so it cannot bound the cost
+of every downstream consequence or provide a sandbox.
+
 A [Join](../../spec/05-handlers-messages-and-scheduling.md#joins) waits for
 specific calls from one Run. Abandoning a send drops the reply while the
 receiver can keep running. A [Capability Scope](../../spec/embedding/scoped-effects.md)
@@ -69,13 +80,21 @@ Restore and cancellation. Trace alone omits accounting.
 - **Fuel.** Replace each Run's cumulative total on every update. Retain the
   contributions of ended and discarded Runs. As in [Session measurements](../../spec/session-observation.md#fuel-measurements),
   latch interruption on lifecycle discard, including dropped queued work.
-  In the Reload test, interruption remained visible after a second root
-  finished successfully. Errors and explicit cancellation alone leave it clear.
+  In the Reload test, the Work Group stayed `pending` until a second root
+  finished successfully, then reported `interrupted`. Both `interrupted`
+  and `complete` are terminal. Errors and explicit cancellation alone leave
+  the interruption flag clear.
 - **Save and Restore.** Save membership, pending Broadcasts, admission state,
   accumulated Fuel, outcomes, interruption and policies alongside the Group.
   Apply the Restore baseline to the matching saved copy only on success.
-  A refused Restore leaves the old timeline intact. Discard later ids even
-  if the restored Group reuses their spelling.
+  A refused Restore leaves the old timeline intact. The helper must own
+  both operations. Mixing a later Host record with an older save can
+  cancel unrelated work when a Delivery id is reused.
+
+Missing a report batch can silently corrupt the totals. [Live Runs](../../spec/09-embedding.md#live-runs)
+omits ancestry and queued messages. A query for per-root counts could
+rebuild liveness for known roots, but the Host would still need saved
+totals for ended Runs.
 
 We stopped a Pump with a parent finished, zero live Runs and one child
 queued. Restoring there and continuing gave the same totals and outcomes as
@@ -95,24 +114,38 @@ admission decision. To start an independent patrol, a Script could request
 one through a Capability. The Host could then authorise a fresh root outside
 the Work Group. The original Run keeps its ancestry.
 
-**Failure.** Collect individual outcomes and let surviving work continue
-by default. The Trap can throw while the Door catches `send failed` and
+**Failure.** The Trap can throw while the Door catches `send failed` and
 recovers. If the Door propagates the error, one incident can produce two
 [errored Runs](../../spec/06-errors-and-limits.md#errors-across-scripts).
 Public reports expose the receiver's outcome even when the caller recovers.
 
-The example's optional fail-fast policy treats an errored Run, Limit Fault
-or failed effect as a trigger. At the first Pump boundary observing one,
-it cancels all surviving work, including the Door's suspended recovery in
-the same root. With collection enabled, recovery finished. Both paths
-preserved a Script variable written before the waited send.
+| Policy | What happens when the Trap fails |
+| --- | --- |
+| Independent completion | Each caller uses its own reply. The Door can recover and its sibling root continues. There is no combined failure result. |
+| Collect outcomes (default) | Both continue. The Host also retains the Trap's error alongside the successful outcomes for an application decision at completion. |
+| Cancel survivors | At the first Pump boundary reporting an errored Run, Limit Fault or failed effect, cancel every surviving member. |
 
-**Cancellation.** Close admission before [cancelling Causal Work](../../spec/embedding/causal-work-cancellation.md)
+The tests show that the last policy ends both a sibling root and the Door's
+suspended recovery. Collection lets both finish. Both paths preserve the
+Script Variable written before the waited send. Applications that trust
+the Door to recover should use its admitted Request's outcome as their
+trigger. The example deliberately tests the more aggressive policy to show
+the cost of treating any descendant error as fatal.
+
+**Cancellation.** Block admission during [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md)
 so that cleanup callbacks cannot extend the Work Group. Select its Delivery
 and Broadcast ids in one batch. Consume the worker's reports immediately,
 including accounting for other Work Groups. The Core rolls back unfinished
 Segments and skips Script cleanup. Committed effects and spent Fuel stand.
 A failed participant rollback can still stop the whole Script Group.
+Undoing earlier commits requires a coordinated Restore of the Script Group
+and Host state or compensating actions for external effects.
+
+A successful sweep closes admission. A refusal preserves its previous
+state. Saves from versions 1–7 can leave a Broadcast selection ambiguous,
+causing `unknown broadcast ancestry` for the entire batch. After successful
+cancellation of a metered call, a queued charge can still block Save with
+`effects pending` until the next ordinary Pump drains the charge as `inactive`.
 
 **Deadlines.** A descendant waiting indefinitely kept the Work Group
 pending until explicit cancellation. For a virtual deadline, cancel before
@@ -137,10 +170,18 @@ removed `d3` only in the first history.
 
 A [`run end` report](../../spec/embedding/talk.ts) can eventually pair a
 recipient and Broadcast, but cannot establish that the list is complete.
-An empty Broadcast has no recipient to report. The example conservatively
-marks expanded Broadcast membership uncertain, withholds completion, labels
-known Fuel as partial and disables Fuel enforcement. Cancellation by id
-still works. Cancelling before drain returns a distinct
+An empty Broadcast has no recipient to report. From admission, the example
+marks membership uncertain and disables Fuel enforcement, even with a zero
+budget. For ordinary Deliveries, a zero budget cancels admitted work before
+dispatch and leaves an empty, open Work Group available for admission.
+
+The Host retains unattributed accounting by root until a recipient's
+`run end` identifies the Broadcast. This includes Fuel for a child that
+finished before Save while its parent was suspended. A successful sweep
+after Restore proves no work remains, so the Work Group can finish. The
+known subtotal stays labelled `partialFuel` because the sweep cannot prove
+every past recipient was identified. Without a sweep the example withholds
+completion. Cancelling before drain returns a distinct
 [`broadcast cancelled` report](../../spec/embedding/causal-work-cancellation.md#sweep-and-settlement)
 and closes that admission without spending Fuel.
 
@@ -169,8 +210,15 @@ cancel. Larger charges can produce larger overspends.
    and every recipient Delivery id, including an empty list. Repeat the
    two histories above and save on either side of drain. Check that a
    restored Host can attribute descendants without replaying old reports.
-2. If an application needs a strict shared budget, try a Core check before
-   authorising charges across two roots sharing a Script. Include a single
-   expensive instruction, observation of an existing wait and a batch of
-   asynchronous charges. Check that unrelated work continues and specify
-   what happens to a refused charge before choosing an API.
+2. First test whether fixed allowances per root suffice. They keep grouping
+   in the Host but strand unused Fuel. A shared pool lets two roots spend
+   the same remaining allowance, so the Core must know their association
+   and check charges before spending. Compare an expensive instruction,
+   an existing wait and a batch of asynchronous charges. Only member roots
+   should spend the allowance.
+
+A Host-assigned label inherited by Broadcast recipients could serve both
+membership and shared budgets. It would also need rules for admission,
+Restore and querying existing work. A label alone cannot report an empty
+Broadcast or recover spent Fuel for vanished Runs. Prefer the smaller drain
+observation while the need for a shared pool remains unproven.

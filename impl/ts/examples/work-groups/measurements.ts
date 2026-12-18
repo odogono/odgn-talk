@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Core } from '../../src/index';
-import { Host, admit, status } from './host';
+import { Host, status } from './host';
 
 // Identical Host inputs. Only the selector inside the suspended wait differs.
 // The first turn spends the Pump cap, so d3 has no Run to name its selector.
@@ -22,8 +22,8 @@ end slow`,
   bell.deliver({ name: 'slow' });
   for (const name of ['ping', 'pong']) {
     const work = host.open({ budget: 1 });
-    admit(work, () => host.group.broadcast({ name }));
-    work.closed = true;
+    host.broadcast(work, { name });
+    work.close();
   }
   const { reports } = host.pump(0n, { fuelCap: 1 });
   assert(
@@ -34,15 +34,20 @@ end slow`,
         r.queuedMessages === 1,
     ),
   );
-  for (const work of host.works) {
+  for (const work of host.workGroups) {
     assert.deepEqual(status(work), { state: 'uncertain', partialFuel: 0 });
   }
-  const cancelled = host.cancel(host.works[0]!);
+  const cancelled = host.cancel(host.workGroups[0]!);
   const ended = cancelled.reports.some(
     r =>
       r.kind === 'run end' && r.outcome === 'cancelled' && r.delivery === 'd3',
   );
   assert.equal(ended, selector === 'ping');
+  assert.deepEqual(status(host.workGroups[0]!), {
+    state: 'complete',
+    partialFuel: 0,
+  });
+  assert.equal(status(host.workGroups[1]!).state, 'uncertain');
   return [initial, reports];
 };
 
@@ -59,16 +64,16 @@ end unlock`,
     host.group.load({ name, source: 'on alert\n wait 1 s\nend alert' });
   }
   const work = host.open({ budget: 10 });
-  admit(work, () => sender.deliver({ name: 'unlock' }));
-  work.closed = true;
+  host.deliver(work, sender.name, { name: 'unlock' });
+  work.close();
   const { fuelUsed } = host.pump(0n, { fuelCap });
   const measured = status(work);
   assert.equal(measured.state, 'complete');
   assert.equal(measured.fuel, fuelUsed);
   assert(measured.over > 0);
-  assert([...work.outcomes.values()].includes('cancelled'));
+  assert([...work.totals.outcomes.values()].includes('cancelled'));
   assert.equal(host.group.liveRuns().length, 0);
-  return { fuelUsed, over: measured.over, runs: work.fuel.size };
+  return { fuelUsed, over: measured.over, runs: work.totals.fuel.size };
 };
 
 export const measurements = (core: Core) => {
