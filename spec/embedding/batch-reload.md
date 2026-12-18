@@ -297,6 +297,41 @@ exchange including acknowledgements. Losing a caller response and losing
 the reactor instance are distinct failure modes. An ordinary recoverable
 buffer refusal must have been handled before granting the reservation.
 
+### Wire operations
+
+Request `batch-reload-v1` together with [`group-exchanges-v1`](group-exchanges.md).
+The [envelope catalogue](../data/envelope.toml) defines the JSON operations
+and the `reload-result` view. Each request includes `m`, `ref` and `group`.
+Use the following additional fields.
+
+| Message | Fields | Successful reply |
+| --- | --- | --- |
+| `preflight-reload` | `candidates` array of objects with text `name` and `source` | `ready` with `plan` or `refused`, both with `evidence` |
+| `prepare-reload` | `plan` and Host-chosen nonempty text `attempt` | `prepared` with `handle`, `carried` and `evidence`, or `stale` with `evidence` |
+| `reload-attempt` | `attempt` | Retained `prepared`, `published` or `aborted` result |
+| `publish-reload` | `handle` | `published` with `changed` Script names and `reports` |
+| `abort-reload` | `handle` | `aborted` |
+| `release-reload-attempt` | `attempt` | `released` |
+| `release-reload-plan` | `plan` | `released` |
+
+The reply's `ok.status` identifies the result. Treat `plan` and `handle` as
+opaque text belonging to that live Group. Release a plan separately when
+finished, including after publication or a stale result. An active attempt
+keeps its own plan busy. The `evidence` record contains `findings` and
+`changes` arrays. Each carried binding gives the `script`, `variable` and
+current `value` in the Value Encoding. Only the first changed publication
+can return `trace`, and only with tracing enabled.
+
+Send decisions and release acknowledgements as single frames, including
+when using chunked WASI. For reserved decoding use compact JSON with only
+the catalogued fields, up to 512 bytes plus six times the Group handle's
+UTF-8 byte length. The guest reserves that capacity before returning
+`prepared` or refuses preparation if it would exceed the transport limit.
+Grant release needs and their matching `release-result` use the publication
+ref and the ordinary [callback layouts](request-pump-binary.md), including
+the fields layout when negotiated. A mismatched ref or Group cannot
+advance a paused publication.
+
 ## Save and Restore
 
 Save while reserved returns `reload busy` before recording any input or consuming a

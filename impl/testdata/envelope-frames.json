@@ -357,5 +357,75 @@
     "name": "live-run-list",
     "view": "live-run-list",
     "tree": "{\"runs\":[{\"id\":\"doors/r1\",\"script\":\"doors\",\"status\":\"suspended\",\"target\":[\"door\",\"A\"]},{\"id\":\"doors/r2\",\"script\":\"doors\",\"status\":\"suspended\",\"target\":[\"door\",\"B\"]},{\"id\":\"helper/r1\",\"script\":\"helper\",\"status\":\"ready\"}]}"
+  },
+  {
+    "name": "preflight-reload",
+    "message": "preflight-reload",
+    "tree": "{\"m\":\"preflight-reload\",\"ref\":10,\"group\":\"g\",\"candidates\":[{\"name\":\"doors\",\"source\":\"-- é\\r\\non open\\nend open\\n\"}]}"
+  },
+  {
+    "name": "prepare-reload",
+    "message": "prepare-reload",
+    "tree": "{\"m\":\"prepare-reload\",\"ref\":11,\"group\":\"g\",\"plan\":\"p1-1\",\"attempt\":\"tx\"}"
+  },
+  {
+    "name": "reload-attempt",
+    "message": "reload-attempt",
+    "tree": "{\"m\":\"reload-attempt\",\"ref\":12,\"group\":\"g\",\"attempt\":\"tx\"}"
+  },
+  {
+    "name": "publish-reload",
+    "message": "publish-reload",
+    "tree": "{\"m\":\"publish-reload\",\"ref\":13,\"group\":\"g\",\"handle\":\"h1-2\"}"
+  },
+  {
+    "name": "abort-reload",
+    "message": "abort-reload",
+    "tree": "{\"m\":\"abort-reload\",\"ref\":14,\"group\":\"g\",\"handle\":\"h1-2\"}"
+  },
+  {
+    "name": "release-reload-attempt",
+    "message": "release-reload-attempt",
+    "tree": "{\"m\":\"release-reload-attempt\",\"ref\":15,\"group\":\"g\",\"attempt\":\"tx\"}"
+  },
+  {
+    "name": "release-reload-plan",
+    "message": "release-reload-plan",
+    "tree": "{\"m\":\"release-reload-plan\",\"ref\":16,\"group\":\"g\",\"plan\":\"p1-1\"}"
+  },
+  {
+    "name": "reload-ready",
+    "view": "reload-result",
+    "tree": "{\"status\":\"ready\",\"plan\":\"p1-1\",\"evidence\":{\"findings\":[],\"changes\":[{\"script\":\"doors\",\"previous\":\"49bab836eda2a1d4e7fc48c8c629b8ce625dfc6124306e6d0b013760f0ca128c\",\"identity\":\"bb170f4c9c0138f83edaf8b9536da64a623ba79cbf09941b26ccf737c3867ff6\",\"extensions\":[],\"carried\":[\"n\"],\"added\":[],\"removed\":[]}]}}"
+  },
+  {
+    "name": "reload-refused",
+    "view": "reload-result",
+    "tree": "{\"status\":\"refused\",\"evidence\":{\"findings\":[{\"script\":\"missing\",\"kind\":\"unknown\",\"severity\":\"refusal\"}],\"changes\":[]}}"
+  },
+  {
+    "name": "reload-stale",
+    "view": "reload-result",
+    "tree": "{\"status\":\"stale\",\"evidence\":{\"findings\":[{\"script\":\"doors\",\"kind\":\"stopped\",\"severity\":\"refusal\"}],\"changes\":[]}}"
+  },
+  {
+    "name": "reload-prepared",
+    "view": "reload-result",
+    "tree": "{\"status\":\"prepared\",\"handle\":\"h1-2\",\"evidence\":{\"findings\":[],\"changes\":[{\"script\":\"doors\",\"previous\":\"49bab836eda2a1d4e7fc48c8c629b8ce625dfc6124306e6d0b013760f0ca128c\",\"identity\":\"bb170f4c9c0138f83edaf8b9536da64a623ba79cbf09941b26ccf737c3867ff6\",\"extensions\":[],\"carried\":[\"n\"],\"added\":[],\"removed\":[]}]},\"carried\":[{\"script\":\"doors\",\"variable\":\"n\",\"value\":57}]}"
+  },
+  {
+    "name": "reload-published",
+    "view": "reload-result",
+    "tree": "{\"status\":\"published\",\"changed\":[\"doors\"],\"reports\":[{\"kind\":\"stop\",\"script\":\"doors\",\"reason\":\"reload\",\"discardedRuns\":[],\"droppedMessages\":[],\"pendingCalls\":[]}],\"trace\":[\"> batch-reload scripts=[[\\\"doors\\\", \\\"script variable n = 150\\\" & newline, \\\"bb170f4c9c0138f83edaf8b9536da64a623ba79cbf09941b26ccf737c3867ff6\\\"]]\",\"stopped doors reason=\\\"reload\\\"\"]}"
+  },
+  {
+    "name": "reload-aborted",
+    "view": "reload-result",
+    "tree": "{\"status\":\"aborted\"}"
+  },
+  {
+    "name": "reload-released",
+    "view": "reload-result",
+    "tree": "{\"status\":\"released\"}"
   }
 ]

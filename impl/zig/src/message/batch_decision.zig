@@ -15,6 +15,7 @@ pub const Decision = struct {
     releases: Releases,
     out: msg.Out,
     limit: usize,
+    traced: bool = true,
     tail: Text = "",
     reports_end: usize = 0,
     resolved: ?batch.Attempts.Decision = null,
@@ -50,6 +51,13 @@ pub const Decision = struct {
         try out.raw("],");
         try msg.writeHeld(out, &stage.reports);
         self.reports_end = out.buf.written().len;
+        if (!self.traced) {
+            // Even an untraced Group has a diagnostic sink. Consume the
+            // prefix in the Core without including source in the reply.
+            stage.transport = .{ .context = self, .append = discard };
+            self.tail = "}}";
+            return self.room(0);
+        }
         if (stage.trace.written().len == 0) {
             self.tail = "}}";
         } else {
@@ -62,8 +70,7 @@ pub const Decision = struct {
             stage.transport = .{ .context = self, .append = append };
         }
         // Accommodate queued withdrawals without touching the shared heap.
-        const spare = stage.prefix.writer.buffer.len - stage.prefix.written().len;
-        try self.room(std.math.mul(usize, spare, 2) catch return error.OutOfMemory);
+        try self.room(stage.withdrawal_bytes);
     }
 
     fn room(self: *Decision, extra: usize) Error!void {
@@ -80,12 +87,14 @@ pub const Decision = struct {
         }
     }
 
-    fn append(ctx: *anyopaque, bytes: Text) Error!void {
+    fn discard(_: *anyopaque, _: Text, _: usize) Error!void {}
+
+    fn append(ctx: *anyopaque, bytes: Text, spare: usize) Error!void {
         const self: *Decision = @ptrCast(@alignCast(ctx));
         const at = self.out.buf.written().len;
         errdefer self.out.buf.shrinkRetainingCapacity(at);
         try lines(&self.out, bytes);
-        try self.room(0);
+        try self.room(spare);
     }
 
     pub fn decide(self: *Decision, ref: i64, choice: batch.Attempts.Decision) !Text {

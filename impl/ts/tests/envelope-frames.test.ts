@@ -129,3 +129,40 @@ test('the JSON layout encodes each Load vector but the exchange fields', () => {
     );
   }
 });
+
+test('Batch Reload vectors preserve source scalars and typed results', () => {
+  for (const vector of frames) {
+    const tree = readOrderedJSON(vector.tree);
+    if (vector.view === 'reload-result') {
+      expect(plainDeep(decodeJsonView('reload-result', tree))).toEqual(
+        plain(tree),
+      );
+    }
+    if (vector.message === 'preflight-reload') {
+      expect(plain(tree)).toEqual({
+        m: vector.message,
+        group: 'g',
+        ref: 10,
+        ...encodeJsonMessage('preflight-reload', {
+          candidates: [
+            { name: 'doors', source: '-- e\u0301\r\non open\nend open\n' },
+          ],
+        }),
+      });
+    }
+  }
+});
+
+test('a malformed Batch Reload reply cannot stand in for a successful decision', () => {
+  for (const tree of [
+    '{"status":"ready","plan":"p"}',
+    '{"status":"prepared","evidence":{"findings":[],"changes":[]},"carried":[]}',
+    '{"status":"published","changed":["doors"],"reports":[]}',
+    '{"status":"published","changed":[1],"reports":[{}]}',
+    '{"status":"unknown"}',
+  ]) {
+    expect(() =>
+      decodeJsonView('reload-result', readOrderedJSON(tree)),
+    ).toThrow();
+  }
+});

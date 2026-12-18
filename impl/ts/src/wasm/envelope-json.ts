@@ -6,6 +6,14 @@ import {
   envelopeMessages,
   envelopeViews,
   type EnvelopeField,
+  type EnvelopePreflightReload,
+  type EnvelopePrepareReload,
+  type EnvelopeReloadAttempt,
+  type EnvelopePublishReload,
+  type EnvelopeAbortReload,
+  type EnvelopeReleaseReloadAttempt,
+  type EnvelopeReleaseReloadPlan,
+  type EnvelopeReloadResult,
   type EnvelopeInspect,
   type EnvelopeInspectedMessage,
   type EnvelopeInspectedRun,
@@ -20,6 +28,7 @@ import { InstanceLostError } from './reactor';
 import {
   boolOf,
   entriesOf,
+  field,
   intOf,
   listOf,
   textOf,
@@ -29,9 +38,16 @@ import {
 
 /** The messages TS sends in the JSON layout through this encoder. */
 type JsonMessages = {
+  'abort-reload': EnvelopeAbortReload;
   inspect: EnvelopeInspect;
   'live-runs': EnvelopeLiveRuns;
   load: EnvelopeLoad;
+  'preflight-reload': EnvelopePreflightReload;
+  'prepare-reload': EnvelopePrepareReload;
+  'publish-reload': EnvelopePublishReload;
+  'release-reload-attempt': EnvelopeReleaseReloadAttempt;
+  'release-reload-plan': EnvelopeReleaseReloadPlan;
+  'reload-attempt': EnvelopeReloadAttempt;
 };
 /** The reply views TS reads through this decoder. */
 type JsonViews = {
@@ -40,6 +56,7 @@ type JsonViews = {
   'inspected-script': EnvelopeInspectedScript;
   inspection: EnvelopeInspection;
   'live-run-list': EnvelopeLiveRunList;
+  'reload-result': EnvelopeReloadResult;
 };
 
 /** An opaque field goes out as a frame; text, numbers and booleans stay. */
@@ -147,6 +164,43 @@ const decodeView = (name: string, j: Json): Record<string, unknown> => {
           ? Error
           : InstanceLostError;
       throw new Failure(`The ${name} reply lacks ${k}`);
+    }
+  }
+  if (name === 'reload-result') {
+    const status = out.status;
+    const evidence = field(j, 'evidence');
+    const reviewed =
+      Array.isArray(field(evidence, 'findings')) &&
+      Array.isArray(field(evidence, 'changes'));
+    const changed = field(j, 'changed');
+    const trace = field(j, 'trace');
+    const valid = (() => {
+      switch (status) {
+        case 'ready':
+          return reviewed && !!out.plan;
+        case 'stale':
+        case 'refused':
+          return reviewed;
+        case 'prepared':
+          return reviewed && !!out.handle && Array.isArray(out.carried);
+        case 'published':
+          return (
+            Array.isArray(changed) &&
+            changed.every(x => typeof x === 'string') &&
+            Array.isArray(out.reports) &&
+            out.reports.length === changed.length &&
+            (trace === undefined ||
+              (Array.isArray(trace) && trace.every(x => typeof x === 'string')))
+          );
+        case 'released':
+        case 'aborted':
+          return true;
+        default:
+          return false;
+      }
+    })();
+    if (!valid) {
+      throw new InstanceLostError('Invalid Batch Reload result');
     }
   }
   return out;

@@ -84,9 +84,10 @@ pub const Stage = struct {
     // prefix and publication at preparation, then each late input here.
     transport: ?struct {
         context: *anyopaque,
-        append: *const fn (*anyopaque, []const u8) std.mem.Allocator.Error!void,
+        append: *const fn (*anyopaque, []const u8, usize) std.mem.Allocator.Error!void,
     } = null,
     prefix_closed: bool = false,
+    withdrawal_bytes: usize = 0,
     state: enum { built, reserved, releasing, installed } = .built,
     script_index: usize = 0,
     grant_index: usize = 0,
@@ -200,7 +201,8 @@ pub const Stage = struct {
         if (self.trace.written().len != 0) {
             for (g.inputs.items[g.traced_inputs..]) |input| try self.record(input);
             // Each withdrawal is a single line containing a u64 id.
-            try self.prefix.ensureUnusedCapacity(std.math.mul(usize, slots, 64) catch return error.OutOfMemory);
+            self.withdrawal_bytes = std.math.mul(usize, slots - self.call_ids.count(), 64) catch return error.OutOfMemory;
+            try self.prefix.ensureUnusedCapacity(self.withdrawal_bytes);
         }
         try g.inputs.ensureUnusedCapacity(g.gpa, slots);
         if (g.restored) |*restored| try restored.settled.ensureTotalCapacity(g.gpa, restored.pending.items.len);
@@ -216,8 +218,17 @@ pub const Stage = struct {
         const start = self.prefix.written().len;
         errdefer self.prefix.shrinkRetainingCapacity(start);
         self.group.writeInputTo(&self.prefix.writer, input) catch return error.OutOfMemory;
-        if (self.destination) |dest| try dest.ensureUnusedCapacity(self.prefix.written().len + self.trace.written().len);
-        if (self.transport) |t| try t.append(t.context, self.prefix.written()[start..]);
+        if (self.state == .built) return;
+        // An arbitrary answer must not spend storage promised to later
+        // withdrawals. Refuse it before ownership transfers if needed.
+        const spare = switch (input) {
+            .cancel_delivery, .cancel_broadcast => self.withdrawal_bytes -| 64,
+            else => self.withdrawal_bytes,
+        };
+        try self.prefix.ensureUnusedCapacity(spare);
+        if (self.destination) |dest| try dest.ensureUnusedCapacity(self.prefix.written().len + self.trace.written().len + spare);
+        if (self.transport) |t| try t.append(t.context, self.prefix.written()[start..], spare);
+        self.withdrawal_bytes = spare;
     }
 
     fn formatTrace(self: *Stage) !void {

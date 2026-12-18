@@ -12,15 +12,15 @@
 - **Implemented** — the specification, ADR, glossary, acceptance plan,
   [native TypeScript operations](../../impl/ts/README.md#batch-reload), shared
   TS interface and [`reload busy` Host error](../../spec/data/host-errors.toml).
-  The [Zig Core and C API](../../impl/zig/README.md#batch-reload) support review, preparation, resolution and recovery.
-  The WASM adapter refuses Batch Reload before sending an exchange.
-- **Remaining work** — the reactor portion of stage 2 and stages 3–5 below, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
+  The [Zig Core, C API and reactor](../../impl/zig/README.md#batch-reload) support review, preparation, resolution and recovery.
+  The public TypeScript WASM adapter still refuses Batch Reload before sending an exchange.
+- **Remaining work** — stages 3–5 below, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
   Keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
   A Group replacement via Restore cannot preserve the original caller.
-- **Approval still needed** — no expectation files changed here. At activation,
-  identify new [envelope vectors](../../impl/testdata/envelope-frames.json)
-  and each new Trace expectation in the issue with review links. Obtain first
+- **Approval still needed** — the fourteen [envelope vectors](../../impl/testdata/envelope-frames.json)
+  from `preflight-reload` through `reload-released` need first review.
+  Link each new Trace expectation in the issue when staged. Obtain first
   human approval separately from execution agreement.
 
 ## Staged implementation
@@ -61,11 +61,10 @@
 Follow the [Spec change-impact guide](../agents/spec-changes.md). Land these
 changes with the consumers that check them.
 
-- Define concrete result types, handle ownership, operation messages and
-  wire layouts from the [contract](../../spec/embedding/batch-reload.md#message-layer).
-  Update [envelope.toml](../../spec/data/envelope.toml), generated tables,
-  all four codecs and vectors together. Cover JSON, negotiated binary
-  layouts, missing support, malformed replies and resource failures.
+- Use the [wire operations](../../spec/embedding/batch-reload.md#wire-operations)
+  and generated records from [envelope.toml](../../spec/data/envelope.toml).
+  Keep JSON and negotiated binary callback coverage alongside binding tests
+  for missing support, malformed replies and resource failures.
 - Add the [publication input](../../spec/embedding/batch-reload.md#trace-and-replay)
   to [corpus.toml](../../spec/data/corpus.toml) with the ordered replacements.
   Extend exact source handling to nested sources. Regenerate Spec, Go and

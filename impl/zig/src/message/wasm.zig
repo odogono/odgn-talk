@@ -9,14 +9,13 @@ const Session = message.Session;
 const max_frame = message.max_frame;
 const max_message = message.max_message;
 const more_chunks = message.more_chunks;
-const handle = message.handle;
-const freeReply = message.freeReply;
+const transport = message.transport;
 const protocolError = message.protocolError;
 
 const export_allocator = @import("../process_allocator.zig").allocator;
 var instance: ?*Session = null;
 var in_buffer: []u8 = &.{};
-var reply_buffer: []u8 = &.{};
+var reply_buffer: message.Reply = .{};
 
 fn session() ?*Session {
     if (instance == null) instance = Session.init(export_allocator);
@@ -25,6 +24,7 @@ fn session() ?*Session {
 
 fn bufferExport(n: usize) callconv(.c) usize {
     if (n == 0 or n > max_frame) return 0;
+    if (instance) |s| s.takeInput(&in_buffer);
     if (in_buffer.len < n) {
         const grown = export_allocator.alloc(u8, n) catch return 0;
         export_allocator.free(in_buffer);
@@ -35,18 +35,18 @@ fn bufferExport(n: usize) callconv(.c) usize {
 
 fn sendExport(n: usize) callconv(.c) u64 {
     const s = session() orelse return 0;
-    if (chunk_input.items.len != 0 or reply_at < reply_buffer.len) @trap();
+    if (chunk_input.items.len != 0 or reply_at < reply_buffer.bytes.len) @trap();
     s.inline_io = wasiInline;
-    const reply = if (n == 0 or n > in_buffer.len)
-        protocolError(s.gpa, 0, "no frame of that length")
+    const reply: message.Reply = if (n == 0 or n > in_buffer.len)
+        .{ .bytes = protocolError(s.gpa, 0, "no frame of that length") }
     else
-        handle(s, in_buffer[0..n]);
+        transport(s, in_buffer[0..n]);
     // The Session allocates with export_allocator, so its reply is kept
     // as is until the next export, not copied.
-    freeReply(export_allocator, reply_buffer);
+    reply_buffer.release(export_allocator);
     reply_buffer = reply;
-    reply_at = reply_buffer.len;
-    return (@as(u64, @intCast(@intFromPtr(reply_buffer.ptr))) << 32) | @as(u64, @intCast(reply_buffer.len));
+    reply_at = reply_buffer.bytes.len;
+    return (@as(u64, @intCast(@intFromPtr(reply_buffer.bytes.ptr))) << 32) | @as(u64, @intCast(reply_buffer.bytes.len));
 }
 
 // Only negotiated WASI callers use these exports. Intermediate input chunks
@@ -56,23 +56,23 @@ var chunk_input: std.ArrayList(u8) = .empty;
 var reply_at: usize = 0;
 
 fn nextReplyChunk() u64 {
-    if (reply_at >= reply_buffer.len) return 0;
-    const n = @min(max_frame, reply_buffer.len - reply_at);
-    const ptr = @intFromPtr(reply_buffer.ptr + reply_at);
+    if (reply_at >= reply_buffer.bytes.len) return 0;
+    const n = @min(max_frame, reply_buffer.bytes.len - reply_at);
+    const ptr = @intFromPtr(reply_buffer.bytes.ptr + reply_at);
     reply_at += n;
-    const count = n | (if (reply_at < reply_buffer.len) more_chunks else @as(usize, 0));
+    const count = n | (if (reply_at < reply_buffer.bytes.len) more_chunks else @as(usize, 0));
     return (@as(u64, @intCast(ptr)) << 32) | @as(u64, @intCast(count));
 }
 
 fn chunkExport(tagged: usize) callconv(.c) u64 {
     const s = session() orelse return 0;
-    if (!s.chunked_wasi or reply_at < reply_buffer.len) @trap();
+    if (!s.chunked_wasi or reply_at < reply_buffer.bytes.len) @trap();
     const n = tagged & ~more_chunks;
     if (n == 0 or n > max_frame or n > in_buffer.len or chunk_input.items.len > max_message - n) @trap();
     const more = tagged & more_chunks != 0;
     if (chunk_input.items.len == 0) {
-        freeReply(export_allocator, reply_buffer);
-        reply_buffer = &.{};
+        reply_buffer.release(export_allocator);
+        reply_buffer = .{};
         reply_at = 0;
     }
     // The common single-chunk path needs no extra input copy.
@@ -82,8 +82,8 @@ fn chunkExport(tagged: usize) callconv(.c) u64 {
     }
     s.inline_io = wasiInline;
     const input = if (chunk_input.items.len != 0) chunk_input.items else in_buffer[0..n];
-    reply_buffer = handle(s, input);
-    if (reply_buffer.len > max_message) @trap();
+    reply_buffer = transport(s, input);
+    if (reply_buffer.bytes.len > max_message) @trap();
     chunk_input.deinit(export_allocator);
     chunk_input = .empty;
     reply_at = 0;

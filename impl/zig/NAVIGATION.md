@@ -215,7 +215,10 @@ and [the C Host test](tests/talk_h_test.c) for ownership and retry.
 For the reactor, [decision replies](src/message/batch_decision.zig) reserve the
 Reports and Trace before commit. [Release needs](src/message/batch_releases.zig)
 bind the exchange ref when publishing. Both modules have allocator exhaustion
-tests. The reactor does not yet negotiate or dispatch Batch Reload.
+tests. Follow [wire operations](src/message/batch_wire.zig) from
+`message.transport` for reserved decision decoding and Group destruction.
+Check negotiation and independent Groups in [the Message Layer tests](src/message/message_test.zig)
+and borrowed WASI replies in [the reactor test](../ts/tests/wasm-batch-wire.test.ts).
 
 - Implementation: [compilation and reload](src/machine/compile.zig) (`load`, `reload`, `extend`, `replaceLibrary`, `addLibrary`), [machine](src/machine/machine.zig), [checker's inherited names](src/check/check.zig), [lowering](src/lower/lower.zig), [exports](src/talk.zig)
 - Rules: [Reload and extend](../../spec/10-save-and-restore.md#reload-and-extend), [code units](../../spec/08-the-abstract-machine-and-the-cost-model.md#code-units), [replacing a Library](../../spec/07-libraries-and-the-standard-library.md#registering-identity-and-replacing)

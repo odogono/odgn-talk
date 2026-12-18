@@ -565,6 +565,82 @@ export const envelopeJsonMessages: readonly EnvelopeJsonMessage[] = [
       { name: 'group', kind: 'text', required: true, host: false },
     ],
   },
+  {
+    name: 'preflight-reload',
+    direction: 'host-to-guest',
+    reply: 'reload-result',
+    fields: [
+      { name: 'ref', kind: 'int', required: true, host: false },
+      { name: 'group', kind: 'text', required: true, host: false },
+      {
+        name: 'candidates',
+        kind: 'views',
+        view: 'reload-candidate',
+        required: true,
+      },
+    ],
+  },
+  {
+    name: 'prepare-reload',
+    direction: 'host-to-guest',
+    reply: 'reload-result',
+    fields: [
+      { name: 'ref', kind: 'int', required: true, host: false },
+      { name: 'group', kind: 'text', required: true, host: false },
+      { name: 'plan', kind: 'text', required: true },
+      { name: 'attempt', kind: 'text', required: true },
+    ],
+  },
+  {
+    name: 'reload-attempt',
+    direction: 'host-to-guest',
+    reply: 'reload-result',
+    fields: [
+      { name: 'ref', kind: 'int', required: true, host: false },
+      { name: 'group', kind: 'text', required: true, host: false },
+      { name: 'attempt', kind: 'text', required: true },
+    ],
+  },
+  {
+    name: 'publish-reload',
+    direction: 'host-to-guest',
+    reply: 'reload-result',
+    fields: [
+      { name: 'ref', kind: 'int', required: true, host: false },
+      { name: 'group', kind: 'text', required: true, host: false },
+      { name: 'handle', kind: 'text', required: true },
+    ],
+  },
+  {
+    name: 'abort-reload',
+    direction: 'host-to-guest',
+    reply: 'reload-result',
+    fields: [
+      { name: 'ref', kind: 'int', required: true, host: false },
+      { name: 'group', kind: 'text', required: true, host: false },
+      { name: 'handle', kind: 'text', required: true },
+    ],
+  },
+  {
+    name: 'release-reload-attempt',
+    direction: 'host-to-guest',
+    reply: 'reload-result',
+    fields: [
+      { name: 'ref', kind: 'int', required: true, host: false },
+      { name: 'group', kind: 'text', required: true, host: false },
+      { name: 'attempt', kind: 'text', required: true },
+    ],
+  },
+  {
+    name: 'release-reload-plan',
+    direction: 'host-to-guest',
+    reply: 'reload-result',
+    fields: [
+      { name: 'ref', kind: 'int', required: true, host: false },
+      { name: 'group', kind: 'text', required: true, host: false },
+      { name: 'plan', kind: 'text', required: true },
+    ],
+  },
 ];
 export const envelopeViews: readonly EnvelopeView[] = [
   {
@@ -625,6 +701,39 @@ export const envelopeViews: readonly EnvelopeView[] = [
       { name: 'script', kind: 'text', required: true },
       { name: 'status', kind: 'text', required: true },
       { name: 'target', kind: 'texts', required: false },
+    ],
+  },
+  {
+    name: 'reload-candidate',
+    fields: [
+      { name: 'name', kind: 'text', required: true },
+      { name: 'source', kind: 'text', required: true },
+    ],
+  },
+  {
+    name: 'reload-binding',
+    fields: [
+      { name: 'script', kind: 'text', required: true },
+      { name: 'variable', kind: 'text', required: true },
+      { name: 'value', kind: 'value', required: true },
+    ],
+  },
+  {
+    name: 'reload-result',
+    fields: [
+      { name: 'status', kind: 'text', required: true },
+      { name: 'plan', kind: 'text', required: false },
+      { name: 'handle', kind: 'text', required: false },
+      { name: 'evidence', kind: 'record', required: false },
+      {
+        name: 'carried',
+        kind: 'views',
+        view: 'reload-binding',
+        required: false,
+      },
+      { name: 'changed', kind: 'texts', required: false },
+      { name: 'reports', kind: 'reports', required: false },
+      { name: 'trace', kind: 'texts', required: false },
     ],
   },
 ];
@@ -844,6 +953,49 @@ export type EnvelopeLiveRuns = {
   readonly ref: number;
   readonly group: string;
 };
+/** The json message `preflight-reload`. */
+export type EnvelopePreflightReload = {
+  readonly ref: number;
+  readonly group: string;
+  readonly candidates: readonly EnvelopeReloadCandidate[];
+};
+/** The json message `prepare-reload`. */
+export type EnvelopePrepareReload = {
+  readonly ref: number;
+  readonly group: string;
+  readonly plan: string;
+  readonly attempt: string;
+};
+/** The json message `reload-attempt`. */
+export type EnvelopeReloadAttempt = {
+  readonly ref: number;
+  readonly group: string;
+  readonly attempt: string;
+};
+/** The json message `publish-reload`. */
+export type EnvelopePublishReload = {
+  readonly ref: number;
+  readonly group: string;
+  readonly handle: string;
+};
+/** The json message `abort-reload`. */
+export type EnvelopeAbortReload = {
+  readonly ref: number;
+  readonly group: string;
+  readonly handle: string;
+};
+/** The json message `release-reload-attempt`. */
+export type EnvelopeReleaseReloadAttempt = {
+  readonly ref: number;
+  readonly group: string;
+  readonly attempt: string;
+};
+/** The json message `release-reload-plan`. */
+export type EnvelopeReleaseReloadPlan = {
+  readonly ref: number;
+  readonly group: string;
+  readonly plan: string;
+};
 /** The Report `run end`. */
 export type EnvelopeRunEndReport = {
   readonly script?: string;
@@ -1010,4 +1162,26 @@ export type EnvelopeLiveRun = {
   readonly script: string;
   readonly status: string;
   readonly target?: readonly string[];
+};
+/** The view `reload-candidate`. */
+export type EnvelopeReloadCandidate = {
+  readonly name: string;
+  readonly source: string;
+};
+/** The view `reload-binding`. */
+export type EnvelopeReloadBinding = {
+  readonly script: string;
+  readonly variable: string;
+  readonly value: Json;
+};
+/** The view `reload-result`. */
+export type EnvelopeReloadResult = {
+  readonly status: string;
+  readonly plan?: string;
+  readonly handle?: string;
+  readonly evidence?: Json;
+  readonly carried?: readonly EnvelopeReloadBinding[];
+  readonly changed?: readonly string[];
+  readonly reports?: Json;
+  readonly trace?: readonly string[];
 };

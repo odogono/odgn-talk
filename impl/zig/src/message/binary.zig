@@ -587,6 +587,7 @@ pub fn bind(comptime msg_mod: type) type {
             const ref = (rp.intOf(g.get("ref") orelse return .{ .reply = protocolError(s.gpa, 0, "no ref") }) catch null) orelse return .{ .reply = protocolError(s.gpa, 0, "no ref") };
             const group = rp.ptextOf(g.get("group") orelse return .{ .reply = binRefusal(s, m, ref, null, .invalid_value) }) catch return malformedFrame(s, ref);
             const entry = s.groupNamed(group) orelse return .{ .reply = binRefusal(s, m, ref, null, .invalid_value) };
+            if (entry.batch.active != null) return .{ .reply = binRefusal(s, m, ref, null, if (entry.batch.waiting() and m.pumps()) .reentrant_call else .reload_busy) };
             var in: BinInput = .{ .m = m, .ref = ref, .entry = entry };
             var ok = false;
             defer if (!ok) in.deinit(s.gpa);

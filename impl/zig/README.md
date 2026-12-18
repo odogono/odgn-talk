@@ -63,7 +63,13 @@ C Hosts can [replace several Scripts together](../../spec/embedding/batch-reload
 
 While prepared, use the borrowed carried Values to finish the Host transaction. Call `talk_publish_reload` after commit or `talk_abort_reload` after definite non-commit. If the outcome is uncertain, keep the reservation and query `talk_reload_attempt` on the same Group. Repeating a decision returns the retained outcome. The next Pump processes buffered inputs.
 
-Prepared views expire on resolution. Publication Reports are borrowed until `talk_release_reload_attempt`, which retires the id. Release the plan separately with `talk_release_reload_plan`. Group destruction invalidates all views and handles. See the [C Host example](tests/talk_h_test.c) and [ownership rules](include/talk.h). The reactor does not yet advertise `batch-reload-v1`.
+Prepared views expire on resolution. Publication Reports are borrowed until `talk_release_reload_attempt`, which retires the id. Release the plan separately with `talk_release_reload_plan`. Group destruction invalidates all views and handles. See the [C Host example](tests/talk_h_test.c) and [ownership rules](include/talk.h).
+
+Message Layer Hosts negotiate `batch-reload-v1` with `group-exchanges-v1`.
+Follow the [wire operations](../../spec/embedding/batch-reload.md#wire-operations)
+for decision frames and release acknowledgements. A prepared Group leaves
+other Groups free to Pump. Use `drop-group` to discard a reservation when
+destroying the Group.
 
 ## Broadcast recipients
 

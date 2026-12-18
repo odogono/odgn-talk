@@ -602,3 +602,102 @@ fields = [
   { name = "status", kind = "text", required = true },
   { name = "target", kind = "texts", required = false },
 ]
+
+[[json_messages]]
+name = "preflight-reload"
+direction = "host-to-guest"
+reply = "reload-result"
+fields = [
+  { name = "ref", kind = "int", required = true, host = false },
+  { name = "group", kind = "text", required = true, host = false },
+  { name = "candidates", kind = "views", view = "reload-candidate", required = true },
+]
+
+[[json_messages]]
+name = "prepare-reload"
+direction = "host-to-guest"
+reply = "reload-result"
+fields = [
+  { name = "ref", kind = "int", required = true, host = false },
+  { name = "group", kind = "text", required = true, host = false },
+  { name = "plan", kind = "text", required = true },
+  { name = "attempt", kind = "text", required = true },
+]
+
+[[json_messages]]
+name = "reload-attempt"
+direction = "host-to-guest"
+reply = "reload-result"
+fields = [
+  { name = "ref", kind = "int", required = true, host = false },
+  { name = "group", kind = "text", required = true, host = false },
+  { name = "attempt", kind = "text", required = true },
+]
+
+[[json_messages]]
+name = "publish-reload"
+direction = "host-to-guest"
+reply = "reload-result"
+fields = [
+  { name = "ref", kind = "int", required = true, host = false },
+  { name = "group", kind = "text", required = true, host = false },
+  { name = "handle", kind = "text", required = true },
+]
+
+[[json_messages]]
+name = "abort-reload"
+direction = "host-to-guest"
+reply = "reload-result"
+fields = [
+  { name = "ref", kind = "int", required = true, host = false },
+  { name = "group", kind = "text", required = true, host = false },
+  { name = "handle", kind = "text", required = true },
+]
+
+[[json_messages]]
+name = "release-reload-attempt"
+direction = "host-to-guest"
+reply = "reload-result"
+fields = [
+  { name = "ref", kind = "int", required = true, host = false },
+  { name = "group", kind = "text", required = true, host = false },
+  { name = "attempt", kind = "text", required = true },
+]
+
+[[json_messages]]
+name = "release-reload-plan"
+direction = "host-to-guest"
+reply = "reload-result"
+fields = [
+  { name = "ref", kind = "int", required = true, host = false },
+  { name = "group", kind = "text", required = true, host = false },
+  { name = "plan", kind = "text", required = true },
+]
+
+[[views]]
+name = "reload-candidate"
+fields = [
+  { name = "name", kind = "text", required = true },
+  { name = "source", kind = "text", required = true },
+]
+
+[[views]]
+name = "reload-binding"
+fields = [
+  { name = "script", kind = "text", required = true },
+  { name = "variable", kind = "text", required = true },
+  { name = "value", kind = "value", required = true },
+]
+
+[[views]]
+name = "reload-result"
+fields = [
+  { name = "status", kind = "text", required = true },
+  { name = "plan", kind = "text", required = false },
+  { name = "handle", kind = "text", required = false },
+  { name = "evidence", kind = "record", required = false },
+  { name = "carried", kind = "views", view = "reload-binding", required = false },
+  { name = "changed", kind = "texts", required = false },
+  { name = "reports", kind = "reports", required = false },
+  { name = "trace", kind = "texts", required = false },
+]
