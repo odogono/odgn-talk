@@ -219,7 +219,7 @@ The live **Runs** and queued messages of one **Root Delivery**, together with th
 _Avoid_: pending work, family, causal family
 
 **Work Group**:
-An experimental collection of **Root Deliveries** and **Broadcasts** whose lifetime the **Host** manages in one **Script Group**. Each **Root Delivery** belongs to at most one Work Group, and each **Broadcast** brings all its recipient roots into that same Work Group.
+An experimental collection of **Root Deliveries** and **Broadcasts** whose lifetime the **Host** manages in one **Script Group**. Each **Root Delivery** belongs to at most one Work Group, and each **Broadcast** brings all its recipient roots into that same Work Group. It finishes once admission has closed and none of its Broadcasts remain undrained and none of its roots have live **Runs** or queued messages.
 _Avoid_: operation (an **Operation** belongs to a **Capability**), **Script Group**, **Join**
 
 **Causal Work cancellation**:

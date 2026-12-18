@@ -64,7 +64,7 @@ outside a Join. It owns no resources itself.
 
 ## What the Host can track
 
-The [example Host](../../impl/ts/examples/work-groups/host.ts) consumes the
+The [example Host](../../impl/ts/examples/work-groups/helper.ts) consumes the
 public [Run Accounting](../../spec/09-embedding.md#run-accounting) reports.
 The driver supplies every batch once, including those returned by Reload,
 Restore and cancellation. Trace alone omits accounting.
@@ -170,18 +170,21 @@ removed `d3` only in the first history.
 
 A [`run end` report](../../spec/embedding/talk.ts) can eventually pair a
 recipient and Broadcast, but cannot establish that the list is complete.
-An empty Broadcast has no recipient to report. From admission, the example
-marks membership uncertain and disables Fuel enforcement, even with a zero
-budget. For ordinary Deliveries, a zero budget cancels admitted work before
-dispatch and leaves an empty, open Work Group available for admission.
+An empty Broadcast has no recipient to report. From admission, the
+pre-#2607 example marked membership uncertain and disabled Fuel
+enforcement, even with a zero budget. For ordinary Deliveries, a zero
+budget cancelled admitted work before dispatch and left an empty, open
+Work Group available for admission.
 
-The Host retains unattributed accounting by root until a recipient's
-`run end` identifies the Broadcast. This includes Fuel for a child that
+That Host retained unattributed accounting by root until a recipient's
+`run end` identified the Broadcast. This included Fuel for a child that
 finished before Save while its parent was suspended. A successful sweep
-after Restore proves no work remains, so the Work Group can finish. The
-known subtotal stays labelled `partialFuel` because the sweep cannot prove
-every past recipient was identified. Without a sweep the example withholds
-completion. Cancelling before drain returns a distinct
+after Restore proved no work remained, so the Work Group could finish.
+The known subtotal stayed labelled `partialFuel` because the sweep could
+not prove every past recipient was identified. Without a sweep that
+example withheld completion. The [#2608 helper](#follow-up-a-helper-using-drain-reports)
+learns every recipient from the drain Report instead. Cancelling before
+drain returns a distinct
 [`broadcast cancelled` report](../../spec/embedding/causal-work-cancellation.md#sweep-and-settlement)
 and closes that admission without spending Fuel.
 
@@ -222,3 +225,12 @@ membership and shared budgets. It would also need rules for admission,
 Restore and querying existing work. A label alone cannot report an empty
 Broadcast or recover spent Fuel for vanished Runs. Prefer the smaller drain
 observation while the need for a shared pool remains unproven.
+
+## Follow-up: a helper using drain Reports
+
+[#2608](https://github.com/odogono/odgn-talk/issues/2608) replaced the
+example Host with an [experimental helper](../../impl/ts/examples/work-groups/helper.ts)
+built on the drain Report. It detects some lost batches, checks that each
+checkpoint's record matches its bytes, and refuses handles from another
+timeline. The [handoff](../handoffs/2608-work-group-helper.md) lists the
+guarantees to accept before publishing it.
