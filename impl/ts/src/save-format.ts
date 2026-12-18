@@ -28,12 +28,15 @@ export const saveSections = {
   suspension: 15,
   broadcastAncestry: 16,
   recordedInputs: 17,
+  // PROTOTYPE (#2609): optional, so older readers skip it.
+  workGroups: 18,
 } as const;
 const lastRequired = saveSections.accounting;
-const isKnown = (tag: number) => tag >= 1 && tag <= saveSections.recordedInputs;
+const isKnown = (tag: number) => tag >= 1 && tag <= saveSections.workGroups;
 /** Whether a section is one of the known optional ones. */
 export const isOptionalKnown = (tag: number) =>
   tag === saveSections.recordedInputs ||
+  tag === saveSections.workGroups ||
   tag === saveSections.sources ||
   tag === saveSections.suspension;
 

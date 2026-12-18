@@ -1,6 +1,7 @@
 // Snapshot restore and state rehydration for `TsGroup` (ADR 0144, chapter 10).
 // Decodes the shared save format sections and rebuilds Scripts, Runs, Waits,
 // and queued Host Inputs behind `GroupRestoreHost`.
+import type { WorkTable } from './work-table';
 import { type Grant } from './capabilities';
 import { compareCallIds, senderRun } from './call-id';
 import { functionHead, type Body } from './code-unit';
@@ -147,6 +148,7 @@ export type GroupRestoreHost = {
   setInputs(inputs: QueuedInput[]): void;
   settleLine(id: string, settlement: Settlement): string;
   readonly waits: Waits<Running, ScriptState>;
+  readonly work: WorkTable;
 };
 
 export const restoreGroup = <G>(
@@ -644,6 +646,9 @@ const applyState = (
       x.run,
       x.ranges.map(r => [r.first, r.last, r.eligible]),
     );
+  }
+  if (state.save.workGroups) {
+    host.work.restore(state.save.workGroups);
   }
   host.accounting.importSave({
     runOrder: g.runOrder,

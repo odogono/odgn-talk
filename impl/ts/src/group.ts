@@ -1,3 +1,4 @@
+import { WorkTable } from './work-table';
 import {
   RunAccountingTable,
   type AccountingCensus,
@@ -36,10 +37,12 @@ import {
   deliver as dispatch,
   loadScript,
   type CodePosition,
+  type FaultLimit,
   type LimitName,
   type Limits,
   type Outcome,
   type Resumption,
+  type RunPool,
   type RunRecord as MachineRunRecord,
   Run,
   type RunHost,
@@ -222,7 +225,30 @@ export type LoadOptions = {
 export type LimitOverride = Partial<
   Pick<Limits, 'fuelPerRun' | 'allocPerRun' | 'maxWaitMs' | 'maxJoin'>
 >;
-export type Message = { args?: Value[]; limits?: LimitOverride; name: string };
+/** PROTOTYPE (#2609): benchmark switch for the scanning strawman. */
+let scanPools = false;
+let scanSink = 0;
+export const setScanPools = (on: boolean) => {
+  scanPools = on;
+  return scanSink;
+};
+export type Message = {
+  args?: Value[];
+  limits?: LimitOverride;
+  name: string;
+  /** PROTOTYPE (#2609): the Work Group that admits this root or Broadcast. */
+  workGroup?: string;
+};
+/** PROTOTYPE (#2609): what the Core answers about one Work Group. */
+export type WorkGroupView = {
+  active: string[];
+  broadcasts: string[];
+  ceiling?: number;
+  closed: boolean;
+  fuel: number;
+  interrupted: boolean;
+  label: string;
+};
 export type Verdict = 'allowed' | 'vetoed' | 'undecided';
 export type Decided = {
   broadcast?: string;
@@ -295,7 +321,15 @@ export type RunOutcome =
   | 'effect failed';
 /** The Trace's name for a limit a Limit Fault or failed cleanup passed. */
 export type LimitWord =
-  'fuel' | 'alloc' | 'persistent' | 'depth' | 'pattern' | 'join' | 'cleanup';
+  | 'fuel'
+  | 'alloc'
+  | 'persistent'
+  | 'depth'
+  | 'pattern'
+  | 'join'
+  | 'cleanup'
+  // PROTOTYPE (#2609): a Work Group's shared pool refused the charge.
+  | 'pool';
 /** Where a Run ended: a code position and its source position. */
 export type Location = {
   col: number;
@@ -429,7 +463,8 @@ export type Inspection = {
 };
 
 // The Trace's names for the limits a Limit Fault can pass (chapter 11).
-const faultNames: Partial<Record<LimitName, LimitWord>> = {
+const faultNames: Partial<Record<FaultLimit, LimitWord>> = {
+  workPool: 'pool',
   cleanupBudget: 'cleanup',
   fuelPerRun: 'fuel',
   allocPerRun: 'alloc',
@@ -438,7 +473,7 @@ const faultNames: Partial<Record<LimitName, LimitWord>> = {
   patternSize: 'pattern',
   maxJoin: 'join',
 };
-const limitWord = (limit: LimitName): LimitWord => {
+const limitWord = (limit: FaultLimit): LimitWord => {
   const word = faultNames[limit];
   if (!word) {
     throw new Error(`no Limit Fault passes ${limit}`);
@@ -819,6 +854,10 @@ export class TsGroup implements Group {
   // The reports of the Pump draining the input queue.
   private drainReports: Report[] = [];
   private readonly accounting = new RunAccountingTable();
+  /** PROTOTYPE (#2609). */
+  private readonly work = new WorkTable();
+  private readonly runRoots = new WeakMap<Run, string>();
+  private readonly runPools = new WeakMap<Run, RunPool | undefined>();
   private discardReason = 'stop';
   private inputs: QueuedInput[] = [];
   // How many of `inputs` are urgent, and how many are ordinary charge
@@ -890,6 +929,9 @@ export class TsGroup implements Group {
     state: 'terminal' | 'discarded',
     reason?: string,
   ) {
+    if (state === 'discarded') {
+      this.work.interrupt(this.ancestry(r.delivery).rootDelivery);
+    }
     const discarded = this.accounting.endRun(
       r.delivery,
       r.id,
@@ -903,6 +945,7 @@ export class TsGroup implements Group {
   }
 
   private accountDrop(d: Delivery) {
+    this.work.interrupt(this.ancestry(d).rootDelivery);
     this.accounting.dropDelivery(d);
   }
 
@@ -942,8 +985,105 @@ export class TsGroup implements Group {
   }
 
   private flushAccounting(reports: Report[]) {
-    reports.push(...this.accounting.flush(this.census()));
+    const tail = this.accounting.flush(this.census());
+    // PROTOTYPE (#2609): label the tail so a Host need not track roots.
+    if (!this.work.empty) {
+      for (const r of tail) {
+        if (r.kind !== 'run accounting' && r.kind !== 'causal work') {
+          continue;
+        }
+        const label = this.work.rootGroup.get(r.rootDelivery);
+        if (label !== undefined) {
+          (r as { workGroup?: string }).workGroup = label;
+        }
+        if (r.kind === 'causal work' && !r.liveRuns && !r.queuedMessages) {
+          this.work.finishRoot(r.rootDelivery);
+        }
+      }
+    }
+    reports.push(...tail);
   }
+
+  // ---------------------------------------------- PROTOTYPE (#2609)
+  private runPool(run: Run) {
+    if (this.work.empty) {
+      return undefined;
+    }
+    let root = this.runRoots.get(run);
+    if (root === undefined) {
+      for (const { running } of this.holders()) {
+        if (running.run === run) {
+          root = this.ancestry(running.delivery).rootDelivery;
+          this.runRoots.set(run, root);
+          break;
+        }
+      }
+    }
+    // A root's Work Group never changes, so each Run looks its pool up once.
+    if (this.runPools.has(run)) {
+      return this.runPools.get(run);
+    }
+    const pool = root === undefined ? undefined : this.work.pool(root);
+    if (!pool || !scanPools) {
+      this.runPools.set(run, pool);
+      return pool;
+    }
+    // PROTOTYPE (#2609): the scanning strawman for the benchmark. It walks
+    // every live Run to sum the group's Fuel, then answers as the total does.
+    const label = this.work.rootGroup.get(root!)!;
+    return {
+      left: () => {
+        let live = 0;
+        for (const { running } of this.holders()) {
+          const r = this.ancestry(running.delivery).rootDelivery;
+          if (this.work.rootGroup.get(r) === label) {
+            live += running.run.fuel;
+          }
+        }
+        scanSink += live;
+        return pool.left();
+      },
+      spend: pool.spend,
+    };
+  }
+
+  openWorkGroup(label: string, o: { ceiling?: number } = {}) {
+    this.worker();
+    this.work.open(label, o.ceiling);
+  }
+
+  closeWorkGroup(label: string) {
+    this.worker();
+    this.work.get(label).closed = true;
+  }
+
+  releaseWorkGroup(label: string) {
+    this.worker();
+    this.work.release(label);
+  }
+
+  /** Selects inside the Core, so no stale Delivery id can name other work. */
+  cancelWorkGroup(label: string): CancelCausalWorkResult {
+    this.worker();
+    const row = this.work.get(label);
+    const result = this.cancelCausalWork([...row.active, ...row.broadcasts]);
+    row.closed = true;
+    return result;
+  }
+
+  workGroups(): WorkGroupView[] {
+    this.worker();
+    return [...this.work.groups].map(([label, row]) => ({
+      label,
+      closed: row.closed,
+      interrupted: row.interrupted,
+      fuel: row.spent,
+      active: [...row.active],
+      broadcasts: [...row.broadcasts],
+      ...(row.ceiling === undefined ? {} : { ceiling: row.ceiling }),
+    }));
+  }
+  // ----------------------------------------------------------------
 
   /** TS tooling only, outside the embedding interface and Trace parity. */
   debug(): DebugController {
@@ -1120,6 +1260,7 @@ export class TsGroup implements Group {
       scripts: this.scripts,
       waitOrder: this.waitOrder,
       waits: this.waits,
+      ...(this.work.empty ? {} : { workGroups: this.work.save() }),
     };
   }
 
@@ -1139,6 +1280,7 @@ export class TsGroup implements Group {
       accountDrop: this.accountDrop.bind(this),
       accountEnd: this.accountEnd.bind(this),
       accounting: this.accounting,
+      work: this.work,
       accumulateRunCosts: this.accumulateRunCosts.bind(this),
       ancestry: this.ancestry.bind(this),
       applyExtension: this.applyExtension.bind(this),
@@ -1620,6 +1762,9 @@ export class TsGroup implements Group {
           } else if (a.k === 'broadcast') {
             this.trace?.(recordLine('broadcast-cancelled', [a.id], []));
             reports.push({ kind: 'broadcast cancelled', broadcast: a.id });
+            for (const row of this.work.groups.values()) {
+              row.broadcasts.delete(a.id);
+            }
             if (a.decision) {
               a.decision.discarded = true;
               this.reportDecision(a.decision);
@@ -1828,7 +1973,14 @@ export class TsGroup implements Group {
         }
         break;
       }
-      case 'broadcast':
+      case 'broadcast': {
+        // PROTOTYPE (#2609): recipients join the Broadcast's Work Group.
+        const owner = [...this.work.groups].find(([, row]) =>
+          row.broadcasts.delete(action.id),
+        )?.[0];
+        for (const { delivery } of action.recipients!) {
+          this.work.addRoot(owner, delivery.id!);
+        }
         this.drainReports.push({
           kind: 'broadcast drained',
           broadcast: action.id,
@@ -1841,6 +1993,7 @@ export class TsGroup implements Group {
           this.reportDecision(action.decision);
         }
         break;
+      }
       case 'set-parent': {
         const code = this.parentError(action.child, action.up);
         if (code) {
@@ -3088,6 +3241,7 @@ export class TsGroup implements Group {
     const group = this;
     return {
       ...(delivery ? { delivery } : {}),
+      pool: () => this.runPool(run),
       issue: (id, metered = false) => {
         const { runId, n } = parseCallId(id)!;
         const ranges = this.issued.get(runId) ?? [];
@@ -3636,6 +3790,7 @@ export class TsGroup implements Group {
         refuse('mailbox full', new MailboxFull());
       }
     }
+    this.work.admit(m.workGroup);
     const delivery: Delivery = {
       ...(ballot ? { ballot } : {}),
       ...(fn ? { fn } : {}),
@@ -3654,6 +3809,7 @@ export class TsGroup implements Group {
       state.incoming++;
     }
     this.ancestry(delivery);
+    this.work.addRoot(m.workGroup, delivery.id!);
     this.queueInput(
       {
         line: () => this.deliveryLine(record, delivery.id, toText(), m, fn),
@@ -3763,6 +3919,10 @@ export class TsGroup implements Group {
           `A Broadcast override may only tighten ${name}`,
         );
       }
+    }
+    this.work.admit(m.workGroup);
+    if (m.workGroup !== undefined) {
+      this.work.get(m.workGroup).broadcasts.add(id);
     }
     const action: Extract<InputAction, { k: 'broadcast' }> = {
       k: 'broadcast',
@@ -4685,6 +4845,9 @@ export class TsGroup implements Group {
       };
       this.accountStart(s, head);
       run.id = head.id;
+      if (!this.work.empty) {
+        this.runRoots.set(run, this.ancestry(delivery).rootDelivery);
+      }
       run.host = this.hostFor(s, run, delivery.id);
       if (delivery.during) {
         run.setDuring(delivery.during);

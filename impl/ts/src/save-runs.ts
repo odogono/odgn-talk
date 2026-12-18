@@ -650,6 +650,8 @@ class RunWriter {
         return { k: 'join failed', member: r.index - 1 };
       case 'join-won':
         return { k: 'join won', member: r.index - 1 };
+      case 'pool fault':
+        throw new Error('PROTOTYPE (#2609): a pending pool fault is not saved');
     }
   }
 

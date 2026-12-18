@@ -171,6 +171,8 @@ export type LimitName =
   | 'maxJoin'
   | 'cleanupBudget';
 export type Limits = Record<LimitName, number>;
+/** PROTOTYPE (#2609): a fault may also name the Work Group pool. */
+export type FaultLimit = LimitName | 'workPool';
 export const defaultLimits: Limits = {
   fuelPerRun: limitDefaults.fuelPerRun,
   allocPerRun: limitDefaults.allocPerRun,
@@ -969,12 +971,22 @@ export type Resumption =
   | { binds: number; branch: number; k: 'event'; message: Value }
   | { branch: number; k: 'event-timeout' }
   | { abandon: string[]; failure: Resumption; index: number; k: 'join-failed' }
-  | { abandon: string[]; answer: Resumption; index: number; k: 'join-won' };
+  | { abandon: string[]; answer: Resumption; index: number; k: 'join-won' }
+  // PROTOTYPE (#2609): a guard test the Work Group pool could not cover.
+  | { k: 'pool fault' };
 
 /**
  * What a Run reaches outside its Script through, which its Group gives it:
  * the Script's Grants, the Pump's Clock reading, and other Scripts' mailboxes.
  */
+/** PROTOTYPE (#2609): the Work Group pool a Run's root draws on. */
+export type RunPool = {
+  /** Fuel the pool has left. */
+  left(): number;
+  /** Adds Fuel the Run spent, cleanup included, to the running total. */
+  spend(fuel: number): void;
+};
+
 export type RunHost = {
   /** Queues a suspending call's answer, as the Host Input `answer`. */
   answer(id: string, value: Value, fuel: number): void;
@@ -1016,6 +1028,8 @@ export type RunHost = {
   readonly now: bigint;
   /** The well-known Host Object the Host bound to a name at load. */
   object(name: string): Value | undefined;
+  /** PROTOTYPE (#2609). */
+  pool?(): RunPool | undefined;
   /** Queues a charge request for an issued call, as `call.requestCharge`. */
   requestCharge(id: string, fuel: number): ChargeRequest;
   /**
@@ -1124,7 +1138,7 @@ export type Outcome =
       /** The faulting frame's Handler. */
       handler: string;
       kind: 'limit fault';
-      limit: LimitName;
+      limit: FaultLimit;
       line: number;
       pc: number;
       /** The Script Variables the rollback changed back, in declaration order. */
@@ -1135,13 +1149,13 @@ export type Outcome =
   | { effect: EffectFailure; kind: 'effect failed' }
   | { kind: 'unhandled' | 'dropped' }
   | {
-      cleanupFailed?: { code: string } | { limit: LimitName };
+      cleanupFailed?: { code: string } | { limit: FaultLimit };
       kind: 'cancelled';
     };
 
 class LimitFaultError extends Error {
   constructor(
-    readonly limit: LimitName,
+    readonly limit: FaultLimit,
     readonly pc: number,
   ) {
     super(limit);
@@ -2339,6 +2353,9 @@ export class Run {
         if (this.fuel + fuel > this.limits.fuelPerRun) {
           throw new LimitFaultError('fuelPerRun', this.frame.pc);
         }
+        if (fuel > this.poolLeft()) {
+          throw new LimitFaultError('workPool', this.frame.pc);
+        }
         // A body instruction pays the clause rate alongside its own cost;
         // parking and dropping have no body instruction to pay it.
         if (dispatchOnly) {
@@ -2609,12 +2626,47 @@ export class Run {
   private fuelLeft(): number {
     return this.cancelling
       ? this.limits.cleanupBudget - (this.fuel - this.cleanupFrom!)
-      : this.limits.fuelPerRun - this.fuel;
+      : Math.min(this.limits.fuelPerRun - this.fuel, this.poolLeft());
   }
 
   /** The limit a charge the Run can't cover faults on. */
-  private get fuelLimit(): LimitName {
-    return this.cancelling ? 'cleanupBudget' : 'fuelPerRun';
+  private get fuelLimit(): FaultLimit {
+    if (this.cancelling) {
+      return 'cleanupBudget';
+    }
+    return this.poolLeft() < this.limits.fuelPerRun - this.fuel
+      ? 'workPool'
+      : 'fuelPerRun';
+  }
+
+  /**
+   * PROTOTYPE (#2609): Fuel the Run's Work Group pool has left. Cleanup is
+   * counted against the pool but never refused by it.
+   */
+  private poolLeft(): number {
+    if (this.cancelling) {
+      return Infinity;
+    }
+    return this.runPool()?.left() ?? Infinity;
+  }
+
+  /** PROTOTYPE (#2609): adds spent Fuel to the pool's running total. */
+  private poolSpend(fuel: number) {
+    if (fuel) {
+      this.runPool()?.spend(fuel);
+    }
+  }
+
+  /** A Run's root, and so its pool, never changes: look it up once. */
+  private poolRef: RunPool | null | undefined;
+  private runPool(): RunPool | null {
+    if (this.poolRef === undefined) {
+      if (!this.host) {
+        return null;
+      }
+      this.poolRef = this.host.pool?.() ?? null;
+    }
+    return this.poolRef;
   }
 
   /** Spends Fuel the Run can cover; a call's `Take` (call-meter.ts). */
@@ -2623,6 +2675,7 @@ export class Run {
       return false;
     }
     this.fuel += fuel;
+    this.poolSpend(fuel);
     return true;
   };
 
@@ -2641,6 +2694,7 @@ export class Run {
     const entryCharge = frame.clauseCharge && frame === this.frames[0];
     frame.clauseCharge = false;
     this.fuel += fuel;
+    this.poolSpend(fuel);
     this.alloc += alloc;
     if (entryCharge) {
       const paid = clauseChargeCallbacks.get(this);
@@ -2794,8 +2848,14 @@ export class Run {
     let { locals, stack, code } = frame;
     let instructions = code.unit.code;
     const m = this.m;
-    const fuelLimit = this.limits.fuelPerRun;
+    // PROTOTYPE (#2609): no other Run spends while this loop runs, so the
+    // pool's remainder at entry bounds the whole loop.
+    const fuelLimit = Math.min(
+      this.limits.fuelPerRun,
+      this.fuel + this.poolLeft(),
+    );
     const allocLimit = this.limits.allocPerRun;
+    const start = this.fuel;
     const end = this.fuel + room;
     let fuel = this.fuel;
     let alloc = this.alloc;
@@ -3085,6 +3145,7 @@ export class Run {
     }
     frame.pc = pc;
     this.fuel = fuel;
+    this.poolSpend(fuel - start);
     this.alloc = alloc;
   }
 
@@ -3285,6 +3346,9 @@ export class Run {
     this.waitedOn = null;
     this.newSegment();
     const frame = this.frame;
+    if (r.k === 'pool fault') {
+      throw new LimitFaultError('workPool', frame.pc);
+    }
     if (r.k === 'deadline') {
       // What it waited on is abandoned, as a timeout's is (ADR 0073).
       if (s.k === 'join') {
@@ -3521,7 +3585,7 @@ export class Run {
     args: Value[],
     from: string | null,
     target: Value = nothing,
-  ): Extract<Resumption, { k: 'event' }> | null {
+  ): Extract<Resumption, { k: 'event' | 'pool fault' }> | null {
     const s = this.suspended;
     if (s?.k !== 'wait-for') {
       return null;
@@ -3547,11 +3611,15 @@ export class Run {
         }
         // As a one-clause dispatch, so a failed test ends `unhandled`. The
         // body is in the waiting frame's code unit, maybe a Library's.
+        // PROTOTYPE (#2609): the test runs within what the pool has left,
+        // checked before each charge. #2618 tracks the same gap for Fuel
+        // per Run, which this leaves as it is.
+        const pool = this.poolLeft();
         const test = new Run(
           this.script,
           [body],
           args,
-          { ...this.limits, fuelPerRun: Infinity, allocPerRun: Infinity },
+          { ...this.limits, fuelPerRun: pool, allocPerRun: Infinity },
           s.code,
         );
         when.captures.forEach((v, i) => {
@@ -3559,6 +3627,12 @@ export class Run {
         });
         const outcome = test.finish();
         this.fuel += test.fuel;
+        this.poolSpend(test.fuel);
+        if (outcome.kind === 'limit fault' && pool !== Infinity) {
+          this.alloc += test.alloc;
+          this.records.push(...test.records);
+          return { k: 'pool fault' };
+        }
         this.alloc += test.alloc;
         this.records.push(...test.records);
         if (outcome.kind !== 'completed') {
@@ -4070,7 +4144,7 @@ export class Run {
     return abandonMembers(join?.members ?? [], reason);
   }
 
-  private fault(limit: LimitName, ins: Instruction) {
+  private fault(limit: FaultLimit, ins: Instruction) {
     if (
       deferFault(this, { reason: 'limitFault', limit }, () =>
         this.faultNow(limit, ins),
@@ -4081,7 +4155,7 @@ export class Run {
     this.faultNow(limit, ins);
   }
 
-  private faultNow(limit: LimitName, ins: Instruction) {
+  private faultNow(limit: FaultLimit, ins: Instruction) {
     this.controls = [];
     // A Join's members are abandoned, after the fault (chapter 5, Joins).
     this.faultAbandons.push(...this.abandonJoin('limit'));

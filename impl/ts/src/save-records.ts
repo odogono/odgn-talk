@@ -3,6 +3,7 @@
 // a record means to the TS Core is save-state.ts's. Values go through the
 // caller's `ValueIO`, which knows the save's objects and functions.
 import type { JoinMode } from './view';
+import type { WorkGroupsSave } from './work-table';
 import {
   invalidSave as invalid,
   saveFormat,
@@ -432,6 +433,7 @@ export type SaveRecords<V> = {
   suspension: number[] | undefined;
   waits: { member: number | undefined; run: number }[];
   work: Work<V>[][];
+  workGroups?: WorkGroupsSave;
 };
 
 const resumeTags = [
@@ -1129,6 +1131,18 @@ export class RecordWriter<V> {
 
   recordedInputs(count: number) {
     this.w.uint(count);
+  }
+
+  // PROTOTYPE (#2609).
+  workGroups(x: WorkGroupsSave) {
+    this.w.list(x, (w, g) => {
+      w.text(g.label).bool(g.closed).bool(g.interrupted);
+      w.bool(g.ceiling !== undefined)
+        .uint(g.ceiling ?? 0)
+        .uint(g.spent);
+      w.list(g.active, (w, n) => w.uint(n));
+      w.list(g.broadcasts, (w, n) => w.uint(n));
+    });
   }
 
   suspension(forbidden: readonly number[]) {
@@ -1900,6 +1914,25 @@ export class RecordReader<V> {
 
   recordedInputs() {
     return this.r.uint();
+  }
+
+  workGroups(): WorkGroupsSave {
+    return this.r.list(r => {
+      const label = r.text();
+      const closed = r.bool();
+      const interrupted = r.bool();
+      const bounded = r.bool();
+      const ceiling = r.uint();
+      return {
+        label,
+        closed,
+        interrupted,
+        ceiling: bounded ? ceiling : undefined,
+        spent: r.uint(),
+        active: r.list(r => r.uint()),
+        broadcasts: r.list(r => r.uint()),
+      };
+    });
   }
 
   suspension(): number[] {

@@ -62,6 +62,7 @@ export type OpenSave = SaveHeader & {
   texts: string[];
   /** The records that hold values, read with `io`. */
   values<V>(io: ValueIO<V>): ValueRecords<V>;
+  workGroups?: SaveRecords<unknown>['workGroups'];
 };
 
 const skipping: ValueIO<undefined> = {
@@ -216,6 +217,9 @@ export const openSave = (bytes: Uint8Array): OpenSave => {
     scripts: skipped.scripts,
     broadcastAncestry,
     recordedInputs,
+    ...(save.body(saveSections.workGroups)
+      ? { workGroups: section(saveSections.workGroups, r => r.workGroups()) }
+      : {}),
     sources,
     suspension,
     texts: textList,
@@ -248,6 +252,7 @@ export const readRecords = <V>(
     suspension: save.suspension,
     broadcastAncestry: save.broadcastAncestry,
     recordedInputs: save.recordedInputs,
+    ...(save.workGroups ? { workGroups: save.workGroups } : {}),
     ...save.values(io),
   };
 };
@@ -266,13 +271,14 @@ export const writeSections = <V>(
   bodies: Record<
     Exclude<
       keyof typeof saveSections,
-      'sources' | 'suspension' | 'texts' | 'recordedInputs'
+      'sources' | 'suspension' | 'texts' | 'recordedInputs' | 'workGroups'
     >,
     SectionWriter<V>
   > & {
     recordedInputs?: SectionWriter<V>;
     sources?: SectionWriter<V>;
     suspension?: SectionWriter<V>;
+    workGroups?: SectionWriter<V>;
   },
   texts = new TextTable(),
 ): Uint8Array => {
@@ -331,6 +337,7 @@ export const writeRecords = <V>(
       ...(x.recordedInputs
         ? { recordedInputs: w => w.recordedInputs(x.recordedInputs) }
         : {}),
+      ...(x.workGroups ? { workGroups: w => w.workGroups(x.workGroups!) } : {}),
       ...(x.sources ? { sources: w => w.sources(x.sources!) } : {}),
       ...(x.suspension ? { suspension: w => w.suspension(x.suspension!) } : {}),
     },

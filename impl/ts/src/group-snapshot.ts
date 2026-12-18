@@ -3,6 +3,7 @@
 // from what a restore reads; a Run's records are save-runs.ts's, wait state
 // waits.ts's (ADR 0105).
 import { costModel, languageVersion } from './generated/machine';
+import type { WorkGroupsSave } from './work-table';
 import type {
   Decision,
   Delivery,
@@ -70,6 +71,7 @@ export type GroupSnapshot = {
   /** How many waits have been set: the next wait's order. */
   waitOrder: number;
   waits: Waits<Running, ScriptState>;
+  workGroups?: WorkGroupsSave;
 };
 
 /** A Group's save bytes. */
@@ -210,6 +212,7 @@ export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
       broadcastAncestry: w =>
         w.broadcastAncestry(g.accountingRows.saveBroadcasts()),
       ...(recorded ? { recordedInputs: w => w.recordedInputs(recorded) } : {}),
+      ...(g.workGroups ? { workGroups: w => w.workGroups(g.workGroups!) } : {}),
       accounting: w => {
         w.accounting(g.accounting.discards, g.accounting.changedRoots);
       },

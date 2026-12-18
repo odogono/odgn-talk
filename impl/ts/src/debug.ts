@@ -2,7 +2,7 @@
 import { senderRun } from './call-id';
 import type { CodeUnit, Instruction } from './code-unit';
 import type { Inspection, Location, PumpResult } from './group';
-import type { LimitName, Run } from './machine';
+import type { FaultLimit, Run } from './machine';
 import { recordLine, tracedValue, traceValue } from './trace';
 import { isReadable, listValues, text, type Value } from './values';
 
@@ -49,7 +49,7 @@ export type DebugPause = Location & {
   delivery?: string;
   error?: Value;
   hostInputIndex?: number;
-  limit?: LimitName;
+  limit?: FaultLimit;
   reason:
     'breakpoint' | 'step' | 'error' | 'limitFault' | 'recoveryPause' | 'replay';
   recovery?: DebugRecovery;
@@ -101,7 +101,7 @@ export type MachineRecovery = {
 };
 type Fault = {
   error?: Value;
-  limit?: LimitName;
+  limit?: FaultLimit;
   reason: 'error' | 'limitFault' | 'recoveryPause';
   recovery?: MachineRecovery;
   /** No catch or guard covers the error, so it will end the Run. */

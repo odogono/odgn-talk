@@ -1,12 +1,14 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { type Call, type Core, createCore, nothing } from '../../src/index';
 import { createCore as wasmCore } from '../../src/wasm/index';
 import { artifact } from '../../tests/reactor-artifact';
 import { door } from './door';
 import { bypass, Driver, type Handle } from './helper';
+import { CoreDriver } from './core-tracked';
 import { measurements } from './measurements';
 
+let D: typeof Driver | typeof CoreDriver = Driver;
 const cores: [string, Core][] = [['TypeScript', createCore()]];
 if (existsSync(artifact)) {
   cores.push(['Zig/WASM', await wasmCore({ wasm: readFileSync(artifact) })]);
@@ -21,7 +23,7 @@ const restoreOptions = {
 };
 
 const setup = (core: Core, source: string) => {
-  const host = Driver.create(core.newGroup({ name: 'castle' }));
+  const host = D.create(core.newGroup({ name: 'castle' }));
   const script = host.load({ name: 'guard', source });
   return { host, script };
 };
@@ -39,7 +41,7 @@ const waiting = (core: Core, onStart?: () => void) => {
       },
     },
   });
-  const host = Driver.create(core.newGroup({ name: 'deadline' }));
+  const host = D.create(core.newGroup({ name: 'deadline' }));
   const script = host.load({
     name: 'door',
     source: 'on go\n ask remote to read and wait\n return 1\nend go',
@@ -48,11 +50,23 @@ const waiting = (core: Core, onStart?: () => void) => {
   return { host, calls, script };
 };
 
-const outcomes = (host: Driver, work: Handle) =>
+const outcomes = (host: Driver | CoreDriver, work: Handle) =>
   host.outcomes(work).map(o => o.outcome);
 
-for (const [name, core] of cores) {
+// PROTOTYPE (#2609): every scenario against both designs. The Core design
+// needs the prototype TS Core.
+const runs: [string, Core, typeof Driver | typeof CoreDriver][] = [
+  ...cores.map(
+    ([n, c]) =>
+      [`${n} host-tracked`, c, Driver] as [string, Core, typeof Driver],
+  ),
+  ['TypeScript core-tracked', createCore(), CoreDriver],
+];
+for (const [name, core, design] of runs) {
   describe(name, () => {
+    beforeAll(() => {
+      D = design;
+    });
     test('reply, descendant and patrol have separate lifetimes', async () => {
       await door(core);
     });
@@ -188,13 +202,13 @@ end child`,
       const uninterrupted = host.status(work);
       expect(uninterrupted.state).toBe('complete');
 
-      const resumed = Driver.restore(core, saved, restoreOptions);
+      const resumed = D.restore(core, saved, restoreOptions);
       const again = resumed.find('opening')!;
       expect(resumed.status(again)).toEqual(before);
       resumed.pump(0n);
       expect(resumed.status(again)).toEqual(uninterrupted);
 
-      const other = Driver.restore(core, saved, restoreOptions);
+      const other = D.restore(core, saved, restoreOptions);
       // Same label, same Delivery ids, different timeline.
       expect(() => other.cancel(again)).toThrow('stale Work Group handle');
       expect(() => other.cancel(work)).toThrow('stale Work Group handle');
@@ -218,7 +232,7 @@ end child`,
       // The abandoned timeline opens `job` and admits d1 after the checkpoint.
       const abandoned = host.open('job');
       expect(host.deliver(abandoned, script, { name: 'go' })).toBe('d1');
-      const restored = Driver.restore(core, saved, restoreOptions);
+      const restored = D.restore(core, saved, restoreOptions);
       expect(restored.find('job')).toBeUndefined();
       const job = restored.open('job');
       expect(restored.deliver(job, script, { name: 'go' })).toBe('d1');
@@ -246,7 +260,7 @@ end child`,
       const work = host.open('bell');
       host.broadcast(work, { name: 'go' });
       host.close(work);
-      const restored = Driver.restore(core, host.checkpoint(), restoreOptions);
+      const restored = D.restore(core, host.checkpoint(), restoreOptions);
       const again = restored.find('bell')!;
       expect(restored.status(again).outstanding).toEqual(['b1']);
       restored.pump(0n);
@@ -270,7 +284,7 @@ end child`,
       host.pump(0n);
       const second_ = host.checkpoint();
       expect(() =>
-        Driver.restore(
+        D.restore(
           core,
           { bytes: second_.bytes, record: first.record },
           restoreOptions,
@@ -279,7 +293,7 @@ end child`,
       // Bytes saved directly after the record's Pump do not pair with it.
       host.pump(second);
       expect(() =>
-        Driver.restore(
+        D.restore(
           core,
           { bytes: host[bypass].save(), record: second_.record },
           restoreOptions,
@@ -319,7 +333,7 @@ end child`,
           version,
           source: `function label\n  return ${version}\nend label`,
         });
-      const host = Driver.create(core.newGroup({ name: 'lib' }));
+      const host = D.create(core.newGroup({ name: 'lib' }));
       host.addLibrary(helper('1'));
       const script = host.load({
         name: 's',
@@ -549,106 +563,111 @@ end check`,
       host.pump(second);
       host.release(work);
       expect(host.find('job')).toBeUndefined();
-      expect(JSON.parse(host.checkpoint().record).works).toEqual([]);
+      // The Host record holds groups only in the host-tracked design.
+      const record = JSON.parse(host.checkpoint().record);
+      expect(record.works ?? []).toEqual([]);
       expect(host.status(host.open('job')).state).toBe('open');
     });
 
-    describe('a caller that bypasses the helper', () => {
-      test('an admission outside the helper is a gap the groups do not own', () => {
-        const { host, script } = setup(core, 'on go\n return 1\nend go');
-        const work = host.open('owned');
-        host.deliver(work, script, { name: 'go' });
-        host.close(work);
-        host[bypass].script(script)!.deliver({ name: 'go' });
-        host.pump(0n);
-        expect(host.status(work)).toMatchObject({
-          state: 'complete',
-          exact: true,
+    (design === Driver ? describe : describe.skip)(
+      'a caller that bypasses the helper',
+      () => {
+        test('an admission outside the helper is a gap the groups do not own', () => {
+          const { host, script } = setup(core, 'on go\n return 1\nend go');
+          const work = host.open('owned');
+          host.deliver(work, script, { name: 'go' });
+          host.close(work);
+          host[bypass].script(script)!.deliver({ name: 'go' });
+          host.pump(0n);
+          expect(host.status(work)).toMatchObject({
+            state: 'complete',
+            exact: true,
+          });
+          expect(host.gaps).toEqual(['unknown root d2']);
         });
-        expect(host.gaps).toEqual(['unknown root d2']);
-      });
 
-      test('a lost batch including the drain leaves a partial total', () => {
-        const { host } = setup(
-          core,
-          'on go\n send child to me\n wait 1 s\nend go\non child\n return 1\nend child',
-        );
-        // A second recipient that finishes inside the lost batch.
-        host.load({ name: 'other', source: 'on go\n return 1\nend go' });
-        const work = host.open('bell');
-        host.broadcast(work, { name: 'go' });
-        host.close(work);
-        const lost = host[bypass].pump(0n);
-        expect(lost.reports[0]).toEqual({
-          kind: 'broadcast drained',
-          broadcast: 'b1',
-          recipients: ['d1', 'd2'],
+        test('a lost batch including the drain leaves a partial total', () => {
+          const { host } = setup(
+            core,
+            'on go\n send child to me\n wait 1 s\nend go\non child\n return 1\nend child',
+          );
+          // A second recipient that finishes inside the lost batch.
+          host.load({ name: 'other', source: 'on go\n return 1\nend go' });
+          const work = host.open('bell');
+          host.broadcast(work, { name: 'go' });
+          host.close(work);
+          const lost = host[bypass].pump(0n);
+          expect(lost.reports[0]).toEqual({
+            kind: 'broadcast drained',
+            broadcast: 'b1',
+            recipients: ['d1', 'd2'],
+          });
+          expect(host.status(work)).toMatchObject({
+            state: 'pending',
+            outstanding: ['b1'],
+            fuel: 0,
+          });
+          // The live recipient reveals itself later, but the finished one and
+          // the ended child never do.
+          host.pump(second);
+          const after = host.status(work);
+          expect(after).toMatchObject({
+            exact: false,
+            gaps: ['unknown root d1'],
+          });
+          host.cancel(work);
+          expect(host.status(work)).toMatchObject({
+            state: 'cancelled',
+            exact: false,
+          });
+          expect(host.status(work).fuel).toBeLessThan(lost.fuelUsed);
         });
-        expect(host.status(work)).toMatchObject({
-          state: 'pending',
-          outstanding: ['b1'],
-          fuel: 0,
-        });
-        // The live recipient reveals itself later, but the finished one and
-        // the ended child never do.
-        host.pump(second);
-        const after = host.status(work);
-        expect(after).toMatchObject({
-          exact: false,
-          gaps: ['unknown root d1'],
-        });
-        host.cancel(work);
-        expect(host.status(work)).toMatchObject({
-          state: 'cancelled',
-          exact: false,
-        });
-        expect(host.status(work).fuel).toBeLessThan(lost.fuelUsed);
-      });
 
-      test('a lost batch in which every recipient finished is invisible until a sweep', () => {
-        const { host } = setup(core, 'on go\n return 1\nend go');
-        const work = host.open('quick');
-        host.broadcast(work, { name: 'go' });
-        host.close(work);
-        host[bypass].pump(0n);
-        host.pump(second);
-        expect(host.status(work)).toMatchObject({
-          state: 'pending',
-          outstanding: ['b1'],
-          exact: true,
+        test('a lost batch in which every recipient finished is invisible until a sweep', () => {
+          const { host } = setup(core, 'on go\n return 1\nend go');
+          const work = host.open('quick');
+          host.broadcast(work, { name: 'go' });
+          host.close(work);
+          host[bypass].pump(0n);
+          host.pump(second);
+          expect(host.status(work)).toMatchObject({
+            state: 'pending',
+            outstanding: ['b1'],
+            exact: true,
+          });
+          expect(host.cancel(work).reports).toEqual([]);
+          expect(host.status(work)).toMatchObject({
+            state: 'cancelled',
+            exact: false,
+            gaps: ['swept undrained b1'],
+            fuel: 0,
+          });
         });
-        expect(host.cancel(work).reports).toEqual([]);
-        expect(host.status(work)).toMatchObject({
-          state: 'cancelled',
-          exact: false,
-          gaps: ['swept undrained b1'],
-          fuel: 0,
-        });
-      });
 
-      test('a lost batch that started Runs is detected by the next Run', () => {
-        const { host, script } = setup(
-          core,
-          'on go\n send child to me\nend go\non child\n return 1\nend child',
-        );
-        const work = host.open('first');
-        host.deliver(work, script, { name: 'go' });
-        host.close(work);
-        host[bypass].pump(0n);
-        const next = host.open('second');
-        host.deliver(next, script, { name: 'go' });
-        host.close(next);
-        host.pump(0n);
-        expect(host.status(next)).toMatchObject({
-          state: 'complete',
-          exact: false,
+        test('a lost batch that started Runs is detected by the next Run', () => {
+          const { host, script } = setup(
+            core,
+            'on go\n send child to me\nend go\non child\n return 1\nend child',
+          );
+          const work = host.open('first');
+          host.deliver(work, script, { name: 'go' });
+          host.close(work);
+          host[bypass].pump(0n);
+          const next = host.open('second');
+          host.deliver(next, script, { name: 'go' });
+          host.close(next);
+          host.pump(0n);
+          expect(host.status(next)).toMatchObject({
+            state: 'complete',
+            exact: false,
+          });
+          expect(host.status(work)).toMatchObject({
+            state: 'pending',
+            exact: false,
+            gaps: ['missed Runs before guard/r3'],
+          });
         });
-        expect(host.status(work)).toMatchObject({
-          state: 'pending',
-          exact: false,
-          gaps: ['missed Runs before guard/r3'],
-        });
-      });
-    });
+      },
+    );
   });
 }
