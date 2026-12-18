@@ -212,6 +212,35 @@ end child`,
       expect(other.status(other.find('patrol')!).state).toBe('complete');
     });
 
+    test('a handle opened after a checkpoint cannot reach work that reuses its spelling', () => {
+      const { host, script } = setup(core, 'on go\n wait 1 s\nend go');
+      const saved = host.checkpoint();
+      // The abandoned timeline opens `job` and admits d1 after the checkpoint.
+      const abandoned = host.open('job');
+      expect(host.deliver(abandoned, script, { name: 'go' })).toBe('d1');
+      const restored = Driver.restore(core, saved, restoreOptions);
+      expect(restored.find('job')).toBeUndefined();
+      const job = restored.open('job');
+      expect(restored.deliver(job, script, { name: 'go' })).toBe('d1');
+      restored.close(job);
+      expect(() => restored.cancel(abandoned)).toThrow(
+        'stale Work Group handle',
+      );
+      expect(() => restored.deliver(abandoned, script, { name: 'go' })).toThrow(
+        'stale Work Group handle',
+      );
+      restored.pump(0n);
+      expect(restored.status(job)).toMatchObject({
+        state: 'pending',
+        liveRuns: 1,
+      });
+      restored.pump(second);
+      expect(restored.status(job)).toMatchObject({
+        state: 'complete',
+        exact: true,
+      });
+    });
+
     test('a Broadcast restored before drain attributes its recipients after', () => {
       const { host } = setup(core, 'on go\n wait 1 s\nend go');
       const work = host.open('bell');

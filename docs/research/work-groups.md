@@ -170,18 +170,21 @@ removed `d3` only in the first history.
 
 A [`run end` report](../../spec/embedding/talk.ts) can eventually pair a
 recipient and Broadcast, but cannot establish that the list is complete.
-An empty Broadcast has no recipient to report. From admission, the example
-marks membership uncertain and disables Fuel enforcement, even with a zero
-budget. For ordinary Deliveries, a zero budget cancels admitted work before
-dispatch and leaves an empty, open Work Group available for admission.
+An empty Broadcast has no recipient to report. From admission, the
+pre-#2607 example marked membership uncertain and disabled Fuel
+enforcement, even with a zero budget. For ordinary Deliveries, a zero
+budget cancelled admitted work before dispatch and left an empty, open
+Work Group available for admission.
 
-The Host retains unattributed accounting by root until a recipient's
-`run end` identifies the Broadcast. This includes Fuel for a child that
+That Host retained unattributed accounting by root until a recipient's
+`run end` identified the Broadcast. This included Fuel for a child that
 finished before Save while its parent was suspended. A successful sweep
-after Restore proves no work remains, so the Work Group can finish. The
-known subtotal stays labelled `partialFuel` because the sweep cannot prove
-every past recipient was identified. Without a sweep the example withholds
-completion. Cancelling before drain returns a distinct
+after Restore proved no work remained, so the Work Group could finish.
+The known subtotal stayed labelled `partialFuel` because the sweep could
+not prove every past recipient was identified. Without a sweep that
+example withheld completion. The [#2608 helper](#follow-up-a-helper-using-drain-reports)
+learns every recipient from the drain Report instead. Cancelling before
+drain returns a distinct
 [`broadcast cancelled` report](../../spec/embedding/causal-work-cancellation.md#sweep-and-settlement)
 and closes that admission without spending Fuel.
 

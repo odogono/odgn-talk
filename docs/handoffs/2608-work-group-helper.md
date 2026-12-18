@@ -60,7 +60,7 @@ Fuel or whether a Broadcast drained.
 
 ## Results
 
-The 26 tests in [`work-groups.test.ts`](../../impl/ts/examples/work-groups/work-groups.test.ts)
+The 27 tests in [`work-groups.test.ts`](../../impl/ts/examples/work-groups/work-groups.test.ts)
 pass on native TS and Zig/WASM. `bun impl/ts/examples/work-groups/run.ts`
 checks that both Cores produce the same output.
 

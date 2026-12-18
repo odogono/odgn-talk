@@ -111,13 +111,13 @@ type Work = {
   };
   roots: Record<string, Root>;
 };
-type Record_ = {
+type CheckpointRecord = {
   bytes: string;
   format: 'work-groups-v1';
   gaps: string[];
-  runRoot: Record<string, string>;
   /** Highest Run number seen per Script, to detect skipped batches. */
-  runs: Record<string, number>;
+  lastRun: Record<string, number>;
+  runRoot: Record<string, string>;
   ungrouped: { broadcasts: string[]; roots: string[] };
   works: Work[];
 };
@@ -134,11 +134,11 @@ const runNumber = (run: string) => {
     : { script: run.slice(0, slash), n: Number(run.slice(slash + 2)) };
 };
 
-const fresh = (): Record_ => ({
+const fresh = (): CheckpointRecord => ({
   bytes: '',
   format: 'work-groups-v1',
   gaps: [],
-  runs: {},
+  lastRun: {},
   runRoot: {},
   ungrouped: { broadcasts: [], roots: [] },
   works: [],
@@ -150,7 +150,7 @@ export class Driver implements WorkGroups {
   private readonly ungroupedRoots: Set<string>;
   private readonly ungroupedBroadcasts: Set<string>;
   private readonly runRoot: Map<string, string>;
-  private readonly runs: Map<string, number>;
+  private readonly lastRun: Map<string, number>;
   /** Gaps no Work Group could be blamed for, such as a bypassed admission. */
   readonly gaps: string[];
   /** The group a sweep is ending, which owns any root it reveals. */
@@ -158,7 +158,7 @@ export class Driver implements WorkGroups {
 
   private constructor(
     private readonly group: Group,
-    record: Record_ = fresh(),
+    record: CheckpointRecord = fresh(),
   ) {
     for (const w of record.works) {
       this.works.set(w.label, w);
@@ -166,7 +166,7 @@ export class Driver implements WorkGroups {
     this.ungroupedRoots = new Set(record.ungrouped.roots);
     this.ungroupedBroadcasts = new Set(record.ungrouped.broadcasts);
     this.runRoot = new Map(Object.entries(record.runRoot));
-    this.runs = new Map(Object.entries(record.runs));
+    this.lastRun = new Map(Object.entries(record.lastRun));
     this.gaps = record.gaps;
   }
 
@@ -183,7 +183,7 @@ export class Driver implements WorkGroups {
     checkpoint: Checkpoint,
     options: Omit<RestoreOptions, 'onMismatch'>,
   ) {
-    const record = JSON.parse(checkpoint.record) as Record_;
+    const record = JSON.parse(checkpoint.record) as CheckpointRecord;
     if (record.format !== 'work-groups-v1') {
       throw new Error('unknown Work Group record');
     }
@@ -383,11 +383,11 @@ export class Driver implements WorkGroups {
           this.runRoot.set(r.run, r.rootDelivery);
           const id = runNumber(r.run);
           if (id) {
-            const last = this.runs.get(id.script) ?? 0;
+            const last = this.lastRun.get(id.script) ?? 0;
             if (id.n > last + 1) {
               this.gap(`missed Runs before ${r.run}`, this.unfinished());
             }
-            this.runs.set(id.script, Math.max(last, id.n));
+            this.lastRun.set(id.script, Math.max(last, id.n));
           }
           break;
         }
@@ -491,6 +491,8 @@ export class Driver implements WorkGroups {
   }
 
   private sweep(w: Work, reason: CancelReason) {
+    // A group that already finished keeps its terminal state.
+    const live = this.outstanding(w).length > 0;
     this.sweeping = w;
     try {
       // A refusal throws before the Core changes anything, so the group's
@@ -510,7 +512,9 @@ export class Driver implements WorkGroups {
       for (const r of Object.values(w.roots)) {
         r.live = r.queued = 0;
       }
-      w.cancelled ??= reason;
+      if (live) {
+        w.cancelled ??= reason;
+      }
       return result;
     } finally {
       this.sweeping = undefined;
@@ -575,11 +579,11 @@ export class Driver implements WorkGroups {
 
   checkpoint(): Checkpoint {
     const bytes = this.group.save();
-    const record: Record_ = {
+    const record: CheckpointRecord = {
       bytes: sha256(bytes),
       format: 'work-groups-v1',
       gaps: this.gaps,
-      runs: Object.fromEntries(this.runs),
+      lastRun: Object.fromEntries(this.lastRun),
       runRoot: Object.fromEntries(this.runRoot),
       ungrouped: {
         broadcasts: [...this.ungroupedBroadcasts],

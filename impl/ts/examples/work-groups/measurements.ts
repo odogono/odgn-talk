@@ -51,7 +51,11 @@ end slow`,
       r.kind === 'run end' && r.outcome === 'cancelled' && r.delivery === 'd3',
   );
   assert.equal(ended, selector === 'ping');
-  assert.equal(host.status(works[0]!).state, 'cancelled');
+  // Cancelling a group that already finished leaves it complete.
+  assert.equal(
+    host.status(works[0]!).state,
+    selector === 'ping' ? 'cancelled' : 'complete',
+  );
   assert.equal(
     host.status(works[1]!).state,
     selector === 'ping' ? 'complete' : 'pending',
