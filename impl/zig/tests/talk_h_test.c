@@ -3006,13 +3006,24 @@ static int release_cancellation_test(void) {
     return bad;
 }
 
+struct answering_context {
+    talk_group *group;
+    bool returned;
+};
+
 /* A suspending Start that answers before returning: through the call, or
  * with TALK_CALL_ANSWERED and a result (#1509). */
 static talk_call_end start_answering(void *context, talk_call *call, talk_value *const *args, size_t len, talk_value **result, talk_script_error *error) {
     (void)args; (void)len; (void)error;
     talk_value *answer = NULL;
     if (talk_int(7, &answer) != TALK_OK) return TALK_CALL_BROKEN;
-    if (*(const bool *)context) {
+    struct answering_context *state = context;
+    talk_message absent = {"absent", 6, NULL, 0, NULL};
+    if (talk_broadcast(state->group, &absent, NULL) != TALK_OK) {
+        talk_value_release(answer);
+        return TALK_CALL_BROKEN;
+    }
+    if (state->returned) {
         *result = answer;
         return TALK_CALL_ANSWERED;
     }
@@ -3021,7 +3032,7 @@ static talk_call_end start_answering(void *context, talk_call *call, talk_value 
     return end;
 }
 
-/* Either way the Run resumes with the answer in the same Pump. */
+/* One C call collects two Pumps. The Start queues b2 between them. */
 static int synchronous_answer_test(bool returned) {
     talk_core *core = talk_new();
     if (core == NULL) return 1;
@@ -3030,7 +3041,8 @@ static int synchronous_answer_test(bool returned) {
     talk_group *group = NULL;
     talk_group_options options = {"g", 1, record, NULL, NULL, 0, 0};
     if (talk_new_group(core, &options, &group) != TALK_OK) return 1;
-    talk_operation ops[] = {{"fetch", 5, NULL, 0, talk_number_shape(), {20, 0}, TALK_SUSPENDING, 1000, NULL, 0, start_answering, &returned, NULL, false, NULL, 0, NULL, 0, NULL, NULL, 0, false, NULL, NULL, 0, NULL, 0}};
+    struct answering_context state = {group, returned};
+    talk_operation ops[] = {{"fetch", 5, NULL, 0, talk_number_shape(), {20, 0}, TALK_SUSPENDING, 1000, NULL, 0, start_answering, &state, NULL, false, NULL, 0, NULL, 0, NULL, NULL, 0, false, NULL, NULL, 0, NULL, 0}};
     talk_capability_def *def = NULL;
     int bad = talk_define_capability(core, "feed", 4, ops, 1, NULL, 0, &def) != TALK_OK;
     talk_grant *grant = NULL;
@@ -3041,8 +3053,28 @@ static int synchronous_answer_test(bool returned) {
     talk_script *script = NULL;
     bad |= talk_load(group, &load, &script) != TALK_OK;
     talk_message message = {"go", 2, NULL, 0, NULL};
-    bad |= talk_script_deliver(script, &message, NULL) != TALK_OK;
-    bad |= talk_pump(group, 1790000000, 0, NULL, NULL) != TALK_OK;
+    bad |= talk_broadcast(group, &message, NULL) != TALK_OK;
+    talk_pump_result pumped = {0};
+    bad |= talk_pump(group, 1790000000, 0, NULL, &pumped) != TALK_OK;
+    const talk_report *reports = NULL;
+    size_t count = talk_reports_items(pumped.reports, &reports);
+    int drains = 0;
+    bool ended = false;
+    for (size_t i = 0; i < count; ++i) {
+        if (reports[i].kind == TALK_REPORT_BROADCAST_DRAINED) {
+            const talk_broadcast_drained *d = &reports[i].as.broadcast_drained;
+            bad |= d->broadcast.len != 2 || memcmp(d->broadcast.data, drains ? "b2" : "b1", 2) != 0;
+            bad |= d->recipients_len != (drains ? 0u : 1u);
+            ++drains;
+        } else if (reports[i].kind == TALK_REPORT_RUN_STARTED) {
+            bad |= drains != 1;
+        } else if (reports[i].kind == TALK_REPORT_RUN_END) {
+            bad |= drains != 2;
+            ended = true;
+        }
+    }
+    bad |= drains != 2 || !ended;
+    talk_reports_release(pumped.reports);
     talk_inspect(group, NULL);
     bad |= strstr(trace, "vars waiter got=7\n") == NULL;
     if (bad) fprintf(stderr, "synchronous answer (%s):\n%s\n", returned ? "returned" : "through the call", trace);
