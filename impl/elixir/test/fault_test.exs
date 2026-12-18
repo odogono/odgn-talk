@@ -159,13 +159,24 @@ defmodule NorthTalk.FaultTest do
   end
 
   test "Target controls, Live Runs and cancellation require negotiated support even with the current save format" do
-    owner = start_supervised!({NorthTalk, transport: Faulty, hello: %{"features" => []}, drive: :manual})
+    owner =
+      start_supervised!(
+        {NorthTalk, transport: Faulty, hello: %{"features" => Artifact.required_features()}, drive: :manual}
+      )
+
     group = NorthTalk.new_group!(owner, "g", [])
     object = NorthTalk.object!(group, NorthTalk.ObjectKind.new("item", props: %{}), "a", nil)
     assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.hold_target(group, object)
     assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.retire_target(group, object)
     assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.live_runs(group)
     assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.cancel_causal_work(group, ["d1"])
+  end
+
+  test "a reactor without Broadcast drains is refused before Group work" do
+    Process.flag(:trap_exit, true)
+
+    assert {:error, %HostError{code: "incompatible core", detail: "missing features broadcast-drained-v1"}} =
+             NorthTalk.start_link(transport: Faulty, hello: %{"features" => []})
   end
 
   test "a reactor writing an older or newer save format is refused" do

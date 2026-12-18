@@ -15,14 +15,14 @@ defmodule NorthTalk.Artifact do
   """
 
   # The release CI's `Elixir reactor` workflow published, and its digest.
-  @release "reactor-v0.42.0"
-  @sha256 "d3d7438b519cc3fd1334f7d5f8993d0d674b3c97c50545881ccb544468fd943b"
+  @release "reactor-v0.43.0"
+  @sha256 "38e2958e833a9cc9193c17e4c1214bf2961a4028a88e938d94d4e51dd6558ed4"
   @repository "odogono/odgn-talk"
 
   # What this Host reads: the save format it was written against, and the
   # `hello` features it requires.
   @save_format "zig/8"
-  @required_features []
+  @required_features ["broadcast-drained-v1"]
 
   def release, do: @release
   def sha256, do: @sha256

@@ -60,7 +60,7 @@ The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs 
 
 A [Broadcast drain Report](../../spec/embedding/broadcast-drain.md) lists the Delivery ids selected for a Broadcast or Broadcast Decision in Script load order, including an empty list if no Script qualifies. It precedes recipient outcomes and the aggregate Verdict. Save this mapping alongside the Group if you need it after Restore.
 
-Native TS and TS/WASM return `{ kind: 'broadcast drained', broadcast, recipients }` in `pump().reports`. The array survives later Pumps. Use a reactor supporting `broadcast-drained-v1` with TS/WASM. During rollout, a legacy reactor can still start without these Reports.
+Native TS and TS/WASM return `{ kind: 'broadcast drained', broadcast, recipients }` in `pump().reports`. The array survives later Pumps. TS/WASM requires `broadcast-drained-v1` at startup. Use [reactor 0.43.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.43.0) or a compatible build.
 
 ## Cancelling Causal Work
 

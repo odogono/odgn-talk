@@ -6,7 +6,7 @@ It supports Elixir 1.17 or later on OTP 27 or later, with Wasmex 0.15.1. To chan
 
 ## Live Runs
 
-Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map holds `:id`, `:script`, `:status` and a `:target` of `{kind, id}` or `nil`. The owner reads when it handles the call. An automatic driver may Pump again before you use the result. The pinned [reactor 0.42.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.42.0) supports `live-runs-v1`.
+Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map holds `:id`, `:script`, `:status` and a `:target` of `{kind, id}` or `nil`. The owner reads when it handles the call. An automatic driver may Pump again before you use the result. The pinned [reactor 0.43.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.43.0) supports `live-runs-v1`.
 
 The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
 
@@ -14,7 +14,7 @@ The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs 
 
 A [Broadcast drain Report](../../spec/embedding/broadcast-drain.md) lists the Delivery ids selected for a Broadcast or Broadcast Decision in Script load order, including an empty list if no Script qualifies. It precedes recipient outcomes and the aggregate Verdict. Save this mapping alongside the Group if you need it after Restore.
 
-The owner forwards a Report map with `"kind" => "broadcast drained"`, `"broadcast"` and `"recipients"`. During rollout, use `NORTH_TALK_WASM` with a reactor offering `broadcast-drained-v1`. The pinned 0.42.0 reactor lacks this feature.
+The owner forwards a Report map with `"kind" => "broadcast drained"`, `"broadcast"` and `"recipients"`. The pinned reactor supports `broadcast-drained-v1`. An override must advertise it and acknowledge it in the second `hello` or the owner refuses to start.
 
 ## Cancelling Causal Work
 

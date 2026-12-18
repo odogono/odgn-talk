@@ -58,16 +58,14 @@ export const features = [
   'function-gone-v1',
   'standard-refinements-v1',
   'restore-bindings-v1',
+  'broadcast-drained-v1',
 ] as const;
-
-const drainsFeature = 'broadcast-drained-v1';
 
 /** Features this Host uses when the guest offers them (#1143). */
 export const optionalFeatures = [
   'live-runs-v1',
   'target-holds-v1',
   'cancel-causal-work-v1',
-  drainsFeature,
   'target-retirement-v1',
   'object-elements-v1',
   requestPumpFeature,
@@ -262,12 +260,7 @@ export class Session {
     this.elements = negotiated('object-elements-v1');
     this.requestPump = negotiated(requestPumpFeature);
     this.callbacks = negotiated(callbacksFeature);
-    // A legacy reactor can refuse the initial hello. A successful opt-in
-    // must acknowledge the feature, including after a probe.
-    const missing: string[] = features.filter(f => !negotiated(f));
-    if (requested.includes(drainsFeature) && !negotiated(drainsFeature)) {
-      missing.push(drainsFeature);
-    }
+    const missing = features.filter(f => !negotiated(f));
     if (missing.length) {
       throw new InstanceLostError(`talk.wasm lacks ${missing.join(', ')}`);
     }

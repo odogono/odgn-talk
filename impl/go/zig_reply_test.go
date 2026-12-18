@@ -367,6 +367,26 @@ func TestZigBackendReplyReaderAppliesDecodeFailureAtReceipt(t *testing.T) {
 	}
 }
 
+func TestZigBackendDrainsRequiredAfterFallback(t *testing.T) {
+	var legacy []string
+	for _, name := range zigFeatures {
+		if name != zigDrainsFeature {
+			legacy = append(legacy, name)
+		}
+	}
+	for _, tc := range []struct{ requested, offered []string }{
+		{legacy, zigFeatures}, {zigFeatures, legacy}, {legacy, legacy},
+	} {
+		hello, err := json.Marshal(map[string]any{"features": tc.offered})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := zigNegotiatedFeatures(tc.requested, zigReply(hello)); err == nil || !strings.Contains(err.Error(), zigDrainsFeature) {
+			t.Fatalf("accepted missing drain negotiation: %v", err)
+		}
+	}
+}
+
 func TestHelloFallbackRequiresUnsupportedFeature(t *testing.T) {
 	for _, tc := range []struct {
 		reply string
