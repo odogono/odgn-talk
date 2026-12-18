@@ -8,7 +8,7 @@ lists the staged declarations and catalogue changes.
 
 ## Selection and order
 
-Return one `broadcast drained` Report when applying each Broadcast or
+Return exactly one `broadcast drained` Report when applying each Broadcast or
 Broadcast Decision in input order. Include the Broadcast id and the
 complete list of recipient Delivery ids in Script load order.
 
@@ -112,7 +112,8 @@ each Broadcast id may appear in only one drain Report. Each Delivery id
 may appear only once across all recipient lists. Other Reports can still
 refer to the same ids. Keep no validation history across replies.
 
-If the final reply is unusable, the Core may already have advanced.
+If a drain Report fails validation, the entire final reply is unusable.
+The Core may already have advanced.
 Follow the binding's transport failure and instance-loss rules. Publish
 no partial batch, infer no settlements and never automatically retry an
 admitted operation. This adds no Core Host Error. The existing rules for
@@ -121,8 +122,8 @@ still apply.
 
 ## Message Layer
 
-Native TS and C return the Report automatically. On protocol 1, negotiate
-`broadcast-drained-v1` through `hello.features` independently of the layout.
+On protocol 1, negotiate `broadcast-drained-v1` through `hello.features`
+independently of the layout.
 A Host must explicitly request the feature and check that the reply
 includes it. A probe that only advertises support leaves it disabled.
 Without opt-in the reactor omits the Report entirely, preserving all other
@@ -137,8 +138,8 @@ the features in that request.
 Once enabled, `broadcast-drained-v1` stays enabled for the Session, even
 if later `hello` requests omit it. Before creating or restoring a Group,
 new bindings must verify both the actual request and the final
-acknowledgement after any fallback. If either lacks the feature, use the binding's existing
-required-feature failure path. In Elixir, check the probe and the second exchange.
+acknowledgement after any fallback. If either lacks the feature, use the
+binding's existing required-feature failure path.
 
 | Host | Reactor | Result |
 | --- | --- | --- |

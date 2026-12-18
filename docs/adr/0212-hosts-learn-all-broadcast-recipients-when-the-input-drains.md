@@ -16,6 +16,12 @@ A missing Report can look exactly like an input still waiting to drain.
 New Message Layer bindings therefore require support before starting
 Group work. Reactors send the Report only to Hosts that negotiated it,
 so older decoders never encounter an unfamiliar tag. The choice lasts
-for the Session. If the final reply is corrupt, the Core may already have
-advanced. The binding treats the reply as a transport failure and never
-retries the admitted operation automatically.
+for the Session.
+
+A malformed id can leave work unaccounted for. Assigning one Delivery
+to two Broadcasts can count its Fuel twice. We therefore require every
+Message Layer binding to [validate drain Reports](../../spec/embedding/broadcast-drain.md#reply-validation)
+within each Pump reply before publishing Reports or settling handles
+from that reply. These checks need no history across Pumps. If the reply
+is corrupt, the Core may already have advanced. The binding treats it as
+a transport failure and never retries the admitted operation automatically.

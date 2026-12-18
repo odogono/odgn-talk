@@ -1070,9 +1070,11 @@ public APIs of both Cores. A matching canonical Trace alone cannot prove
 that a Host received the list. Check that Fuel, allocation, scheduling,
 Verdicts, Trace and saved state are unchanged by reporting.
 
-1. **One queued recipient.** Have Delivery `d1` start a Run that waits for
-   `ping` in one Group and `pong` in another. Queue `d2` to use the first
-   turn, then Broadcast `ping` as `b1` and `pong` as `b2`. Cap the Pump so `d3` stays queued.
+1. **One queued recipient.** Each of two independent Groups starts a Run
+   from its own Delivery `d1`. It waits for `ping` in the first Group
+   and `pong` in the second. In each Group, queue `d2` to use the first
+   turn, then Broadcast `ping` as `b1` and `pong` as `b2`. Cap the Pump
+   so `d3` stays queued.
    In the first Group expect `b1 ["d3"]` then `b2 []`. In the second
    expect `b1 []` then `b2 ["d3"]`. Cancelling `b1` removes `d3` only in
    the first Group. Neither cancellation repeats a drain.

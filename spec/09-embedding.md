@@ -74,18 +74,13 @@ The driver implements `[Symbol.asyncDispose]()` as `close()`, so a Host can use 
 
 ## Broadcast drain Reports
 
-When a Pump applies a Broadcast or Broadcast Decision, return exactly one
-`broadcast drained` Report at that input's position in the queue. Include
-the Broadcast id and all recipient Delivery ids in Script load order,
-even when the list is empty. It precedes every recipient lifecycle or
-outcome Report and the aggregate `decided` Report. A recipient can still
-be queued when the Pump returns.
-
-The [contract](embedding/broadcast-drain.md) defines selection, cancellation,
-Restore and the public representations. The [handoff](../docs/handoffs/2607-broadcast-drain.md)
-defers the checked declarations to the implementation PR. Native bindings
-return the Report automatically. Message Layer bindings require
-[explicit negotiation](embedding/broadcast-drain.md#message-layer).
+When a Broadcast or Broadcast Decision drains, the Pump reports the
+[complete recipient list](embedding/broadcast-drain.md#selection-and-order)
+before the recipients' Reports and any aggregate Verdict.
+Native TS and C return the Report automatically. TS/WASM, Go and Elixir
+require [Message Layer negotiation](embedding/broadcast-drain.md#message-layer).
+The [handoff](../docs/handoffs/2607-broadcast-drain.md) defers the checked
+declarations to the implementation PR.
 
 ## Run accounting
 

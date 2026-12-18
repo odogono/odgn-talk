@@ -1,7 +1,9 @@
 # Broadcast drain Reports for [#2607](https://github.com/odogono/odgn-talk/issues/2607)
 
-- **Required base** is the commit introducing this handoff on
-  `docs/grill-issue-2607` or its merged successor on `main`. Read
+- **Required base** is [#2611](https://github.com/odogono/odgn-talk/pull/2611)
+  on `docs/grill-issue-2607` starting at
+  [`74c76e886`](https://github.com/odogono/odgn-talk/commit/74c76e8860b95bdb272e598efa759eb636426723)
+  or its merged successor on `main`. Read
   [chapter 9](../../spec/09-embedding.md#broadcast-drain-reports), the
   [contract](../../spec/embedding/broadcast-drain.md) and the
   [conformance scenarios](../../spec/11-the-trace-and-conformance.md#broadcast-drain-conformance-scenarios).
@@ -43,6 +45,8 @@ checked interfaces and catalogue together with their consumers.
 
 Publish the gated reactor first. Refresh the [Go artifact](../../impl/go/internal/zigwasm/artifact.json)
 and [Elixir pin](../../impl/elixir/lib/north_talk/artifact.ex) before making
-support mandatory at startup. TS/WASM Hosts supply a matching reactor.
+support mandatory at startup. In Elixir, check that the probe advertises
+`broadcast-drained-v1`, request it in the second `hello` and verify the
+reply. TS/WASM Hosts supply a matching reactor.
 Verify the [compatibility matrix](../../spec/embedding/broadcast-drain.md#message-layer)
 and record the first supporting versions and reactor digest here.
