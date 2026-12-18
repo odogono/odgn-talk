@@ -88,6 +88,28 @@ defmodule NorthTalk.OwnerProtocolTest do
              NorthTalk.start_link(transport: TestTransport, on_exchange: on_exchange)
   end
 
+  test "a malformed Restore batch loses the instance before forwarding any Report" do
+    Process.flag(:trap_exit, true)
+
+    on_exchange = fn _t, bytes, next ->
+      {:ok, reply} = next.()
+
+      if TestWire.decode(bytes)["m"] == "restore" do
+        drain = %{"kind" => "broadcast drained", "broadcast" => "b1", "recipients" => ["d1"]}
+        corrupt = put_in(Jason.decode!(reply), ["ok", "reports"], [drain, drain])
+        {:ok, Jason.encode!(corrupt)}
+      else
+        {:ok, reply}
+      end
+    end
+
+    {:ok, owner} = NorthTalk.start_link(transport: TestTransport, on_exchange: on_exchange, reports_to: self())
+    save = NorthTalk.save!(NorthTalk.new_group!(owner, "source", []))
+    catch_exit(NorthTalk.restore(owner, "copy", save))
+    assert_receive {:EXIT, ^owner, {:shutdown, {:instance_lost, :invalid_broadcast_drain_id}}}
+    refute_received {:north_talk, _, _}
+  end
+
   test "a Pump forwards each complete drain in order" do
     owner = start_supervised!({NorthTalk, drive: :manual, reports_to: self()})
     group = NorthTalk.new_group!(owner, "g", [])

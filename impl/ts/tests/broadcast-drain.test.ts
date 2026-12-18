@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createCore, type Core, type Report } from '../src/index';
 import { newDrivenGroup } from '../src/driver';
 import { createCore as wasmCore } from '../src/wasm/index';
+import { Reactor } from '../src/wasm/reactor';
+import { frameJSON, type Frame } from '../src/wasm/wire';
 import { replayLines } from '../tools/case-checks';
 import { zigCaseCore } from '../tools/zig-case-core';
 import { artifact } from './reactor-artifact';
@@ -33,6 +35,39 @@ const library = (c: Core, version: string) =>
     version,
     source: `function label x\n return x & "${version}"\nend label`,
   });
+
+test.skipIf(!wasm)('opting in changes only the drain Report', () => {
+  const run = (features: string[]) => {
+    const reactor = new Reactor(wasm!, () => {});
+    let ref = 0;
+    const send = (m: string, fields: Record<string, Frame> = {}) => {
+      const reply = JSON.parse(
+        reactor.frame(frameJSON({ ref: ++ref, group: 'g', m, ...fields })),
+      );
+      expect(reply.err).toBeUndefined();
+      return reply.ok;
+    };
+    send('hello', { protocol: 1, features });
+    send('new-group', { name: 'g', trace: true, seed: 1 });
+    send('load', { name: 'z', source: 'on ping\n return [1, 2]\nend ping' });
+    send('load', { name: 'a', source: listener });
+    send('decide', { broadcast: true, message: ping });
+    const pump = send('pump', { now: '1970-01-01T00:00:00Z' });
+    const save = send('save').save.$bytes;
+    expect(save.length).toBeGreaterThan(0);
+    return { pump, save };
+  };
+  const legacy = run([]);
+  const enabled = run(['broadcast-drained-v1']);
+  expect(drains(legacy.pump.reports)).toEqual([]);
+  expect(enabled.pump.reports.shift()).toEqual(drain('b1', 'd1', 'd2'));
+  expect(enabled.pump.reports).toContainEqual(
+    expect.objectContaining({ kind: 'decided', verdict: 'allowed' }),
+  );
+  // Compare the complete ordered stream, including Run Fuel and allocation,
+  // the aggregate Verdict, the canonical Trace and the full saved bytes.
+  expect(enabled).toEqual(legacy);
+});
 
 for (const backend of ['native', 'wasm']) {
   const make = async (): Promise<Core> =>
@@ -142,6 +177,38 @@ ${listener}`,
         expect((await d.decided).verdict).toBe('undecided');
         expect(reports[0]).toEqual(drain(b, 'd3', 'd4'));
       });
+
+      test.skipIf(!wasm)(
+        'restores a recorded input on the other Core and switches back after drain',
+        async () => {
+          const original = await make();
+          const other =
+            backend === 'native'
+              ? await wasmCore({ wasm: wasm! })
+              : createCore();
+          const g = original.newGroup({ name: 'g' });
+          g.load({ name: 'first', source: listener });
+          const b = g.broadcast(ping);
+          g.cancelCausalWork([g.broadcast(ping)]);
+          const before = other.restore(g.save(), options);
+          expect(drains(before.result.reports)).toEqual([]);
+          before.group.load({ name: 'second', source: listener });
+          expect(drains(before.group.pump(1n, { fuelCap: 1 }).reports)).toEqual(
+            [drain(b, 'd1', 'd2')],
+          );
+          const after = original.restore(before.group.save(), options);
+          expect(drains(after.result.reports)).toEqual([]);
+          const reports = after.group.pump(2n).reports;
+          expect(drains(reports)).toEqual([]);
+          expect(reports).toContainEqual(
+            expect.objectContaining({
+              kind: 'run end',
+              delivery: 'd2',
+              broadcast: b,
+            }),
+          );
+        },
+      );
 
       test('a recorded input selects at drain across repeated Save and Restore', async () => {
         const c = await make();

@@ -115,7 +115,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Compare [native](src/group.ts) and [WASM](src/wasm/group.ts) with the [shared tests](tests/live-runs.test.ts).
 
-For [Broadcast drain Reports](../../spec/embedding/broadcast-drain.md), see the [binding notes](README.md#broadcast-recipients). Start at the Broadcast input in `src/group.ts` and the reply check in `src/wasm/session.ts`. Run `bun test tests/broadcast-drain.test.ts` with the WASM artifact built to check both Cores.
+For [Broadcast drain Reports](../../spec/embedding/broadcast-drain.md), see the [binding notes](README.md#broadcast-recipients). Start at the `broadcast` case of [`TsGroup.applyInput`](src/group.ts) and [`checkDrains`](src/wasm/session.ts) in the WASM binding. Run `bun test tests/broadcast-drain.test.ts` with the WASM artifact built to check both Cores.
 
 For [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md), start at `group.cancelCausalWork(ids)`. Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup. The shared cases are [cancellation](../../corpus/cancellation/causal-work/) and [save and restore](../../corpus/save-restore/causal-work/).
 

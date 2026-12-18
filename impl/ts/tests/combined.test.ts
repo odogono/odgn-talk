@@ -125,11 +125,11 @@ for (const backend of ['ts', 'wasm', 'wasm JSON callbacks'] as const) {
         const requested = admitted(out);
         await Promise.resolve();
         expect(ready).toBe(1);
-        expect(g.pump(101n).reports[0]).toEqual({
-          kind: 'broadcast drained',
-          broadcast,
-          recipients: [],
-        });
+        const { reports } = g.pump(101n);
+        expect(reports.filter(r => r.kind === 'broadcast drained')).toEqual([
+          { kind: 'broadcast drained', broadcast, recipients: [] },
+        ]);
+        expect(reports[0]?.kind).toBe('broadcast drained');
         expect((await requested.result).toString()).toBe('42');
       });
 

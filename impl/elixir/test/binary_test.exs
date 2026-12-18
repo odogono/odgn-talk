@@ -26,6 +26,19 @@ defmodule NorthTalk.BinaryTest do
     end
   end
 
+  test "a cancellation also requires its Broadcast id" do
+    assert_raise HostError, fn ->
+      Binary.encode(%{
+        "ref" => 1,
+        "ok" => %{"state" => "idle", "fuelUsed" => 0, "reports" => [%{"kind" => "broadcast cancelled"}]}
+      })
+    end
+
+    [_, _, hex] = Enum.find(@vectors, &(hd(&1) == "codec-broadcast-cancelled"))
+    bytes = Base.decode16!(String.replace(hex, "0d060112026231", "0d060100"), case: :lower)
+    assert_raise HostError, fn -> Binary.decode(bytes) end
+  end
+
   test "a drain requires protocol text and an explicit list of protocol texts" do
     [_, _, hex] = Enum.find(@vectors, &(hd(&1) == "codec-broadcast-drained-multiple"))
     fields = "1202623106021202643312026434"

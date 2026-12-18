@@ -66,7 +66,7 @@ defmodule NorthTalk.Binary do
                      kind =
                        case {field.name, field.kind} do
                          {_, :value} -> :value
-                         {_, :texts} -> {:list, :protocol_text}
+                         {_, :texts} when field.required -> {:list, :protocol_text}
                          {_, :text} when field.required -> :protocol_text
                          {_, :values} -> :args
                          {_, :message} -> @message
@@ -74,7 +74,7 @@ defmodule NorthTalk.Binary do
                          _ -> :protocol
                        end
 
-                     {field.name, kind}
+                     {field.name, kind, field.required}
                    end)
 
                  {entry.name, {entry.tag, fields}}
@@ -459,7 +459,14 @@ defmodule NorthTalk.Binary do
             not List.keymember?(keys, k, 0),
             do: invalid("#{k} is not a field of this Report")
 
-        [tag, 6, uint(length(keys)), Enum.map(keys, fn {key, kind} -> field_item(kind, get(report, key)) end)]
+        items =
+          Enum.map(keys, fn {key, kind, required} ->
+            value = get(report, key)
+            if required and is_nil(value), do: invalid("missing required Report field #{key}")
+            field_item(kind, value)
+          end)
+
+        [tag, 6, uint(length(keys)), items]
       end)
     ]
   end
@@ -610,15 +617,15 @@ defmodule NorthTalk.Binary do
 
     {pairs, rest} =
       Enum.reduce(keys, {[], rest}, fn
-        _, {acc, <<0, rest::binary>>} ->
+        {_, _, required}, {acc, <<0, rest::binary>>} ->
+          if required, do: malformed()
           {acc, rest}
 
-        {key, kind}, {acc, rest} ->
+        {key, kind, _}, {acc, rest} ->
           {v, rest} = read_kind(rest, kind)
           {[{key, v} | acc], rest}
       end)
 
-    if kind == "broadcast drained" and length(pairs) != length(keys), do: malformed()
     pairs = [{"kind", kind} | Enum.reverse(pairs)]
 
     # A completed Run whose result is Nothing still carries `result`.

@@ -477,6 +477,16 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     });
   }
 
+  test('a truncated JSON reply loses the Session even without a drain', () => {
+    const { sent, transport } = scriptedTransport(() =>
+      jsonBytes({ ref: 2, ok: {} }).slice(0, -1),
+    );
+    const session = new Session(transport, emptyRegistry, false);
+    expect(() => session.exchange('pump', {})).toThrow(InstanceLostError);
+    expect(() => session.exchange('save', {})).toThrow(InstanceLostError);
+    expect(sent.map(r => r.m)).toEqual(['hello', 'pump']);
+  });
+
   test('refuses a reply with a mismatched ref', () => {
     const { transport } = scriptedTransport(req => ({
       ref: req.ref + 99,

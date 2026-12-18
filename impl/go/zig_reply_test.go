@@ -2,6 +2,7 @@ package northtalk
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -378,6 +379,23 @@ func TestHelloFallbackRequiresUnsupportedFeature(t *testing.T) {
 		if err := zigFailure(zigReply(tc.reply)); errors.Is(err, errUnsupportedFeature) != tc.retry {
 			t.Errorf("unexpected fallback for %s: %v", tc.reply, err)
 		}
+	}
+}
+
+func TestZigBackendBadCompletionSuppressesNotices(t *testing.T) {
+	const data = `{"ref":1,"ok":{"state":"idle","fuelUsed":0,"reports":[{"kind":"unknown"}],"trace":["partial"],"abandoned":["c1"],"settled":["c2"]}}`
+	reply, err := (zigReplyReader{}).read([]byte(data), 1, "pump")
+	if err != nil || reply.completion.err == nil || len(reply.trace) != 1 || len(reply.abandoned) != 1 || len(reply.settled) != 1 {
+		t.Fatalf("expected a malformed completion with notices: %+v, %v", reply, err)
+	}
+	var trace lines
+	g := &Group{options: GroupOptions{Trace: &trace}, calls: map[CallID]context.CancelFunc{
+		"c1": func() { t.Error("cancelled a call from an invalid reply") },
+		"c2": nil,
+	}}
+	g.observe(reply)
+	if len(trace) != 0 || len(g.calls) != 2 {
+		t.Fatalf("published partial notices: trace %v, %d calls remain", trace, len(g.calls))
 	}
 }
 

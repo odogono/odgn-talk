@@ -1015,14 +1015,19 @@ defmodule NorthTalk.Owner do
   # The final reply of a Pump, Reload or Library replacement: the calls the
   # Core abandoned, then its reports, in order.
   defp reports(state, g, ok) do
-    reports = Enum.map(ok["reports"] || [], &report(state, g, &1))
-    Enum.reduce(reports, MapSet.new(), &check_drain(state, &1, &2))
+    reports = decode_reports(state, g, ok)
     state = abandon(state, g, ok["abandoned"] || [])
     state = settle_all(state, g, reports)
     {Enum.map(reports, &elem(&1, 0)), state}
   end
 
   # Validate the whole batch before forwarding any Report or settling a waiter.
+  defp decode_reports(state, g, ok) do
+    reports = Enum.map(ok["reports"] || [], &report(state, g, &1))
+    Enum.reduce(reports, MapSet.new(), &check_drain(state, &1, &2))
+    reports
+  end
+
   defp check_drain(state, {%{"kind" => "broadcast drained"} = r, _, _}, seen) do
     ids = r["recipients"]
     unless is_list(ids), do: lost(state, :invalid_broadcast_recipients)
@@ -1425,7 +1430,7 @@ defmodule NorthTalk.Owner do
         pending = Enum.map(ok["pending"], &pending_call(state, name, &1))
         entry = %{group_entry() | unsettled: MapSet.new(pending, & &1.call), musical_clock: clock}
         state = put_in(state.groups[name], entry)
-        state = settle_all(state, name, Enum.map(ok["reports"] || [], &report(state, name, &1)))
+        state = settle_all(state, name, decode_reports(state, name, ok))
 
         restored = %Restored{
           group: %Group{owner: self(), name: name},
