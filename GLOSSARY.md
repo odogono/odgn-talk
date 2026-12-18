@@ -709,6 +709,26 @@ _Avoid_: publish, fan-out, multicast
 The state of a Script in which no Run is mid-step: every Run is suspended, queued, or preempted at a Fuel Slice boundary.
 _Avoid_: idle, paused, stable
 
+**Batch Reload**:
+An all-or-nothing replacement of existing **Scripts** in one **Script Group** that preserves every **Live Run** and keeps outstanding Requests connected to their original callers.
+_Avoid_: Partial Restore, hot swap
+
+**Reload Preflight**:
+A read-only assessment of a proposed **Batch Reload** against a **Quiescent** **Script Group**. The Group remains free to continue while the **Host** reviews the result.
+_Avoid_: dry run, reservation
+
+**Reload Plan**:
+The immutable proposal from a successful **Reload Preflight**, including the candidate sources, their resolved dependencies and the assumptions to recheck before replacement.
+_Avoid_: reservation, snapshot
+
+**Reload Attempt**:
+One application of a **Reload Plan** to its original **Script Group**, identified by the **Host** before preparation. The identity belongs to that Group and survives the loss of a caller.
+_Avoid_: transaction, plan
+
+**Prepared Reload**:
+A **Reload Attempt** revalidated against the current **Script Group** and held ready for the **Host** to publish or abort. The Group is reserved for that decision.
+_Avoid_: preview, snapshot
+
 **Script Snapshot**:
 The complete state of one or more Quiescent Scripts, taken at one instant: their Script Variables, mailboxes, suspended and preempted Runs, pending Capability calls, resource counters and the last Clock reading, as plain data plus Host Object ids.
 _Avoid_: checkpoint, image, dump

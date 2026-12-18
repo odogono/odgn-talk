@@ -1,0 +1,123 @@
+# Batch Reload for [#2617](https://github.com/odogono/odgn-talk/issues/2617)
+
+## Delivery boundary
+
+- **Required base** — the commit introducing [ADR 0213](../adr/0213-batch-reload-preserves-every-live-run.md)
+  and the [Batch Reload contract](../../spec/embedding/batch-reload.md)
+  on `docs/grill-issue-2617`, or its merge into `main`. The starting revision
+  [c0656f137](https://github.com/odogono/odgn-talk/commit/c0656f1373c249b302c98e27a3b8eb86acaf745b)
+  alone lacks the design. Read the [embedding rules](../../spec/09-embedding.md#batch-reload),
+  [Reload](../../spec/10-save-and-restore.md#reload) and
+  [Trace exceptions](../../spec/11-the-trace-and-conformance.md#what-is-recorded-and-when).
+- **Implemented in this change** — specification, ADR, glossary and acceptance
+  plan only. No runtime advertises support on the strength of these documents.
+- **Remaining work** — all stages below. Keep the Host's World transaction,
+  policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
+  A Group replacement via Restore cannot preserve the original caller.
+- **Approval still needed** — no expectation files changed here. At activation,
+  identify new [envelope vectors](../../impl/testdata/envelope-frames.json)
+  and each new Trace expectation in the issue with review links. Obtain first
+  human approval separately from execution agreement.
+
+## Staged implementation
+
+1. **Native TS and shared API.** Build the [Group operations](../../spec/embedding/batch-reload.md#group-operations)
+   with immutable plans, complete findings, reservation and recoverable
+   results. Stage [talk.ts](../../spec/embedding/talk.ts) and the
+   [shared interface](../../impl/ts/src/embedding.ts) together with native
+   and WASM support or explicit unsupported-feature handling. Exercise
+   direct Groups, the driver, original promises, AbortSignals and task
+   completions. A read must avoid flushing declarations or answers.
+2. **Zig Core, C and reactor.** Reserve installation, completion and
+   resolution capacity before acknowledging preparation. Include the
+   decision frame itself, release exchanges, Trace delivery, Reports and
+   final reply. Exercise a capped allocator even after another Group has
+   used the remaining memory. Pair [C declarations](../../impl/zig/include/talk.h)
+   with exports, ownership rules and API checks. Negotiate
+   `batch-reload-v1` only with the complete behaviour, including guest
+   destruction and independent Group progress.
+3. **TS/WASM and Elixir.** Run the same public scenarios against the
+   supporting reactor. Use separate exchanges across the Host transaction.
+   Preserve deferred Operation references until buffer ownership transfers.
+   Suppress scheduled work before calling Pump. Keep other Groups on an
+   Elixir owner responsive. Test a replacement caller recovering the id
+   after the first process dies. Check guest allocations after explicit
+   close. Update the pinned reactor and verify its digest.
+4. **Go and shared replay.** Activate [talk.go](../../spec/embedding/talk.go)
+   with its implementation and API comparisons. Cover contexts, concurrent
+   completions, C ownership and all replay paths. Keep cases staged here
+   until TS, TS/WASM, Zig/C and Go over Zig can run them. Then activate
+   shared cases, cross-Core Save and Restore and reviewed expectations.
+5. **Release verification.** Record the first supporting reactor, digest,
+   binding versions and test revisions in the issue. Run the prompt scenario
+   against the packaged TS and Elixir bindings and their pinned reactors.
+   Verify an older reactor explicitly refuses the new operation while
+   ordinary calls still work.
+
+### Deferred executable declarations and Data Files
+
+Follow the [Spec change-impact guide](../agents/spec-changes.md). Land these
+changes with the consumers that check them.
+
+- Define concrete result types, handle ownership, operation messages and
+  wire layouts from the [contract](../../spec/embedding/batch-reload.md#message-layer).
+  Update [envelope.toml](../../spec/data/envelope.toml), generated tables,
+  all four codecs and vectors together. Cover JSON, negotiated binary
+  layouts, missing support, malformed replies and resource failures.
+- Reconcile `busy`, `stale` and attempt errors with the result and error
+  channels. Add any new Host Error codes to [host-errors.toml](../../spec/data/host-errors.toml),
+  declarations, hand-written unions, C enum and Zig exports together.
+  `stale` is a preparation result with evidence.
+- Add the [publication input](../../spec/embedding/batch-reload.md#trace-and-replay)
+  to [corpus.toml](../../spec/data/corpus.toml) with the ordered replacements.
+  Extend exact source handling to nested sources. Regenerate Spec, Go and
+  Zig tables and enable the readers, writers and replay runners together.
+  Reuse the existing recorded prefix and per-Script outputs. No new save
+  section, opcode, grammar production or Cost Model change is needed.
+
+## Acceptance
+
+### Original caller across failure and retry
+
+Load `doors`, `weather` and `prompt` in that order. Give the first two
+Scripts replaceable sources. Let a Request to `prompt` suspend on a Host
+Operation and keep a second Run waiting on a deadline. Retain the original
+caller, Delivery id, Operation and pending handle where available. Queue
+messages with distinct arguments. Run once with the answer still held by
+the Host and submit it only after resolution. Run again with the answer
+already admitted to NorthTalk between two queued messages. Include a Request
+already in a changed Script's mailbox and check its original caller too.
+Exercise manual driving first, then automatic driving with controlled wakeups.
+
+1. Change `doors` and supply invalid `weather` source. Verify the diagnostic
+   and unchanged code, variables, queues, subscriptions and pending results.
+2. Correct the source, prepare, simulate definite World rollback and abort.
+   Check no release hook, answer drain, reply, clock read or timer firing.
+3. Prepare the same plan with a fresh id and publish after confirmed commit.
+   Publish a second compatible edit before the next Pump. Verify the new
+   Handlers see the messages in order, carried and added variables have the
+   expected values and the second Run keeps its original deadline.
+4. Pump normally. Observe exactly one result at the original caller, one
+   Host Operation invocation and no duplicated answer, cancellation or
+   external effect. Compare the next random draw, budgets, counters and
+   unaffected work with an uninterrupted control. A matching Report alone
+   cannot establish caller identity.
+
+### Adversarial cases
+
+Run with tracing on and off. Use binding tests for observables outside the
+Trace and shared cases for replayable behaviour.
+
+| Scenario | Expected observation |
+| --- | --- |
+| Bad later initialiser or kept mailbox over cap | No earlier publication, release, id consumption or leaked staging. Retry immediately. |
+| Comment edit with a Live Run in another Handler | Refuse the batch. Cover each Live Run status, held work and a cancellation awaiting drain. |
+| Same code, omitted Script, stopped Script, duplicate or unknown name | Leave matches and omissions alone. Refuse changed stopped Scripts and invalid names. Exercise an empty reservation too. |
+| Retained closure in another Script or nested capture | Warn with location and Home Script. A queued invocation before or after drain blocks replacement. |
+| Health changes from 63 to 57 during review | Carry 57. A new warning, changed dependency or affected Run instead returns `stale`. |
+| Release hook throws or submits new work | Invoke once per Grant in order. Refuse new admission with `busy`. Publish exactly once. |
+| Answer, failure, cancellation or deadline arrives while reserved | Preserve arrival order and original deadlines. No silent loss, automatic Pump error or early settlement. |
+| Lost caller reply before or after resolution | Recover by id. Repeat the same decision, reject the opposite one, retire the released id and reject delayed reuse. |
+| Unknown World outcome, then caller death | Keep the Group reserved. Another Group can Pump. Resolve explicitly or destroy and free host and guest staging. |
+| Failure injected at every allocation boundary | Fail before preparation succeeds or complete resolution with reserved resources. No partial publication. |
+| Save and replay across two publications before drain | Refuse Save while reserved. Record pending inputs once, one input per nonempty change and ordered outputs. Compare post-resolution execution and fingerprints across Cores. |

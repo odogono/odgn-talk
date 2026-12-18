@@ -186,6 +186,8 @@ IdList         ::= '[' ( Id ( ', ' Id )* )? ']'
 
 ### What is recorded, and when
 
+[Batch Reload](embedding/batch-reload.md#trace-and-replay) records only publication that changes code. Its rules for pending inputs, coordination calls and reservation refusals take precedence over the general worker and refusal rules below.
+
 A record is written when what it records happens, so a Trace is in the order the Core acted:
 
 - **Lifecycle records** follow the [scope and participant ordering](embedding/scoped-effects.md). A Host-successful opening/closing `call` is followed immediately by its `scope` acknowledgement, before result conversion or interruption; a malformed result still gives a scope acknowledgement. Automatic abandonment writes `call` with `automatic=yes`, then `scope` with `abandoned` or `failed`; failure writes `effect-failure` next. Hooks write `effect`, followed by `effect-failure` on failure. These precede the affected `seg`, `run`, `decided` or `stopped` records. Host detail strings are outside parity. On a fault, the existing `fault` record precedes the resulting cleanup records.

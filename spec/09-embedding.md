@@ -22,6 +22,8 @@ The Go embedding's module path is `northtalk.org/go`, with the public package na
 
 ## Threads and the input queue
 
+The [Batch Reload reservation](embedding/batch-reload.md#while-reserved) overrides ordinary admission and automatic driving for its Group until the Host resolves the attempt or destroys the Group.
+
 - **Queued calls:** `Deliver`, `Request`, `Broadcast`, `Decide`, `DecideBroadcast`, `Call`, `SetParent`, `Dispose`, `HoldTarget`, `ReleaseTarget`, `CancelTarget`, `RetireTarget`, `Stop`, `CancelRun`, `RewindRun`, `Revoke`, `Answer`, `Fail`, `RequestCharge` and `Settle`, and cancelling a `Request`, `Decide` or `Call` through its context or signal. They are safe from any goroutine. Each appends to the Group's input queue, calls `OnReady` and returns at once, with a delivery id where it has one.
 - **Host Objects:** `Object` and `ObjectByID` are safe from any goroutine and from inside a Pump, such as from a property `Get`. They don't queue: a handle is made, or found, at the call.
 - **Script names:** `ScriptNames` is safe from any goroutine and from inside a Pump. It gives the Group's Scripts' names in load order, so a Host helper that orders work by Script, such as a [notification router](09-embedding.md#the-notification-router), can read it while a Pump runs. It reads the Group without changing it, isn't a Host Input and adds no Trace line.
@@ -229,6 +231,8 @@ The [metering contract](embedding/metered-operations.md) defines declaration eli
 
 ### The Grant release hook
 
+During [Batch Reload publication](embedding/batch-reload.md#publication-and-abort), the reservation forbids new work from release hooks. Ordinary Reload keeps the admission rules below.
+
 A Capability may supply a **release hook**. The Core calls it synchronously when one Script's named Grant stops being effective, and the Host drops everything it holds for that owner. The `store` factory passes the implementation's release hook, which forwards to the router.
 
 The hook receives the Group's identity, the Script's name, the named Grant, its binding, the Group's last Clock reading and a **reason**:
@@ -383,6 +387,10 @@ An Object Kind may also declare an ordered, named Object Collection, which
 - **Stop** ends a Script: its running, parked and suspended Runs are discarded with no `finally`, and messages left in its mailbox are dropped ([chapter 6](06-errors-and-limits.md#cancellation-and-stop)).
 - **Forbidding suspension:** with `forbidSuspension`, a Script must hold no possible [Suspension Point](05-handlers-messages-and-scheduling.md#suspension-points): not in its own code, and not reached through a Handler it calls, imported ones included. Each one, or the call through which one is reached, is the load error `can't suspend here`. The option is off by default. Reload, Extend, Library replacement and restore keep it, so new code can't bring a Suspension Point in, and a Library replacement that would is refused as a whole ([ADR 0178](../docs/adr/0178-a-host-may-load-a-script-that-must-never-suspend.md)). A Host whose Scripts must answer within one Pump, such as one that keeps every wait in its own storage, sets it.
 - **Limits** are set per Script at load, and some can be tightened per Delivery ([chapter 6](06-errors-and-limits.md#limits)). In Go, a nonzero `LimitOverride` field always overrides; a zero field overrides only when its corresponding bit is marked in `Set` (for example, `Set: OverrideFuelPerRun` with `FuelPerRun: 0`). This preserves omitted numeric fields while allowing an explicit zero budget.
+
+## Batch Reload
+
+The [Batch Reload contract](embedding/batch-reload.md) defines the Group calls, findings, reservation, outcomes and Message Layer feature for coordinating replacement with a Host transaction. The [handoff](../docs/handoffs/2617-batch-reload.md) tracks activation of the checked declarations and catalogues.
 
 ## Capability Scopes and Segment-bound effects
 

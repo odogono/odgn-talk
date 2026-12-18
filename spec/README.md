@@ -42,6 +42,10 @@ Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-st
 
 [Causal Work cancellation](embedding/causal-work-cancellation.md) lets the Host end work by Root Delivery or Broadcast between Pumps. [ADR 0210](../docs/adr/0210-cancelling-causal-work-between-pumps.md) gives the rationale. The [handoff](../docs/handoffs/2596-causal-work-cancellation.md) tracks conformance review and supporting releases.
 
+## Batch Reload
+
+[Batch Reload](embedding/batch-reload.md) lets a Host coordinate changes to several Scripts with its own transaction between Pumps. [ADR 0213](../docs/adr/0213-batch-reload-preserves-every-live-run.md) explains why the original Group keeps every Live Run. The [handoff](../docs/handoffs/2617-batch-reload.md) lists staged declarations, formats and conformance cases.
+
 ## Broadcast drain Reports
 
 [Broadcast drain Reports](embedding/broadcast-drain.md) identify every recipient Delivery when a Broadcast drains. [ADR 0212](../docs/adr/0212-hosts-learn-all-broadcast-recipients-when-the-input-drains.md) explains the timing. The [handoff](../docs/handoffs/2607-broadcast-drain.md) tracks implementation and release.
