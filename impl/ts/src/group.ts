@@ -73,6 +73,7 @@ import { canonicalJSON, grantData } from './manifest';
 import {
   compareNames,
   encodeGroup,
+  retainedRunRecords,
   stateFingerprint,
   type GroupSnapshot,
 } from './group-snapshot';
@@ -113,7 +114,14 @@ import {
   type Library,
   type OperationRef,
 } from './library';
-import { refreshDeadline } from './driver-deadline';
+import { BatchReload, type Publication } from './batch-reload';
+import { reviewReload, type Replacement } from './reload-review';
+import type { ReloadCandidate, ReloadPlan } from './reload-types';
+import {
+  pauseDriving,
+  resumeDriving,
+  refreshDeadline,
+} from './driver-deadline';
 import { idList, recordLine, traceValue } from './trace';
 import { ScriptError as OpScriptError } from './operations';
 import {
@@ -1050,29 +1058,35 @@ export class TsGroup implements Group {
     return bytes;
   }
 
+  // Broadcast recipients are deliberately absent until the actual drain.
+  private admissionLines(input: QueuedInput): string[] {
+    const a = input.action;
+    const line =
+      a.k === 'broadcast'
+        ? recordLine(
+            a.decision ? 'decide-broadcast' : 'broadcast',
+            [a.id],
+            messageFields(a.m),
+            true,
+          )
+        : typeof input.line === 'string'
+          ? input.line
+          : input.line();
+    return a.k === 'refusal'
+      ? [line, recordLine('refused', [], [['code', JSON.stringify(a.code)]])]
+      : [line];
+  }
+
   private traceAdmissions(inputs: readonly QueuedInput[]) {
     for (const input of inputs) {
       if (input.traced) {
         continue;
       }
-      const a = input.action;
       input.traced = true;
-      this.trace?.(
-        a.k === 'broadcast'
-          ? recordLine(
-              a.decision ? 'decide-broadcast' : 'broadcast',
-              [a.id],
-              messageFields(a.m),
-              true,
-            )
-          : typeof input.line === 'string'
-            ? input.line
-            : input.line(),
-      );
-      if (a.k === 'refusal') {
-        this.trace?.(
-          recordLine('refused', [], [['code', JSON.stringify(a.code)]]),
-        );
+      if (this.trace) {
+        for (const line of this.admissionLines(input)) {
+          this.trace(line);
+        }
       }
     }
   }
@@ -1220,6 +1234,9 @@ export class TsGroup implements Group {
 
   /** Queued, and accepted only before the restored Group's first Pump. */
   settle(id: string, settlement: Settlement): Call<unknown> | undefined {
+    if ('adopt' in settlement || 'reissue' in settlement) {
+      this.requireUnreserved();
+    }
     const line = settleLine(id, settlement);
     const pending = this.pendingCall(id);
     if (!this.restored || !this.unsettled.has(id) || !pending) {
@@ -1312,6 +1329,7 @@ export class TsGroup implements Group {
    * amount or a second unresolved request is `invalid value`, with no id.
    */
   private requestCharge(call: string, fuel: number): ChargeRequest {
+    this.requireUnreserved();
     const valid = Number.isSafeInteger(fuel) && fuel >= 0;
     const eligible = this.issuedEligibility(call);
     const code =
@@ -1689,6 +1707,7 @@ export class TsGroup implements Group {
   }
 
   private queueCancelRun(name: string, id: string): void {
+    this.requireUnreserved();
     this.queueInput({
       urgent: true,
       line: recordLine('cancel-run', [id], [], true),
@@ -1697,6 +1716,7 @@ export class TsGroup implements Group {
   }
 
   private queueRewindRun(name: string, id: string): void {
+    this.requireUnreserved();
     this.queueInput({
       urgent: true,
       line: recordLine('rewind-run', [id], [], true),
@@ -1705,6 +1725,7 @@ export class TsGroup implements Group {
   }
 
   private queueStop(name: string, reason: string): void {
+    this.requireUnreserved();
     reason = text(reason).asText()!;
     this.queueInput({
       urgent: true,
@@ -1719,6 +1740,7 @@ export class TsGroup implements Group {
   }
 
   private queueRevoke(name: string, grant: string): void {
+    this.requireUnreserved();
     this.queueInput({
       line: recordLine('revoke', [name], [['grant', grant]], true),
       action: { k: 'revoke', name, grant },
@@ -2101,27 +2123,34 @@ export class TsGroup implements Group {
     }
   }
 
-  private releaseGrant(s: ScriptState, name: string, reason: ReleaseReason) {
+  private grantRelease(s: ScriptState, name: string, reason: ReleaseReason) {
     const grant = s.grants.get(name);
     if (!grant?.capability.release) {
       return;
     }
-    const cleaning = this.cleaning;
-    this.cleaning = true;
-    try {
-      grant.capability.release({
-        group: this,
-        scriptName: s.name,
-        grantName: name,
-        binding: grant.binding,
-        now: this.lastClock ?? 0n,
-        reason,
-      });
-    } catch {
-      // Host cleanup is infallible from the Core's perspective.
-    } finally {
-      this.cleaning = cleaning;
-    }
+    const release = grant.capability.release.bind(grant.capability, {
+      group: this,
+      scriptName: s.name,
+      grantName: name,
+      binding: grant.binding,
+      now: this.lastClock ?? 0n,
+      reason,
+    });
+    return () => {
+      const cleaning = this.cleaning;
+      this.cleaning = true;
+      try {
+        release();
+      } catch {
+        // Host cleanup is infallible from the Core's perspective.
+      } finally {
+        this.cleaning = cleaning;
+      }
+    };
+  }
+
+  private releaseGrant(s: ScriptState, name: string, reason: ReleaseReason) {
+    this.grantRelease(s, name, reason)?.();
   }
 
   private releaseGrants(s: ScriptState, reason: ReleaseReason) {
@@ -2279,7 +2308,14 @@ export class TsGroup implements Group {
           if (this.drainingTrace) {
             this.drainingTrace.push(line);
           } else {
-            options.trace!(line);
+            try {
+              options.trace!(line);
+            } catch (error) {
+              // Trace observers cannot veto a committed Batch Reload.
+              if (!this.batch.reserved) {
+                throw error;
+              }
+            }
           }
         }
       : undefined;
@@ -2321,6 +2357,10 @@ export class TsGroup implements Group {
       input.line += ` pc=${landing.pc}`;
     }
     this.pushInput(input);
+    if (this.batch.reserved) {
+      this.deferredReady++;
+      return;
+    }
     if (!notify) {
       return;
     }
@@ -2335,7 +2375,13 @@ export class TsGroup implements Group {
     }
   }
 
-  private worker() {
+  private requireUnreserved() {
+    if (this.batch.reserved) {
+      throw new HostError('reload busy');
+    }
+  }
+
+  private worker(coordination = false) {
     if (
       this.pumping ||
       this.cleaning ||
@@ -2343,6 +2389,9 @@ export class TsGroup implements Group {
       this.cancellingWork
     ) {
       throw new HostError('reentrant call');
+    }
+    if (!coordination) {
+      this.requireUnreserved();
     }
   }
 
@@ -2585,13 +2634,151 @@ export class TsGroup implements Group {
     }
   }
 
-  private replacement(
+  private deferredReady = 0;
+  private readonly batch = this.createBatchReload();
+
+  private createBatchReload(): BatchReload {
+    return new BatchReload(
+      (candidates, previous) => {
+        this.worker();
+        this.requireKnownEffects();
+        return reviewReload(
+          {
+            scripts: this.scripts,
+            inputs: this.inputs,
+            runs: this.liveRuns(),
+            records: () =>
+              retainedRunRecords({
+                scripts: this.scripts,
+                objects: this.objects,
+                libraries: this.libraryMap,
+                waits: this.waits,
+                accountingRows: this.accounting,
+              }),
+            check: (s, source) => {
+              const checked = this.checkReplacement(s, source, this.libraryMap);
+              return {
+                identity: checked.p.identity,
+                stage: () => ({
+                  s,
+                  ...this.replacement(
+                    s,
+                    source,
+                    'carry variables',
+                    this.libraryMap,
+                    [],
+                    true,
+                    checked,
+                  ),
+                }),
+              };
+            },
+          },
+          candidates,
+          previous,
+        );
+      },
+      (scripts, line) => {
+        // Freeze deferred Trace text before the Host commits. Later completions
+        // and cancellations enter with their own fully formatted input lines.
+        const prefix =
+          scripts.length && this.trace
+            ? this.inputs.map(input =>
+                input.traced ? [] : this.admissionLines(input),
+              )
+            : [];
+        const releases: (() => void)[] = [];
+        for (const {
+          replacement: { s },
+          grants,
+        } of scripts) {
+          for (const name of grants) {
+            const release = this.grantRelease(s, name, 'reload');
+            if (release) {
+              releases.push(release);
+            }
+          }
+        }
+        return () => this.publishReload(scripts, line, prefix, releases);
+      },
+      () => this.worker(true),
+      () => pauseDriving(this),
+      () => {
+        resumeDriving(this);
+        if (this.onReady) {
+          for (let i = 0; i < this.deferredReady; i++) {
+            queueMicrotask(this.onReady);
+          }
+        }
+        this.deferredReady = 0;
+      },
+    );
+  }
+
+  preflightReload(candidates: readonly ReloadCandidate[]) {
+    return this.batch.preflight(candidates);
+  }
+  prepareReload(plan: ReloadPlan, attemptId: string) {
+    this.worker();
+    return this.batch.prepare(plan, attemptId);
+  }
+  reloadAttempt(attemptId: string) {
+    this.worker(true);
+    return this.batch.query(attemptId);
+  }
+  releaseReloadAttempt(attemptId: string) {
+    this.worker(true);
+    this.batch.release(attemptId);
+  }
+
+  // Every changed Script has zero Runs. No participant rollback, abandonment,
+  // mailbox disposal or accounting flush belongs on this path.
+  private publishReload(
+    scripts: Publication[],
+    line: string,
+    prefix: string[][],
+    releases: (() => void)[],
+  ) {
+    if (!scripts.length) {
+      return;
+    }
+    this.cleaning = true;
+    try {
+      const length = this.inputs.length;
+      for (let i = 0; i < length; i++) {
+        const input = this.inputs[i]!;
+        if (input.traced) {
+          continue;
+        }
+        input.traced = true;
+        const lines = prefix[i];
+        if (lines) {
+          for (const text of lines) {
+            this.trace?.(text);
+          }
+        } else if (typeof input.line === 'string') {
+          this.trace?.(input.line);
+        }
+      }
+      this.trace?.(line);
+      for (const release of releases) {
+        release();
+      }
+      for (const { replacement } of scripts) {
+        this.installReplacement(replacement);
+      }
+      for (const { stopped } of scripts) {
+        this.trace?.(stopped);
+      }
+    } finally {
+      this.cleaning = false;
+    }
+  }
+
+  private checkReplacement(
     s: ScriptState,
     source: string,
-    carry: CarryOver,
-    libraries = this.libraryMap,
-    extensions: readonly string[] = [],
-    keepMailbox = false,
+    libraries: Map<string, Library>,
   ) {
     const grants = availableGrants(s);
     const p = prepare(
@@ -2607,7 +2794,22 @@ export class TsGroup implements Group {
         forbidSuspension: s.forbidSuspension,
       },
     );
-    const loaded = this.loadPrepared(s.name, p, s.limits);
+    return { p, grants };
+  }
+
+  private replacement(
+    s: ScriptState,
+    source: string,
+    carry: CarryOver,
+    libraries = this.libraryMap,
+    extensions: readonly string[] = [],
+    keepMailbox = false,
+    reviewed?: ReturnType<TsGroup['checkReplacement']>,
+  ) {
+    const { p, grants } =
+      reviewed ?? this.checkReplacement(s, source, libraries);
+    const traced = !reviewed;
+    const loaded = this.loadPrepared(s.name, p, s.limits, undefined, traced);
     const staged: ScriptState = {
       ...s,
       grants,
@@ -2662,13 +2864,15 @@ export class TsGroup implements Group {
       loaded.variablesSize() + (keepMailbox ? this.mailboxSize(s) : 0) >
         s.limits.persistentState
     ) {
-      this.trace?.(
-        recordLine(
-          'refused',
-          [],
-          [['code', JSON.stringify('state too large')]],
-        ),
-      );
+      if (traced) {
+        this.trace?.(
+          recordLine(
+            'refused',
+            [],
+            [['code', JSON.stringify('state too large')]],
+          ),
+        );
+      }
       throw new HostError('state too large');
     }
     return { loaded, units: staged.units, identity: staged.identity, grants };
@@ -2915,14 +3119,26 @@ export class TsGroup implements Group {
     this.applyExtension(s, source, p);
   }
 
+  private installReplacement({
+    s,
+    loaded,
+    units,
+    identity,
+    grants,
+  }: Replacement) {
+    s.loaded.live = false;
+    s.loaded = loaded;
+    s.identity = identity;
+    s.units = units;
+    s.grants = grants;
+    s.revoked.clear();
+    s.unbound.clear();
+    s.stopped = false;
+    delete s.stopReason;
+  }
+
   private replaceScripts(
-    replacements: {
-      grants: ReadonlyMap<string, Grant<unknown>>;
-      identity: string;
-      loaded: Loaded;
-      s: ScriptState;
-      units: SourceUnit[];
-    }[],
+    replacements: Replacement[],
     keepMailbox = false,
   ): Report[] {
     const previous = this.drainReports;
@@ -2953,15 +3169,8 @@ export class TsGroup implements Group {
       if (this.effectStateUnknown) {
         return reports;
       }
-      for (const { s, loaded, units, identity, grants } of replacements) {
-        s.loaded = loaded;
-        s.identity = identity;
-        s.units = units;
-        s.grants = grants;
-        s.revoked.clear();
-        s.unbound.clear();
-        s.stopped = false;
-        delete s.stopReason;
+      for (const replacement of replacements) {
+        this.installReplacement(replacement);
       }
     } finally {
       this.flushAccounting(reports);
@@ -3569,6 +3778,7 @@ export class TsGroup implements Group {
     ballot?: Ballot,
     fn?: Value,
   ): Delivery {
+    this.requireUnreserved();
     const notify = !this.combinedAdmission;
     this.combinedAdmission = false;
     requireArgs(
@@ -3576,6 +3786,11 @@ export class TsGroup implements Group {
       fn ? 'call' : `${record}('${m.name}')`,
       fn ? undefined : m.name,
     );
+    m = {
+      name: m.name,
+      args: m.args?.slice(),
+      limits: m.limits && { ...m.limits },
+    };
     const named = typeof to === 'string';
     const toText = () => (named ? to : traceValue(to.handle.value));
     // The Script it routes to at the call, whose mailbox depth it counts
@@ -3736,6 +3951,7 @@ export class TsGroup implements Group {
   }
 
   private queueBroadcast(m: Message, id: string, decision?: Decision) {
+    this.requireUnreserved();
     const record = decision ? 'decide-broadcast' : 'broadcast';
     requireArgs(m.args ?? [], `broadcast('${m.name}')`, m.name);
     if (!validMessageSelector(m.name, m.args?.length ?? 0)) {
@@ -3766,7 +3982,11 @@ export class TsGroup implements Group {
     }
     const action: Extract<InputAction, { k: 'broadcast' }> = {
       k: 'broadcast',
-      m,
+      m: {
+        name: m.name,
+        args: m.args?.slice(),
+        limits: m.limits && { ...m.limits },
+      },
       id,
       decision,
     };
@@ -4005,6 +4225,7 @@ export class TsGroup implements Group {
     args: Value[],
     o?: CancellationOptions & { limits?: LimitOverride },
   ): Requested {
+    this.requireUnreserved();
     requireValue(fn);
     requireArgs(args, 'call');
     const ref = fn.asFunction();
@@ -4048,6 +4269,7 @@ export class TsGroup implements Group {
     native: N,
     o?: { parent?: HostObject },
   ): HostObject<N> {
+    this.requireUnreserved();
     const key = `${kind.name}\u0000${id}`;
     if (this.objects.has(key)) {
       throw new HostError(
@@ -4125,6 +4347,7 @@ export class TsGroup implements Group {
 
   /** Queued. Refuses cycles and disposed children at admission and again at drain. */
   setParent(o: HostObject, parent: HostObject | undefined): void {
+    this.requireUnreserved();
     const child = this.held(o);
     const up = parent ? this.held(parent) : null;
     const line = recordLine(
@@ -4149,6 +4372,7 @@ export class TsGroup implements Group {
 
   /** Queued. Disposes an object: it stays a value, and sends to it raise `object gone`. */
   dispose(o: HostObject): void {
+    this.requireUnreserved();
     const state = this.held(o);
     this.queueInput({
       line: recordLine(
@@ -4179,6 +4403,7 @@ export class TsGroup implements Group {
     o: HostObject,
     control: 'hold' | 'release' | 'cancel' | 'retire',
   ) {
+    this.requireUnreserved();
     const state = this.held(o);
     const object = traceValue(o.value);
     // Work for a disposed object can still be queued at its parent, so a

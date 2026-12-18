@@ -6,7 +6,8 @@
 //
 // newDrivenGroup creates a Group with its readiness already wired to a driver.
 // Both work on either Core (ADR 0121), and import nothing from the TS Core.
-import { registerDeadline } from './driver-deadline';
+import { HostError } from './errors';
+import { deferPump, drivingPaused, registerDeadline } from './driver-deadline';
 import { nowMicros } from './dates';
 import type { Group } from './embedding';
 import type { GroupOptions, PumpOptions, PumpResult } from './group';
@@ -152,6 +153,10 @@ export const autoDrive = (group: Group, o: AutoDriveOptions = {}): Drive => {
       settle();
       return;
     }
+    if (deferPump(group, ready)) {
+      settle();
+      return;
+    }
     pumping = true;
     let again = false;
     try {
@@ -211,6 +216,9 @@ export const autoDrive = (group: Group, o: AutoDriveOptions = {}): Drive => {
   const close = (reason = 'Host shutdown'): Promise<void> => {
     if (closePromise) {
       return closePromise;
+    }
+    if (drivingPaused(group)) {
+      return Promise.reject(new HostError('reload busy'));
     }
     closing = true;
     stopped = false;

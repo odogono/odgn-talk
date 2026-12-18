@@ -40,6 +40,7 @@ pub fn status(err: anyerror) HostErrorCode {
         error.ReentrantCall => .reentrant_call,
         error.ClockBackwards => .clock_backwards,
         error.UnknownBroadcastAncestry => .unknown_broadcast_ancestry,
+        error.ReloadBusy => .reload_busy,
         error.EffectStateUnknown => .effect_state_unknown,
         else => .invalid_value,
     };
@@ -385,6 +386,7 @@ pub const HostErrorCode = enum(c_int) {
     out_of_memory,
     script_failed,
     unknown_broadcast_ancestry,
+    reload_busy,
 };
 
 // ---------------------------------------------------------------- Groups
@@ -898,6 +900,7 @@ pub fn hostCodeName(code: HostErrorCode) []const u8 {
         .invalid_checkpoint => "invalid checkpoint",
         .target_retired => "target retired",
         .unknown_broadcast_ancestry => "unknown broadcast ancestry",
+        .reload_busy => "reload busy",
         .err_limit => "limit",
         .err_mailbox_full => "mailbox full",
         .load_refused => "load error",

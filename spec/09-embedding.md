@@ -657,6 +657,7 @@ Host misuse known at admission is refused at the call that made it, as a `HostEr
 | `invalid checkpoint` | A checkpoint's routing state is missing, unreadable or doesn't match its Group save |
 | `target retired` | A Delivery, Request or Decision is addressed to a retired Host Object ([Target Retirement](embedding/target-retirement.md#host-sends)) |
 | `unknown broadcast ancestry` | A Broadcast selection could include work of uncertain origin in a [legacy save](embedding/causal-work-cancellation.md#save-and-restore) |
+| `reload busy` | A [Prepared Reload](embedding/batch-reload.md#while-reserved) reserves the Group against this operation |
 
 <!-- end -->
 

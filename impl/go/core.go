@@ -23,6 +23,7 @@ const (
 	InvalidCheckpoint        HostErrorCode = "invalid checkpoint"
 	TargetRetired            HostErrorCode = "target retired"
 	UnknownBroadcastAncestry HostErrorCode = "unknown broadcast ancestry"
+	ReloadBusy               HostErrorCode = "reload busy"
 )
 
 type Core struct {

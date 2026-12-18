@@ -164,6 +164,10 @@ export class WasmScript implements Script {
   }
 }
 
+const unsupportedBatchReload = (): never => {
+  throw new Error('talk.wasm lacks batch-reload-v1');
+};
+
 export class WasmGroup implements Group {
   readonly name: string;
   readonly #core: GroupCore;
@@ -628,6 +632,12 @@ export class WasmGroup implements Group {
       field(this.worker('state-fingerprint'), 'stateFingerprint'),
     );
   }
+
+  // Never emulate a transaction with sequential reloads on an older reactor.
+  preflightReload: Group['preflightReload'] = unsupportedBatchReload;
+  prepareReload: Group['prepareReload'] = unsupportedBatchReload;
+  reloadAttempt: Group['reloadAttempt'] = unsupportedBatchReload;
+  releaseReloadAttempt: Group['releaseReloadAttempt'] = unsupportedBatchReload;
 
   liveRuns(): LiveRun[] {
     if (!this.#session.liveRuns) {

@@ -56,6 +56,41 @@ Use `group.liveRuns()` between Pumps in either Core. Each detached row gives the
 
 The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
 
+## Batch Reload
+
+The native TS Core can [replace several Scripts together](../../spec/embedding/batch-reload.md)
+between Pumps. Each candidate supplies a Script name and complete source. Review
+`findings` and `changes` while play continues. A changed Script with a Live Run
+or outstanding Function Value invocation refuses the batch. Matching Scripts
+and omitted Scripts stay untouched. The WASM adapter currently throws
+`talk.wasm lacks batch-reload-v1` before sending any exchange. Shared Trace
+replay for the new input is still pending.
+
+Keep the attempt id outside the caller before preparation. In this example
+`commitWorld` belongs to the Host and reports a definite commit, a definite
+rollback or an unknown outcome.
+
+```ts
+const review = group.preflightReload([{ name: 'doors', source }]);
+if (review.status === 'ready' && accept(review.findings)) {
+  const attempt = group.prepareReload(review.plan, attemptId);
+  if (attempt.status === 'prepared') {
+    const outcome = await commitWorld(attempt.carried);
+    if (outcome === 'committed') attempt.publish();
+    if (outcome === 'rolled back') attempt.abort();
+  }
+}
+```
+
+A `stale` result requires a fresh review and leaves the id unused. While
+prepared, new work and manual Pumps throw `reload busy`. Automatic driving
+pauses. Existing completions and signal cancellations wait for the next Pump.
+If the transaction outcome is unknown, leave the Group reserved. Recover
+the handle or terminal result with `group.reloadAttempt(attemptId)` on the
+same live Group. Repeating the same decision returns the retained result.
+Once the Host has recorded it, `group.releaseReloadAttempt(attemptId)` frees
+that result and permanently retires the id. Attempts do not survive Restore.
+
 ## Broadcast recipients
 
 A [Broadcast drain Report](../../spec/embedding/broadcast-drain.md) lists the Delivery ids selected for a Broadcast or Broadcast Decision in Script load order, including an empty list if no Script qualifies. It precedes recipient outcomes and the aggregate Verdict. Save this mapping alongside the Group if you need it after Restore.

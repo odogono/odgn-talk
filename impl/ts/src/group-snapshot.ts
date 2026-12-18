@@ -72,8 +72,11 @@ export type GroupSnapshot = {
   waits: Waits<Running, ScriptState>;
 };
 
-/** A Group's save bytes. */
-export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
+type RunViewSource = Pick<
+  GroupSnapshot,
+  'scripts' | 'objects' | 'libraries' | 'waits' | 'accountingRows'
+>;
+const recordPlaces = (g: RunViewSource) => {
   const objectIndex = new Map<ObjectState, number>();
   for (const o of g.objects.values()) {
     objectIndex.set(o, objectIndex.size);
@@ -95,6 +98,16 @@ export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
     },
     object: o => (o ? objectIndex.get(o) : undefined),
   };
+  return { places, objectIndex, libraryList };
+};
+
+// Plain retained values without Save, effects checks, ids or Host bindings.
+export const retainedRunRecords = (g: RunViewSource) =>
+  runRecords(g, recordPlaces(g).places);
+
+/** A Group's save bytes. */
+export const encodeGroup = (g: GroupSnapshot): Uint8Array => {
+  const { places, objectIndex, libraryList } = recordPlaces(g);
   const values = new ValueWriter(objectIndex, places);
   const ref = (o: ObjectState | null | undefined) =>
     o ? objectIndex.get(o) : undefined;

@@ -179,3 +179,18 @@ export type { PeerImpl } from '../peer-capability';
 import { limitDefaults } from '../generated/machine';
 /** Chapter 9's default Limits, which the reactor shares. */
 export const defaultLimits = Object.freeze({ ...limitDefaults });
+export type {
+  ReloadCandidate,
+  ReloadChange,
+  ReloadClause,
+  ReloadHandlers,
+  ReloadFinding,
+  ReloadPlan,
+  ReloadReview,
+  ReloadPreflight,
+  PublishedReload,
+  AbortedReload,
+  PreparedReload,
+  ReloadPreparation,
+  ReloadAttempt,
+} from '../reload-types';

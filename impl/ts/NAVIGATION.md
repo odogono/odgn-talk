@@ -111,6 +111,13 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 - Tests and cases: [release tests](tests/grant-release.test.ts), [Reload tests](tests/reload.test.ts), [cancellation tests](tests/cancellation.test.ts), [Reload cases](../../corpus/reload/)
 - First check: `bun test impl/ts/tests/grant-release.test.ts impl/ts/tests/reload.test.ts`
 
+## Batch Reload
+
+- Start with [Group](src/group.ts) for `preflightReload`, `prepareReload`, `reloadAttempt` and `releaseReloadAttempt`. Follow [review](src/reload-review.ts) for findings and [coordination](src/batch-reload.ts) for `publish` and `abort`.
+- [Automatic driving](src/driver.ts) defers wakeups through [the reservation](src/driver-deadline.ts). The [WASM Group](src/wasm/group.ts) reports the missing feature before any exchange.
+- Rules and usage are in the [contract](../../spec/embedding/batch-reload.md) and [Host guide](README.md#batch-reload).
+- First check: `bun test impl/ts/tests/batch-reload.test.ts impl/ts/tests/embedding-api.test.ts`
+
 ## Public embedding API
 
 For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Compare [native](src/group.ts) and [WASM](src/wasm/group.ts) with the [shared tests](tests/live-runs.test.ts).

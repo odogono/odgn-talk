@@ -77,7 +77,8 @@ typedef enum talk_host_error_code {
     /* C only: talk_add's `+` raised a Script error, which talk.go returns as
      * a *ScriptError. It is in the call's talk_script_error. */
     TALK_SCRIPT_FAILED,
-    TALK_UNKNOWN_BROADCAST_ANCESTRY
+    TALK_UNKNOWN_BROADCAST_ANCESTRY,
+    TALK_RELOAD_BUSY
 } talk_host_error_code;
 
 typedef enum talk_kind {
