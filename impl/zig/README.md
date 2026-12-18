@@ -57,6 +57,14 @@ Call `talk_live_runs(g, &list)` between Pumps. A successful list owns every row,
 
 The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
 
+## Batch Reload
+
+C Hosts can [replace several Scripts together](../../spec/embedding/batch-reload.md) between Pumps. Call `talk_preflight_reload` and review the JSON findings and changes. A successful call with a null plan means the batch was refused. Keep a fresh attempt id before calling `talk_prepare_reload`. If it returns stale evidence, review a new plan. Free both kinds of owned evidence with `talk_owned_bytes_release`.
+
+While prepared, use the borrowed carried Values to finish the Host transaction. Call `talk_publish_reload` after commit or `talk_abort_reload` after definite non-commit. If the outcome is uncertain, keep the reservation and query `talk_reload_attempt` on the same Group. Repeating a decision returns the retained outcome. The next Pump processes buffered inputs.
+
+Prepared views expire on resolution. Publication Reports are borrowed until `talk_release_reload_attempt`, which retires the id. Release the plan separately with `talk_release_reload_plan`. Group destruction invalidates all views and handles. See the [C Host example](tests/talk_h_test.c) and [ownership rules](include/talk.h). The reactor does not yet advertise `batch-reload-v1`.
+
 ## Broadcast recipients
 
 A [Broadcast drain Report](../../spec/embedding/broadcast-drain.md) lists the Delivery ids selected for a Broadcast or Broadcast Decision in Script load order, including an empty list if no Script qualifies. It precedes recipient outcomes and the aggregate Verdict. Save this mapping alongside the Group if you need it after Restore.

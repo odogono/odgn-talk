@@ -4065,7 +4065,74 @@ static void live_membership_test(int traced) {
     memset(trace, 0, sizeof trace);
 }
 
+static void batch_trace(void *context, const char *line, size_t len) {
+    int *count = context;
+    if (len >= 14 && memcmp(line, "> batch-reload", 14) == 0) ++*count;
+}
+
+static void batch_reload_test(void) {
+    int publications = 0;
+    talk_core *core = talk_new();
+    talk_group *g = NULL;
+    talk_group_options options = {"g", 1, batch_trace, &publications, NULL, 0, 0};
+    expect(talk_new_group(core, &options, &g) == TALK_OK, "Batch Reload Group");
+    const char *source = "script variable n = 57\non go\nreturn n\nend go\n";
+    const char *next = "script variable n = 150\non go\nreturn n + 3\nend go\n";
+    talk_load_options load = {"s", 1, source, strlen(source), NULL, 0, false, NULL, NULL, 0, NULL, false};
+    talk_script *s = NULL;
+    expect(talk_load(g, &load, &s) == TALK_OK, "Batch Reload load");
+    talk_reload_candidate edit = {{"s", 1}, {"on", 2}};
+    talk_reload_plan *plan = NULL;
+    talk_owned_bytes evidence = {0};
+    expect(talk_preflight_reload(g, &edit, 1, &plan, &evidence) == TALK_OK && !plan && evidence.len, "refused with diagnostic evidence");
+    talk_owned_bytes_release(&evidence);
+    edit.source = (talk_id){next, strlen(next)};
+    expect(talk_preflight_reload(g, &edit, 1, &plan, &evidence) == TALK_OK && plan && evidence.len, "ready with plan");
+    talk_owned_bytes_release(&evidence);
+    talk_pending *pending = NULL;
+    talk_message msg = {"go", 2, NULL, 0, NULL};
+    expect(talk_script_request(s, &msg, NULL, &pending) == TALK_OK, "queue original Request");
+    talk_reload_view view = {0};
+    talk_id a = {"a", 1}, b = {"b", 1};
+    expect(talk_prepare_reload(g, plan, a, &view, &evidence) == TALK_OK && !view.handle && evidence.len, "new warning stales plan");
+    talk_owned_bytes_release(&evidence);
+    expect(talk_release_reload_plan(g, plan) == TALK_OK, "release stale plan");
+    expect(talk_reload_attempt(g, a, &view) == TALK_INVALID_VALUE, "stale did not claim id");
+    expect(talk_preflight_reload(g, &edit, 1, &plan, &evidence) == TALK_OK && plan, "review queued message");
+    talk_owned_bytes_release(&evidence);
+    expect(talk_prepare_reload(g, plan, a, &view, &evidence) == TALK_OK && view.handle && view.status == TALK_RELOAD_PREPARED, "prepare again");
+    expect(talk_reload_attempt(g, a, &view) == TALK_OK && view.carried_len == 1 && view.evidence.len, "recover preparation");
+    int64_t n = 0;
+    const talk_decimal *decimal = NULL;
+    expect(talk_value_as_dec(view.carried[0].value, &decimal) && talk_decimal_int64(decimal, &n) == TALK_OK && n == 57, "carried current value");
+    talk_pending *busy = NULL;
+    expect(talk_script_request_pump(s, &msg, 0, 0, NULL, NULL, &busy, NULL) == TALK_RELOAD_BUSY && !busy, "busy before combined admission");
+    expect(talk_save(g, &evidence) == TALK_RELOAD_BUSY && !evidence.len, "busy before Save");
+    expect(talk_release_reload_attempt(g, a) == TALK_RELOAD_BUSY, "no release before resolution");
+    expect(talk_abort_reload(view.handle, &view) == TALK_OK && view.status == TALK_RELOAD_ABORTED, "abort");
+    expect(talk_release_reload_attempt(g, a) == TALK_OK, "retire aborted attempt");
+    expect(talk_prepare_reload(g, plan, a, &view, &evidence) == TALK_INVALID_VALUE, "retired id refused");
+    expect(talk_prepare_reload(g, plan, b, &view, &evidence) == TALK_OK && view.handle, "revalidate after abort");
+    talk_prepared_reload *handle = view.handle;
+    expect(talk_publish_reload(handle, &view) == TALK_OK && view.status == TALK_RELOAD_PUBLISHED, "publish");
+    expect(talk_reload_attempt(g, b, &view) == TALK_OK && view.reports_len == 1 &&
+           view.reports[0].kind == TALK_REPORT_STOP && view.reports[0].as.stop.dropped_messages_len == 0, "recover stop Report");
+    expect(talk_publish_reload(handle, &view) == TALK_OK && publications == 1, "publish exactly once");
+    expect(talk_abort_reload(handle, &view) == TALK_INVALID_VALUE, "reject conflict");
+    expect(talk_release_reload_attempt(g, b) == TALK_OK && talk_publish_reload(handle, &view) == TALK_INVALID_VALUE, "retire published attempt");
+    expect(talk_release_reload_plan(g, plan) == TALK_OK, "release consumed plan");
+    expect(!talk_pending_done(pending) && talk_pump(g, 0, 0, NULL, NULL) == TALK_OK, "resume by ordinary Pump");
+    talk_value *result = NULL;
+    expect(talk_pending_result(pending, &result) == TALK_OK && talk_value_as_dec(result, &decimal) &&
+           talk_decimal_int64(decimal, &n) == TALK_OK && n == 60, "original caller sees new code and carried state");
+    talk_value_release(result);
+    talk_pending_release(pending);
+    talk_group_release(g);
+    talk_core_release(core);
+}
+
 int main(void) {
+    batch_reload_test();
     for (int traced = 0; traced <= 1; traced++) {
         live_doors_test(traced, 1);
         live_doors_test(traced, 0);

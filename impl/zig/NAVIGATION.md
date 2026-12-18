@@ -209,8 +209,10 @@ For [Batch Reload](../../spec/embedding/batch-reload.md), follow the internal
 [Stage and Attempts](src/machine/batch_reload.zig) through `build`, `reserve`
 and `resolve`. Ordinary Reload shares `installCode` and `grantOrder`.
 [Core tests](src/machine/batch_reload_test.zig) cover allocator failures,
-paused releases, recovery and buffered answers. The C API and reactor do
-not yet expose these operations.
+paused releases, recovery and buffered answers. Check [Preflight evidence](src/machine/reload_review.zig)
+for retained Values and warning identity. Follow [C views and reservations](src/batch_api.zig)
+and [the C Host test](tests/talk_h_test.c) for ownership and retry.
+The reactor does not yet negotiate Batch Reload.
 
 - Implementation: [compilation and reload](src/machine/compile.zig) (`load`, `reload`, `extend`, `replaceLibrary`, `addLibrary`), [machine](src/machine/machine.zig), [checker's inherited names](src/check/check.zig), [lowering](src/lower/lower.zig), [exports](src/talk.zig)
 - Rules: [Reload and extend](../../spec/10-save-and-restore.md#reload-and-extend), [code units](../../spec/08-the-abstract-machine-and-the-cost-model.md#code-units), [replacing a Library](../../spec/07-libraries-and-the-standard-library.md#registering-identity-and-replacing)

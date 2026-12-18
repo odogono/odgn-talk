@@ -3,4 +3,4 @@ type: feat
 scope: zig
 ---
 
-Stage Script replacements together in the Zig Core so publication preserves pending Requests and requires no new allocation for code installation.
+C Hosts can review and publish Script replacements together, recover a lost decision reply by attempt id and preserve pending Requests.

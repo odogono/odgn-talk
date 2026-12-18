@@ -982,13 +982,17 @@ pub fn runNumber(id: []const u8) u64 {
 
 /// Text in the Trace's quoted form.
 fn writeText(out: *std.Io.Writer, text: []const u8) void {
-    out.writeByte('"') catch {};
+    writeTextChecked(out, text) catch {};
+}
+
+fn writeTextChecked(out: *std.Io.Writer, text: []const u8) !void {
+    try out.writeByte('"');
     for (text) |c| switch (c) {
-        '"' => out.writeAll("\\\"") catch {},
-        '\\' => out.writeAll("\\\\") catch {},
-        else => out.writeByte(c) catch {},
+        '"' => try out.writeAll("\\\""),
+        '\\' => try out.writeAll("\\\\"),
+        else => try out.writeByte(c),
     };
-    out.writeByte('"') catch {};
+    try out.writeByte('"');
 }
 
 /// The Fuel a Run may still spend: what its Fuel per Run leaves, or in a
@@ -1262,13 +1266,17 @@ pub const override_fields = .{
 
 /// An override's Trace form: a map of its present limits.
 fn writeOverride(o: anytype, w: *std.Io.Writer) void {
-    w.writeAll(" limits={") catch {};
+    writeOverrideChecked(o, w) catch {};
+}
+
+fn writeOverrideChecked(o: anytype, w: *std.Io.Writer) !void {
+    try w.writeAll(" limits={");
     var first = true;
     inline for (override_fields) |f| if (@field(o, f.field)) |v| {
-        w.print("{s}{s}: {d}", .{ if (first) "" else ", ", f.ts, v }) catch {};
+        try w.print("{s}{s}: {d}", .{ if (first) "" else ", ", f.ts, v });
         first = false;
     };
-    w.writeAll("}") catch {};
+    try w.writeAll("}");
 }
 
 /// A Delivery's override of the per-Run limits it may tighten.
@@ -1548,6 +1556,8 @@ pub const Group = struct {
     on_ready: ?*const fn (?*anyopaque) callconv(.c) void = null,
     ready_context: ?*anyopaque = null,
     refused_charges: std.ArrayList(ChargeRefusal) = .empty,
+    // Only a detached Batch Reload compiler requests structured diagnostics.
+    load_diagnostics: ?*std.ArrayList(Diagnostic) = null,
     /// The Whose Hints of each unit whose latest lowering was refused.
     whose_hints: std.ArrayList(WhoseHint) = .empty,
     site_messages: std.ArrayList(SiteMessage) = .empty,
@@ -3125,8 +3135,11 @@ pub const Group = struct {
         g.input_lock.lock();
         defer g.input_lock.unlock();
         try g.inputs.ensureUnusedCapacity(g.gpa, 1);
-        const copy = try g.reload_attempts.takeCallId(g.gpa, id);
-        g.inputs.appendAssumeCapacity(.{ .settle = .{ .id = copy, .with = with } });
+        const reserved = g.reload_attempts.reservedCallId(id);
+        const copy = reserved orelse try g.gpa.dupe(u8, id);
+        errdefer if (reserved == null) g.gpa.free(copy);
+        try g.appendCompletion(.{ .settle = .{ .id = copy, .with = with } });
+        if (reserved != null) _ = g.reload_attempts.active.?.call_ids.remove(id);
     }
 
     pub fn releaseResume(g: *Group, with: Resume) void {
@@ -3213,7 +3226,7 @@ pub const Group = struct {
         return false;
     }
 
-    fn sealedCancellation(g: *const Group, input: Input) bool {
+    pub fn sealedCancellation(g: *const Group, input: Input) bool {
         return switch (input) {
             .cancel_delivery => |id| g.decided.contains(id),
             .cancel_broadcast => |id| g.decided_broadcasts.contains(id),
@@ -3236,110 +3249,116 @@ pub const Group = struct {
 
     pub fn writeInput(g: *Group, input: Input) void {
         const out = g.trace orelse return;
+        g.writeInputTo(out, input) catch {};
+    }
+
+    /// A staged Trace must surface formatting failure before the Host
+    /// commits. Ordinary Trace output remains best effort.
+    pub fn writeInputTo(g: *Group, out: *std.Io.Writer, input: Input) !void {
         switch (input) {
             .deliver => |d| if (d.delivery.function) |f| {
                 // A Host call of a Function Value.
-                out.print("> call-value d{d} fn=", .{d.delivery.id}) catch {};
-                display.writeTrace(out, f) catch {};
-                writeArgs(out, d.delivery.args);
-                if (d.delivery.limits) |o| o.write(out);
+                try out.print("> call-value d{d} fn=", .{d.delivery.id});
+                try display.writeTrace(out, f);
+                try writeArgsChecked(out, d.delivery.args);
+                if (d.delivery.limits) |o| try writeOverrideChecked(o, out);
             } else {
-                out.print("> {s}", .{if (d.delivery.decision) "decide" else if (d.delivery.request) "request" else "deliver"}) catch {};
+                try out.print("> {s}", .{if (d.delivery.decision) "decide" else if (d.delivery.request) "request" else "deliver"});
                 // A refused Delivery never had an id.
-                if (d.delivery.id > 0) out.print(" d{d}", .{d.delivery.id}) catch {};
-                out.writeAll(" to=") catch {};
-                if (d.delivery.target) |o| display.writeTrace(out, o.value) catch {} else out.writeAll(d.script) catch {};
-                out.print(" message={s}", .{d.delivery.message}) catch {};
+                if (d.delivery.id > 0) try out.print(" d{d}", .{d.delivery.id});
+                try out.writeAll(" to=");
+                if (d.delivery.target) |o| try display.writeTrace(out, o.value) else try out.writeAll(d.script);
+                try out.print(" message={s}", .{d.delivery.message});
                 if (d.delivery.args.len > 0) {
-                    out.writeAll(" args=[") catch {};
+                    try out.writeAll(" args=[");
                     for (d.delivery.args, 0..) |v, i| {
-                        if (i > 0) out.writeAll(", ") catch {};
-                        display.writeTrace(out, v) catch {};
+                        if (i > 0) try out.writeAll(", ");
+                        try display.writeTrace(out, v);
                     }
-                    out.writeAll("]") catch {};
+                    try out.writeAll("]");
                 }
-                if (d.delivery.limits) |o| o.write(out);
+                if (d.delivery.limits) |o| try writeOverrideChecked(o, out);
             },
             .settle => |x| switch (x.with) {
                 .answer => |a| {
-                    out.print("> answer {s} value=", .{x.id}) catch {};
-                    display.writeTrace(out, a.value) catch {};
-                    if (a.fuel > 0) out.print(" fuel={d}", .{a.fuel}) catch {};
+                    try out.print("> answer {s} value=", .{x.id});
+                    try display.writeTrace(out, a.value);
+                    if (a.fuel > 0) try out.print(" fuel={d}", .{a.fuel});
                 },
                 .failed => |f| {
-                    out.print("> fail {s} error=", .{x.id}) catch {};
-                    const shown = failureMap(g.gpa, f) catch null;
-                    defer if (shown) |v| v.release();
-                    if (shown) |v| display.writeTrace(out, v) catch {};
+                    try out.print("> fail {s} error=", .{x.id});
+                    const shown = try failureMap(g.gpa, f);
+                    defer shown.release();
+                    try display.writeTrace(out, shown);
                 },
-                else => out.print("> fail {s} error={{}}", .{x.id}) catch {},
+                else => try out.print("> fail {s} error={{}}", .{x.id}),
             },
             .settlement => |x| {
-                out.print("> settle {s} how={s}", .{ x.id, @tagName(x.how) }) catch {};
+                try out.print("> settle {s} how={s}", .{ x.id, @tagName(x.how) });
                 if (x.with) |w| switch (w) {
                     .answer => |a| {
-                        out.writeAll(" value=") catch {};
-                        display.writeTrace(out, a.value) catch {};
+                        try out.writeAll(" value=");
+                        try display.writeTrace(out, a.value);
                     },
                     .failed => |f| {
-                        out.writeAll(" error=") catch {};
-                        const shown = failureMap(g.gpa, f) catch null;
-                        defer if (shown) |v| v.release();
-                        if (shown) |v| display.writeTrace(out, v) catch {};
+                        try out.writeAll(" error=");
+                        const shown = try failureMap(g.gpa, f);
+                        defer shown.release();
+                        try display.writeTrace(out, shown);
                     },
                     else => {},
                 };
             },
             .set_parent => |x| {
-                out.writeAll("> set-parent object=") catch {};
-                display.writeTrace(out, x.object.value) catch {};
-                out.writeAll(" parent=") catch {};
-                if (x.parent) |p| display.writeTrace(out, p.value) catch {} else out.writeAll("nothing") catch {};
+                try out.writeAll("> set-parent object=");
+                try display.writeTrace(out, x.object.value);
+                try out.writeAll(" parent=");
+                if (x.parent) |p| try display.writeTrace(out, p.value) else try out.writeAll("nothing");
             },
             .hold_target, .cancel_target, .retire_target => |x| {
-                out.print("> {s}-target object=", .{switch (input) {
+                try out.print("> {s}-target object=", .{switch (input) {
                     .hold_target => "hold",
                     .cancel_target => "cancel",
                     else => "retire",
-                }}) catch {};
-                display.writeTrace(out, x.object.value) catch {};
-                if (x.blocked) out.writeAll(" blocked=yes") catch {};
+                }});
+                try display.writeTrace(out, x.object.value);
+                if (x.blocked) try out.writeAll(" blocked=yes");
             },
             .release_target => |o| {
-                out.writeAll("> release-target object=") catch {};
-                display.writeTrace(out, o.value) catch {};
+                try out.writeAll("> release-target object=");
+                try display.writeTrace(out, o.value);
             },
             .dispose => |o| {
-                out.writeAll("> dispose object=") catch {};
-                display.writeTrace(out, o.value) catch {};
+                try out.writeAll("> dispose object=");
+                try display.writeTrace(out, o.value);
             },
-            .charge_request => |q| out.print("> charge-request {s} {s} fuel={d}", .{ q.call, q.id, q.fuel }) catch {},
-            .revoke => |x| out.print("> revoke {s} grant={s}", .{ x.script, x.grant }) catch {},
-            .cancel_run => |id| out.print("> cancel-run {s}", .{id}) catch {},
-            .rewind_run => |id| out.print("> rewind-run {s}", .{id}) catch {},
+            .charge_request => |q| try out.print("> charge-request {s} {s} fuel={d}", .{ q.call, q.id, q.fuel }),
+            .revoke => |x| try out.print("> revoke {s} grant={s}", .{ x.script, x.grant }),
+            .cancel_run => |id| try out.print("> cancel-run {s}", .{id}),
+            .rewind_run => |id| try out.print("> rewind-run {s}", .{id}),
             .stop => |x| {
-                out.print("> stop {s} reason=", .{x.script}) catch {};
-                writeText(out, x.reason);
+                try out.print("> stop {s} reason=", .{x.script});
+                try writeTextChecked(out, x.reason);
             },
-            .cancel_delivery => |id| out.print("> cancel-delivery d{d}", .{id}) catch {},
-            .cancel_broadcast => |id| out.print("> cancel-delivery b{d}", .{id}) catch {},
-            .charge_refusal => |x| writeChargeRefusal(out, x),
+            .cancel_delivery => |id| try out.print("> cancel-delivery d{d}", .{id}),
+            .cancel_broadcast => |id| try out.print("> cancel-delivery b{d}", .{id}),
+            .charge_refusal => |x| try writeChargeRefusalChecked(out, x),
             .broadcast => |b| {
-                out.print("> {s}", .{if (b.decision) "decide-broadcast" else "broadcast"}) catch {};
+                try out.print("> {s}", .{if (b.decision) "decide-broadcast" else "broadcast"});
                 // A refused Broadcast never had an id.
-                if (b.id > 0) out.print(" b{d}", .{b.id}) catch {};
-                out.print(" message={s}", .{b.message}) catch {};
-                writeArgs(out, b.args);
-                if (b.limits) |o| o.write(out);
+                if (b.id > 0) try out.print(" b{d}", .{b.id});
+                try out.print(" message={s}", .{b.message});
+                try writeArgsChecked(out, b.args);
+                if (b.limits) |o| try writeOverrideChecked(o, out);
                 const recipients = b.recipients orelse &.{};
                 if (recipients.len > 0) {
-                    out.writeAll(" recipients=[") catch {};
-                    for (recipients, 0..) |r, i| out.print("{s}{s}:d{d}", .{ if (i > 0) ", " else "", r.script.name, r.delivery }) catch {};
-                    out.writeAll("]") catch {};
+                    try out.writeAll(" recipients=[");
+                    for (recipients, 0..) |r, i| try out.print("{s}{s}:d{d}", .{ if (i > 0) ", " else "", r.script.name, r.delivery });
+                    try out.writeAll("]");
                 }
             },
         }
-        out.writeAll("\n") catch {};
+        try out.writeAll("\n");
     }
 
     /// A Pump: the queued inputs are written and drained, due timers fire,
@@ -3490,7 +3509,15 @@ pub const Group = struct {
             .settle, .cancel_delivery, .cancel_broadcast => {},
             else => try g.checkAdmission(),
         }
-        try g.inputs.append(g.gpa, input);
+        try g.inputs.ensureUnusedCapacity(g.gpa, 1);
+        try g.appendCompletion(input);
+    }
+
+    /// Called under input_lock, after reserving the queue slot. Ownership
+    /// transfers only once the staged Trace can include this completion.
+    fn appendCompletion(g: *Group, input: Input) Allocator.Error!void {
+        if (g.reload_attempts.active) |stage| try stage.record(input);
+        g.inputs.appendAssumeCapacity(input);
     }
 
     pub fn requestCharge(g: *Group, id: []const u8, fuel: i64) !*capabilities.ChargeRequest {
@@ -3558,9 +3585,13 @@ pub const Group = struct {
     }
 
     fn writeChargeRefusal(out: anytype, x: ChargeRefusal) void {
-        out.print("> charge-request {s} fuel=", .{x.call}) catch {};
-        if (x.valid) out.print("{d}", .{x.fuel}) catch {} else out.writeAll("\"invalid\"") catch {};
-        out.print("\nrefused code=\"{s}\"", .{x.code}) catch {};
+        writeChargeRefusalChecked(out, x) catch {};
+    }
+
+    fn writeChargeRefusalChecked(out: anytype, x: ChargeRefusal) !void {
+        try out.print("> charge-request {s} fuel=", .{x.call});
+        if (x.valid) try out.print("{d}", .{x.fuel}) else try out.writeAll("\"invalid\"");
+        try out.print("\nrefused code=\"{s}\"", .{x.code});
     }
 
     fn drainCharge(g: *Group, q: *capabilities.ChargeRequest) !void {
@@ -4066,8 +4097,11 @@ pub const Group = struct {
         if (how == .adopt) if (g.waits.callById(id)) |c| if (!c.adoptable) return error.NotAdoptable;
         try r.settled.ensureUnusedCapacity(g.gpa, 1);
         try g.inputs.ensureUnusedCapacity(g.gpa, 1);
-        const own = try g.reload_attempts.takeCallId(g.gpa, id);
-        g.inputs.appendAssumeCapacity(.{ .settlement = .{ .id = own, .how = how, .with = with } });
+        const reserved = g.reload_attempts.reservedCallId(id);
+        const own = reserved orelse try g.gpa.dupe(u8, id);
+        errdefer if (reserved == null) g.gpa.free(own);
+        try g.appendCompletion(.{ .settlement = .{ .id = own, .how = how, .with = with } });
+        if (reserved != null) _ = g.reload_attempts.active.?.call_ids.remove(id);
         // The settled list borrows the pending list's id.
         for (r.pending.items) |p| if (std.mem.eql(u8, p, id)) r.settled.appendAssumeCapacity(p);
     }
@@ -11352,13 +11386,17 @@ fn retained(r: Resume) u64 {
 
 /// Writes ` args=[…]`, or nothing for no arguments.
 fn writeArgs(out: *std.Io.Writer, args: []const *Value) void {
+    writeArgsChecked(out, args) catch {};
+}
+
+fn writeArgsChecked(out: *std.Io.Writer, args: []const *Value) !void {
     if (args.len == 0) return;
-    out.writeAll(" args=[") catch {};
+    try out.writeAll(" args=[");
     for (args, 0..) |v, i| {
-        if (i > 0) out.writeAll(", ") catch {};
-        display.writeTrace(out, v) catch {};
+        if (i > 0) try out.writeAll(", ");
+        try display.writeTrace(out, v);
     }
-    out.writeAll("]") catch {};
+    try out.writeAll("]");
 }
 
 const grammar = @import("../generated/grammar.zig").grammar;

@@ -716,6 +716,7 @@ pub const Group = struct {
     flushing: bool = false,
     scripts: std.ArrayList(*Script) = .empty,
     pending: std.ArrayList(*Pending) = .empty,
+    reload_handles: std.StringHashMapUnmanaged(*@import("batch_api.zig").Handle) = .empty,
     deciding: std.ArrayList(*Deciding) = .empty,
     /// The name it was made with.
     name: []const u8 = "",
@@ -989,7 +990,7 @@ fn takeReports(g: *Group) ?*Reports {
     return out;
 }
 
-fn viewReports(held: *machine.report.Reports) ![]Report {
+pub fn viewReports(held: *machine.report.Reports) ![]Report {
     const a = held.arena.allocator();
     const out = try a.alloc(Report, held.list.items.len);
     for (held.list.items, out) |r, *o| o.* = switch (r) {
@@ -1116,6 +1117,7 @@ fn chargeView(request: []const u8, call: []const u8, fuel: u64, status_: caps.Ch
 pub export fn talk_call_request_charge(c: *Call, fuel: i64, out: *?*caps.ChargeRequest) HostErrorCode {
     out.* = null;
     const g: *machine.Group = @ptrCast(@alignCast(c.owner orelse c.group orelse return .invalid_value));
+    g.checkAdmission() catch return .reload_busy;
     if (!c.request_eligible or c.automatic) {
         g.refuseCharge(c.id, fuel, fuel >= 0 and fuel <= 9_007_199_254_740_991, "invalid value");
         return .invalid_value;
@@ -1335,6 +1337,9 @@ export fn talk_group_release(g: ?*Group) void {
     const gpa = group.core.gpa;
     group.leavePause();
     group.dropCrossing();
+    var handles = group.reload_handles.valueIterator();
+    while (handles.next()) |h| group.group.gpa.destroy(h.*);
+    group.reload_handles.deinit(group.group.gpa);
     group.group.deinit();
     group.out.deinit();
     group.memory.deinit(); // Cached Value nodes go back last.
@@ -1370,6 +1375,7 @@ export fn talk_load(g: *Group, o: *const LoadOptions, out: *?*Script) HostErrorC
         return status(err);
     };
     if (g.group.fatal) return .effect_state_unknown;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     const name = bytes(o.name, o.name_len) catch return .invalid_value;
@@ -1433,6 +1439,7 @@ const Asking = enum { deliver, request, decide };
 
 fn queue(s: *Script, m: *const Message, how: Asking, id: ?*Buffer, n_out: *u64) HostErrorCode {
     const g = s.group;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     const name = bytes(m.name, m.name_len) catch return .invalid_value;
     const args: []const *Value = if (m.args_len == 0) &.{} else (m.args orelse return .invalid_value)[0..m.args_len];
@@ -1453,9 +1460,10 @@ fn queue(s: *Script, m: *const Message, how: Asking, id: ?*Buffer, n_out: *u64) 
     for (owned, args) |*x, v| x.* = v.retain();
     defer g.core.gpa.free(owned);
     g.group.override = override;
-    const n = (if (how == .decide) g.group.decide(s.name, name, owned) else g.group.deliver(s.name, name, owned, how == .request)) catch {
+    defer g.group.override = null;
+    const n = (if (how == .decide) g.group.decide(s.name, name, owned) else g.group.deliver(s.name, name, owned, how == .request)) catch |err| {
         for (owned) |v| v.release();
-        return .out_of_memory;
+        return status(err);
     };
     n_out.* = n;
     if (id) |b| {
@@ -1503,6 +1511,7 @@ export fn talk_script_request(s: *Script, m: *const Message, id: ?*Buffer, out: 
 /// this Group didn't make is TALK_INVALID_VALUE; a stale one runs nothing.
 export fn talk_group_call(g: *Group, f: *Value, args: ?[*]const *Value, len: usize, limits: ?*const LimitOverride, id: ?*Buffer, out: *?*Pending) HostErrorCode {
     out.* = null;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     if (f.data != .function or g.group.codeOfValue(f) == null) return .invalid_value;
     const given: []const *Value = if (len == 0) &.{} else (args orelse return .invalid_value)[0..len];
@@ -1522,12 +1531,13 @@ export fn talk_group_call(g: *Group, f: *Value, args: ?[*]const *Value, len: usi
         return .err_mailbox_full;
     };
     g.group.override = override;
+    defer g.group.override = null;
     const owned = g.core.gpa.alloc(*Value, given.len) catch return .out_of_memory;
     defer g.core.gpa.free(owned);
     for (owned, given) |*x, v| x.* = v.retain();
-    const n = g.group.callFunctionValue(f, owned) catch {
+    const n = g.group.callFunctionValue(f, owned) catch |err| {
         for (owned) |v| v.release();
-        return .out_of_memory;
+        return status(err);
     };
     if (id) |b| {
         const text = id_text.alloc(allocator, "", "d", n) catch return .out_of_memory;
@@ -1648,6 +1658,7 @@ fn checkPumpWorker(g: *Group, seconds: i64, micros: i32, o: ?*const PumpOptions)
         g.flush();
         return status(err);
     };
+    g.group.checkAdmission() catch return .reload_busy;
     return .ok;
 }
 
@@ -1667,6 +1678,8 @@ pub const CancelCausalWorkResult = extern struct {
 
 export fn talk_cancel_causal_work(g: *Group, ids: ?[*]const Id, len: usize, out: *CancelCausalWorkResult) HostErrorCode {
     out.* = .{};
+    g.group.checkWorker() catch |e| return status(e);
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     const input: []const Id = if (len == 0) &.{} else (ids orelse return .invalid_value)[0..len];
@@ -1843,6 +1856,7 @@ export fn talk_replace_library(g: *Group, l: *machine.Library, carry: CarryOver,
         g.flush();
         return status(err);
     };
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     defer giveReports(g, reports);
@@ -1876,6 +1890,7 @@ export fn talk_replace_library(g: *Group, l: *machine.Library, carry: CarryOver,
 pub export fn talk_save(g: *Group, out: *Buffer) HostErrorCode {
     out.* = .{};
     g.group.checkWorker() catch |err| return status(err);
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     g.group.flushChargeRefusals();
@@ -2154,6 +2169,7 @@ export fn talk_settle(g: *Group, id: ?[*]const u8, len: usize, st: *const Settle
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     const call_id = bytes(id, len) catch return .invalid_value;
+    if (st.adopt or st.reissue) g.group.checkAdmission() catch return .reload_busy;
     const chosen = @as(u8, @intFromBool(st.answer != null)) + @intFromBool(st.fail != null) + @intFromBool(st.reissue) + @intFromBool(st.adopt);
     if (chosen != 1) return .invalid_value;
     const how: machine.How = if (st.answer != null) .answer else if (st.fail != null) .fail else if (st.reissue) .reissue else .adopt;
@@ -3963,28 +3979,40 @@ fn sqliteCapability(c: *Core, impl: *const SqliteImpl, costs: ?*const Costs, per
 
 fn settle(c: *Call, with: machine.Resume) HostErrorCode {
     const g: *machine.Group = @ptrCast(@alignCast(c.group orelse return .unknown_call));
-    g.settle(c.id, with) catch return .out_of_memory;
+    g.settle(c.id, with) catch |err| {
+        g.releaseResume(with);
+        return status(err);
+    };
     if (c.starting) g.answered_starting.store(true, .release);
     return .ok;
 }
 
 export fn talk_call_answer(c: *Call, v: *Value) HostErrorCode {
+    if (c.group == null) return .unknown_call;
+    const previous = group_allocator.GroupAllocator.beginSubmission(c.gpa);
+    defer group_allocator.GroupAllocator.endStaging(previous);
     return settle(c, .{ .answer = .{ .value = v.retain(), .fuel = 0 } });
 }
 
 export fn talk_call_answer_with_cost(c: *Call, v: *Value, fuel: i64) HostErrorCode {
+    if (c.group == null) return .unknown_call;
+    const previous = group_allocator.GroupAllocator.beginSubmission(c.gpa);
+    defer group_allocator.GroupAllocator.endStaging(previous);
     if (fuel < 0) return .invalid_value;
     return settle(c, .{ .answer = .{ .value = v.retain(), .fuel = @intCast(fuel) } });
 }
 
 export fn talk_call_fail(c: *Call, e: ?*const ScriptError) HostErrorCode {
+    if (c.group == null) return .unknown_call;
+    const previous = group_allocator.GroupAllocator.beginSubmission(c.gpa);
+    defer group_allocator.GroupAllocator.endStaging(previous);
     const failure = e orelse return settle(c, .broken);
     // The Group frees them, so its allocator makes them.
     const code = c.gpa.dupe(u8, bytes(failure.code, failure.code_len) catch return .invalid_value) catch return .out_of_memory;
-    const message: ?[]const u8 = if (failure.message == null) null else c.gpa.dupe(u8, bytes(failure.message, failure.message_len) catch return .invalid_value) catch {
+    const message: ?[]const u8 = if (failure.message) |ptr| c.gpa.dupe(u8, ptr[0..failure.message_len]) catch {
         c.gpa.free(code);
         return .out_of_memory;
-    };
+    } else null;
     return settle(c, .{ .failed = .{ .code = code, .message = message, .data = if (failure.data) |d| d.retain() else null } });
 }
 
@@ -4283,6 +4311,7 @@ export fn talk_object_shape(k: *const objects.Kind, out: *?*Shape) HostErrorCode
 /// its kind is TALK_DUPLICATE_OBJECT_ID.
 export fn talk_group_object(g: *Group, kind: *const objects.Kind, id: ?[*]const u8, id_len: usize, native: ?*anyopaque, out: *?*objects.Object) HostErrorCode {
     out.* = null;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     const text = bytes(id, id_len) catch return .invalid_value;
     if (!std.unicode.utf8ValidateSlice(text)) return .invalid_value;
@@ -4295,6 +4324,7 @@ export fn talk_group_object(g: *Group, kind: *const objects.Kind, id: ?[*]const 
 /// one TALK_INVALID_VALUE, and a refused call makes no object.
 export fn talk_group_object_with_parent(g: *Group, kind: *const objects.Kind, id: ?[*]const u8, id_len: usize, native: ?*anyopaque, parent: ?*objects.Object, out: *?*objects.Object) HostErrorCode {
     out.* = null;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     const text = bytes(id, id_len) catch return .invalid_value;
     if (!std.unicode.utf8ValidateSlice(text)) return .invalid_value;
@@ -4334,6 +4364,7 @@ export fn talk_value_as_object(g: *Group, v: *const Value, out: *?*objects.Objec
 /// Queues SetParent; a cycle is TALK_PARENT_CYCLE and a disposed child
 /// TALK_INVALID_VALUE at the call. A NULL parent ends the chain.
 export fn talk_set_parent(g: *Group, o: *objects.Object, parent: ?*objects.Object) HostErrorCode {
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     if (!g.owns(o)) return .wrong_group;
     if (parent) |p| if (!g.owns(p)) return .wrong_group;
@@ -4344,6 +4375,7 @@ export fn talk_set_parent(g: *Group, o: *objects.Object, parent: ?*objects.Objec
 
 export fn talk_script_revoke(s: *Script, name: ?[*]const u8, len: usize) HostErrorCode {
     const g = s.group;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     const n = bytes(name, len) catch return .invalid_value;
     g.group.revoke(s.name, n) catch |err| return status(err);
@@ -4352,6 +4384,7 @@ export fn talk_script_revoke(s: *Script, name: ?[*]const u8, len: usize) HostErr
 
 export fn talk_script_stop(s: *Script, reason: ?[*]const u8, len: usize) HostErrorCode {
     const g = s.group;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     const why = bytes(reason, len) catch return .invalid_value;
     if (!std.unicode.utf8ValidateSlice(why)) return .invalid_value;
@@ -4376,6 +4409,7 @@ export fn talk_script_reload(s: *Script, source: ?[*]const u8, len: usize, carry
         g.flush();
         return status(err);
     };
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     defer giveReports(g, reports);
@@ -4405,6 +4439,7 @@ export fn talk_script_extend(s: *Script, source: ?[*]const u8, len: usize) HostE
         g.flush();
         return status(err);
     };
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     const src = bytes(source, len) catch return .invalid_value;
@@ -4423,6 +4458,7 @@ export fn talk_script_extend(s: *Script, source: ?[*]const u8, len: usize) HostE
 /// its next Host crossing, and that Pump returns `rewound` at once.
 export fn talk_script_rewind_run(s: *Script, id: ?[*]const u8, len: usize) HostErrorCode {
     const g = s.group;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     const run = bytes(id, len) catch return .invalid_value;
     g.group.rewindRunInput(run) catch |err| return status(err);
@@ -4431,6 +4467,7 @@ export fn talk_script_rewind_run(s: *Script, id: ?[*]const u8, len: usize) HostE
 
 export fn talk_script_cancel_run(s: *Script, id: ?[*]const u8, len: usize) HostErrorCode {
     const g = s.group;
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     const run = bytes(id, len) catch return .invalid_value;
     g.group.cancelRunInput(run) catch |err| return status(err);
@@ -4450,6 +4487,7 @@ export fn talk_cancel_delivery(g: *Group, id: ?[*]const u8, len: usize) HostErro
 }
 
 fn targetControl(g: *Group, o: *objects.Object, action: machine.TargetControl) HostErrorCode {
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     if (!g.owns(o)) return .wrong_group;
     g.group.targetControl(o, action) catch |err| return status(err);
@@ -4468,6 +4506,7 @@ export fn talk_retire_target(g: *Group, o: *objects.Object) HostErrorCode {
     return targetControl(g, o, .retire);
 }
 export fn talk_dispose(g: *Group, o: *objects.Object) HostErrorCode {
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     if (!g.owns(o)) return .wrong_group;
     g.group.dispose(o) catch |err| return status(err);
@@ -4475,6 +4514,7 @@ export fn talk_dispose(g: *Group, o: *objects.Object) HostErrorCode {
 }
 
 fn queueTo(g: *Group, to: *objects.Object, m: *const Message, how: Asking, id: ?*Buffer, n_out: *u64) HostErrorCode {
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     if (!g.owns(to)) return .wrong_group;
     const name = bytes(m.name, m.name_len) catch return .invalid_value;
@@ -4495,9 +4535,10 @@ fn queueTo(g: *Group, to: *objects.Object, m: *const Message, how: Asking, id: ?
     for (owned, args) |*x, v| x.* = v.retain();
     defer g.core.gpa.free(owned);
     g.group.override = override;
-    const n = (if (how == .decide) g.group.decideTo(to, name, owned) else g.group.deliverTo(to, name, owned, how == .request)) catch {
+    defer g.group.override = null;
+    const n = (if (how == .decide) g.group.decideTo(to, name, owned) else g.group.deliverTo(to, name, owned, how == .request)) catch |err| {
         for (owned) |v| v.release();
-        return .out_of_memory;
+        return status(err);
     };
     n_out.* = n;
     if (id) |b| {
@@ -4523,6 +4564,7 @@ export fn talk_decide(g: *Group, to: *objects.Object, m: *const Message, id: ?*B
 }
 
 fn queueBroadcast(g: *Group, m: *const Message, decision: bool, id: ?*Buffer, n_out: *u64) HostErrorCode {
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     const name = bytes(m.name, m.name_len) catch return .invalid_value;
     const args: []const *Value = if (m.args_len == 0) &.{} else (m.args orelse return .invalid_value)[0..m.args_len];
@@ -4537,9 +4579,10 @@ fn queueBroadcast(g: *Group, m: *const Message, decision: bool, id: ?*Buffer, n_
     for (owned, args) |*x, v| x.* = v.retain();
     defer g.core.gpa.free(owned);
     g.group.override = override;
-    const n = g.group.broadcast(name, owned, decision) catch {
+    defer g.group.override = null;
+    const n = g.group.broadcast(name, owned, decision) catch |err| {
         for (owned) |v| v.release();
-        return .out_of_memory;
+        return status(err);
     };
     n_out.* = n;
     if (id) |b| {
@@ -4725,6 +4768,7 @@ export fn talk_add_library(g: *Group, l: *machine.Library) HostErrorCode {
         g.flush();
         return status(err);
     };
+    g.group.checkAdmission() catch return .reload_busy;
     if (g.memory.refused) return .out_of_memory;
     defer g.flush();
     g.group.addLibrary(l) catch |err| return status(err);

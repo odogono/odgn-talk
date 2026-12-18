@@ -586,6 +586,17 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
             return null;
         }
 
+        fn diagnostic(g: *Group, label: []const u8, code: []const u8, start: anytype, end: anytype) !void {
+            if (g.load_diagnostics) |items| try items.append(g.gpa, .{
+                .code = code,
+                .line = @intCast(start.line),
+                .column = @intCast(start.column),
+                .end_line = @intCast(end.line),
+                .end_column = @intCast(end.column),
+            });
+            g.write("diag {s} code=\"{s}\" pos={d}:{d} end={d}:{d}\n", .{ label, code, start.line, start.column, end.line, end.column });
+        }
+
         /// Checks and lowers parsed code in `a`, writing its `diag` records
         /// under `label`: null when refused, with how many in `refused`. A
         /// successful lowering releases the parse storage before keeping code.
@@ -601,7 +612,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                 .failure => |d| {
                     const p = lines.position(d.offset);
                     const e = lines.position(d.end);
-                    g.write("diag {s} code=\"{s}\" pos={d}:{d} end={d}:{d}\n", .{ label, d.code.spelling(), p.line, p.column, e.line, e.column });
+                    try diagnostic(g, label, d.code.spelling(), p, e);
                     refused.* = 1;
                     return null;
                 },
@@ -619,7 +630,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                 for (diagnostics.items) |d| {
                     const p = d.position(&lines);
                     const e = d.endPosition(&lines);
-                    g.write("diag {s} code=\"{s}\" pos={d}:{d} end={d}:{d}\n", .{ label, d.code.spelling(), p.line, p.column, e.line, e.column });
+                    try diagnostic(g, label, d.code.spelling(), p, e);
                     if (d.whose_name) |n| try addWhoseHint(g, label, p.line, p.column, t.text(n));
                     if (d.message) |m| try addSiteMessage(g, label, p.line, p.column, d.code, m);
                 }
@@ -637,7 +648,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                 for (oversized) |p| {
                     // At the literal's opening `<`.
                     const at = try rangeAtPosition(scratch, lines.source, p, .operand);
-                    g.write("diag {s} code=\"pattern too large\" pos={d}:{d} end={d}:{d}\n", .{ label, p.line, p.column, at.end.line, at.end.column });
+                    try diagnostic(g, label, "pattern too large", p, at.end);
                 }
                 for (unit.values) |v| if (v == .value) v.value.release();
                 refused.* = oversized.len;
@@ -696,7 +707,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                     // `initialiser failed`, at the raising instruction.
                     v.release();
                     const at = try rangeAtPosition(g.gpa, source, run.raised_at, .operator);
-                    g.write("diag {s} code=\"initialiser failed\" pos={d}:{d} end={d}:{d}\n", .{ label, at.start.line, at.start.column, at.end.line, at.end.column });
+                    try diagnostic(g, label, "initialiser failed", at.start, at.end);
                     return false;
                 },
                 else => {},
@@ -706,7 +717,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
             defer scratch.deinit();
             if (try checkDefaultShapes(scratch.allocator(), g.gpa, unit, definitions)) |bad_at| {
                 const at = try rangeAtPosition(g.gpa, source, bad_at, .operand);
-                g.write("diag {s} code=\"bad default\" pos={d}:{d} end={d}:{d}\n", .{ label, at.start.line, at.start.column, at.end.line, at.end.column });
+                try diagnostic(g, label, "bad default", at.start, at.end);
                 return false;
             }
             return true;

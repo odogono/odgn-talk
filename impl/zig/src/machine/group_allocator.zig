@@ -36,7 +36,28 @@ pub fn freeFrameBuffer(gpa: Allocator, comptime T: type, buffer: []T) void {
     } else gpa.free(buffer);
 }
 
+// Detached Batch Reload work is transactional. A failed allocation on
+// this worker unwinds its private resources. Other threads and Groups
+// retain the ordinary sticky refusal policy.
+threadlocal var staging: ?*GroupAllocator = null;
+
 pub const GroupAllocator = struct {
+    pub fn beginStaging(self: *GroupAllocator) ?*GroupAllocator {
+        const previous = staging;
+        staging = self;
+        return previous;
+    }
+
+    pub fn beginSubmission(a: Allocator) ?*GroupAllocator {
+        if (a.vtable != &vtable) return staging;
+        const self: *GroupAllocator = @ptrCast(@alignCast(a.ptr));
+        return self.beginStaging();
+    }
+
+    pub fn endStaging(previous: ?*GroupAllocator) void {
+        staging = previous;
+    }
+
     parent: Allocator,
     lock: @import("queue_lock.zig").Lock = .{},
     cap: usize,
@@ -122,7 +143,7 @@ pub const GroupAllocator = struct {
     /// Whether `more` bytes fit under the cap, recording a refusal if not.
     fn admit(self: *GroupAllocator, more: usize) bool {
         if (more > self.cap - self.used) {
-            self.refused = true;
+            if (staging != self) self.refused = true;
             return false;
         }
         return true;
@@ -161,7 +182,7 @@ pub const GroupAllocator = struct {
         if (len > self.cap - self.used) self.flushCaches();
         if (!self.admit(len)) return null;
         const p = self.parent.rawAlloc(len, alignment, ret_addr) orelse {
-            self.refused = true;
+            if (staging != self) self.refused = true;
             return null;
         };
         self.grew(len);

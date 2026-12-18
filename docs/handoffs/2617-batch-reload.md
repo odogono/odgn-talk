@@ -12,8 +12,9 @@
 - **Implemented** — the specification, ADR, glossary, acceptance plan,
   [native TypeScript operations](../../impl/ts/README.md#batch-reload), shared
   TS interface and [`reload busy` Host error](../../spec/data/host-errors.toml).
+  The [Zig Core and C API](../../impl/zig/README.md#batch-reload) support review, preparation, resolution and recovery.
   The WASM adapter refuses Batch Reload before sending an exchange.
-- **Remaining work** — stages 2–5 below, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
+- **Remaining work** — the reactor portion of stage 2 and stages 3–5 below, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
   Keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
   A Group replacement via Restore cannot preserve the original caller.
