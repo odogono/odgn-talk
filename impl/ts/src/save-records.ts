@@ -256,6 +256,7 @@ export type ResumeRecord<V> =
   | { k: 'cancelled' }
   | { k: 'lost' }
   | { k: 'limited' }
+  | { k: 'alloc limited' }
   | { k: 'revoked' }
   | { k: 'join won'; member: number };
 export type WaitedRecord = {
@@ -452,6 +453,7 @@ const resumeTags = [
   'limited',
   'revoked',
   'join won',
+  'alloc limited',
 ] as const;
 const joinModeTags = ['all', 'first', 'each'] as const;
 const inputTags = [

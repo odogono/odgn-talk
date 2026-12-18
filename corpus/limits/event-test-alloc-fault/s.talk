@@ -1,0 +1,9 @@
+on watch
+  wait for
+    when ping s where (s & s & s & s) is "" then
+      return 1
+  end wait
+end watch
+
+on ping s
+end ping

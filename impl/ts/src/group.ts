@@ -3577,7 +3577,10 @@ export class TsGroup implements Group {
       this.writeRecords(waiter.running, records);
       if (fired) {
         this.waits.endWaiter(s, waiter);
-        this.seal(delivery, { verdict: 'allowed' });
+        // A test that couldn't cover its charge doesn't take a Decision.
+        if (fired.k === 'event') {
+          this.seal(delivery, { verdict: 'allowed' });
+        }
         this.ready(s, waiter.running, fired);
       }
     }

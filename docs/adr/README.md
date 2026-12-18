@@ -204,3 +204,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0211: Hosts can read Live Runs without adding a Host Input](0211-hosts-can-read-live-runs-without-adding-a-host-input.md)
 - [0212: Hosts learn all Broadcast recipients when the input drains](0212-hosts-learn-all-broadcast-recipients-when-the-input-drains.md)
 - [0213: Batch Reload preserves every Live Run in the original Script Group](0213-batch-reload-preserves-every-live-run.md)
+- [0214: Guard tests run within the waiting Run's limits](0214-guard-tests-run-within-the-waiting-runs-limits.md)

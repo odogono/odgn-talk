@@ -262,36 +262,59 @@ describe('wait-for event-test Fuel', () => {
     ]);
   });
 
-  test('uncapped event tests fault an over-limit waiting Run only after it resumes', () => {
+  test("an event test runs within its waiting Run's Fuel, which faults at its wait", () => {
     const trace: string[] = [];
     const group = newGroup({ name: 'g', trace: line => trace.push(line) });
     const script = group.load({ name: 's', source: watcher });
-    script.deliver({ name: 'watch', limits: { fuelPerRun: 14 } });
+    // The watcher reaches its wait at 14, leaving 6 for a 7-Fuel test.
+    script.deliver({ name: 'watch', limits: { fuelPerRun: 20 } });
     group.pump(0n);
 
     script.deliver({ name: 'ping', args: [num(-1)] });
-    expect(group.pump(0n, { fuelCap: 1 }).fuelUsed).toBe(7);
-    expect(script.counters().faults).toBe(0);
-    group.pump(0n);
-    expect(script.counters().faults).toBe(0);
+    const observed = group.pump(0n);
+    // The refused test takes no further branch and doesn't fire the wait;
+    // the waiting Run faults at its `wait for`, within its limit (ADR 0214).
+    expect(operationalReports(observed.reports)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ run: 's/r2', outcome: 'completed' }),
+        expect.objectContaining({
+          kind: 'run end',
+          run: 's/r1',
+          outcome: 'limit fault',
+          limit: 'fuel',
+          fuel: 19,
+        }),
+      ]),
+    );
+    expect(trace.find(line => line.startsWith('fault s/r1 '))).toBe(
+      'fault s/r1 limit=fuel at=s:2 pos=2:3',
+    );
+    expect(trace.some(line => line.startsWith('abandon '))).toBe(false);
+  });
 
-    script.deliver({ name: 'ping', args: [num(1)] });
-    expect(group.pump(0n, { fuelCap: 1 }).fuelUsed).toBe(12);
-    expect(script.counters().faults).toBe(0);
-    const resumed = group.pump(0n);
-    expect(operationalReports(resumed.reports)).toContainEqual(
-      expect.objectContaining({
-        kind: 'run end',
-        run: 's/r1',
-        outcome: 'limit fault',
-        limit: 'fuel',
-        fuel: 14 + 7 + 12,
-      }),
-    );
-    expect(trace.find(line => line.startsWith('fault s/r1 '))).toContain(
-      'pos=2:3',
-    );
-    expect(resumed.fuelUsed).toBe(7);
+  test('a pending event-test fault survives save and restore', () => {
+    const group = newGroup({ name: 'g' });
+    const script = group.load({ name: 's', source: watcher });
+    script.deliver({ name: 'watch', limits: { fuelPerRun: 20 } });
+    group.pump(0n);
+    script.deliver({ name: 'ping', args: [num(-1)] });
+    // The cap stops the Pump after observation, before the waiter's turn.
+    group.pump(0n, { fuelCap: 1 });
+    expect(group.inspect().scripts[0]!.runs[0]).toMatchObject({
+      id: 's/r1',
+      status: 'ready',
+    });
+    const { group: copy } = restore(group.save(), {
+      name: 'copy',
+      libraries: [],
+      grants: () => undefined,
+      resolve: () => undefined,
+      onMismatch: 'reject',
+    });
+    const ended = (g: typeof group) =>
+      operationalReports(g.pump(0n).reports).filter(r => r.kind === 'run end');
+    expect(ended(copy)).toEqual(ended(group));
+    expect(script.counters().faults).toBe(1);
   });
 
   test('full restore preserves observation debt, awakened waiters and replay order', () => {

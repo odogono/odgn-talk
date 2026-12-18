@@ -189,7 +189,7 @@ defmodule NorthTalk.FaultTest do
       assert detail =~ format
     end
 
-    assert Artifact.save_format() == "zig/8"
+    assert Artifact.save_format() == "zig/9"
   end
 
   test "the compiled module is cached once per digest, whatever its path" do

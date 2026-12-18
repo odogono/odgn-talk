@@ -48,7 +48,7 @@ const magic = "NTSV";
 /// Version 8 adds Broadcast ancestry and the recorded input prefix for
 /// Causal Work cancellation (sections 16 and 17, ADR 0210).
 /// Earlier versions read without them.
-pub const format_version: u32 = 8;
+pub const format_version: u32 = 9;
 
 /// The sections, by tag; all but sources, suspension and recorded inputs are
 /// required.
@@ -1019,7 +1019,7 @@ const Saving = struct {
             .join_failed, .join_won => |i| try s.o.int(i),
             // This Core keeps no Host-only failure detail.
             .broken => try s.o.flag(false),
-            .timeout, .woke, .joined, .unparked, .cancelled, .lost, .limited, .revoked => {},
+            .timeout, .woke, .joined, .unparked, .cancelled, .lost, .limited, .revoked, .alloc_limited => {},
         }
     }
 
@@ -2034,7 +2034,7 @@ const Restoring = struct {
                 _ = try r.i.optStr();
                 break :blk .broken;
             },
-            inline .timeout, .woke, .joined, .unparked, .cancelled, .lost, .limited, .revoked => |x| x,
+            inline .timeout, .woke, .joined, .unparked, .cancelled, .lost, .limited, .revoked, .alloc_limited => |x| x,
         };
     }
 

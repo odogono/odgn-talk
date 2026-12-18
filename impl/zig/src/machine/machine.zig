@@ -590,13 +590,17 @@ pub const Resume = union(enum) {
     cancelled,
     /// A restored call no settlement reached by the first Pump.
     lost,
-    /// A reissued call whose `Charge` the Run couldn't cover: it faults at
-    /// the call.
+    /// A reissued call whose `Charge` the Run couldn't cover, or a `wait
+    /// for` test that couldn't cover its Fuel: it faults at the call or the
+    /// wait (ADR 0214).
     limited,
     /// A reissued call through a Grant the restore couldn't re-bind.
     revoked,
     /// A member of its `wait for first of` Join succeeded: its index, from 0.
     join_won: usize,
+    /// A `wait for` test that couldn't cover its allocation: it faults at
+    /// the wait on Allocation per Run (ADR 0214). Last, as save tag 17.
+    alloc_limited,
 };
 
 pub const Failure = struct { code: []const u8, message: ?[]const u8, data: ?*Value };
@@ -995,10 +999,10 @@ fn writeText(out: *std.Io.Writer, text: []const u8) void {
 /// cancelled Run's cleanup, what its Cleanup Budget leaves.
 /// The `scanned` a Shape check may reach before it stops (#2523): the Fuel
 /// left, as its charge could not be paid past it. A Run's charges fault
-/// only when charged and at its base (see `execute`), so an initialiser's
-/// checks, and a nested Run's, run whole.
+/// only when charged (see `execute`), so an initialiser's checks run whole;
+/// a `wait for` test's are held to its Run's Fuel (ADR 0214).
 pub fn shapeScanLimit(run: *const Run) ?u64 {
-    return if (run.charged and run.base == 0) fuelLeft(run) else null;
+    return if (run.charged) fuelLeft(run) else null;
 }
 
 pub fn fuelLeft(run: *const Run) u64 {
@@ -1021,7 +1025,9 @@ const FastBounds = struct {
 
     fn of(g: *const Group, run: *const Run, charged: bool) FastBounds {
         const unbounded = std.math.maxInt(u64);
-        if (run.base != 0) return .{ .charged = charged, .preempt_at = unbounded, .fuel_ceiling = unbounded, .alloc_ceiling = unbounded };
+        // A `wait for` test, at a base, isn't preempted but is held to its
+        // Run's Fuel and allocation (ADR 0214).
+        if (run.base != 0) return .{ .charged = charged, .preempt_at = unbounded, .fuel_ceiling = if (run.cleanup_from) |from| from +| run.limits.cleanup_budget else run.limits.fuel_per_run, .alloc_ceiling = run.limits.alloc_per_run };
         // `preemption` stops a Run once its Stretch, `fuel - segment_fuel`,
         // reaches what the slice or cap leaves.
         var preempt_at: u64 = unbounded;
@@ -4509,9 +4515,11 @@ pub const Group = struct {
         } else at_wait: {
             const frame = &run.frames.items[run.frames.items.len - 1];
             const pc = frame.pc - 1;
-            break :at_wait g.limitFault(run, .fuel, unitName(run, frame), pc, unitOf(run, frame).code[pc]);
+            const limit: Fault = if (how == .resumed_alloc_limited) .alloc else .fuel;
+            break :at_wait g.limitFault(run, limit, unitName(run, frame), pc, unitOf(run, frame).code[pc]);
         };
-        if (fault.abandon) |id| g.write("abandon {s}\n", .{id});
+        // A `wait for` has no call to abandon.
+        if (fault.abandon) |id| if (id.len > 0) g.write("abandon {s}\n", .{id});
         switch (fault.end) {
             .segment => try g.endSegment(s, run, end),
             .run => {},
@@ -4570,7 +4578,7 @@ pub const Group = struct {
         switch (with) {
             .woke => return null,
             // resumeRun handles these before any wait's value.
-            .unparked, .cancelled, .limited => unreachable,
+            .unparked, .cancelled, .limited, .alloc_limited => unreachable,
             .lost => return try g.resumeRaise(run, pc, ins, g.raise("call lost", &.{})),
             .revoked => {
                 const where = [_]model.Pair{
@@ -5118,7 +5126,16 @@ pub const Group = struct {
         defer message.release();
         for (waits.items) |p| {
             if (blockedTarget(s, p.run.delivery)) continue;
-            const branch = try g.eventMatch(p, d) orelse continue;
+            const matched = try g.eventMatch(p, d) orelse continue;
+            const branch = switch (matched) {
+                .branch => |b| b,
+                // A test that couldn't cover its charge faults its Run at
+                // the wait, and takes no Decision (ADR 0214).
+                .limited => |limit| {
+                    try g.ready(p, if (limit == .alloc) .alloc_limited else .limited);
+                    continue;
+                },
+            };
             const binds: u32 = switch (g.eventEntry(p).branches[branch - 1]) {
                 .when => |w| @intCast(w.binds.len),
                 .after => 0,
@@ -5282,9 +5299,12 @@ pub const Group = struct {
         return p.run.script.unitIn(p.event.?.library).events[p.event.?.entry];
     }
 
-    /// The number of the first `when` branch of a pending `wait for` that
-    /// a message matches, having bound its names, or null.
-    fn eventMatch(g: *Group, p: *Pending, d: Delivery) !?u32 {
+    /// What a message does to a pending `wait for`: fires its first `when`
+    /// branch that matches, by number, having bound its names; stops at a
+    /// test that couldn't cover its charge; or, as null, neither.
+    const EventMatch = union(enum) { branch: u32, limited: Fault };
+
+    fn eventMatch(g: *Group, p: *Pending, d: Delivery) !?EventMatch {
         const run = p.run;
         const event = p.event.?;
         const unit = run.script.unitIn(event.library);
@@ -5307,7 +5327,11 @@ pub const Group = struct {
                 if (!std.mem.eql(u8, sender[0..end], from.data.text)) continue;
             };
             if (w.body) |body| {
-                const values = try g.eventTest(run, event.library, body, d.args, held.when.captures) orelse continue;
+                const values = switch (try g.eventTest(run, event.library, body, d.args, held.when.captures)) {
+                    .bound => |v| v,
+                    .failed => continue,
+                    .limited => |limit| return .{ .limited = limit },
+                };
                 defer values.release();
                 const frame = &run.frames.items[run.frames.items.len - 1];
                 for (w.binds, values.data.list) |slot, v| {
@@ -5315,14 +5339,18 @@ pub const Group = struct {
                     frame.locals[slot] = v.retain();
                 }
             }
-            return @intCast(number);
+            return .{ .branch = @intCast(number) };
         }
         return null;
     }
 
+    const EventTest = union(enum) { bound: *Value, failed, limited: Fault };
+
     /// Runs a `when` branch's test body on its waiting Run, which it
-    /// charges: the values its names bind, or null if it fails.
-    fn eventTest(g: *Group, run: *Run, library: ?*Library, body: u32, args: []const *Value, captures: []const *Value) !?*Value {
+    /// charges, within what the Run has left of its Fuel and allocation:
+    /// the values its names bind, a failure, or the limit it couldn't
+    /// cover (ADR 0214). Any other limit only fails the test.
+    fn eventTest(g: *Group, run: *Run, library: ?*Library, body: u32, args: []const *Value, captures: []const *Value) !EventTest {
         const base = run.frames.items.len;
         try g.pushFrameIn(run, library, body, args);
         const frame = &run.frames.items[base];
@@ -5337,12 +5365,13 @@ pub const Group = struct {
         const outcome = try g.execute(run, true);
         g.meter(run.script).add(run.fuel - fuel);
         return switch (outcome) {
-            .returned => |v| v,
+            .returned => |v| .{ .bound = v },
             .errored => |e| blk: {
                 e.release();
-                break :blk null;
+                break :blk .failed;
             },
-            else => null,
+            .faulted => |limit| if (limit == .fuel or limit == .alloc) .{ .limited = limit } else .failed,
+            else => .failed,
         };
     }
 
@@ -7918,9 +7947,9 @@ pub const Group = struct {
                     .passed, .vetoed => true,
                     else => false,
                 };
-                const over: ?Fault = if (run.base > 0)
-                    null
-                else if (ending and g.persistentState(run.script) > run.script.limits.persistent_state)
+                // A `wait for` test, run at a base, is held to its Run's
+                // Fuel and allocation (ADR 0214) but measures no state.
+                const over: ?Fault = if (run.base == 0 and ending and g.persistentState(run.script) > run.script.limits.persistent_state)
                     .persistent
                 else if (cost.fuel > fuelLeft(run))
                     .fuel
@@ -8318,7 +8347,7 @@ pub const Group = struct {
                 // A write it can't pay for faults before it writes, so the
                 // rollback doesn't see it.
                 var none: costs.Measures = .{};
-                if (run.base == 0 and run.clause_fuel + costs.chargeInstruction(.store_var, &none).fuel > fuelLeft(run)) return g.faultOn(.fuel);
+                if (run.clause_fuel + costs.chargeInstruction(.store_var, &none).fuel > fuelLeft(run)) return g.faultOn(.fuel);
                 const s: usize = @intCast(ops[0].int);
                 run.script.variables[s].release();
                 run.script.variables[s] = pop(frame);
@@ -10699,7 +10728,6 @@ pub const Group = struct {
     /// the instruction's effects become observable. Resumed Runs have
     /// already paid.
     fn coverCharge(g: *Group, run: *const Run, before: costs.Charge) error{LimitFault}!void {
-        if (run.base != 0) return;
         if (before.fuel + run.clause_fuel > fuelLeft(run)) return g.faultOn(.fuel);
         if (run.alloc + before.alloc > run.limits.alloc_per_run) return g.faultOn(.alloc);
     }

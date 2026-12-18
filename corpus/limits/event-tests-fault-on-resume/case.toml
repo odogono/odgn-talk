@@ -1,5 +1,6 @@
-# Event tests are uncapped against the waiting Run, and fault only at its
-# next resumed instruction, even if its limit was exceeded while waiting.
+# An event test runs within what its waiting Run has left of its Fuel. One
+# that can't cover a charge stops, and the waiting Run faults at its
+# `wait for` when it next takes its turn (ADR 0214).
 kind = "trace"
 
 [versions]

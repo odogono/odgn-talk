@@ -117,7 +117,7 @@ pub fn bind(comptime machine: type) type {
         /// Charges `unwind` for frames a search leaves, as part of the charge of
         /// the instruction driving it, which faults if the Run can't cover it.
         pub fn chargeUnwind(g: *Group, run: *Run, fuel: u64) ?Outcome {
-            if (run.base == 0 and fuel > fuelLeft(run)) {
+            if (fuel > fuelLeft(run)) {
                 const d = g.driving;
                 return limitFault(g, run, .fuel, d.unit, d.pc, d.ins);
             }
@@ -770,6 +770,12 @@ pub fn bind(comptime machine: type) type {
         /// bindings restored, its pending calls abandoned and its frames gone.
         /// Nothing of the instruction's charge is made.
         pub fn limitFault(g: *Group, run: *Run, limit: Fault, unit: []const u8, pc: u32, ins: lower.Instruction) Outcome {
+            // A `wait for` test stops, leaving its Run to fault at the wait
+            // when it resumes (ADR 0214).
+            if (run.base > 0) {
+                while (run.frames.items.len > run.base) g.popFrame(run);
+                return .{ .faulted = limit };
+            }
             // A limit during a cancelled Run's cleanup ends the cleanup, and
             // rolls back its writes.
             if (run.cleanup_from != null) {
