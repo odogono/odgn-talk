@@ -34,7 +34,6 @@ defmodule NorthTalk.Owner do
   @paused_inputs "paused-inputs-v1"
   @elements "object-elements-v1"
   @climb "climb-v1"
-  @drains "broadcast-drained-v1"
   @default_fuel_slice 10_000
   @musical_clock "musical-clock"
 
@@ -152,42 +151,40 @@ defmodule NorthTalk.Owner do
     elements? = @elements in offered
     climb? = @climb in offered
 
+    required = NorthTalk.Artifact.required_features()
+
     features =
-      if(pump?, do: [Binary.feature()], else: []) ++
+      required ++
+        if(pump?, do: [Binary.feature()], else: []) ++
         if(callbacks?, do: [Binary.callbacks_feature()], else: []) ++
         if(paused?, do: [@paused_inputs], else: []) ++
         if(live_runs?, do: ["live-runs-v1"], else: []) ++
-        if(@drains in offered, do: [@drains], else: []) ++
         if(holds?, do: ["target-holds-v1"], else: []) ++
         if(retirement?, do: ["target-retirement-v1"], else: []) ++
         if(causal?, do: ["abandoned-before-needs-v1", "cancel-causal-work-v1"], else: []) ++
         if(elements?, do: [@elements], else: []) ++ if(climb?, do: [@climb], else: [])
 
-    if features == [] do
-      {:ok, state}
-    else
-      case exchange(state, "hello", %{"protocol" => @protocol, "features" => features}) do
-        {{:ok, hello}, state} ->
-          if @drains in features and @drains not in (hello["features"] || []) do
-            {{:error, %HostError{code: "incompatible core", detail: "missing feature #{@drains}"}}, state}
-          else
-            {:ok,
-             %{
-               state
-               | request_pump: pump?,
-                 live_runs: live_runs? and "live-runs-v1" in (hello["features"] || []),
-                 callbacks: callbacks?,
-                 paused_inputs: paused?,
-                 target_holds: holds?,
-                 target_retirement: retirement?,
-                 causal_work: causal?,
-                 elements: elements?
-             }}
-          end
+    case exchange(state, "hello", %{"protocol" => @protocol, "features" => features}) do
+      {{:ok, hello}, state} ->
+        if missing = Enum.find(required, &(&1 not in (hello["features"] || []))) do
+          {{:error, %HostError{code: "incompatible core", detail: "missing feature #{missing}"}}, state}
+        else
+          {:ok,
+           %{
+             state
+             | request_pump: pump?,
+               live_runs: live_runs? and "live-runs-v1" in (hello["features"] || []),
+               callbacks: callbacks?,
+               paused_inputs: paused?,
+               target_holds: holds?,
+               target_retirement: retirement?,
+               causal_work: causal?,
+               elements: elements?
+           }}
+        end
 
-        other ->
-          other
-      end
+      other ->
+        other
     end
   end
 

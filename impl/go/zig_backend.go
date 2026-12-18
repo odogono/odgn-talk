@@ -96,7 +96,7 @@ func zigEngine() *zigwasm.Engine {
 }
 
 // zigFeatures are the guest protocol features the adapter requests and requires.
-var zigFeatures = []string{"paused-inputs-v1", "abandoned-before-needs-v1", "crossing-trace-v1", "climb-v1", "function-gone-v1", "function-metadata-v1", "core-message-v1", "standard-refinements-v1", "inline-inputs-v1", "restore-bindings-v1", "group-exchanges-v1", "queued-inputs-v1", "chunked-wasi-v1"}
+var zigFeatures = []string{"paused-inputs-v1", "abandoned-before-needs-v1", "crossing-trace-v1", "climb-v1", "function-gone-v1", "function-metadata-v1", "core-message-v1", "standard-refinements-v1", "inline-inputs-v1", "restore-bindings-v1", "group-exchanges-v1", "queued-inputs-v1", "chunked-wasi-v1", zigDrainsFeature}
 
 const (
 	zigLiveRunsFeature         = "live-runs-v1"
@@ -108,7 +108,7 @@ const (
 
 // zigOptionalFeatures are used when the guest offers them: Object Collection
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
-var zigOptionalFeatures = []string{zigDrainsFeature, zigLiveRunsFeature, zigCausalWorkFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
+var zigOptionalFeatures = []string{zigLiveRunsFeature, zigCausalWorkFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
 func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
@@ -914,20 +914,9 @@ func (b *Group) checkHello() error {
 	if err != nil {
 		return err
 	}
-	negotiated := make(map[string]bool)
-	for _, f := range hello.get("features").items() {
-		name := zigText(f)
-		negotiated[name] = slices.Contains(features, name)
-	}
-	for _, required := range zigFeatures {
-		if !negotiated[required] {
-			return fmt.Errorf("embedded Zig artifact omits %s", required)
-		}
-	}
-	// A legacy guest can refuse the first hello. A successful opt-in
-	// must acknowledge the feature, including after a probe.
-	if slices.Contains(features, zigDrainsFeature) && !negotiated[zigDrainsFeature] {
-		return fmt.Errorf("embedded Zig artifact omits %s", zigDrainsFeature)
+	negotiated, err := zigNegotiatedFeatures(features, hello)
+	if err != nil {
+		return err
 	}
 	b.reg.load = negotiated[generated.EnvelopeFeatureLoadFieldsV1]
 	b.reg.liveRuns = negotiated[zigLiveRunsFeature]
@@ -939,4 +928,20 @@ func (b *Group) checkHello() error {
 	b.reg.settlements = b.reg.binary && negotiated[zigSettlementsFeature]
 	b.reg.queue = b.reg.binary && negotiated[zigQueueFeature]
 	return b.reactor.EnableChunking()
+}
+
+// A probe can narrow the final request. An advertised feature is active
+// only if the Host requested it and the final hello acknowledged it.
+func zigNegotiatedFeatures(features []string, hello zigReply) (map[string]bool, error) {
+	negotiated := make(map[string]bool)
+	for _, f := range hello.get("features").items() {
+		name := zigText(f)
+		negotiated[name] = slices.Contains(features, name)
+	}
+	for _, required := range zigFeatures {
+		if !negotiated[required] {
+			return nil, fmt.Errorf("embedded Zig artifact omits %s", required)
+		}
+	}
+	return negotiated, nil
 }

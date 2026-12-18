@@ -51,9 +51,14 @@ const jsonBytes = (frame: Frame): ArrayBuffer => {
 const binaryBytes = (frame: Frame): ArrayBuffer =>
   encodeBinaryFrame(frameTree(frame));
 
-const defaultHello = (extraFeatures: readonly string[] = []): Frame => ({
+const defaultHello = (
+  extraFeatures: readonly string[] = [],
+  omitted: readonly string[] = [],
+): Frame => ({
   protocol: 1,
-  features: [...requiredFeatures, ...extraFeatures],
+  features: [...requiredFeatures, ...extraFeatures].filter(
+    f => !omitted.includes(f),
+  ),
   language: '0.1',
   costModel: '0.1',
   unicode: '18.0.0',
@@ -103,9 +108,7 @@ const scriptedTransport = (
       if (req.m === 'hello') {
         return jsonBytes({
           ref: req.ref,
-          ok:
-            o?.hello ??
-            defaultHello(['broadcast-drained-v1', ...(o?.helloFeatures ?? [])]),
+          ok: o?.hello ?? defaultHello(o?.helloFeatures),
         });
       }
       const reply = handler(req);
@@ -197,7 +200,11 @@ const olderGuest = (unknown: string[], offered: string[]) => {
       }
       return jsonBytes({
         ref,
-        ok: request.includes('"hello"') ? defaultHello(offered) : {},
+        // The probe omits unknown features. Let the final reply advertise
+        // them to check that an unrequested feature stays disabled.
+        ok: request.includes('"hello"')
+          ? defaultHello(offered, ref === 2 ? unknown : [])
+          : {},
       });
     },
   };
@@ -397,9 +404,15 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     expect(requests).toHaveLength(sent);
   });
 
+  test('refuses a fallback that advertises drains only after the probe', () => {
+    expect(() => olderGuest(['broadcast-drained-v1'], [])).toThrow(
+      'broadcast-drained-v1',
+    );
+  });
+
   test('requires acknowledgement of a requested drain feature', () => {
     const { transport } = scriptedTransport(() => ({ ref: 1, ok: {} }), {
-      hello: defaultHello(),
+      hello: defaultHello([], ['broadcast-drained-v1']),
     });
     expect(() => new Session(transport, emptyRegistry, false)).toThrow(
       'broadcast-drained-v1',

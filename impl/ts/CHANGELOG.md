@@ -7,6 +7,13 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-18
+
+### Added
+
+- **ts:** TS/WASM requires reactor 0.43.0 or a compatible build that negotiates `broadcast-drained-v1` before Group creation or Restore.
+- **spec:** Hosts receive a `broadcast drained` Report listing the Delivery ids each Broadcast or Broadcast Decision created in Script load order, including an empty list when no Script qualified.
+
 ## [0.18.0] - 2026-12-17
 
 ### Added

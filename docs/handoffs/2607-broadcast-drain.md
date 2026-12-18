@@ -26,18 +26,26 @@ See [chapter 9](../../spec/09-embedding.md#broadcast-drain-reports), the
 
 ## Release and adoption
 
-Keep #2607 open through rollout. Development bindings request
-the feature when available. Legacy reactors can still start during this
-stage. Do not publish these bindings as requiring drain Reports yet.
+[Reactor 0.43.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.43.0)
+was built from [the merge of #2613](https://github.com/odogono/odgn-talk/commit/85663dd876a6bf648fe0ca2e19ca46ed632560b0).
+The release asset, published checksum, [Go build](../../impl/go/internal/zigwasm/artifact.json)
+and [Elixir pin](../../impl/elixir/lib/north_talk/artifact.ex) agree on SHA-256
+`38e2958e833a9cc9193c17e4c1214bf2961a4028a88e938d94d4e51dd6558ed4`.
 
-1. Release the gated reactor. Replace the [Go development artifact](../../impl/go/internal/zigwasm/artifact.json)
-   with a build from the release tag and refresh the
-   [Elixir pin](../../impl/elixir/lib/north_talk/artifact.ex) from 0.42.0.
-   TS/WASM Hosts supply a matching reactor.
-2. Move the feature from optional to required in the TS/WASM and Go
-   feature lists. Add it to Elixir's `Artifact.required_features/0` and
-   retain the second `hello` acknowledgement check. Verify that a missing
-   request or acknowledgement after fallback prevents Group creation
-   and Restore before publishing the bindings.
-3. Verify the [compatibility matrix](../../spec/embedding/broadcast-drain.md#message-layer)
-   and record the first supporting versions and reactor digest here.
+| Binding | First supporting version |
+| --- | --- |
+| Native TS and TS/WASM (`@northtalk/ts`) | `0.19.0` |
+| Go (`northtalk.org/go`) | `v0.13.0` |
+| Elixir (`north_talk`) | `0.6.0` |
+| C header and Zig reactor | `0.43.0` |
+
+The Message Layer bindings require `broadcast-drained-v1` before Group
+creation or Restore. TS/WASM Hosts supply their own reactor. Elixir checks
+both the initial probe and the acknowledgement of the second `hello`.
+
+The [compatibility matrix](../../spec/embedding/broadcast-drain.md#message-layer)
+was checked with TS/WASM 0.18.0 and the 0.19.0 candidate against reactors
+0.42.0 and 0.43.0. The older Host saw identical Report kinds with either
+reactor. The newer Host refused 0.42.0 before Group work and received the
+drain before `run started` with 0.43.0. The Elixir candidate also refused
+the 0.42.0 override.

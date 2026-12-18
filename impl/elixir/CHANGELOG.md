@@ -9,6 +9,18 @@ separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+### Added
+
+- **elixir:** The package pins reactor 0.43.0 and requires overrides to negotiate `broadcast-drained-v1` when the owner starts.
+- **elixir:** `NorthTalk.pump/2`, `NorthTalk.request_pump/5`, `NorthTalk.call_pump/4` and `NorthTalk.start/1` accept `:fuel_cap`, which bounds the Fuel all of a Group's Scripts spend in one Pump, independently of the per-Script `:fuel_slice` (#2610).
+- **spec:** Hosts receive a `broadcast drained` Report listing the Delivery ids each Broadcast or Broadcast Decision created in Script load order, including an empty list when no Script qualified.
+
+### Fixed
+
+- **elixir:** Require Decimal 3.2.1 or later to avoid excessive CPU use when parsing long fractional numbers (CVE-2026-137152).
+
 ## [0.5.0] - 2026-12-17
 
 ### Added
