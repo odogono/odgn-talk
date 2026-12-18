@@ -9,6 +9,13 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-18
+
+### Added
+
+- **spec:** Hosts receive a `broadcast drained` Report listing the Delivery ids each Broadcast or Broadcast Decision created in Script load order, including an empty list when no Script qualified.
+- **go:** Go embeds reactor 0.43.0 and returns a non-nil `Recipients` slice on every `*BroadcastDrained` Report.
+
 ## [0.12.0] - 2026-12-17
 
 ### Added
