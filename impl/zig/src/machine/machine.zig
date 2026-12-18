@@ -1536,6 +1536,7 @@ pub const Group = struct {
     scripts: std.ArrayList(*Script) = .empty,
     inputs: std.ArrayList(Input) = .empty,
     traced_inputs: usize = 0,
+    reload_attempts: @import("batch_reload.zig").Attempts = .{},
     // Recipient roots outlive their original Delivery when they have descendants.
     broadcast_roots: std.AutoHashMapUnmanaged(u64, u64) = .empty,
     uncertain_roots: IdSet = .empty,
@@ -1723,12 +1724,18 @@ pub const Group = struct {
         if (g.worker_claimed or g.pumping or g.reworking or g.crossing_pause or g.paused_work != null) return error.ReentrantCall;
     }
 
-    pub fn checkCodeChange(g: *const Group) error{ ReentrantCall, EffectStateUnknown }!void {
+    pub fn checkAdmission(g: *const Group) error{ReloadBusy}!void {
+        if (g.reload_attempts.busy.load(.acquire)) return error.ReloadBusy;
+    }
+
+    pub fn checkCodeChange(g: *const Group) error{ ReentrantCall, EffectStateUnknown, ReloadBusy }!void {
         try g.checkWorker();
+        try g.checkAdmission();
         if (g.fatal) return error.EffectStateUnknown;
     }
 
     pub fn deinit(g: *Group) void {
+        g.reload_attempts.deinit(g.gpa);
         g.shape_cache.deinit();
         // A Reload or library replacement left paused holds its built code.
         if (g.paused_work) |work| switch (work) {
@@ -2084,7 +2091,11 @@ pub const Group = struct {
     pub const resumeWork = compile.resumeWork;
     pub const resumeWorkAnswering = compile.resumeWorkAnswering;
     pub const reload = compile.reload;
-    const dropFresh = compile.dropFresh;
+    pub const newCode = compile.newCode;
+    pub const dropFresh = compile.dropFresh;
+    pub const carryOver = compile.carryOver;
+    pub const carriedState = compile.carriedState;
+    pub const installCode = compile.installCode;
     pub const buildCode = compile.buildCode;
     pub const compileSaved = compile.compileSaved;
     pub const mailboxState = compile.mailboxState;
@@ -2136,6 +2147,7 @@ pub const Group = struct {
     /// call, against the parents as they stand, with the input and a
     /// `refused` record; it is checked again when drained.
     pub fn setParent(g: *Group, o: *objects.Object, parent: ?*objects.Object) !void {
+        try g.checkAdmission();
         const input: Input = .{ .set_parent = .{ .object = o, .parent = parent } };
         if (parentRefusal(o, parent)) |code| {
             g.writeInput(input);
@@ -2154,6 +2166,7 @@ pub const Group = struct {
     /// Queues `CancelRun` for a Run, by its id. One that has ended, or never
     /// existed, is still recorded, and does nothing.
     pub fn cancelRunInput(g: *Group, id: []const u8) !void {
+        try g.checkAdmission();
         const owned = try g.gpa.dupe(u8, id);
         errdefer g.gpa.free(owned);
         try g.queueLanding(.{ .cancel_run = owned });
@@ -2161,6 +2174,7 @@ pub const Group = struct {
 
     /// Queues RewindRun (ADR 0068).
     pub fn rewindRunInput(g: *Group, id: []const u8) !void {
+        try g.checkAdmission();
         const owned = try g.gpa.dupe(u8, id);
         errdefer g.gpa.free(owned);
         try g.queueLanding(.{ .rewind_run = owned });
@@ -2609,6 +2623,7 @@ pub const Group = struct {
     /// Queues `Revoke` for a Script's named Grant. A Script or name the
     /// Group doesn't know is still recorded, and does nothing.
     pub fn revoke(g: *Group, script_name: []const u8, grant_name: []const u8) !void {
+        try g.checkAdmission();
         const s = try g.gpa.dupe(u8, script_name);
         errdefer g.gpa.free(s);
         const n = try g.gpa.dupe(u8, grant_name);
@@ -2617,7 +2632,7 @@ pub const Group = struct {
     }
 
     /// Calls a named Grant's release hook, if its Capability has one.
-    fn releaseGrant(g: *Group, s: *const Script, sg: *const ScriptGrant, reason: capabilities.ReleaseReason) void {
+    pub fn releaseGrant(g: *Group, s: *const Script, sg: *const ScriptGrant, reason: capabilities.ReleaseReason) void {
         const release = sg.grant.capability.release orelse return;
         release.call(release.context, &.{ .group = g, .script = s.name, .grant = sg.name, .binding = sg.grant.binding, .now = g.clock, .reason = reason });
     }
@@ -2625,18 +2640,24 @@ pub const Group = struct {
     /// Releases every kept Grant, in code-point order, even if a prior
     /// Stop, revocation or disable already released it.
     pub fn releaseScriptGrants(g: *Group, s: *const Script, reason: capabilities.ReleaseReason) !void {
-        const order = try g.gpa.alloc(*const ScriptGrant, s.grants.len);
+        const order = try grantOrder(g.gpa, s);
         defer g.gpa.free(order);
+        for (order) |sg| g.releaseGrant(s, sg, reason);
+    }
+
+    pub fn grantOrder(a: Allocator, s: *const Script) ![]*const ScriptGrant {
+        const order = try a.alloc(*const ScriptGrant, s.grants.len);
         for (s.grants, order) |*sg, *o| o.* = sg;
         sorting.stable(*const ScriptGrant, order, {}, struct {
             fn less(_: void, x: *const ScriptGrant, y: *const ScriptGrant) bool {
                 return std.mem.order(u8, x.name, y.name) == .lt;
             }
         }.less);
-        for (order) |sg| g.releaseGrant(s, sg, reason);
+        return order;
     }
 
     pub fn targetControl(g: *Group, o: *objects.Object, action: TargetControl) !void {
+        try g.checkAdmission();
         if (action == .hold and o.disposed) {
             g.writeInput(.{ .hold_target = .{ .object = o, .blocked = false } });
             g.write("refused code=\"invalid value\"\n", .{});
@@ -2644,6 +2665,7 @@ pub const Group = struct {
         }
         g.input_lock.lock();
         defer g.input_lock.unlock();
+        try g.checkAdmission();
         // Work for a disposed object can still be queued at its parent, so
         // a retirement blocks it too, unless the object is already retired.
         const live = if (action == .retire) !o.retired else !o.disposed;
@@ -2744,6 +2766,7 @@ pub const Group = struct {
 
     pub fn cancelCausalWork(g: *Group, ids: []const []const u8) !CancelResult {
         try g.checkWorker();
+        try g.checkAdmission();
         const sel = try g.gpa.create(Selection);
         sel.* = .{};
         {
@@ -2865,15 +2888,32 @@ pub const Group = struct {
 
     /// Queues a Delivery to a Host Object, routed when it is drained.
     pub fn deliverTo(g: *Group, to: *objects.Object, message: []const u8, args: []*Value, request: bool) !u64 {
+        return g.admitDelivery("", .{ .id = 0, .message = message, .args = args, .request = request, .target = to, .at = to });
+    }
+
+    /// Claim the id and append under the same lock as Batch Reload
+    /// preparation. Busy refusals consume no ids or pending overrides.
+    fn admitDelivery(g: *Group, to: []const u8, d: Delivery) !u64 {
+        g.input_lock.lock();
+        defer g.input_lock.unlock();
+        try g.checkAdmission();
+        var admitted = d;
         g.deliveries += 1;
-        const id = g.deliveries;
-        try g.queueDelivery("", .{ .id = id, .message = message, .args = args, .request = request, .target = to, .at = to });
-        return id;
+        admitted.id = g.deliveries;
+        try g.queueDeliveryLocked(to, admitted);
+        return admitted.id;
     }
 
     /// Queues a Delivery Input with its own copies of the names and the
     /// argument list; a refusal leaves none of them behind.
     pub fn queueDelivery(g: *Group, to: []const u8, d: Delivery) !void {
+        g.input_lock.lock();
+        defer g.input_lock.unlock();
+        try g.checkAdmission();
+        try g.queueDeliveryLocked(to, d);
+    }
+
+    fn queueDeliveryLocked(g: *Group, to: []const u8, d: Delivery) !void {
         g.markRoot(rootOf(d));
         const script_name = try g.gpa.dupe(u8, to);
         errdefer g.gpa.free(script_name);
@@ -2886,7 +2926,7 @@ pub const Group = struct {
         errdefer g.gpa.free(copy.args);
         copy.completion = try Delivery.Completion.create(g.gpa);
         errdefer g.gpa.destroy(copy.completion.?);
-        try g.enqueue(.{ .deliver = .{ .script = script_name, .delivery = copy } });
+        try g.inputs.append(g.gpa, .{ .deliver = .{ .script = script_name, .delivery = copy } });
     }
 
     /// Whether a Host Delivery to `s` would overfill its mailbox, counting
@@ -2923,30 +2963,27 @@ pub const Group = struct {
     /// Queues a Host call of a Function Value (chapter 9, Function Values):
     /// a Request to its Home Script. Takes the arguments.
     pub fn callFunctionValue(g: *Group, fv: *Value, args: []*Value) !u64 {
-        g.deliveries += 1;
-        const id = g.deliveries;
         const f = fv.retain();
         errdefer f.release();
-        try g.queueDelivery(fv.data.function.home, .{ .id = id, .message = "", .args = args, .request = true, .function = f });
-        return id;
+        return g.admitDelivery(fv.data.function.home, .{ .id = 0, .message = "", .args = args, .request = true, .function = f });
     }
 
     pub fn deliver(g: *Group, to: []const u8, message: []const u8, args: []*Value, request: bool) !u64 {
-        g.deliveries += 1;
-        const id = g.deliveries;
-        try g.queueDelivery(to, .{ .id = id, .message = message, .args = args, .request = request });
-        return id;
+        return g.admitDelivery(to, .{ .id = 0, .message = message, .args = args, .request = request });
     }
 
     /// Queues a Broadcast, or with `decision` a Broadcast Decision. Takes
     /// the arguments.
     pub fn broadcast(g: *Group, message: []const u8, args: []*Value, decision: bool) !u64 {
+        g.input_lock.lock();
+        defer g.input_lock.unlock();
+        try g.checkAdmission();
         const name = try g.gpa.dupe(u8, message);
         errdefer g.gpa.free(name);
         const copy = try g.gpa.dupe(*Value, args);
         errdefer g.gpa.free(copy);
         g.broadcasts += 1;
-        try g.enqueue(.{ .broadcast = .{ .id = g.broadcasts, .message = name, .args = copy, .decision = decision, .limits = g.override } });
+        try g.inputs.append(g.gpa, .{ .broadcast = .{ .id = g.broadcasts, .message = name, .args = copy, .decision = decision, .limits = g.override } });
         g.override = null;
         return g.broadcasts;
     }
@@ -3075,25 +3112,21 @@ pub const Group = struct {
 
     /// Queues a Decision to the Script `to`. Takes the arguments.
     pub fn decide(g: *Group, to: []const u8, message: []const u8, args: []*Value) !u64 {
-        g.deliveries += 1;
-        const id = g.deliveries;
-        try g.queueDelivery(to, .{ .id = id, .message = message, .args = args, .request = false, .decision = true, .decides = true });
-        return id;
+        return g.admitDelivery(to, .{ .id = 0, .message = message, .args = args, .request = false, .decision = true, .decides = true });
     }
 
     /// Queues a Decision to a Host Object, routed when it is drained.
     pub fn decideTo(g: *Group, to: *objects.Object, message: []const u8, args: []*Value) !u64 {
-        g.deliveries += 1;
-        const id = g.deliveries;
-        try g.queueDelivery("", .{ .id = id, .message = message, .args = args, .request = false, .decision = true, .decides = true, .target = to, .at = to });
-        return id;
+        return g.admitDelivery("", .{ .id = 0, .message = message, .args = args, .request = false, .decision = true, .decides = true, .target = to, .at = to });
     }
 
     /// Queues an answer or failure for the suspending call `id`. Takes it.
     pub fn settle(g: *Group, id: []const u8, with: Resume) !void {
-        const copy = try g.gpa.dupe(u8, id);
-        errdefer g.gpa.free(copy);
-        try g.enqueue(.{ .settle = .{ .id = copy, .with = with } });
+        g.input_lock.lock();
+        defer g.input_lock.unlock();
+        try g.inputs.ensureUnusedCapacity(g.gpa, 1);
+        const copy = try g.reload_attempts.takeCallId(g.gpa, id);
+        g.inputs.appendAssumeCapacity(.{ .settle = .{ .id = copy, .with = with } });
     }
 
     pub fn releaseResume(g: *Group, with: Resume) void {
@@ -3192,7 +3225,7 @@ pub const Group = struct {
         if (g.hasTargetInputs()) g.traceAdmissions();
     }
 
-    fn traceAdmissions(g: *Group) void {
+    pub fn traceAdmissions(g: *Group) void {
         const end = g.inputs.items.len;
         while (g.traced_inputs < end) {
             const input = g.inputs.items[g.traced_inputs];
@@ -3364,6 +3397,7 @@ pub const Group = struct {
     /// One ordinary Pump after the Host has claimed the worker. The caller
     /// must exclude competing workers until all observations have been sent.
     pub fn pumpOwned(g: *Group, clock: model.dates.Instant, slice: u64, cap: u64) !void {
+        try g.checkAdmission();
         const previous = g.observed_clock orelse if (g.restored) |r| r.clock else null;
         if (previous) |last| if (clock.seconds < last.seconds or (clock.seconds == last.seconds and clock.micros < last.micros)) {
             g.refusePump(clock, @intCast(slice), @intCast(cap));
@@ -3452,12 +3486,17 @@ pub const Group = struct {
     fn enqueue(g: *Group, input: Input) !void {
         g.input_lock.lock();
         defer g.input_lock.unlock();
+        switch (input) {
+            .settle, .cancel_delivery, .cancel_broadcast => {},
+            else => try g.checkAdmission(),
+        }
         try g.inputs.append(g.gpa, input);
     }
 
     pub fn requestCharge(g: *Group, id: []const u8, fuel: i64) !*capabilities.ChargeRequest {
         g.input_lock.lock();
         defer g.input_lock.unlock();
+        try g.checkAdmission();
         const valid_amount = fuel >= 0 and fuel <= 9_007_199_254_740_991;
         const eligible = g.waits.issuedEligibilityLocked(id) orelse {
             g.refuseChargeLocked(id, fuel, valid_amount, "unknown call");
@@ -4007,7 +4046,7 @@ pub const Group = struct {
         return fingerprint.compute(libraries, scripts);
     }
 
-    pub const SettleError = error{ UnknownCall, NotAdoptable, OutOfMemory };
+    pub const SettleError = error{ UnknownCall, NotAdoptable, OutOfMemory, ReloadBusy };
 
     /// Queues a restored pending call's settlement (chapter 10, Settling
     /// pending calls). A call id that isn't pending, one settled already, or
@@ -4017,6 +4056,7 @@ pub const Group = struct {
         g.input_lock.lock();
         defer g.input_lock.unlock();
         errdefer if (with) |w| g.releaseResume(w);
+        if (how == .adopt or how == .reissue) try g.checkAdmission();
         if (g.settlements_closed) return error.UnknownCall;
         const r = if (g.restored) |*x| x else return error.UnknownCall;
         for (r.pending.items) |p| {
@@ -4024,10 +4064,10 @@ pub const Group = struct {
         } else return error.UnknownCall;
         for (r.settled.items) |x| if (std.mem.eql(u8, x, id)) return error.UnknownCall;
         if (how == .adopt) if (g.waits.callById(id)) |c| if (!c.adoptable) return error.NotAdoptable;
-        const own = try g.gpa.dupe(u8, id);
-        errdefer g.gpa.free(own);
         try r.settled.ensureUnusedCapacity(g.gpa, 1);
-        try g.inputs.append(g.gpa, .{ .settlement = .{ .id = own, .how = how, .with = with } });
+        try g.inputs.ensureUnusedCapacity(g.gpa, 1);
+        const own = try g.reload_attempts.takeCallId(g.gpa, id);
+        g.inputs.appendAssumeCapacity(.{ .settlement = .{ .id = own, .how = how, .with = with } });
         // The settled list borrows the pending list's id.
         for (r.pending.items) |p| if (std.mem.eql(u8, p, id)) r.settled.appendAssumeCapacity(p);
     }
@@ -6289,6 +6329,7 @@ pub const Group = struct {
 
     /// Queues `Stop` for a Script.
     pub fn stopInput(g: *Group, script_name: []const u8, reason: []const u8) !void {
+        try g.checkAdmission();
         const n = try g.gpa.dupe(u8, script_name);
         errdefer g.gpa.free(n);
         const why = try g.gpa.dupe(u8, reason);

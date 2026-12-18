@@ -91,6 +91,7 @@ test {
     _ = @import("machine/fast_steps_test.zig");
     _ = @import("machine/error_during_test.zig");
     _ = @import("machine/lifecycle_test.zig");
+    _ = @import("machine/batch_reload_test.zig");
     _ = @import("precise_arena.zig");
     _ = @import("process_allocator.zig");
     _ = @import("machine/load_memory_test.zig");

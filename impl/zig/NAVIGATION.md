@@ -205,6 +205,13 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## Reload, extend Script and Library replacement
 
+For [Batch Reload](../../spec/embedding/batch-reload.md), follow the internal
+[Stage and Attempts](src/machine/batch_reload.zig) through `build`, `reserve`
+and `resolve`. Ordinary Reload shares `installCode` and `grantOrder`.
+[Core tests](src/machine/batch_reload_test.zig) cover allocator failures,
+paused releases, recovery and buffered answers. The C API and reactor do
+not yet expose these operations.
+
 - Implementation: [compilation and reload](src/machine/compile.zig) (`load`, `reload`, `extend`, `replaceLibrary`, `addLibrary`), [machine](src/machine/machine.zig), [checker's inherited names](src/check/check.zig), [lowering](src/lower/lower.zig), [exports](src/talk.zig)
 - Rules: [Reload and extend](../../spec/10-save-and-restore.md#reload-and-extend), [code units](../../spec/08-the-abstract-machine-and-the-cost-model.md#code-units), [replacing a Library](../../spec/07-libraries-and-the-standard-library.md#registering-identity-and-replacing)
 - Tests and cases: [talk.h replay](src/corpus/talk_replay.zig), [C Host tests](tests/talk_h_test.c)

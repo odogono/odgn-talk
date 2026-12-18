@@ -2181,6 +2181,7 @@ export fn talk_settle(g: *Group, id: ?[*]const u8, len: usize, st: *const Settle
             return .unknown_call;
         },
         error.NotAdoptable => return .not_adoptable,
+        error.ReloadBusy => return .reload_busy,
         error.OutOfMemory => return .out_of_memory,
     };
     if (how == .adopt) if (adopted) |a| {

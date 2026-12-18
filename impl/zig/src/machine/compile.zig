@@ -943,6 +943,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
         /// extension at once. A refusal leaves the Script unchanged.
         pub fn reload(g: *Group, s: *Script, source: []const u8, carry: bool, keep_mailbox: bool) !ReloadResult {
             try g.checkWorker();
+            try g.checkAdmission();
             if (g.fatal) {
                 refuseWorkerWithCode(g, .{ .reload = .{ .script = s, .source = source, .carry = carry, .keep_mailbox = keep_mailbox } }, "effect state unknown");
                 return error.EffectStateUnknown;
@@ -1128,6 +1129,14 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
                 g.gpa.free(reason);
                 s.stopped = null;
             }
+            installCode(g, s, fresh);
+            return true;
+        }
+
+        /// Move checked code into the original Script. Ordinary Reload has
+        /// finished stopping it. Batch Reload has proved there is no Run to
+        /// stop and keeps the mailbox. Neither path can fail during the move.
+        pub fn installCode(g: *Group, s: *Script, fresh: *Script) void {
             // The revoked Grants the new code was checked without go.
             var kept: usize = 0;
             for (s.grants) |sg| if (!sg.revoked or sg.disabled) {
@@ -1156,7 +1165,6 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
             fresh.variables = &.{};
             fresh.definitions = &.{};
             fresh.library_definitions = .empty;
-            return true;
         }
 
         /// Replaces a Library the Group holds (chapter 7): recompiles every
@@ -1462,6 +1470,7 @@ pub fn bind(comptime machine: type, comptime executeRun: anytype) type {
         /// doesn't hold with the same identity `library mismatch`.
         pub fn addLibrary(g: *Group, l: *Library) !void {
             try g.checkWorker();
+            try g.checkAdmission();
             g.flushChargeRefusals();
             g.write("> add-library {s} identity={x}\n", .{ l.name, l.identity });
             const refusal: ?[]const u8 = blk: {

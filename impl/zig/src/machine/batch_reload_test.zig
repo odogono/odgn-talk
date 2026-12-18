@@ -1,0 +1,261 @@
+const std = @import("std");
+const t = std.testing;
+const machine = @import("machine.zig");
+const caps = machine.capabilities;
+const Value = @import("../value.zig").Value;
+const batch = @import("batch_reload.zig");
+
+const Attempts = batch.Attempts;
+const old = "script variable n = 57\non go\nreturn n\nend go\n";
+const fresh = "script variable n = 150\nscript variable extra = 3\non go\nreturn n + extra\nend go\n";
+const edits = [_]batch.Candidate{ .{ .name = "weather", .source = fresh }, .{ .name = "doors", .source = fresh } };
+
+test "Batch Reload installs in place with no allocator capacity, even across release pauses" {
+    const Host = struct {
+        events: [4]u8 = undefined,
+        count: usize = 0,
+
+        fn release(ctx: ?*anyopaque, gc: *const caps.GrantContext) void {
+            const h: *@This() = @ptrCast(@alignCast(ctx.?));
+            const group: *machine.Group = @ptrCast(@alignCast(gc.group.?));
+            std.debug.assert(gc.reason == .reload);
+            std.debug.assert(std.mem.eql(u8, group.script("doors").?.source, old));
+            if (group.deliver("doors", "go", &.{}, false)) |_| unreachable else |err| std.debug.assert(err == error.ReloadBusy);
+            h.events[h.count] = gc.grant[0];
+            h.count += 1;
+            group.pauseForRelease();
+        }
+    };
+    var host: Host = .{};
+    var cap: caps.Capability = .{ .name = "resource", .operations = &.{}, .release = .{ .call = Host.release, .context = &host } };
+    var grant: caps.Grant = .{ .capability = &cap, .operations = &.{} };
+    var failing: t.FailingAllocator = .init(t.allocator, .{});
+    const a = failing.allocator();
+    var trace: [4096]u8 = undefined;
+    var out = std.Io.Writer.fixed(&trace);
+    var g: machine.Group = .init(a, &out);
+    defer g.deinit();
+    const doors = (try g.load("doors", old, .{ .grants = &.{ .{ .name = "z", .grant = &grant }, .{ .name = "a", .grant = &grant } } })).loaded;
+    const weather = (try g.load("weather", old, .{ .grants = &.{ .{ .name = "y", .grant = &grant }, .{ .name = "b", .grant = &grant } } })).loaded;
+    const original = doors.variables[0];
+    const id = try g.deliver("doors", "go", &.{}, true);
+    const start = out.end;
+    try Attempts.prepare(&g, "commit", &edits);
+    try t.expectEqual(start, out.end);
+    try t.expectEqualStrings(old, doors.source);
+
+    // Another Group uses the last allocation on the shared heap.
+    var other: machine.Group = .init(a, null);
+    defer other.deinit();
+    failing.fail_index = failing.alloc_index + 1;
+    try other.cancelDeliveryInput(1);
+    try t.expectEqual(failing.fail_index, failing.alloc_index);
+    failing.resize_fail_index = failing.resize_index;
+    while (!try Attempts.resolve(&g, "commit", .publish)) {
+        try t.expect(g.releasePaused());
+        try t.expectError(error.ConflictingDecision, Attempts.resolve(&g, "commit", .abort));
+        try t.expectEqualStrings(old, weather.source);
+        g.clearReleasePause();
+    }
+    try t.expect(try Attempts.resolve(&g, "commit", .publish));
+    const reports = &(try g.reload_attempts.query("commit")).published;
+    try t.expect(!failing.has_induced_failure);
+    try t.expectEqualStrings("azby", &host.events);
+    try t.expectEqualStrings(fresh, weather.source);
+    try t.expectEqualStrings(fresh, doors.source);
+    try t.expect(doors.variables[0] == original);
+    try t.expectEqual(@as(usize, 2), doors.variables.len);
+    try t.expectEqual(id, g.inputs.items[0].deliver.delivery.id);
+    try t.expectEqual(@as(usize, 2), reports.list.items.len);
+    try t.expectEqualStrings("doors", reports.list.items[0].stop.script);
+    try t.expectEqualStrings("weather", reports.list.items[1].stop.script);
+    const written = out.buffered()[start..];
+    try t.expect(std.mem.startsWith(u8, written, "> request "));
+    try t.expectEqual(@as(usize, 1), std.mem.count(u8, written, "> batch-reload "));
+    try t.expect(std.mem.endsWith(u8, written, "stopped doors reason=\"reload\"\nstopped weather reason=\"reload\"\n"));
+}
+
+fn prepareAndDrop(g: *machine.Group) !void {
+    var staged = try batch.Stage.build(g, &edits);
+    defer staged.deinit();
+    try staged.reserve();
+}
+
+test "Batch Reload releases partial staging at every allocation boundary" {
+    var failing: t.FailingAllocator = .init(t.allocator, .{});
+    var trace: [2048]u8 = undefined;
+    var out = std.Io.Writer.fixed(&trace);
+    var g: machine.Group = .init(failing.allocator(), &out);
+    defer g.deinit();
+    const doors = (try g.load("doors", old, .{})).loaded;
+    const weather = (try g.load("weather", old, .{})).loaded;
+    const start = out.end;
+    const baseline = failing.allocated_bytes - failing.freed_bytes;
+    for (0..10_000) |offset| {
+        failing.fail_index = failing.alloc_index + offset;
+        failing.has_induced_failure = false;
+        prepareAndDrop(&g) catch |err| {
+            try t.expectEqual(error.OutOfMemory, err);
+            try t.expect(failing.has_induced_failure);
+        };
+        try t.expectEqualStrings(old, doors.source);
+        try t.expectEqualStrings(old, weather.source);
+        try t.expectEqual(@as(u64, 2), g.generations);
+        try t.expectEqual(start, out.end);
+        try t.expectEqual(baseline, failing.allocated_bytes - failing.freed_bytes);
+        if (!failing.has_induced_failure) return;
+    }
+    return error.TestUnexpectedResult;
+}
+
+test "Batch Reload refuses a bad later Script, aborts and retries with the original Request" {
+    var out: std.Io.Writer.Allocating = .init(t.allocator);
+    defer out.deinit();
+    var g: machine.Group = .init(t.allocator, &out.writer);
+    defer g.deinit();
+    const doors = (try g.load("doors", old, .{})).loaded;
+    _ = (try g.load("weather", old, .{})).loaded;
+    const id = try g.deliver("doors", "go", &.{}, true);
+    const start = out.written().len;
+    try t.expectError(error.LoadRefused, batch.Stage.build(&g, &.{ edits[1], .{ .name = "weather", .source = "on" } }));
+    try prepareAndDrop(&g);
+    try t.expectEqual(start, out.written().len);
+    try t.expectEqualStrings(old, doors.source);
+    try t.expectEqual(@as(u64, 2), g.generations);
+    try t.expect(!g.results.contains(id));
+    for ([_][]const u8{ fresh, fresh ++ "-- again\n" }) |source| {
+        var stage = try batch.Stage.build(&g, &.{.{ .name = "doors", .source = source }});
+        defer stage.deinit();
+        try stage.reserve();
+        try t.expect(stage.publish());
+        try t.expect(!g.results.contains(id));
+    }
+    try g.pump(.{ .seconds = 0, .micros = 0 });
+    const shown = try @import("../display.zig").string(t.allocator, g.results.get(id).?);
+    defer t.allocator.free(shown);
+    try t.expectEqualStrings("60", shown);
+    try t.expectEqual(@as(usize, 1), std.mem.count(u8, out.written(), "> request "));
+    try t.expectEqual(@as(usize, 2), std.mem.count(u8, out.written(), "> batch-reload "));
+}
+
+test "Batch Reload recovers lost replies, retains decisions and permanently retires ids" {
+    var g: machine.Group = .init(t.allocator, null);
+    defer g.deinit();
+    const s = (try g.load("doors", old, .{})).loaded;
+    const id = try g.deliver("doors", "go", &.{}, true);
+    try t.expectError(error.UnknownScript, Attempts.prepare(&g, "a", &edits));
+    try t.expectError(error.UnknownAttempt, g.reload_attempts.query("a"));
+    try Attempts.prepare(&g, "a", &.{edits[1]});
+    try t.expect((try g.reload_attempts.query("a")).* == .prepared);
+    try t.expectError(error.ReloadBusy, Attempts.release(&g, "a"));
+    try t.expectError(error.ReloadBusy, Attempts.prepare(&g, "b", &.{}));
+    try t.expectError(error.ReloadBusy, g.pump(.{ .seconds = 0, .micros = 0 }));
+    try t.expectError(error.ReloadBusy, g.deliver("doors", "go", &.{}, true));
+    try t.expectError(error.ReloadBusy, g.broadcast("go", &.{}, false));
+    try t.expectError(error.ReloadBusy, g.cancelRunInput("doors/r1"));
+    try t.expectError(error.ReloadBusy, g.stopInput("doors", "done"));
+    try t.expectError(error.ReloadBusy, g.reload(s, fresh, true, true));
+    try t.expectEqual(id, g.deliveries);
+    try t.expectEqual(@as(u64, 0), g.broadcasts);
+    try g.cancelDeliveryInput(id);
+    try t.expectEqual(id, g.inputs.items[1].cancel_delivery);
+    try t.expect(try Attempts.resolve(&g, "a", .abort));
+    try t.expect(try Attempts.resolve(&g, "a", .abort));
+    try t.expectError(error.ConflictingDecision, Attempts.resolve(&g, "a", .publish));
+    try t.expectEqualStrings(old, s.source);
+    try Attempts.release(&g, "a");
+    try t.expectError(error.UnknownAttempt, g.reload_attempts.query("a"));
+    try t.expectError(error.InvalidValue, Attempts.prepare(&g, "a", &.{}));
+    try Attempts.prepare(&g, "b", &.{edits[1]});
+    try t.expectError(error.UnknownAttempt, Attempts.resolve(&g, "a", .abort));
+    try t.expect(try Attempts.resolve(&g, "b", .publish));
+    try t.expectError(error.ConflictingDecision, Attempts.resolve(&g, "b", .abort));
+    try t.expectEqualStrings(fresh, s.source);
+    try t.expectEqual(@as(usize, 2), g.inputs.items.len);
+    try Attempts.release(&g, "b");
+    try Attempts.prepare(&g, "c", &.{.{ .name = "doors", .source = old }});
+    // Destruction owns the outstanding reservation.
+}
+
+test "Batch Reload isolated Function Values transfer only on publication and queued Calls block replacement" {
+    var g: machine.Group = .init(t.allocator, null);
+    defer g.deinit();
+    const s = (try g.load("doors", old, .{})).loaded;
+    const with_function = "script variable callback = given x: x + 1\non go\nreturn callback\nend go\n";
+    const change = [_]batch.Candidate{.{ .name = "doors", .source = with_function }};
+    try Attempts.prepare(&g, "a", &change);
+    try t.expectEqual(@as(usize, 0), g.functions.items.len);
+    try t.expect(try Attempts.resolve(&g, "a", .abort));
+    try t.expectEqual(@as(usize, 0), g.functions.items.len);
+    try Attempts.prepare(&g, "b", &change);
+    try t.expect(try Attempts.resolve(&g, "b", .publish));
+    try t.expect(g.codeOfValue(s.variables[0]) != null);
+    _ = try g.callFunctionValue(s.variables[0], &.{});
+    try t.expectError(error.PendingInvocation, Attempts.prepare(&g, "c", &.{edits[1]}));
+    try Attempts.prepare(&g, "c", &change);
+    try t.expect(try Attempts.resolve(&g, "c", .publish));
+    try t.expectEqual(@as(usize, 0), (try g.reload_attempts.query("c")).published.list.items.len);
+}
+
+test "Batch Reload admits a suspended prompt answer and withdrawal under the Group cap" {
+    const Host = struct {
+        fn call(_: ?*anyopaque, _: *caps.Call, _: []const *Value) caps.Outcome {
+            return .started;
+        }
+    };
+    const Allocator = @import("group_allocator.zig").GroupAllocator;
+    for ([_]Attempts.Decision{ .abort, .publish }) |decision| {
+        var memory = Allocator.init(t.allocator, 0);
+        defer memory.deinit();
+        const a = memory.allocator();
+        var shape: caps.Shape = .{ .allocator = a, .data = .{ .kind = .any } };
+        var ops = [_]caps.Operation{.{ .name = "fetch", .args = &.{}, .result = &shape, .mode = .suspending, .metering = .read_only, .host = .{ .call = Host.call, .context = null } }};
+        var capability: caps.Capability = .{ .name = "resource", .operations = &ops };
+        var allowed = [_]bool{true};
+        var grant: caps.Grant = .{ .capability = &capability, .operations = &allowed };
+        var g: machine.Group = .init(a, null);
+        defer g.deinit();
+        _ = (try g.load("doors", old, .{})).loaded;
+        _ = (try g.load("prompt", "on go\nask api to fetch and wait\nreturn 42\nend go\n", .{ .grants = &.{.{ .name = "api", .grant = &grant }} })).loaded;
+        const id = try g.deliver("prompt", "go", &.{}, true);
+        try g.pump(.{ .seconds = 0, .micros = 0 });
+        const other = try g.deliver("doors", "go", &.{}, true);
+        const answer = try machine.nothing(a);
+        try Attempts.prepare(&g, "attempt", &.{edits[1]});
+        const cap = memory.cap;
+        memory.cap = memory.used;
+        try g.settle("prompt/r1.c1", .{ .answer = .{ .value = answer, .fuel = 0 } });
+        try g.cancelDeliveryInput(other);
+        try t.expect(g.inputs.items[1] == .settle);
+        try t.expectEqual(other, g.inputs.items[2].cancel_delivery);
+        try t.expect(try Attempts.resolve(&g, "attempt", decision));
+        try t.expect(!memory.refused);
+        try t.expect(!g.results.contains(id));
+        memory.cap = cap;
+        try g.pump(.{ .seconds = 1, .micros = 0 });
+        try t.expectEqual(@as(i64, 42), try g.results.get(id).?.data.number.integer(i64));
+    }
+}
+
+test "Batch Reload matching code preserves a live Run and leaves the Trace prefix pending" {
+    var out: std.Io.Writer.Allocating = .init(t.allocator);
+    defer out.deinit();
+    var g: machine.Group = .init(t.allocator, &out.writer);
+    defer g.deinit();
+    const waiting = "on go\nwait 2 s\nreturn 7\nend go\n";
+    const s = (try g.load("doors", waiting, .{})).loaded;
+    const id = try g.deliver("doors", "go", &.{}, true);
+    try g.pump(.{ .seconds = 0, .micros = 0 });
+    const run = s.live.items[0];
+    _ = try g.deliver("doors", "go", &.{}, false);
+    const start = out.written().len;
+    try t.expectError(error.LiveRun, Attempts.prepare(&g, "a", &.{edits[1]}));
+    try t.expectError(error.DuplicateScript, Attempts.prepare(&g, "a", &.{ edits[1], edits[1] }));
+    try Attempts.prepare(&g, "a", &.{.{ .name = "doors", .source = waiting }});
+    try t.expect(try Attempts.resolve(&g, "a", .publish));
+    try t.expectEqual(run, s.live.items[0]);
+    try t.expectEqual(start, out.written().len);
+    try t.expectEqual(@as(usize, 0), g.traced_inputs);
+    try g.pump(.{ .seconds = 2, .micros = 0 });
+    try t.expectEqual(@as(i64, 7), try g.results.get(id).?.data.number.integer(i64));
+}

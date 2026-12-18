@@ -1353,6 +1353,7 @@ pub fn save(g: *Group, gpa: Allocator, print: [32]u8) ![]u8 {
 /// As `save`, in an earlier save format version that this Core still reads,
 /// for tests of reading one: version 2 lacks each Operation's `ask for`.
 fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
+    try g.checkAdmission();
     if (effectsPending(g)) return error.EffectsPending;
     g.input_lock.lock();
     defer g.input_lock.unlock();
