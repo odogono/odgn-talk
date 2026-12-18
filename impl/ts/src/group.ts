@@ -232,6 +232,8 @@ export type LimitOverride = Partial<
   Pick<Limits, 'fuelPerRun' | 'allocPerRun' | 'maxWaitMs' | 'maxJoin'>
 >;
 export type Message = { args?: Value[]; limits?: LimitOverride; name: string };
+// The Host can reuse its message after admission. Keep review, Trace and
+// eventual dispatch on the same arguments and limits even across a reload.
 const copyMessage = (m: Message): Message => ({
   name: m.name,
   args: m.args?.slice(),
@@ -998,7 +1000,7 @@ export class TsGroup implements Group {
 
   /** Worker. A Fingerprint covers code, declarations, limits and `forbidSuspension`, never state. */
   fingerprint(): Uint8Array {
-    this.worker();
+    this.workerBoundary();
     const scripts = [...this.scripts].sort(byName).map(s => ({
       name: s.name,
       identity: s.identity,
@@ -1097,9 +1099,9 @@ export class TsGroup implements Group {
     }
   }
 
-  /** Worker. Refused as a save would be, but writes no Trace record. */
+  /** Worker. Checks pending effects without taking a save or writing Trace. */
   stateFingerprint(): Uint8Array {
-    this.worker();
+    this.workerBoundary();
     if (this.effectsPending()) {
       throw new HostError('effects pending');
     }
@@ -2394,7 +2396,8 @@ export class TsGroup implements Group {
     }
   }
 
-  private worker(coordination = false) {
+  // Observations and recovery serialize with work but may cross a reservation.
+  private workerBoundary() {
     if (
       this.pumping ||
       this.cleaning ||
@@ -2403,9 +2406,11 @@ export class TsGroup implements Group {
     ) {
       throw new HostError('reentrant call');
     }
-    if (!coordination) {
-      this.requireUnreserved();
-    }
+  }
+
+  private worker() {
+    this.workerBoundary();
+    this.requireUnreserved();
   }
 
   private finalizeEffects(running: Running, rollback = false) {
@@ -2432,7 +2437,7 @@ export class TsGroup implements Group {
   }
 
   private scriptCounters(name: string): Counters {
-    this.worker();
+    this.workerBoundary();
     const s = this.scripts.find(s => s.name === name)!;
     const counters = {
       fuelTotal: s.fuelTotal,
@@ -2465,7 +2470,7 @@ export class TsGroup implements Group {
   }
 
   private scriptGrants(name: string): Record<string, string[]> {
-    this.worker();
+    this.workerBoundary();
     return Object.fromEntries(
       [...this.scripts.find(s => s.name === name)!.grants]
         .filter(([name]) => name !== MUSICAL_CLOCK)
@@ -2714,7 +2719,7 @@ export class TsGroup implements Group {
         }
         return () => this.publishReload(scripts, line, prefix, releases);
       },
-      () => this.worker(true),
+      () => this.workerBoundary(),
       () => pauseDriving(this),
       () => {
         resumeDriving(this);
@@ -2736,11 +2741,11 @@ export class TsGroup implements Group {
     return this.batch.prepare(plan, attemptId);
   }
   reloadAttempt(attemptId: string) {
-    this.worker(true);
+    this.workerBoundary();
     return this.batch.query(attemptId);
   }
   releaseReloadAttempt(attemptId: string) {
-    this.worker(true);
+    this.workerBoundary();
     this.batch.release(attemptId);
   }
 
@@ -5926,7 +5931,7 @@ export class TsGroup implements Group {
   }
 
   liveRuns(): LiveRun[] {
-    this.worker();
+    this.workerBoundary();
     return Array.from(this.holders(), ({ running, s }): LiveRun => {
       const target = this.targetOf(s, running.delivery)?.handle;
       const row: LiveRun = {
@@ -5942,7 +5947,7 @@ export class TsGroup implements Group {
   }
 
   inspect(): Inspection {
-    this.worker();
+    this.workerBoundary();
     this.trace?.(recordLine('vars', [], [], true));
     const view = this.inspection();
     for (const s of view.scripts) {
@@ -5984,7 +5989,7 @@ export class TsGroup implements Group {
                   ...(item.from === null ? {} : { from: item.from }),
                   message: {
                     name: item.fn?.toString() ?? item.message,
-                    args: item.args,
+                    args: item.args.slice(),
                   },
                 },
               ],

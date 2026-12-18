@@ -83,7 +83,9 @@ if (review.status === 'ready' && accept(review.findings)) {
 
 A `stale` result requires a fresh review and leaves the id unused. While
 prepared, new work and manual Pumps throw `reload busy`. Automatic driving
-pauses. Existing completions and signal cancellations wait for the next Pump.
+pauses. Reads such as `liveRuns()`, `inspect()`, counters and fingerprints
+still see the live Group. Existing completions and signal cancellations wait
+for the next Pump.
 A deferred Pump keeps `drive.idle()` pending. Resolve the transaction before
 waiting for the driver to drain. Closing or disposing the driver while
 reserved rejects with `reload busy` and leaves the attempt intact.

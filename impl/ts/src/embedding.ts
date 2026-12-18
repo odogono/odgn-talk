@@ -157,7 +157,7 @@ export type Group = {
   scriptNames(): string[];
   setParent(o: HostObject, parent: HostObject | undefined): void;
   settle(callId: string, s: Settlement): Call<unknown> | undefined;
-  /** Worker. Throws as save() would. */
+  /** Worker. Checks pending effects without taking a save or writing Trace. */
   stateFingerprint(): Uint8Array;
 };
 

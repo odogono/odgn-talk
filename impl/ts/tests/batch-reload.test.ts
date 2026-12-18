@@ -25,105 +25,153 @@ const weather = {
   source: 'on readWeather\n return 9\nend readWeather',
 };
 
-for (const timing of ['host', 'queued', 'reserved']) {
-  test(
-    'original caller survives bad source, rollback and retry with answer ' +
-      timing,
-    async () => {
-      const trace: string[] = [];
-      const g = newGroup({ name: 'world', trace: line => trace.push(line) });
-      let pending!: Call<unknown>;
-      let calls = 0;
-      const api = defineCapability('api', {
-        hold: {
-          mode: 'suspending',
-          cost: { fuel: 0 },
-          start: c => {
-            calls++;
-            pending = c;
-          },
+const originalCaller = async (
+  automatic: boolean,
+  tracing: boolean,
+  timing: string,
+) => {
+  const trace: string[] = [];
+  const options = {
+    name: 'world',
+    trace: tracing ? (line: string) => trace.push(line) : undefined,
+  };
+  let now = 0n;
+  let deadline: bigint | undefined;
+  let fire: (() => void) | undefined;
+  const driven = automatic
+    ? newDrivenGroup(createCore(), {
+        ...options,
+        clock: () => now,
+        setDeadline: (at, wake) => {
+          deadline = at;
+          fire = wake;
+          return () => {
+            fire = undefined;
+            deadline = undefined;
+          };
         },
-      });
-      const door = g.load({
-        name: 'doors',
-        source: 'script variable health = 63\non status\n return 0\nend status',
-      });
-      g.load({ name: 'weather', source: '' });
-      const prompt = g.load({
-        name: 'prompt',
-        source:
-          'on question\n ask api to hold and wait\n return it\nend question\non later\n wait 1 s\n return 11\nend later',
-        grants: { api: api.grant('all', undefined) },
-      });
-      const answers: string[] = [];
-      const caller = prompt.request({ name: 'question' });
-      const observed = caller.result.then(v => answers.push(v.toString()));
-      const timer = prompt.request({ name: 'later' });
-      g.pump(0n);
-      const oldRuns = g.liveRuns();
-      const first = door.request({ name: 'status' });
-      if (timing === 'queued') {
-        pending.answer(num(42));
-      }
-      const second = door.request({ name: 'status' });
-      const before = trace.slice();
-      const bad = g.preflightReload([doors, { ...weather, source: 'on bad' }]);
-      expect(bad.status).toBe('refused');
-      expect(bad.findings).toContainEqual(
-        expect.objectContaining({ script: 'weather', kind: 'load' }),
-      );
-      const preview = g.preflightReload([weather, doors]);
-      if (preview.status !== 'ready') {
-        throw new Error(JSON.stringify(preview.findings));
-      }
-      const a = g.prepareReload(preview.plan, 'a');
-      if (a.status !== 'prepared') {
-        throw new Error(a.status);
-      }
-      if (timing === 'reserved') {
-        pending.answer(num(42));
-      }
-      expect(() => g.pump(1n)).toThrow('reload busy');
-      expect(a.abort().status).toBe('aborted');
-      expect(g.liveRuns()).toEqual(oldRuns);
-      expect(trace).toEqual(before);
-      const b = g.prepareReload(preview.plan, 'b');
-      if (b.status !== 'prepared') {
-        throw new Error(b.status);
-      }
-      expect(b.publish().changed).toEqual(['doors', 'weather']);
-      expect(b.publish().reports).toHaveLength(2);
-      const next = g.preflightReload([
-        { ...weather, source: weather.source + '\n' },
-      ]);
-      if (next.status !== 'ready') {
-        throw new Error(next.status);
-      }
-      const c = g.prepareReload(next.plan, 'c');
-      if (c.status !== 'prepared') {
-        throw new Error(c.status);
-      }
-      c.publish();
-      if (timing === 'host') {
-        pending.answer(num(42));
-      }
-      await Promise.resolve();
-      expect(answers).toEqual([]);
-      expect(g.liveRuns()).toEqual(oldRuns);
-      expect(g.pump(2n).nextDeadline).toBe(1_000_000n);
-      await observed;
-      expect((await first.result).toString()).toBe('65');
-      expect((await second.result).toString()).toBe('65');
-      g.pump(1_000_000n);
-      expect((await timer.result).toString()).toBe('11');
-      expect(answers).toEqual(['42']);
-      expect(calls).toBe(1);
-      expect(trace.filter(l => l.startsWith('> batch-reload '))).toHaveLength(
-        2,
-      );
-      expect(trace.filter(l => l.startsWith('> answer '))).toHaveLength(1);
-    },
-  );
+      })
+    : undefined;
+  const g = driven?.group ?? newGroup(options);
+  const pump = async (at: bigint) => {
+    if (!driven) {
+      return g.pump(at).nextDeadline;
+    }
+    now = at;
+    if (deadline !== undefined && now >= deadline) {
+      fire!();
+    }
+    await driven.drive.idle();
+    return deadline;
+  };
+  try {
+    let pending!: Call<unknown>;
+    let calls = 0;
+    const api = defineCapability('api', {
+      hold: {
+        mode: 'suspending',
+        cost: { fuel: 0 },
+        start: c => {
+          calls++;
+          pending = c;
+        },
+      },
+    });
+    const door = g.load({
+      name: 'doors',
+      source: 'script variable health = 63\non status\n return 0\nend status',
+    });
+    g.load({ name: 'weather', source: '' });
+    const prompt = g.load({
+      name: 'prompt',
+      source:
+        'on question\n ask api to hold and wait\n return it\nend question\non later\n wait 1 s\n return 11\nend later',
+      grants: { api: api.grant('all', undefined) },
+    });
+    const answers: string[] = [];
+    const caller = prompt.request({ name: 'question' });
+    const observed = caller.result.then(v => answers.push(v.toString()));
+    const timer = prompt.request({ name: 'later' });
+    await pump(0n);
+    const oldRuns = g.liveRuns();
+    const first = door.request({ name: 'status' });
+    if (timing === 'queued') {
+      pending.answer(num(42));
+    }
+    const second = door.request({ name: 'status' });
+    const before = trace.slice();
+    const bad = g.preflightReload([doors, { ...weather, source: 'on bad' }]);
+    expect(bad.status).toBe('refused');
+    expect(bad.findings).toContainEqual(
+      expect.objectContaining({ script: 'weather', kind: 'load' }),
+    );
+    const preview = g.preflightReload([weather, doors]);
+    if (preview.status !== 'ready') {
+      throw new Error(JSON.stringify(preview.findings));
+    }
+    const a = g.prepareReload(preview.plan, 'a');
+    if (a.status !== 'prepared') {
+      throw new Error(a.status);
+    }
+    if (timing === 'reserved') {
+      pending.answer(num(42));
+    }
+    if (driven) {
+      await expectPending(driven.drive.idle());
+    }
+    expect(() => g.pump(1n)).toThrow('reload busy');
+    expect(a.abort().status).toBe('aborted');
+    expect(g.liveRuns()).toEqual(oldRuns);
+    expect(trace).toEqual(before);
+    const b = g.prepareReload(preview.plan, 'b');
+    if (b.status !== 'prepared') {
+      throw new Error(b.status);
+    }
+    expect(b.publish().changed).toEqual(['doors', 'weather']);
+    expect(b.publish().reports).toHaveLength(2);
+    const next = g.preflightReload([
+      { ...weather, source: weather.source + '\n' },
+    ]);
+    if (next.status !== 'ready') {
+      throw new Error(next.status);
+    }
+    const c = g.prepareReload(next.plan, 'c');
+    if (c.status !== 'prepared') {
+      throw new Error(c.status);
+    }
+    c.publish();
+    if (timing === 'host') {
+      pending.answer(num(42));
+    }
+    await Promise.resolve();
+    expect(answers).toEqual([]);
+    expect(g.liveRuns()).toEqual(oldRuns);
+    expect(await pump(2n)).toBe(1_000_000n);
+    await observed;
+    expect((await first.result).toString()).toBe('65');
+    expect((await second.result).toString()).toBe('65');
+    await pump(1_000_000n);
+    expect((await timer.result).toString()).toBe('11');
+    expect(answers).toEqual(['42']);
+    expect(calls).toBe(1);
+    expect(trace.filter(l => l.startsWith('> batch-reload '))).toHaveLength(
+      tracing ? 2 : 0,
+    );
+    expect(trace.filter(l => l.startsWith('> answer '))).toHaveLength(
+      tracing ? 1 : 0,
+    );
+  } finally {
+    driven?.drive.stop();
+  }
+};
+
+for (const mode of ['manual', 'automatic']) {
+  for (const tracing of [true, false]) {
+    for (const timing of ['host', 'queued', 'reserved']) {
+      test(`original caller survives bad source, rollback and retry (${mode}, Trace ${tracing ? 'on' : 'off'}, answer ${timing})`, () =>
+        originalCaller(mode === 'automatic', tracing, timing));
+    }
+  }
 }
 
 const planFor = (g: Group, candidates: ReloadCandidate[]) => {
@@ -489,6 +537,50 @@ test.skipIf(!existsSync(artifact))(
     expect((await request.result).toString()).toBe('9');
   },
 );
+
+test('reserved reads see live state and leave queued work and the prepared decision intact', async () => {
+  const trace: string[] = [];
+  const g = newGroup({ name: 'world', trace: line => trace.push(line) });
+  const blocker = g.load(weather);
+  const s = g.load({
+    name: 'doors',
+    source: 'script variable health = 63\non status\n return 1\nend status',
+  });
+  blocker.deliver({ name: 'readWeather' });
+  const req = s.request({ name: 'status' });
+  g.pump(0n, { fuelCap: 1 });
+  const read = () => ({
+    live: g.liveRuns(),
+    code: g.fingerprint(),
+    state: g.stateFingerprint(),
+    libraries: g.libraries(),
+    grants: s.grants(),
+    counters: s.counters(),
+    view: g.inspect(),
+  });
+  const original = read();
+  const x = prepare(g, [doors]);
+  const start = trace.length;
+  const during = read();
+  expect(during).toEqual(original);
+  expect(trace.slice(start).filter(l => l.startsWith('> '))).toEqual([
+    '> counters doors',
+    '> vars',
+  ]);
+  during.view.scripts[1]!.mailbox[0]!.message.args!.push(num(1));
+  expect(read()).toEqual(original);
+  expect(g.reloadAttempt('attempt')).toBe(x);
+  expect(() => g.save()).toThrow('reload busy');
+  const other = newGroup({ name: 'independent' });
+  const otherRequest = other.load(weather).request({ name: 'readWeather' });
+  other.pump(0n);
+  expect((await otherRequest.result).toString()).toBe('9');
+  expect(g.reloadAttempt('attempt')).toBe(x);
+  x.publish();
+  expect(g.fingerprint()).not.toEqual(original.code);
+  g.pump(2n);
+  expect((await req.result).toString()).toBe('65');
+});
 
 test('a changed identity needs a fresh review even if the candidate now matches', () => {
   const g = newGroup({ name: 'g' });

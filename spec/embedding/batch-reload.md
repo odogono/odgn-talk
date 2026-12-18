@@ -208,7 +208,8 @@ late-answer rules.
 | `SetParent`, `Dispose`, `HoldTarget`, `ReleaseTarget`, `CancelTarget`, `RetireTarget` | Refuse new object or Target controls. |
 | `Stop`, `CancelRun`, `RewindRun`, `Revoke`, `CancelCausalWork` | Refuse new control commands even when they name existing work. |
 | `RequestCharge`, `Settle` with Adopt or Reissue | Refuse new authorization, adoption or execution. |
-| Manual Pump, Save, Load, Extend, Library changes, Reload or another preparation | Refuse new work. |
+| Live Runs, Inspect, counters, Grants, Libraries and fingerprints | Read the live Group with ordinary reentry, effect and Trace rules. Leave pending inputs in place and staged replacements private. |
+| Manual Pump, Save, Load, Extend, Library changes, Reload, a new Reload Preflight or another preparation | Refuse new work. |
 | TS driver `close()`, including `createGroup` close and async disposal | Reject with `reload busy` before starting shutdown. Closing queues Stop and drives Pumps. The attempt stays recoverable. |
 | Recovery, resolution or explicit destruction | Serialize with the reservation and apply the rules below. |
 
