@@ -68,6 +68,8 @@ When rolling back a transaction, pass the Delivery and Broadcast ids admitted du
 
 Call `group.cancelCausalWork([request.id, delivery])` on either Core. The result contains `reports` and an optional `nextDeadline` in epoch microseconds. If the reactor lacks `cancel-causal-work-v1`, the WASM binding throws an `Error` naming the missing feature before sending the call. A worker refusal from a compatible reactor throws a `HostError`.
 
+The [Work Group experiment](../../docs/research/work-groups.md) shows how a Host can track several Root Deliveries, cancel detached work after a reply and leave an older Run on the same Script waiting. It also demonstrates the limits of Broadcast accounting and shared Fuel budgets.
+
 ## Target Holds
 
 Use `group.holdTarget(o)`, `group.releaseTarget(o)`, `group.cancelTarget(o)` to pause, resume or cancel work for one Host Object. A hold lets timers expire and other Targets run. Cancellation ends outstanding work without running Script cleanup. These calls queue inputs, including inside callbacks. See [Target Holds](../../spec/embedding/target-holds.md) for ordering and the `target-holds-v1` Message Layer feature.

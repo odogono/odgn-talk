@@ -218,6 +218,10 @@ _Avoid_: Fuel Measurement (that is the Host's per-Entry total), metering, cost r
 The live **Runs** and queued messages of one **Root Delivery**, together with the count of its queued messages discarded so far. Its work is finished when no live Runs or queued messages remain.
 _Avoid_: pending work, family, causal family
 
+**Work Group**:
+An experimental collection of **Root Deliveries** and **Broadcasts** whose lifetime the **Host** manages in one **Script Group**. Each **Root Delivery** belongs to at most one Work Group, and each **Broadcast** brings all its recipient roots into that same Work Group.
+_Avoid_: operation (an **Operation** belongs to a **Capability**), **Script Group**, **Join**
+
 **Causal Work cancellation**:
 The **Host** ending the outstanding work of a **Root Delivery** across a **Script Group** without running Script cleanup. Cancelling a **Broadcast** covers all its recipients and their descendants.
 _Avoid_: transaction rollback, lifecycle discard
