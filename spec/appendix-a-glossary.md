@@ -700,7 +700,7 @@ A disposed **Host Object** the **Host** has retired so that no later message rea
 _Avoid_: tombstone, dead object
 
 **Broadcast**:
-A Delivery to every Script in a Group that currently wants the message, through a Handler for it or a pending `wait for`. It never climbs a Message Path.
+A **Delivery** to every **Script** in a **Script Group** that wants the message when the **Broadcast** drains, through a **Handler** or a pending `wait for`. Each qualifying **Script** is a recipient once, and a Broadcast never climbs a **Message Path**.
 _Avoid_: publish, fan-out, multicast
 
 **Quiescent**:

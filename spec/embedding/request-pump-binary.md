@@ -124,6 +124,11 @@ using Nothing for absent fields and retaining ordinary nested record shapes:
 The [Broadcast cancellation Report](causal-work-cancellation.md#message-layer)
 uses tag `0d` in this catalogue. Only the separate worker returns it.
 
+For the staged `broadcast drained` Report, see the
+[layout](broadcast-drain.md#public-bindings) and
+[negotiation rules](broadcast-drain.md#message-layer) in the Broadcast
+drain contract.
+
 A common-case-only prototype is not an acceptance result.
 
 ### Envelope fields

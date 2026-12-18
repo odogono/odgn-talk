@@ -1062,3 +1062,48 @@ with the WASI reactor, plus the Go and C entry points.
    recoverable ancestry, mixed-batch refusal, re-save and expiry of uncertainty.
    Reject corrupt associations and prefixes. Check negotiation failures,
    callback ordering, one abandonment notice per call and the new Report vector.
+
+## Broadcast drain conformance scenarios
+
+Compare ordered [drain Reports](embedding/broadcast-drain.md) through the
+public APIs of both Cores. A matching canonical Trace alone cannot prove
+that a Host received the list. Check that Fuel, allocation, scheduling,
+Verdicts, Trace and saved state are unchanged by reporting.
+
+1. **One queued recipient.** Each of two independent Groups starts a Run
+   from its own Delivery `d1`. It waits for `ping` in the first Group
+   and `pong` in the second. In each Group, queue `d2` to use the first
+   turn, then Broadcast `ping` as `b1` and `pong` as `b2`. Cap the Pump
+   so `d3` stays queued.
+   In the first Group expect `b1 ["d3"]` then `b2 []`. In the second
+   expect `b1 []` then `b2 ["d3"]`. Cancelling `b1` removes `d3` only in
+   the first Group. Neither cancellation repeats a drain.
+2. **Selection and order.** Mix multiple waits and a Handler in one Script,
+   a Fallback Handler alone in another and further qualifying Scripts.
+   Check one Delivery per qualifying Script in load order, the waiters'
+   original roots, a failed guard, a suspended recipient and one that ends
+   in the same Pump. Check the accounting tail. Two empty Broadcast
+   Decisions each give a drain immediately followed by an allowed Verdict.
+3. **Cancellation.** Remove an ordinary Broadcast and a Broadcast Decision
+   before drain with Causal Work cancellation. Expect no drain, one
+   `broadcast cancelled` per input and an immediate undecided Verdict for
+   the Decision. Queue cancellation behind a Decision and check that the
+   drain precedes the recipient outcomes and aggregate Verdict.
+4. **Save and Restore.** Save before and after selection and restore on
+   either Core. Record a surviving Broadcast early by cancelling a later
+   input. Save and restore the recorded prefix, load a new listener and
+   verify the listener is selected at drain, including on replay. Check
+   changed eligibility under Partial Restore, both mailbox policies after
+   selection and deferred Verdicts after variables-only Restore.
+5. **Pump entry points.** Drain earlier Broadcasts in combined admission
+   and Pump and in settlement Pumps. After admission followed by Pump
+   refusal, explicitly Pump the retained queue once. Check final delivery
+   across callback pauses, multiple Pumps collected by C and automatic
+   Report forwarding.
+6. **Wire compatibility.** Exercise the [negotiation matrix](embedding/broadcast-drain.md#message-layer)
+   over JSON and binary, including probes, invalid feature lists, fallback
+   and later `hello` requests. Compare empty and multi-recipient frames.
+   Reject missing, null or wrongly typed fields, malformed ids, duplicate
+   drains and repeated recipient ids within and across lists. Check that
+   a corrupt completion publishes no partial Reports, settles no handles
+   from the reply and causes no automatic retry.

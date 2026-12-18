@@ -117,7 +117,7 @@ A Script's Fallback Handler, `on any message m`, takes the messages none of its 
 ### Broadcast
 
 - **Who gets it:** `group.Broadcast` delivers a message only to the Scripts that want it when the Broadcast is drained: those with a Handler for it, or a `wait for` pending on it. A [Fallback Handler](#the-fallback-handler) doesn't make a Script want it. Scripts that don't want it pay nothing.
-- **Recipients** are taken in the order their Scripts were loaded into the Group. Each gets its own Delivery id under one broadcast id, and the Trace records the recipients.
+- **Recipients** are taken in the order their Scripts were loaded into the Group. Each gets its own Delivery id under one broadcast id. The [drain Report](09-embedding.md#broadcast-drain-reports) lists those ids. The Trace records the recipients unless the input was [recorded before selection](embedding/causal-work-cancellation.md#trace-and-replay).
 - **It never climbs:** a Broadcast is never reported as `unhandled` and never climbs a Message Path. A recipient none of whose clauses matches never runs its Fallback.
 
 ## Sending
