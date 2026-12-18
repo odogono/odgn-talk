@@ -64,10 +64,10 @@ changes with the consumers that check them.
   Update [envelope.toml](../../spec/data/envelope.toml), generated tables,
   all four codecs and vectors together. Cover JSON, negotiated binary
   layouts, missing support, malformed replies and resource failures.
-- Reconcile `busy`, `stale` and attempt errors with the result and error
-  channels. Add any new Host Error codes to [host-errors.toml](../../spec/data/host-errors.toml),
+- Add the Host error `reload busy` for work refused during a reservation.
+  Activate it and any new attempt errors in [host-errors.toml](../../spec/data/host-errors.toml),
   declarations, hand-written unions, C enum and Zig exports together.
-  `stale` is a preparation result with evidence.
+  Keep `stale` as a structured preparation result with evidence.
 - Add the [publication input](../../spec/embedding/batch-reload.md#trace-and-replay)
   to [corpus.toml](../../spec/data/corpus.toml) with the ordered replacements.
   Extend exact source handling to nested sources. Regenerate Spec, Go and
@@ -110,12 +110,16 @@ Trace and shared cases for replayable behaviour.
 
 | Scenario | Expected observation |
 | --- | --- |
+| Valid initialiser, forbidden `random`, then an initialiser that raises | Check isolated evaluation in Preflight and preparation, no evaluation on publication, no Script Fuel, allocation charges or Clock reads, and ordinary load diagnostics. |
 | Bad later initialiser or kept mailbox over cap | No earlier publication, release, id consumption or leaked staging. Retry immediately. |
 | Comment edit with a Live Run in another Handler | Refuse the batch. Cover each Live Run status, held work and a cancellation awaiting drain. |
 | Same code, omitted Script, stopped Script, duplicate or unknown name | Leave matches and omissions alone. Refuse changed stopped Scripts and invalid names. Exercise an empty reservation too. |
 | Retained closure in another Script or nested capture | Warn with location and Home Script. A queued invocation before or after drain blocks replacement. |
 | Health changes from 63 to 57 during review | Carry 57. A new warning, changed dependency or affected Run instead returns `stale`. |
-| Release hook throws or submits new work | Invoke once per Grant in order. Refuse new admission with `busy`. Publish exactly once. |
+| Replace a retained closure at the same path, then add one at another path | Same Home Script and path keep the warning matched. A new path makes the plan stale. |
+| Lose a `stale` preparation reply | Query reports an unknown attempt. Reuse that id with a fresh plan. After success and release, reuse fails. |
+| Original Request signal fires while reserved | Buffer `cancel-delivery` once. Refuse explicit `CancelRun` and `CancelCausalWork` with `reload busy`. Check each [admission rule](../../spec/embedding/batch-reload.md#while-reserved) on both publication and abort. |
+| Release hook throws or submits new work | Invoke once per Grant in order. Refuse new admission with `reload busy`. Publish exactly once. |
 | Answer, failure, cancellation or deadline arrives while reserved | Preserve arrival order and original deadlines. No silent loss, automatic Pump error or early settlement. |
 | Lost caller reply before or after resolution | Recover by id. Repeat the same decision, reject the opposite one, retire the released id and reject delayed reuse. |
 | Unknown World outcome, then caller death | Keep the Group reserved. Another Group can Pump. Resolve explicitly or destroy and free host and guest staging. |

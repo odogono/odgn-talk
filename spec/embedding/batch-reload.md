@@ -11,7 +11,7 @@ reviewed change, commits its own transaction and publishes, or aborts after
 definite non-commit. The Group remains the same object throughout, including
 its Script handles and original callers. No phase drives a Pump, executes a
 Run, reads the Clock, fires a timer, drains input or spends Script Fuel.
-Isolated evaluation of restricted load-time initialisers is part of validation.
+Validation evaluates [load-time initialisers](#initialisers) in isolation.
 
 ## Group operations
 
@@ -42,7 +42,7 @@ evidence and no reservation. Query returns the prepared result or the
 retained terminal outcome. Publication returns `published` with changed
 Script names and Reports in load order. Abort returns `aborted`. Release
 acknowledges removal. Use the binding's operational error channel for
-`busy`, invalid handles, unsupported features and resource or transport
+`reload busy`, invalid handles, unsupported features and resource or transport
 failures. Never substitute empty findings for a failed read.
 
 ## Reload Preflight
@@ -77,6 +77,23 @@ For each changed Script, apply all of the following checks.
    including calls from other Scripts. Report the call's location and
    available Delivery or Run ids. A function carried as data is a different
    case, described below.
+
+### Initialisers
+
+Use the ordinary [initialiser](../08-the-abstract-machine-and-the-cost-model.md#bodies)
+and [load diagnostics](../02-grammar.md#load-time-diagnostics).
+[Constant and Script Variable initialisers](../04-expressions-and-statements.md#constants-and-script-variables)
+and parameter defaults may use literals, previously declared Constants
+and permitted Built-ins. They cannot read live Script
+Variables, call the Host, read the Clock or draw from `random`. Loading and
+initialisation [charge no Fuel or allocation](../08-the-abstract-machine-and-the-cost-model.md#charging).
+The resulting state must still fit the Persistent State cap.
+
+Preflight evaluates each changed unit once in fresh bindings, including
+initialisers for variables that will be carried. Preparation repeats that
+isolated Load for the frozen source, then overlays current shared bindings.
+Neither evaluation changes live state. Publication installs the staged
+bindings without evaluating anything again.
 
 ### Findings and the Reload Plan
 
@@ -116,20 +133,39 @@ Never implement the read with Save or Inspect.
 
 ## Preparation
 
-The Host retains a unique attempt id before submitting the plan and id.
+The Host retains an unused attempt id before submitting the plan and id.
 Reject a plan from a different Group, a consumed plan or an id already
-in use or retired. To recover a lost reply, query the existing attempt.
+in use or retired. Only successful preparation claims the id, atomically
+with the reservation. A `stale` result or other failure before reservation
+leaves an unused id available. Query then reports an unknown attempt, as for
+an id never submitted. The Host can reuse it with a fresh plan. If a reply
+is lost, query on the same Group after the preparation call has completed
+before retrying. Only [releasing a terminal outcome](#recovery-and-destruction)
+retires an id.
+
 Revalidate the frozen proposal and reserve the Group in one serialized
 operation. Do not reread files or silently use a different dependency.
-A relevant identity change, new mandatory refusal, newly incompatible value,
-new warning or material change to a warning returns `stale`. A stale plan
-requires a fresh Preflight. For example, a new Request for a removed
-Handler needs review even if the candidate still compiles. A new Live Run
-in an unchanged, unrelated Script does not invalidate the plan.
+Return `stale` with current evidence and require a fresh Preflight if any
+named Script's loaded identity or resolved dependency identity changed,
+any Preflight check now refuses the batch, or a current warning has no
+match in the reviewed plan. Compare warnings by kind and affected Script
+using the following keys.
 
-Use the latest compatible bindings. If health changed from 63 to 57 during
-review, show and carry 57 even if the new initialiser says 150. Recheck
-the cap and expose the final variable names and values for the Host to
+| Warning | Additional fields that must match |
+| --- | --- |
+| Removed declaration or extension | Declaration kind and name, or ordered extension position and code identity |
+| Retained Function Value | Home Script and containing location, including the owning variable, Run, call or message and nested path |
+| Affected queued message | Delivery or Broadcast id where assigned, destination, message name or Selector, argument count, relevant Handler and Fallback changes and routing or matching uncertainty |
+
+Match each occurrence at most once. Ignore vanished warnings, presentation
+order, queue offsets and fresh closure identities or captured data at the
+same location. A new closure in another slot or a new Request for a removed
+Handler needs review. A Run in an unrelated Script alone does not.
+
+Carry values as they are. The Core checks the cap and the findings above.
+Only the Host decides application-specific type and shape compatibility.
+If health changed from 63 to 57 during review, show and carry 57 even
+if the new initialiser says 150. Expose final names and values for the Host to
 review before committing. The Host can still abort. Treat the review data
 as detached observations. Do not expose executable staged code.
 
@@ -151,10 +187,22 @@ already scheduled Pumps and timer wakeups without failing waiters. Remember
 readiness and absolute deadlines. Never advance the Clock to compensate for
 time spent reserved.
 
+For [queued calls](../09-embedding.md#threads-and-the-input-queue), distinguish
+the original caller withdrawing an accepted Delivery from the Host issuing
+a new control command. Refuse new work with Host error `reload busy` before
+allocating an id or changing state. Buffer accepted inputs once, in arrival
+order behind previously accepted inputs, with ordinary validation and
+late-answer rules.
+
 | Incoming work | Behaviour |
 | --- | --- |
-| New work, including Request, Call, combined admission and Pump, Load, other replacement, cancellation of Causal Work or Save | Refuse with `busy` before allocating an id or changing state. |
-| Answer, failure or cancellation for existing work | Preserve it once in arrival order behind already accepted inputs. Use ordinary validation and late-answer rules. |
+| `Answer`, `Fail` or [`Settle`](../10-save-and-restore.md#settling-pending-calls) with Answer or Fail for an existing call | Buffer the completion. |
+| Cancellation through the original context or AbortSignal of an admitted Request, Call or Decision, including a Broadcast Decision | Buffer `cancel-delivery` for the original id. The next ordinary Pump applies it. |
+| `Deliver`, `Request`, `Broadcast`, `Decide`, `DecideBroadcast`, `Call`, `RequestPump`, `CallPump` | Refuse new admission. |
+| `SetParent`, `Dispose`, `HoldTarget`, `ReleaseTarget`, `CancelTarget`, `RetireTarget` | Refuse new object or Target controls. |
+| `Stop`, `CancelRun`, `RewindRun`, `Revoke`, `CancelCausalWork` | Refuse new control commands even when they name existing work. |
+| `RequestCharge`, `Settle` with Adopt or Reissue | Refuse new authorization, adoption or execution. |
+| Manual Pump, Save, Load, Extend, Library changes, Reload or another preparation | Refuse new work. |
 | Recovery, resolution or explicit destruction | Serialize with the reservation and apply the rules below. |
 
 Apply the admission rule at both the adapter and the Core. A refused
@@ -184,7 +232,7 @@ to perform fallible cleanup after commit.
 1. Invoke the [Grant release hooks](../09-embedding.md#the-grant-release-hook)
    for changed Scripts in load order, once per applicable Grant in ordinary
    name order, with reason `reload` and the last Clock reading. Refuse new
-   work from hooks with `busy`. Worker reentry remains `reentrant call`.
+   work from hooks with `reload busy`. Worker reentry remains `reentrant call`.
    Existing completions remain protected. A hook exception cannot veto
    publication or trigger a retry. The guarantee covers invocation, not
    success of external cleanup.
@@ -243,7 +291,7 @@ buffer refusal must have been handled before granting the reservation.
 
 ## Save and Restore
 
-Save while reserved returns `busy` before recording any input or consuming a
+Save while reserved returns `reload busy` before recording any input or consuming a
 save id. Exclude plans, attempt ids, reservations, outcomes and retired ids
 from saves and fingerprints. Restore creates a distinct Group. No handle
 or reservation transfers. After resolution the ordinary saved state includes

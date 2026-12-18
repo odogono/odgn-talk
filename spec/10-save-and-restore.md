@@ -15,7 +15,7 @@ Catch dispatch can be saved at any instruction boundary, including ordinary catc
 
 ## Saving
 
-While a [Prepared Reload](embedding/batch-reload.md#save-and-restore) reserves the Group, Save returns `busy` before allocating a save id or writing a Trace record. Reload coordination state never enters a save or fingerprint.
+While a [Prepared Reload](embedding/batch-reload.md#save-and-restore) reserves the Group, Save returns `reload busy` before allocating a save id or writing a Trace record. Reload coordination state never enters a save or fingerprint.
 
 [Version 8](embedding/causal-work-cancellation.md#save-and-restore) preserves
 Broadcast ancestry and the recorded input prefix for replay. The required
@@ -1203,7 +1203,7 @@ Under `ReloadChanged`, a mismatch only in Script code identity continues the Scr
 
 A Host can change a loaded Script by Reload or Extend ([ADR 0005](../docs/adr/0005-durability-is-a-deferred-extension.md), [ADR 0014](../docs/adr/0014-a-session-is-an-ordinary-host.md)). Each is a worker call and a Host Input recorded in the Trace. [Batch Reload](embedding/batch-reload.md) applies replacements together under stricter admission rules and preserves every Live Run.
 
-- **Kept by both:** the Script's name, its place in the Group's load order, its owner, its well-known objects, its Grants and their revocations, its limits, its `forbidSuspension` and its counters. New code is checked under it, so a Reload or Extend that would bring in a Suspension Point is a LoadError. `FuelTotal` and the other counters carry on from where they were.
+- **Kept by Reload, Batch Reload and Extend:** the Script's name, its place in the Group's load order, its owner, its well-known objects, its Grants and their revocations, its limits, its `forbidSuspension` and its counters. With `forbidSuspension`, a Suspension Point in new code is a LoadError and refuses the whole change. `FuelTotal` and the other counters carry on from where they were.
 
 ### Reload
 
