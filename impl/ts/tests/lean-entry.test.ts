@@ -33,7 +33,8 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 // Target Holds and save format v6 took it to 213,133 (#2563).
 // Live Runs, Causal Work cancellation and save format v8 took it to
 // 215,351 (#2597, #2596).
-const leanBudget = 216_000;
+// Native Batch Reload took it from 215,410 to 219,006 (#2617).
+const leanBudget = 220_000;
 
 // A line only that Library's source holds, which a minifier copies unchanged.
 const markers = Object.fromEntries(

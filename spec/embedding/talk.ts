@@ -3,7 +3,8 @@
 // the TS Core and the Zig Host Adapter (@northtalk/ts/wasm) both implement
 // (ADR 0121); each Core's own extras are noted where they apply.
 //
-// This file mirrors talk.go call for call. The differences are idiom only
+// Batch Reload is staged in TS first (embedding/batch-reload.md).
+// The rest mirrors talk.go call for call. The differences are idiom only
 // (ADR 0015): exceptions instead of error values, an optional
 // Promise-returning `run` beside `start`/`answer`, AbortSignal instead of
 // context, bigint epoch microseconds instead of time.Time, and maps built from
@@ -41,7 +42,7 @@ export declare class LoadError extends Error {
 
 export type HostErrorCode =
   | "clock backwards" | "parent cycle" | "duplicate object id" | "name reused"
-  | "reentrant call" | "wrong group" | "library mismatch"
+  | "reload busy" | "reentrant call" | "wrong group" | "library mismatch"
   | "reserved name" | "not adoptable" | "invalid value"
   | "invalid save" | "save mismatch" | "unknown call" | "state too large"
   | "effects pending" | "effect state unknown" | "invalid checkpoint"
@@ -891,6 +892,14 @@ export interface Group {
   inspect(): Inspection;
   /** Worker. Detached Live Runs between Pumps, without a Host Input. */
   liveRuns(): LiveRun[];
+  /** Worker. Review without driving or reserving the Group. Requires batch-reload-v1 on WASM. */
+  preflightReload(candidates: readonly ReloadCandidate[]): ReloadPreflight;
+  /** Worker. Only a prepared result claims the Host's attempt id and reserves the Group. */
+  prepareReload(plan: ReloadPlan, attemptId: string): ReloadPreparation;
+  /** Worker. Recover a prepared handle or its retained decision on this Group. */
+  reloadAttempt(attemptId: string): ReloadAttempt;
+  /** Worker. Release a terminal result and permanently retire the id. */
+  releaseReloadAttempt(attemptId: string): void;
   /**
    * Queued, before the first Pump after a restore. Throws HostError "unknown call"
    * for a call that isn't pending, one already settled, or once the first Pump has
@@ -911,6 +920,103 @@ export interface ScriptView {
   runs: RunView[];         // every Run that hasn't ended, in the order they started
   mailbox: MessageView[];  // in mailbox order
 }
+
+export type ReloadCandidate = { name: string; source: string };
+export type ReloadChange = {
+  added: string[];
+  carried: string[];
+  extensions: string[];
+  identity: string;
+  previous: string;
+  removed: string[];
+  script: string;
+};
+export type ReloadClause = {
+  arity: number;
+  deciding: boolean;
+  policy?: "queued" | "dropping" | "replacing";
+};
+export type ReloadHandlers = {
+  clauses: ReloadClause[];
+  fallback: ReloadClause[];
+};
+export type ReloadFinding = {
+  /** Original declaration. Offsets are UTF-16, and unit zero is the base Script. */
+  range?: {
+    col: number;
+    end: number;
+    line: number;
+    start: number;
+    unit: number;
+  };
+  script: string;
+} & (
+  | {
+      kind: "duplicate" | "unknown" | "stopped" | "state too large";
+      severity: "refusal";
+    }
+  | { diagnostic: Diagnostic; kind: "load"; severity: "refusal" }
+  | { kind: "live run"; run: LiveRun; severity: "refusal" }
+  | {
+      candidate: string;
+      current: string;
+      kind: "identity";
+      previous: string;
+      severity: "refusal";
+    }
+  | { kind: "invocation"; location: string; severity: "refusal" }
+  | {
+      declaration: "constant" | "function" | "handler";
+      kind: "removed declaration";
+      name: string;
+      severity: "warning";
+    }
+  | { kind: "removed variable"; name: string; severity: "warning" }
+  | {
+      identity: string;
+      kind: "removed extension";
+      position: number;
+      severity: "warning";
+    }
+  | { kind: "function"; location: string; severity: "warning" }
+  | {
+      after: ReloadHandlers;
+      arity: number;
+      before: ReloadHandlers;
+      destination: string;
+      id?: string;
+      kind: "message";
+      name: string;
+      queue: "mailbox" | "input";
+      severity: "warning";
+      uncertain: true;
+    }
+);
+declare const reloadPlan: unique symbol;
+export type ReloadPlan = { readonly [reloadPlan]: true };
+export type ReloadReview = {
+  changes: ReloadChange[];
+  findings: ReloadFinding[];
+};
+export type ReloadPreflight = ReloadReview &
+  ({ plan: ReloadPlan; status: "ready" } | { status: "refused" });
+export type PublishedReload = {
+  changed: string[];
+  reports: Report[];
+  status: "published";
+};
+export type AbortedReload = { status: "aborted" };
+export type PreparedReload = ReloadReview & {
+  abort(): AbortedReload;
+  attemptId: string;
+  carried: { script: string; variables: [string, Value][] }[];
+  publish(): PublishedReload;
+  status: "prepared";
+};
+export type ReloadPreparation =
+  PreparedReload | (ReloadReview & { status: "stale" });
+export type ReloadAttempt = PreparedReload | PublishedReload | AbortedReload;
+
 export interface LiveRun {
   id: string;
   script: string;
@@ -1192,11 +1298,12 @@ export interface AutoDriveOptions {
   setDeadline?: (at: bigint, fire: () => void) => () => void;
 }
 export interface Drive {
-  /** Stops all loaded Scripts, drains, waits for run Promises (bounded by closeTimeoutMs), then stops scheduling. */
+  /** Stops all loaded Scripts, drains, waits for run Promises (bounded by closeTimeoutMs), then stops scheduling.
+   * A Prepared Reload rejects close with "reload busy" before shutdown starts. */
   close(reason?: string): Promise<void>;
   /** Equivalent to close(), with the default reason "Host shutdown". */
   [Symbol.asyncDispose](): Promise<void>;
-  /** Resolves when no Pump is scheduled or running; a deadline alone counts as idle. */
+  /** Resolves when no Pump is scheduled or running. A deferred Pump counts as scheduled. A future deadline alone counts as idle. */
   idle(): Promise<void>;
   /** Schedules one Pump on a later macrotask. */
   ready(): void;

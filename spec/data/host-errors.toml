@@ -86,3 +86,7 @@ raised_when = "A Delivery, Request or Decision is addressed to a retired Host Ob
 [[error]]
 code = "unknown broadcast ancestry"
 raised_when = "A Broadcast selection could include work of uncertain origin in a [legacy save](embedding/causal-work-cancellation.md#save-and-restore)"
+
+[[error]]
+code = "reload busy"
+raised_when = "A [Prepared Reload](embedding/batch-reload.md#while-reserved) reserves the Group against this operation"

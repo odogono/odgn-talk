@@ -3,6 +3,13 @@
 // Host code typed against these switches Cores by its import (ADR 0121). Each
 // declaration is the two Cores' intersection, and mirrors spec/embedding/talk.ts;
 // tests/embedding-api.test.ts compares them.
+import type {
+  ReloadCandidate,
+  ReloadPlan,
+  ReloadPreflight,
+  ReloadPreparation,
+  ReloadAttempt,
+} from './reload-types';
 import type { Call, defineCapability } from './capabilities';
 import type { HostObject, ObjectKind, ObjectKindDef } from './objects';
 import type { GrantDecls } from './effects';
@@ -122,8 +129,16 @@ export type Group = {
     o?: { parent?: HostObject },
   ): HostObject<N>;
   objectById(kind: string, id: string): HostObject | undefined;
+  /** Worker. Review without driving or reserving the Group. Requires batch-reload-v1 on WASM. */
+  preflightReload(candidates: readonly ReloadCandidate[]): ReloadPreflight;
+  /** Worker. Only a prepared result claims the Host's attempt id and reserves the Group. */
+  prepareReload(plan: ReloadPlan, attemptId: string): ReloadPreparation;
   pump(now: bigint, o?: PumpOptions): PumpResult;
+  /** Worker. Release a terminal result and permanently retire the id. */
+  releaseReloadAttempt(attemptId: string): void;
   releaseTarget(o: HostObject): void;
+  /** Worker. Recover a prepared handle or its retained decision on this Group. */
+  reloadAttempt(attemptId: string): ReloadAttempt;
   replaceLibrary(
     l: Library,
     carry: CarryOver,
@@ -142,7 +157,7 @@ export type Group = {
   scriptNames(): string[];
   setParent(o: HostObject, parent: HostObject | undefined): void;
   settle(callId: string, s: Settlement): Call<unknown> | undefined;
-  /** Worker. Throws as save() would. */
+  /** Worker. Checks pending effects without taking a save or writing Trace. */
   stateFingerprint(): Uint8Array;
 };
 

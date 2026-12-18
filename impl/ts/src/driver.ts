@@ -6,7 +6,13 @@
 //
 // newDrivenGroup creates a Group with its readiness already wired to a driver.
 // Both work on either Core (ADR 0121), and import nothing from the TS Core.
-import { registerDeadline } from './driver-deadline';
+import { HostError } from './errors';
+import {
+  deferPump,
+  drivingPaused,
+  pumpDeferred,
+  registerDriver,
+} from './driver-deadline';
 import { nowMicros } from './dates';
 import type { Group } from './embedding';
 import type { GroupOptions, PumpOptions, PumpResult } from './group';
@@ -47,11 +53,15 @@ export type Drive = {
   [Symbol.asyncDispose](): Promise<void>;
   /**
    * Stops all Scripts, drains, awaits Host run Promises, then cancels scheduling.
+   * A Prepared Reload rejects close with `reload busy` before shutdown starts.
    * Without `closeTimeoutMs`, a `run` Promise that ignores its aborted
    * `call.signal` and never settles keeps close pending.
    */
   close(reason?: string): Promise<void>;
-  /** Resolves once no Pump is scheduled or running. A Group waiting only on a deadline counts as settled. */
+  /**
+   * Resolves once no Pump is scheduled or running. A deferred Pump counts
+   * as scheduled. A future deadline alone counts as idle.
+   */
   idle(): Promise<void>;
   /** The Group's onReady: schedules a Pump, once, on a later macrotask. */
   ready(): void;
@@ -115,8 +125,10 @@ export const autoDrive = (group: Group, o: AutoDriveOptions = {}): Drive => {
   let finishClose: ((failure?: { error: unknown }) => void) | undefined;
   let waiters: (() => void)[] = [];
 
+  const isIdle = () =>
+    scheduled === undefined && !pumping && (stopped || !pumpDeferred(group));
   const settle = () => {
-    if (scheduled === undefined && !pumping) {
+    if (isIdle()) {
       const done = waiters;
       waiters = [];
       for (const resolve of done) {
@@ -145,11 +157,13 @@ export const autoDrive = (group: Group, o: AutoDriveOptions = {}): Drive => {
       ready();
     });
   };
-  registerDeadline(group, refresh);
   const pump = () => {
     scheduled = undefined;
     if (stopped) {
       settle();
+      return;
+    }
+    if (deferPump(group)) {
       return;
     }
     pumping = true;
@@ -188,12 +202,13 @@ export const autoDrive = (group: Group, o: AutoDriveOptions = {}): Drive => {
     }
   };
   const ready = () => {
-    if (!stopped && scheduled === undefined) {
+    if (!stopped && scheduled === undefined && !deferPump(group)) {
       scheduled = setTimeout(pump, 0);
     }
   };
+  registerDriver(group, { refresh, ready });
   const idle = () =>
-    scheduled === undefined && !pumping
+    isIdle()
       ? Promise.resolve()
       : new Promise<void>(resolve => waiters.push(resolve));
   const stop = () => {
@@ -211,6 +226,9 @@ export const autoDrive = (group: Group, o: AutoDriveOptions = {}): Drive => {
   const close = (reason = 'Host shutdown'): Promise<void> => {
     if (closePromise) {
       return closePromise;
+    }
+    if (drivingPaused(group)) {
+      return Promise.reject(new HostError('reload busy'));
     }
     closing = true;
     stopped = false;

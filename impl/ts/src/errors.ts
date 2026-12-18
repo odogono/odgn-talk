@@ -6,6 +6,7 @@ export type HostErrorCode =
   | 'parent cycle'
   | 'duplicate object id'
   | 'name reused'
+  | 'reload busy'
   | 'reentrant call'
   | 'wrong group'
   | 'library mismatch'

@@ -87,6 +87,7 @@ const (
 	InvalidCheckpoint        HostErrorCode = "invalid checkpoint"
 	TargetRetired            HostErrorCode = "target retired"
 	UnknownBroadcastAncestry HostErrorCode = "unknown broadcast ancestry"
+	ReloadBusy               HostErrorCode = "reload busy"
 )
 
 // ErrMailboxFull is load shedding, not a bug: the Host decides whether to

@@ -278,3 +278,18 @@ export type {
   RunAccounting,
   CausalWork,
 } from './run-accounting';
+export type {
+  ReloadCandidate,
+  ReloadChange,
+  ReloadClause,
+  ReloadHandlers,
+  ReloadFinding,
+  ReloadPlan,
+  ReloadReview,
+  ReloadPreflight,
+  PublishedReload,
+  AbortedReload,
+  PreparedReload,
+  ReloadPreparation,
+  ReloadAttempt,
+} from './reload-types';
