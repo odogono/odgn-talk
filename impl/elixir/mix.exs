@@ -26,7 +26,7 @@ defmodule NorthTalk.MixProject do
     [
       {:wasmex, "~> 0.15.1"},
       {:jason, "~> 1.4"},
-      {:decimal, "~> 3.2"},
+      {:decimal, ">= 3.2.1 and < 4.0.0"},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false}
     ]
   end
