@@ -105,14 +105,16 @@ need them. The Host already receives each outcome once in a report.
 | Case | Raw Delivery id | Core label | #2608 handle |
 | --- | --- | --- | --- |
 | Restore, then reuse the spelling | Ends the unrelated new `d1` | Ends the new group's work | Refused: `stale Work Group handle` |
-| Release, then reopen the label on the same timeline | – | Ends the new group's work | **Reaches the new group** |
+| Release, then reopen the label on the same timeline | – | Ends the new group's work | Refused: `released Work Group handle` |
 
 A label is no safer than a Delivery id: both are reused after Restore.
 Handles bound to a timeline close the Restore case without Core support.
-Neither design closes release and reopen: the #2608 handle carries no
-generation, so a handle kept from before `release` reaches the reopened
-group. A generation counter in the Host handle would fix it. A Core-minted
-id or epoch would only protect callers who bypass the helper.
+Release and reopen needed a second fix: the #2608 handle first carried no
+generation, so a handle kept from before `release` reached the reopened
+group. The helper now gives each `open` a new generation, kept in the
+checkpoint record, and refuses a handle whose generation is not the label's
+current one. A Core-minted id or epoch would only protect callers who bypass
+the helper.
 
 ## Cost
 
@@ -180,7 +182,7 @@ check, and was skipped at 1,000 Runs.
 | A strict shared ceiling | No: overspend before the Host can cancel | Pool checks on every charge path |
 | A strict per-Run ceiling | – | [#2618](https://github.com/odogono/odgn-talk/issues/2618) |
 | Stale identity after Restore | Timeline-bound handles | – |
-| Stale identity after release | A generation in the handle | – |
+| Stale identity after release | Generation-bound handles | – |
 
 ## Next steps
 

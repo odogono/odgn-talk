@@ -99,11 +99,28 @@ for (const [name, core] of cores) {
       const second = host.open('same');
       host.deliver(second, script, { name: 'go' });
       host.pump(1_000_000n);
-      // Same label and timeline: the old handle reaches the new group. Only a
-      // generation in the handle would tell the two apart.
-      expect(host.status(first)).toEqual(host.status(second));
-      host.cancel(first);
-      expect(host.status(second).state).toBe('cancelled');
+      // Same label and timeline, but a new generation: the old handle is
+      // refused and the new group's work keeps running.
+      expect(second.generation).not.toBe(first.generation);
+      expect(() => host.cancel(first)).toThrow('released Work Group handle');
+      expect(() => host.deliver(first, script, { name: 'go' })).toThrow(
+        'released Work Group handle',
+      );
+      expect(host.status(second).state).toBe('open');
+      expect(host.find('same')).toEqual(second);
+    });
+
+    test('a generation survives a checkpoint, so reopening after Restore is still refused', () => {
+      const host = Driver.create(core.newGroup({ name: 'castle' }));
+      host.load({ name: 'guard', source: wait });
+      host.open('same');
+      const restored = Driver.restore(core, host.checkpoint(), restoreOptions);
+      const kept = restored.find('same')!;
+      restored.close(kept);
+      restored.release(kept);
+      const reopened = restored.open('same');
+      expect(reopened.generation).not.toBe(kept.generation);
+      expect(() => restored.status(kept)).toThrow('released Work Group handle');
     });
   });
 }

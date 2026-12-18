@@ -65,8 +65,16 @@ export type Outcome = {
   run: string;
 };
 
-/** A Work Group on one Group timeline. Restore makes a new timeline. */
-export type Handle = { readonly label: string; readonly timeline: string };
+/**
+ * A Work Group on one Group timeline. Restore makes a new timeline, and each
+ * `open` a new generation, so a handle kept past `release` cannot reach a
+ * group reopened under the same label.
+ */
+export type Handle = {
+  readonly generation: number;
+  readonly label: string;
+  readonly timeline: string;
+};
 
 export type Checkpoint = { bytes: Uint8Array; record: string };
 
@@ -101,6 +109,7 @@ type Work = {
   failed: boolean;
   fuel: Record<string, number>;
   gaps: string[];
+  generation: number;
   interrupted: boolean;
   label: string;
   outcomes: Outcome[];
@@ -117,6 +126,8 @@ type CheckpointRecord = {
   gaps: string[];
   /** Highest Run number seen per Script, to detect skipped batches. */
   lastRun: Record<string, number>;
+  /** Groups opened so far; the next `open` takes the next generation. */
+  opened: number;
   runRoot: Record<string, string>;
   ungrouped: { broadcasts: string[]; roots: string[] };
   works: Work[];
@@ -139,6 +150,7 @@ const fresh = (): CheckpointRecord => ({
   format: 'work-groups-v1',
   gaps: [],
   lastRun: {},
+  opened: 0,
   runRoot: {},
   ungrouped: { broadcasts: [], roots: [] },
   works: [],
@@ -151,6 +163,7 @@ export class Driver implements WorkGroups {
   private readonly ungroupedBroadcasts: Set<string>;
   private readonly runRoot: Map<string, string>;
   private readonly lastRun: Map<string, number>;
+  private opened: number;
   /** Gaps no Work Group could be blamed for, such as a bypassed admission. */
   readonly gaps: string[];
   /** The group a sweep is ending, which owns any root it reveals. */
@@ -167,6 +180,7 @@ export class Driver implements WorkGroups {
     this.ungroupedBroadcasts = new Set(record.ungrouped.broadcasts);
     this.runRoot = new Map(Object.entries(record.runRoot));
     this.lastRun = new Map(Object.entries(record.lastRun));
+    this.opened = record.opened;
     this.gaps = record.gaps;
   }
 
@@ -211,6 +225,9 @@ export class Driver implements WorkGroups {
     if (!w) {
       throw new Error(`unknown Work Group ${handle.label}`);
     }
+    if (w.generation !== handle.generation) {
+      throw new Error('released Work Group handle');
+    }
     return w;
   }
 
@@ -225,20 +242,25 @@ export class Driver implements WorkGroups {
     return w;
   }
 
-  private handle(label: string): Handle {
-    return { label, timeline: this.timeline };
+  private handle(w: Work): Handle {
+    return {
+      generation: w.generation,
+      label: w.label,
+      timeline: this.timeline,
+    };
   }
 
   open(label: string, policy: Policy = {}) {
     if (this.works.has(label)) {
       throw new Error(`Work Group ${label} already open`);
     }
-    this.works.set(label, {
+    const w: Work = {
       broadcasts: [],
       closed: false,
       failed: false,
       fuel: {},
       gaps: [],
+      generation: ++this.opened,
       interrupted: false,
       label,
       outcomes: [],
@@ -248,12 +270,14 @@ export class Driver implements WorkGroups {
         cancelSiblingsOnFailure: policy.cancelSiblingsOnFailure,
       },
       roots: {},
-    });
-    return this.handle(label);
+    };
+    this.works.set(label, w);
+    return this.handle(w);
   }
 
   find(label: string) {
-    return this.works.has(label) ? this.handle(label) : undefined;
+    const w = this.works.get(label);
+    return w ? this.handle(w) : undefined;
   }
 
   close(handle: Handle) {
@@ -584,6 +608,7 @@ export class Driver implements WorkGroups {
       format: 'work-groups-v1',
       gaps: this.gaps,
       lastRun: Object.fromEntries(this.lastRun),
+      opened: this.opened,
       runRoot: Object.fromEntries(this.runRoot),
       ungrouped: {
         broadcasts: [...this.ungroupedBroadcasts],

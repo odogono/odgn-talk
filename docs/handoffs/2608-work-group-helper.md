@@ -23,6 +23,8 @@ callers.
   wins over `cancelled`, then `failed`, then `complete`. Interruption means
   Reload or library replacement discarded a member Run or message. Fuel
   includes ended and discarded Runs. `release` removes a finished group.
+  Each `open` takes a new generation, so a handle kept past `release` is
+  refused once the label is reopened.
 - **Checkpoints.** `checkpoint()` returns the Group bytes and a record with
   their SHA-256. `Driver.restore` refuses a record paired with other bytes
   before restoring the Group, and uses full Restore only. Each helper gets
