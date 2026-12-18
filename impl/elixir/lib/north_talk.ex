@@ -15,8 +15,9 @@ defmodule NorthTalk do
   ## Driving
 
   By default an owner drives its Groups itself (`drive: :auto`): after each
-  delivery it Pumps the Group, one Fuel Slice per Pump, until it is idle,
-  and Pumps again at its next deadline. Each slice is a separate message to
+  delivery it Pumps the Group until it is idle, and Pumps again at its next
+  deadline. A Pump ends once every Script with work has spent its Fuel Slice,
+  or the Group has spent its Fuel Cap. Each Pump is a separate message to
   the owner, so other callers' work is interleaved, and other owners are
   never held up. The Clock reading is the wall clock when the owner started,
   advanced by monotonic time, so it never goes backwards.
@@ -45,8 +46,8 @@ defmodule NorthTalk do
     * `:fuel_slice` - the Fuel Slice: the Fuel each Script may spend in one
       Pump; 10,000 by default, and 0 for no slicing.
     * `:fuel_cap` - the Fuel Cap: the Fuel all of a Group's Scripts together
-      may spend in one Pump; 0, no cap, by default. A capped Pump ends
-      `sliced`.
+      may spend in one Pump; 0, no cap, by default. If the cap preempts a
+      Run, the Pump returns `sliced`.
     * `:reports_to` - a pid sent `{:north_talk, group, report}` for every
       report a Pump returns.
     * `:limits` - the Script limits every `load/4` starts from, as

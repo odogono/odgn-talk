@@ -35,12 +35,21 @@ defmodule NorthTalk.FuelCapTest do
     group
   end
 
+  # The Fuel the first Script spends alone before a Fuel Slice of 100 preempts
+  # it. A whole instruction's charge applies at once, so this passes 100 by
+  # at most one instruction, and a cap of 100 must stop at the same point.
+  defp alone do
+    group = start()
+    {:ok, _} = NorthTalk.deliver(group, "a", "spin", [])
+    %{state: "sliced", fuel_used: used} = NorthTalk.pump!(group, now: @now, fuel_slice: 100)
+    used
+  end
+
   # The cap is spent inside the first Script's Run: it is preempted, the Pump
-  # ends, and the second Script never takes a turn. A whole instruction's
-  # charge applies at once, so the Pump may pass the cap by one instruction.
+  # ends, and the second Script never takes a turn.
   defp assert_capped(%{state: state, fuel_used: used}, group) do
     assert state == "sliced"
-    assert used >= 100 and used < 200
+    assert used >= 100 and used == alone()
     assert [%{id: "a/r1", script: "a", status: "preempted"}] = NorthTalk.live_runs!(group)
   end
 
