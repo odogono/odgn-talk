@@ -37,11 +37,11 @@ describe('Broadcast and cancellation', () => {
     g.load({ name: 'a', source: 'on go\n  pass go\nend go' });
     g.load({ name: 'silent', source: 'on other\nend other' });
     g.load({ name: 'b', source: 'on go\nend go' });
-    expect(
-      operationalReports(g.pump(0n).reports).map(r =>
-        'broadcast' in r ? r.broadcast : null,
-      ),
-    ).toEqual([id, id]);
+    expect(operationalReports(g.pump(0n).reports)).toMatchObject([
+      { kind: 'broadcast drained', broadcast: id, recipients: ['d1', 'd2'] },
+      { kind: 'run end', broadcast: id, delivery: 'd1' },
+      { kind: 'run end', broadcast: id, delivery: 'd2' },
+    ]);
     expect(trace.find(l => l.startsWith('> broadcast'))).toBe(
       '> broadcast b1 message=go recipients=[a:d1, b:d2]',
     );

@@ -60,11 +60,14 @@ export const features = [
   'restore-bindings-v1',
 ] as const;
 
+const drainsFeature = 'broadcast-drained-v1';
+
 /** Features this Host uses when the guest offers them (#1143). */
 export const optionalFeatures = [
   'live-runs-v1',
   'target-holds-v1',
   'cancel-causal-work-v1',
+  drainsFeature,
   'target-retirement-v1',
   'object-elements-v1',
   requestPumpFeature,
@@ -121,6 +124,35 @@ const failure = (err: Json): Error => {
   );
 };
 
+// Validate before the observer sees settlements or a combined admission.
+// The two prefixes let one reply-local set cover both kinds of id.
+const checkDrains = (ok: Json | undefined) => {
+  const rows = field(ok, 'reports');
+  if (!Array.isArray(rows)) {
+    return;
+  }
+  let seen: Set<string> | undefined;
+  const add = (id: Json | undefined, pattern: RegExp) => {
+    if (typeof id !== 'string' || !pattern.test(id) || seen?.has(id)) {
+      throw new InstanceLostError('Invalid or repeated Broadcast drain id');
+    }
+    (seen ??= new Set()).add(id);
+  };
+  for (const row of rows) {
+    if (field(row, 'kind') !== 'broadcast drained') {
+      continue;
+    }
+    add(field(row, 'broadcast'), /^b[1-9]\d*$/);
+    const recipients = field(row, 'recipients');
+    if (!Array.isArray(recipients)) {
+      throw new InstanceLostError('Missing Broadcast recipient list');
+    }
+    for (const id of recipients) {
+      add(id, /^d[1-9]\d*$/);
+    }
+  }
+};
+
 const costFrame = (c: { alloc?: number; fuel: number }) => ({
   fuel: c.fuel,
   alloc: c.alloc ?? 0,
@@ -143,6 +175,7 @@ export class Session {
   readonly versions: Versions;
   private readonly registry: Registry;
   #ref = 0;
+  #lost?: InstanceLostError;
   readonly #definitions = new Map<CapabilityDef<unknown>, string>();
   readonly #grants = new Map<Grant<unknown>, number>();
   readonly #coordinators = new Map<SegmentCoordinator, string>();
@@ -229,7 +262,12 @@ export class Session {
     this.elements = negotiated('object-elements-v1');
     this.requestPump = negotiated(requestPumpFeature);
     this.callbacks = negotiated(callbacksFeature);
-    const missing = features.filter(f => !negotiated(f));
+    // A legacy reactor can refuse the initial hello. A successful opt-in
+    // must acknowledge the feature, including after a probe.
+    const missing: string[] = features.filter(f => !negotiated(f));
+    if (requested.includes(drainsFeature) && !negotiated(drainsFeature)) {
+      missing.push(drainsFeature);
+    }
     if (missing.length) {
       throw new InstanceLostError(`talk.wasm lacks ${missing.join(', ')}`);
     }
@@ -253,6 +291,9 @@ export class Session {
     answer?: NeedHandler,
     observe?: Observer,
   ): Json {
+    if (this.#lost) {
+      throw this.#lost;
+    }
     const ref = ++this.#ref;
     const binaryExchange = this.requestPump && binaryMethods.has(m);
     const first = { m, ref, ...fields };
@@ -263,9 +304,19 @@ export class Session {
       const output = this.transport.frameBytes(input);
       const bytes = new Uint8Array(output);
       const binaryReply = isRequestPumpBinary(bytes);
-      const packet = binaryReply
-        ? this.#readBinary(output, binaryExchange)
-        : readReply(decoder.decode(output));
+      let packet: Json;
+      try {
+        packet = binaryReply
+          ? this.#readBinary(output, binaryExchange)
+          : readReply(decoder.decode(output));
+        checkDrains(field(packet, 'ok'));
+      } catch (error) {
+        this.#lost =
+          error instanceof InstanceLostError
+            ? error
+            : new InstanceLostError(`Invalid reply to ${m}: ${String(error)}`);
+        throw this.#lost;
+      }
       const need = field(packet, 'need');
       if (intOf(field(packet, 'ref')) !== ref) {
         throw new InstanceLostError(`The reply to ${m} has another ref`);

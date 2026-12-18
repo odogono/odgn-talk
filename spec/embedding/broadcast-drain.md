@@ -4,7 +4,7 @@ This is the [chapter 9](../09-embedding.md#broadcast-drain-reports) contract for
 reporting the Root Deliveries created by a Broadcast.
 [ADR 0212](../../docs/adr/0212-hosts-learn-all-broadcast-recipients-when-the-input-drains.md)
 explains the choice of observation point. The [handoff](../../docs/handoffs/2607-broadcast-drain.md)
-lists the staged declarations and catalogue changes.
+tracks review and release status.
 
 ## Selection and order
 

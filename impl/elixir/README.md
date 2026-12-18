@@ -10,6 +10,12 @@ Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map hold
 
 The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
 
+## Broadcast recipients
+
+A [Broadcast drain Report](../../spec/embedding/broadcast-drain.md) lists the Delivery ids selected for a Broadcast or Broadcast Decision in Script load order, including an empty list if no Script qualifies. It precedes recipient outcomes and the aggregate Verdict. Save this mapping alongside the Group if you need it after Restore.
+
+The owner forwards a Report map with `"kind" => "broadcast drained"`, `"broadcast"` and `"recipients"`. During rollout, use `NORTH_TALK_WASM` with a reactor offering `broadcast-drained-v1`. The pinned 0.42.0 reactor lacks this feature.
+
 ## Cancelling Causal Work
 
 When rolling back a transaction, pass the Delivery and Broadcast ids admitted during that transaction to the Group between Pumps. [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md) ends their outstanding descendants across Scripts, skips Script cleanup and preserves unrelated waits on the same Target. Use manual driving when the Host controls exactly when the next Pump can run.

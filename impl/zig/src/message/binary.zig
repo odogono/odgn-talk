@@ -268,8 +268,7 @@ pub fn bind(comptime msg_mod: type) type {
             } else try w.nothing();
             try w.int(mg.pump_fuel);
             // The accounting tail first, as the JSON reply writes it.
-            mg.accountingTail();
-            var held = mg.reports.take();
+            var held = s.takePumpReports(entry);
             defer held.deinit();
             try w.list(held.list.items.len);
             for (held.list.items) |r| try binReport(&w, s, r, entry.climb);

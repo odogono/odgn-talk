@@ -59,16 +59,14 @@ test('coverage checks actual message and Report tags and their decoded trees', (
       (frames as Vector[]).filter(v => v.tag !== 0x82),
     ),
   ).toThrow('No vector for message 82');
-  const report = catalogue();
-  report.reports.push({
-    tag: 14,
-    name: 'new report',
-    direction: 'guest-to-host',
-    fields: [],
-  });
-  expect(() => checkVectors(report, frames as Vector[])).toThrow(
-    'No vector for Report 0e',
-  );
+  expect(() =>
+    checkVectors(
+      d,
+      (frames as Vector[]).filter(
+        v => !v.name.startsWith('codec-broadcast-drained-'),
+      ),
+    ),
+  ).toThrow('No vector for Report 0e');
   const wrongDirection = structuredClone(frames) as Vector[];
   wrongDirection[0]!.direction = 'guest-to-host';
   expect(() => checkVectors(d, wrongDirection)).toThrow(

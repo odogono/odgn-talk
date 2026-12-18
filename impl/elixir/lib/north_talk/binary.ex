@@ -66,13 +66,15 @@ defmodule NorthTalk.Binary do
                      kind =
                        case {field.name, field.kind} do
                          {_, :value} -> :value
+                         {_, :texts} when field.required -> {:list, :protocol_text}
+                         {_, :text} when field.required -> :protocol_text
                          {_, :values} -> :args
                          {_, :message} -> @message
                          {"vetoes", :record} -> {:list, {:map, %{"reason" => :value}}}
                          _ -> :protocol
                        end
 
-                     {field.name, kind}
+                     {field.name, kind, field.required}
                    end)
 
                  {entry.name, {entry.tag, fields}}
@@ -421,6 +423,9 @@ defmodule NorthTalk.Binary do
   defp read_kind(_, :settlements), do: malformed()
   defp read_kind(bin, :reports), do: read_reports(bin)
 
+  defp read_kind(<<0x12, rest::binary>>, :protocol_text), do: read_text(rest, false)
+  defp read_kind(_, :protocol_text), do: malformed()
+
   defp read_kind(bin, :text) do
     with {v, _} = read when is_binary(v) <- read_protocol(bin), do: read, else: (_ -> malformed())
   end
@@ -454,7 +459,14 @@ defmodule NorthTalk.Binary do
             not List.keymember?(keys, k, 0),
             do: invalid("#{k} is not a field of this Report")
 
-        [tag, 6, uint(length(keys)), Enum.map(keys, fn {key, kind} -> field_item(kind, get(report, key)) end)]
+        items =
+          Enum.map(keys, fn {key, kind, required} ->
+            value = get(report, key)
+            if required and is_nil(value), do: invalid("missing required Report field #{key}")
+            field_item(kind, value)
+          end)
+
+        [tag, 6, uint(length(keys)), items]
       end)
     ]
   end
@@ -605,10 +617,11 @@ defmodule NorthTalk.Binary do
 
     {pairs, rest} =
       Enum.reduce(keys, {[], rest}, fn
-        _, {acc, <<0, rest::binary>>} ->
+        {_, _, required}, {acc, <<0, rest::binary>>} ->
+          if required, do: malformed()
           {acc, rest}
 
-        {key, kind}, {acc, rest} ->
+        {key, kind, _}, {acc, rest} ->
           {v, rest} = read_kind(rest, kind)
           {[{key, v} | acc], rest}
       end)

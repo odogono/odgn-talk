@@ -1066,6 +1066,12 @@ typedef struct talk_id { const char *data; size_t len; } talk_id;
 typedef talk_id talk_delivery_id;
 typedef talk_id talk_broadcast_id;
 typedef talk_broadcast_id talk_broadcast_cancelled;
+/* Borrowed until talk_reports_release. Ignore recipients when its length is zero. */
+typedef struct talk_broadcast_drained {
+    talk_broadcast_id broadcast;
+    const talk_delivery_id *recipients;
+    size_t recipients_len;
+} talk_broadcast_drained;
 typedef talk_id talk_run_id;
 
 /* A load-time diagnostic: its catalogue code, the unit it is in, its
@@ -1330,7 +1336,9 @@ typedef enum talk_report_kind {
     /* C only: metering target. */
     TALK_REPORT_CHARGE_RESULT,
     /* C only */
-    TALK_REPORT_BROADCAST_CANCELLED
+    TALK_REPORT_BROADCAST_CANCELLED,
+    /* C only */
+    TALK_REPORT_BROADCAST_DRAINED
 } talk_report_kind;
 
 /* One report, in the order they happened (ADR 0015). Every pointer in it
@@ -1351,6 +1359,7 @@ typedef struct talk_report {
         talk_causal_work causal_work;
         talk_charge_result charge_result;
         talk_broadcast_cancelled broadcast_cancelled;
+        talk_broadcast_drained broadcast_drained;
     } as;
 } talk_report;
 

@@ -277,6 +277,29 @@ func (b zigReplyReader) zbDecodeReport(row zbView, report Report) error {
 	}
 	var err error
 	switch r := report.(type) {
+	case *BroadcastDrained:
+		// The fields layout requires protocol text (0x12), even though
+		// the general string reader also accepts a Value text item.
+		id := row.get("broadcast")
+		if len(id) == 0 || id[0] != 0x12 {
+			return errZigBinary
+		}
+		r.Broadcast = BroadcastID(text("broadcast"))
+		items, err := zbItems(row.get("recipients"))
+		if err != nil {
+			return err
+		}
+		r.Recipients = make([]DeliveryID, len(items))
+		for i, item := range items {
+			if len(item) == 0 || item[0] != 0x12 {
+				return errZigBinary
+			}
+			v, ok := zbText(item)
+			if !ok {
+				return errZigBinary
+			}
+			r.Recipients[i] = DeliveryID(v)
+		}
 	case *RunStarted:
 		r.RunAncestry = ancestry()
 		r.Script, r.Run, r.Delivery, r.Selector = text("script"), RunID(text("run")), DeliveryID(text("delivery")), text("selector")

@@ -3337,8 +3337,13 @@ test "settlements-fields-v1: a settle-pump applies its settlements, then Pumps (
     const refused = try binReply(&c, try binSettlePump(a, 12, "s.r9.c1", "answer", 41));
     errdefer std.debug.print("refused: {f}\n", .{std.json.fmt(refused, .{})});
     try std.testing.expectEqualStrings("unknown call", refused.object.get("err").?.object.get("code").?.string);
+    _ = try okOf(try binHello(&c, 20, "broadcast-drained-v1"));
+    _ = try okOf(try binReply(&c,
+        \\{"m":"broadcast","ref":21,"group":"g","message":{"name":"missing"}}
+    ));
     const done = try binReply(&c, try binSettlePump(a, 13, call, "answer", 41));
     errdefer std.debug.print("done: {f}\n", .{std.json.fmt(done, .{})});
+    try std.testing.expectEqualStrings("b1", (try reportOf(done, "broadcast drained")).object.get("broadcast").?.string);
     try std.testing.expectEqual(@as(i64, 42), (try reportOf(done, "run end")).object.get("result").?.integer);
     // A later Pump releases the retired call. Its id remains known, so a
     // late binary answer is accepted and ignored just like a JSON answer.
@@ -3620,6 +3625,7 @@ fn reportSample(a: Allocator, comptime kind: std.meta.Tag(machine.report.Report)
     const R = machine.report;
     const ancestry: R.Ancestry = .{ .root = "d1", .parent_run = "r1", .parent_call = "c1" };
     return switch (kind) {
+        .broadcast_drained => .{ .broadcast_drained = .{ .broadcast = "b1", .recipients = &.{ "d3", "d4" } } },
         .broadcast_cancelled => .{ .broadcast_cancelled = "b1" },
         .charge_result => .{ .charge_result = .{ .request = "q1", .call = "c1", .fuel = 7, .status = .accepted } },
         .run_end => .{ .run_end = .{
@@ -3814,4 +3820,41 @@ test "Live Runs negotiate independently, retain Trace and recover from allocatio
     try std.testing.expectEqual(1, entry.pending_trace.items.len);
     _ = try okOf(try c.send("{{\"m\":\"pump\",\"ref\":{d},\"group\":\"g\",\"now\":\"2026-10-17T12:00:01Z\"}}", .{9}));
     try std.testing.expectEqual(0, (try okOf(try c.send(query, .{10}))).object.get("runs").?.array.items.len);
+}
+
+test "Broadcast drain opt-in is atomic and sticky across JSON and fields Pumps" {
+    const s = Session.init(std.testing.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    const a = c.arena.allocator();
+    _ = try okOf(try binHello(&c, 1, "request-pump-fields-v1"));
+    _ = try okOf(try binReply(&c,
+        \\{"m":"new-group","ref":2,"group":"g","name":"g"}
+    ));
+    const invalid = try binReply(&c,
+        \\{"m":"hello","protocol":1,"ref":3,"features":["broadcast-drained-v1","unknown"]}
+    );
+    try std.testing.expectEqualStrings("protocol error", try errKind(invalid));
+    for ([_]bool{ false, true }) |enabled| {
+        if (enabled) _ = try okOf(try binHello(&c, 4, "broadcast-drained-v1"));
+        _ = try okOf(try binReply(&c,
+            \\{"m":"hello","protocol":1,"ref":5}
+        ));
+        for ([_]bool{ false, true }) |binary| {
+            _ = try okOf(try binReply(&c,
+                \\{"m":"decide","ref":6,"group":"g","broadcast":true,"message":{"name":"missing"}}
+            ));
+            const ok = if (binary) try binReply(&c, try binPump(a, 7, now_2026)) else try okOf(try binReply(&c,
+                \\{"m":"pump","ref":7,"group":"g","now":"2026-10-10T12:00:00Z"}
+            ));
+            const rows = ok.object.get("reports").?.array.items;
+            try std.testing.expectEqual(@as(usize, if (enabled) 2 else 1), rows.len);
+            if (enabled) {
+                try std.testing.expectEqualStrings("broadcast drained", rows[0].object.get("kind").?.string);
+                try std.testing.expectEqual(0, rows[0].object.get("recipients").?.array.items.len);
+            }
+            try std.testing.expectEqualStrings("decided", rows[rows.len - 1].object.get("kind").?.string);
+        }
+    }
 }

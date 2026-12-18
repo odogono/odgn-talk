@@ -250,6 +250,8 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Follow [talk_live_runs](src/talk.zig) and [the reactor reply](src/message.zig). Check ownership in [the C tests](tests/talk_h_test.c) and negotiation and allocation failures in [the Message Layer tests](src/message/message_test.zig).
 
+For [Broadcast drain Reports](../../spec/embedding/broadcast-drain.md), see the [binding notes](README.md#broadcast-recipients). Start at `drainBroadcast` in `src/machine/machine.zig` and `takePumpReports` in `src/message.zig`. Check `tests/talk_h_test.c` for ownership and `src/message/message_test.zig` for negotiation.
+
 For [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md), start at `talk_cancel_causal_work`. Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup. The shared cases are [cancellation](../../corpus/cancellation/causal-work/) and [save and restore](../../corpus/save-restore/causal-work/).
 
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `talk_retire_target` ([talk.zig](src/talk.zig), `Group.targetControl` in [machine.zig](src/machine/machine.zig)).

@@ -315,6 +315,7 @@ export type EffectFailure = {
   status: 'failed' | 'unknown';
 };
 export type Report =
+  | { broadcast: string; kind: 'broadcast drained'; recipients: string[] }
   | { broadcast: string; kind: 'broadcast cancelled' }
   | AccountingReport
   | ChargeResult
@@ -1828,6 +1829,11 @@ export class TsGroup implements Group {
         break;
       }
       case 'broadcast':
+        this.drainReports.push({
+          kind: 'broadcast drained',
+          broadcast: action.id,
+          recipients: action.recipients!.map(({ delivery }) => delivery.id!),
+        });
         for (const { s, delivery } of action.recipients!) {
           s.queue.push(delivery);
         }

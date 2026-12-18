@@ -2,6 +2,7 @@ package northtalk
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -379,4 +380,60 @@ func TestHelloFallbackRequiresUnsupportedFeature(t *testing.T) {
 			t.Errorf("unexpected fallback for %s: %v", tc.reply, err)
 		}
 	}
+}
+
+func TestZigBackendBadCompletionSuppressesNotices(t *testing.T) {
+	const data = `{"ref":1,"ok":{"state":"idle","fuelUsed":0,"reports":[{"kind":"unknown"}],"trace":["partial"],"abandoned":["c1"],"settled":["c2"]}}`
+	reply, err := (zigReplyReader{}).read([]byte(data), 1, "pump")
+	if err != nil || reply.completion.err == nil || len(reply.trace) != 1 || len(reply.abandoned) != 1 || len(reply.settled) != 1 {
+		t.Fatalf("expected a malformed completion with notices: %+v, %v", reply, err)
+	}
+	var trace lines
+	g := &Group{options: GroupOptions{Trace: &trace}, calls: map[CallID]context.CancelFunc{
+		"c1": func() { t.Error("cancelled a call from an invalid reply") },
+		"c2": nil,
+	}}
+	g.observe(reply)
+	if len(trace) != 0 || len(g.calls) != 2 {
+		t.Fatalf("published partial notices: trace %v, %d calls remain", trace, len(g.calls))
+	}
+}
+
+func TestZigBackendInvalidDrainDiscardsWholeReply(t *testing.T) {
+	const first = `{"kind":"broadcast drained","broadcast":"b1","recipients":["d1"]}`
+	check := func(data []byte) {
+		t.Helper()
+		reply, err := (zigReplyReader{}).read(data, 1, "pump")
+		if err == nil && (reply.completion.err == nil || len(reply.completion.result.Reports) != 0) {
+			t.Fatalf("accepted invalid drain or returned partial Reports: %+v", reply.completion)
+		}
+	}
+	for _, tail := range []string{
+		`"broadcast":"b2"`, `"broadcast":"b2","recipients":null`,
+		`"broadcast":"b2","recipients":"d2"`,
+		`"broadcast":"b01","recipients":[]`,
+		`"broadcast":"b1","recipients":[]`,
+		`"broadcast":"b2","recipients":["d1"]`,
+		`"broadcast":"b2","recipients":["d2","d2"]`,
+		`"broadcast":"b2","recipients":["b1"]`,
+		`"broadcast":"b2","recipients":["d0"]`,
+	} {
+		check([]byte(`{"ref":1,"ok":{"state":"idle","fuelUsed":0,"reports":[` + first + `,{"kind":"broadcast drained",` + tail + `}]}}`))
+	}
+	for _, v := range envelopeVectors(t) {
+		if v.Name == "codec-broadcast-drained-multiple" {
+			frame := mustZigReplyHex(t, v.Hex)
+			check(bytes.Replace(frame, []byte("d4"), []byte("d3"), 1))
+			check(bytes.Replace(frame, []byte("b1"), []byte("d1"), 1))
+			for _, malformed := range []string{
+				"0006021202643312026434", // Nothing in the Broadcast slot
+				"1202623100",             // Nothing in the recipients slot
+				"12026231060105026433",   // Value text, not protocol text
+			} {
+				check(mustZigReplyHex(t, strings.Replace(v.Hex, "1202623106021202643312026434", malformed, 1)))
+			}
+			return
+		}
+	}
+	t.Fatal("missing Broadcast drain vector")
 }

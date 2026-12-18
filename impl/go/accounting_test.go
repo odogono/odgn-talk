@@ -15,7 +15,7 @@ func operationalReports(reports []Report) []Report {
 	var out []Report
 	for _, r := range reports {
 		switch r.(type) {
-		case *RunStarted, *RunDiscarded, *RunAccounting, *CausalWork:
+		case *RunStarted, *RunDiscarded, *RunAccounting, *CausalWork, *BroadcastDrained:
 		default:
 			out = append(out, r)
 		}

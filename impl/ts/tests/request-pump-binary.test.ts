@@ -38,8 +38,56 @@ test('a frame holding Values encodes as its Value Encoding would', () => {
     new Uint8Array(encodeBinaryFrame(frame(data))),
   );
 });
+
+const reportHex = (report: Frame) =>
+  Buffer.from(
+    encodeBinaryFrame(
+      frame({
+        ref: 1,
+        ok: { state: 'idle', fuelUsed: 0, reports: [report] },
+      }),
+    ),
+  ).toString('hex');
+
+test('a cancellation also requires its Broadcast id', () => {
+  const kind = 'broadcast cancelled';
+  expect(() => reportHex({ kind })).toThrow();
+  const hex = reportHex({ kind, broadcast: 'b1' });
+  expect(hex).toContain('0d060112026231');
+  const bytes = Uint8Array.from(
+    Buffer.from(hex.replace('0d060112026231', '0d060100'), 'hex'),
+  );
+  expect(() => decodeBinaryFrame(bytes.buffer)).toThrow();
+});
+
+test('a drain requires a protocol text and an explicit list of protocol texts', () => {
+  const hex = reportHex({
+    kind: 'broadcast drained',
+    broadcast: 'b1',
+    recipients: ['d3'],
+  });
+  const fields = '12026231060112026433';
+  expect(hex).toContain(fields);
+  for (const invalid of [
+    '00060112026433',
+    '1202623100',
+    '12026231060105026433',
+  ]) {
+    const bytes = Uint8Array.from(
+      Buffer.from(hex.replace(fields, invalid), 'hex'),
+    );
+    expect(() => decodeBinaryFrame(bytes.buffer)).toThrow();
+  }
+});
+
 test('every specialized Report and nested Value survives the fields envelope', () => {
-  const reports = envelopeReports.map(({ name }) => ({ kind: name }));
+  const reports = envelopeReports.map(({ name }) => ({
+    kind: name,
+    ...(name === 'broadcast cancelled' ? { broadcast: 'b1' } : {}),
+    ...(name === 'broadcast drained'
+      ? { broadcast: 'b2', recipients: [] }
+      : {}),
+  }));
   const full = [
     {
       kind: 'run end',

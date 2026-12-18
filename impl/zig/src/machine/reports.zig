@@ -152,6 +152,7 @@ pub const ChargeResult = struct { request: []const u8, call: []const u8, fuel: u
 pub const Report = union(enum) {
     charge_result: ChargeResult,
     broadcast_cancelled: []const u8,
+    broadcast_drained: struct { broadcast: []const u8, recipients: []const []const u8 },
     run_end: RunEnd,
     stop: Stop,
     unhandled: Unhandled,

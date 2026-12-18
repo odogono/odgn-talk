@@ -103,7 +103,9 @@ const scriptedTransport = (
       if (req.m === 'hello') {
         return jsonBytes({
           ref: req.ref,
-          ok: o?.hello ?? defaultHello(o?.helloFeatures),
+          ok:
+            o?.hello ??
+            defaultHello(['broadcast-drained-v1', ...(o?.helloFeatures ?? [])]),
         });
       }
       const reply = handler(req);
@@ -395,6 +397,15 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     expect(requests).toHaveLength(sent);
   });
 
+  test('requires acknowledgement of a requested drain feature', () => {
+    const { transport } = scriptedTransport(() => ({ ref: 1, ok: {} }), {
+      hello: defaultHello(),
+    });
+    expect(() => new Session(transport, emptyRegistry, false)).toThrow(
+      'broadcast-drained-v1',
+    );
+  });
+
   test('refuses a guest missing a required feature on hello', () => {
     const { transport } = scriptedTransport(() => ({ ref: 1, ok: {} }), {
       hello: {
@@ -410,6 +421,70 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     expect(() => new Session(transport, emptyRegistry, false)).toThrow(
       InstanceLostError,
     );
+  });
+
+  for (const binary of [false, true]) {
+    test(`rejects a corrupt drain before observing the final reply (binary=${binary})`, () => {
+      for (const invalid of [
+        { broadcast: 'b1', recipients: [] },
+        { broadcast: 'b2', recipients: ['d1'] },
+        { broadcast: 'b2', recipients: ['d2', 'd2'] },
+        { broadcast: 'b2', recipients: ['b2'] },
+        { broadcast: 'b2', recipients: ['d0'] },
+        { broadcast: 'b01', recipients: [] },
+        ...(binary
+          ? []
+          : [{ broadcast: 'b2' }, { broadcast: 'b2', recipients: null }]),
+      ]) {
+        const { sent, transport } = scriptedTransport(
+          ({ ref }) => {
+            const reply = {
+              ref,
+              ok: {
+                state: 'idle',
+                fuelUsed: 0,
+                reports: [
+                  {
+                    kind: 'broadcast drained',
+                    broadcast: 'b1',
+                    recipients: ['d1'],
+                  },
+                  { kind: 'broadcast drained', ...invalid },
+                ],
+              },
+            };
+            return binary ? binaryBytes(reply) : reply;
+          },
+          {
+            helloFeatures: binary ? [requestPumpFeature] : [],
+          },
+        );
+        const session = new Session(transport, emptyRegistry, false);
+        let observed = 0;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          expect(() =>
+            session.exchange(
+              'pump',
+              { group: 'g', now: '2026-10-10T12:00:00Z' },
+              undefined,
+              () => observed++,
+            ),
+          ).toThrow(InstanceLostError);
+        }
+        expect(observed).toBe(0);
+        expect(sent.map(r => r.m)).toEqual(['hello', 'pump']);
+      }
+    });
+  }
+
+  test('a truncated JSON reply loses the Session even without a drain', () => {
+    const { sent, transport } = scriptedTransport(() =>
+      jsonBytes({ ref: 2, ok: {} }).slice(0, -1),
+    );
+    const session = new Session(transport, emptyRegistry, false);
+    expect(() => session.exchange('pump', {})).toThrow(InstanceLostError);
+    expect(() => session.exchange('save', {})).toThrow(InstanceLostError);
+    expect(sent.map(r => r.m)).toEqual(['hello', 'pump']);
   });
 
   test('refuses a reply with a mismatched ref', () => {
