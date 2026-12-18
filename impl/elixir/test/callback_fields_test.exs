@@ -108,6 +108,7 @@ defmodule NorthTalk.CallbackFieldsTest do
                  [
                    "paused-inputs-v1",
                    "live-runs-v1",
+                   "broadcast-drained-v1",
                    "target-holds-v1",
                    "target-retirement-v1",
                    "abandoned-before-needs-v1",

@@ -26,6 +26,17 @@ defmodule NorthTalk.BinaryTest do
     end
   end
 
+  test "a drain requires protocol text and an explicit list of protocol texts" do
+    [_, _, hex] = Enum.find(@vectors, &(hd(&1) == "codec-broadcast-drained-multiple"))
+    fields = "1202623106021202643312026434"
+    assert String.contains?(hex, fields)
+
+    for invalid <- ["0006021202643312026434", "1202623100", "12026231060105026433"] do
+      bytes = Base.decode16!(String.replace(hex, fields, invalid), case: :lower)
+      assert_raise HostError, fn -> Binary.decode(bytes) end
+    end
+  end
+
   test "settlement records refuse malformed widths, kinds and outcomes" do
     prefix = "4e544201010a060603011201670000000601"
 

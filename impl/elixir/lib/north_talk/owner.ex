@@ -34,6 +34,7 @@ defmodule NorthTalk.Owner do
   @paused_inputs "paused-inputs-v1"
   @elements "object-elements-v1"
   @climb "climb-v1"
+  @drains "broadcast-drained-v1"
   @default_fuel_slice 10_000
   @musical_clock "musical-clock"
 
@@ -152,6 +153,7 @@ defmodule NorthTalk.Owner do
         if(callbacks?, do: [Binary.callbacks_feature()], else: []) ++
         if(paused?, do: [@paused_inputs], else: []) ++
         if(live_runs?, do: ["live-runs-v1"], else: []) ++
+        if(@drains in offered, do: [@drains], else: []) ++
         if(holds?, do: ["target-holds-v1"], else: []) ++
         if(retirement?, do: ["target-retirement-v1"], else: []) ++
         if(causal?, do: ["abandoned-before-needs-v1", "cancel-causal-work-v1"], else: []) ++
@@ -162,18 +164,22 @@ defmodule NorthTalk.Owner do
     else
       case exchange(state, "hello", %{"protocol" => @protocol, "features" => features}) do
         {{:ok, hello}, state} ->
-          {:ok,
-           %{
-             state
-             | request_pump: pump?,
-               live_runs: live_runs? and "live-runs-v1" in (hello["features"] || []),
-               callbacks: callbacks?,
-               paused_inputs: paused?,
-               target_holds: holds?,
-               target_retirement: retirement?,
-               causal_work: causal?,
-               elements: elements?
-           }}
+          if @drains in features and @drains not in (hello["features"] || []) do
+            {{:error, %HostError{code: "incompatible core", detail: "missing feature #{@drains}"}}, state}
+          else
+            {:ok,
+             %{
+               state
+               | request_pump: pump?,
+                 live_runs: live_runs? and "live-runs-v1" in (hello["features"] || []),
+                 callbacks: callbacks?,
+                 paused_inputs: paused?,
+                 target_holds: holds?,
+                 target_retirement: retirement?,
+                 causal_work: causal?,
+                 elements: elements?
+             }}
+          end
 
         other ->
           other
@@ -1010,9 +1016,27 @@ defmodule NorthTalk.Owner do
   # Core abandoned, then its reports, in order.
   defp reports(state, g, ok) do
     reports = Enum.map(ok["reports"] || [], &report(state, g, &1))
+    Enum.reduce(reports, MapSet.new(), &check_drain(state, &1, &2))
     state = abandon(state, g, ok["abandoned"] || [])
     state = settle_all(state, g, reports)
     {Enum.map(reports, &elem(&1, 0)), state}
+  end
+
+  # Validate the whole batch before forwarding any Report or settling a waiter.
+  defp check_drain(state, {%{"kind" => "broadcast drained"} = r, _, _}, seen) do
+    ids = r["recipients"]
+    unless is_list(ids), do: lost(state, :invalid_broadcast_recipients)
+    seen = drain_id(state, seen, r["broadcast"], ~r/\Ab[1-9][0-9]*\z/)
+    Enum.reduce(ids, seen, &drain_id(state, &2, &1, ~r/\Ad[1-9][0-9]*\z/))
+  end
+
+  defp check_drain(_state, _report, seen), do: seen
+
+  defp drain_id(state, seen, id, pattern) do
+    unless is_binary(id) and Regex.match?(pattern, id) and not MapSet.member?(seen, id),
+      do: lost(state, :invalid_broadcast_drain_id)
+
+    MapSet.put(seen, id)
   end
 
   # A Reload or Library replacement ends Runs, whose reports settle waiting

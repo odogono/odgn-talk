@@ -84,6 +84,8 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Follow [Group.LiveRuns](group.go) through [the reply decoder](zig_record.go) and [public API tests](live_runs_test.go). Check buffered answers in [zig_settle_test.go](zig_settle_test.go).
 
+For [Broadcast drain Reports](../../spec/embedding/broadcast-drain.md), see the [binding notes](README.md#broadcast-recipients). Start at `BroadcastDrained` in `execution_types.go` and `decodeCompletion` in `zig_reply.go`. Run `go test -run "TestBroadcastDrained|TestZigBackendInvalidDrain" .` in both layouts.
+
 For [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md), start at `group.CancelCausalWork(ids)`. Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup. The shared cases are [cancellation](../../corpus/cancellation/causal-work/) and [save and restore](../../corpus/save-restore/causal-work/).
 
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `(*Group).RetireTarget` ([object.go](object.go)).

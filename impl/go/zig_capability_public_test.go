@@ -88,9 +88,16 @@ func bridgeCanonical(v reflect.Value) any {
 		}
 		return out
 	case reflect.Slice:
-		out := make([]any, v.Len())
-		for i := range out {
-			out[i] = bridgeCanonical(v.Index(i))
+		out := make([]any, 0, v.Len())
+		for i := 0; i < v.Len(); i++ {
+			// The retired Go Core predates drain Reports. Compare all its
+			// observations here and check drains on the public stream separately.
+			if v.Type() == reflect.TypeFor[[]talk.Report]() {
+				if _, drain := v.Index(i).Interface().(*talk.BroadcastDrained); drain {
+					continue
+				}
+			}
+			out = append(out, bridgeCanonical(v.Index(i)))
 		}
 		return out
 	default:

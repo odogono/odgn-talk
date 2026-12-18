@@ -1185,7 +1185,27 @@ static int decision_test(void) {
     talk_message absent = {"absent", 6, NULL, 0, NULL};
     bad |= talk_decide_broadcast(group, &absent, NULL, &nobody) != TALK_OK;
     bad |= talk_broadcast(group, &absent, NULL) != TALK_OK;
+    talk_pump_result pumped = {0};
+    bad |= talk_pump(group, 1790000001, 0, NULL, &pumped) != TALK_OK;
+    const talk_report *reports = NULL;
+    bad |= talk_reports_items(pumped.reports, &reports) < 4;
+    /* Both the id bytes and the array belong to the first Pump's Reports. */
     bad |= talk_pump(group, 1790000001, 0, NULL, NULL) != TALK_OK;
+    if (!bad) {
+        bad |= reports[0].kind != TALK_REPORT_BROADCAST_DRAINED ||
+               reports[1].kind != TALK_REPORT_BROADCAST_DRAINED ||
+               reports[2].kind != TALK_REPORT_DECIDED ||
+               reports[3].kind != TALK_REPORT_BROADCAST_DRAINED;
+    }
+    if (!bad) {
+        const talk_broadcast_drained *drain = &reports[0].as.broadcast_drained;
+        bad |= drain->broadcast.len != 2 || memcmp(drain->broadcast.data, "b1", 2) != 0;
+        bad |= drain->recipients_len != 1 || drain->recipients[0].len != 2 ||
+               memcmp(drain->recipients[0].data, "d3", 2) != 0;
+        bad |= reports[1].as.broadcast_drained.recipients_len != 0 ||
+               reports[3].as.broadcast_drained.recipients_len != 0;
+    }
+    talk_reports_release(pumped.reports);
     const talk_decided *all = talk_deciding_decided(everyone);
     bad |= all == NULL || all->verdict != TALK_VETOED || all->broadcast_len != 2 || memcmp(all->broadcast, "b1", 2) != 0 || all->delivery_len != 0 || all->vetoes_len != 1;
     const talk_decided *none = talk_deciding_decided(nobody);

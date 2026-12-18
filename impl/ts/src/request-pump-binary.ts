@@ -682,8 +682,12 @@ const writeReports = (w: BinaryWriter, j: Json, o: BinaryValueOptions) => {
     }
     w.output.push(entry.tag, 6);
     w.uint(BigInt(keys.length));
-    for (const { name, kind } of entry.fields) {
-      writeField(w, name, kind, field(report, name), o);
+    for (const { name, kind, required } of entry.fields) {
+      const value = field(report, name);
+      if (required && value == null) {
+        return binaryFailure();
+      }
+      writeField(w, name, kind, value, o);
     }
   }
 };
@@ -869,8 +873,11 @@ const readReports = (r: BinaryReader, o: BinaryValueOptions): Json[] => {
     }
     const fields = report.fields.slice(0, reportFieldCount(report, r.uint()));
     const ps: [string, Json][] = [['kind', report.name]];
-    for (const { name, kind } of fields) {
+    for (const { name, kind, required } of fields) {
       const item = r.item();
+      if (required && item.tag === 0) {
+        return binaryFailure();
+      }
       if (item.tag !== 0) {
         ps.push([
           name,

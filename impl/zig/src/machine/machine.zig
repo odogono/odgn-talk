@@ -3000,6 +3000,10 @@ pub const Group = struct {
     fn drainBroadcast(g: *Group, b: Broadcast) !void {
         defer g.releaseBroadcast(b);
         const recipients = b.recipients.?;
+        // Apply in FIFO order, before an empty Decision seals.
+        const ids = try g.reports.arena.allocator().alloc([]const u8, recipients.len);
+        for (recipients, ids) |r, *id| id.* = try g.reports.id("d", r.delivery);
+        try g.reports.add(.{ .broadcast_drained = .{ .broadcast = try g.reports.id("b", b.id), .recipients = ids } });
         if (b.decision) {
             if (recipients.len == 0) return g.seal(b.id, true, &.{});
             const deliveries = try g.gpa.alloc(u64, recipients.len);

@@ -217,6 +217,20 @@
     "tree": "{\"ref\":1,\"ok\":{\"state\":\"idle\",\"fuelUsed\":0,\"reports\":[{\"kind\":\"broadcast cancelled\",\"broadcast\":\"b1\"}]}}"
   },
   {
+    "name": "codec-broadcast-drained-empty",
+    "tag": 130,
+    "direction": "guest-to-host",
+    "hex": "4e5442010182060c03010000120469646c6500030006010e06021202623106000000000000",
+    "tree": "{\"ref\":1,\"ok\":{\"state\":\"idle\",\"fuelUsed\":0,\"reports\":[{\"kind\":\"broadcast drained\",\"broadcast\":\"b1\",\"recipients\":[]}]}}"
+  },
+  {
+    "name": "codec-broadcast-drained-multiple",
+    "tag": 130,
+    "direction": "guest-to-host",
+    "hex": "4e5442010182060c03010000120469646c6500030006010e060212026231060212026433120264340000000000",
+    "tree": "{\"ref\":1,\"ok\":{\"state\":\"idle\",\"fuelUsed\":0,\"reports\":[{\"kind\":\"broadcast drained\",\"broadcast\":\"b1\",\"recipients\":[\"d3\",\"d4\"]}]}}"
+  },
+  {
     "name": "completion-empty",
     "tag": 130,
     "direction": "guest-to-host",

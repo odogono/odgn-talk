@@ -93,6 +93,7 @@ pub const Report = enum(u8) {
     host_error = reportTag("host error"),
     charge_result = reportTag("charge result"),
     broadcast_cancelled = reportTag("broadcast cancelled"),
+    broadcast_drained = reportTag("broadcast drained"),
 
     /// The JSON Report's `kind`, from the generated catalogue.
     pub fn kind(r: Report) []const u8 {

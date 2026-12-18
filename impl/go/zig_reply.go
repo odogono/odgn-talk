@@ -232,9 +232,55 @@ func zigDecodeValue(raw []byte, resolver zigValueResolver) (Value, error) {
 	return Value{v}, nil
 }
 
+// A drain is a complete observation. Validate both layouts before any
+// settlement, and retain only the error for the admission receipt on failure.
+func (c *zigCompletion) checkDrains() {
+	if c.err == nil {
+		c.err = validateDrains(c.result.Reports)
+	}
+	if c.err != nil {
+		*c = zigCompletion{err: c.err}
+	}
+}
+
+func validateDrains(reports []Report) error {
+	var seen map[string]bool
+	add := func(id string, prefix byte) bool {
+		if len(id) < 2 || id[0] != prefix || id[1] == '0' || seen[id] {
+			return false
+		}
+		for _, digit := range id[1:] {
+			if digit < '0' || digit > '9' {
+				return false
+			}
+		}
+		if seen == nil {
+			seen = make(map[string]bool)
+		}
+		seen[id] = true
+		return true
+	}
+	for _, report := range reports {
+		d, ok := report.(*BroadcastDrained)
+		if !ok {
+			continue
+		}
+		if !add(string(d.Broadcast), 'b') || d.Recipients == nil {
+			return fmt.Errorf("invalid Zig Broadcast drain")
+		}
+		for _, id := range d.Recipients {
+			if !add(string(id), 'd') {
+				return fmt.Errorf("invalid Zig Broadcast recipient")
+			}
+		}
+	}
+	return nil
+}
+
 // decodeCompletion reads Pump-shaped results, including lifecycle Reports.
 // Group settlement remains with the receipt, after admission is registered.
 func (b zigReplyReader) decodeCompletion(body zigReply, p *zbPacket) (completion zigCompletion) {
+	defer completion.checkDrains()
 	result := &completion.result
 	if p == nil {
 		var err error
@@ -345,6 +391,8 @@ func zigReportOf(kind string) (Report, error) {
 		return &CallFailed{}, nil
 	case "decided":
 		return &Decided{}, nil
+	case "broadcast drained":
+		return &BroadcastDrained{}, nil
 	case "broadcast cancelled":
 		return &BroadcastCancelled{}, nil
 	case "charge result":

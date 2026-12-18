@@ -166,6 +166,15 @@ type Counters struct {
 
 type Report interface{ isReport() }
 
+// BroadcastDrained lists all recipient Delivery ids in Script load order.
+// Recipients is empty and non-nil when no Script wanted the message.
+type BroadcastDrained struct {
+	Broadcast  BroadcastID
+	Recipients []DeliveryID
+}
+
+func (*BroadcastDrained) isReport() {}
+
 type Outcome int
 
 type RunEnd struct {

@@ -118,13 +118,14 @@ using Nothing for absent fields and retaining ordinary nested record shapes:
 | `0b` | host error | guest-to-host | code, detail, delivery |
 | `0c` | charge result | guest-to-host | request, call, fuel, status |
 | `0d` | broadcast cancelled | guest-to-host | broadcast |
+| `0e` | broadcast drained | guest-to-host | broadcast, recipients |
 
 <!-- end -->
 
 The [Broadcast cancellation Report](causal-work-cancellation.md#message-layer)
 uses tag `0d` in this catalogue. Only the separate worker returns it.
 
-For the staged `broadcast drained` Report, see the
+For the `broadcast drained` Report, see the
 [layout](broadcast-drain.md#public-bindings) and
 [negotiation rules](broadcast-drain.md#message-layer) in the Broadcast
 drain contract.
@@ -166,7 +167,7 @@ A Report Value the Core cannot encode is Nothing.
 | `args` | `values` |
 | `at` | `record` |
 | `automatic` | `bool` |
-| `broadcast` | `bool` (decide); `text` (run end, decided, broadcast cancelled) |
+| `broadcast` | `bool` (decide); `text` (run end, decided, broadcast cancelled, broadcast drained) |
 | `call` | `text` |
 | `capability` | `text` |
 | `charged` | `uint` |
@@ -218,6 +219,7 @@ A Report Value the Core cannot encode is Nothing.
 | `prop` | `text` |
 | `queuedMessages` | `uint` |
 | `reason` | `text` |
+| `recipients` | `texts` |
 | `ref` | `int` |
 | `refuseWorker` | `bool` |
 | `reports` | `reports` |

@@ -1160,6 +1160,15 @@ type CancelCausalWorkResult struct {
 	NextDeadline time.Time
 }
 
+// BroadcastDrained lists all recipient Delivery ids in Script load order.
+// Recipients is empty and non-nil when no Script wanted the message.
+type BroadcastDrained struct {
+	Broadcast  BroadcastID
+	Recipients []DeliveryID
+}
+
+func (*BroadcastDrained) isReport()
+
 // BroadcastCancelled ends an unexpanded Broadcast without selecting recipients.
 type BroadcastCancelled struct {
 	Broadcast BroadcastID

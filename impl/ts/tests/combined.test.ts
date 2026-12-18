@@ -115,6 +115,7 @@ for (const backend of ['ts', 'wasm', 'wasm JSON callbacks'] as const) {
           source: 'on echo n\n return n\nend echo',
         });
         g.pump(100n);
+        const broadcast = g.broadcast({ name: 'absent' });
         ready = 0;
         const out = s.requestPump({ name: 'echo', args: [num(42)] }, 99n);
         expect(out).toMatchObject({
@@ -124,7 +125,11 @@ for (const backend of ['ts', 'wasm', 'wasm JSON callbacks'] as const) {
         const requested = admitted(out);
         await Promise.resolve();
         expect(ready).toBe(1);
-        g.pump(101n);
+        expect(g.pump(101n).reports[0]).toEqual({
+          kind: 'broadcast drained',
+          broadcast,
+          recipients: [],
+        });
         expect((await requested.result).toString()).toBe('42');
       });
 
@@ -152,10 +157,15 @@ for (const backend of ['ts', 'wasm', 'wasm JSON callbacks'] as const) {
         const source = 'on make\n return given x: x + 1\nend make';
         const s = g.load({ name: 's', source });
         const fn = await admitted(s.requestPump({ name: 'make' }, 10n)).result;
+        const broadcast = g.broadcast({ name: 'absent' });
         const call = g.callPump(fn, [num(41)], 11n, {
           limits: { fuelPerRun: 1000 },
         });
-        pumped(call);
+        expect(pumped(call).reports[0]).toEqual({
+          kind: 'broadcast drained',
+          broadcast,
+          recipients: [],
+        });
         expect((await admitted(call).result).toString()).toBe('42');
         const arity = g.callPump(fn, [], 12n);
         expect(
@@ -232,10 +242,13 @@ for (const backend of ['ts', 'wasm', 'wasm JSON callbacks'] as const) {
             'on go\n ask cap to poke\n wait 1 ms\nend go\non later\n return 42\nend later',
           grants: { cap: cap.grant('all', undefined) },
         });
+        const broadcast = g.broadcast({ name: 'absent' });
         const out = s.requestPump({ name: 'go' }, 10n, {
           signal: abort.signal,
         });
-        pumped(out);
+        expect(
+          pumped(out).reports.filter(r => r.kind === 'broadcast drained'),
+        ).toEqual([{ kind: 'broadcast drained', broadcast, recipients: [] }]);
         expect(competing).toMatchObject({
           admitted: false,
           error: { code: 'reentrant call' },

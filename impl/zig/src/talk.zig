@@ -934,7 +934,12 @@ pub const RunDiscarded = extern struct { ancestry: RunAncestry, script: [*]const
 pub const RunAccounting = extern struct { ancestry: RunAncestry, script: [*]const u8, script_len: usize, run: [*]const u8, run_len: usize, fuel: i64, state: [*]const u8, state_len: usize };
 pub const CausalWork = extern struct { root_delivery: [*]const u8, root_delivery_len: usize, live_runs: i64, queued_messages: i64, discarded_messages: i64 };
 pub const ChargeResult = extern struct { request: [*]const u8, request_len: usize, call: [*]const u8, call_len: usize, fuel: i64, status: [*]const u8, status_len: usize };
-pub const ReportKind = enum(c_int) { run_end, stop, unhandled, call_failed, effect_failure, decided, host_error, run_started, run_discarded, run_accounting, causal_work, charge_result, broadcast_cancelled };
+pub const BroadcastDrained = extern struct {
+    broadcast: Id,
+    recipients: [*]const Id,
+    recipients_len: usize,
+};
+pub const ReportKind = enum(c_int) { run_end, stop, unhandled, call_failed, effect_failure, decided, host_error, run_started, run_discarded, run_accounting, causal_work, charge_result, broadcast_cancelled, broadcast_drained };
 pub const Report = extern struct {
     kind: ReportKind,
     as: extern union {
@@ -951,6 +956,7 @@ pub const Report = extern struct {
         causal_work: CausalWork,
         charge_result: ChargeResult,
         broadcast_cancelled: Id,
+        broadcast_drained: BroadcastDrained,
     },
 };
 
@@ -984,6 +990,11 @@ fn viewReports(held: *machine.report.Reports) ![]Report {
     const a = held.arena.allocator();
     const out = try a.alloc(Report, held.list.items.len);
     for (held.list.items, out) |r, *o| o.* = switch (r) {
+        .broadcast_drained => |d| .{ .kind = .broadcast_drained, .as = .{ .broadcast_drained = .{
+            .broadcast = .{ .data = d.broadcast.ptr, .len = d.broadcast.len },
+            .recipients = (try idList(a, d.recipients)).ptr,
+            .recipients_len = d.recipients.len,
+        } } },
         .broadcast_cancelled => |id| .{ .kind = .broadcast_cancelled, .as = .{ .broadcast_cancelled = .{ .data = id.ptr, .len = id.len } } },
         .charge_result => |x| .{ .kind = .charge_result, .as = .{ .charge_result = chargeView(x.request, x.call, x.fuel, x.status) } },
         .run_end => |x| .{ .kind = .run_end, .as = .{ .run_end = .{

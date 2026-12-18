@@ -407,6 +407,7 @@ pub const Session = struct {
     /// `queued-inputs-v1`: Trace-silent pending Host Input queries.
     queued_inputs: bool = false,
     live_runs: bool = false,
+    broadcast_drained: bool = false,
     reply_error: bool = false,
     /// `request-pump-fields-v1` (#1245): Request/Pump inputs may cross as
     /// binary fields-layout frames.
@@ -426,6 +427,24 @@ pub const Session = struct {
     /// The image's extension, and whether `hello` negotiated it.
     extension: ?Extension = image_extension,
     extension_on: bool = false,
+
+    /// Filter before either layout counts or separates the Reports. All
+    /// payloads remain owned by the arena, including any omitted entries.
+    pub fn takePumpReports(s: *Session, entry: *GroupEntry) machine.report.Reports {
+        const g = &entry.group.group;
+        g.accountingTail();
+        var held = g.reports.take();
+        if (!s.broadcast_drained) {
+            var kept: usize = 0;
+            for (held.list.items, 0..) |r, i| {
+                if (r == .broadcast_drained) continue;
+                if (kept != i) held.list.items[kept] = r;
+                kept += 1;
+            }
+            held.list.shrinkRetainingCapacity(kept);
+        }
+        return held;
+    }
 
     pub fn init(gpa: Allocator) ?*Session {
         const s = gpa.create(Session) catch return null;
@@ -1556,7 +1575,7 @@ fn jsonNeed(o: *Out, ref: i64, m: []const u8, n: anytype) Allocator.Error!void {
 }
 
 /// The Reports a Pump made, taken from the Group, as chapter 9 encodes them.
-fn writeReports(o: *Out, entry: *GroupEntry) Allocator.Error!void {
+fn writeReports(s: *Session, o: *Out, entry: *GroupEntry) Allocator.Error!void {
     o.climbed = entry.climb;
     // Stale Function Value calls rejected `function gone` with no report.
     const gone = entry.group.group.goneCalls();
@@ -1573,8 +1592,7 @@ fn writeReports(o: *Out, entry: *GroupEntry) Allocator.Error!void {
     }
     // The accounting tail first, as talk.h's report calls write it: its
     // rows for ended Runs are held in the reports being taken.
-    entry.group.group.accountingTail();
-    var held = entry.group.group.reports.take();
+    var held = s.takePumpReports(entry);
     defer held.deinit();
     try o.raw(",");
     try writeHeld(o, &held);
@@ -1624,6 +1642,12 @@ fn outcomeWord(outcome: machine.report.Outcome) []const u8 {
 /// record, never core-marked), `map`/`endMap` and `list`/`item`/`endList`.
 pub fn reportFields(e: anytype, report: machine.report.Report, climbed: bool) Allocator.Error!void {
     switch (report) {
+        .broadcast_drained => |d| {
+            try e.key("broadcast");
+            try e.text(d.broadcast);
+            try e.key("recipients");
+            try e.texts(d.recipients);
+        },
         .broadcast_cancelled => |id| {
             try e.key("broadcast");
             try e.text(id);
@@ -2064,7 +2088,7 @@ fn pumpOk(s: *Session, ref: i64, entry: *GroupEntry) []u8 {
     } else o.raw("null") catch {};
     o.raw(",\"fuelUsed\":") catch {};
     o.int(mg.pump_fuel) catch {};
-    writeReports(&o, entry) catch return oomReply();
+    writeReports(s, &o, entry) catch return oomReply();
     return finishOk(s, &o, entry);
 }
 
@@ -2290,7 +2314,7 @@ fn helloReply(s: *Session, ref: i64) []u8 {
     o.raw(",\"saveFormat\":") catch {};
     o.text(v.save_format) catch return oomReply();
     o.raw(",\"features\":[\"paused-inputs-v1\",\"abandoned-before-needs-v1\",\"crossing-trace-v1\",\"climb-v1\",\"function-gone-v1\",\"function-metadata-v1\",\"core-message-v1\",\"standard-refinements-v1\",\"restore-bindings-v1\",\"analysis-v1\",\"group-exchanges-v1\",\"object-elements-v1\",\"queued-inputs-v1\",\"live-runs-v1\"") catch return oomReply();
-    o.raw(",\"target-holds-v1\",\"target-retirement-v1\",\"cancel-causal-work-v1\"") catch return oomReply();
+    o.raw(",\"target-holds-v1\",\"target-retirement-v1\",\"cancel-causal-work-v1\",\"broadcast-drained-v1\"") catch return oomReply();
     if (builtin.target.os.tag == .wasi) o.raw(",\"chunked-wasi-v1\"") catch return oomReply();
     if (s.inline_io != null) o.raw(",\"inline-inputs-v1\"") catch return oomReply();
     if (s.extension) |e| {
@@ -4528,6 +4552,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             var object_elements = s.object_elements;
             var queued_inputs = s.queued_inputs;
             var live_runs = s.live_runs;
+            var broadcast_drained = s.broadcast_drained;
             var request_pump = s.request_pump;
             var callbacks = s.callbacks;
             var settlements = s.settlements;
@@ -4580,6 +4605,8 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     target_holds = true;
                 } else if (std.mem.eql(u8, name, "target-retirement-v1")) {
                     target_retirement = true;
+                } else if (std.mem.eql(u8, name, "broadcast-drained-v1")) {
+                    broadcast_drained = true;
                 } else if (std.mem.eql(u8, name, "cancel-causal-work-v1")) {
                     causal_work = true;
                 } else if (std.mem.eql(u8, name, "paused-inputs-v1")) {
@@ -4614,6 +4641,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             s.object_elements = object_elements;
             s.queued_inputs = queued_inputs;
             s.live_runs = live_runs;
+            s.broadcast_drained = broadcast_drained;
             s.extension_on = extension_on;
         }
         return helloReply(s, ref);

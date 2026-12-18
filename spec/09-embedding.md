@@ -79,8 +79,6 @@ When a Broadcast or Broadcast Decision drains, the Pump reports the
 before the recipients' Reports and any aggregate Verdict.
 Native TS and C return the Report automatically. TS/WASM, Go and Elixir
 require [Message Layer negotiation](embedding/broadcast-drain.md#message-layer).
-The [handoff](../docs/handoffs/2607-broadcast-drain.md) defers the checked
-declarations to the implementation PR.
 
 ## Run accounting
 

@@ -1025,6 +1025,7 @@ export interface CausalWork {
 export type Report =
   | { kind: "host error"; code: HostErrorCode; detail?: string; delivery?: string } // drain-time Host refusal; detail is outside parity; delivery names a refused Delivery, Request or Decision
   | ChargeResult
+  | { kind: "broadcast drained"; broadcast: string; recipients: string[] }
   | { kind: "broadcast cancelled"; broadcast: string }
   | RunStarted | RunDiscarded | RunAccounting | CausalWork
   | {

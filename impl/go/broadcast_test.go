@@ -405,3 +405,39 @@ func TestConcurrentBroadcastAdmission(t *testing.T) {
 		t.Fatal(r, err)
 	}
 }
+
+func TestBroadcastDrained(t *testing.T) {
+	g := New().NewGroup(GroupOptions{Name: "g"})
+	for _, name := range []string{"z", "a"} {
+		if _, err := g.Load(LoadOptions{Name: name, Source: "on ping\n return 1\nend ping"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := g.Broadcast(Message{Name: "ping"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, _, err := g.DecideBroadcast(context.Background(), Message{Name: "absent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := g.Pump(time.Time{}, PumpOptions{})
+	if err != nil || len(r.Reports) < 4 {
+		t.Fatal(r, err)
+	}
+	got := r.Reports[:3]
+	if _, err = g.Pump(time.Time{}, PumpOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	first, ok := got[0].(*BroadcastDrained)
+	if !ok || first.Broadcast != b || len(first.Recipients) != 2 || first.Recipients[0] != "d1" || first.Recipients[1] != "d2" {
+		t.Fatal(got)
+	}
+	second, ok := got[1].(*BroadcastDrained)
+	if !ok || second.Broadcast != empty || second.Recipients == nil || len(second.Recipients) != 0 {
+		t.Fatal(got)
+	}
+	if verdict, ok := got[2].(*Decided); !ok || verdict.Broadcast != empty || verdict.Verdict != Allowed {
+		t.Fatal(got)
+	}
+}

@@ -102,12 +102,13 @@ const (
 	zigLiveRunsFeature         = "live-runs-v1"
 	zigTargetHoldsFeature      = "target-holds-v1"
 	zigCausalWorkFeature       = "cancel-causal-work-v1"
+	zigDrainsFeature           = "broadcast-drained-v1"
 	zigTargetRetirementFeature = "target-retirement-v1"
 )
 
 // zigOptionalFeatures are used when the guest offers them: Object Collection
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
-var zigOptionalFeatures = []string{zigLiveRunsFeature, zigCausalWorkFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
+var zigOptionalFeatures = []string{zigDrainsFeature, zigLiveRunsFeature, zigCausalWorkFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
 func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
@@ -202,6 +203,9 @@ func (b *Group) exchangeFrame(m string, out zigOut, receipt zigReceipt) (zigResp
 // observe publishes every reply outside the export lock, including refused
 // reentrant worker calls which can carry earlier buffered Trace records.
 func (b *Group) observe(reply zigResponse) {
+	if reply.completion.err != nil {
+		return
+	}
 	b.abandonedIDs(reply.abandoned)
 	b.settledIDs(reply.settled)
 	for _, line := range reply.trace {
@@ -919,6 +923,11 @@ func (b *Group) checkHello() error {
 		if !negotiated[required] {
 			return fmt.Errorf("embedded Zig artifact omits %s", required)
 		}
+	}
+	// A legacy guest can refuse the first hello. A successful opt-in
+	// must acknowledge the feature, including after a probe.
+	if slices.Contains(features, zigDrainsFeature) && !negotiated[zigDrainsFeature] {
+		return fmt.Errorf("embedded Zig artifact omits %s", zigDrainsFeature)
 	}
 	b.reg.load = negotiated[generated.EnvelopeFeatureLoadFieldsV1]
 	b.reg.liveRuns = negotiated[zigLiveRunsFeature]
