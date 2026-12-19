@@ -8,6 +8,7 @@
     "./format": "./src/format.ts",
     "./lint": "./src/lint.ts",
     "./lsp": "./src/lsp.ts",
+    "./lsp/protocol": "./src/lsp/protocol.ts",
     "./debug": "./src/debug.ts",
     "./doc-examples": "./src/doc-examples.ts",
     "./pausable-clock": "./src/pausable-clock.ts",

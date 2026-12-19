@@ -95,6 +95,9 @@ landed, and the Issue graph job ticks it as they close.
   [click-migration.ts](src/click-migration.ts) is format 5's rewrite of
   `on click`, and [click-advice.ts](src/click-advice.ts) the Code Browser's
   advice about `click` clauses.
+- For diagnostic ranges, import `rangeAt` from `@northtalk/tooling/lsp/protocol`
+  as [pattern-checks.ts](src/pattern-checks.ts) does. This keeps the language
+  server out of the Play worker's shared chunks (see [build.test.ts](tests/build.test.ts)).
 - [play-text.ts](src/play-text.ts): reader-editable text and its history.
 - [play-harness.ts](src/play-harness.ts): the TS Play harness Example
   Project tests use (ADR 0133): a seeded session on a virtual clock with

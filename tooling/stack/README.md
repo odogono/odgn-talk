@@ -209,6 +209,10 @@ as `{ uri, text, library? }`. No file, process or transport API is used; a
 browser worker can post the messages directly. `server.exitCode` becomes 0 on
 `shutdown` followed by `exit`, or 1 on `exit` without shutdown.
 
+For diagnostics in a worker that doesn't run the server, import `rangeAt`
+and the `LspDiagnostic` type from `@northtalk/tooling/lsp/protocol`. This
+keeps the server out of the worker's bundle.
+
 The server supports LSP 3.17 initialization, incremental document changes,
 versioned push diagnostics, completion, hover, signature help, definition,
 references, implementation, call hierarchy, rename, inlay hints, formatting and Lint quick
