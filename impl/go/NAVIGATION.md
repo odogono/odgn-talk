@@ -82,6 +82,8 @@ The Go module runs the embedded Zig Core, with no Go parser, checker, compiler o
 
 ## Public embedding API
 
+For [Batch Reload](README.md#batch-reload), follow [the Group and prepared handle](batch_reload.go), [queued answers](zig_settle.go) and [Pool wakeups](driver/pool.go). Run `go test -race -run TestBatchReload . ./driver` and `go test ./internal/apicheck`.
+
 For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read independent of inspection and Trace. Follow [Group.LiveRuns](group.go) through [the reply decoder](zig_record.go) and [public API tests](live_runs_test.go). Check buffered answers in [zig_settle_test.go](zig_settle_test.go).
 
 For [Broadcast drain Reports](../../spec/embedding/broadcast-drain.md), see the [binding notes](README.md#broadcast-recipients). Start at `BroadcastDrained` in `execution_types.go` and `decodeCompletion` in `zig_reply.go`. Run `go test -run "TestBroadcastDrained|TestZigBackendInvalidDrain" .` in both layouts.

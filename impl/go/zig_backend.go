@@ -108,7 +108,7 @@ const (
 
 // zigOptionalFeatures are used when the guest offers them: Object Collection
 // declarations need object-elements-v1 (#1143); binary Load needs load-fields-v1.
-var zigOptionalFeatures = []string{zigLiveRunsFeature, zigCausalWorkFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
+var zigOptionalFeatures = []string{zigBatchFeature, zigLiveRunsFeature, zigCausalWorkFeature, zigTargetHoldsFeature, zigTargetRetirementFeature, "object-elements-v1", generated.EnvelopeFeatureLoadFieldsV1}
 
 func reactorUnsupported(feature string) error {
 	return fmt.Errorf("embedded Zig Core: %s is not supported", feature)
@@ -167,7 +167,7 @@ func (b *Group) exchangeFrame(m string, out zigOut, receipt zigReceipt) (zigResp
 	defer runtime.KeepAlive(b)
 	// Queued settlements go first, unless this frame carries them or is
 	// one of them.
-	if b.reg.settlements && m != "live-runs" && m != "answer" && m != "fail" && (out.bin == nil || out.bin.trailer == nil) {
+	if b.reg.settlements && !reloadCoordination(m) && m != "live-runs" && m != "answer" && m != "fail" && (out.bin == nil || out.bin.trailer == nil) {
 		if err := b.flushSettlements(); err != nil {
 			return zigResponse{}, err
 		}
@@ -299,6 +299,9 @@ func (b *Group) beginWorkerWith(m string, makeFields func() map[string]any) erro
 
 // beginWorkerOut builds the refusal frame only when it is refused.
 func (b *Group) beginWorkerOut(m string, refusal func() zigOut) error {
+	if b.reloadBusy() && m != "fingerprint" && m != "state-fingerprint" && m != "counters" && m != "inspect" && m != "grants" && m != "libraries" {
+		return &HostError{Code: ReloadBusy}
+	}
 	err := b.beginWorker()
 	if err == nil {
 		return nil
@@ -514,6 +517,9 @@ func (b *Group) zigQueuedMessage(m Message) (map[string]any, error) {
 }
 
 func (b *Group) ready() {
+	if b.deferReloadPump() {
+		return
+	}
 	if b.options.OnReady != nil {
 		b.options.OnReady()
 	}
@@ -919,6 +925,7 @@ func (b *Group) checkHello() error {
 		return err
 	}
 	b.reg.load = negotiated[generated.EnvelopeFeatureLoadFieldsV1]
+	b.reg.batchReload = negotiated[zigBatchFeature]
 	b.reg.liveRuns = negotiated[zigLiveRunsFeature]
 	b.reg.causalWork = negotiated[zigCausalWorkFeature]
 	b.reg.targetHolds = negotiated[zigTargetHoldsFeature]

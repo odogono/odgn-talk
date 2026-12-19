@@ -238,6 +238,9 @@ func zigPumpFields(now time.Time, options PumpOptions) map[string]any {
 // Readiness is notified only after the guard is released, and only when the
 // Pump is refused with the admitted input still queued.
 func (b *Group) pumpCombined(what string, now time.Time, o PumpOptions, admit func(*combinedPump) (DeliveryID, *Pending, error)) (DeliveryID, *Pending, PumpResult, error) {
+	if b.reloadBusy() {
+		return "", nil, PumpResult{}, &HostError{Code: ReloadBusy}
+	}
 	if !b.reg.binary {
 		return "", nil, PumpResult{}, reactorUnsupported(what)
 	}

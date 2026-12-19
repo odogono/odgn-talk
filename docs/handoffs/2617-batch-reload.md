@@ -14,7 +14,9 @@
   TS interface and [`reload busy` Host error](../../spec/data/host-errors.toml).
   The [Zig Core, C API and reactor](../../impl/zig/README.md#batch-reload) support review, preparation, resolution and recovery.
   The [TypeScript WASM adapter](../../impl/ts/src/wasm/batch-reload.ts) uses the negotiated operations and refuses Batch Reload on older reactors.
-- **Remaining work** — stages 3–5 below, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
+  The [Elixir owner](../../impl/elixir/README.md#batch-reload) and
+  [Go binding](../../impl/go/README.md#batch-reload) expose the same operations.
+- **Remaining work** — the published reactor pin, shared replay and release verification, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
   Keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
   A Group replacement via Restore cannot preserve the original caller.
@@ -29,7 +31,7 @@
    in [talk.ts](../../spec/embedding/talk.ts) and the [shared interface](../../impl/ts/src/embedding.ts)
    have [binding tests](../../impl/ts/tests/batch-reload.test.ts) for direct Groups,
    the driver, original promises, AbortSignals, task completions and explicit
-   refusal on WASM. Keep reads independent of declaration and answer flushes.
+   refusal on older WASM reactors. Keep reads independent of declaration and answer flushes.
 2. **Zig Core, C and reactor.** Reserve installation, completion and
    resolution capacity before acknowledging preparation. Include the
    decision frame itself, release exchanges, Trace delivery, Reports and

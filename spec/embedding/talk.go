@@ -1273,6 +1273,68 @@ func (s *Script) Name() string
 func (s *Script) Grants() map[string][]string // worker; a fresh map of kept names, including revoked and disabled Grants
 func (s *Script) Counters() Counters          // worker, between Pumps
 
+// ReloadCandidate supplies a complete Script source, including its exact line endings.
+type ReloadCandidate struct{ Name, Source string }
+
+type ReloadChange struct {
+	Script, Previous, Identity          string
+	Extensions, Carried, Added, Removed []string
+}
+
+type ReloadRange struct{ Unit, Start, End, Line, Col int }
+type ReloadClause struct {
+	Arity    int
+	Deciding bool
+	Policy   string
+}
+type ReloadHandlers struct{ Clauses, Fallback []ReloadClause }
+
+// ReloadFinding includes the evidence applicable to its Kind.
+type ReloadFinding struct {
+	Script, Kind, Severity                 string
+	Diagnostic                             *Diagnostic
+	Run                                    *LiveRun
+	Range                                  *ReloadRange
+	Declaration, Name, Location            string
+	Position                               int
+	Identity, Previous, Current, Candidate string
+	Queue, ID, Destination                 string
+	Arity                                  int
+	Before, After                          *ReloadHandlers
+	Uncertain                              bool
+}
+
+type ReloadBinding struct {
+	Script, Variable string
+	Value            Value
+}
+
+// ReloadResult is a detached review or retained outcome. Only "ready" gives
+// a Plan. Only "prepared" gives a Prepared handle and current carried values.
+// A "published" result lists changed Scripts and stop Reports in load order.
+type ReloadResult struct {
+	Status   string
+	Findings []ReloadFinding
+	Changes  []ReloadChange
+	Plan     *ReloadPlan
+	Prepared *PreparedReload
+	Carried  []ReloadBinding
+	Changed  []string
+	Reports  []Report
+}
+
+type ReloadPlan struct { /* opaque */
+}
+type PreparedReload struct { /* opaque */
+}
+
+func (g *Group) PreflightReload(candidates []ReloadCandidate) (ReloadResult, error)
+func (g *Group) PrepareReload(plan *ReloadPlan, id string) (ReloadResult, error)
+func (g *Group) ReloadAttempt(id string) (ReloadResult, error)
+func (g *Group) ReleaseReloadAttempt(id string) error
+func (p *PreparedReload) Publish() (ReloadResult, error)
+func (p *PreparedReload) Abort() (ReloadResult, error)
+
 // Reload is stop-and-reload (ADR 0005), a worker call. It returns the
 // reports for the Runs it discarded. KeepMailbox keeps the mailbox, a
 // rewound message included (ADR 0068).
