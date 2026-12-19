@@ -45,6 +45,7 @@ import {
   encodeJsonMessage,
   type JsonMessage,
 } from './envelope-json';
+import { WasmBatchReload } from './batch-reload';
 import { WasmExchange } from './exchange';
 import type { Session } from './session';
 import {
@@ -164,14 +165,11 @@ export class WasmScript implements Script {
   }
 }
 
-const unsupportedBatchReload = (): never => {
-  throw new Error('talk.wasm lacks batch-reload-v1');
-};
-
 export class WasmGroup implements Group {
   readonly name: string;
   readonly #core: GroupCore;
   readonly #session: Session;
+  readonly #batch: WasmBatchReload;
   readonly #exchange: WasmExchange;
   readonly #scripts = new Map<string, WasmScript>();
   /** Each Script's Grants, by the name it uses. */
@@ -218,6 +216,7 @@ export class WasmGroup implements Group {
       grantOf: (script, name) => this.#grantOf(script, name),
       resolve: need => this.#resolve(need),
     });
+    this.#batch = new WasmBatchReload(this.#exchange, this.#codec);
     if (!restoring) {
       this.#session.exchange('new-group', {
         group: this.name,
@@ -633,11 +632,13 @@ export class WasmGroup implements Group {
     );
   }
 
-  // Never emulate a transaction with sequential reloads on an older reactor.
-  preflightReload: Group['preflightReload'] = unsupportedBatchReload;
-  prepareReload: Group['prepareReload'] = unsupportedBatchReload;
-  reloadAttempt: Group['reloadAttempt'] = unsupportedBatchReload;
-  releaseReloadAttempt: Group['releaseReloadAttempt'] = unsupportedBatchReload;
+  preflightReload: Group['preflightReload'] = input =>
+    this.#batch.preflight(input);
+  prepareReload: Group['prepareReload'] = (plan, id) =>
+    this.#batch.prepare(plan, id);
+  reloadAttempt: Group['reloadAttempt'] = id => this.#batch.query(id);
+  releaseReloadAttempt: Group['releaseReloadAttempt'] = id =>
+    this.#batch.release(id);
 
   liveRuns(): LiveRun[] {
     if (!this.#session.liveRuns) {

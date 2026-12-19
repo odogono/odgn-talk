@@ -13,7 +13,7 @@
   [native TypeScript operations](../../impl/ts/README.md#batch-reload), shared
   TS interface and [`reload busy` Host error](../../spec/data/host-errors.toml).
   The [Zig Core, C API and reactor](../../impl/zig/README.md#batch-reload) support review, preparation, resolution and recovery.
-  The public TypeScript WASM adapter still refuses Batch Reload before sending an exchange.
+  The [TypeScript WASM adapter](../../impl/ts/src/wasm/batch-reload.ts) uses the negotiated operations and refuses Batch Reload on older reactors.
 - **Remaining work** — stages 3–5 below, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
   Keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
