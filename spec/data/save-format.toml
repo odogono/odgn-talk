@@ -38,7 +38,7 @@
 
 [format]
 magic = "NTSV"
-version = 8
+version = 9
 
 [[primitive]]
 name = "magic"
@@ -2449,7 +2449,7 @@ is = "Its call was lost."
 [[union.variant]]
 tag = 14
 name = "limited"
-is = "It hit a limit."
+is = "It faults on Fuel where it waited: a reissued call's refused Charge, or a `wait for` test that couldn't cover its charge."
 
 [[union.variant]]
 tag = 15
@@ -2465,6 +2465,11 @@ is = "A member of its `wait for first of` Join succeeded."
 name = "member"
 type = "uint"
 is = "The winning member."
+
+[[union.variant]]
+tag = 17
+name = "alloc limited"
+is = "It faults on Allocation per Run at its `wait for`, whose test couldn't cover its allocation (version 9)."
 
 [[union]]
 name = "join mode"

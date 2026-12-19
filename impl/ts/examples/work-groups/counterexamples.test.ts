@@ -31,8 +31,9 @@ end alert`;
 
 for (const [name, core] of cores) {
   describe(name, () => {
-    // #2618: the guard test is charged to the waiting Run after it runs.
-    test('a guard test overspends Fuel per Run', () => {
+    // #2618: the guard test runs within the waiting Run's Fuel per Run, and
+    // the Run faults at its wait when the test can't cover a charge.
+    test('a guard test stays within Fuel per Run (#2618)', () => {
       const group = core.newGroup({ name: 'castle' });
       const guard = group.load({
         name: 'guard',
@@ -48,7 +49,7 @@ for (const [name, core] of cores) {
         .map(r => r.kind === 'run end' && [r.run, r.outcome, r.fuel, r.limit]);
       expect(ends).toEqual([
         ['guard/r2', 'completed', 7, undefined],
-        ['guard/r1', 'limit fault', 20, 'fuel'],
+        ['guard/r1', 'limit fault', 14, 'fuel'],
       ]);
     });
 

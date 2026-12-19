@@ -1,0 +1,22 @@
+# Unblessed: event tests capped at the waiting Run's allocation, which faults at its wait (#2618); first blessing awaits human review.
+# The Guard's concatenation needs more than the watcher's 60 units of
+# allocation. The test stops, the wait doesn't fire, and after the
+# incoming Handler the waiting Run faults at its `wait for` on `alloc`.
+> load s identity=d8b166ec7d1a7e8ce996e871eec22ad547a1f72c6f235b02482489c8d9f1a04e
+> deliver d1 to=s message=watch limits={allocPerRun: 60}
+> pump clock=2026-09-30T10:00:00Z
+seg s/r1 start delivery=d1 handler=watch clause=1 fuel=14 alloc=0 state=208 end=wait-for-any
+pumped state=idle fuel=14
+> deliver d2 to=s message=ping args=["abcdefghijklmnopqrstuvwxyz"]
+> pump clock=2026-09-30T10:00:01Z fuel-cap=1
+preempt s/r2 start delivery=d2 handler=ping clause=1 by=cap fuel=0 alloc=0
+pumped state=sliced fuel=2
+> pump clock=2026-09-30T10:00:02Z
+seg s/r2 continue fuel=7 alloc=0 state=208 end=return
+run s/r2 outcome=completed delivery=d2 handler=ping fuel=7 alloc=0
+fault s/r1 limit=alloc at=s:2 pos=2:3
+seg s/r1 resume fuel=0 alloc=0 state=0 end=fault
+run s/r1 outcome=limit-fault delivery=d1 handler=watch limit=alloc fuel=16 alloc=0
+pumped state=idle fuel=7
+> vars
+vars s

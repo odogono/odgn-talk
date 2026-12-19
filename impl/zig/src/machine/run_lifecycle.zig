@@ -223,6 +223,7 @@ pub const Refusal = union(enum) {
     charge_request,
     join_reissue,
     resumed_limited,
+    resumed_alloc_limited,
     join_member_limited: usize,
 };
 
@@ -243,6 +244,7 @@ pub fn refusal(run: *const Run) ?Refusal {
     const with = run.resume_with orelse return null;
     switch (with) {
         .limited => return .resumed_limited,
+        .alloc_limited => return .resumed_alloc_limited,
         .join_failed => |i| {
             const x = run.join.?.members.items[i];
             if (x.with != null and x.with.? == .limited) return .{ .join_member_limited = i };
@@ -269,10 +271,11 @@ pub fn faultCharge(run: *Run, lists: Lists, how: Refusal) Fault {
             detach(run, lists);
             return .{ .end = .segment, .drop_base = drop_base, .abandon = null };
         },
-        // Settlement already took the Wait, so the fault names the call.
-        .resumed_limited => {
+        // Settlement already took the Wait, so the fault names the call; a
+        // `wait for` test's fault has none to abandon (ADR 0214).
+        .resumed_limited, .resumed_alloc_limited => {
             run.resume_with = null;
-            return .{ .end = .segment, .drop_base = false, .abandon = run.waited.id };
+            return .{ .end = .segment, .drop_base = false, .abandon = if (run.waited.id.len > 0) run.waited.id else null };
         },
         .join_member_limited => |i| {
             run.resume_with = null;

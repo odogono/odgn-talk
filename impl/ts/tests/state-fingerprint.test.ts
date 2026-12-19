@@ -13,6 +13,7 @@ import {
   shape,
   type RestoreOptions,
 } from '../src/index';
+import { saveFormat } from '../src/save-format';
 
 const source =
   'script variable n = 0\non go x\n  add x to n\n  wait 2 s\n  add 1 to n\nend go';
@@ -137,7 +138,7 @@ describe('the State Fingerprint', () => {
     );
     // The format version follows the four magic bytes.
     const other = bytes.slice();
-    other[4] = 9;
+    other[4] = saveFormat + 1;
     expect(codeOf(() => core.stateFingerprint(other))).toBe('save mismatch');
     const magic = bytes.slice();
     magic[0] = 0x58;

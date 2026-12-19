@@ -135,9 +135,8 @@ func TestWaitForTimeoutResumesWithNothingInLaterPump(t *testing.T) {
 	}
 }
 
-func TestWaitForObservationExceedsSliceBeforeDispatchAndRunLimits(t *testing.T) {
-	var trace lines
-	g := New().NewGroup(GroupOptions{Trace: &trace})
+func TestWaitForObservationStopsAtRunLimitsBeforeDispatch(t *testing.T) {
+	g := New().NewGroup(GroupOptions{})
 	s, err := g.Load(LoadOptions{Name: "s", Source: `on watch
  wait for go x
 end watch
@@ -156,23 +155,26 @@ end go
 	_, future, _ := s.Decide(nil, Message{Name: "go", Args: []Value{Int(3)}})
 	r, err := g.Pump(now, PumpOptions{FuelSlice: 4})
 	view := g.Inspect().Scripts[0]
-	// Each event test pays load (1), list (4) and return (2), without the
-	// Handler-only dispatch rate. Both tests finish before preemption.
-	if err != nil || r.FuelUsed != 14 || r.State != Sliced || future.Decided() == nil || future.Decided().Verdict != Allowed || len(view.Runs) != 3 || view.Runs[0].Status != Ready || view.Runs[1].Status != Ready || view.Runs[2].Status != Preempted {
+	// Each watcher reached its wait with no Fuel left, so its event test
+	// stops before its first charge, takes no Decision, and readies the
+	// watcher to fault at its wait (ADR 0214).
+	if err != nil || r.State != Sliced || future.Decided() != nil || len(view.Runs) != 3 || view.Runs[0].Status != Ready || view.Runs[1].Status != Ready || view.Runs[2].Status != Preempted {
 		t.Fatal(r, err, view)
 	}
-	if !strings.Contains(strings.Join(trace, "\n"), "preempt s/r3 start delivery=d3 handler=go clause=1 by=slice fuel=0 alloc=0") {
-		t.Fatal(trace)
-	}
-	for range 2 {
-		r, err = g.Pump(now, PumpOptions{FuelSlice: 4})
-		if err != nil || r.FuelUsed != 0 || r.State != Sliced {
-			t.Fatal(r, err)
+	r, err = g.Pump(now, PumpOptions{})
+	var ends []*RunEnd
+	for _, x := range operationalReports(r.Reports) {
+		if e, ok := x.(*RunEnd); ok {
+			ends = append(ends, e)
 		}
 	}
-	r, err = g.Pump(now, PumpOptions{})
-	if err != nil || len(operationalReports(r.Reports)) != 3 || operationalReports(r.Reports)[0].(*RunEnd).Outcome != Completed || operationalReports(r.Reports)[1].(*RunEnd).Outcome != LimitFault || operationalReports(r.Reports)[2].(*RunEnd).Outcome != LimitFault || len(g.Inspect().Scripts[0].Runs) != 0 {
+	if err != nil || len(ends) != 3 || ends[0].Outcome != Completed || future.Decided() == nil || future.Decided().Verdict != Vetoed || len(g.Inspect().Scripts[0].Runs) != 0 {
 		t.Fatal(r, err)
+	}
+	for _, e := range ends[1:] {
+		if e.Outcome != LimitFault || e.Limit != "fuel" || e.Fuel != 14 {
+			t.Fatal(e)
+		}
 	}
 }
 
@@ -350,6 +352,8 @@ end go
 	}
 }
 
+// An event test that can't cover its allocation stops, and its waiting
+// Run faults at its wait on its next turn, within its limit (ADR 0214).
 func TestWaitForObservationAllocationFaultWaitsUntilResumption(t *testing.T) {
 	g := New().NewGroup(GroupOptions{})
 	s, err := g.Load(LoadOptions{Name: "s", Source: "on watch\n wait for go x\nend watch\n"})
@@ -361,11 +365,11 @@ func TestWaitForObservationAllocationFaultWaitsUntilResumption(t *testing.T) {
 	g.Pump(now, PumpOptions{})
 	s.Deliver(Message{Name: "go", Args: []Value{Int(1)}})
 	r, err := g.Pump(now, PumpOptions{FuelCap: 1})
-	if err != nil || r.FuelUsed != 7 || s.Counters().Faults != 0 {
+	if err != nil || r.FuelUsed != 1 || s.Counters().Faults != 0 {
 		t.Fatal(r, err)
 	}
 	r, err = g.Pump(now, PumpOptions{})
-	if err != nil || len(operationalReports(r.Reports)) != 1 || operationalReports(r.Reports)[0].(*RunEnd).Limit != "alloc" || operationalReports(r.Reports)[0].(*RunEnd).Fuel != 21 || operationalReports(r.Reports)[0].(*RunEnd).Alloc != 40 {
+	if err != nil || len(operationalReports(r.Reports)) != 1 || operationalReports(r.Reports)[0].(*RunEnd).Limit != "alloc" || operationalReports(r.Reports)[0].(*RunEnd).Fuel != 15 || operationalReports(r.Reports)[0].(*RunEnd).Alloc != 0 {
 		t.Fatal(r, err)
 	}
 }

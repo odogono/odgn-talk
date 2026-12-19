@@ -969,7 +969,9 @@ export type Resumption =
   | { binds: number; branch: number; k: 'event'; message: Value }
   | { branch: number; k: 'event-timeout' }
   | { abandon: string[]; failure: Resumption; index: number; k: 'join-failed' }
-  | { abandon: string[]; answer: Resumption; index: number; k: 'join-won' };
+  | { abandon: string[]; answer: Resumption; index: number; k: 'join-won' }
+  /** A `wait for` test that couldn't cover its charge: it faults there (ADR 0214). */
+  | { k: 'limited'; limit: 'alloc' | 'fuel' };
 
 /**
  * What a Run reaches outside its Script through, which its Group gives it:
@@ -3285,6 +3287,18 @@ export class Run {
     this.waitedOn = null;
     this.newSegment();
     const frame = this.frame;
+    if (r.k === 'limited') {
+      // A restored reissued call that couldn't pay its charge is abandoned,
+      // as a refused charge's is; a `wait for` test's fault has no call.
+      if (s.k === 'ask') {
+        abandon(s.abort, 'limit');
+        this.faultAbandons.push(s.call.id);
+      }
+      throw new LimitFaultError(
+        r.limit === 'alloc' ? 'allocPerRun' : this.fuelLimit,
+        frame.pc,
+      );
+    }
     if (r.k === 'deadline') {
       // What it waited on is abandoned, as a timeout's is (ADR 0073).
       if (s.k === 'join') {
@@ -3513,15 +3527,17 @@ export class Run {
   /**
    * Whether a message a `wait for` is waiting on fires one of its `when`
    * branches: the first in source order whose message, `from` and test
-   * match. The test runs on its own, and its Fuel and allocation count
-   * toward this Run (chapter 8, The event table).
+   * match. The test runs on its own, within what this Run has left of its
+   * Fuel and allocation, and what it spends counts toward this Run. One
+   * that can't cover a charge ends the search, and this Run faults at its
+   * wait when it resumes (chapter 8, The event table; ADR 0214).
    */
   matchEvent(
     message: string,
     args: Value[],
     from: string | null,
     target: Value = nothing,
-  ): Extract<Resumption, { k: 'event' }> | null {
+  ): Extract<Resumption, { k: 'event' | 'limited' }> | null {
     const s = this.suspended;
     if (s?.k !== 'wait-for') {
       return null;
@@ -3551,7 +3567,11 @@ export class Run {
           this.script,
           [body],
           args,
-          { ...this.limits, fuelPerRun: Infinity, allocPerRun: Infinity },
+          {
+            ...this.limits,
+            fuelPerRun: this.fuelLeft(),
+            allocPerRun: this.limits.allocPerRun - this.alloc,
+          },
           s.code,
         );
         when.captures.forEach((v, i) => {
@@ -3561,6 +3581,15 @@ export class Run {
         this.fuel += test.fuel;
         this.alloc += test.alloc;
         this.records.push(...test.records);
+        if (
+          outcome.kind === 'limit fault' &&
+          (outcome.limit === 'fuelPerRun' || outcome.limit === 'allocPerRun')
+        ) {
+          return {
+            k: 'limited',
+            limit: outcome.limit === 'allocPerRun' ? 'alloc' : 'fuel',
+          };
+        }
         if (outcome.kind !== 'completed') {
           continue;
         }

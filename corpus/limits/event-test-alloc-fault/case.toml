@@ -1,0 +1,12 @@
+# An event test runs within what its waiting Run has left of its
+# allocation. One that can't cover a charge stops, and the waiting Run
+# faults at its `wait for` on Allocation per Run (ADR 0214).
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[scripts]]
+name = "s"
+source = "s.talk"

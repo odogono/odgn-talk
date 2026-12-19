@@ -650,6 +650,8 @@ class RunWriter {
         return { k: 'join failed', member: r.index - 1 };
       case 'join-won':
         return { k: 'join won', member: r.index - 1 };
+      case 'limited':
+        return { k: r.limit === 'alloc' ? 'alloc limited' : 'limited' };
     }
   }
 
@@ -926,7 +928,9 @@ const resumptionOf = (
         : ctx.invalid();
     }
     case 'limited':
-      return ctx.invalid();
+      return { k: 'limited', limit: 'fuel' };
+    case 'alloc limited':
+      return { k: 'limited', limit: 'alloc' };
   }
 };
 
