@@ -55,7 +55,7 @@ test('the page and both workers share code and precache every chunk', async () =
 
 // Follow static imports because Bun can place server code in a shared chunk.
 const workerSources = (entry: string): Set<string> => {
-  const parser = new Bun.Transpiler({ loader: 'js' });
+  const scanner = new Bun.Transpiler({ loader: 'js' });
   const files = new Set([resolve(dist, entry)]);
   const sources = new Set<string>();
   for (const file of files) {
@@ -65,7 +65,7 @@ const workerSources = (entry: string): Set<string> => {
     for (const source of map.sources) {
       sources.add(resolve(dirname(file), source));
     }
-    for (const item of parser.scanImports(readFileSync(file))) {
+    for (const item of scanner.scanImports(readFileSync(file))) {
       if (item.kind === 'import-statement') {
         files.add(resolve(dirname(file), item.path));
       }
