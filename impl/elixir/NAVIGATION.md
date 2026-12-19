@@ -106,6 +106,8 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 
 ## Changing code: reload, Libraries and extend
 
+- For [Batch Reload](README.md#batch-reload), follow `preflight_reload/2` and `prepare_reload/3` in [NorthTalk](lib/north_talk.ex) through [the owner](lib/north_talk/owner.ex) and [instance-bound handles](lib/north_talk/batch_reload.ex). Run `mix test test/batch_reload_test.exs` with both JSON and fields callbacks.
+
 - Files: [`north_talk.ex`](lib/north_talk.ex), [`group.ex`](lib/north_talk/group.ex), [`owner.ex`](lib/north_talk/owner.ex)
 - Rules: [Loading and Libraries](../../spec/09-embedding.md#loading-and-libraries), [Reload and extend](../../spec/10-save-and-restore.md#reload-and-extend)
 - Copy from: [`lifecycle_test.exs`](test/lifecycle_test.exs) for `reload/4`, `replace_library/3`, `extend/3` and `use … from user`

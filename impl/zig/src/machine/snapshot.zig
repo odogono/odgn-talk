@@ -1337,7 +1337,8 @@ pub fn stateFingerprint(bytes: []const u8) error{ InvalidSave, Mismatch }![32]u8
 /// A live Group's State Fingerprint: its save's, taken without advancing
 /// the save id counter or writing to the Trace.
 pub fn liveStateFingerprint(g: *Group, gpa: Allocator) ![32]u8 {
-    const bytes = try save(g, gpa, try g.groupFingerprint());
+    // A reservation bars Save, but the live state remains readable.
+    const bytes = try saveAs(g, gpa, try g.groupFingerprint(), format_version);
     defer gpa.free(bytes);
     return stateFingerprint(bytes) catch unreachable;
 }
@@ -1348,13 +1349,13 @@ const Written = struct { tag: Section, start: usize, end: usize = 0, digest: [32
 /// The save's bytes, which `gpa` owns. Saving changes nothing in the Group
 /// but its save id counter, which the caller has already advanced.
 pub fn save(g: *Group, gpa: Allocator, print: [32]u8) ![]u8 {
+    try g.checkAdmission();
     return saveAs(g, gpa, print, format_version);
 }
 
 /// As `save`, in an earlier save format version that this Core still reads,
 /// for tests of reading one: version 2 lacks each Operation's `ask for`.
 fn saveAs(g: *Group, gpa: Allocator, print: [32]u8, written: u32) ![]u8 {
-    try g.checkAdmission();
     if (effectsPending(g)) return error.EffectsPending;
     g.input_lock.lock();
     defer g.input_lock.unlock();

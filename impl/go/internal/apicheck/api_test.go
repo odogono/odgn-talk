@@ -38,6 +38,11 @@ func TestEmbeddingAPI(t *testing.T) {
 	for _, failure := range failures {
 		t.Error(failure)
 	}
+	for _, name := range []string{"Group.PreflightReload", "Group.PrepareReload", "Group.ReloadAttempt", "Group.ReleaseReloadAttempt", "PreparedReload.Publish", "PreparedReload.Abort"} {
+		if slices.Contains(missing, name) {
+			t.Errorf("Batch Reload API remains unimplemented: %s", name)
+		}
+	}
 	for _, name := range []string{"Add", "Core.StoreCapability", "StoreImpl"} {
 		if slices.Contains(missing, name) {
 			t.Errorf("Store API remains unimplemented: %s", name)

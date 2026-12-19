@@ -114,9 +114,9 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 ## Batch Reload
 
 - Start with [Group](src/group.ts) for `preflightReload`, `prepareReload`, `reloadAttempt` and `releaseReloadAttempt`. Follow [review](src/reload-review.ts) for findings and [coordination](src/batch-reload.ts) for `publish` and `abort`.
-- [Automatic driving](src/driver.ts) defers wakeups through [the reservation](src/driver-deadline.ts). The [WASM Group](src/wasm/group.ts) reports the missing feature before any exchange.
+- [Automatic driving](src/driver.ts) defers wakeups through [the reservation](src/driver-deadline.ts). The [WASM Group](src/wasm/group.ts) delegates to [Batch Reload exchanges](src/wasm/batch-reload.ts). Check optional feature negotiation in [Session](src/wasm/session.ts) and deferred readiness in [WasmExchange](src/wasm/exchange.ts).
 - Rules and usage are in the [contract](../../spec/embedding/batch-reload.md) and [Host guide](README.md#batch-reload).
-- First check: `bun test impl/ts/tests/batch-reload.test.ts impl/ts/tests/embedding-api.test.ts`
+- First check: `bun run wasm:build && bun test impl/ts/tests/batch-reload.test.ts impl/ts/tests/wasm-exchange.test.ts impl/ts/tests/embedding-api.test.ts`
 
 ## Public embedding API
 

@@ -166,7 +166,11 @@ test "Batch Reload recovers lost replies, retains decisions and permanently reti
     const id = try g.deliver("doors", "go", &.{}, true);
     try t.expectError(error.UnknownScript, prepare(&g, "a", &edits));
     try t.expectError(error.UnknownAttempt, g.reload_attempts.query("a"));
+    const snapshot = @import("snapshot.zig");
+    const before = try snapshot.liveStateFingerprint(&g, t.allocator);
     try prepare(&g, "a", &.{edits[1]});
+    try t.expectEqual(before, try snapshot.liveStateFingerprint(&g, t.allocator));
+    try t.expectError(error.ReloadBusy, snapshot.save(&g, t.allocator, try g.groupFingerprint()));
     try t.expect((try g.reload_attempts.query("a")).* == .prepared);
     try t.expectError(error.ReloadBusy, Attempts.release(&g, "a"));
     try t.expectError(error.ReloadBusy, prepare(&g, "b", &.{}));

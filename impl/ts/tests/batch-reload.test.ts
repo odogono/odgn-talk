@@ -5,6 +5,7 @@ import { artifact } from './reactor-artifact';
 import { expect, test } from 'bun:test';
 import {
   createCore,
+  type Core,
   type Group,
   type ReloadCandidate,
   defineCapability,
@@ -14,6 +15,23 @@ import {
   type Call,
   type Value,
 } from '../src/index';
+
+const reactor = existsSync(artifact)
+  ? await WebAssembly.compile(readFileSync(artifact))
+  : undefined;
+const bindingTest = (
+  name: string,
+  run: (core: Core) => void | Promise<void>,
+) => {
+  test(name, () => run(createCore()));
+  for (const binaryCallbacks of [true, false]) {
+    test.skipIf(!reactor)(
+      `WASM (binary callbacks ${binaryCallbacks}) ${name}`,
+      async () =>
+        run(await createWasmCore({ wasm: reactor!, binaryCallbacks })),
+    );
+  }
+};
 
 const doors = {
   name: 'doors',
@@ -29,6 +47,7 @@ const originalCaller = async (
   automatic: boolean,
   tracing: boolean,
   timing: string,
+  core: Core,
 ) => {
   const trace: string[] = [];
   const options = {
@@ -39,7 +58,7 @@ const originalCaller = async (
   let deadline: bigint | undefined;
   let fire: (() => void) | undefined;
   const driven = automatic
-    ? newDrivenGroup(createCore(), {
+    ? newDrivenGroup(core, {
         ...options,
         clock: () => now,
         setDeadline: (at, wake) => {
@@ -52,7 +71,7 @@ const originalCaller = async (
         },
       })
     : undefined;
-  const g = driven?.group ?? newGroup(options);
+  const g = driven?.group ?? core.newGroup(options);
   const pump = async (at: bigint) => {
     if (!driven) {
       return g.pump(at).nextDeadline;
@@ -168,8 +187,10 @@ const originalCaller = async (
 for (const mode of ['manual', 'automatic']) {
   for (const tracing of [true, false]) {
     for (const timing of ['host', 'queued', 'reserved']) {
-      test(`original caller survives bad source, rollback and retry (${mode}, Trace ${tracing ? 'on' : 'off'}, answer ${timing})`, () =>
-        originalCaller(mode === 'automatic', tracing, timing));
+      bindingTest(
+        `original caller survives bad source, rollback and retry (${mode}, Trace ${tracing ? 'on' : 'off'}, answer ${timing})`,
+        core => originalCaller(mode === 'automatic', tracing, timing, core),
+      );
     }
   }
 }
@@ -221,8 +242,8 @@ test('same code and empty batches preserve Live Runs, refuse changed or stopped 
   );
 });
 
-test('immutable sources and detached findings, current carried state and attempt identity', async () => {
-  const g = newGroup({ name: 'g' });
+bindingTest('Frozen plan, current state and attempt recovery', async core => {
+  const g = core.newGroup({ name: 'g' });
   const s = g.load({
     name: 'doors',
     source:
@@ -251,14 +272,14 @@ test('immutable sources and detached findings, current carried state and attempt
     admitted: false,
     error: { code: 'reload busy' },
   });
-  expect(recovered.abort()).toBe(recovered.abort());
+  expect(recovered.abort()).toEqual(recovered.abort());
   expect(() => recovered.publish()).toThrow();
   const second = g.prepareReload(preview.plan, 'retry');
   if (second.status !== 'prepared') {
     throw new Error(second.status);
   }
   const published = second.publish();
-  expect(g.reloadAttempt('retry')).toBe(published);
+  expect(g.reloadAttempt('retry')).toEqual(published);
   expect(() => second.abort()).toThrow();
   expect(() => g.prepareReload(preview.plan, 'again')).toThrow();
   g.releaseReloadAttempt('retry');
@@ -270,8 +291,8 @@ test('immutable sources and detached findings, current carried state and attempt
   expect((await r.result).toString()).toBe('59');
 });
 
-test('new message evidence invalidates a preview without consuming an id', async () => {
-  const g = newGroup({ name: 'g' });
+bindingTest('New work invalidates the plan and frees its id', async core => {
+  const g = core.newGroup({ name: 'g' });
   const s = g.load({
     name: 'doors',
     source: 'on status\n return 1\nend status',
@@ -288,15 +309,17 @@ test('new message evidence invalidates a preview without consuming an id', async
       uncertain: true,
     }),
   );
-  expect(() => g.reloadAttempt('retry')).toThrow('Unknown Reload Attempt');
+  expect(() => g.reloadAttempt('retry')).toThrow(
+    /Unknown Reload Attempt|invalid value/,
+  );
   expect(() => g.prepareReload(plan, 'retry')).toThrow('invalid value');
   prepare(g, [doors], 'retry').publish();
   g.pump(0n);
   expect((await request.result).toString()).toBe('152');
 });
 
-test('queued Function Value invocation blocks replacement before and after drain', async () => {
-  const g = newGroup({ name: 'g' });
+bindingTest('Queued Function Value calls block replacement', async core => {
+  const g = core.newGroup({ name: 'g' });
   const blocker = g.load(weather);
   const s = g.load({
     name: 'doors',
@@ -343,9 +366,9 @@ test('nested retained functions on another Script and in a suspended Run are war
   expect(locations.some(l => l.includes('other/r1'))).toBe(true);
 });
 
-test('release hooks and Trace observers cannot veto publication or enter new work', () => {
+bindingTest('Grant and Trace callbacks cannot veto publication', core => {
   const events: string[] = [];
-  const g = newGroup({
+  const g = core.newGroup({
     name: 'g',
     trace: line => {
       if (line.startsWith('> batch-reload')) {
@@ -365,12 +388,15 @@ test('release hooks and Trace observers cannot veto publication or enter new wor
   g.load({
     name: 'weather',
     source: '',
-    grants: { z: api.grant('all', undefined), a: api.grant('all', undefined) },
+    grants: {
+      z: api.grant('all', undefined),
+      a: api.grant('all', undefined),
+    },
   });
   prepare(g, [weather], 'rollback').abort();
   expect(events).toEqual([]);
   const x = prepare(g, [weather]);
-  expect(x.publish()).toBe(x.publish());
+  expect(x.publish()).toEqual(x.publish());
   expect(events).toEqual(['a', 'reload busy', 'z', 'reload busy']);
   expect(g.broadcast({ name: 'go' })).toBe('b1');
 });
@@ -385,7 +411,7 @@ const expectPending = async (idle: Promise<void>) => {
   expect(settled).toBe(false);
 };
 
-test('an answer alone keeps the driver busy until the deferred Pump runs', async () => {
+bindingTest('An answer keeps a deferred driver busy', async core => {
   let pending!: Call<unknown>;
   const api = defineCapability('api', {
     hold: {
@@ -396,7 +422,7 @@ test('an answer alone keeps the driver busy until the deferred Pump runs', async
       },
     },
   });
-  const { group, drive } = newDrivenGroup(createCore(), { name: 'g' });
+  const { group, drive } = newDrivenGroup(core, { name: 'g' });
   try {
     const script = group.load({
       name: 'prompt',
@@ -462,9 +488,9 @@ test('refusal Trace failures surface during reservation and publication continue
   ]);
 });
 
-test('publication records a cancellation appended after preparation exactly once', async () => {
+bindingTest('Publication records a late cancellation once', async core => {
   const trace: string[] = [];
-  const g = newGroup({ name: 'g', trace: line => trace.push(line) });
+  const g = core.newGroup({ name: 'g', trace: line => trace.push(line) });
   const s = g.load({ name: 'doors', source: '' });
   const controller = new AbortController();
   const request = s.request({ name: 'status' }, { signal: controller.signal });
@@ -492,10 +518,10 @@ test('admitted Requests snapshot both arguments and limits before review', async
   expect((await request.result).toString()).toBe('7');
 });
 
-test('automatic Pump defers a queued Request and its cancellation until abort', async () => {
+bindingTest('Abort resumes a Request and its cancellation', async core => {
   let reads = 0;
   const errors: unknown[] = [];
-  const { group, drive } = newDrivenGroup(createCore(), {
+  const { group, drive } = newDrivenGroup(core, {
     name: 'g',
     clock: () => BigInt(reads++),
     onError: e => errors.push(e),
@@ -523,24 +549,9 @@ test('automatic Pump defers a queued Request and its cancellation until abort', 
   }
 });
 
-test.skipIf(!existsSync(artifact))(
-  'WASM refuses Batch Reload before touching the reactor',
-  async () => {
-    const core = await createWasmCore({
-      wasm: await WebAssembly.compile(readFileSync(artifact)),
-    });
-    const group = core.newGroup({ name: 'g' });
-    const s = group.load(weather);
-    const request = s.request({ name: 'readWeather' });
-    expect(() => group.preflightReload([weather])).toThrow('batch-reload-v1');
-    group.pump(0n);
-    expect((await request.result).toString()).toBe('9');
-  },
-);
-
-test('reserved reads see live state and leave queued work and the prepared decision intact', async () => {
+bindingTest('Reserved reads preserve state and queued work', async core => {
   const trace: string[] = [];
-  const g = newGroup({ name: 'world', trace: line => trace.push(line) });
+  const g = core.newGroup({ name: 'world', trace: line => trace.push(line) });
   const blocker = g.load(weather);
   const s = g.load({
     name: 'doors',
@@ -571,7 +582,7 @@ test('reserved reads see live state and leave queued work and the prepared decis
   expect(read()).toEqual(original);
   expect(g.reloadAttempt('attempt')).toBe(x);
   expect(() => g.save()).toThrow('reload busy');
-  const other = newGroup({ name: 'independent' });
+  const other = core.newGroup({ name: 'independent' });
   const otherRequest = other.load(weather).request({ name: 'readWeather' });
   other.pump(0n);
   expect((await otherRequest.result).toString()).toBe('9');
@@ -582,8 +593,8 @@ test('reserved reads see live state and leave queued work and the prepared decis
   expect((await req.result).toString()).toBe('65');
 });
 
-test('a changed identity needs a fresh review even if the candidate now matches', () => {
-  const g = newGroup({ name: 'g' });
+bindingTest('Changed identity requires a fresh review', core => {
+  const g = core.newGroup({ name: 'g' });
   const other = newGroup({ name: 'g' });
   const s = g.load({ name: 'doors', source: '' });
   const plan = planFor(g, [doors]);
@@ -685,7 +696,7 @@ test('a fresh closure at the reviewed location matches, an additional slot requi
   expect(g.prepareReload(plan, 'b').status).toBe('stale');
 });
 
-test('automatic driving holds a Promise completion and an expired deadline through publication', async () => {
+bindingTest('Publish resumes a Promise and an expired timer', async core => {
   let now = 0n;
   let reads = 0;
   let fire: (() => void) | undefined;
@@ -704,7 +715,7 @@ test('automatic driving holds a Promise completion and an expired deadline throu
       },
     },
   });
-  const { group, drive } = newDrivenGroup(createCore(), {
+  const { group, drive } = newDrivenGroup(core, {
     name: 'g',
     clock: () => {
       reads++;
@@ -750,9 +761,9 @@ test('automatic driving holds a Promise completion and an expired deadline throu
   }
 });
 
-test('only nonempty publication writes the prefix and Broadcast selection waits for drain', () => {
+bindingTest('Only a changed publication records the input prefix', core => {
   const trace: string[] = [];
-  const g = newGroup({ name: 'g', trace: line => trace.push(line) });
+  const g = core.newGroup({ name: 'g', trace: line => trace.push(line) });
   g.load({ name: 'doors', source: '' });
   const m = { name: 'status', args: [] as Value[] };
   g.broadcast(m);
@@ -766,7 +777,10 @@ test('only nonempty publication writes the prefix and Broadcast selection waits 
   g.save();
   const result = g.pump(0n);
   expect(result.reports).toContainEqual(
-    expect.objectContaining({ kind: 'broadcast drained', recipients: ['d1'] }),
+    expect.objectContaining({
+      kind: 'broadcast drained',
+      recipients: ['d1'],
+    }),
   );
   expect(trace.filter(line => line.startsWith('> broadcast '))).toHaveLength(1);
   expect(
@@ -831,9 +845,9 @@ test('Restore keeps the recorded prefix but cannot inherit attempts or use the o
   expect(trace.filter(l => l.startsWith('> deliver ' + id))).toHaveLength(1);
 });
 
-test('reserved Groups refuse new admissions and controls before consuming ids or recording Trace', () => {
+bindingTest('Busy controls consume no ids and leave no Trace', core => {
   const trace: string[] = [];
-  const g = newGroup({ name: 'g', trace: l => trace.push(l) });
+  const g = core.newGroup({ name: 'g', trace: l => trace.push(l) });
   const s = g.load(weather);
   const message = { name: 'readWeather' };
   const before = trace.slice();

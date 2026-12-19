@@ -1,6 +1,6 @@
 import type { LoadDiagnostic } from './errors';
 import type { LiveRun, Report } from './group';
-import type { Value } from './values';
+import { Value } from './values';
 
 export type ReloadCandidate = { name: string; source: string };
 export type ReloadChange = {
@@ -97,3 +97,15 @@ export type PreparedReload = ReloadReview & {
 export type ReloadPreparation =
   PreparedReload | (ReloadReview & { status: 'stale' });
 export type ReloadAttempt = PreparedReload | PublishedReload | AbortedReload;
+
+// The records are freshly constructed, with no Host-owned objects. Values
+// themselves already have value semantics, including opaque Function Values.
+export const immutable = <T>(item: T): T => {
+  if (item && typeof item === 'object' && !Value.isValue(item)) {
+    for (const child of Object.values(item)) {
+      immutable(child);
+    }
+    Object.freeze(item);
+  }
+  return item;
+};

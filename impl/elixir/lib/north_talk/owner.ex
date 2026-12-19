@@ -55,6 +55,11 @@ defmodule NorthTalk.Owner do
     # Whether a callback's inputs are admitted before its result (#884).
     paused_inputs: false,
     live_runs: false,
+    group_exchanges: false,
+    batch_reload: false,
+    closed: %{},
+    reservations: %{},
+    completions: %{},
     target_holds: false,
     target_retirement: false,
     causal_work: false,
@@ -144,6 +149,8 @@ defmodule NorthTalk.Owner do
     pump? = Binary.feature() in offered
     callbacks? = want_callbacks? and Binary.callbacks_feature() in offered
     paused? = @paused_inputs in offered
+    groups? = "group-exchanges-v1" in offered
+    batch? = groups? and "batch-reload-v1" in offered
     live_runs? = "live-runs-v1" in offered
     holds? = paused? and "target-holds-v1" in offered
     retirement? = holds? and "target-retirement-v1" in offered
@@ -158,6 +165,8 @@ defmodule NorthTalk.Owner do
         if(pump?, do: [Binary.feature()], else: []) ++
         if(callbacks?, do: [Binary.callbacks_feature()], else: []) ++
         if(paused?, do: [@paused_inputs], else: []) ++
+        if(groups?, do: ["group-exchanges-v1"], else: []) ++
+        if(batch?, do: ["batch-reload-v1"], else: []) ++
         if(live_runs?, do: ["live-runs-v1"], else: []) ++
         if(holds?, do: ["target-holds-v1"], else: []) ++
         if(retirement?, do: ["target-retirement-v1"], else: []) ++
@@ -173,6 +182,10 @@ defmodule NorthTalk.Owner do
            %{
              state
              | request_pump: pump?,
+               group_exchanges: groups? and "group-exchanges-v1" in (hello["features"] || []),
+               batch_reload:
+                 batch? and "batch-reload-v1" in (hello["features"] || []) and
+                   "group-exchanges-v1" in (hello["features"] || []),
                live_runs: live_runs? and "live-runs-v1" in (hello["features"] || []),
                callbacks: callbacks?,
                paused_inputs: paused?,
@@ -290,18 +303,38 @@ defmodule NorthTalk.Owner do
   # as if abandoned, so a late settlement is an unknown ref, not a pump of
   # a Group that is gone. A queued {:pump, g} finds no Group and is ignored.
   def handle_call({:group, g, :worker, :close_group}, _from, state) do
-    {group, groups} = Map.pop!(state.groups, g)
-    if group.timer, do: Process.cancel_timer(group.timer)
-    :ets.match_delete(state.functions, {:_, g, :_})
-    state = abandon(state, g, for({{^g, id}, _} <- state.calls, do: id))
-
-    state = forget_group_keys(state, g)
-    closed = %HostError{code: "group closed", detail: g}
-    state = fail_group_waiters(state, g, closed)
-    {mine, handles} = Map.split_with(state.handles, fn {_, h} -> h.group == g end)
-    for {_, h} <- mine, {_, from} <- h.awaiters, do: GenServer.reply(from, {:error, closed})
-    {:reply, :ok, %{state | groups: groups, handles: handles}}
+    case if(state.group_exchanges, do: exchange(state, "drop-group", %{"group" => g}), else: {{:ok, nil}, state}) do
+      {{:ok, _}, state} -> close_group(state, g)
+      {error, state} -> {:reply, error, state}
+    end
   end
+
+  # Group handles contain the owner's pid and name. Preserve the previous
+  # single-use names even after freeing the guest, so old handles stay dead.
+  def handle_call({:new_group, g, _}, _, state) when is_map_key(state.closed, g),
+    do: {:reply, {:error, no_group(g)}, state}
+
+  def handle_call({:restore, g, _, _}, _, state) when is_map_key(state.closed, g),
+    do: {:reply, {:error, no_group(g)}, state}
+
+  def handle_call({:group, _, :worker, {:batch, _, _}}, _, %{batch_reload: false} = state),
+    do: {:reply, {:error, %HostError{code: "incompatible core", detail: "batch-reload-v1 required"}}, state}
+
+  # An earlier task result belongs ahead of any new inputs. Until its
+  # transfer succeeds, permit only reads, resolution and destruction.
+  def handle_call({:group, g, _, op}, _, state)
+      when is_map_key(state.completions, g) and op not in [:live_runs, :libraries] and
+             not (is_tuple(op) and elem(op, 0) == :batch and elem(op, 1) in [:query, :publish, :abort, :release]),
+      do: {:reply, {:error, %HostError{code: "refused", detail: "waiting for earlier completion"}}, state}
+
+  def handle_call({:group, g, :worker, {:batch, op, args}}, _, state), do: batch(state, g, op, args)
+
+  def handle_call({:group, g, _, op}, _, state)
+      when is_map_key(state.reservations, g) and
+             op not in [:libraries, :live_runs] and (not is_tuple(op) or elem(op, 0) != :object_by_id) and
+             not (is_tuple(op) and elem(op, 0) == :settle_restored and is_tuple(elem(op, 2)) and
+                    elem(elem(op, 2), 0) in [:answer, :fail]),
+      do: {:reply, {:error, %HostError{code: "reload busy"}}, state}
 
   def handle_call({:define_object_kind, %ObjectKind{} = kind}, _from, state) do
     {reply, state} = define_kind(state, kind)
@@ -466,13 +499,22 @@ defmodule NorthTalk.Owner do
   end
 
   def handle_call({:settle, ref, settlement}, _from, state) do
-    case Map.pop(state.deferred, ref) do
-      {nil, _} ->
+    case state.deferred[ref] do
+      nil ->
         {:reply, {:error, :unknown_ref}, state}
 
-      {key, deferred} ->
-        state = %{state | deferred: deferred, calls: Map.delete(state.calls, key)}
-        {:reply, :ok, settle_call(state, key, settlement)}
+      {g, _} when is_map_key(state.completions, g) ->
+        {:reply, {:error, %HostError{code: "refused", detail: "waiting for earlier completion"}}, state}
+
+      {g, _} = key ->
+        case submit_completion(state, settlement_frame(state, key, settlement)) do
+          {:ok, state} ->
+            state = %{state | deferred: Map.delete(state.deferred, ref), calls: Map.delete(state.calls, key)}
+            {:reply, :ok, schedule_pump(state, g)}
+
+          {error, state} ->
+            {:reply, error, state}
+        end
     end
   end
 
@@ -740,6 +782,172 @@ defmodule NorthTalk.Owner do
     end
   end
 
+  defp close_group(state, g) do
+    {group, groups} = Map.pop!(state.groups, g)
+    if group.timer, do: Process.cancel_timer(group.timer)
+    :ets.match_delete(state.functions, {:_, g, :_})
+    state = abandon(state, g, for({{^g, id}, _} <- state.calls, do: id))
+
+    state = forget_group_keys(state, g)
+    closed = %HostError{code: "group closed", detail: g}
+    state = fail_group_waiters(state, g, closed)
+    {mine, handles} = Map.split_with(state.handles, fn {_, h} -> h.group == g end)
+    for {_, h} <- mine, {_, from} <- h.awaiters, do: GenServer.reply(from, {:error, closed})
+
+    {:reply, :ok,
+     %{
+       state
+       | groups: groups,
+         handles: handles,
+         closed: Map.put(state.closed, g, true),
+         completions: Map.delete(state.completions, g),
+         reservations: Map.delete(state.reservations, g)
+     }}
+  end
+
+  # Each call is a complete exchange. The owner records the reservation
+  # before replying and never monitors the lifetime of the coordinating caller.
+  defp batch(state, g, op, _) when op in [:preflight, :prepare] and is_map_key(state.reservations, g),
+    do: {:reply, {:error, %HostError{code: "reload busy"}}, state}
+
+  defp batch(state, g, :preflight, candidates) when is_list(candidates) do
+    if Enum.all?(candidates, &match?(%{name: n, source: s} when is_binary(n) and is_binary(s), &1)) do
+      rows =
+        for %{name: name, source: source} <- candidates,
+            do: json_fields(%Envelope.ReloadCandidate{name: name, source: source})
+
+      batch_exchange(state, g, "preflight-reload", %Envelope.PreflightReload{group: g, candidates: rows})
+    else
+      invalid_reload(state)
+    end
+  end
+
+  defp batch(state, g, :prepare, {plan, id}) when is_binary(id) and id != "" do
+    batch_exchange(state, g, "prepare-reload", %Envelope.PrepareReload{group: g, plan: plan.token, attempt: id})
+  end
+
+  defp batch(state, g, :query, id) when is_binary(id),
+    do: batch_exchange(state, g, "reload-attempt", %Envelope.ReloadAttempt{group: g, attempt: id})
+
+  defp batch(state, g, :release, id) when is_binary(id),
+    do: batch_exchange(state, g, "release-reload-attempt", %Envelope.ReleaseReloadAttempt{group: g, attempt: id})
+
+  defp batch(state, g, :publish, prepared),
+    do: batch_exchange(state, g, "publish-reload", %Envelope.PublishReload{group: g, handle: prepared.token})
+
+  defp batch(state, g, :abort, prepared),
+    do: batch_exchange(state, g, "abort-reload", %Envelope.AbortReload{group: g, handle: prepared.token})
+
+  defp batch(state, _, _, _), do: invalid_reload(state)
+  defp invalid_reload(state), do: {:reply, {:error, %HostError{code: "invalid value"}}, state}
+
+  defp batch_exchange(state, g, m, request) do
+    case exchange(state, m, json_fields(request)) do
+      {{:ok, ok}, state} ->
+        result = view(Envelope.ReloadResult, ok)
+        batch_result(state, %Group{owner: self(), name: g}, request, result)
+
+      {error, state} ->
+        {:reply, error, state}
+    end
+  end
+
+  defp review(state, result) do
+    case plain(result.evidence) do
+      %{"findings" => findings, "changes" => changes} when is_list(findings) and is_list(changes) ->
+        %{findings: findings, changes: changes}
+
+      _ ->
+        lost(state, :invalid_reload_evidence)
+    end
+  end
+
+  defp batch_result(state, group, %Envelope.PreflightReload{}, %{status: "ready", plan: token} = result)
+       when is_binary(token) and token != "" do
+    plan = %NorthTalk.ReloadPlan{group: group, token: token}
+    {:reply, {:ok, Map.merge(review(state, result), %{status: :ready, plan: plan})}, state}
+  end
+
+  defp batch_result(state, _, %Envelope.PreflightReload{}, %{status: "refused"} = result),
+    do: {:reply, {:ok, Map.put(review(state, result), :status, :refused)}, state}
+
+  defp batch_result(state, group, %Envelope.PrepareReload{plan: plan}, %{status: "stale"} = result) do
+    stale = Map.put(review(state, result), :status, :stale)
+    {:reply, {:ok, stale}, discard_plan(state, group.name, plan)}
+  end
+
+  defp batch_result(
+         state,
+         group,
+         %Envelope.PrepareReload{attempt: id, plan: plan},
+         %{status: "prepared", handle: token, carried: rows} = result
+       )
+       when is_binary(token) and token != "" and is_list(rows) do
+    evidence = review(state, result)
+
+    carried =
+      for row <- rows do
+        b = view(Envelope.ReloadBinding, row)
+        %{script: b.script, variable: b.variable, value: decode(state, group.name, b.value)}
+      end
+
+    prepared =
+      struct!(
+        NorthTalk.PreparedReload,
+        Map.merge(evidence, %{group: group, token: token, attempt_id: id, carried: carried})
+      )
+
+    state = put_in(state.reservations[group.name], %{prepared: prepared, plan: plan})
+    {:reply, {:ok, prepared}, state}
+  end
+
+  defp batch_result(state, group, %Envelope.ReloadAttempt{attempt: id}, %{status: "prepared", handle: token}) do
+    case state.reservations[group.name] do
+      %{prepared: %{attempt_id: ^id, token: ^token} = prepared} -> {:reply, {:ok, prepared}, state}
+      _ -> lost(state, :invalid_reload_handle)
+    end
+  end
+
+  defp batch_result(
+         state,
+         group,
+         %module{} = request,
+         %{status: "published", changed: changed, reports: reports} = result
+       )
+       when module in [Envelope.PublishReload, Envelope.ReloadAttempt] and is_list(changed) and is_list(reports) and
+              length(changed) == length(reports) do
+    outcome = %{status: :published, changed: changed, reports: plain(reports)}
+    {:reply, {:ok, outcome}, resolved(state, group.name, request, result.status)}
+  end
+
+  defp batch_result(state, group, %module{} = request, %{status: "aborted"})
+       when module in [Envelope.AbortReload, Envelope.ReloadAttempt] do
+    {:reply, {:ok, %{status: :aborted}}, resolved(state, group.name, request, "aborted")}
+  end
+
+  defp batch_result(state, _, %Envelope.ReleaseReloadAttempt{}, %{status: "released"}), do: {:reply, :ok, state}
+  defp batch_result(state, _, _, _), do: lost(state, :invalid_reload_reply)
+
+  # An old terminal decision can be queried or repeated during a later
+  # reservation. Only the matching decision resumes this Group.
+  defp resolved(state, g, request, status) do
+    reservation = state.reservations[g]
+
+    if reservation && Map.get(request, :handle) == reservation.prepared.token do
+      state = %{state | reservations: Map.delete(state.reservations, g)}
+      state = if status == "published", do: discard_plan(state, g, reservation.plan), else: state
+      if state.groups[g].wake, do: schedule_pump(put_in(state.groups[g].wake, false), g), else: state
+    else
+      state
+    end
+  end
+
+  # A separate, fallible plan release must never veto a committed decision.
+  defp discard_plan(state, g, token) do
+    send(self(), {:discard_plan, g, token})
+    state
+  end
+
   defp explain(state, g, value, shape) do
     fields =
       case g do
@@ -798,6 +1006,19 @@ defmodule NorthTalk.Owner do
   end
 
   def handle_info({:pump, g}, state) when not is_map_key(state.groups, g), do: {:noreply, state}
+
+  def handle_info({:retry_completions, g}, state) when is_map_key(state.groups, g),
+    do: {:noreply, flush_completions(state, g, state.completions[g])}
+
+  def handle_info({:discard_plan, g, token}, state) when is_map_key(state.groups, g) do
+    request = %Envelope.ReleaseReloadPlan{group: g, plan: token}
+    {_, state} = exchange(state, "release-reload-plan", json_fields(request))
+    {:noreply, state}
+  end
+
+  def handle_info({:pump, g}, state) when is_map_key(state.reservations, g) or is_map_key(state.completions, g) do
+    {:noreply, update_in(state.groups[g], &%{&1 | queued: false, timer: nil, wake: true})}
+  end
 
   def handle_info({:pump, g}, state) do
     state = update_in(state.groups[g], &%{&1 | queued: false, timer: nil, unsettled: MapSet.new()})
@@ -860,26 +1081,58 @@ defmodule NorthTalk.Owner do
     {key, %{state | monitors: monitors, calls: Map.delete(state.calls, key)}}
   end
 
-  # Answers or fails a suspending call. The Core may have abandoned it in
-  # the meantime; its refusal of a late settlement is ignored. A closed
-  # Group has nothing to settle.
-  defp settle_call(state, {g, _}, _) when not is_map_key(state.groups, g), do: state
+  # A task result already belongs to the owner. If a frame is refused,
+  # retain the encoded completion and retry in order, even on manual drive.
+  defp settle_call(state, {g, _} = key, settlement) do
+    frame = settlement_frame(state, key, settlement)
 
-  defp settle_call(state, {g, call}, settlement) do
+    case state.completions[g] do
+      nil ->
+        case submit_completion(state, frame) do
+          {:ok, state} -> schedule_pump(state, g)
+          {{:error, _}, state} -> retry_completions(state, g, [frame])
+        end
+
+      pending ->
+        put_in(state.completions[g], pending ++ [frame])
+    end
+  end
+
+  defp settlement_frame(state, {g, call}, settlement) do
     fields =
       case settlement do
-        {:answer, value} -> %{"group" => g, "call" => call, "value" => encode(state, g, value)}
-        {:fail, failure} -> %{"group" => g, "call" => call, "error" => failure(failure)}
+        {:answer, value} -> %{"value" => encode(state, g, value)}
+        {:fail, failure} -> %{"error" => failure(failure)}
       end
 
-    {_, state} = exchange(state, elem(settlement, 0) |> Atom.to_string(), fields)
-    schedule_pump(state, g)
+    {Atom.to_string(elem(settlement, 0)), Map.merge(fields, %{"group" => g, "call" => call})}
   rescue
     error in HostError ->
-      {_, state} =
-        exchange(state, "fail", %{"group" => g, "call" => call, "error" => failure(host_failure(error.detail))})
+      {"fail", %{"group" => g, "call" => call, "error" => failure(host_failure(error.detail))}}
+  end
 
-      schedule_pump(state, g)
+  defp submit_completion(state, {m, fields}) do
+    case exchange(state, m, fields) do
+      {{:error, %HostError{code: "unknown call"}}, state} -> {:ok, state}
+      {reply, state} -> {done(reply), state}
+    end
+  end
+
+  defp retry_completions(state, g, frames) do
+    Process.send_after(self(), {:retry_completions, g}, 20)
+    put_in(state.completions[g], frames)
+  end
+
+  defp flush_completions(state, g, []) do
+    state = %{state | completions: Map.delete(state.completions, g)}
+    schedule_pump(put_in(state.groups[g].wake, false), g)
+  end
+
+  defp flush_completions(state, g, [first | rest] = pending) do
+    case submit_completion(state, first) do
+      {:ok, state} -> flush_completions(state, g, rest)
+      {{:error, _}, state} -> retry_completions(state, g, pending)
+    end
   end
 
   # The Core abandoned these calls: their work stops, and any settlement
@@ -1069,7 +1322,14 @@ defmodule NorthTalk.Owner do
   end
 
   defp group_entry,
-    do: %{timer: nil, queued: false, unsettled: MapSet.new(), pending_disposals: MapSet.new(), musical_clock: nil}
+    do: %{
+      wake: false,
+      timer: nil,
+      queued: false,
+      unsettled: MapSet.new(),
+      pending_disposals: MapSet.new(),
+      musical_clock: nil
+    }
 
   defp drain_disposals(state, g) do
     pending = state.groups[g].pending_disposals
@@ -1245,6 +1505,9 @@ defmodule NorthTalk.Owner do
     case state.groups[g] do
       nil ->
         state
+
+      _ when is_map_key(state.reservations, g) ->
+        put_in(state.groups[g].wake, true)
 
       %{queued: true} ->
         state

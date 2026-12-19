@@ -55,6 +55,11 @@ func (b *Group) queueSettlement(c *Call, kind string, v Value, e *ScriptError, f
 	}
 	w.end()
 	b.settlementsMu.Lock()
+	if b.directSettlements {
+		b.settlementsMu.Unlock()
+		_, err := b.send(kind, fields)
+		return err
+	}
 	b.settlements = append(b.settlements, zigSettlement{item: w.buf, kind: kind, fields: fields})
 	b.settlementsMu.Unlock()
 	return nil
@@ -103,6 +108,7 @@ func (b *Group) flushSettlements() error {
 		b.settlements = b.settlements[1:]
 		b.settlementsMu.Unlock()
 		if _, err := b.send(next.kind, next.fields); err != nil {
+			b.requeueSettlements([]zigSettlement{next})
 			return err
 		}
 		b.settlementsMu.Lock()

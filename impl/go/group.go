@@ -18,10 +18,13 @@ import (
 var ErrMailboxFull error = errors.New("mailbox full")
 
 type Group struct {
-	refreshDeadline func(time.Time)
-	traceMu         sync.Mutex
-	traceQueue      []string
-	recording       bool
+	reservation       *reloadReservation
+	discardedPlans    []string
+	directSettlements bool
+	refreshDeadline   func(time.Time)
+	traceMu           sync.Mutex
+	traceQueue        []string
+	recording         bool
 
 	mu        sync.Mutex
 	core      *Core
@@ -297,6 +300,9 @@ func (g *Group) enqueue(s *Script, m Message, ctx context.Context, request bool,
 }
 
 func (g *Group) admit(s *Script, m Message, ctx context.Context, request bool, decision *Deciding, address delivery) (DeliveryID, *Pending, error) {
+	if g.reloadBusy() {
+		return "", nil, &HostError{Code: ReloadBusy}
+	}
 	fields := map[string]string{"to": "unknown", "message": m.Name}
 	if s != nil {
 		fields["to"] = s.name
@@ -536,7 +542,12 @@ func (g *Group) emit(lines ...string) {
 		line := g.traceQueue[0]
 		g.traceQueue = g.traceQueue[1:]
 		g.traceMu.Unlock()
-		g.options.Trace.Record(line)
+		if g.reloadBusy() {
+			// A panicking Trace observer cannot prevent a committed publication.
+			func() { defer func() { _ = recover() }(); g.options.Trace.Record(line) }()
+		} else {
+			g.options.Trace.Record(line)
+		}
 	}
 }
 

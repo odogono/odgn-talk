@@ -225,6 +225,15 @@ func (p *Pool) work() {
 func (p *Pool) pump(m *Member) {
 	m.work.Lock()
 	defer m.work.Unlock()
+	// Do serializes preparation with this check. Preserve an expired timer
+	// or a previously queued input without even reading the Host clock.
+	if driverhook.DeferPump(m.group) {
+		p.mu.Lock()
+		m.running, m.again = false, false
+		p.settle()
+		p.mu.Unlock()
+		return
+	}
 	generation := m.generation
 	now := p.options.Clock.Now()
 	r, err := m.group.Pump(now, p.options.Pump)

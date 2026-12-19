@@ -19,6 +19,26 @@ The archived [comparison probe](../../spikes/go-zig-binding/README.md) and the
 measured before the switch. Language behaviour is the
 [Zig guide](../zig/README.md)'s and the Spec's.
 
+## Batch Reload
+
+Use [Batch Reload](../../spec/embedding/batch-reload.md) between Pumps to
+replace several Scripts while keeping the Group and its callers. Call
+`g.PreflightReload([]talk.ReloadCandidate{{Name: "doors", Source: source}})`
+and review the findings. Only a `"ready"` result has a plan. Retain a fresh
+attempt id, then call `g.PrepareReload(review.Plan, id)`. A `"stale"` result
+requires a new review. Check the error after each exchange.
+
+With a `"prepared"` result, call `result.Prepared.Publish()` after confirmed
+commit or `result.Prepared.Abort()` after confirmed rollback. If a caller
+loses its reply, use `g.ReloadAttempt(id)` on the same Group. Once the Host
+records the outcome, `g.ReleaseReloadAttempt(id)` retires the id permanently.
+
+Run each worker call through `Member.Do` when using the driver Pool. The
+Pool defers scheduled Pumps during the reservation. Existing callers can
+still cancel their contexts, and outstanding Operations can answer or fail.
+New work returns `ReloadBusy`. Controls without an error return use the
+same panic channel as other Host errors.
+
 ## Live Runs
 
 Call `runs, err := g.LiveRuns()` between Pumps. The detached slice gives each Run’s ID, Script name, status and Target. A nil Target means the Run has no Host Object. If the embedded reactor lacks `live-runs-v1`, only this query fails.
@@ -29,7 +49,7 @@ The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs 
 
 A [Broadcast drain Report](../../spec/embedding/broadcast-drain.md) lists the Delivery ids selected for a Broadcast or Broadcast Decision in Script load order, including an empty list if no Script qualifies. It precedes recipient outcomes and the aggregate Verdict. Save this mapping alongside the Group if you need it after Restore.
 
-Look for `*BroadcastDrained` in `PumpResult.Reports`. Its `Broadcast` identifies the input and its `Recipients` slice is non-nil even when empty. The embedded reactor is [0.43.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.43.0). The adapter requires `broadcast-drained-v1` at startup.
+Look for `*BroadcastDrained` in `PumpResult.Reports`. Its `Broadcast` identifies the input and its `Recipients` slice is non-nil even when empty. The [embedded reactor metadata](internal/zigwasm/artifact.json) records the source revision and digest. The adapter requires `broadcast-drained-v1` at startup.
 
 ## Cancelling Causal Work
 

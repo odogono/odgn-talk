@@ -302,3 +302,46 @@ func TestCancelDuringOnPumpReplacesDeadline(t *testing.T) {
 		t.Fatalf("surviving timer, got %d Pumps", pumps)
 	}
 }
+
+func TestBatchReloadDefersExpiredDeadline(t *testing.T) {
+	clock := NewManualClock(poolStart)
+	pumps := make(chan error, 4)
+	pool := NewPool(PoolOptions{Workers: 1, Clock: clock, OnPump: func(_ *Member, _ talk.PumpResult, err error) { pumps <- err }})
+	defer pool.Close()
+	m := pool.NewGroup(talk.New(), talk.GroupOptions{Name: "g"})
+	s := load(t, m, "on go\n wait 1 s\n return 42\nend go", nil)
+	_, pending, err := s.Request(context.Background(), talk.Message{Name: "go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Wait()
+	if err = <-pumps; err != nil {
+		t.Fatal(err)
+	}
+	var prepared *talk.PreparedReload
+	if err = m.Do(func(g *talk.Group) error {
+		review, e := g.PreflightReload(nil)
+		if e != nil {
+			return e
+		}
+		r, e := g.PrepareReload(review.Plan, "hold")
+		prepared = r.Prepared
+		return e
+	}); err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(time.Second)
+	pool.Wait()
+	select {
+	case e := <-pumps:
+		t.Fatal("reserved Pump", e)
+	default:
+	}
+	if err = m.Do(func(*talk.Group) error { _, e := prepared.Abort(); return e }); err != nil {
+		t.Fatal(err)
+	}
+	pool.Wait()
+	if !result(t, pending).Equal(talk.Int(42)) {
+		t.Fatal("lost timer")
+	}
+}
