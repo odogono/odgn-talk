@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
   BASE_BUDGET_BYTES,
@@ -50,6 +50,38 @@ test('the page and both workers share code and precache every chunk', async () =
   for (const file of chunks) {
     expect(worker).toContain(JSON.stringify(`./${file}`));
     expect(worker).not.toContain(`${file}.map`);
+  }
+}, 60_000);
+
+// Follow static imports because Bun can place server code in a shared chunk.
+const workerSources = (entry: string): Set<string> => {
+  const parser = new Bun.Transpiler({ loader: 'js' });
+  const files = new Set([resolve(dist, entry)]);
+  const sources = new Set<string>();
+  for (const file of files) {
+    const map = JSON.parse(readFileSync(`${file}.map`, 'utf8')) as {
+      sources: string[];
+    };
+    for (const source of map.sources) {
+      sources.add(resolve(dirname(file), source));
+    }
+    for (const item of parser.scanImports(readFileSync(file))) {
+      if (item.kind === 'import-statement') {
+        files.add(resolve(dirname(file), item.path));
+      }
+    }
+  }
+  return sources;
+};
+
+test('the Play worker leaves the language server to the LSP worker', async () => {
+  await build();
+  const play = workerSources('play.worker.js');
+  const lsp = workerSources('lsp.worker.js');
+  for (const file of ['lsp.ts', 'lsp/features.ts']) {
+    const source = resolve(import.meta.dir, '../../stack/src', file);
+    expect(lsp.has(source), file).toBe(true);
+    expect(play.has(source), file).toBe(false);
   }
 }, 60_000);
 

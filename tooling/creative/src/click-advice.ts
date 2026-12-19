@@ -1,7 +1,7 @@
 // Advice, never an error (ADR 0145): a `click` clause that doesn't constrain
 // `button`, such as `on click {}`, also runs on middle and secondary clicks.
 import { parseSource } from '@northtalk/ts';
-import { rangeAt, type LspDiagnostic } from '@northtalk/tooling/lsp';
+import { rangeAt, type LspDiagnostic } from '@northtalk/tooling/lsp/protocol';
 import { PRIMARY_CLICK } from './pointer';
 
 type Node = {

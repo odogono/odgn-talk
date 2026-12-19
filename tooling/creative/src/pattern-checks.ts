@@ -3,7 +3,7 @@
 // Host Command or told to `sound`: `"…"`, raw `"""…"""` or backtick text
 // without holes (#2173). Texts built at run time are checked when they play.
 import { parseSource } from '@northtalk/ts';
-import { rangeAt, type LspDiagnostic } from '@northtalk/tooling/lsp';
+import { rangeAt, type LspDiagnostic } from '@northtalk/tooling/lsp/protocol';
 import { parseMiniNotation } from './mini-notation';
 import type { DeepReadonly } from './readonly';
 import type { Project } from './model';
