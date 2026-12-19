@@ -85,7 +85,7 @@ defmodule NorthTalk.BatchReloadTest do
     refute_received {:holding, _}
   end
 
-  test "a refused deferred answer can be retried between queued requests before publication" do
+  test "a refused deferred answer can be retried while requests stay queued" do
     intercept = fn _, bytes, next ->
       if TestWire.decode(bytes)["m"] == "answer" and !Process.put(:refused, true), do: {:refused, :oom}, else: next.()
     end
@@ -105,6 +105,16 @@ defmodule NorthTalk.BatchReloadTest do
     NorthTalk.pump!(g, [])
     assert %Result{value: 42} = NorthTalk.await!(prompt, 100)
     for r <- [first, second], do: assert(%Result{value: 59} = NorthTalk.await!(r, 100))
+  end
+
+  test "a stale plan leaves the attempt id available for a fresh review" do
+    g = setup_group(drive: :manual)
+    plan = NorthTalk.preflight_reload!(g, [@doors]).plan
+    NorthTalk.reload!(g, "doors", @old <> "\n", [])
+    assert %{status: :stale, findings: [%{"kind" => "identity"} | _]} = NorthTalk.prepare_reload!(g, plan, "tx")
+    assert {:error, _} = NorthTalk.reload_attempt(g, "tx")
+    fresh = NorthTalk.preflight_reload!(g, [@doors]).plan
+    assert %{status: :published} = NorthTalk.prepare_reload!(g, fresh, "tx") |> NorthTalk.publish!()
   end
 
   test "close frees a reserved guest Group and invalidates its handles" do

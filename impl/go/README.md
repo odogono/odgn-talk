@@ -49,7 +49,7 @@ The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs 
 
 A [Broadcast drain Report](../../spec/embedding/broadcast-drain.md) lists the Delivery ids selected for a Broadcast or Broadcast Decision in Script load order, including an empty list if no Script qualifies. It precedes recipient outcomes and the aggregate Verdict. Save this mapping alongside the Group if you need it after Restore.
 
-Look for `*BroadcastDrained` in `PumpResult.Reports`. Its `Broadcast` identifies the input and its `Recipients` slice is non-nil even when empty. The embedded reactor is [0.43.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.43.0). The adapter requires `broadcast-drained-v1` at startup.
+Look for `*BroadcastDrained` in `PumpResult.Reports`. Its `Broadcast` identifies the input and its `Recipients` slice is non-nil even when empty. The [embedded reactor metadata](internal/zigwasm/artifact.json) records the source revision and digest. The adapter requires `broadcast-drained-v1` at startup.
 
 ## Cancelling Causal Work
 
