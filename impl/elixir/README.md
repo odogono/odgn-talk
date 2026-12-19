@@ -4,6 +4,23 @@ An Elixir embedding of NorthTalk, backed by the Zig Core's `wasm32-wasi` reactor
 
 It supports Elixir 1.17 or later on OTP 27 or later, with Wasmex 0.15.1. To change this package, start with the [task map](NAVIGATION.md).
 
+## Batch Reload
+
+With a reactor offering `batch-reload-v1` and `group-exchanges-v1`, call
+`NorthTalk.preflight_reload(group, [%{name: "doors", source: source}])`.
+Review the findings and changes. If the status is `:ready`, keep a fresh
+string id outside the caller and pass the plan and id to
+`NorthTalk.prepare_reload(group, plan, id)`. A stale review needs a fresh plan.
+
+While a `NorthTalk.PreparedReload` is outstanding the owner defers automatic
+Pumps on that Group. Other Groups keep running. Use `NorthTalk.publish(prepared)`
+after confirmed commit or `NorthTalk.abort(prepared)` after confirmed rollback.
+If the preparing process exits, another process can recover the handle or
+outcome with `NorthTalk.reload_attempt(group, id)`. Once recorded, release a
+terminal outcome with `NorthTalk.release_reload_attempt(group, id)`.
+See the [contract](../../spec/embedding/batch-reload.md). The current package
+pin predates this feature. Use a locally built reactor during development.
+
 ## Live Runs
 
 Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map holds `:id`, `:script`, `:status` and a `:target` of `{kind, id}` or `nil`. The owner reads when it handles the call. An automatic driver may Pump again before you use the result. The pinned [reactor 0.43.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.43.0) supports `live-runs-v1`.
@@ -79,7 +96,7 @@ group = NorthTalk.new_group!(MyApp.Talk, "tenant-1", [])
   :ok = NorthTalk.release_pending(pending)
   ```
 
-- **Function Values** a Script returns, or passes to a callback, are `NorthTalk.Function` handles bound to their Group and owner. `call/4` calls one through its Group as `request/5` sends a message, and one can be passed back into the same Group. A handle is held until `release/1`, or until `close_group/1` or the owner closes; there are no finalisers. Using one after that, or through another Group, is a `HostError`: `function released`, `group closed`, `instance closed` or `wrong group`. `close_group/1` acts on the Host's side only, since the Core has no message that frees a Group.
+- **Function Values** a Script returns, or passes to a callback, are `NorthTalk.Function` handles bound to their Group and owner. `call/4` calls one through its Group as `request/5` sends a message, and one can be passed back into the same Group. A handle is held until `release/1`, or until `close_group/1` or the owner closes; there are no finalisers. Using one after that, or through another Group, is a `HostError`: `function released`, `group closed`, `instance closed` or `wrong group`. `close_group/1` also frees guest state on reactors with `group-exchanges-v1`. A closed name stays retired on that owner.
 
   ```elixir
   {:ok, %NorthTalk.Result{value: add2}} = NorthTalk.request(group, "pricing", "adder", [2])
