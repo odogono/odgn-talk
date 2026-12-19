@@ -210,15 +210,21 @@ For [Batch Reload](../../spec/embedding/batch-reload.md), follow the internal
 and `resolve`. Ordinary Reload shares `installCode` and `grantOrder`.
 [Core tests](src/machine/batch_reload_test.zig) cover allocator failures,
 paused releases, recovery and buffered answers. Check [Preflight evidence](src/machine/reload_review.zig)
-for retained Values and warning identity. Follow [C views and reservations](src/batch_api.zig)
-and [the C Host test](tests/talk_h_test.c) for ownership and retry.
+for retained Values and warning identity. In [the C API](src/batch_api.zig),
+start with `talk_preflight_reload` and `talk_prepare_reload`. Follow
+`talk_reload_attempt`, `talk_publish_reload` and `talk_abort_reload` for recovery
+and decisions. Check `talk_release_reload_plan` and `talk_release_reload_attempt`
+against [the C Host test](tests/talk_h_test.c) for ownership and retry.
 For the reactor, [decision replies](src/message/batch_decision.zig) reserve the
 Reports and Trace before commit. [Release needs](src/message/batch_releases.zig)
 bind the exchange ref when publishing. Both modules have allocator exhaustion
 tests. Follow [wire operations](src/message/batch_wire.zig) from
-`message.transport` for reserved decision decoding and Group destruction.
+`message.transport` to `batch_wire.reserved` for decisions and acknowledgements,
+and `batch_wire.dispatch` for preparation, query and release.
 Check negotiation and independent Groups in [the Message Layer tests](src/message/message_test.zig)
 and borrowed WASI replies in [the reactor test](../ts/tests/wasm-batch-wire.test.ts).
+
+- First check: `cd impl/zig && zig build test`
 
 - Implementation: [compilation and reload](src/machine/compile.zig) (`load`, `reload`, `extend`, `replaceLibrary`, `addLibrary`), [machine](src/machine/machine.zig), [checker's inherited names](src/check/check.zig), [lowering](src/lower/lower.zig), [exports](src/talk.zig)
 - Rules: [Reload and extend](../../spec/10-save-and-restore.md#reload-and-extend), [code units](../../spec/08-the-abstract-machine-and-the-cost-model.md#code-units), [replacing a Library](../../spec/07-libraries-and-the-standard-library.md#registering-identity-and-replacing)

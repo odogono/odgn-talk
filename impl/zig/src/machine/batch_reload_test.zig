@@ -376,3 +376,34 @@ test "Batch Reload distinguishes nested Function Value locations, including queu
     try t.expectEqual(@as(usize, 3), current.findings.items.len);
     try t.expectEqualStrings("message [\"d1\",\"other\"].args.0[1]", current.findings.items[2].location.?);
 }
+
+test "Batch Reload publishes pending charge refusals once before queued inputs" {
+    for ([_]bool{ false, true }) |read_first| {
+        var failing = t.FailingAllocator.init(t.allocator, .{});
+        var trace: [4096]u8 = undefined;
+        var out = std.Io.Writer.fixed(&trace);
+        var g = machine.Group.init(failing.allocator(), &out);
+        defer g.deinit();
+        _ = (try g.load("doors", old, .{})).loaded;
+        const start = out.end;
+        try t.expectError(error.UnknownCall, g.requestCharge("missing", 7));
+        _ = try g.deliver("doors", "go", &.{}, true);
+        try prepare(&g, "noop", &.{.{ .name = "doors", .source = old }});
+        try t.expect(try Attempts.resolve(&g, "noop", .publish));
+        try prepare(&g, "abort", &.{edits[1]});
+        try t.expect(try Attempts.resolve(&g, "abort", .abort));
+        try prepare(&g, "publish", &.{edits[1]});
+        try t.expectEqual(start, out.end);
+        if (read_first) g.flushChargeRefusals();
+        failing.fail_index = failing.alloc_index;
+        failing.resize_fail_index = failing.resize_index;
+        try t.expect(try Attempts.resolve(&g, "publish", .publish));
+        try t.expect(try Attempts.resolve(&g, "publish", .publish));
+        g.flushChargeRefusals();
+        const written = out.buffered()[start..];
+        try t.expect(std.mem.startsWith(u8, written, "> charge-request missing fuel=7\nrefused code=\"unknown call\"\n> request "));
+        try t.expectEqual(1, std.mem.count(u8, written, "> charge-request "));
+        try t.expectEqual(1, std.mem.count(u8, written, "> batch-reload "));
+        try t.expect(!failing.has_induced_failure);
+    }
+}

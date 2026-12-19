@@ -1119,7 +1119,7 @@ pub export fn talk_call_request_charge(c: *Call, fuel: i64, out: *?*caps.ChargeR
     const g: *machine.Group = @ptrCast(@alignCast(c.owner orelse c.group orelse return .invalid_value));
     g.checkAdmission() catch return .reload_busy;
     if (!c.request_eligible or c.automatic) {
-        g.refuseCharge(c.id, fuel, fuel >= 0 and fuel <= 9_007_199_254_740_991, "invalid value");
+        g.refuseCharge(c.id, fuel, fuel >= 0 and fuel <= 9_007_199_254_740_991, "invalid value") catch return .reload_busy;
         return .invalid_value;
     }
     out.* = g.requestCharge(c.id, fuel) catch |err| return status(err);
@@ -3099,7 +3099,8 @@ fn bridged(context: ?*anyopaque, call: *Call, args: []const *Value) caps.Outcome
             // A suspending Start may answer with its result: it is the
             // call's answer, as though given through the call (#1509).
             if (call.group == null) return .{ .value = v };
-            return if (settle(call, .{ .answer = .{ .value = v, .fuel = 0 } }) == .ok) .started else .broken;
+            defer v.release();
+            return if (talk_call_answer(call, v) == .ok) .started else .broken;
         },
         .started => return .started,
         .limited => return .limited,
@@ -3977,9 +3978,27 @@ fn sqliteCapability(c: *Core, impl: *const SqliteImpl, costs: ?*const Costs, per
 
 // ---------------------------------------------------------------- answers
 
-fn settle(c: *Call, with: machine.Resume) HostErrorCode {
+// Serialize the allocation policy with reservation changes. A refused
+// answer is retryable only while the Group is reserved.
+fn submit(c: *Call, answer: ?*Value, fuel: i64, failure: ?*const ScriptError) HostErrorCode {
     const g: *machine.Group = @ptrCast(@alignCast(c.group orelse return .unknown_call));
-    g.settle(c.id, with) catch |err| {
+    if (fuel < 0) return .invalid_value;
+    g.input_lock.lock();
+    defer g.input_lock.unlock();
+    const reserved = g.reload_attempts.active != null;
+    const previous = if (reserved) group_allocator.GroupAllocator.beginSubmission(c.gpa) else null;
+    defer if (reserved) group_allocator.GroupAllocator.endStaging(previous);
+    const with: machine.Resume = if (answer) |v|
+        .{ .answer = .{ .value = v.retain(), .fuel = @intCast(fuel) } }
+    else if (failure) |f| blk: {
+        const code = c.gpa.dupe(u8, bytes(f.code, f.code_len) catch return .invalid_value) catch return .out_of_memory;
+        const message: ?[]const u8 = if (f.message) |ptr| c.gpa.dupe(u8, ptr[0..f.message_len]) catch {
+            c.gpa.free(code);
+            return .out_of_memory;
+        } else null;
+        break :blk .{ .failed = .{ .code = code, .message = message, .data = if (f.data) |d| d.retain() else null } };
+    } else .broken;
+    g.settleLocked(c.id, with) catch |err| {
         g.releaseResume(with);
         return status(err);
     };
@@ -3988,32 +4007,15 @@ fn settle(c: *Call, with: machine.Resume) HostErrorCode {
 }
 
 export fn talk_call_answer(c: *Call, v: *Value) HostErrorCode {
-    if (c.group == null) return .unknown_call;
-    const previous = group_allocator.GroupAllocator.beginSubmission(c.gpa);
-    defer group_allocator.GroupAllocator.endStaging(previous);
-    return settle(c, .{ .answer = .{ .value = v.retain(), .fuel = 0 } });
+    return submit(c, v, 0, null);
 }
 
 export fn talk_call_answer_with_cost(c: *Call, v: *Value, fuel: i64) HostErrorCode {
-    if (c.group == null) return .unknown_call;
-    const previous = group_allocator.GroupAllocator.beginSubmission(c.gpa);
-    defer group_allocator.GroupAllocator.endStaging(previous);
-    if (fuel < 0) return .invalid_value;
-    return settle(c, .{ .answer = .{ .value = v.retain(), .fuel = @intCast(fuel) } });
+    return submit(c, v, fuel, null);
 }
 
 export fn talk_call_fail(c: *Call, e: ?*const ScriptError) HostErrorCode {
-    if (c.group == null) return .unknown_call;
-    const previous = group_allocator.GroupAllocator.beginSubmission(c.gpa);
-    defer group_allocator.GroupAllocator.endStaging(previous);
-    const failure = e orelse return settle(c, .broken);
-    // The Group frees them, so its allocator makes them.
-    const code = c.gpa.dupe(u8, bytes(failure.code, failure.code_len) catch return .invalid_value) catch return .out_of_memory;
-    const message: ?[]const u8 = if (failure.message) |ptr| c.gpa.dupe(u8, ptr[0..failure.message_len]) catch {
-        c.gpa.free(code);
-        return .out_of_memory;
-    } else null;
-    return settle(c, .{ .failed = .{ .code = code, .message = message, .data = if (failure.data) |d| d.retain() else null } });
+    return submit(c, null, 0, e);
 }
 
 // ---------------------------------------------------------------- Host Objects

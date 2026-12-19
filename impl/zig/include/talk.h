@@ -73,8 +73,8 @@ typedef enum talk_host_error_code {
      * allocator refused partway: that Group then takes no more work, and
      * answers every call but talk_group_memory, talk_inspect and
      * talk_group_release with this code. Detached Batch Reload review,
-     * preparation and unaccepted Call answers unwind on refusal and leave
-     * the Group usable. */
+     * preparation and Call answers refused during a reservation unwind
+     * on refusal and leave the Group usable. */
     TALK_OUT_OF_MEMORY,
     /* C only: talk_add's `+` raised a Script error, which talk.go returns as
      * a *ScriptError. It is in the call's talk_script_error. */

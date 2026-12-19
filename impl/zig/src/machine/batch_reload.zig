@@ -84,8 +84,10 @@ pub const Stage = struct {
     // prefix and publication at preparation, then each late input here.
     transport: ?struct {
         context: *anyopaque,
+        skipRefusals: ?*const fn (*anyopaque) void = null,
         append: *const fn (*anyopaque, []const u8, usize) std.mem.Allocator.Error!void,
     } = null,
+    refusal_bytes: usize = 0,
     prefix_closed: bool = false,
     withdrawal_bytes: usize = 0,
     state: enum { built, reserved, releasing, installed } = .built,
@@ -199,6 +201,10 @@ pub const Stage = struct {
         for (g.scripts.items) |s| slots += s.live.items.len + s.work.items.len;
         slots += g.open_broadcasts.count();
         if (self.trace.written().len != 0) {
+            // Like Pump, put standalone charge refusals before queued
+            // inputs. Keep the originals live for reads and abort.
+            for (g.refused_charges.items) |row| try self.record(.{ .charge_refusal = row });
+            self.refusal_bytes = self.prefix.written().len;
             for (g.inputs.items[g.traced_inputs..]) |input| try self.record(input);
             // Each withdrawal is a single line containing a u64 id.
             self.withdrawal_bytes = std.math.mul(usize, slots - self.call_ids.count(), 64) catch return error.OutOfMemory;
@@ -275,8 +281,15 @@ pub const Stage = struct {
             defer g.input_lock.unlock();
             self.prefix_closed = true;
             g.traced_inputs = g.inputs.items.len;
-            if (self.transport == null) {
-                g.trace.?.writeAll(self.prefix.written()) catch {};
+            // An intervening worker read can already have flushed these.
+            // New charge requests are barred under the same input lock.
+            const skip = if (g.refused_charges.items.len == 0) self.refusal_bytes else 0;
+            for (g.refused_charges.items) |row| g.gpa.free(row.call);
+            g.refused_charges.clearRetainingCapacity();
+            if (self.transport) |transport| {
+                if (skip != 0) if (transport.skipRefusals) |remove| remove(transport.context);
+            } else {
+                g.trace.?.writeAll(self.prefix.written()[skip..]) catch {};
                 g.trace.?.writeAll(self.trace.written()) catch {};
             }
         }
@@ -318,6 +331,11 @@ pub const Attempts = struct {
     pub fn reservedCallId(self: *Attempts, id: []const u8) ?[]const u8 {
         const stage = self.active orelse return null;
         return stage.call_ids.getKey(id);
+    }
+
+    pub fn claimCallId(self: *Attempts, id: []const u8) void {
+        const removed = self.active.?.call_ids.remove(id);
+        std.debug.assert(removed);
     }
 
     pub fn deinit(self: *Attempts, a: std.mem.Allocator) void {

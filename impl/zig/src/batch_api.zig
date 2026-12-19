@@ -220,9 +220,20 @@ test "Batch Reload C allocation refusals unwind and a traced decision uses reser
     g.memory.cap = cap;
     try t.expectEqual(Code.ok, talk_prepare_reload(g, plan, id, &view, &json));
     g.memory.cap = g.memory.used;
+    var call: talk.Call = .{ .group = &g.group, .gpa = g.group.gpa, .id = "s/r1.c1", .script = "s", .grant = "api", .binding = null, .now = g.group.clock, .left = null };
+    // Exceed even the space reclaimed by flushing the allocator caches.
+    var code: [65536]u8 = undefined;
+    @memset(&code, 'x');
+    const failure: talk.ScriptError = .{ .code = &code, .code_len = code.len, .message = null, .message_len = 0, .data = null };
+    try t.expectEqual(Code.out_of_memory, talk.direct.callFail(&call, &failure));
+    try t.expect(!g.memory.refused);
     try t.expectEqual(Code.ok, talk_publish_reload(view.handle, &view));
     try t.expectEqual(@as(usize, 1), host.inputs);
     try t.expect(!g.memory.refused);
     try t.expectEqual(Code.ok, talk_release_reload_attempt(g, id));
     try t.expectEqual(Code.ok, talk_release_reload_plan(g, plan));
+    // The same allocation refusal outside the reservation remains sticky.
+    g.memory.cap = g.memory.used;
+    try t.expectEqual(Code.out_of_memory, talk.direct.callFail(&call, &failure));
+    try t.expect(g.memory.refused);
 }

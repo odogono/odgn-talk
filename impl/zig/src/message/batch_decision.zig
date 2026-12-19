@@ -18,6 +18,7 @@ pub const Decision = struct {
     traced: bool = true,
     tail: Text = "",
     reports_end: usize = 0,
+    refusals_end: usize = 0,
     resolved: ?batch.Attempts.Decision = null,
 
     pub fn init(session: *msg.Session) Decision {
@@ -66,8 +67,10 @@ pub const Decision = struct {
             try suffix.raw("]}}");
             self.tail = try self.releases.session.gpa.dupe(u8, suffix.buf.written());
             try out.raw(",\"trace\":[");
-            try lines(out, stage.prefix.written());
-            stage.transport = .{ .context = self, .append = append };
+            try lines(out, stage.prefix.written()[0..stage.refusal_bytes]);
+            self.refusals_end = out.buf.written().len;
+            try lines(out, stage.prefix.written()[stage.refusal_bytes..]);
+            stage.transport = .{ .context = self, .append = append, .skipRefusals = skipRefusals };
         }
         // Accommodate queued withdrawals without touching the shared heap.
         try self.room(stage.withdrawal_bytes);
@@ -85,6 +88,15 @@ pub const Decision = struct {
             try out.raw(",");
             try out.text(line);
         }
+    }
+
+    fn skipRefusals(ctx: *anyopaque) void {
+        const self: *Decision = @ptrCast(@alignCast(ctx));
+        const start = self.reports_end + ",\"trace\":[".len;
+        const buf = &self.out.buf;
+        const rest = buf.written()[self.refusals_end..];
+        std.mem.copyForwards(u8, buf.writer.buffer[start..][0..rest.len], rest);
+        buf.shrinkRetainingCapacity(start + rest.len);
     }
 
     fn discard(_: *anyopaque, _: Text, _: usize) Error!void {}
@@ -147,7 +159,7 @@ pub const Decision = struct {
 
 test "Batch Reload reactor retains Reports and sends Trace only once with a late input under exhaustion" {
     const t = std.testing;
-    for ([_]batch.Attempts.Decision{ .publish, .abort }) |choice| {
+    for ([_]batch.Attempts.Decision{ .publish, .abort }) |choice| for ([_]bool{ false, true }) |read_first| {
         var failing = t.FailingAllocator.init(t.allocator, .{});
         const a = failing.allocator();
         const s = msg.Session.init(a).?;
@@ -158,8 +170,8 @@ test "Batch Reload reactor retains Reports and sends Trace only once with a late
         defer g.deinit();
         const src = "on go\nreturn 1\nend go\n";
         _ = (try g.load("s", src, .{})).loaded;
+        try t.expectError(error.UnknownCall, g.requestCharge("missing", 7));
         const id = try g.deliver("s", "go", &.{}, true);
-        const before = writer.end;
         var review = try batch.Attempts.preflight(&g, &.{.{ .name = "s", .source = src ++ "-- new\n" }});
         defer review.evidence.deinit();
         var decision = Decision.init(s);
@@ -167,6 +179,8 @@ test "Batch Reload reactor retains Reports and sends Trace only once with a late
         try t.expect(try batch.Attempts.prepareWith(&g, "tx", review.plan.?, &decision) == null);
         failing.fail_index = failing.alloc_index;
         failing.resize_fail_index = failing.resize_index;
+        if (read_first) g.flushChargeRefusals();
+        const before = writer.end;
         try g.cancelDeliveryInput(id);
         const first = try decision.decide(11, choice);
         const parsed = try std.json.parseFromSlice(std.json.Value, t.allocator, first, .{});
@@ -176,7 +190,12 @@ test "Batch Reload reactor retains Reports and sends Trace only once with a late
         if (choice == .publish) {
             try t.expectEqualStrings("published", ok.get("status").?.string);
             try t.expectEqual(1, ok.get("reports").?.array.items.len);
-            const records = ok.get("trace").?.array.items;
+            const lines_out = ok.get("trace").?.array.items;
+            if (!read_first) {
+                try t.expectEqualStrings("> charge-request missing fuel=7", lines_out[0].string);
+                try t.expectEqualStrings("refused code=\"unknown call\"", lines_out[1].string);
+            }
+            const records = if (read_first) lines_out else lines_out[2..];
             try t.expectEqual(4, records.len);
             try t.expect(std.mem.startsWith(u8, records[0].string, "> request "));
             try t.expect(std.mem.startsWith(u8, records[1].string, "> cancel-delivery "));
@@ -195,7 +214,7 @@ test "Batch Reload reactor retains Reports and sends Trace only once with a late
         try t.expect(!result.contains("trace"));
         try t.expectEqual(choice == .publish, result.contains("reports"));
         try t.expect(!failing.has_induced_failure);
-    }
+    };
 }
 
 test "Batch Reload reactor reply refusal leaves the id free and a no-op keeps its prefix" {

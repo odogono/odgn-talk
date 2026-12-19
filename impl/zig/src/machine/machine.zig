@@ -2667,8 +2667,9 @@ pub const Group = struct {
     }
 
     pub fn targetControl(g: *Group, o: *objects.Object, action: TargetControl) !void {
-        try g.checkAdmission();
         if (action == .hold and o.disposed) {
+            // A reserved Group refuses this hold before tracing it.
+            try g.checkAdmission();
             g.writeInput(.{ .hold_target = .{ .object = o, .blocked = false } });
             g.write("refused code=\"invalid value\"\n", .{});
             return error.InvalidValue;
@@ -3134,12 +3135,24 @@ pub const Group = struct {
     pub fn settle(g: *Group, id: []const u8, with: Resume) !void {
         g.input_lock.lock();
         defer g.input_lock.unlock();
+        try g.settleLocked(id, with);
+    }
+
+    /// The C adapter also holds input_lock while copying a failure.
+    pub fn settleLocked(g: *Group, id: []const u8, with: Resume) Allocator.Error!void {
+        try g.appendSettlement(id, null, with);
+    }
+
+    fn appendSettlement(g: *Group, id: []const u8, how: ?How, with: ?Resume) Allocator.Error!void {
         try g.inputs.ensureUnusedCapacity(g.gpa, 1);
         const reserved = g.reload_attempts.reservedCallId(id);
-        const copy = reserved orelse try g.gpa.dupe(u8, id);
-        errdefer if (reserved == null) g.gpa.free(copy);
-        try g.appendCompletion(.{ .settle = .{ .id = copy, .with = with } });
-        if (reserved != null) _ = g.reload_attempts.active.?.call_ids.remove(id);
+        const own = reserved orelse try g.gpa.dupe(u8, id);
+        errdefer if (reserved == null) g.gpa.free(own);
+        try g.appendCompletion(if (how) |mode|
+            .{ .settlement = .{ .id = own, .how = mode, .with = with } }
+        else
+            .{ .settle = .{ .id = own, .with = with.? } });
+        if (reserved != null) g.reload_attempts.claimCallId(id);
     }
 
     pub fn releaseResume(g: *Group, with: Resume) void {
@@ -3551,9 +3564,10 @@ pub const Group = struct {
         return q;
     }
 
-    pub fn refuseCharge(g: *Group, id: []const u8, fuel: i64, valid: bool, code: []const u8) void {
+    pub fn refuseCharge(g: *Group, id: []const u8, fuel: i64, valid: bool, code: []const u8) error{ReloadBusy}!void {
         g.input_lock.lock();
         defer g.input_lock.unlock();
+        try g.checkAdmission();
         g.refuseChargeLocked(id, fuel, valid, code);
     }
 
@@ -4096,12 +4110,7 @@ pub const Group = struct {
         for (r.settled.items) |x| if (std.mem.eql(u8, x, id)) return error.UnknownCall;
         if (how == .adopt) if (g.waits.callById(id)) |c| if (!c.adoptable) return error.NotAdoptable;
         try r.settled.ensureUnusedCapacity(g.gpa, 1);
-        try g.inputs.ensureUnusedCapacity(g.gpa, 1);
-        const reserved = g.reload_attempts.reservedCallId(id);
-        const own = reserved orelse try g.gpa.dupe(u8, id);
-        errdefer if (reserved == null) g.gpa.free(own);
-        try g.appendCompletion(.{ .settlement = .{ .id = own, .how = how, .with = with } });
-        if (reserved != null) _ = g.reload_attempts.active.?.call_ids.remove(id);
+        try g.appendSettlement(id, how, with);
         // The settled list borrows the pending list's id.
         for (r.pending.items) |p| if (std.mem.eql(u8, p, id)) r.settled.appendAssumeCapacity(p);
     }
