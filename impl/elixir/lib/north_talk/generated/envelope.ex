@@ -1275,6 +1275,170 @@ defmodule NorthTalk.Generated.Envelope.LiveRuns do
   def fields, do: @fields
 end
 
+defmodule NorthTalk.Generated.Envelope.PreflightReload do
+  @moduledoc false
+  # The json message "preflight-reload".
+  defstruct [
+    :ref,
+    :group,
+    :candidates
+  ]
+
+  @type t :: %__MODULE__{
+          ref: integer(),
+          group: String.t(),
+          candidates: [NorthTalk.Generated.Envelope.ReloadCandidate.t()]
+        }
+
+  @fields [
+    %{key: :ref, name: "ref", kind: :int, required: true, host: false},
+    %{key: :group, name: "group", kind: :text, required: true, host: false},
+    %{key: :candidates, name: "candidates", kind: :views, required: true, host: true, view: "reload-candidate"}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.PrepareReload do
+  @moduledoc false
+  # The json message "prepare-reload".
+  defstruct [
+    :ref,
+    :group,
+    :plan,
+    :attempt
+  ]
+
+  @type t :: %__MODULE__{
+          ref: integer(),
+          group: String.t(),
+          plan: String.t(),
+          attempt: String.t()
+        }
+
+  @fields [
+    %{key: :ref, name: "ref", kind: :int, required: true, host: false},
+    %{key: :group, name: "group", kind: :text, required: true, host: false},
+    %{key: :plan, name: "plan", kind: :text, required: true, host: true},
+    %{key: :attempt, name: "attempt", kind: :text, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.ReloadAttempt do
+  @moduledoc false
+  # The json message "reload-attempt".
+  defstruct [
+    :ref,
+    :group,
+    :attempt
+  ]
+
+  @type t :: %__MODULE__{
+          ref: integer(),
+          group: String.t(),
+          attempt: String.t()
+        }
+
+  @fields [
+    %{key: :ref, name: "ref", kind: :int, required: true, host: false},
+    %{key: :group, name: "group", kind: :text, required: true, host: false},
+    %{key: :attempt, name: "attempt", kind: :text, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.PublishReload do
+  @moduledoc false
+  # The json message "publish-reload".
+  defstruct [
+    :ref,
+    :group,
+    :handle
+  ]
+
+  @type t :: %__MODULE__{
+          ref: integer(),
+          group: String.t(),
+          handle: String.t()
+        }
+
+  @fields [
+    %{key: :ref, name: "ref", kind: :int, required: true, host: false},
+    %{key: :group, name: "group", kind: :text, required: true, host: false},
+    %{key: :handle, name: "handle", kind: :text, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.AbortReload do
+  @moduledoc false
+  # The json message "abort-reload".
+  defstruct [
+    :ref,
+    :group,
+    :handle
+  ]
+
+  @type t :: %__MODULE__{
+          ref: integer(),
+          group: String.t(),
+          handle: String.t()
+        }
+
+  @fields [
+    %{key: :ref, name: "ref", kind: :int, required: true, host: false},
+    %{key: :group, name: "group", kind: :text, required: true, host: false},
+    %{key: :handle, name: "handle", kind: :text, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.ReleaseReloadAttempt do
+  @moduledoc false
+  # The json message "release-reload-attempt".
+  defstruct [
+    :ref,
+    :group,
+    :attempt
+  ]
+
+  @type t :: %__MODULE__{
+          ref: integer(),
+          group: String.t(),
+          attempt: String.t()
+        }
+
+  @fields [
+    %{key: :ref, name: "ref", kind: :int, required: true, host: false},
+    %{key: :group, name: "group", kind: :text, required: true, host: false},
+    %{key: :attempt, name: "attempt", kind: :text, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.ReleaseReloadPlan do
+  @moduledoc false
+  # The json message "release-reload-plan".
+  defstruct [
+    :ref,
+    :group,
+    :plan
+  ]
+
+  @type t :: %__MODULE__{
+          ref: integer(),
+          group: String.t(),
+          plan: String.t()
+        }
+
+  @fields [
+    %{key: :ref, name: "ref", kind: :int, required: true, host: false},
+    %{key: :group, name: "group", kind: :text, required: true, host: false},
+    %{key: :plan, name: "plan", kind: :text, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
 defmodule NorthTalk.Generated.Envelope.RunEndReport do
   @moduledoc false
   # The Report "run end".
@@ -1881,6 +2045,87 @@ defmodule NorthTalk.Generated.Envelope.LiveRun do
   def fields, do: @fields
 end
 
+defmodule NorthTalk.Generated.Envelope.ReloadCandidate do
+  @moduledoc false
+  # The view "reload-candidate".
+  defstruct [
+    :name,
+    :source
+  ]
+
+  @type t :: %__MODULE__{
+          name: String.t(),
+          source: String.t()
+        }
+
+  @fields [
+    %{key: :name, name: "name", kind: :text, required: true, host: true},
+    %{key: :source, name: "source", kind: :text, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.ReloadBinding do
+  @moduledoc false
+  # The view "reload-binding".
+  defstruct [
+    :script,
+    :variable,
+    :value
+  ]
+
+  @type t :: %__MODULE__{
+          script: String.t(),
+          variable: String.t(),
+          value: term()
+        }
+
+  @fields [
+    %{key: :script, name: "script", kind: :text, required: true, host: true},
+    %{key: :variable, name: "variable", kind: :text, required: true, host: true},
+    %{key: :value, name: "value", kind: :value, required: true, host: true}
+  ]
+  def fields, do: @fields
+end
+
+defmodule NorthTalk.Generated.Envelope.ReloadResult do
+  @moduledoc false
+  # The view "reload-result".
+  defstruct [
+    :status,
+    :plan,
+    :handle,
+    :evidence,
+    :carried,
+    :changed,
+    :reports,
+    :trace
+  ]
+
+  @type t :: %__MODULE__{
+          status: String.t(),
+          plan: String.t() | nil,
+          handle: String.t() | nil,
+          evidence: term() | nil,
+          carried: [NorthTalk.Generated.Envelope.ReloadBinding.t()] | nil,
+          changed: [String.t()] | nil,
+          reports: term() | nil,
+          trace: [String.t()] | nil
+        }
+
+  @fields [
+    %{key: :status, name: "status", kind: :text, required: true, host: true},
+    %{key: :plan, name: "plan", kind: :text, required: false, host: true},
+    %{key: :handle, name: "handle", kind: :text, required: false, host: true},
+    %{key: :evidence, name: "evidence", kind: :record, required: false, host: true},
+    %{key: :carried, name: "carried", kind: :views, required: false, host: true, view: "reload-binding"},
+    %{key: :changed, name: "changed", kind: :texts, required: false, host: true},
+    %{key: :reports, name: "reports", kind: :reports, required: false, host: true},
+    %{key: :trace, name: "trace", kind: :texts, required: false, host: true}
+  ]
+  def fields, do: @fields
+end
+
 defmodule NorthTalk.Generated.Envelope.Records do
   @moduledoc false
   @records %{
@@ -1906,6 +2151,13 @@ defmodule NorthTalk.Generated.Envelope.Records do
     {"message", "release"} => NorthTalk.Generated.Envelope.Release,
     {"json message", "inspect"} => NorthTalk.Generated.Envelope.Inspect,
     {"json message", "live-runs"} => NorthTalk.Generated.Envelope.LiveRuns,
+    {"json message", "preflight-reload"} => NorthTalk.Generated.Envelope.PreflightReload,
+    {"json message", "prepare-reload"} => NorthTalk.Generated.Envelope.PrepareReload,
+    {"json message", "reload-attempt"} => NorthTalk.Generated.Envelope.ReloadAttempt,
+    {"json message", "publish-reload"} => NorthTalk.Generated.Envelope.PublishReload,
+    {"json message", "abort-reload"} => NorthTalk.Generated.Envelope.AbortReload,
+    {"json message", "release-reload-attempt"} => NorthTalk.Generated.Envelope.ReleaseReloadAttempt,
+    {"json message", "release-reload-plan"} => NorthTalk.Generated.Envelope.ReleaseReloadPlan,
     {"Report", "run end"} => NorthTalk.Generated.Envelope.RunEndReport,
     {"Report", "run started"} => NorthTalk.Generated.Envelope.RunStartedReport,
     {"Report", "run discarded"} => NorthTalk.Generated.Envelope.RunDiscardedReport,
@@ -1926,7 +2178,10 @@ defmodule NorthTalk.Generated.Envelope.Records do
     {"view", "inspected-run"} => NorthTalk.Generated.Envelope.InspectedRun,
     {"view", "inspected-message"} => NorthTalk.Generated.Envelope.InspectedMessage,
     {"view", "live-run-list"} => NorthTalk.Generated.Envelope.LiveRunList,
-    {"view", "live-run"} => NorthTalk.Generated.Envelope.LiveRun
+    {"view", "live-run"} => NorthTalk.Generated.Envelope.LiveRun,
+    {"view", "reload-candidate"} => NorthTalk.Generated.Envelope.ReloadCandidate,
+    {"view", "reload-binding"} => NorthTalk.Generated.Envelope.ReloadBinding,
+    {"view", "reload-result"} => NorthTalk.Generated.Envelope.ReloadResult
   }
   def records, do: @records
 end

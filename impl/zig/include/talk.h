@@ -72,7 +72,9 @@ typedef enum talk_host_error_code {
      * panicking. Nothing the call would have built exists, unless a Group's
      * allocator refused partway: that Group then takes no more work, and
      * answers every call but talk_group_memory, talk_inspect and
-     * talk_group_release with this code. */
+     * talk_group_release with this code. Detached Batch Reload review,
+     * preparation and Call answers refused during a reservation unwind
+     * on refusal and leave the Group usable. */
     TALK_OUT_OF_MEMORY,
     /* C only: talk_add's `+` raised a Script error, which talk.go returns as
      * a *ScriptError. It is in the call's talk_script_error. */
@@ -1479,6 +1481,63 @@ typedef struct talk_reload_options {
  * stop's among them, go to *reports, which the caller releases; reports may
  * be NULL, which drops them. */
 talk_host_error_code talk_script_reload(talk_script *s, const char *source, size_t len, talk_carry_over carry, const talk_reload_options *o, talk_reports **reports);
+
+/* Batch Reload (spec/embedding/batch-reload.md). All calls are worker
+ * calls. The Group owns plans and handles. Group destruction invalidates
+ * them and drops unresolved attempts without invoking release hooks. */
+/* C only: opaque plan, frozen at Preflight. */
+typedef struct talk_reload_plan talk_reload_plan;
+/* C only: the original Group and attempt identity, valid until Group release. */
+typedef struct talk_prepared_reload talk_prepared_reload;
+/* C only: exact UTF-8 source, borrowed for Preflight. */
+typedef struct talk_reload_candidate { talk_id name; talk_id source; } talk_reload_candidate;
+/* C only: a carried binding. The Value is borrowed until resolution. */
+typedef struct talk_reload_binding {
+    talk_id script;
+    talk_id variable;
+    const talk_value *value;
+} talk_reload_binding;
+/* C only: states of a retained attempt. */
+typedef enum talk_reload_status {
+    /* C only */ TALK_RELOAD_PREPARED,
+    /* C only */ TALK_RELOAD_PUBLISHED,
+    /* C only */ TALK_RELOAD_ABORTED
+} talk_reload_status;
+/* C only: borrowed view. Before resolution, evidence holds JSON findings
+ * and changes, and carried holds the values the Host is about to commit.
+ * After publication, reports names each changed Script in load order.
+ * Prepared views expire at resolution and terminal views at release. */
+typedef struct talk_reload_view {
+    talk_reload_status status;
+    talk_prepared_reload *handle;
+    talk_id evidence;
+    const talk_reload_binding *carried;
+    size_t carried_len;
+    const talk_report *reports;
+    size_t reports_len;
+} talk_reload_view;
+/* C only: on TALK_OK a NULL plan means refused. The caller releases
+ * evidence with talk_owned_bytes_release. JSON contains findings and
+ * changes. Declaration ranges use byte offsets within their source unit. */
+talk_host_error_code talk_preflight_reload(talk_group *g, const talk_reload_candidate *candidates, size_t len, talk_reload_plan **plan, talk_owned_bytes *evidence);
+/* C only: discard a plan after use, including a consumed or stale plan.
+ * An active attempt keeps its plan busy. */
+talk_host_error_code talk_release_reload_plan(talk_group *g, talk_reload_plan *plan);
+/* C only: keep a fresh nonempty UTF-8 id before calling. On TALK_OK either
+ * out holds a prepared view or stale holds owned JSON evidence for a new
+ * review. Release stale with talk_owned_bytes_release. Only success claims
+ * the id. Abort allows revalidation of the same plan with a new id. */
+talk_host_error_code talk_prepare_reload(talk_group *g, talk_reload_plan *plan, talk_id id, talk_reload_view *out, talk_owned_bytes *stale);
+/* C only: recover a prepared or terminal attempt by id on the same Group. */
+talk_host_error_code talk_reload_attempt(talk_group *g, talk_id id, talk_reload_view *out);
+/* C only: publish after confirmed Host commit. Repeats return the retained
+ * outcome. Conflicting decisions return TALK_INVALID_VALUE. */
+talk_host_error_code talk_publish_reload(talk_prepared_reload *handle, talk_reload_view *out);
+/* C only: abort after definite non-commit. */
+talk_host_error_code talk_abort_reload(talk_prepared_reload *handle, talk_reload_view *out);
+/* C only: release a terminal view and permanently retire its id. */
+talk_host_error_code talk_release_reload_attempt(talk_group *g, talk_id id);
+
 /* Extend is extend Script, a worker call and a Host Input: the Entry becomes
  * a new code unit of the Script, and nothing stops. A name the Script has is
  * TALK_NAME_REUSED, a LoadError TALK_LOAD_REFUSED, and Script Variables over

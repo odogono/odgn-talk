@@ -3858,3 +3858,128 @@ test "Broadcast drain opt-in is atomic and sticky across JSON and fields Pumps" 
         }
     }
 }
+
+fn batchFixture(c: *Client) !void {
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"group-exchanges-v1\",\"batch-reload-v1\"]}}", .{0}));
+    _ = try okOf(try c.send("{{\"m\":\"define-capability\",\"ref\":{d},\"name\":\"api\",\"release\":true,\"ops\":[{{\"name\":\"touch\",\"mode\":\"immediate\",\"result\":\"nothing\"}}]}}", .{1}));
+    const grant = (try okOf(try c.send("{{\"m\":\"grant\",\"ref\":{d},\"capability\":\"api\",\"ops\":\"all\"}}", .{2}))).object.get("grant").?.integer;
+    _ = try okOf(try c.send("{{\"m\":\"new-group\",\"ref\":{d},\"group\":\"g\",\"trace\":true}}", .{3}));
+    _ = try okOf(try c.send("{{\"m\":\"load\",\"ref\":{d},\"group\":\"g\",\"name\":\"s\",\"grants\":{{\"api\":{d}}},\"source\":\"script variable n = 57\\non go\\nreturn n\\nend go\\n\"}}", .{ 4, grant }));
+    const reviewed = try okOf(try c.send("{{\"m\":\"preflight-reload\",\"group\":\"g\",\"ref\":{d},\"candidates\":[{{\"name\":\"s\",\"source\":\"script variable n = 150\\non go\\nreturn n + 1\\nend go\\n\"}}]}}", .{5}));
+    try std.testing.expectEqualStrings("p1-1", reviewed.object.get("plan").?.string);
+    const ready = try okOf(try c.send("{{\"m\":\"prepare-reload\",\"group\":\"g\",\"ref\":{d},\"plan\":\"p1-1\",\"attempt\":\"tx\"}}", .{6}));
+    try std.testing.expectEqualStrings("h1-2", ready.object.get("handle").?.string);
+    try std.testing.expectEqual(57, ready.object.get("carried").?.array.items[0].object.get("value").?.integer);
+}
+
+const batchPublish = "{\"m\":\"publish-reload\",\"group\":\"g\",\"handle\":\"h1-2\",\"ref\":9}";
+const batchAck = "{\"m\":\"release-result\",\"group\":\"g\",\"ref\":9}";
+
+test "Batch Reload exchanges decode decisions and release acknowledgements after session exhaustion" {
+    const t = std.testing;
+    for ([_]bool{ false, true }) |binary| {
+        var failing = t.FailingAllocator.init(t.allocator, .{});
+        const s = Session.init(failing.allocator()).?;
+        defer s.deinit();
+        var c = Client.init(s);
+        defer c.deinit();
+        s.callbacks = binary;
+        try batchFixture(&c);
+        var buffer: []u8 = &.{};
+        s.takeInput(&buffer);
+        defer s.gpa.free(buffer);
+        const ack: []const u8 = if (binary) "NTB\x01\x01\x09\x06\x02\x03\x09\x12\x01g" else batchAck;
+        failing.fail_index = failing.alloc_index;
+        failing.resize_fail_index = failing.resize_index;
+        for ([_][]const u8{ batchPublish, ack, batchPublish }, 0..) |frame, i| {
+            @memcpy(buffer[0..frame.len], frame);
+            const reply = message.transport(s, buffer[0..frame.len]);
+            defer reply.release(s.gpa);
+            try t.expect(reply.borrowed);
+            if (i == 0) {
+                try t.expect(if (binary) std.mem.startsWith(u8, reply.bytes, rp.prefix) else std.mem.indexOf(u8, reply.bytes, "\"need\"") != null);
+            } else {
+                try t.expect(std.mem.indexOf(u8, reply.bytes, "\"published\"") != null);
+                try t.expectEqual(i == 1, std.mem.indexOf(u8, reply.bytes, "\"trace\"") != null);
+            }
+        }
+        try t.expect(!failing.has_induced_failure);
+    }
+}
+
+test "Batch Reload exchanges recover outcomes and progress another Group during release" {
+    const t = std.testing;
+    const s = Session.init(t.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    try batchFixture(&c);
+    const query = "{{\"m\":\"reload-attempt\",\"group\":\"g\",\"ref\":{d},\"attempt\":\"tx\"}}";
+    const recovered = try okOf(try c.send(query, .{7}));
+    try t.expectEqualStrings("h1-2", recovered.object.get("handle").?.string);
+    const busy = try c.send("{{\"m\":\"save\",\"group\":\"g\",\"ref\":{d}}}", .{8});
+    try t.expectEqualStrings("reload busy", busy.object.get("err").?.object.get("code").?.string);
+    const need = try c.sendRef(9, "{s}", .{batchPublish});
+    try t.expect(need.object.contains("need"));
+    _ = try okOf(try c.send("{{\"m\":\"new-group\",\"ref\":{d},\"group\":\"other\"}}", .{10}));
+    _ = try okOf(try c.send("{{\"m\":\"pump\",\"group\":\"other\",\"ref\":{d},\"now\":\"2026-10-10T12:00:00Z\"}}", .{11}));
+    try t.expectEqualStrings("protocol error", try errKind(try c.send("{{\"m\":\"release-result\",\"group\":\"g\",\"ref\":{d}}}", .{12})));
+    _ = try okOf(try c.sendRef(9, "{s}", .{batchAck}));
+    const result = try okOf(try c.send(query, .{13}));
+    try t.expectEqualStrings("published", result.object.get("status").?.string);
+    try t.expect(!result.object.contains("trace"));
+    _ = try okOf(try c.send("{{\"m\":\"release-reload-attempt\",\"group\":\"g\",\"ref\":{d},\"attempt\":\"tx\"}}", .{14}));
+    _ = try okOf(try c.send("{{\"m\":\"release-reload-plan\",\"group\":\"g\",\"ref\":{d},\"plan\":\"p1-1\"}}", .{15}));
+    try t.expectEqualStrings("host error", try errKind(try c.send(query, .{16})));
+}
+
+test "Batch Reload drop frees a prepared exchange and invalidates its handle" {
+    const t = std.testing;
+    const s = Session.init(t.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    try batchFixture(&c);
+    _ = try okOf(try c.send("{{\"m\":\"drop-group\",\"group\":\"g\",\"ref\":{d}}}", .{7}));
+    _ = try okOf(try c.send("{{\"m\":\"new-group\",\"group\":\"g\",\"ref\":{d}}}", .{8}));
+    try t.expectEqualStrings("host error", try errKind(try c.sendRef(9, "{s}", .{batchPublish})));
+}
+
+test "Batch Reload exchanges buffer an unrelated prompt through abort and retry" {
+    const t = std.testing;
+    const s = Session.init(t.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"group-exchanges-v1\",\"batch-reload-v1\"]}}", .{0}));
+    const need = try pausedFixture(&c, "suspending", "on go\n ask api to read and wait\n return it\nend go", false);
+    _ = try okOf(try c.send("{{\"m\":\"op-result\",\"group\":\"g\",\"ref\":{d},\"started\":true}}", .{6}));
+    _ = try okOf(try c.send("{{\"m\":\"load\",\"group\":\"g\",\"ref\":{d},\"name\":\"doors\",\"source\":\"\"}}", .{7}));
+    _ = try okOf(try c.send("{{\"m\":\"preflight-reload\",\"group\":\"g\",\"ref\":{d},\"candidates\":[{{\"name\":\"doors\",\"source\":\"-- new\\n\"}}]}}", .{8}));
+    const prepare = "{{\"m\":\"prepare-reload\",\"group\":\"g\",\"ref\":{d},\"plan\":\"p1-1\",\"attempt\":\"tx{d}\"}}";
+    _ = try okOf(try c.send(prepare, .{ 9, 1 }));
+    const answer = try okOf(try c.send("{{\"m\":\"answer\",\"ref\":{d},\"group\":\"g\",\"call\":\"{s}\",\"value\":37}}", .{ 10, need.object.get("call").?.string }));
+    try t.expect(!answer.object.contains("trace"));
+    const abort = try okOf(try c.send("{{\"m\":\"abort-reload\",\"ref\":{d},\"group\":\"g\",\"handle\":\"h1-2\"}}", .{11}));
+    try t.expectEqualStrings("aborted", abort.object.get("status").?.string);
+    _ = try okOf(try c.send(prepare, .{ 12, 2 }));
+    const done = try okOf(try c.send("{{\"m\":\"publish-reload\",\"ref\":{d},\"group\":\"g\",\"handle\":\"h1-3\"}}", .{13}));
+    try t.expectEqual(3, done.object.get("trace").?.array.items.len);
+    const end = try runEnd(try c.send("{{\"m\":\"pump\",\"ref\":{d},\"group\":\"g\",\"now\":\"2026-10-10T12:00:00Z\"}}", .{14}));
+    try t.expectEqual(37, end.object.get("result").?.integer);
+}
+
+test "Batch Reload exchanges require negotiation and reject invalid candidates" {
+    const t = std.testing;
+    const s = Session.init(t.allocator).?;
+    defer s.deinit();
+    var c = Client.init(s);
+    defer c.deinit();
+    const preflight = "{{\"m\":\"preflight-reload\",\"ref\":{d},\"group\":\"g\",\"candidates\":[{{\"name\":\"s\"}}]}}";
+    try t.expectEqualStrings("protocol error", try errKind(try c.send(preflight, .{1})));
+    try t.expectEqualStrings("protocol error", try errKind(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"batch-reload-v1\"]}}", .{2})));
+    try t.expect(!s.batch_reload);
+    _ = try okOf(try c.send("{{\"m\":\"hello\",\"ref\":{d},\"protocol\":1,\"features\":[\"group-exchanges-v1\",\"batch-reload-v1\"]}}", .{3}));
+    _ = try okOf(try c.send("{{\"m\":\"new-group\",\"ref\":{d},\"group\":\"g\"}}", .{4}));
+    try t.expectEqualStrings("host error", try errKind(try c.send(preflight, .{5})));
+}

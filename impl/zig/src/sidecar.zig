@@ -25,6 +25,8 @@ fn serve(init: std.process.Init) !void {
     const reader = &stdin.interface;
     const writer = &stdout.interface;
 
+    var reserved_input: []u8 = &.{};
+    defer gpa.free(reserved_input);
     while (true) {
         var header: [4]u8 = undefined;
         const read = try reader.readSliceShort(&header);
@@ -40,15 +42,17 @@ fn serve(init: std.process.Init) !void {
             try writeFrame(writer, "{\"ref\":-1,\"err\":{\"kind\":\"protocol error\",\"detail\":\"frame exceeds 64 MiB\"}}");
             continue;
         }
-        const frame = try gpa.alloc(u8, size);
-        defer gpa.free(frame);
+        session.takeInput(&reserved_input);
+        const reserved = size <= reserved_input.len;
+        const frame = if (reserved) reserved_input[0..size] else try gpa.alloc(u8, size);
+        defer if (!reserved) gpa.free(frame);
         reader.readSliceAll(frame) catch |err| return switch (err) {
             error.EndOfStream => error.TruncatedFrameBody,
             else => err,
         };
-        const reply = message.handle(session, frame);
-        defer message.freeReply(gpa, reply);
-        try writeFrame(writer, reply);
+        const reply = message.transport(session, frame);
+        defer reply.release(gpa);
+        try writeFrame(writer, reply.bytes);
     }
 }
 

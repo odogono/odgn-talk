@@ -41,8 +41,8 @@ const (
 var EnvelopeMessages = []EnvelopeEntry{{Tag: 1, Name: "request", Direction: "host-to-guest", Layouts: []string{"fields", "json"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "to", Kind: "target", Required: false}, {Name: "message", Kind: "message", Required: false}}}, {Tag: 2, Name: "call", Direction: "host-to-guest", Layouts: []string{"fields", "json"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "fn", Kind: "value", Required: false}, {Name: "args", Kind: "values", Required: false}, {Name: "limits", Kind: "limits", Required: false}}}, {Tag: 3, Name: "pump", Direction: "host-to-guest", Layouts: []string{"fields", "json"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "now", Kind: "instant", Required: false}, {Name: "fuelSlice", Kind: "int", Required: false}, {Name: "fuelCap", Kind: "int", Required: false}}}, {Tag: 4, Name: "request-pump", Direction: "host-to-guest", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "token", Kind: "uint", Required: false, HostFilled: true}, {Name: "to", Kind: "target", Required: false}, {Name: "message", Kind: "message", Required: false}, {Name: "now", Kind: "instant", Required: false}, {Name: "fuelSlice", Kind: "int", Required: false}, {Name: "fuelCap", Kind: "int", Required: false}}}, {Tag: 5, Name: "call-pump", Direction: "host-to-guest", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "token", Kind: "uint", Required: false, HostFilled: true}, {Name: "fn", Kind: "value", Required: false}, {Name: "args", Kind: "values", Required: false}, {Name: "limits", Kind: "limits", Required: false}, {Name: "now", Kind: "instant", Required: false}, {Name: "fuelSlice", Kind: "int", Required: false}, {Name: "fuelCap", Kind: "int", Required: false}}}, {Tag: 6, Name: "op-result", Direction: "host-to-guest", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "outcome", Kind: "text", Required: true}, {Name: "value", Kind: "value", Required: false}, {Name: "code", Kind: "text", Required: false}, {Name: "message", Kind: "text", Required: false}, {Name: "charged", Kind: "uint", Required: false}}}, {Tag: 7, Name: "prop-result", Direction: "host-to-guest", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "outcome", Kind: "text", Required: true}, {Name: "value", Kind: "value", Required: false}, {Name: "code", Kind: "text", Required: false}, {Name: "message", Kind: "text", Required: false}, {Name: "charged", Kind: "uint", Required: false}}}, {Tag: 8, Name: "effect-result", Direction: "host-to-guest", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "status", Kind: "text", Required: false}}}, {Tag: 9, Name: "release-result", Direction: "host-to-guest", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}}}, {Tag: 10, Name: "settle-pump", Direction: "host-to-guest", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "now", Kind: "instant", Required: false}, {Name: "fuelSlice", Kind: "int", Required: false}, {Name: "fuelCap", Kind: "int", Required: false}, {Name: "settlements", Kind: "settlements", Required: false}}}, {Tag: 11, Name: "load", Direction: "host-to-guest", Layouts: []string{"fields", "json"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "name", Kind: "text", Required: true}, {Name: "source", Kind: "text", Required: true}, {Name: "grants", Kind: "record", Required: false}, {Name: "grantsAsUsed", Kind: "bool", Required: false}, {Name: "owner", Kind: "record", Required: false}, {Name: "objects", Kind: "record", Required: false}, {Name: "limits", Kind: "limits", Required: false}, {Name: "newGroup", Kind: "record", Required: false, HostFilled: true}, {Name: "refuseWorker", Kind: "bool", Required: false, HostFilled: true}, {Name: "forbidSuspension", Kind: "bool", Required: false}}}, {Tag: 12, Name: "deliver", Direction: "host-to-guest", Layouts: []string{"fields", "json"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "to", Kind: "target", Required: false}, {Name: "message", Kind: "message", Required: false}}}, {Tag: 13, Name: "broadcast", Direction: "host-to-guest", Layouts: []string{"fields", "json"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "message", Kind: "message", Required: false}}}, {Tag: 14, Name: "decide", Direction: "host-to-guest", Layouts: []string{"fields", "json"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "to", Kind: "target", Required: false}, {Name: "message", Kind: "message", Required: false}, {Name: "broadcast", Kind: "bool", Required: false}}}, {Tag: 129, Name: "admission", Direction: "guest-to-host", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "delivery", Kind: "text", Required: false}, {Name: "err", Kind: "err", Required: false}, {Name: "abandoned", Kind: "texts", Required: false}, {Name: "settled", Kind: "texts", Required: false}, {Name: "trace", Kind: "texts", Required: false}}}, {Tag: 130, Name: "completion", Direction: "guest-to-host", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "delivery", Kind: "text", Required: false}, {Name: "token", Kind: "uint", Required: false, HostFilled: true}, {Name: "state", Kind: "text", Required: false}, {Name: "nextDeadline", Kind: "instant", Required: false}, {Name: "fuelUsed", Kind: "uint", Required: false}, {Name: "reports", Kind: "reports", Required: false}, {Name: "gone", Kind: "texts", Required: false}, {Name: "err", Kind: "err", Required: false}, {Name: "abandoned", Kind: "texts", Required: false}, {Name: "settled", Kind: "texts", Required: false}, {Name: "trace", Kind: "texts", Required: false}}}, {Tag: 131, Name: "op", Direction: "guest-to-host", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "call", Kind: "text", Required: true}, {Name: "script", Kind: "text", Required: true}, {Name: "run", Kind: "text", Required: true}, {Name: "segment", Kind: "text", Required: true}, {Name: "grant", Kind: "text", Required: true}, {Name: "capability", Kind: "text", Required: true}, {Name: "operation", Kind: "text", Required: true}, {Name: "mode", Kind: "text", Required: true}, {Name: "now", Kind: "instant", Required: true}, {Name: "args", Kind: "values", Required: true}, {Name: "scope", Kind: "text", Required: false}, {Name: "automatic", Kind: "bool", Required: false}, {Name: "fuelLeft", Kind: "uint", Required: false}, {Name: "delivery", Kind: "text", Required: false}, {Name: "abandoned", Kind: "texts", Required: false}, {Name: "settled", Kind: "texts", Required: false}, {Name: "trace", Kind: "texts", Required: false}}}, {Tag: 132, Name: "prop", Direction: "guest-to-host", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "object", Kind: "texts", Required: true}, {Name: "prop", Kind: "text", Required: true}, {Name: "set", Kind: "bool", Required: false}, {Name: "value", Kind: "value", Required: false}, {Name: "op", Kind: "text", Required: false}, {Name: "selector", Kind: "value", Required: false}, {Name: "abandoned", Kind: "texts", Required: false}, {Name: "settled", Kind: "texts", Required: false}, {Name: "trace", Kind: "texts", Required: false}}}, {Tag: 133, Name: "effect", Direction: "guest-to-host", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "script", Kind: "text", Required: true}, {Name: "run", Kind: "text", Required: true}, {Name: "segment", Kind: "text", Required: true}, {Name: "grant", Kind: "text", Required: true}, {Name: "grants", Kind: "texts", Required: true}, {Name: "coordinator", Kind: "text", Required: false}, {Name: "phase", Kind: "text", Required: true}, {Name: "now", Kind: "instant", Required: true}, {Name: "abandoned", Kind: "texts", Required: false}, {Name: "settled", Kind: "texts", Required: false}, {Name: "trace", Kind: "texts", Required: false}}}, {Tag: 134, Name: "release", Direction: "guest-to-host", Layouts: []string{"fields"}, Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "script", Kind: "text", Required: true}, {Name: "grant", Kind: "text", Required: true}, {Name: "reason", Kind: "text", Required: true}, {Name: "now", Kind: "instant", Required: true}, {Name: "abandoned", Kind: "texts", Required: false}, {Name: "settled", Kind: "texts", Required: false}, {Name: "trace", Kind: "texts", Required: false}}}}
 var EnvelopeReports = []EnvelopeEntry{{Tag: 1, Name: "run end", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "script", Kind: "text", Required: false}, {Name: "run", Kind: "text", Required: false}, {Name: "delivery", Kind: "text", Required: false}, {Name: "broadcast", Kind: "text", Required: false}, {Name: "handler", Kind: "text", Required: false}, {Name: "fallback", Kind: "bool", Required: false}, {Name: "climbed", Kind: "bool", Required: false}, {Name: "outcome", Kind: "text", Required: false}, {Name: "result", Kind: "value", Required: false}, {Name: "error", Kind: "value", Required: false}, {Name: "limit", Kind: "text", Required: false}, {Name: "effect", Kind: "record", Required: false}, {Name: "cleanupFailed", Kind: "record", Required: false}, {Name: "at", Kind: "record", Required: false}, {Name: "fuel", Kind: "uint", Required: false}, {Name: "alloc", Kind: "uint", Required: false}}}, {Tag: 2, Name: "run started", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "script", Kind: "text", Required: false}, {Name: "run", Kind: "text", Required: false}, {Name: "args", Kind: "values", Required: false}, {Name: "rootDelivery", Kind: "text", Required: false}, {Name: "parentRun", Kind: "text", Required: false}, {Name: "parentCall", Kind: "text", Required: false}, {Name: "delivery", Kind: "text", Required: false}, {Name: "selector", Kind: "text", Required: false}, {Name: "fn", Kind: "value", Required: false}}}, {Tag: 3, Name: "run discarded", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "script", Kind: "text", Required: false}, {Name: "run", Kind: "text", Required: false}, {Name: "reason", Kind: "text", Required: false}, {Name: "rootDelivery", Kind: "text", Required: false}, {Name: "parentRun", Kind: "text", Required: false}, {Name: "parentCall", Kind: "text", Required: false}}}, {Tag: 4, Name: "run accounting", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "script", Kind: "text", Required: false}, {Name: "run", Kind: "text", Required: false}, {Name: "fuel", Kind: "uint", Required: false}, {Name: "state", Kind: "text", Required: false}, {Name: "rootDelivery", Kind: "text", Required: false}, {Name: "parentRun", Kind: "text", Required: false}, {Name: "parentCall", Kind: "text", Required: false}}}, {Tag: 5, Name: "causal work", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "rootDelivery", Kind: "text", Required: false}, {Name: "liveRuns", Kind: "uint", Required: false}, {Name: "queuedMessages", Kind: "uint", Required: false}, {Name: "discardedMessages", Kind: "uint", Required: false}}}, {Tag: 6, Name: "stop", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "script", Kind: "text", Required: false}, {Name: "reason", Kind: "text", Required: false}, {Name: "discardedRuns", Kind: "texts", Required: false}, {Name: "droppedMessages", Kind: "texts", Required: false}, {Name: "pendingCalls", Kind: "texts", Required: false}}}, {Tag: 7, Name: "unhandled", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "delivery", Kind: "text", Required: false}, {Name: "message", Kind: "message", Required: false}, {Name: "target", Kind: "value", Required: false}}}, {Tag: 8, Name: "call failed", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "script", Kind: "text", Required: false}, {Name: "call", Kind: "text", Required: false}, {Name: "operation", Kind: "record", Required: false}, {Name: "detail", Kind: "text", Required: false}}}, {Tag: 9, Name: "effect failure", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "script", Kind: "text", Required: false}, {Name: "run", Kind: "text", Required: false}, {Name: "grant", Kind: "text", Required: false}, {Name: "segment", Kind: "text", Required: false}, {Name: "phase", Kind: "text", Required: false}, {Name: "status", Kind: "text", Required: false}, {Name: "scope", Kind: "text", Required: false}}}, {Tag: 10, Name: "decided", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "delivery", Kind: "text", Required: false}, {Name: "broadcast", Kind: "text", Required: false}, {Name: "verdict", Kind: "text", Required: false}, {Name: "vetoes", Kind: "record", Required: false}, {Name: "undecided", Kind: "record", Required: false}}}, {Tag: 11, Name: "host error", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "code", Kind: "text", Required: false}, {Name: "detail", Kind: "text", Required: false}, {Name: "delivery", Kind: "text", Required: false}}}, {Tag: 12, Name: "charge result", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "request", Kind: "text", Required: false}, {Name: "call", Kind: "text", Required: false}, {Name: "fuel", Kind: "uint", Required: false}, {Name: "status", Kind: "text", Required: false}}}, {Tag: 13, Name: "broadcast cancelled", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "broadcast", Kind: "text", Required: true}}}, {Tag: 14, Name: "broadcast drained", Direction: "guest-to-host", Layouts: []string{}, Fields: []EnvelopeField{{Name: "broadcast", Kind: "text", Required: true}, {Name: "recipients", Kind: "texts", Required: true}}}}
 var EnvelopeSettlement = []EnvelopeField{{Name: "call", Kind: "text", Required: true}, {Name: "outcome", Kind: "text", Required: true}, {Name: "value", Kind: "value", Required: false}, {Name: "fuel", Kind: "int", Required: false}, {Name: "code", Kind: "text", Required: false}, {Name: "message", Kind: "text", Required: false}}
-var EnvelopeJSONMessages = []EnvelopeJSONMessage{{Name: "inspect", Direction: "host-to-guest", Reply: "inspection", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}}}, {Name: "live-runs", Direction: "host-to-guest", Reply: "live-run-list", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}}}}
-var EnvelopeViews = []EnvelopeView{{Name: "inspection", Fields: []EnvelopeField{{Name: "scripts", Kind: "views", Required: true, View: "inspected-script"}, {Name: "heldTargets", Kind: "pairs", Required: false}}}, {Name: "inspected-script", Fields: []EnvelopeField{{Name: "name", Kind: "text", Required: true}, {Name: "disabledGrants", Kind: "texts", Required: false}, {Name: "forbidSuspension", Kind: "bool", Required: false}, {Name: "vars", Kind: "pairs", Required: true}, {Name: "runs", Kind: "views", Required: true, View: "inspected-run"}, {Name: "mailbox", Kind: "views", Required: true, View: "inspected-message"}}}, {Name: "inspected-run", Fields: []EnvelopeField{{Name: "id", Kind: "text", Required: true}, {Name: "status", Kind: "text", Required: true}, {Name: "handler", Kind: "text", Required: true}, {Name: "wait", Kind: "text", Required: false}, {Name: "until", Kind: "instant", Required: false}, {Name: "calls", Kind: "texts", Required: false}}}, {Name: "inspected-message", Fields: []EnvelopeField{{Name: "delivery", Kind: "text", Required: false}, {Name: "from", Kind: "text", Required: false}, {Name: "message", Kind: "message", Required: true}}}, {Name: "live-run-list", Fields: []EnvelopeField{{Name: "runs", Kind: "views", Required: true, View: "live-run"}}}, {Name: "live-run", Fields: []EnvelopeField{{Name: "id", Kind: "text", Required: true}, {Name: "script", Kind: "text", Required: true}, {Name: "status", Kind: "text", Required: true}, {Name: "target", Kind: "texts", Required: false}}}}
+var EnvelopeJSONMessages = []EnvelopeJSONMessage{{Name: "inspect", Direction: "host-to-guest", Reply: "inspection", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}}}, {Name: "live-runs", Direction: "host-to-guest", Reply: "live-run-list", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}}}, {Name: "preflight-reload", Direction: "host-to-guest", Reply: "reload-result", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "candidates", Kind: "views", Required: true, View: "reload-candidate"}}}, {Name: "prepare-reload", Direction: "host-to-guest", Reply: "reload-result", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "plan", Kind: "text", Required: true}, {Name: "attempt", Kind: "text", Required: true}}}, {Name: "reload-attempt", Direction: "host-to-guest", Reply: "reload-result", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "attempt", Kind: "text", Required: true}}}, {Name: "publish-reload", Direction: "host-to-guest", Reply: "reload-result", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "handle", Kind: "text", Required: true}}}, {Name: "abort-reload", Direction: "host-to-guest", Reply: "reload-result", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "handle", Kind: "text", Required: true}}}, {Name: "release-reload-attempt", Direction: "host-to-guest", Reply: "reload-result", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "attempt", Kind: "text", Required: true}}}, {Name: "release-reload-plan", Direction: "host-to-guest", Reply: "reload-result", Fields: []EnvelopeField{{Name: "ref", Kind: "int", Required: true, HostFilled: true}, {Name: "group", Kind: "text", Required: true, HostFilled: true}, {Name: "plan", Kind: "text", Required: true}}}}
+var EnvelopeViews = []EnvelopeView{{Name: "inspection", Fields: []EnvelopeField{{Name: "scripts", Kind: "views", Required: true, View: "inspected-script"}, {Name: "heldTargets", Kind: "pairs", Required: false}}}, {Name: "inspected-script", Fields: []EnvelopeField{{Name: "name", Kind: "text", Required: true}, {Name: "disabledGrants", Kind: "texts", Required: false}, {Name: "forbidSuspension", Kind: "bool", Required: false}, {Name: "vars", Kind: "pairs", Required: true}, {Name: "runs", Kind: "views", Required: true, View: "inspected-run"}, {Name: "mailbox", Kind: "views", Required: true, View: "inspected-message"}}}, {Name: "inspected-run", Fields: []EnvelopeField{{Name: "id", Kind: "text", Required: true}, {Name: "status", Kind: "text", Required: true}, {Name: "handler", Kind: "text", Required: true}, {Name: "wait", Kind: "text", Required: false}, {Name: "until", Kind: "instant", Required: false}, {Name: "calls", Kind: "texts", Required: false}}}, {Name: "inspected-message", Fields: []EnvelopeField{{Name: "delivery", Kind: "text", Required: false}, {Name: "from", Kind: "text", Required: false}, {Name: "message", Kind: "message", Required: true}}}, {Name: "live-run-list", Fields: []EnvelopeField{{Name: "runs", Kind: "views", Required: true, View: "live-run"}}}, {Name: "live-run", Fields: []EnvelopeField{{Name: "id", Kind: "text", Required: true}, {Name: "script", Kind: "text", Required: true}, {Name: "status", Kind: "text", Required: true}, {Name: "target", Kind: "texts", Required: false}}}, {Name: "reload-candidate", Fields: []EnvelopeField{{Name: "name", Kind: "text", Required: true}, {Name: "source", Kind: "text", Required: true}}}, {Name: "reload-binding", Fields: []EnvelopeField{{Name: "script", Kind: "text", Required: true}, {Name: "variable", Kind: "text", Required: true}, {Name: "value", Kind: "value", Required: true}}}, {Name: "reload-result", Fields: []EnvelopeField{{Name: "status", Kind: "text", Required: true}, {Name: "plan", Kind: "text", Required: false}, {Name: "handle", Kind: "text", Required: false}, {Name: "evidence", Kind: "record", Required: false}, {Name: "carried", Kind: "views", Required: false, View: "reload-binding"}, {Name: "changed", Kind: "texts", Required: false}, {Name: "reports", Kind: "reports", Required: false}, {Name: "trace", Kind: "texts", Required: false}}}}
 
 // EnvelopeRequest is the message "request".
 type EnvelopeRequest struct {
@@ -282,6 +282,56 @@ type EnvelopeLiveRuns struct {
 	Group string `json:"group"`
 }
 
+// EnvelopePreflightReload is the json message "preflight-reload".
+type EnvelopePreflightReload struct {
+	Ref        int64                     `json:"ref"`
+	Group      string                    `json:"group"`
+	Candidates []EnvelopeReloadCandidate `json:"candidates"`
+}
+
+// EnvelopePrepareReload is the json message "prepare-reload".
+type EnvelopePrepareReload struct {
+	Ref     int64  `json:"ref"`
+	Group   string `json:"group"`
+	Plan    string `json:"plan"`
+	Attempt string `json:"attempt"`
+}
+
+// EnvelopeReloadAttempt is the json message "reload-attempt".
+type EnvelopeReloadAttempt struct {
+	Ref     int64  `json:"ref"`
+	Group   string `json:"group"`
+	Attempt string `json:"attempt"`
+}
+
+// EnvelopePublishReload is the json message "publish-reload".
+type EnvelopePublishReload struct {
+	Ref    int64  `json:"ref"`
+	Group  string `json:"group"`
+	Handle string `json:"handle"`
+}
+
+// EnvelopeAbortReload is the json message "abort-reload".
+type EnvelopeAbortReload struct {
+	Ref    int64  `json:"ref"`
+	Group  string `json:"group"`
+	Handle string `json:"handle"`
+}
+
+// EnvelopeReleaseReloadAttempt is the json message "release-reload-attempt".
+type EnvelopeReleaseReloadAttempt struct {
+	Ref     int64  `json:"ref"`
+	Group   string `json:"group"`
+	Attempt string `json:"attempt"`
+}
+
+// EnvelopeReleaseReloadPlan is the json message "release-reload-plan".
+type EnvelopeReleaseReloadPlan struct {
+	Ref   int64  `json:"ref"`
+	Group string `json:"group"`
+	Plan  string `json:"plan"`
+}
+
 // EnvelopeRunEndReport is the Report "run end".
 type EnvelopeRunEndReport struct {
 	Script        *string `json:"script,omitempty"`
@@ -470,50 +520,85 @@ type EnvelopeLiveRun struct {
 	Target []string `json:"target,omitempty"`
 }
 
+// EnvelopeReloadCandidate is the view "reload-candidate".
+type EnvelopeReloadCandidate struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
+}
+
+// EnvelopeReloadBinding is the view "reload-binding".
+type EnvelopeReloadBinding struct {
+	Script   string `json:"script"`
+	Variable string `json:"variable"`
+	Value    any    `json:"value"`
+}
+
+// EnvelopeReloadResult is the view "reload-result".
+type EnvelopeReloadResult struct {
+	Status   string                  `json:"status"`
+	Plan     *string                 `json:"plan,omitempty"`
+	Handle   *string                 `json:"handle,omitempty"`
+	Evidence any                     `json:"evidence,omitempty"`
+	Carried  []EnvelopeReloadBinding `json:"carried,omitempty"`
+	Changed  []string                `json:"changed,omitempty"`
+	Reports  any                     `json:"reports,omitempty"`
+	Trace    []string                `json:"trace,omitempty"`
+}
+
 // EnvelopeRecords makes an empty record for each catalogued name, keyed by
 // family and name as the vectors spell them.
 var EnvelopeRecords = map[string]func() any{
-	"message:request":            func() any { return &EnvelopeRequest{} },
-	"message:call":               func() any { return &EnvelopeCall{} },
-	"message:pump":               func() any { return &EnvelopePump{} },
-	"message:request-pump":       func() any { return &EnvelopeRequestPump{} },
-	"message:call-pump":          func() any { return &EnvelopeCallPump{} },
-	"message:op-result":          func() any { return &EnvelopeOpResult{} },
-	"message:prop-result":        func() any { return &EnvelopePropResult{} },
-	"message:effect-result":      func() any { return &EnvelopeEffectResult{} },
-	"message:release-result":     func() any { return &EnvelopeReleaseResult{} },
-	"message:settle-pump":        func() any { return &EnvelopeSettlePump{} },
-	"message:load":               func() any { return &EnvelopeLoad{} },
-	"message:deliver":            func() any { return &EnvelopeDeliver{} },
-	"message:broadcast":          func() any { return &EnvelopeBroadcast{} },
-	"message:decide":             func() any { return &EnvelopeDecide{} },
-	"message:admission":          func() any { return &EnvelopeAdmission{} },
-	"message:completion":         func() any { return &EnvelopeCompletion{} },
-	"message:op":                 func() any { return &EnvelopeOp{} },
-	"message:prop":               func() any { return &EnvelopeProp{} },
-	"message:effect":             func() any { return &EnvelopeEffect{} },
-	"message:release":            func() any { return &EnvelopeRelease{} },
-	"json message:inspect":       func() any { return &EnvelopeInspect{} },
-	"json message:live-runs":     func() any { return &EnvelopeLiveRuns{} },
-	"Report:run end":             func() any { return &EnvelopeRunEndReport{} },
-	"Report:run started":         func() any { return &EnvelopeRunStartedReport{} },
-	"Report:run discarded":       func() any { return &EnvelopeRunDiscardedReport{} },
-	"Report:run accounting":      func() any { return &EnvelopeRunAccountingReport{} },
-	"Report:causal work":         func() any { return &EnvelopeCausalWorkReport{} },
-	"Report:stop":                func() any { return &EnvelopeStopReport{} },
-	"Report:unhandled":           func() any { return &EnvelopeUnhandledReport{} },
-	"Report:call failed":         func() any { return &EnvelopeCallFailedReport{} },
-	"Report:effect failure":      func() any { return &EnvelopeEffectFailureReport{} },
-	"Report:decided":             func() any { return &EnvelopeDecidedReport{} },
-	"Report:host error":          func() any { return &EnvelopeHostErrorReport{} },
-	"Report:charge result":       func() any { return &EnvelopeChargeResultReport{} },
-	"Report:broadcast cancelled": func() any { return &EnvelopeBroadcastCancelledReport{} },
-	"Report:broadcast drained":   func() any { return &EnvelopeBroadcastDrainedReport{} },
-	"settlement:settlement":      func() any { return &EnvelopeSettlementRecord{} },
-	"view:inspection":            func() any { return &EnvelopeInspection{} },
-	"view:inspected-script":      func() any { return &EnvelopeInspectedScript{} },
-	"view:inspected-run":         func() any { return &EnvelopeInspectedRun{} },
-	"view:inspected-message":     func() any { return &EnvelopeInspectedMessage{} },
-	"view:live-run-list":         func() any { return &EnvelopeLiveRunList{} },
-	"view:live-run":              func() any { return &EnvelopeLiveRun{} },
+	"message:request":                     func() any { return &EnvelopeRequest{} },
+	"message:call":                        func() any { return &EnvelopeCall{} },
+	"message:pump":                        func() any { return &EnvelopePump{} },
+	"message:request-pump":                func() any { return &EnvelopeRequestPump{} },
+	"message:call-pump":                   func() any { return &EnvelopeCallPump{} },
+	"message:op-result":                   func() any { return &EnvelopeOpResult{} },
+	"message:prop-result":                 func() any { return &EnvelopePropResult{} },
+	"message:effect-result":               func() any { return &EnvelopeEffectResult{} },
+	"message:release-result":              func() any { return &EnvelopeReleaseResult{} },
+	"message:settle-pump":                 func() any { return &EnvelopeSettlePump{} },
+	"message:load":                        func() any { return &EnvelopeLoad{} },
+	"message:deliver":                     func() any { return &EnvelopeDeliver{} },
+	"message:broadcast":                   func() any { return &EnvelopeBroadcast{} },
+	"message:decide":                      func() any { return &EnvelopeDecide{} },
+	"message:admission":                   func() any { return &EnvelopeAdmission{} },
+	"message:completion":                  func() any { return &EnvelopeCompletion{} },
+	"message:op":                          func() any { return &EnvelopeOp{} },
+	"message:prop":                        func() any { return &EnvelopeProp{} },
+	"message:effect":                      func() any { return &EnvelopeEffect{} },
+	"message:release":                     func() any { return &EnvelopeRelease{} },
+	"json message:inspect":                func() any { return &EnvelopeInspect{} },
+	"json message:live-runs":              func() any { return &EnvelopeLiveRuns{} },
+	"json message:preflight-reload":       func() any { return &EnvelopePreflightReload{} },
+	"json message:prepare-reload":         func() any { return &EnvelopePrepareReload{} },
+	"json message:reload-attempt":         func() any { return &EnvelopeReloadAttempt{} },
+	"json message:publish-reload":         func() any { return &EnvelopePublishReload{} },
+	"json message:abort-reload":           func() any { return &EnvelopeAbortReload{} },
+	"json message:release-reload-attempt": func() any { return &EnvelopeReleaseReloadAttempt{} },
+	"json message:release-reload-plan":    func() any { return &EnvelopeReleaseReloadPlan{} },
+	"Report:run end":                      func() any { return &EnvelopeRunEndReport{} },
+	"Report:run started":                  func() any { return &EnvelopeRunStartedReport{} },
+	"Report:run discarded":                func() any { return &EnvelopeRunDiscardedReport{} },
+	"Report:run accounting":               func() any { return &EnvelopeRunAccountingReport{} },
+	"Report:causal work":                  func() any { return &EnvelopeCausalWorkReport{} },
+	"Report:stop":                         func() any { return &EnvelopeStopReport{} },
+	"Report:unhandled":                    func() any { return &EnvelopeUnhandledReport{} },
+	"Report:call failed":                  func() any { return &EnvelopeCallFailedReport{} },
+	"Report:effect failure":               func() any { return &EnvelopeEffectFailureReport{} },
+	"Report:decided":                      func() any { return &EnvelopeDecidedReport{} },
+	"Report:host error":                   func() any { return &EnvelopeHostErrorReport{} },
+	"Report:charge result":                func() any { return &EnvelopeChargeResultReport{} },
+	"Report:broadcast cancelled":          func() any { return &EnvelopeBroadcastCancelledReport{} },
+	"Report:broadcast drained":            func() any { return &EnvelopeBroadcastDrainedReport{} },
+	"settlement:settlement":               func() any { return &EnvelopeSettlementRecord{} },
+	"view:inspection":                     func() any { return &EnvelopeInspection{} },
+	"view:inspected-script":               func() any { return &EnvelopeInspectedScript{} },
+	"view:inspected-run":                  func() any { return &EnvelopeInspectedRun{} },
+	"view:inspected-message":              func() any { return &EnvelopeInspectedMessage{} },
+	"view:live-run-list":                  func() any { return &EnvelopeLiveRunList{} },
+	"view:live-run":                       func() any { return &EnvelopeLiveRun{} },
+	"view:reload-candidate":               func() any { return &EnvelopeReloadCandidate{} },
+	"view:reload-binding":                 func() any { return &EnvelopeReloadBinding{} },
+	"view:reload-result":                  func() any { return &EnvelopeReloadResult{} },
 }

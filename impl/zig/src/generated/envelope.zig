@@ -58,6 +58,13 @@ pub const settlement: []const Field = &.{ .{ .name = "call", .kind = .text, .req
 pub const json_messages: []const JsonMessage = &.{
     .{ .name = "inspect", .direction = .host_to_guest, .reply = "inspection", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false } } },
     .{ .name = "live-runs", .direction = .host_to_guest, .reply = "live-run-list", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false } } },
+    .{ .name = "preflight-reload", .direction = .host_to_guest, .reply = "reload-result", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false }, .{ .name = "candidates", .kind = .views, .required = true, .view = "reload-candidate" } } },
+    .{ .name = "prepare-reload", .direction = .host_to_guest, .reply = "reload-result", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false }, .{ .name = "plan", .kind = .text, .required = true }, .{ .name = "attempt", .kind = .text, .required = true } } },
+    .{ .name = "reload-attempt", .direction = .host_to_guest, .reply = "reload-result", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false }, .{ .name = "attempt", .kind = .text, .required = true } } },
+    .{ .name = "publish-reload", .direction = .host_to_guest, .reply = "reload-result", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false }, .{ .name = "handle", .kind = .text, .required = true } } },
+    .{ .name = "abort-reload", .direction = .host_to_guest, .reply = "reload-result", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false }, .{ .name = "handle", .kind = .text, .required = true } } },
+    .{ .name = "release-reload-attempt", .direction = .host_to_guest, .reply = "reload-result", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false }, .{ .name = "attempt", .kind = .text, .required = true } } },
+    .{ .name = "release-reload-plan", .direction = .host_to_guest, .reply = "reload-result", .fields = &.{ .{ .name = "ref", .kind = .int, .required = true, .host = false }, .{ .name = "group", .kind = .text, .required = true, .host = false }, .{ .name = "plan", .kind = .text, .required = true } } },
 };
 pub const views: []const View = &.{
     .{ .name = "inspection", .fields = &.{ .{ .name = "scripts", .kind = .views, .required = true, .view = "inspected-script" }, .{ .name = "heldTargets", .kind = .pairs, .required = false } } },
@@ -66,6 +73,9 @@ pub const views: []const View = &.{
     .{ .name = "inspected-message", .fields = &.{ .{ .name = "delivery", .kind = .text, .required = false }, .{ .name = "from", .kind = .text, .required = false }, .{ .name = "message", .kind = .message, .required = true } } },
     .{ .name = "live-run-list", .fields = &.{.{ .name = "runs", .kind = .views, .required = true, .view = "live-run" }} },
     .{ .name = "live-run", .fields = &.{ .{ .name = "id", .kind = .text, .required = true }, .{ .name = "script", .kind = .text, .required = true }, .{ .name = "status", .kind = .text, .required = true }, .{ .name = "target", .kind = .texts, .required = false } } },
+    .{ .name = "reload-candidate", .fields = &.{ .{ .name = "name", .kind = .text, .required = true }, .{ .name = "source", .kind = .text, .required = true } } },
+    .{ .name = "reload-binding", .fields = &.{ .{ .name = "script", .kind = .text, .required = true }, .{ .name = "variable", .kind = .text, .required = true }, .{ .name = "value", .kind = .value, .required = true } } },
+    .{ .name = "reload-result", .fields = &.{ .{ .name = "status", .kind = .text, .required = true }, .{ .name = "plan", .kind = .text, .required = false }, .{ .name = "handle", .kind = .text, .required = false }, .{ .name = "evidence", .kind = .record, .required = false }, .{ .name = "carried", .kind = .views, .required = false, .view = "reload-binding" }, .{ .name = "changed", .kind = .texts, .required = false }, .{ .name = "reports", .kind = .reports, .required = false }, .{ .name = "trace", .kind = .texts, .required = false } } },
 };
 
 /// A `pairs` item: a name and its Value Encoding.
@@ -286,6 +296,49 @@ pub const LiveRuns = struct {
     ref: i64,
     group: []const u8,
 };
+/// The json message `preflight-reload`.
+pub const PreflightReload = struct {
+    ref: i64,
+    group: []const u8,
+    candidates: []const ReloadCandidate,
+};
+/// The json message `prepare-reload`.
+pub const PrepareReload = struct {
+    ref: i64,
+    group: []const u8,
+    plan: []const u8,
+    attempt: []const u8,
+};
+/// The json message `reload-attempt`.
+pub const ReloadAttempt = struct {
+    ref: i64,
+    group: []const u8,
+    attempt: []const u8,
+};
+/// The json message `publish-reload`.
+pub const PublishReload = struct {
+    ref: i64,
+    group: []const u8,
+    handle: []const u8,
+};
+/// The json message `abort-reload`.
+pub const AbortReload = struct {
+    ref: i64,
+    group: []const u8,
+    handle: []const u8,
+};
+/// The json message `release-reload-attempt`.
+pub const ReleaseReloadAttempt = struct {
+    ref: i64,
+    group: []const u8,
+    attempt: []const u8,
+};
+/// The json message `release-reload-plan`.
+pub const ReleaseReloadPlan = struct {
+    ref: i64,
+    group: []const u8,
+    plan: []const u8,
+};
 /// The Report `run end`.
 pub const RunEndReport = struct {
     script: ?[]const u8 = null,
@@ -453,6 +506,28 @@ pub const LiveRun = struct {
     status: []const u8,
     target: ?[]const []const u8 = null,
 };
+/// The view `reload-candidate`.
+pub const ReloadCandidate = struct {
+    name: []const u8,
+    source: []const u8,
+};
+/// The view `reload-binding`.
+pub const ReloadBinding = struct {
+    script: []const u8,
+    variable: []const u8,
+    value: std.json.Value,
+};
+/// The view `reload-result`.
+pub const ReloadResult = struct {
+    status: []const u8,
+    plan: ?[]const u8 = null,
+    handle: ?[]const u8 = null,
+    evidence: ?std.json.Value = null,
+    carried: ?[]const ReloadBinding = null,
+    changed: ?[]const []const u8 = null,
+    reports: ?std.json.Value = null,
+    trace: ?[]const []const u8 = null,
+};
 /// Each record by family and catalogue name.
 pub const records = .{
     .{ "message", "request", Request },
@@ -477,6 +552,13 @@ pub const records = .{
     .{ "message", "release", Release },
     .{ "json message", "inspect", Inspect },
     .{ "json message", "live-runs", LiveRuns },
+    .{ "json message", "preflight-reload", PreflightReload },
+    .{ "json message", "prepare-reload", PrepareReload },
+    .{ "json message", "reload-attempt", ReloadAttempt },
+    .{ "json message", "publish-reload", PublishReload },
+    .{ "json message", "abort-reload", AbortReload },
+    .{ "json message", "release-reload-attempt", ReleaseReloadAttempt },
+    .{ "json message", "release-reload-plan", ReleaseReloadPlan },
     .{ "Report", "run end", RunEndReport },
     .{ "Report", "run started", RunStartedReport },
     .{ "Report", "run discarded", RunDiscardedReport },
@@ -498,4 +580,7 @@ pub const records = .{
     .{ "view", "inspected-message", InspectedMessage },
     .{ "view", "live-run-list", LiveRunList },
     .{ "view", "live-run", LiveRun },
+    .{ "view", "reload-candidate", ReloadCandidate },
+    .{ "view", "reload-binding", ReloadBinding },
+    .{ "view", "reload-result", ReloadResult },
 };

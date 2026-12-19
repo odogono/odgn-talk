@@ -27,6 +27,7 @@ const analysis = @import("analysis.zig");
 const binary_value = @import("binary_value.zig");
 const rp = @import("request_pump.zig");
 const exchange = @import("exchange.zig");
+const batch_wire = @import("message/batch_wire.zig");
 const need_codec = @import("need.zig");
 const envelope = @import("generated/envelope.zig");
 const envelope_codec = @import("envelope_codec.zig");
@@ -45,7 +46,7 @@ const Binding = message_binary.Binding;
 pub const binReport = message_binary.binReport;
 const binNeed = message_binary.binNeed;
 const binNoticed = message_binary.binNoticed;
-const binRelease = message_binary.binRelease;
+pub const binRelease = message_binary.binRelease;
 const binTrace = message_binary.binTrace;
 const binValue = message_binary.binValue;
 const binaryPumpOk = message_binary.binaryPumpOk;
@@ -123,7 +124,7 @@ fn asSeed(j: Json) ?u64 {
 
 /// Writes an integer as chapter 9 encodes it: a JSON integer below 2^53,
 /// else its decimal text in a string.
-fn writeInt(w: *std.Io.Writer, n: i128) !void {
+pub fn writeInt(w: *std.Io.Writer, n: i128) !void {
     if (@abs(n) < encoding.plain_integer_limit) {
         try w.print("{d}", .{@as(i64, @intCast(n))});
     } else {
@@ -155,11 +156,13 @@ pub const GroupEntry = struct {
     started: std.ArrayList([]u8) = .empty,
     /// `group-exchanges-v1`: this Group's exchange while another's is loaded.
     parked: Exchange = .{},
+    batch: batch_wire.State = .{},
 
     /// Frees the entry and its Group, which no exchange may still name.
     fn destroy(e: *GroupEntry) void {
         const gpa = e.gpa;
         e.parked.deinit(gpa);
+        e.batch.deinit(gpa);
         Direct.groupRelease(e.group);
         for (e.pending_trace.items) |line| gpa.free(line);
         for (e.started.items) |x| gpa.free(x);
@@ -371,6 +374,8 @@ pub const Session = struct {
     /// `group-exchanges-v1` it is the Session's only exchange; with it,
     /// each Group parks its own in its entry while another's is loaded.
     x: Exchange = .{},
+    // Set only on the worker stack while advancing a prepared publication.
+    batch_releases: ?*@import("message/batch_releases.zig").Releases = null,
     /// `group-exchanges-v1`: each Group has its own exchange.
     group_exchanges: bool = false,
     /// `target-holds-v1`: admit Target controls during paused crossings (#2563).
@@ -407,6 +412,11 @@ pub const Session = struct {
     /// `queued-inputs-v1`: Trace-silent pending Host Input queries.
     queued_inputs: bool = false,
     live_runs: bool = false,
+    batch_reload: bool = false,
+    batch_scratch: std.ArrayList(u8) = .empty,
+    batch_input: std.ArrayList(u8) = .empty,
+    batch_frame_limit: usize = 0,
+
     broadcast_drained: bool = false,
     reply_error: bool = false,
     /// `request-pump-fields-v1` (#1245): Request/Pump inputs may cross as
@@ -446,6 +456,17 @@ pub const Session = struct {
         return held;
     }
 
+    /// Transfer a larger reservation between frames. The frame currently
+    /// being parsed may still borrow the old input buffer during prepare.
+    pub fn takeInput(s: *Session, buffer: *[]u8) void {
+        if (s.batch_input.capacity == 0) return;
+        if (s.batch_input.capacity > buffer.len) {
+            s.gpa.free(buffer.*);
+            buffer.* = s.batch_input.allocatedSlice();
+        } else s.batch_input.deinit(s.gpa);
+        s.batch_input = .empty;
+    }
+
     pub fn init(gpa: Allocator) ?*Session {
         const s = gpa.create(Session) catch return null;
         const core = Direct.new() orelse {
@@ -470,6 +491,8 @@ pub const Session = struct {
         s.effect_contexts.deinit(gpa);
         for (s.groups.values()) |e| e.destroy();
         s.groups.deinit(gpa);
+        s.batch_scratch.deinit(gpa);
+        s.batch_input.deinit(gpa);
         s.grants.deinit(gpa);
         for (s.capability_handles.items) |h| gpa.free(h.name);
         s.capability_handles.deinit(gpa);
@@ -1181,6 +1204,7 @@ fn effectHook(context: ?*anyopaque, phase: caps.Phase, sc: *const caps.SegmentCo
 /// the reply it comes before. It has no result and can't refuse.
 pub fn releaseHook(context: ?*anyopaque, gc: *const caps.GrantContext) void {
     const s: *Session = @ptrCast(@alignCast(context.?));
+    if (s.batch_releases) |releases| return releases.pause(gc);
     const entry = switch (s.x.route(s.inline_inputs and !s.inline_active)) {
         .inline_to => |e| e,
         .drop => return,
@@ -1563,7 +1587,7 @@ fn needReply(s: *Session, ref: i64) []u8 {
 }
 
 /// `{"ref":…,"need":{"m":…,…}}`, the need's fields as need.zig lists them.
-fn jsonNeed(o: *Out, ref: i64, m: []const u8, n: anytype) Allocator.Error!void {
+pub fn jsonNeed(o: *Out, ref: i64, m: []const u8, n: anytype) Allocator.Error!void {
     try o.raw("{\"ref\":");
     try o.int(ref);
     try o.raw(",\"need\":{\"m\":");
@@ -1599,7 +1623,7 @@ fn writeReports(s: *Session, o: *Out, entry: *GroupEntry) Allocator.Error!void {
 }
 
 /// The `reports` field, from reports already taken from the Group.
-fn writeHeld(o: *Out, held: *const machine.report.Reports) Allocator.Error!void {
+pub fn writeHeld(o: *Out, held: *const machine.report.Reports) Allocator.Error!void {
     try o.raw("\"reports\":[");
     for (held.list.items, 0..) |r, i| {
         if (i > 0) try o.raw(",");
@@ -2313,7 +2337,7 @@ fn helloReply(s: *Session, ref: i64) []u8 {
     o.text(v.core) catch {};
     o.raw(",\"saveFormat\":") catch {};
     o.text(v.save_format) catch return oomReply();
-    o.raw(",\"features\":[\"paused-inputs-v1\",\"abandoned-before-needs-v1\",\"crossing-trace-v1\",\"climb-v1\",\"function-gone-v1\",\"function-metadata-v1\",\"core-message-v1\",\"standard-refinements-v1\",\"restore-bindings-v1\",\"analysis-v1\",\"group-exchanges-v1\",\"object-elements-v1\",\"queued-inputs-v1\",\"live-runs-v1\"") catch return oomReply();
+    o.raw(",\"features\":[\"paused-inputs-v1\",\"abandoned-before-needs-v1\",\"crossing-trace-v1\",\"climb-v1\",\"function-gone-v1\",\"function-metadata-v1\",\"core-message-v1\",\"standard-refinements-v1\",\"restore-bindings-v1\",\"analysis-v1\",\"group-exchanges-v1\",\"object-elements-v1\",\"queued-inputs-v1\",\"live-runs-v1\",\"batch-reload-v1\"") catch return oomReply();
     o.raw(",\"target-holds-v1\",\"target-retirement-v1\",\"cancel-causal-work-v1\",\"broadcast-drained-v1\"") catch return oomReply();
     if (builtin.target.os.tag == .wasi) o.raw(",\"chunked-wasi-v1\"") catch return oomReply();
     if (s.inline_io != null) o.raw(",\"inline-inputs-v1\"") catch return oomReply();
@@ -2898,6 +2922,8 @@ fn settleReply(s: *Session, msg: Json, ref: i64, is_fail: bool) []u8 {
         late = .{ .id = call_id, .script = "", .grant = "", .binding = null, .now = .{ .seconds = 0, .micros = 0 }, .left = null, .group = &entry.group.group, .gpa = entry.group.group.gpa };
         break :blk &late;
     };
+    var ack = batch_wire.Completion.init(s, entry, ref) catch return oomReply();
+    defer ack.deinit();
     const code = if (is_fail) blk: {
         const e = field(msg, "error") orelse break :blk Direct.callFail(c, null);
         const ecode = asText(field(e, "code")) orelse return hostError(s.gpa, ref, .invalid_value);
@@ -2918,6 +2944,7 @@ fn settleReply(s: *Session, msg: Json, ref: i64, is_fail: bool) []u8 {
         break :blk Direct.callAnswerWithCost(c, v, fuel);
     };
     if (code != .ok) return hostError(s.gpa, ref, code);
+    if (ack.take()) |reply| return reply;
     var o = Out.init(s.gpa);
     defer o.deinit();
     beginOk(&o, ref) catch return oomReply();
@@ -4075,10 +4102,13 @@ fn settleRestoredReply(s: *Session, msg: Json, ref: i64) []u8 {
         st.adopt = asBool(j) orelse false;
     }
     var adopted: ?*caps.Call = null;
+    var ack = batch_wire.Completion.init(s, entry, ref) catch return oomReply();
+    defer ack.deinit();
     const code = Direct.settle(entry.group, call_id.ptr, call_id.len, &st, &adopted);
     if (code != .ok) return hostError(s.gpa, ref, code);
     // An adopted call is the Host's to answer, like a started one.
     if (st.adopt) entry.track(call_id);
+    if (ack.take()) |reply| return reply;
     var o = Out.init(s.gpa);
     defer o.deinit();
     beginOk(&o, ref) catch return oomReply();
@@ -4437,8 +4467,11 @@ fn scriptControlReply(s: *Session, msg: Json, ref: i64, kind: enum { stop, cance
 fn cancelDeliveryReply(s: *Session, msg: Json, ref: i64) []u8 {
     const entry = groupOf(s, msg) orelse return hostError(s.gpa, ref, .invalid_value);
     const delivery = asText(field(msg, "delivery")) orelse return hostError(s.gpa, ref, .invalid_value);
+    var ack = batch_wire.Completion.init(s, entry, ref) catch return oomReply();
+    defer ack.deinit();
     const code = Direct.cancelDelivery(entry.group, delivery.ptr, delivery.len);
     if (code != .ok) return hostError(s.gpa, ref, code);
+    if (ack.take()) |reply| return reply;
     var o = Out.init(s.gpa);
     defer o.deinit();
     beginOk(&o, ref) catch return oomReply();
@@ -4449,6 +4482,28 @@ fn cancelDeliveryReply(s: *Session, msg: Json, ref: i64) []u8 {
 /// (free it with `freeReply`). Never fails: a malformed frame is a
 /// protocol error, and the instance carries on.
 pub fn handle(s: *Session, frame: []const u8) []u8 {
+    const reply = transport(s, frame);
+    return if (reply.borrowed) s.gpa.dupe(u8, reply.bytes) catch oomReply() else reply.bytes;
+}
+
+pub const Reply = struct {
+    bytes: []u8 = &.{},
+    borrowed: bool = false,
+
+    pub fn release(self: Reply, a: Allocator) void {
+        if (!self.borrowed) freeReply(a, self.bytes);
+    }
+};
+
+/// A borrowed response lasts through this frame's last output chunk.
+pub fn transport(s: *Session, frame: []const u8) Reply {
+    if (s.batch_reload) {
+        if (batch_wire.reserved(s, frame)) |bytes| return .{ .bytes = @constCast(bytes), .borrowed = true };
+    }
+    return .{ .bytes = ordinary(s, frame) };
+}
+
+fn ordinary(s: *Session, frame: []const u8) []u8 {
     handling = s;
     defer handling = null;
     s.reply_error = false;
@@ -4462,7 +4517,8 @@ pub fn handle(s: *Session, frame: []const u8) []u8 {
     // records held in the machine are still held until their crossing returns.
     const parsed = std.json.parseFromSlice(Json, s.gpa, frame, .{ .parse_numbers = false, .max_value_len = frame.len }) catch return reply;
     defer parsed.deinit();
-    if (std.mem.eql(u8, asText(field(parsed.value, "m")) orelse "", "live-runs")) return reply;
+    const m = asText(field(parsed.value, "m")) orelse "";
+    if (std.mem.eql(u8, m, "live-runs") or batch_wire.operation(m)) return reply;
     const entry = groupOf(s, parsed.value) orelse return reply;
     return withTrace(s, entry, reply);
 }
@@ -4486,6 +4542,7 @@ fn handleFrame(s: *Session, frame: []const u8) []u8 {
 
 fn handleMessage(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) []u8 {
     s.active_ref = ref;
+    if (!s.batch_reload and batch_wire.operation(m)) return protocolError(s.gpa, ref, "unsupported feature");
     if (!s.live_runs and std.mem.eql(u8, m, "live-runs")) return protocolError(s.gpa, ref, "unsupported feature");
     if (s.group_exchanges and s.restoring == null) {
         // Each Group's exchange gates only that Group's frames. A frame
@@ -4506,6 +4563,14 @@ fn handleMessage(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const
         if (ref != r.ref or !std.mem.eql(u8, m, "resolve-result")) return protocolError(s.gpa, ref, "a restore is waiting for its resolve-result");
         return resolveResultReply(s, msg, ref);
     }
+    if (s.batch_reload) if (groupOf(s, msg)) |e| {
+        if (e.batch.waiting() and e.batch.active.?.decision.releases.waiting == ref) return protocolError(s.gpa, ref, "waiting for release-result");
+        if (e.batch.waiting() and !messageIn(m, &.{ "answer", "fail", "cancel-delivery", "cancel-correlated", "settle" })) {
+            if (std.mem.endsWith(u8, m, "-result") or std.mem.eql(u8, m, "drop-group")) return protocolError(s.gpa, ref, "waiting for release-result");
+            if (batch_wire.operation(m) or messageIn(m, &.{ "pump", "reload", "save", "inspect", "live-runs", "fingerprint", "counters", "grants", "libraries", "state-fingerprint" })) return hostError(s.gpa, ref, .reentrant_call);
+        }
+        if (e.batch.active != null and !batch_wire.operation(m) and !messageIn(m, &.{ "answer", "fail", "cancel-delivery", "cancel-correlated", "settle", "live-runs", "inspect", "counters", "grants", "libraries", "fingerprint", "state-fingerprint", "queued-inputs", "drop-group", "script-units" })) return hostError(s.gpa, ref, .reload_busy);
+    };
     switch (s.x.gate(ref, jsonFrame(m), groupOf(s, msg))) {
         .dispatch => {},
         .admit => |worker_ref| return pausedAdmission(s, msg, ref, m, s.x.paused(worker_ref)),
@@ -4530,6 +4595,10 @@ fn handleMessage(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const
 }
 
 fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) []u8 {
+    if (s.batch_reload and batch_wire.operation(m)) {
+        const entry = groupOf(s, msg) orelse return hostError(s.gpa, ref, .invalid_value);
+        return batch_wire.dispatch(s, entry, msg, ref, m) catch |err| hostError(s.gpa, ref, talk.status(err));
+    }
     if (std.mem.eql(u8, m, "hello")) {
         if ((asInt(field(msg, "protocol")) orelse -1) != protocol_version) return protocolError(s.gpa, ref, "unknown protocol");
         if (field(msg, "features")) |features| {
@@ -4552,6 +4621,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             var object_elements = s.object_elements;
             var queued_inputs = s.queued_inputs;
             var live_runs = s.live_runs;
+            var batch_reload = s.batch_reload;
             var broadcast_drained = s.broadcast_drained;
             var request_pump = s.request_pump;
             var callbacks = s.callbacks;
@@ -4591,6 +4661,8 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     group_exchanges = true;
                 } else if (std.mem.eql(u8, name, "queued-inputs-v1")) {
                     queued_inputs = true;
+                } else if (std.mem.eql(u8, name, "batch-reload-v1")) {
+                    batch_reload = true;
                 } else if (std.mem.eql(u8, name, "live-runs-v1")) {
                     live_runs = true;
                 } else if (std.mem.eql(u8, name, "object-elements-v1")) {
@@ -4615,6 +4687,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
                     // This feature adds declaration and binding fields, with no per-Group state.
                 } else if (!std.mem.eql(u8, name, "restore-bindings-v1")) return protocolError(s.gpa, ref, "unsupported feature");
             }
+            if (batch_reload and !group_exchanges) return protocolError(s.gpa, ref, "batch-reload-v1 needs group-exchanges-v1");
             if (settlements and !request_pump) return protocolError(s.gpa, ref, "settlements-fields-v1 needs request-pump-fields-v1");
             if (queue_fields and !request_pump) return protocolError(s.gpa, ref, "queue-fields-v1 needs request-pump-fields-v1");
             if (target_holds and !paused_inputs) return protocolError(s.gpa, ref, "target-holds-v1 needs paused-inputs-v1");
@@ -4641,6 +4714,7 @@ fn dispatch(s: *Session, msg: Json, ref: i64, m: []const u8, frame: []const u8) 
             s.object_elements = object_elements;
             s.queued_inputs = queued_inputs;
             s.live_runs = live_runs;
+            s.batch_reload = batch_reload;
             s.broadcast_drained = broadcast_drained;
             s.extension_on = extension_on;
         }
@@ -4802,6 +4876,7 @@ fn messageIn(m: []const u8, names: []const []const u8) bool {
 }
 
 pub fn anyExchangeOpen(s: *Session) bool {
+    for (s.groups.values()) |e| if (e.batch.waiting()) return true;
     return s.x.anyOpen(s.groups.values());
 }
 
@@ -4823,7 +4898,7 @@ pub const PausedWorker = exchange.Paused(*GroupEntry);
 fn pausedAdmission(s: *Session, msg: Json, ref: i64, m: []const u8, paused: PausedWorker) []u8 {
     // An inline round's Load reaches here as JSON; a worker, it is never
     // admitted.
-    const input: exchange.Input = if (messageIn(m, &.{ "load", "reload", "extend", "add-library", "replace-library", "cancel-causal-work", "pump", "save", "fingerprint", "state-fingerprint", "live-runs", "inspect", "grants", "counters" }))
+    const input: exchange.Input = if (batch_wire.operation(m) or messageIn(m, &.{ "load", "reload", "extend", "add-library", "replace-library", "cancel-causal-work", "pump", "save", "fingerprint", "state-fingerprint", "live-runs", "inspect", "grants", "counters" }))
         .worker
     else if (messageIn(m, &.{ "deliver", "request", "broadcast", "decide", "call", "set-parent", "dispose", "hold-target", "release-target", "cancel-target", "retire-target", "stop", "cancel-run", "rewind-run", "revoke", "answer", "fail", "cancel-delivery", "cancel-correlated", "queued-inputs", "request-charge", "settle", "object", "libraries" }))
         .admitted
@@ -4916,6 +4991,7 @@ pub const LoadFrame = struct { group: ?[]const u8, refuse_worker: bool, load: ?e
 pub fn handleLoad(s: *Session, ref: i64, f: LoadFrame) []u8 {
     s.active_ref = ref;
     const entry = if (f.group) |name| s.groupNamed(name) else null;
+    if (entry) |e| if (e.batch.active != null) return hostError(s.gpa, ref, if (e.batch.waiting()) .reentrant_call else .reload_busy);
     if (s.group_exchanges and s.restoring == null) {
         // A Load naming no Group, or one not made yet, waits on no exchange.
         if (entry) |e| s.x.load(e) else return loadReply(s, ref, f.load);
@@ -4965,8 +5041,11 @@ fn cancelCorrelatedReply(s: *Session, msg: Json, ref: i64) []u8 {
     const i = bindingOf(s, token) orelse return protocolError(s.gpa, ref, "an unknown or retired token");
     const b = s.bindings.items[i];
     if (b.entry != entry) return protocolError(s.gpa, ref, "the token belongs to another Group");
+    var ack = batch_wire.Completion.init(s, entry, ref) catch return oomReply();
+    defer ack.deinit();
     const code = Direct.cancelDelivery(entry.group, b.delivery.ptr, b.delivery.len);
     if (code != .ok) return hostError(s.gpa, ref, code);
+    if (ack.take()) |reply| return reply;
     var o = Out.init(s.gpa);
     defer o.deinit();
     beginOk(&o, ref) catch return oomReply();
@@ -5085,4 +5164,6 @@ fn inlineRound(s: *Session, entry: *GroupEntry, event: []const u8) void {
 
 test {
     _ = @import("message/message_test.zig");
+    _ = @import("message/batch_releases.zig");
+    _ = @import("message/batch_decision.zig");
 }
