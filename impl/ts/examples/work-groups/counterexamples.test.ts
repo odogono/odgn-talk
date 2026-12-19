@@ -31,7 +31,8 @@ end alert`;
 
 for (const [name, core] of cores) {
   describe(name, () => {
-    // #2618: the guard test is charged to the waiting Run after it runs.
+    // #2618: the guard test runs within the waiting Run's Fuel per Run, and
+    // the Run faults at its wait when the test can't cover a charge.
     test('a guard test stays within Fuel per Run (#2618)', () => {
       const group = core.newGroup({ name: 'castle' });
       const guard = group.load({

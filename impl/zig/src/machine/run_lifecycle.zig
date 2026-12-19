@@ -271,10 +271,11 @@ pub fn faultCharge(run: *Run, lists: Lists, how: Refusal) Fault {
             detach(run, lists);
             return .{ .end = .segment, .drop_base = drop_base, .abandon = null };
         },
-        // Settlement already took the Wait, so the fault names the call.
+        // Settlement already took the Wait, so the fault names the call; a
+        // `wait for` test's fault has none to abandon (ADR 0214).
         .resumed_limited, .resumed_alloc_limited => {
             run.resume_with = null;
-            return .{ .end = .segment, .drop_base = false, .abandon = run.waited.id };
+            return .{ .end = .segment, .drop_base = false, .abandon = if (run.waited.id.len > 0) run.waited.id else null };
         },
         .join_member_limited => |i| {
             run.resume_with = null;

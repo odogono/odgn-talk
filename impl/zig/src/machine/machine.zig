@@ -1024,15 +1024,15 @@ const FastBounds = struct {
     alloc_ceiling: u64,
 
     fn of(g: *const Group, run: *const Run, charged: bool) FastBounds {
-        const unbounded = std.math.maxInt(u64);
-        // A `wait for` test, at a base, isn't preempted but is held to its
-        // Run's Fuel and allocation (ADR 0214).
-        if (run.base != 0) return .{ .charged = charged, .preempt_at = unbounded, .fuel_ceiling = if (run.cleanup_from) |from| from +| run.limits.cleanup_budget else run.limits.fuel_per_run, .alloc_ceiling = run.limits.alloc_per_run };
         // `preemption` stops a Run once its Stretch, `fuel - segment_fuel`,
-        // reaches what the slice or cap leaves.
-        var preempt_at: u64 = unbounded;
-        if (g.slice > 0) preempt_at = @min(preempt_at, run.segment_fuel +| (run.script.allowance -| run.script.spent));
-        if (g.cap > 0) preempt_at = @min(preempt_at, run.segment_fuel +| (g.cap -| g.pump_fuel));
+        // reaches what the slice or cap leaves. A `wait for` test, at a base,
+        // isn't preempted but is held to its Run's Fuel and allocation
+        // (ADR 0214).
+        var preempt_at: u64 = std.math.maxInt(u64);
+        if (run.base == 0) {
+            if (g.slice > 0) preempt_at = @min(preempt_at, run.segment_fuel +| (run.script.allowance -| run.script.spent));
+            if (g.cap > 0) preempt_at = @min(preempt_at, run.segment_fuel +| (g.cap -| g.pump_fuel));
+        }
         return .{
             .charged = charged,
             .preempt_at = preempt_at,
@@ -4519,7 +4519,7 @@ pub const Group = struct {
             break :at_wait g.limitFault(run, limit, unitName(run, frame), pc, unitOf(run, frame).code[pc]);
         };
         // A `wait for` has no call to abandon.
-        if (fault.abandon) |id| if (id.len > 0) g.write("abandon {s}\n", .{id});
+        if (fault.abandon) |id| g.write("abandon {s}\n", .{id});
         switch (fault.end) {
             .segment => try g.endSegment(s, run, end),
             .run => {},

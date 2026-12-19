@@ -3288,6 +3288,12 @@ export class Run {
     this.newSegment();
     const frame = this.frame;
     if (r.k === 'limited') {
+      // A restored reissued call that couldn't pay its charge is abandoned,
+      // as a refused charge's is; a `wait for` test's fault has no call.
+      if (s.k === 'ask') {
+        abandon(s.abort, 'limit');
+        this.faultAbandons.push(s.call.id);
+      }
       throw new LimitFaultError(
         r.limit === 'alloc' ? 'allocPerRun' : this.fuelLimit,
         frame.pc,

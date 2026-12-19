@@ -46,8 +46,9 @@ const magic = "NTSV";
 /// version 5 adds the `stepped iterator` slot variant (ADR 0200), version 6
 /// adds Target Holds (ADR 0206), and version 7 Target Retirement (ADR 0207).
 /// Version 8 adds Broadcast ancestry and the recorded input prefix for
-/// Causal Work cancellation (sections 16 and 17, ADR 0210).
-/// Earlier versions read without them.
+/// Causal Work cancellation (sections 16 and 17, ADR 0210). Version 9
+/// widens the `limited` resume variant to a `wait for` test's Fuel fault
+/// and adds `alloc limited` (ADR 0214). Earlier versions read without them.
 pub const format_version: u32 = 9;
 
 /// The sections, by tag; all but sources, suspension and recorded inputs are
