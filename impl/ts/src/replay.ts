@@ -13,7 +13,7 @@ export type { Setup } from './setup';
 import { SessionObjects } from './session/objects';
 // Browser-safe Trace replay shared by corpus tooling and the debugger.
 // Only the supplied source reader performs I/O. Replay events add no Trace lines.
-import { readDisplayText } from './readers';
+import { readDisplayText, readReloadScripts } from './readers';
 import { Stubs, hostFailure, type Stub } from './session/stubs';
 import type { DebugPause, RecordedDebugChoice } from './debug';
 import type { PumpResult } from './group';
@@ -1490,6 +1490,33 @@ const driveReplay = function* (
           registered.set(l.name, l);
           break;
         }
+        case 'batch-reload': {
+          const scripts = readReloadScripts(r.fields.get('scripts')!);
+          const review = group.preflightReload(
+            scripts.map(({ name, source }) => ({ name, source })),
+          );
+          if (
+            review.status !== 'ready' ||
+            review.changes.length !== scripts.length ||
+            review.changes.some(
+              ({ script, identity }, i) =>
+                script !== scripts[i]!.name ||
+                identity !== scripts[i]!.identity,
+            )
+          ) {
+            throw new Error(
+              'Batch Reload does not match the recorded Scripts and identities',
+            );
+          }
+          const id = `replay-${index}`;
+          const attempt = group.prepareReload(review.plan, id);
+          if (attempt.status !== 'prepared') {
+            throw new Error('Stale Batch Reload during replay');
+          }
+          attempt.publish();
+          group.releaseReloadAttempt(id);
+          break;
+        }
         case 'reload':
           group
             .script(r.ids[0]!)!
@@ -2152,7 +2179,9 @@ const driveReplay = function* (
           throw new DeferredCaseError(`the Host Input ${r.name}`);
       }
     } catch (error) {
-      if (hidden) {
+      // Only successful publications are recorded. A refusal during replay
+      // cannot be the expected outcome of a batch-reload input.
+      if (hidden || r.name === 'batch-reload') {
         throw error;
       }
       if (

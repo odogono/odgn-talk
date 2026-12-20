@@ -1,0 +1,6 @@
+script variable answer = 0
+on question
+  ask api to hold and wait
+  put it into answer
+  return answer
+end question

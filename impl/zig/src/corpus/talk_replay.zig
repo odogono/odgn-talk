@@ -6,7 +6,7 @@ const c = @import("talk-c");
 const northtalk = @import("northtalk");
 const case_setup = northtalk.corpus_case;
 
-const step1_inputs = [_][]const u8{ "load", "deliver", "request", "pump", "vars", "counters", "stub", "stub-effect", "decide", "broadcast", "decide-broadcast", "answer", "fail", "set-parent", "hold-target", "release-target", "cancel-target", "cancel-causal-work", "retire-target", "block-target", "dispose", "add-library", "revoke", "cancel-run", "cancel-delivery", "stop", "rewind-run", "call-value", "reload", "extend", "replace-library", "save", "restore", "settle", "charge-request" };
+const step1_inputs = [_][]const u8{ "load", "deliver", "request", "pump", "vars", "counters", "stub", "stub-effect", "decide", "broadcast", "decide-broadcast", "answer", "fail", "set-parent", "hold-target", "release-target", "cancel-target", "cancel-causal-work", "retire-target", "block-target", "dispose", "add-library", "revoke", "cancel-run", "cancel-delivery", "stop", "rewind-run", "call-value", "reload", "batch-reload", "extend", "replace-library", "save", "restore", "settle", "charge-request" };
 
 /// Why talk.h can't replay the case yet, or null.
 pub fn supports(a: std.mem.Allocator, setup: []const u8, trace: []const u8) ?[]const u8 {
@@ -1737,6 +1737,7 @@ pub const Host = struct {
     core: ?*c.talk_core = null,
     sink: Sink,
     group: ?*c.talk_group = null,
+    batch_number: usize = 0,
     scripts: std.StringHashMapUnmanaged(*c.talk_script) = .empty,
     hosts: std.StringHashMapUnmanaged(*OperationHost) = .empty,
     calls: std.StringHashMapUnmanaged(?*c.talk_call) = .empty,
@@ -1843,6 +1844,56 @@ pub const Host = struct {
         }
     }
 
+    fn replayBatch(h: *Host, shown: []const u8) !void {
+        const a = h.arena.allocator();
+        var reader: northtalk.display.Reader = .{ .allocator = a, .input = shown };
+        var edits: std.ArrayList(c.talk_reload_candidate) = .empty;
+        var identities: std.ArrayList([]const u8) = .empty;
+        if (!reader.take("[")) return error.MalformedCase;
+        while (true) {
+            if (!reader.take("[")) return error.MalformedCase;
+            const name = try reader.sourceText();
+            if (!reader.take(", ")) return error.MalformedCase;
+            const source = try reader.sourceText();
+            if (!reader.take(", ")) return error.MalformedCase;
+            try identities.append(a, try reader.sourceText());
+            if (!reader.take("]")) return error.MalformedCase;
+            try edits.append(a, .{
+                .name = .{ .data = name.ptr, .len = name.len },
+                .source = .{ .data = source.ptr, .len = source.len },
+            });
+            if (reader.take("]")) break;
+            if (!reader.take(", ")) return error.MalformedCase;
+        }
+        if (reader.pos != shown.len) return error.MalformedCase;
+
+        var plan: ?*c.talk_reload_plan = null;
+        var evidence: c.talk_owned_bytes = undefined;
+        try check(c.talk_preflight_reload(h.group, edits.items.ptr, edits.items.len, &plan, &evidence));
+        defer c.talk_owned_bytes_release(&evidence);
+        if (plan == null) return error.BatchReloadRefused;
+        defer _ = c.talk_release_reload_plan(h.group, plan);
+        const Change = struct { script: []const u8, identity: []const u8 };
+        const Review = struct { changes: []const Change };
+        const review = try std.json.parseFromSliceLeaky(Review, a, evidence.data[0..evidence.len], .{ .ignore_unknown_fields = true });
+        if (review.changes.len != edits.items.len) return error.BatchReloadMismatch;
+        for (review.changes, edits.items, identities.items) |change, edit, identity| {
+            if (!std.mem.eql(u8, change.script, edit.name.data[0..edit.name.len]) or
+                !std.mem.eql(u8, change.identity, identity)) return error.BatchReloadMismatch;
+        }
+
+        h.batch_number += 1;
+        const key = try std.fmt.allocPrint(a, "replay-{d}", .{h.batch_number});
+        const id: c.talk_id = .{ .data = key.ptr, .len = key.len };
+        var view: c.talk_reload_view = undefined;
+        var stale: c.talk_owned_bytes = undefined;
+        try check(c.talk_prepare_reload(h.group, plan, id, &view, &stale));
+        defer c.talk_owned_bytes_release(&stale);
+        if (stale.len != 0) return error.BatchReloadStale;
+        try check(c.talk_publish_reload(view.handle, &view));
+        try check(c.talk_release_reload_attempt(h.group, id));
+    }
+
     /// Takes one input line. inside are the inputs a Host function makes
     /// during it, for a Pump; later, when not null, are the inputs after it,
     /// and a Pump saves and restores before them.
@@ -1906,6 +1957,8 @@ pub const Host = struct {
             // A refusal is in the Trace as a `refused` record.
             const code = c.talk_add_library(h.group, library);
             if (code != c.TALK_RESERVED_NAME and code != c.TALK_NAME_REUSED and code != c.TALK_LIBRARY_MISMATCH) try check(code);
+        } else if (std.mem.eql(u8, name, "batch-reload")) {
+            try h.replayBatch(field(input, "scripts") orelse return error.MalformedCase);
         } else if (std.mem.eql(u8, name, "reload") or std.mem.eql(u8, name, "extend")) {
             // The source travels in the Trace, its scalars as written.
             const rest = input[name_end + 1 ..];

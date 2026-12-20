@@ -206,6 +206,13 @@ Stop (#540): the `call` error record remains, with no `host error` raise or
 `call-failed` report. Both Cores agree in ordinary and Save/Restore replay, and
 Go requires it in its passing gate; first-blessing approval awaits human review.
 
+[Batch Reload with a buffered answer](reload/batch-reload-prompt/case.trace)
+keeps the answer between two queued Requests across two publications.
+[Batch Reload before Restore](save-restore/batch-reload/case.trace) checks
+the recorded input prefix and carried variables on both Cores. Both cases
+preserve decomposed source inside the replacement list and await first
+human review for #2617.
+
 The `reload/decomposed-source` and `sessions/decomposed-source` cases
 preserve source scalars and Code identities through Extend, Reload, Library
 replacement and Session inspection, while runtime Text Values remain NFC

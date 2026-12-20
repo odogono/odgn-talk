@@ -85,6 +85,31 @@ defmodule NorthTalk.BatchReloadTest do
     refute_received {:holding, _}
   end
 
+  test "the original prompt caller survives refusal, rollback and retry with a queued answer" do
+    g = setup_group(drive: :manual)
+    prompt = NorthTalk.send_request!(g, "prompt", "question", [])
+    delivery = prompt.delivery
+    caller = Task.async(fn -> NorthTalk.await!(prompt, 5_000) end)
+    NorthTalk.pump!(g, [])
+    deferred(g.owner)
+    first = NorthTalk.send_request!(g, "doors", "readIt", [])
+    assert :ok = NorthTalk.answer(g.owner, :answer, 42)
+    second = NorthTalk.send_request!(g, "doors", "readIt", [])
+
+    assert %{status: :refused} = NorthTalk.preflight_reload!(g, [@doors, %{@weather | source: "on broken"}])
+    %{plan: plan} = NorthTalk.preflight_reload!(g, [@doors, @weather])
+    NorthTalk.prepare_reload!(g, plan, "rollback") |> NorthTalk.abort!()
+    assert {:error, %HostError{code: "timeout"}} = NorthTalk.await(prompt, 0)
+    NorthTalk.prepare_reload!(g, plan, "retry") |> NorthTalk.publish!()
+    assert {:error, %HostError{code: "timeout"}} = NorthTalk.await(prompt, 0)
+
+    reports = NorthTalk.pump!(g, []).reports
+    assert %Result{delivery: ^delivery, value: 42} = Task.await(caller)
+    for r <- [first, second], do: assert(%Result{value: 59} = NorthTalk.await!(r, 100))
+    assert Enum.count(reports, &(&1["kind"] == "run end" and &1["delivery"] == delivery)) == 1
+    refute_received {:holding, _}
+  end
+
   test "a refused deferred answer can be retried while requests stay queued" do
     intercept = fn _, bytes, next ->
       if TestWire.decode(bytes)["m"] == "answer" and !Process.put(:refused, true), do: {:refused, :oom}, else: next.()

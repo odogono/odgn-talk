@@ -375,6 +375,7 @@ recovery-offers/costs
 recovery-offers/escape-order
 recovery-offers/introspection
 recovery-offers/nested
+reload/batch-reload-prompt
 reload/decomposed-source
 reload/extend-script-name
 reload/extend-shared-names
@@ -396,6 +397,7 @@ rewind/preempted-request
 rewind/reload-reshape
 rewind/store-write
 rewind/unparked-segment-base
+save-restore/batch-reload
 save-restore/causal-work
 save-restore/overdue-waits-fire-in-deadline-order
 save-restore/partial-restore-join-member

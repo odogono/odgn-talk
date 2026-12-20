@@ -107,3 +107,41 @@ test('incremental Host keeps the restored Group and rebound pending Call handles
   host.apply('> vars');
   expect(host.trace).toContain('vars s x=7');
 });
+
+test('Batch Reload checks identities and order before publishing any Script', () => {
+  const scripts = ['doors', 'weather'].map(name => ({
+    name,
+    source: name + '.talk',
+    text: '',
+  }));
+  for (const mismatch of ['identity', 'order', 'empty', 'shape']) {
+    const host = createReplayHost(() => '', { scripts });
+    for (const { name } of scripts) {
+      host.apply(`> load ${name}`);
+    }
+    const edits = scripts.map(({ name }) => ({ name, source: '-- ' + name }));
+    const review = host.group.preflightReload(edits);
+    const triples = edits.map(({ name, source }, i) => [
+      name,
+      source,
+      review.changes[i]!.identity,
+    ]);
+    if (mismatch === 'identity') {
+      triples[1]![2] = '0'.repeat(64);
+    }
+    if (mismatch === 'order') {
+      triples.reverse();
+    }
+    if (mismatch === 'empty') {
+      triples.length = 0;
+    }
+    if (mismatch === 'shape') {
+      triples[1]!.pop();
+    }
+    const before = host.group.fingerprint();
+    const input = JSON.stringify(triples).replaceAll(',', ', ');
+    expect(() => host.apply(`> batch-reload scripts=${input}`)).toThrow();
+    expect(host.group.fingerprint()).toEqual(before);
+    expect(host.trace).toHaveLength(2);
+  }
+});

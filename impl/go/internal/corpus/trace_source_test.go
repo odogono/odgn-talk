@@ -47,3 +47,18 @@ func TestTraceValueTextStillNormalizes(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchReloadSourceAndShape(t *testing.T) {
+	records, err := ParseTrace("> batch-reload scripts=[[\"s\", \"e\u0301, ]\" & newline, \"abc\"]]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := records[0].Fields[0].Value.ListAt(0).ListAt(1).Text(); got != "e\u0301, ]\n" {
+		t.Fatalf("changed source %q", got)
+	}
+	for _, scripts := range []string{"[]", `[["s", "text"]]`, `[["s", 42, "abc"]]`, `[["s", "text", "abc"], []]`} {
+		if _, err := ParseTrace("> batch-reload scripts=" + scripts + "\n"); err == nil {
+			t.Errorf("accepted malformed replacements %s", scripts)
+		}
+	}
+}

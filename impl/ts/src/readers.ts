@@ -388,6 +388,30 @@ export const readDisplayText = (source: string): string => {
   return text;
 };
 
+/** Batch Reload contains nested sources. The Value reader would NFC-normalize them. */
+export const readReloadScripts = (source: string) => {
+  const reader = new DisplayReader(source);
+  const scripts: { identity: string; name: string; source: string }[] = [];
+  reader.eat('[');
+  for (;;) {
+    reader.eat('[');
+    const name = reader.textPieces();
+    reader.eat(', ');
+    const source = reader.textPieces();
+    reader.eat(', ');
+    const identity = reader.textPieces();
+    reader.eat(']');
+    scripts.push({ name, source, identity });
+    if (reader.peek(']')) {
+      break;
+    }
+    reader.eat(', ');
+  }
+  reader.eat(']');
+  reader.done();
+  return scripts;
+};
+
 // Preserve raw JSON structure until tag processing: arrays for objects avoid
 // JS's numeric-key ordering and make duplicate keys detectable before NFC.
 export type Json = null | boolean | string | JsonNumber | Json[] | JsonObject;

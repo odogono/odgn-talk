@@ -16,7 +16,10 @@
   The [TypeScript WASM adapter](../../impl/ts/src/wasm/batch-reload.ts) uses the negotiated operations and refuses Batch Reload on older reactors.
   The [Elixir owner](../../impl/elixir/README.md#batch-reload) and
   [Go binding](../../impl/go/README.md#batch-reload) expose the same operations.
-- **Remaining work** — the published reactor pin, shared replay and release verification, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
+  Elixir pins [reactor 0.44.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.44.0).
+  Shared replay covers the [buffered prompt](../../corpus/reload/batch-reload-prompt/case.trace)
+  and [two publications before Restore](../../corpus/save-restore/batch-reload/case.trace).
+- **Remaining work** — human review and released-package verification, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
   Keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
   A Group replacement via Restore cannot preserve the original caller.
@@ -58,7 +61,7 @@
    Verify an older reactor explicitly refuses the new operation while
    ordinary calls still work.
 
-### Deferred executable declarations and Data Files
+### Executable declarations and Data Files
 
 Follow the [Spec change-impact guide](../agents/spec-changes.md). Land these
 changes with the consumers that check them.
@@ -67,10 +70,9 @@ changes with the consumers that check them.
   and generated records from [envelope.toml](../../spec/data/envelope.toml).
   Keep JSON and negotiated binary callback coverage alongside binding tests
   for missing support, malformed replies and resource failures.
-- Add the [publication input](../../spec/embedding/batch-reload.md#trace-and-replay)
-  to [corpus.toml](../../spec/data/corpus.toml) with the ordered replacements.
-  Extend exact source handling to nested sources. Regenerate Spec, Go and
-  Zig tables and enable the readers, writers and replay runners together.
+- The [publication input](../../spec/embedding/batch-reload.md#trace-and-replay)
+  in [corpus.toml](../../spec/data/corpus.toml) carries ordered replacements.
+  Preserve exact nested sources and check all code identities before publication.
   Reuse the existing recorded prefix and per-Script outputs. No new save
   section, opcode, grammar production or Cost Model change is needed.
 

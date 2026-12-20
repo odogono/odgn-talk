@@ -180,7 +180,7 @@ func (executionBackend) Support(c Case) string {
 				}
 			}
 		}
-		if r.Input && !strings.Contains("|add-library|load|reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|hold-target|release-target|cancel-target|cancel-causal-work|retire-target|block-target|dispose|set-parent|call-value|", "|"+r.Name+"|") {
+		if r.Input && !strings.Contains("|add-library|load|reload|batch-reload|extend|save|restore|settle|replace-library|deliver|request|decide|broadcast|decide-broadcast|pump|vars|counters|stub|stub-effect|revoke|stop|cancel-run|rewind-run|cancel-delivery|answer|fail|charge-request|hold-target|release-target|cancel-target|cancel-causal-work|retire-target|block-target|dispose|set-parent|call-value|", "|"+r.Name+"|") {
 			return r.Name + " replay belongs to a later Go step"
 		}
 	}
@@ -722,6 +722,36 @@ func (x *executionReplay) apply(i int) error {
 				}
 			}
 		}
+	case "batch-reload":
+		entries := fields["scripts"].Value.Items()
+		candidates := make([]talk.ReloadCandidate, len(entries))
+		for j, entry := range entries {
+			candidates[j] = talk.ReloadCandidate{Name: entry.ListAt(0).Text(), Source: entry.ListAt(1).Text()}
+		}
+		review, err := x.g.PreflightReload(candidates)
+		if err != nil {
+			return err
+		}
+		if review.Plan == nil || len(review.Changes) != len(entries) {
+			return fmt.Errorf("unexpected Batch Reload review")
+		}
+		for j, change := range review.Changes {
+			if change.Script != candidates[j].Name || change.Identity != entries[j].ListAt(2).Text() {
+				return fmt.Errorf("Batch Reload identity or order mismatch for %s", change.Script)
+			}
+		}
+		id := fmt.Sprintf("replay-%d", i)
+		attempt, err := x.g.PrepareReload(review.Plan, id)
+		if err != nil {
+			return err
+		}
+		if attempt.Prepared == nil {
+			return fmt.Errorf("stale Batch Reload during replay")
+		}
+		if _, err := attempt.Prepared.Publish(); err != nil {
+			return err
+		}
+		return x.g.ReleaseReloadAttempt(id)
 	case "reload":
 		s := x.g.Script(r.IDs[0])
 		if s == nil {
