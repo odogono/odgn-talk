@@ -191,12 +191,12 @@ test('blessed corpus Runs fall within their Handlers’ Fuel estimates and bound
       readFileSync(join(corpus, path), 'utf8'),
     ) as Case;
     const trace = join(dir, 'case.trace');
-    // A reload or extend replaces the source the estimate was made from.
+    // Estimates use the original sources, which a code change can replace.
     if (spec.kind !== 'trace' || !(await Bun.file(trace).exists())) {
       continue;
     }
     const lines = readFileSync(trace, 'utf8').split('\n');
-    if (lines.some(l => /^> (reload|extend|restore)/.test(l))) {
+    if (lines.some(l => /^> (reload|batch-reload|extend|restore)/.test(l))) {
       continue;
     }
     const units = estimatesOf(dir, spec);
