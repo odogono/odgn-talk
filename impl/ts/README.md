@@ -62,7 +62,10 @@ Both native TS and WASM can [replace several Scripts together](../../spec/embedd
 between Pumps. Each candidate supplies a Script name and complete source. Review
 `findings` and `changes` while play continues. A changed Script with a Live Run
 or outstanding Function Value invocation refuses the batch. Matching Scripts
-and omitted Scripts stay untouched. WASM requires a reactor with `batch-reload-v1` and `group-exchanges-v1`. With an older reactor the adapter throws
+and omitted Scripts stay untouched. For WASM, use
+[reactor 0.44.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.44.0)
+or a compatible build with `batch-reload-v1` and `group-exchanges-v1`.
+With an older reactor the adapter throws
 `talk.wasm lacks batch-reload-v1` before sending any exchange.
 
 Keep the attempt id outside the caller before preparation. In this example
