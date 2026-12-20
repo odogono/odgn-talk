@@ -21,7 +21,8 @@ measured before the switch. Language behaviour is the
 
 ## Batch Reload
 
-Use [Batch Reload](../../spec/embedding/batch-reload.md) between Pumps to
+Go 0.14.0 embeds [reactor 0.44.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.44.0)
+with save format `zig/9`. Use [Batch Reload](../../spec/embedding/batch-reload.md) between Pumps to
 replace several Scripts while keeping the Group and its callers. Call
 `g.PreflightReload([]talk.ReloadCandidate{{Name: "doors", Source: source}})`
 and review the findings. Only a `"ready"` result has a plan. Retain a fresh

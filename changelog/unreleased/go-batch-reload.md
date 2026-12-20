@@ -4,4 +4,4 @@ scope: go
 breaking: true
 ---
 
-Go Hosts can coordinate atomic Script replacement with a Host transaction, recover the outcome by attempt id and preserve queued answers and cancellations with the updated embedded Zig reactor, and `Stop`, `CancelRun`, `RewindRun` and `Revoke` now return errors so callers can handle `ReloadBusy`.
+Go 0.14.0 embeds reactor 0.44.0 for Batch Reload and changes `Stop`, `CancelRun`, `RewindRun` and `Revoke` to return an error, including `ReloadBusy` while a reload is prepared.

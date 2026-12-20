@@ -9,6 +9,21 @@ Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-20
+
+### Breaking
+
+- **go:** Go 0.14.0 embeds reactor 0.44.0 for Batch Reload and changes `Stop`, `CancelRun`, `RewindRun` and `Revoke` to return an error, including `ReloadBusy` while a reload is prepared.
+
+### Added
+
+- **spec:** Trace replay now verifies Script order and code identities before applying a Batch Reload, preserving queued inputs across publication and Restore.
+- **spec:** Specify how a Host can replace several Scripts atomically while preserving every Live Run and the original callers of outstanding Requests.
+
+### Fixed
+
+- **spec:** A `wait for` test now runs within what its waiting Run has left of Fuel per Run and Allocation per Run. A test that can't cover a charge faults the waiting Run at its wait instead of letting it overspend, and saves move to format 9 (#2618).
+
 ## [0.13.0] - 2026-12-18
 
 ### Added
