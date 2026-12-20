@@ -50,11 +50,10 @@
    Elixir owner responsive. Test a replacement caller recovering the id
    after the first process dies. Check guest allocations after explicit
    close. Update the pinned reactor and verify its digest.
-4. **Go and shared replay.** Activate [talk.go](../../spec/embedding/talk.go)
-   with its implementation and API comparisons. Cover contexts, concurrent
-   completions, C ownership and all replay paths. Keep cases staged here
-   until TS, TS/WASM, Zig/C and Go over Zig can run them. Then activate
-   shared cases, cross-Core Save and Restore and reviewed expectations.
+4. **Go and shared replay.** The [Go declarations](../../spec/embedding/talk.go)
+   and implementation support Batch Reload. TS, TS/WASM, Zig/C and Go over
+   Zig replay the two shared cases above. Cross-Core replay checks Restore
+   in both directions. Human review of the expectations remains separate.
 5. **Release verification.** Record the first supporting reactor, digest,
    binding versions and test revisions in the issue. Run the prompt scenario
    against the packaged TS and Elixir bindings and their pinned reactors.

@@ -1737,7 +1737,7 @@ pub const Host = struct {
     core: ?*c.talk_core = null,
     sink: Sink,
     group: ?*c.talk_group = null,
-    batch_number: usize = 0,
+    input_index: usize = 0,
     scripts: std.StringHashMapUnmanaged(*c.talk_script) = .empty,
     hosts: std.StringHashMapUnmanaged(*OperationHost) = .empty,
     calls: std.StringHashMapUnmanaged(?*c.talk_call) = .empty,
@@ -1844,7 +1844,7 @@ pub const Host = struct {
         }
     }
 
-    fn replayBatch(h: *Host, shown: []const u8) !void {
+    fn replayBatchReload(h: *Host, shown: []const u8) !void {
         const a = h.arena.allocator();
         var reader: northtalk.display.Reader = .{ .allocator = a, .input = shown };
         var edits: std.ArrayList(c.talk_reload_candidate) = .empty;
@@ -1882,8 +1882,7 @@ pub const Host = struct {
                 !std.mem.eql(u8, change.identity, identity)) return error.BatchReloadMismatch;
         }
 
-        h.batch_number += 1;
-        const key = try std.fmt.allocPrint(a, "replay-{d}", .{h.batch_number});
+        const key = try std.fmt.allocPrint(a, "replay-{d}", .{h.input_index});
         const id: c.talk_id = .{ .data = key.ptr, .len = key.len };
         var view: c.talk_reload_view = undefined;
         var stale: c.talk_owned_bytes = undefined;
@@ -1898,6 +1897,7 @@ pub const Host = struct {
     /// during it, for a Pump; later, when not null, are the inputs after it,
     /// and a Pump saves and restores before them.
     pub fn apply(h: *Host, line: []const u8, inside: Inside, later: ?[]const []const u8) !void {
+        h.input_index += 1;
         const gpa = h.gpa;
         const a = h.arena.allocator();
         const core = h.core;
@@ -1958,7 +1958,7 @@ pub const Host = struct {
             const code = c.talk_add_library(h.group, library);
             if (code != c.TALK_RESERVED_NAME and code != c.TALK_NAME_REUSED and code != c.TALK_LIBRARY_MISMATCH) try check(code);
         } else if (std.mem.eql(u8, name, "batch-reload")) {
-            try h.replayBatch(field(input, "scripts") orelse return error.MalformedCase);
+            try h.replayBatchReload(field(input, "scripts") orelse return error.MalformedCase);
         } else if (std.mem.eql(u8, name, "reload") or std.mem.eql(u8, name, "extend")) {
             // The source travels in the Trace, its scalars as written.
             const rest = input[name_end + 1 ..];
@@ -2502,4 +2502,42 @@ test "a Trace with a debug-choice is refused, since only the TS debugger's repla
     ;
     const why = supports(arena.allocator(), setup, trace) orelse return error.TestExpectedRefusal;
     try std.testing.expect(std.mem.indexOf(u8, why, "debug-choice") != null);
+}
+
+test "Batch Reload replay rejects wrong identities and order before publication" {
+    const a = std.testing.allocator;
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    var texts: std.StringHashMapUnmanaged([]const u8) = .empty;
+    defer texts.deinit(a);
+    try texts.put(a, "empty.talk", "");
+    const setup =
+        \\[[scripts]]
+        \\name = "a"
+        \\source = "empty.talk"
+        \\[[scripts]]
+        \\name = "b"
+        \\source = "empty.talk"
+        \\
+    ;
+    const h = try Host.create(a, .{ .texts = &texts }, try case_setup.tables(arena.allocator(), setup));
+    defer h.destroy();
+    try h.apply("> load a", &.{}, null);
+    try h.apply("> load b", &.{}, null);
+    var before: [32]u8 = undefined;
+    try check(c.talk_fingerprint(h.group, &before));
+    const written = try a.dupe(u8, try h.trace());
+    defer a.free(written);
+    const first = "[\"a\", \"-- edit\", \"1c0f476759a22d514eb73b94f9ca86441a8d8c2beba4e3aa50bdc7867b6f2424\"]";
+    const second = "[\"b\", \"-- edit\", \"c6c72d1a4dd839b53db46fc0a626b4d66e045ec855d78e9786ccf44e503fd7d9\"]";
+    const prefix = "> batch-reload scripts=[";
+    try std.testing.expectError(error.BatchReloadMismatch, h.apply(prefix ++ first ++ ", [\"b\", \"-- edit\", \"bad\"]]", &.{}, null));
+    try std.testing.expectError(error.BatchReloadMismatch, h.apply(prefix ++ second ++ ", " ++ first ++ "]", &.{}, null));
+    try std.testing.expectError(error.MalformedCase, h.apply(prefix ++ "]", &.{}, null));
+    try std.testing.expectError(error.InvalidValue, h.apply(prefix ++ first ++ ", []]", &.{}, null));
+    var after: [32]u8 = undefined;
+    try check(c.talk_fingerprint(h.group, &after));
+    try std.testing.expectEqualSlices(u8, &before, &after);
+    try std.testing.expectEqualStrings(written, try h.trace());
+    try h.apply(prefix ++ first ++ ", " ++ second ++ "]", &.{}, null);
 }
