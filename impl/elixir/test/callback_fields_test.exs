@@ -107,6 +107,8 @@ defmodule NorthTalk.CallbackFieldsTest do
                features --
                  [
                    "paused-inputs-v1",
+                   "group-exchanges-v1",
+                   "batch-reload-v1",
                    "live-runs-v1",
                    "broadcast-drained-v1",
                    "target-holds-v1",

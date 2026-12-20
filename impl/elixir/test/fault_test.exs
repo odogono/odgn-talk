@@ -182,7 +182,7 @@ defmodule NorthTalk.FaultTest do
   test "a reactor writing an older or newer save format is refused" do
     Process.flag(:trap_exit, true)
 
-    for format <- ["zig/5", "zig/6", "zig/7", "zig/9", "zig/17"] do
+    for format <- ["zig/5", "zig/6", "zig/7", "zig/8", "zig/10", "zig/17"] do
       assert {:error, %HostError{code: "incompatible core", detail: detail}} =
                NorthTalk.start_link(transport: Faulty, hello: %{"saveFormat" => format})
 

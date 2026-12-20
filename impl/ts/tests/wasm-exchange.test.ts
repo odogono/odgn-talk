@@ -342,6 +342,38 @@ describe('Session FrameTransport seam and protocol refusals', () => {
     expect(() => group.liveRuns()).toThrow(InstanceLostError);
   });
 
+  test('Batch Reload refuses missing evidence and never substitutes a successful empty review', () => {
+    const { transport } = scriptedTransport(
+      ({ m, ref }) => ({
+        ref,
+        ok: m === 'preflight-reload' ? { status: 'ready', plan: 'p1' } : {},
+      }),
+      { helloFeatures: ['group-exchanges-v1', 'batch-reload-v1'] },
+    );
+    const session = new Session(transport, emptyRegistry, false);
+    const group = new WasmGroup(
+      {
+        session: () => session,
+        install: () => {},
+        recompile: lib => lib,
+        kind: () => undefined,
+      },
+      { name: 'g' },
+    );
+    expect(() => group.preflightReload([])).toThrow(InstanceLostError);
+  });
+
+  test('a pre-Batch Reload guest keeps Live Runs and receives no batch exchange', () => {
+    const { requests, session, group } = olderGuest(
+      ['batch-reload-v1'],
+      ['live-runs-v1'],
+    );
+    expect(session.liveRuns).toBe(true);
+    const sent = requests.length;
+    expect(() => group.preflightReload([])).toThrow('batch-reload-v1');
+    expect(requests).toHaveLength(sent);
+  });
+
   test('a pre-Live Runs guest keeps Target controls and receives no query', () => {
     const { requests, session, group } = olderGuest(
       ['live-runs-v1'],
@@ -966,6 +998,7 @@ describe('WasmExchange synchronous-start call deferral and needs', () => {
   });
 
   test('abandoned ids beside an interim need abort the pending call signal', () => {
+    let answer!: () => void;
     let signal: AbortSignal | undefined;
     let abortedBeforeTrace = false;
     const cap = defineCapability('api', {
@@ -976,6 +1009,7 @@ describe('WasmExchange synchronous-start call deferral and needs', () => {
         cost: { fuel: 1 },
         start: call => {
           signal = call.signal;
+          answer = () => call.answer(num(42));
         },
       },
     });
@@ -1007,6 +1041,12 @@ describe('WasmExchange synchronous-start call deferral and needs', () => {
             need: { m: 'trace' },
           };
         }
+        if (req.m === 'answer') {
+          return {
+            ref: req.ref,
+            err: { kind: 'host error', code: 'out of memory' },
+          };
+        }
         if (req.m === 'trace-result') {
           abortedBeforeTrace = signal?.aborted ?? false;
         }
@@ -1019,6 +1059,8 @@ describe('WasmExchange synchronous-start call deferral and needs', () => {
     );
 
     exchange.pump(0n);
+    // The Host still owns a refused completion. Abandonment must reach it.
+    expect(answer).toThrow('out of memory');
     expect(signal?.aborted).toBe(false);
     exchange.pump(1n);
     expect(signal?.aborted).toBe(true);

@@ -63,6 +63,8 @@ export const features = [
 
 /** Features this Host uses when the guest offers them (#1143). */
 export const optionalFeatures = [
+  'group-exchanges-v1',
+  'batch-reload-v1',
   'live-runs-v1',
   'target-holds-v1',
   'cancel-causal-work-v1',
@@ -179,6 +181,7 @@ export class Session {
   readonly #coordinators = new Map<SegmentCoordinator, string>();
   readonly #kinds = new Set<string>();
   readonly #libraries = new Set<string>();
+  readonly batchReload: boolean;
   readonly liveRuns: boolean;
   readonly causalWork: boolean;
   readonly targetHolds: boolean;
@@ -248,11 +251,16 @@ export class Session {
       }
       const probe = this.exchange('hello', { protocol: 1 });
       const available = new Set(textsOf(field(probe, 'features')));
+      if (!available.has('group-exchanges-v1')) {
+        available.delete('batch-reload-v1');
+      }
       requested = requested.filter(f => available.has(f));
       hello = this.exchange('hello', { protocol: 1, features: requested });
     }
     const offered = new Set(textsOf(field(hello, 'features')));
     const negotiated = (f: string) => requested.includes(f) && offered.has(f);
+    this.batchReload =
+      negotiated('group-exchanges-v1') && negotiated('batch-reload-v1');
     this.liveRuns = negotiated('live-runs-v1');
     this.causalWork = negotiated('cancel-causal-work-v1');
     this.targetHolds = negotiated('target-holds-v1');

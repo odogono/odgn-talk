@@ -12,7 +12,12 @@ import {
   type SegmentLifecycle,
   type ValueOperation,
 } from '../capabilities';
-import { refreshDeadline } from '../driver-deadline';
+import {
+  deferPump,
+  pauseDriving,
+  resumeDriving,
+  refreshDeadline,
+} from '../driver-deadline';
 import { CallMeter } from '../call-meter';
 import { formatInstant, parseInstant } from '../dates';
 import type { Group } from '../embedding';
@@ -178,6 +183,35 @@ export class WasmExchange {
     return this.send(m, fields);
   }
 
+  checkBatch() {
+    if (!this.#host.session.batchReload) {
+      throw new Error('talk.wasm lacks batch-reload-v1');
+    }
+    if (this.#exchanging || this.#combining) {
+      throw new HostError('reentrant call');
+    }
+  }
+
+  batch(m: string, fields: Record<string, Frame | undefined>): Json {
+    this.checkBatch();
+    return this.send(m, fields);
+  }
+
+  #deferredReady = 0;
+  pause() {
+    pauseDriving(this.#host.group);
+  }
+  resume() {
+    resumeDriving(this.#host.group);
+    const { onReady } = this.#host;
+    if (onReady) {
+      for (let i = 0; i < this.#deferredReady; i++) {
+        queueMicrotask(onReady);
+      }
+    }
+    this.#deferredReady = 0;
+  }
+
   /** Queued controls, which make the Group runnable. */
   control(m: string, fields: Record<string, Frame | undefined>): void {
     this.send(m, fields);
@@ -187,6 +221,10 @@ export class WasmExchange {
   ready(): void {
     const onReady = this.#host.onReady;
     if (!onReady) {
+      return;
+    }
+    if (deferPump(this.#host.group)) {
+      this.#deferredReady++;
       return;
     }
     // As in the TS Core, inputs queued during a Pump notify after it returns.
@@ -222,7 +260,14 @@ export class WasmExchange {
       lines.push(...textsOf(field(ok, 'trace')));
     }
     for (const line of lines) {
-      trace.call(this.#host.group, line);
+      try {
+        trace.call(this.#host.group, line);
+      } catch (error) {
+        // Publication is already committed. Continue delivering its suffix.
+        if (m !== 'publish-reload') {
+          throw error;
+        }
+      }
     }
   }
 
@@ -344,16 +389,16 @@ export class WasmExchange {
     }
     // Once the call isn't pending, the guest records the answer as late
     // and ignores it, as the TS Core does.
-    pending.live = false;
-    this.#calls.delete(id);
     try {
       this.send(m, { call: id, ...fields });
     } catch (error) {
       // A late answer is recorded and ignored, as natively.
-      if (!(error instanceof HostError)) {
+      if (!(error instanceof HostError) || error.code !== 'unknown call') {
         throw error;
       }
     }
+    pending.live = false;
+    this.#calls.delete(id);
     this.ready();
   }
 

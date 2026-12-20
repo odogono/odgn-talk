@@ -7,6 +7,7 @@ import (
 )
 
 func init() {
+	driverhook.DeferPump = func(group any) bool { return group.(*Group).deferReloadPump() }
 	driverhook.Bind = func(group any, update func(time.Time)) {
 		group.(*Group).refreshDeadline = update
 	}

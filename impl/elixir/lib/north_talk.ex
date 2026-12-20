@@ -365,11 +365,50 @@ defmodule NorthTalk do
   end
 
   @doc """
+  Reviews a list of `%{name: script, source: source}` replacements without
+  driving the Group. The result has status `:ready` with a plan or `:refused`.
+  Both give findings and changes as lists of string-keyed records.
+  """
+  def preflight_reload(%Group{} = group, candidates),
+    do: group_call(group, :worker, {:batch, :preflight, candidates})
+
+  @doc """
+  Reserves a reviewed Group under a fresh nonempty string id. Returns a
+  `NorthTalk.PreparedReload` or a `:stale` review requiring a new plan.
+  A timeout or caller exit leaves the decision to the Host.
+  """
+  def prepare_reload(%Group{} = group, %NorthTalk.ReloadPlan{group: group} = plan, id),
+    do: group_call(group, :worker, {:batch, :prepare, {plan, id}})
+
+  def prepare_reload(%Group{}, _, _), do: {:error, %NorthTalk.HostError{code: "invalid value"}}
+
+  @doc "Recovers a prepared reservation or its retained outcome by attempt id."
+  def reload_attempt(%Group{} = group, id), do: group_call(group, :worker, {:batch, :query, id})
+
+  @doc "Publishes the prepared changes after the Host commits. Repeating this decision returns the same outcome."
+  def publish(%NorthTalk.PreparedReload{group: group} = prepared),
+    do: group_call(group, :worker, {:batch, :publish, prepared})
+
+  @doc "Aborts after confirmed non-commit. The plan can be prepared again with a fresh id."
+  def abort(%NorthTalk.PreparedReload{group: group} = prepared),
+    do: group_call(group, :worker, {:batch, :abort, prepared})
+
+  @doc """
+  Discards a preview the Host will not prepare or reuse after abort. A plan
+  in use by a prepared attempt returns `reload busy`. Publication, staleness
+  and Group destruction already release the plan.
+  """
+  def release_reload_plan(%NorthTalk.ReloadPlan{group: group, token: token}),
+    do: group_call(group, :worker, {:batch, :release_plan, token})
+
+  @doc "Forgets a resolved outcome and permanently retires its id on this Group."
+  def release_reload_attempt(%Group{} = group, id), do: group_call(group, :worker, {:batch, :release, id})
+
+  @doc """
   Closes a Group on the Host's side: releases its Function Values, fails its
   waiting requests and stops Pumping it. Later calls through it are a
-  `NorthTalk.HostError` with code `group closed`. The Core has no message
-  that frees a Group, so its state stays in the instance until the owner
-  closes.
+  `NorthTalk.HostError` with code `group closed`. A reactor supporting Group exchanges also frees the guest Group,
+  including any prepared reservation. Older reactors retain it until owner exit.
   """
   def close_group(%Group{} = group), do: group_call(group, :worker, :close_group)
 
@@ -533,6 +572,13 @@ defmodule NorthTalk do
         live_runs: 1,
         pump: 2,
         stop: 3,
+        preflight_reload: 2,
+        prepare_reload: 3,
+        reload_attempt: 2,
+        publish: 1,
+        abort: 1,
+        release_reload_attempt: 2,
+        release_reload_plan: 1,
         reload: 4,
         extend: 3,
         replace_library: 3,

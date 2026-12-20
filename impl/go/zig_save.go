@@ -209,6 +209,9 @@ func (b *Group) restoreReceipt(response zigResponse, result *RestoreResult) erro
 }
 
 func (b *Group) settle(id CallID, s Settlement) (*Call, error) {
+	if (s.Adopt || s.Reissue) && b.reloadBusy() {
+		return nil, &HostError{Code: ReloadBusy}
+	}
 	settlement := map[string]any{}
 	if s.Answer != nil {
 		v, err := b.zigEncoded(*s.Answer)

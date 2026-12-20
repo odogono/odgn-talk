@@ -1,7 +1,8 @@
 // Coordination state belongs to a live Group only. A plan never pins compiled
 // staging, and the handle a caller keeps after abort does not retain it either.
 import { HostError } from './errors';
-import { Value, displayText } from './values';
+import { immutable } from './reload-types';
+import { type Value, displayText } from './values';
 import { compareText } from './text';
 import { recordLine } from './trace';
 import type { Review, Replacement } from './reload-review';
@@ -29,17 +30,6 @@ type Reservation = {
   plan: ReloadPlan;
 };
 
-// The records are freshly constructed, with no Host-owned objects. Values
-// themselves already have value semantics, including opaque Function Values.
-const immutable = <T>(item: T): T => {
-  if (item && typeof item === 'object' && !Value.isValue(item)) {
-    for (const child of Object.values(item)) {
-      immutable(child);
-    }
-    Object.freeze(item);
-  }
-  return item;
-};
 const warningCounts = (findings: ReloadFinding[]) => {
   const counts = new Map<string, number>();
   for (const finding of findings) {
