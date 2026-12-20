@@ -6,7 +6,8 @@ It supports Elixir 1.17 or later on OTP 27 or later, with Wasmex 0.15.1. To chan
 
 ## Batch Reload
 
-With a reactor offering `batch-reload-v1` and `group-exchanges-v1`, call
+The pinned [reactor 0.44.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.44.0) supports Batch Reload. Overrides need both
+`batch-reload-v1` and `group-exchanges-v1`. Start with
 `NorthTalk.preflight_reload(group, [%{name: "doors", source: source}])`.
 Review the findings and changes. If the status is `:ready`, keep a fresh
 string id outside the caller and pass the plan and id to
@@ -22,12 +23,11 @@ after confirmed commit or `NorthTalk.abort(prepared)` after confirmed rollback.
 If the preparing process exits, another process can recover the handle or
 outcome with `NorthTalk.reload_attempt(group, id)`. Once recorded, release a
 terminal outcome with `NorthTalk.release_reload_attempt(group, id)`.
-See the [contract](../../spec/embedding/batch-reload.md). The current package
-pin predates this feature. Use a locally built reactor during development.
+See the [contract](../../spec/embedding/batch-reload.md).
 
 ## Live Runs
 
-Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map holds `:id`, `:script`, `:status` and a `:target` of `{kind, id}` or `nil`. The owner reads when it handles the call. An automatic driver may Pump again before you use the result. The pinned [reactor 0.43.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.43.0) supports `live-runs-v1`.
+Call `NorthTalk.live_runs(group)` between Pumps for `{:ok, runs}`. Each map holds `:id`, `:script`, `:status` and a `:target` of `{kind, id}` or `nil`. The owner reads when it handles the call. An automatic driver may Pump again before you use the result. The pinned reactor supports `live-runs-v1`.
 
 The [Live Runs read](../../spec/embedding/live-runs.md) includes suspended Runs even on the first read. It leaves the Trace and pending work unchanged.
 
