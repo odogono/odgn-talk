@@ -44,7 +44,7 @@ Store `watch` and `unwatch` are specified in [chapter 7](07-libraries-and-the-st
 
 ## Batch Reload
 
-[Batch Reload](embedding/batch-reload.md) lets a Host coordinate changes to several Scripts with its own transaction between Pumps. [ADR 0213](../docs/adr/0213-batch-reload-preserves-every-live-run.md) explains why the original Group keeps every Live Run. The [handoff](../docs/handoffs/2617-batch-reload.md) lists staged declarations, formats and conformance cases.
+[Batch Reload](embedding/batch-reload.md) lets a Host coordinate changes to several Scripts with its own transaction between Pumps. [ADR 0213](../docs/adr/0213-batch-reload-preserves-every-live-run.md) explains why the original Group keeps every Live Run. The [handoff](../docs/handoffs/2617-batch-reload.md) links the binding implementations and shared conformance cases.
 
 ## Broadcast drain Reports
 

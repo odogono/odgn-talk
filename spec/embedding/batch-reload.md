@@ -4,7 +4,7 @@ This is the normative [chapter 9](../09-embedding.md#batch-reload) contract
 for replacing Scripts in one live Group between Pumps.
 [ADR 0213](../../docs/adr/0213-batch-reload-preserves-every-live-run.md)
 gives the rationale. The [handoff](../../docs/handoffs/2617-batch-reload.md)
-lists staged declarations and formats.
+links the shared replay cases and release checks.
 
 A Host may review a proposed change while play continues. It prepares the
 reviewed change, commits its own transaction and publishes, or aborts after

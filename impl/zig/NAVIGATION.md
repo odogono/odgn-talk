@@ -205,6 +205,10 @@ After a Zig change, see [what consumes the Core](#after-changing-the-zig-core).
 
 ## Reload, extend Script and Library replacement
 
+For shared Trace replay, [replayBatchReload](src/corpus/talk_replay.zig)
+reads exact sources with [sourceText](src/display.zig), then checks the
+C API's review evidence before preparation.
+
 For [Batch Reload](../../spec/embedding/batch-reload.md), follow the internal
 [Stage and Attempts](src/machine/batch_reload.zig) through `build`, `reserve`
 and `resolve`. Ordinary Reload shares `installCode` and `grantOrder`.

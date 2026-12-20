@@ -103,12 +103,10 @@ pub fn writeSource(w: *std.Io.Writer, s: []const u8) Error!void {
 pub fn readSource(a: std.mem.Allocator, input: []const u8) model.Error![]u8 {
     if (!utf8.validate(input)) return error.InvalidValue;
     var r: Reader = .{ .allocator = a, .input = input };
-    var out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(a);
-    try r.textPiece(&out);
-    while (r.take(" & ")) try r.textPiece(&out);
+    const source = try r.sourceText();
+    errdefer a.free(source);
     if (r.pos != input.len) return error.InvalidValue;
-    return out.toOwnedSlice(a);
+    return source;
 }
 
 /// Writes `v`'s one-line display form. A Function writes its stored source.
@@ -299,6 +297,14 @@ pub const Reader = struct {
             const len = utf8.encode(cp, &buf);
             try out.appendSlice(a, buf[0..len]);
         } else return error.InvalidValue;
+    }
+    /// Consume a display-form source inside a larger record, without NFC.
+    pub fn sourceText(self: *Reader) model.Error![]u8 {
+        var out: std.ArrayList(u8) = .empty;
+        errdefer out.deinit(self.allocator);
+        try self.textPiece(&out);
+        while (self.take(" & ")) try self.textPiece(&out);
+        return out.toOwnedSlice(self.allocator);
     }
     fn readText(self: *Reader) model.Error!*Value {
         var out: std.ArrayList(u8) = .empty;

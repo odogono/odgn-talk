@@ -1,0 +1,3 @@
+on forecast
+  return 0
+end forecast

@@ -135,7 +135,9 @@ func parseRecord(line string) (Record, error) {
 		switch keyType {
 		case "value", "instant":
 			var e error
-			if record.Input && key == "source" && (record.Name == "reload" || record.Name == "extend" || record.Name == "replace-library") {
+			if record.Input && record.Name == "batch-reload" && key == "scripts" {
+				v, e = reloadScripts(&r)
+			} else if record.Input && key == "source" && (record.Name == "reload" || record.Name == "extend" || record.Name == "replace-library") {
 				// Source transport preserves scalars for Code identity (chapter 11).
 				// Ordinary Script Text Values still go through NewText below.
 				var source string
@@ -235,4 +237,38 @@ func parseRecord(line string) (Record, error) {
 		}
 	}
 	return record, nil
+}
+
+// Read nested sources without the NFC conversion used for ordinary Text Values.
+func reloadScripts(r *value.Reader) (value.Value, error) {
+	if !r.Take("[") {
+		return value.Value{}, r.Error()
+	}
+	var entries []value.Value
+	for {
+		if !r.Take("[") {
+			return value.Value{}, r.Error()
+		}
+		var triple [3]value.Value
+		for i := range triple {
+			if i > 0 && !r.Take(", ") {
+				return value.Value{}, r.Error()
+			}
+			text, err := r.TextValue()
+			if err != nil {
+				return value.Value{}, err
+			}
+			triple[i] = value.Fields{Kind: value.Text, Text: text}.Value()
+		}
+		if !r.Take("]") {
+			return value.Value{}, r.Error()
+		}
+		entries = append(entries, value.NewList(triple[:]))
+		if r.Take("]") {
+			return value.NewList(entries), nil
+		}
+		if !r.Take(", ") {
+			return value.Value{}, r.Error()
+		}
+	}
 }

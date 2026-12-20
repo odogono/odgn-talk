@@ -126,6 +126,19 @@ var Corpus = CorpusTable{
 			},
 		},
 		CorpusTableRecordEntry{
+			Name:  "batch-reload",
+			Input: true,
+			Ids:   []string{},
+			Is:    "publishes changed Scripts together in load order",
+			Key: []CorpusTableRecordEntryKeyEntry{
+				CorpusTableRecordEntryKeyEntry{
+					Key:  "scripts",
+					Type: "value",
+					Is:   "a nonempty list of [Script name, exact source, resulting code identity] text triples",
+				},
+			},
+		},
+		CorpusTableRecordEntry{
 			Name:  "extend",
 			Input: true,
 			Ids: []string{

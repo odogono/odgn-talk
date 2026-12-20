@@ -125,6 +125,19 @@ pub const corpus: CorpusTable = .{
             },
         },
         .{
+            .name = "batch-reload",
+            .input = true,
+            .ids = &.{},
+            .is = "publishes changed Scripts together in load order",
+            .key = &.{
+                .{
+                    .key = "scripts",
+                    .type = "value",
+                    .is = "a nonempty list of [Script name, exact source, resulting code identity] text triples",
+                },
+            },
+        },
+        .{
             .name = "extend",
             .input = true,
             .ids = &.{

@@ -1,0 +1,30 @@
+# Unblessed: Buffered prompt answer across Batch Reload (#2617); first blessing awaits human review.
+# The two edits land before the next Pump. The answer stays between the queued messages.
+> load doors identity=586d08038e31bdc18b5239a89791d227f77c915bcb5bbf2325993124209b1c0d
+> load weather identity=aa3049a08a623bcd2dcfb625cef744cd615c26de70e122f727a7f1f04875ce20
+> load prompt identity=d99b171fe4e6d4fd945d3f844a2c74dca7b418c1e35a68bea2d09562893c4942
+> request d1 to=prompt message=question
+> pump clock=2026-10-01T09:00:00Z
+call prompt/r1.c1 op=api.hold args=[]
+seg prompt/r1 start delivery=d1 handler=question clause=1 fuel=15 alloc=0 state=240 end=ask-wait
+pumped state=idle fuel=15 next=2026-10-01T09:00:30Z
+> request d2 to=doors message=status args=[3]
+> answer prompt/r1.c1 value=42
+> request d3 to=doors message=status args=[4]
+> batch-reload scripts=[["doors", "script variable health = 1" & newline & "script variable extra = 2" & newline & "on status n" & newline & "  return [health + extra, n, " & quote & "é" & quote & "]" & newline & "end status" & newline, "ca2cd1a66ddf5e3bfbcd04af28ac8d56880a932fe066c522389ef34c39c3488d"], ["weather", "on forecast" & newline & "  return 9" & newline & "end forecast" & newline, "fcef3494a6858b4945e9a5564e640e9229516e432d71e33239ddec369127c7e1"]]
+stopped doors reason="reload"
+stopped weather reason="reload"
+> batch-reload scripts=[["weather", "on forecast" & newline & "  return 12" & newline & "end forecast" & newline, "7914dbc27434d0e5a81aca3e0f437af3409fa660342208b58051f443904e271f"]]
+stopped weather reason="reload"
+> pump clock=2026-10-01T09:00:01Z
+seg doors/r1 start delivery=d2 handler=status clause=1 fuel=20 alloc=106 state=80 end=return
+run doors/r1 outcome=completed delivery=d2 handler=status value=[59, 3, "é"] fuel=20 alloc=106
+seg prompt/r1 resume fuel=8 alloc=16 state=16 end=return
+run prompt/r1 outcome=completed delivery=d1 handler=question value=42 fuel=23 alloc=16
+seg doors/r2 start delivery=d3 handler=status clause=1 fuel=20 alloc=106 state=32 end=return
+run doors/r2 outcome=completed delivery=d3 handler=status value=[59, 4, "é"] fuel=20 alloc=106
+pumped state=idle fuel=48
+> vars
+vars doors health=57 extra=2
+vars weather
+vars prompt answer=42

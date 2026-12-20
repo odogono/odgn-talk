@@ -13,7 +13,7 @@ export type { Setup } from './setup';
 import { SessionObjects } from './session/objects';
 // Browser-safe Trace replay shared by corpus tooling and the debugger.
 // Only the supplied source reader performs I/O. Replay events add no Trace lines.
-import { readDisplayText } from './readers';
+import { readDisplayText, readReloadScripts } from './readers';
 import { Stubs, hostFailure, type Stub } from './session/stubs';
 import type { DebugPause, RecordedDebugChoice } from './debug';
 import type { PumpResult } from './group';
@@ -884,6 +884,32 @@ const valuesOf = (list: Value): Value[] =>
 
 const isCrossing = (line: string) => /^(call|prop|effect) /.test(line);
 
+const replayBatchReload = (group: TsGroup, r: Parsed, index: number) => {
+  const scripts = readReloadScripts(r.fields.get('scripts')!);
+  const review = group.preflightReload(
+    scripts.map(({ name, source }) => ({ name, source })),
+  );
+  if (
+    review.status !== 'ready' ||
+    review.changes.length !== scripts.length ||
+    review.changes.some(
+      ({ script, identity }, i) =>
+        script !== scripts[i]!.name || identity !== scripts[i]!.identity,
+    )
+  ) {
+    throw new Error(
+      'Batch Reload does not match the recorded Scripts and identities',
+    );
+  }
+  const id = `replay-${index}`;
+  const attempt = group.prepareReload(review.plan, id);
+  if (attempt.status !== 'prepared') {
+    throw new Error('Stale Batch Reload during replay');
+  }
+  attempt.publish();
+  group.releaseReloadAttempt(id);
+};
+
 // Make a `cancel-run` or `rewind-run` line's call on its Run's Script.
 const landRunInput = (group: TsGroup, r: Parsed) => {
   const script = group.script(r.ids[0]!.split('/r')[0]!)!;
@@ -1490,6 +1516,18 @@ const driveReplay = function* (
           registered.set(l.name, l);
           break;
         }
+        case 'batch-reload':
+          // Only successful publications reach the Trace. A refusal here
+          // is a replay failure, never a recorded Host error.
+          try {
+            replayBatchReload(group, r, index);
+          } catch (error) {
+            if (error instanceof HostError || error instanceof LoadError) {
+              throw new Error('Batch Reload replay refused', { cause: error });
+            }
+            throw error;
+          }
+          break;
         case 'reload':
           group
             .script(r.ids[0]!)!

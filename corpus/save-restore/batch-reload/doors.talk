@@ -1,0 +1,4 @@
+script variable health = 57
+on status n
+  return n
+end status
