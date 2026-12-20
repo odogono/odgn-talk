@@ -19,14 +19,12 @@
   Elixir pins [reactor 0.44.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.44.0).
   Shared replay covers the [buffered prompt](../../corpus/reload/batch-reload-prompt/case.trace)
   and [two publications before Restore](../../corpus/save-restore/batch-reload/case.trace).
-- **Remaining work** — human review and released-package verification, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
+- **Remaining work** — released-package verification, tracked in [#2617](https://github.com/odogono/odgn-talk/issues/2617).
   Keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
   A Group replacement via Restore cannot preserve the original caller.
-- **Approval still needed** — the fourteen [envelope vectors](../../impl/testdata/envelope-frames.json)
-  from `preflight-reload` through `reload-released` need first review.
-  Link each new Trace expectation in the issue when staged. Obtain first
-  human approval separately from execution agreement.
+- **Human approval** — the maintainer [approved the fourteen envelope vectors
+  and both Trace expectations](../reviews/batch-reload/README.md) on 2026-12-20.
 
 ## Staged implementation
 
@@ -53,7 +51,7 @@
 4. **Go and shared replay.** The [Go declarations](../../spec/embedding/talk.go)
    and implementation support Batch Reload. TS, TS/WASM, Zig/C and Go over
    Zig replay the two shared cases above. Cross-Core replay checks Restore
-   in both directions. Human review of the expectations remains separate.
+   in both directions.
 5. **Release verification.** Record the first supporting reactor, digest,
    binding versions and test revisions in the issue. Run the prompt scenario
    against the packaged TS and Elixir bindings and their pinned reactors.

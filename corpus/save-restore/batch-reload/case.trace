@@ -1,4 +1,3 @@
-# Unblessed: Batch Reload across two publications and Restore (#2617); first blessing awaits human review.
 # Keep decomposed source intact. Both queued Requests must run once on the final code.
 > load doors identity=586d08038e31bdc18b5239a89791d227f77c915bcb5bbf2325993124209b1c0d
 > load weather identity=aa3049a08a623bcd2dcfb625cef744cd615c26de70e122f727a7f1f04875ce20
