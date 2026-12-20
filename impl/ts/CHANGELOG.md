@@ -7,6 +7,19 @@ tracked separately in the Spec's Data Files.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-20
+
+### Added
+
+- **spec:** Trace replay now verifies Script order and code identities before applying a Batch Reload, preserving queued inputs across publication and Restore.
+- **spec:** Specify how a Host can replace several Scripts atomically while preserving every Live Run and the original callers of outstanding Requests.
+- **ts:** Native TypeScript Hosts can atomically reload Scripts while preserving Live Runs and original callers, and queued messages now retain the arguments and limit overrides supplied at admission.
+- **ts:** TypeScript WASM Hosts can prepare, publish, abort and recover Batch Reloads on supporting reactors while keeping outstanding callers and queued answers intact.
+
+### Fixed
+
+- **spec:** A `wait for` test now runs within what its waiting Run has left of Fuel per Run and Allocation per Run. A test that can't cover a charge faults the waiting Run at its wait instead of letting it overspend, and saves move to format 9 (#2618).
+
 ## [0.19.0] - 2026-12-18
 
 ### Added

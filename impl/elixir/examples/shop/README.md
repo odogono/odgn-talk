@@ -25,7 +25,7 @@ iex> Shop.discounted(Decimal.new("20"), 10)
 deps: [{:north_talk, path: "../.."}]
 ```
 
-Outside this repository, depend on the released package, `{:north_talk, "~> 0.1"}`. `mix compile` downloads `talk.wasm` from the release `NorthTalk.Artifact` pins and checks its SHA-256. To use a local build, set `NORTH_TALK_WASM` to its path.
+Outside this repository, depend on the released package, `{:north_talk, "~> 0.7"}`. `mix compile` downloads `talk.wasm` from the release `NorthTalk.Artifact` pins and checks its SHA-256. To use a local build, set `NORTH_TALK_WASM` to its path.
 
 ## 2. Supervise an Instance Owner
 
