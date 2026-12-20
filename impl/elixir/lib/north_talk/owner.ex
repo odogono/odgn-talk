@@ -324,7 +324,8 @@ defmodule NorthTalk.Owner do
   # transfer succeeds, permit only reads, resolution and destruction.
   def handle_call({:group, g, _, op}, _, state)
       when is_map_key(state.completions, g) and op not in [:live_runs, :libraries] and
-             not (is_tuple(op) and elem(op, 0) == :batch and elem(op, 1) in [:query, :publish, :abort, :release]),
+             not (is_tuple(op) and elem(op, 0) == :batch and
+                    elem(op, 1) in [:query, :publish, :abort, :release, :release_plan]),
       do: {:reply, {:error, %HostError{code: "refused", detail: "waiting for earlier completion"}}, state}
 
   def handle_call({:group, g, :worker, {:batch, op, args}}, _, state), do: batch(state, g, op, args)
@@ -832,6 +833,9 @@ defmodule NorthTalk.Owner do
   defp batch(state, g, :release, id) when is_binary(id),
     do: batch_exchange(state, g, "release-reload-attempt", %Envelope.ReleaseReloadAttempt{group: g, attempt: id})
 
+  defp batch(state, g, :release_plan, token) when is_binary(token),
+    do: batch_exchange(state, g, "release-reload-plan", %Envelope.ReleaseReloadPlan{group: g, plan: token})
+
   defp batch(state, g, :publish, prepared),
     do: batch_exchange(state, g, "publish-reload", %Envelope.PublishReload{group: g, handle: prepared.token})
 
@@ -925,7 +929,9 @@ defmodule NorthTalk.Owner do
     {:reply, {:ok, %{status: :aborted}}, resolved(state, group.name, request, "aborted")}
   end
 
-  defp batch_result(state, _, %Envelope.ReleaseReloadAttempt{}, %{status: "released"}), do: {:reply, :ok, state}
+  defp batch_result(state, _, %module{}, %{status: "released"})
+       when module in [Envelope.ReleaseReloadAttempt, Envelope.ReleaseReloadPlan], do: {:reply, :ok, state}
+
   defp batch_result(state, _, _, _), do: lost(state, :invalid_reload_reply)
 
   # An old terminal decision can be queried or repeated during a later
@@ -933,14 +939,22 @@ defmodule NorthTalk.Owner do
   defp resolved(state, g, request, status) do
     reservation = state.reservations[g]
 
-    if reservation && Map.get(request, :handle) == reservation.prepared.token do
+    if reservation && matches_attempt?(request, reservation.prepared) do
       state = %{state | reservations: Map.delete(state.reservations, g)}
       state = if status == "published", do: discard_plan(state, g, reservation.plan), else: state
-      if state.groups[g].wake, do: schedule_pump(put_in(state.groups[g].wake, false), g), else: state
+
+      cond do
+        state.completions[g] -> flush_completions(state, g, state.completions[g])
+        state.groups[g].wake -> schedule_pump(put_in(state.groups[g].wake, false), g)
+        true -> state
+      end
     else
       state
     end
   end
+
+  defp matches_attempt?(%Envelope.ReloadAttempt{attempt: id}, prepared), do: id == prepared.attempt_id
+  defp matches_attempt?(%{handle: token}, prepared), do: token == prepared.token
 
   # A separate, fallible plan release must never veto a committed decision.
   defp discard_plan(state, g, token) do
@@ -1007,12 +1021,8 @@ defmodule NorthTalk.Owner do
 
   def handle_info({:pump, g}, state) when not is_map_key(state.groups, g), do: {:noreply, state}
 
-  def handle_info({:retry_completions, g}, state) when is_map_key(state.groups, g),
-    do: {:noreply, flush_completions(state, g, state.completions[g])}
-
   def handle_info({:discard_plan, g, token}, state) when is_map_key(state.groups, g) do
-    request = %Envelope.ReleaseReloadPlan{group: g, plan: token}
-    {_, state} = exchange(state, "release-reload-plan", json_fields(request))
+    {:reply, _, state} = batch(state, g, :release_plan, token)
     {:noreply, state}
   end
 
@@ -1088,10 +1098,7 @@ defmodule NorthTalk.Owner do
 
     case state.completions[g] do
       nil ->
-        case submit_completion(state, frame) do
-          {:ok, state} -> schedule_pump(state, g)
-          {{:error, _}, state} -> retry_completions(state, g, [frame])
-        end
+        flush_completions(state, g, [frame])
 
       pending ->
         put_in(state.completions[g], pending ++ [frame])
@@ -1118,20 +1125,28 @@ defmodule NorthTalk.Owner do
     end
   end
 
-  defp retry_completions(state, g, frames) do
-    Process.send_after(self(), {:retry_completions, g}, 20)
-    put_in(state.completions[g], frames)
-  end
-
+  # A reservation can hold a completion until the decision frees capacity.
+  # Do not poll a reserved Group or retry a permanent Host refusal.
   defp flush_completions(state, g, []) do
     state = %{state | completions: Map.delete(state.completions, g)}
     schedule_pump(put_in(state.groups[g].wake, false), g)
   end
 
-  defp flush_completions(state, g, [first | rest] = pending) do
+  defp flush_completions(state, g, [{_, fields} = first | rest] = pending) do
     case submit_completion(state, first) do
-      {:ok, state} -> flush_completions(state, g, rest)
-      {{:error, _}, state} -> retry_completions(state, g, pending)
+      {:ok, state} ->
+        flush_completions(state, g, rest)
+
+      {{:error, %HostError{code: code}}, state}
+      when is_map_key(state.reservations, g) and code in ["reload busy", "refused", "out of memory"] ->
+        put_in(state.completions[g], pending)
+
+      {{:error, error}, state} ->
+        # An invalid result must not strand its caller. Try one small Host
+        # failure, then let the Group progress even if the call is gone.
+        fallback = settlement_frame(state, {g, fields["call"]}, {:fail, host_failure(Exception.message(error))})
+        {_, state} = submit_completion(state, fallback)
+        flush_completions(state, g, rest)
     end
   end
 

@@ -29,10 +29,12 @@ argument. The remaining operations take the Group.
 | Abort | `abort` | `abort` | `Abort` | `talk_abort_reload` |
 | Release a resolved outcome by id | `releaseReloadAttempt` | `release_reload_attempt` | `ReleaseReloadAttempt` | `talk_release_reload_attempt` |
 
-Explicit plan release is a C and Message Layer operation. C Hosts call
-`talk_release_reload_plan`. Message Layer adapters send `release-reload-plan`
-when they no longer need the plan. The other public bindings manage that
-lifetime internally. Releasing an attempt leaves its plan alone.
+C Hosts call `talk_release_reload_plan`. Elixir Hosts call
+`release_reload_plan/1` for a discarded preview or a plan they will not
+reuse after abort. The Elixir owner releases stale and published plans.
+TS and Go manage plan lifetime internally. Message Layer adapters send
+`release-reload-plan` when they no longer need the plan. Releasing an
+attempt leaves its plan alone.
 
 Use [worker serialization](../09-embedding.md#threads-and-the-input-queue).
 Preflight and preparation each observe a Quiescent Group at one boundary

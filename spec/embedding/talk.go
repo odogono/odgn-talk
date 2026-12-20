@@ -1276,20 +1276,26 @@ func (s *Script) Counters() Counters          // worker, between Pumps
 // ReloadCandidate supplies a complete Script source, including its exact line endings.
 type ReloadCandidate struct{ Name, Source string }
 
+// Go only: one Script in the JSON changes array.
 type ReloadChange struct {
 	Script, Previous, Identity          string
 	Extensions, Carried, Added, Removed []string
 }
 
+// Go only: a source range in JSON evidence.
 type ReloadRange struct{ Unit, Start, End, Line, Col int }
+
+// Go only: one Handler Clause in JSON evidence.
 type ReloadClause struct {
 	Arity    int
 	Deciding bool
 	Policy   string
 }
+
+// Go only: Handler and Fallback evidence.
 type ReloadHandlers struct{ Clauses, Fallback []ReloadClause }
 
-// ReloadFinding includes the evidence applicable to its Kind.
+// Go only (C returns JSON evidence): ReloadFinding includes the evidence applicable to its Kind.
 type ReloadFinding struct {
 	Script, Kind, Severity                 string
 	Diagnostic                             *Diagnostic
@@ -1309,7 +1315,7 @@ type ReloadBinding struct {
 	Value            Value
 }
 
-// ReloadResult is a detached review or retained outcome. Only "ready" gives
+// Go only (C uses talk_reload_view and separate outputs): ReloadResult is a detached review or retained outcome. Only "ready" gives
 // a Plan. Only "prepared" gives a Prepared handle and current carried values.
 // A "published" result lists changed Scripts and stop Reports in load order.
 type ReloadResult struct {
@@ -1332,7 +1338,11 @@ func (g *Group) PreflightReload(candidates []ReloadCandidate) (ReloadResult, err
 func (g *Group) PrepareReload(plan *ReloadPlan, id string) (ReloadResult, error)
 func (g *Group) ReloadAttempt(id string) (ReloadResult, error)
 func (g *Group) ReleaseReloadAttempt(id string) error
+
+// Go only (talk_publish_reload): publish after confirmed commit.
 func (p *PreparedReload) Publish() (ReloadResult, error)
+
+// Go only (talk_abort_reload): abort after confirmed non-commit.
 func (p *PreparedReload) Abort() (ReloadResult, error)
 
 // Reload is stop-and-reload (ADR 0005), a worker call. It returns the
@@ -1351,17 +1361,18 @@ func (s *Script) Extend(source string) error
 // Stop, CancelRun, RewindRun and Revoke are any-goroutine Host Inputs. Stop,
 // CancelRun and RewindRun land at the latest at the running Pump's next Host
 // crossing or its end. Everything else waits for the next Pump.
-func (s *Script) Stop(reason string)
-func (s *Script) CancelRun(id RunID)
+// All four return ReloadBusy without queuing work during a Prepared Reload.
+func (s *Script) Stop(reason string) error
+func (s *Script) CancelRun(id RunID) error
 
 // RewindRun puts a Run still in its first Segment back in the mailbox as its
 // message (ADR 0068).
-func (s *Script) RewindRun(id RunID)
+func (s *Script) RewindRun(id RunID) error
 
 // Revoke makes later calls through the named Grant fail with `capability
 // revoked` until the next Reload, and load errors after it. In-flight calls
 // are left to the Host.
-func (s *Script) Revoke(grantName string)
+func (s *Script) Revoke(grantName string) error
 
 // Deliver and Request address the Script rather than an object.
 func (s *Script) Deliver(m Message) (DeliveryID, error)

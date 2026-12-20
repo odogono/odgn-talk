@@ -164,6 +164,73 @@ defmodule NorthTalk.BatchReloadTest do
     assert {:ok, %Result{value: 42}} = Task.await(caller)
   end
 
+  defp invalid_reply(request) do
+    {:ok, Jason.encode!(%{ref: request["ref"], err: %{kind: "host error", code: "invalid value", detail: "test"}})}
+  end
+
+  for {decision, status} <- [publish: :published, abort: :aborted] do
+    test "query recovers a lost #{decision} reply without unlocking a later reservation" do
+      intercept = fn _, bytes, next ->
+        request = TestWire.decode(bytes)
+        reply = next.()
+        if request["m"] == "#{unquote(decision)}-reload", do: invalid_reply(request), else: reply
+      end
+
+      g = setup_group(drive: :manual, transport: TestTransport, on_exchange: intercept)
+      plan = NorthTalk.preflight_reload!(g, [@doors]).plan
+      prepared = NorthTalk.prepare_reload!(g, plan, "lost")
+      assert {:error, %HostError{code: "invalid value"}} = NorthTalk.unquote(decision)(prepared)
+      assert %{status: unquote(status)} = NorthTalk.reload_attempt!(g, "lost")
+      NorthTalk.pump!(g, [])
+      fresh = NorthTalk.preflight_reload!(g, [@weather]).plan
+      NorthTalk.prepare_reload!(g, fresh, "next")
+      assert %{status: unquote(status)} = NorthTalk.reload_attempt!(g, "lost")
+      assert {:error, %HostError{code: "reload busy"}} = NorthTalk.pump(g)
+    end
+  end
+
+  test "releasing a plan leaves other reviews and attempt records independent" do
+    g = setup_group(drive: :manual)
+    first = NorthTalk.preflight_reload!(g, [@doors]).plan
+    second = NorthTalk.preflight_reload!(g, [@weather]).plan
+    NorthTalk.release_reload_plan!(first)
+    assert {:error, _} = NorthTalk.prepare_reload(g, first, "discarded")
+    prepared = NorthTalk.prepare_reload!(g, second, "a")
+    assert {:error, %HostError{code: "reload busy"}} = NorthTalk.release_reload_plan(second)
+    NorthTalk.abort!(prepared)
+    assert :ok = NorthTalk.release_reload_attempt(g, "a")
+    NorthTalk.prepare_reload!(g, second, "b") |> NorthTalk.abort!()
+    assert :ok = NorthTalk.release_reload_plan(second)
+    assert %{status: :aborted} = NorthTalk.reload_attempt!(g, "b")
+    assert {:error, _} = NorthTalk.prepare_reload(g, second, "discarded")
+  end
+
+  test "a permanent task answer refusal fails the call once and frees the Group" do
+    me = self()
+
+    intercept = fn _, bytes, next ->
+      request = TestWire.decode(bytes)
+
+      if request["m"] == "answer" do
+        send(me, :answer_attempt)
+        invalid_reply(request)
+      else
+        next.()
+      end
+    end
+
+    g = setup_group(drive: :auto, transport: TestTransport, on_exchange: intercept)
+    api = NorthTalk.grant!(g.owner, Prompt, binding: self())
+    NorthTalk.load!(g, "work", String.replace(@prompt, "hold", "later"), grants: %{"api" => api})
+    caller = Task.async(fn -> NorthTalk.request(g, "work", "question") end)
+    assert_receive {:task, pid}
+    send(pid, :answer)
+    assert_receive :answer_attempt
+    assert {:error, %NorthTalk.ScriptError{}} = Task.await(caller)
+    assert {:ok, %Result{value: 57}} = NorthTalk.request(g, "doors", "readIt")
+    refute_received :answer_attempt
+  end
+
   test "older reactors refuse Batch Reload and keep ordinary calls working" do
     g = setup_group(transport: TestTransport, hide: ["batch-reload-v1"])
     assert {:error, %HostError{code: "incompatible core"}} = NorthTalk.preflight_reload(g, [])

@@ -454,8 +454,8 @@ func (c *Call) finish() {
 func (s *Script) Grants() map[string][]string {
 	return s.group.grantNames(s)
 }
-func (s *Script) Revoke(grantName string) {
-	s.group.control(s, "revoke", map[string]any{"grant": grantName})
+func (s *Script) Revoke(grantName string) error {
+	return s.group.control(s, "revoke", map[string]any{"grant": grantName})
 }
 
 func modeName(m Mode) string { return []string{"immediate", "suspending", "fire-and-forget"}[m] }

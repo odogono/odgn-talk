@@ -373,17 +373,14 @@ func (x *executionReplay) control(r Record) error {
 		return fmt.Errorf("unknown Script %s", name)
 	}
 	if r.Name == "cancel-run" {
-		s.CancelRun(talk.RunID(r.IDs[0]))
-		return nil
+		return s.CancelRun(talk.RunID(r.IDs[0]))
 	}
 	if r.Name == "rewind-run" {
-		s.RewindRun(talk.RunID(r.IDs[0]))
-		return nil
+		return s.RewindRun(talk.RunID(r.IDs[0]))
 	}
 	for _, f := range r.Fields {
 		if f.Key == "reason" {
-			s.Stop(f.Value.Text())
-			return nil
+			return s.Stop(f.Value.Text())
 		}
 	}
 	return fmt.Errorf("Stop has no reason")
@@ -568,7 +565,7 @@ func (x *executionReplay) apply(i int) error {
 		if s == nil {
 			return fmt.Errorf("unknown Script %s", r.IDs[0])
 		}
-		s.Revoke(fields["grant"].Raw)
+		return s.Revoke(fields["grant"].Raw)
 	case "save":
 		saved, err := x.g.Save()
 		if err != nil {

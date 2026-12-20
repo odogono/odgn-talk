@@ -74,9 +74,9 @@ type PreparedReload struct {
 }
 
 type reloadReservation struct {
-	token string
-	plan  *reloadPlanRef
-	wake  bool
+	id, token string
+	plan      *reloadPlanRef
+	wake      bool
 }
 
 const zigBatchFeature = "batch-reload-v1"
@@ -139,7 +139,7 @@ func (g *Group) PrepareReload(plan *ReloadPlan, id string) (ReloadResult, error)
 	result, err := g.reloadExchange("prepare-reload", map[string]any{"plan": plan.ref.token, "attempt": id})
 	if err == nil && result.Status == "prepared" {
 		g.mu.Lock()
-		g.reservation = &reloadReservation{token: result.Prepared.token, plan: plan.ref}
+		g.reservation = &reloadReservation{id: id, token: result.Prepared.token, plan: plan.ref}
 		g.mu.Unlock()
 	} else {
 		g.resumeSettlements()
@@ -155,11 +155,7 @@ func (g *Group) resumeSettlements() {
 
 // ReloadAttempt recovers a preparation or its retained terminal outcome.
 func (g *Group) ReloadAttempt(id string) (ReloadResult, error) {
-	if err := g.beginReload(); err != nil {
-		return ReloadResult{}, err
-	}
-	defer g.endWorker()
-	return g.reloadExchange("reload-attempt", map[string]any{"attempt": id})
+	return g.resolveReload("reload-attempt", map[string]any{"attempt": id})
 }
 
 // ReleaseReloadAttempt discards a terminal result and permanently retires id.
@@ -182,7 +178,13 @@ func (p *PreparedReload) resolve(method string) (ReloadResult, error) {
 	if p == nil || p.group == nil {
 		return ReloadResult{}, &HostError{Code: InvalidValue}
 	}
-	g := p.group
+	return p.group.resolveReload(method, map[string]any{"handle": p.token})
+}
+
+// The guest may have committed even if the caller lost its reply. A terminal
+// status is authoritative before decoding Reports. Match the exact attempt
+// so that querying or repeating an old decision cannot wake a newer one.
+func (g *Group) resolveReload(method string, fields map[string]any) (ReloadResult, error) {
 	if err := g.beginReload(); err != nil {
 		return ReloadResult{}, err
 	}
@@ -193,17 +195,21 @@ func (p *PreparedReload) resolve(method string) (ReloadResult, error) {
 			g.ready()
 		}
 	}()
-	result, err := g.reloadExchange(method, map[string]any{"handle": p.token})
-	if err == nil {
+	reply, err := g.exchangeDecoded(method, fields, nil)
+	if err != nil {
+		return ReloadResult{}, err
+	}
+	status := zigText(reply.body.get("status"))
+	if status == "published" || status == "aborted" {
 		g.mu.Lock()
-		if active := g.reservation; active != nil && active.token == p.token {
+		if active := g.reservation; active != nil && (fields["attempt"] == active.id || fields["handle"] == active.token) {
 			wake = active.wake
 			g.reservation = nil
 			g.resumeSettlements()
 		}
 		g.mu.Unlock()
 	}
-	return result, err
+	return g.decodeReload(method, reply)
 }
 
 func (g *Group) reloadBusy() bool {
@@ -232,6 +238,11 @@ func (g *Group) reloadExchange(method string, fields map[string]any) (ReloadResu
 	if err != nil {
 		return ReloadResult{}, err
 	}
+	return g.decodeReload(method, reply)
+}
+
+func (g *Group) decodeReload(method string, reply zigResponse) (ReloadResult, error) {
+	var err error
 	var view generated.EnvelopeReloadResult
 	if err = reloadRecord.decode(reply.body, reflect.ValueOf(&view).Elem()); err != nil {
 		return ReloadResult{}, err

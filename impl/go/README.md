@@ -36,8 +36,9 @@ records the outcome, `g.ReleaseReloadAttempt(id)` retires the id permanently.
 Run each worker call through `Member.Do` when using the driver Pool. The
 Pool defers scheduled Pumps during the reservation. Existing callers can
 still cancel their contexts, and outstanding Operations can answer or fail.
-New work returns `ReloadBusy`. Controls without an error return use the
-same panic channel as other Host errors.
+New work returns `ReloadBusy`. `Stop`, `CancelRun`, `RewindRun` and `Revoke`
+now return an error. Update interfaces and method values that used their
+previous signatures. Refused controls never run after resolution.
 
 ## Live Runs
 

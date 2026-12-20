@@ -277,3 +277,61 @@ func TestBatchReloadStaleAndMissingFeature(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBatchReloadControlRefusalAndLostDecision(t *testing.T) {
+	for _, decision := range []string{"publish", "abort"} {
+		t.Run(decision, func(t *testing.T) {
+			wakes := 0
+			g := New().NewGroup(GroupOptions{Name: "g", OnReady: func() { wakes++ }})
+			s := releaseLoad(t, g, "s", "on go\n return 1\nend go", nil)
+			prepare := func(id string) *PreparedReload {
+				t.Helper()
+				review, err := g.PreflightReload(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r, err := g.PrepareReload(review.Plan, id)
+				if err != nil || r.Prepared == nil {
+					t.Fatal(r, err)
+				}
+				return r.Prepared
+			}
+			prepared := prepare("lost")
+			for _, err := range []error{s.Stop("x"), s.CancelRun("s/r1"), s.RewindRun("s/r1"), s.Revoke("api")} {
+				if !isReloadBusy(err) {
+					t.Fatalf("control returned %v", err)
+				}
+			}
+			if wakes != 0 {
+				t.Fatal("refused control scheduled a Pump")
+			}
+			// A scheduled Pump reaches the reservation. Bypass binding bookkeeping
+			// to model a guest decision whose caller never observed the final reply.
+			g.ready()
+			if _, err := g.send(decision+"-reload", map[string]any{"handle": prepared.token}); err != nil {
+				t.Fatal(err)
+			}
+			outcome, err := g.ReloadAttempt("lost")
+			if err != nil || outcome.Status != decision+"ed" || wakes != 1 || g.reloadBusy() || g.directSettlements {
+				t.Fatal(outcome, err, wakes)
+			}
+			next := prepare("next")
+			if _, err = g.ReloadAttempt("lost"); err != nil || !g.reloadBusy() || wakes != 1 {
+				t.Fatal("old query disturbed new reservation", err)
+			}
+			if _, err = next.Abort(); err != nil {
+				t.Fatal(err)
+			}
+			_, p, err := s.Request(context.Background(), Message{Name: "go"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = g.Pump(time.Time{}, PumpOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			if v, failure := p.Result(); failure != nil || !v.Equal(Int(1)) {
+				t.Fatal(v, failure)
+			}
+		})
+	}
+}

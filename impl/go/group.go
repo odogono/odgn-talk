@@ -444,20 +444,20 @@ func (s *Script) Extend(source string) error {
 }
 
 // CancelRun queues cleanup at a Host crossing or the Pump's end.
-func (s *Script) CancelRun(id RunID) {
-	s.group.control(s, "cancel-run", map[string]any{"run": id})
+func (s *Script) CancelRun(id RunID) error {
+	return s.group.control(s, "cancel-run", map[string]any{"run": id})
 }
 
 // RewindRun queues a Rewind (ADR 0068). It lands as CancelRun does: at a Host
 // crossing or the Pump's end.
-func (s *Script) RewindRun(id RunID) {
-	s.group.control(s, "rewind-run", map[string]any{"run": id})
+func (s *Script) RewindRun(id RunID) error {
+	return s.group.control(s, "rewind-run", map[string]any{"run": id})
 }
 
 // Stop queues sticky Script termination, without finally cleanup. During a
 // Pump it lands at the next Host crossing or the Pump's end, like CancelRun.
-func (s *Script) Stop(reason string) {
-	s.group.control(s, "stop", map[string]any{"reason": reason})
+func (s *Script) Stop(reason string) error {
+	return s.group.control(s, "stop", map[string]any{"reason": reason})
 }
 
 func (g *Group) beginWorker() error {

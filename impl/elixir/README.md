@@ -11,6 +11,10 @@ With a reactor offering `batch-reload-v1` and `group-exchanges-v1`, call
 Review the findings and changes. If the status is `:ready`, keep a fresh
 string id outside the caller and pass the plan and id to
 `NorthTalk.prepare_reload(group, plan, id)`. A stale review needs a fresh plan.
+Call `NorthTalk.release_reload_plan(plan)` when discarding a preview or
+retiring a plan after abort. Elixir has no finalizer for a dropped plan.
+The owner releases stale and published plans automatically, and closing
+the Group releases all remaining plans.
 
 While a `NorthTalk.PreparedReload` is outstanding the owner defers automatic
 Pumps on that Group. Other Groups keep running. Use `NorthTalk.publish(prepared)`

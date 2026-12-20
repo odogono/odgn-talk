@@ -393,6 +393,14 @@ defmodule NorthTalk do
   def abort(%NorthTalk.PreparedReload{group: group} = prepared),
     do: group_call(group, :worker, {:batch, :abort, prepared})
 
+  @doc """
+  Discards a preview the Host will not prepare or reuse after abort. A plan
+  in use by a prepared attempt returns `reload busy`. Publication, staleness
+  and Group destruction already release the plan.
+  """
+  def release_reload_plan(%NorthTalk.ReloadPlan{group: group, token: token}),
+    do: group_call(group, :worker, {:batch, :release_plan, token})
+
   @doc "Forgets a resolved outcome and permanently retires its id on this Group."
   def release_reload_attempt(%Group{} = group, id), do: group_call(group, :worker, {:batch, :release, id})
 
@@ -570,6 +578,7 @@ defmodule NorthTalk do
         publish: 1,
         abort: 1,
         release_reload_attempt: 2,
+        release_reload_plan: 1,
         reload: 4,
         extend: 3,
         replace_library: 3,

@@ -730,12 +730,16 @@ func (b *Group) counters(s *Script) Counters {
 	}
 	return counters
 }
-func (b *Group) control(s *Script, method string, fields map[string]any) {
+func (b *Group) control(s *Script, method string, fields map[string]any) error {
+	if b.reloadBusy() {
+		return &HostError{Code: ReloadBusy}
+	}
 	fields["script"] = s.name
 	if _, err := b.send(method, fields); err != nil {
-		panic(err)
+		return err
 	}
 	b.ready()
+	return nil
 }
 
 func (b *Group) zigDataOnly(v Value) error {
