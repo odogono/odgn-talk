@@ -17,8 +17,6 @@
   The [Elixir owner](../../impl/elixir/README.md#batch-reload) and
   [Go binding](../../impl/go/README.md#batch-reload) expose the same operations.
   Elixir pins [reactor 0.44.0](https://github.com/odogono/odgn-talk/releases/tag/reactor-v0.44.0).
-  Shared replay covers the [buffered prompt](../../corpus/reload/batch-reload-prompt/case.trace)
-  and [two publications before Restore](../../corpus/save-restore/batch-reload/case.trace).
 - **Completed** — on 2026-12-20, [published-package checks](https://github.com/odogono/odgn-talk/issues/2617#issuecomment-7894263719)
   passed for TypeScript 0.20.0, Go v0.14.0 and Elixir 0.7.0. The maintainer
   [approved the fourteen envelope vectors and both Trace expectations](../reviews/batch-reload/README.md)
@@ -26,6 +24,18 @@
 - **Host responsibilities** — keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
   A Group replacement via Restore cannot preserve the original caller.
+
+## Implementations and tests
+
+Shared cases cover [buffered prompt](../../corpus/reload/batch-reload-prompt/) and [two publications before Restore](../../corpus/save-restore/batch-reload/). Look for `batch-reload` in the replay code.
+
+| Binding | Entry point | Focused tests | Shared Trace replay |
+| --- | --- | --- | --- |
+| TS native | [`preflightReload`](../../impl/ts/src/group.ts) | [Group](../../impl/ts/tests/batch-reload.test.ts) | [TS runner](../../impl/ts/src/replay.ts) |
+| TS/WASM | [`preflightReload`](../../impl/ts/src/wasm/group.ts) | [Group](../../impl/ts/tests/batch-reload.test.ts) after `bun run wasm:build` | [TS runner](../../impl/ts/src/replay.ts) |
+| Zig/C | [`talk_preflight_reload`](../../impl/zig/src/batch_api.zig) | [Core](../../impl/zig/src/machine/batch_reload_test.zig), [C Host](../../impl/zig/tests/talk_h_test.c) and [reactor](../../impl/zig/src/message/message_test.zig) | [Zig runner](../../impl/zig/src/corpus/talk_replay.zig) |
+| Go | [`PreflightReload`](../../impl/go/batch_reload.go) | [Group](../../impl/go/batch_reload_test.go) and [Pool](../../impl/go/driver/pool_test.go) | [Go runner](../../impl/go/internal/corpus/execution.go) |
+| Elixir | [`preflight_reload/2`](../../impl/elixir/lib/north_talk.ex) | [NorthTalk](../../impl/elixir/test/batch_reload_test.exs) | No corpus runner |
 
 ## Implementation and verification
 
