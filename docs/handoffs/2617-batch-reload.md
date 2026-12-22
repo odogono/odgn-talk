@@ -20,12 +20,12 @@
   Shared replay covers the [buffered prompt](../../corpus/reload/batch-reload-prompt/case.trace)
   and [two publications before Restore](../../corpus/save-restore/batch-reload/case.trace).
 - **Completed** — on 2026-12-20, [published-package checks](https://github.com/odogono/odgn-talk/issues/2617#issuecomment-7894263719)
-  passed for TypeScript 0.20.0, Go v0.14.0 and Elixir 0.7.0.
+  passed for TypeScript 0.20.0, Go v0.14.0 and Elixir 0.7.0. The maintainer
+  [approved the fourteen envelope vectors and both Trace expectations](../reviews/batch-reload/README.md)
+  the same day.
 - **Host responsibilities** — keep the Host's World transaction,
   policy checks and external input buffer in the [consumer](https://github.com/odogono/odgn-ecs/issues/80).
   A Group replacement via Restore cannot preserve the original caller.
-- **Human approval** — the maintainer [approved the fourteen envelope vectors
-  and both Trace expectations](../reviews/batch-reload/README.md) on 2026-12-20.
 
 ## Implementation and verification
 
