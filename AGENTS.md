@@ -6,7 +6,7 @@ For issue work, start with [repository identity and issue conventions](docs/agen
 
 ### Commits
 
-PR titles follow Conventional Commits, and `feat`, `fix`, `perf` and breaking changes add a changelog fragment at `changelog/unreleased/<slug>.md` whose front matter copies the title's `type` and `scope` (`---`, `type: feat`, `scope: tools`, `---`), followed by one sentence for a changelog reader. See `docs/agents/commits.md`, which also covers the git hooks and reading a failed CI check with `bun run ci:log <pr>`.
+PR titles follow Conventional Commits, and `feat`, `fix`, `perf` and breaking changes add a changelog fragment at `changelog/unreleased/<slug>.md` whose front matter copies the title's `type` and `scope` (`---`, `type: feat`, `scope: tools`, `---`), followed by one sentence for a changelog reader. See [commits and hooks](docs/agents/commits.md), [release order and package instructions](docs/agents/commits.md#releases) and [failed CI checks](docs/agents/commits.md#failed-ci-checks) (`bun run ci:log <pr>`).
 
 ### Triage labels
 
