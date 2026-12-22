@@ -111,6 +111,12 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 - Tests and cases: [release tests](tests/grant-release.test.ts), [Reload tests](tests/reload.test.ts), [cancellation tests](tests/cancellation.test.ts), [Reload cases](../../corpus/reload/)
 - First check: `bun test impl/ts/tests/grant-release.test.ts impl/ts/tests/reload.test.ts`
 
+## Causal Work cancellation
+
+- Follow `cancelCausalWork(ids)` in the [native Group](src/group.ts) and the [WASM Group](src/wasm/group.ts).
+- Compare the [contract](../../spec/embedding/causal-work-cancellation.md) with the [binding tests](tests/cancel-causal-work.test.ts) and shared cases for [cancellation](../../corpus/cancellation/causal-work/) and [save and restore](../../corpus/save-restore/causal-work/).
+- First check for both backends: `bun run wasm:build && bun test impl/ts/tests/cancel-causal-work.test.ts`
+
 ## Batch Reload
 
 - For Trace replay, [readReloadScripts](src/readers.ts) preserves source scalars and [replayBatchReload](src/replay.ts) checks identities and order before publication. Run `bun test impl/ts/tests/replay-host.test.ts`.

@@ -69,3 +69,8 @@ PR state and accepted criteria before marking a child complete; an open child
 may contain merged implementation, and a closed child may leave a later stage
 unimplemented. Keep progress in these issues; implementation guides describe
 capabilities and limitations rather than copying the checklist.
+
+Before closing an implementation issue, check its linked handoff against the
+accepted criteria. Replace **Remaining work** and **Approval still needed**
+with a dated **Completed** entry linking to verification and approval evidence.
+Link any deferred work to its follow-up issue.
