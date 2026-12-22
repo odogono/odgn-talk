@@ -51,6 +51,13 @@ If the design is uncommitted, mark it as uncommitted and give its worktree and e
 
 At the start of implementation, compare the checkout's branch and revision with the issue's required base and confirm the referenced specification is present. Resolve a mismatch before treating absent files as missing design or implementation. Preserve unrelated work when changing branches or carrying a design forward.
 
+For a feature spanning languages, add an **Implementations and tests** table
+to its handoff. Follow the [Batch Reload example](../handoffs/2617-batch-reload.md#implementations-and-tests).
+Give each binding or backend a row linking its entry point, focused tests and
+shared Trace replay code where supported. Link the shared cases once above
+the table. Link back to the table from the feature's section in each affected
+task map. Use relative Markdown links so `bun run docs:check` checks the paths.
+
 Keep this block current in implementation handoffs as work lands:
 
 - **Implemented in:** merged PRs/commits and the acceptance criteria they satisfy.

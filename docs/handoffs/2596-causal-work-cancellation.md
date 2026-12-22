@@ -7,6 +7,18 @@ adds the Group worker to TS native and WASM, Zig/C, Go and Elixir. Both
 Cores write save format 8 and read versions 1–8. A Host restoring older
 saves should handle [unknown Broadcast ancestry](../../spec/embedding/causal-work-cancellation.md#save-and-restore).
 
+## Implementations and tests
+
+Shared cases cover [queued and suspended work](../../corpus/cancellation/causal-work/) and [detached recipient after Restore](../../corpus/save-restore/causal-work/). Look for `cancel-causal-work` in the replay code.
+
+| Binding | Entry point | Focused tests | Shared Trace replay |
+| --- | --- | --- | --- |
+| TS native | [`cancelCausalWork`](../../impl/ts/src/group.ts) | [Group](../../impl/ts/tests/cancel-causal-work.test.ts) | [TS runner](../../impl/ts/src/replay.ts) |
+| TS/WASM | [`cancelCausalWork`](../../impl/ts/src/wasm/group.ts) | [Group](../../impl/ts/tests/cancel-causal-work.test.ts) after `bun run wasm:build` | [TS runner](../../impl/ts/src/replay.ts) |
+| Zig/C | [`talk_cancel_causal_work`](../../impl/zig/src/talk.zig) | [C causal cancellation](../../impl/zig/src/talk.zig) and [feature negotiation](../../impl/zig/src/message/message_test.zig) | [Zig runner](../../impl/zig/src/corpus/talk_replay.zig) |
+| Go | [`CancelCausalWork`](../../impl/go/cancel_causal_work.go) | [Group](../../impl/go/cancel_causal_work_test.go) | [Go runner](../../impl/go/internal/corpus/execution.go) |
+| Elixir | [`cancel_causal_work/2`](../../impl/elixir/lib/north_talk.ex) | [NorthTalk](../../impl/elixir/test/cancel_causal_work_test.exs) | No corpus runner |
+
 ## Conformance review
 
 On 2026-12-17 the maintainer approved the first expectations at

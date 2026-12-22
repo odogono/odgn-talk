@@ -209,6 +209,8 @@ For shared Trace replay, [replayBatchReload](src/corpus/talk_replay.zig)
 reads exact sources with [sourceText](src/display.zig), then checks the
 C API's review evidence before preparation.
 
+[Compare Batch Reload across bindings](../../docs/handoffs/2617-batch-reload.md#implementations-and-tests).
+
 For [Batch Reload](../../spec/embedding/batch-reload.md), follow the internal
 [Stage and Attempts](src/machine/batch_reload.zig) through `build`, `reserve`
 and `resolve`. Ordinary Reload shares `installCode` and `grantOrder`.
@@ -277,7 +279,7 @@ For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read indepen
 
 For [Broadcast drain Reports](../../spec/embedding/broadcast-drain.md), see the [binding notes](README.md#broadcast-recipients). Start at `drainBroadcast` in `src/machine/machine.zig` and `takePumpReports` in `src/message.zig`. Check `tests/talk_h_test.c` for ownership and `src/message/message_test.zig` for negotiation.
 
-For [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md), start at `talk_cancel_causal_work`. Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup. The shared cases are [cancellation](../../corpus/cancellation/causal-work/) and [save and restore](../../corpus/save-restore/causal-work/).
+For [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md), start at `talk_cancel_causal_work`. Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup. [Compare Causal Work cancellation across bindings](../../docs/handoffs/2596-causal-work-cancellation.md#implementations-and-tests).
 
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `talk_retire_target` ([talk.zig](src/talk.zig), `Group.targetControl` in [machine.zig](src/machine/machine.zig)).
 

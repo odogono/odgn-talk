@@ -35,7 +35,7 @@ For [Live Runs](../../spec/embedding/live-runs.md), keep the worker read indepen
 
 For [Broadcast drain Reports](../../spec/embedding/broadcast-drain.md), see the [binding notes](README.md#broadcast-recipients). Start at `reports/3` in `lib/north_talk/owner.ex`. Run `mix test test/owner_protocol_test.exs test/binary_test.exs` with a supporting reactor.
 
-For [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md), start at `NorthTalk.cancel_causal_work(group, ids)`. Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup. The shared cases are [cancellation](../../corpus/cancellation/causal-work/) and [save and restore](../../corpus/save-restore/causal-work/).
+For [Causal Work cancellation](../../spec/embedding/causal-work-cancellation.md), start at `NorthTalk.cancel_causal_work(group, ids)`. Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup. [Compare Causal Work cancellation across bindings](../../docs/handoffs/2596-causal-work-cancellation.md#implementations-and-tests).
 
 For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement](../../spec/embedding/target-retirement.md), check callback admission, inspection and Save alongside the Group calls. Retirement enters through `NorthTalk.retire_target/2` ([north_talk.ex](lib/north_talk.ex), [owner.ex](lib/north_talk/owner.ex)).
 
@@ -106,7 +106,7 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 
 ## Changing code: reload, Libraries and extend
 
-- For [Batch Reload](README.md#batch-reload), follow `preflight_reload/2` and `prepare_reload/3` in [NorthTalk](lib/north_talk.ex) through [the owner](lib/north_talk/owner.ex) and [instance-bound handles](lib/north_talk/batch_reload.ex). Run `mix test test/batch_reload_test.exs` with both JSON and fields callbacks.
+- For [Batch Reload](README.md#batch-reload), follow `preflight_reload/2` and `prepare_reload/3` in [NorthTalk](lib/north_talk.ex) through [the owner](lib/north_talk/owner.ex) and [instance-bound handles](lib/north_talk/batch_reload.ex). Run `mix test test/batch_reload_test.exs` with both JSON and fields callbacks. [Compare Batch Reload across bindings](../../docs/handoffs/2617-batch-reload.md#implementations-and-tests).
 
 - Files: [`north_talk.ex`](lib/north_talk.ex), [`group.ex`](lib/north_talk/group.ex), [`owner.ex`](lib/north_talk/owner.ex)
 - Rules: [Loading and Libraries](../../spec/09-embedding.md#loading-and-libraries), [Reload and extend](../../spec/10-save-and-restore.md#reload-and-extend)

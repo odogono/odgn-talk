@@ -113,6 +113,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 ## Causal Work cancellation
 
+- [Compare Causal Work cancellation across bindings](../../docs/handoffs/2596-causal-work-cancellation.md#implementations-and-tests)
 - Follow `cancelCausalWork(ids)` in the [native Group](src/group.ts) and the [WASM Group](src/wasm/group.ts).
 - Compare the [contract](../../spec/embedding/causal-work-cancellation.md) with the [binding tests](tests/cancel-causal-work.test.ts) and shared cases for [cancellation](../../corpus/cancellation/causal-work/) and [save and restore](../../corpus/save-restore/causal-work/).
 - Check recipient ancestry after a detached send, the recorded input prefix in save format 8 and the surviving deadline after cleanup.
@@ -120,6 +121,7 @@ A declaration word such as `constant` or `shape` touches every stage; `rg -n -w 
 
 ## Batch Reload
 
+- [Compare Batch Reload across bindings](../../docs/handoffs/2617-batch-reload.md#implementations-and-tests)
 - For Trace replay, [readReloadScripts](src/readers.ts) preserves source scalars and [replayBatchReload](src/replay.ts) checks identities and order before publication. Run `bun test impl/ts/tests/replay-host.test.ts`.
 - Start with [Group](src/group.ts) for `preflightReload`, `prepareReload`, `reloadAttempt` and `releaseReloadAttempt`. Follow [review](src/reload-review.ts) for findings and [coordination](src/batch-reload.ts) for `publish` and `abort`.
 - [Automatic driving](src/driver.ts) defers wakeups through [the reservation](src/driver-deadline.ts). The [WASM Group](src/wasm/group.ts) delegates to [Batch Reload exchanges](src/wasm/batch-reload.ts). Check optional feature negotiation in [Session](src/wasm/session.ts) and deferred readiness in [WasmExchange](src/wasm/exchange.ts).
