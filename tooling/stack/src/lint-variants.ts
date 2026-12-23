@@ -34,11 +34,11 @@ export type MissingVariants = {
   /** Only whole-map patterns need a Tag Key in the fix. */
   key?: string;
   match: SemanticNode;
+  /** Missing Tags or literals in declaration order, as the Shape spells them. */
+  missing: string[];
   /** The Shape's name, as written on the parameter. */
   shape: string;
   span: SourceSpan;
-  /** Missing Tags or literals in declaration order, as the Shape spells them. */
-  tags: string[];
 };
 
 // A text literal is never syntax, whatever it holds, such as the Tag "-".
@@ -384,15 +384,15 @@ const missingScalars = (
   if (branches.some(b => b.k === 'any' || b.k === 'unknown')) {
     return [];
   }
-  for (const tag of values) {
-    const matches = (value: Value) => equal(value, tag.value, ignoringCase);
+  for (const scalar of values) {
+    const matches = (value: Value) => equal(value, scalar.value, ignoringCase);
     if (branches.some(b => b.k === 'literal' && matches(b.value))) {
       named = true;
     } else if (!missing.some(other => matches(other.value))) {
-      missing.push(tag);
+      missing.push(scalar);
     }
   }
-  return named ? missing.map(tag => tag.spelling) : [];
+  return named ? missing.map(scalar => scalar.spelling) : [];
 };
 
 const matchSubject = (expression: SemanticNode) => {
@@ -546,8 +546,8 @@ export const missingVariants = (tree: SemanticTree): MissingVariants[] => {
         subject.key === undefined
           ? literals
           : variants && tagKeys(variants, shapes).get(subject.key);
-      const tags = values && missingScalars(values, branches, ignoringCase);
-      return tags?.length ? { ...finding, tags } : undefined;
+      const missing = values && missingScalars(values, branches, ignoringCase);
+      return missing?.length ? { ...finding, missing } : undefined;
     }
     // Whole maps require a branch choosing by Tag.
     const named = [...tagKeys(variants, shapes)].flatMap(([key, tags]) => {
@@ -566,10 +566,10 @@ export const missingVariants = (tree: SemanticTree): MissingVariants[] => {
       return undefined;
     }
     const mayMatch = matcher(shapes, ignoringCase);
-    const tags = named.tags
+    const missing = named.tags
       .filter((_, i) => !branches.some(b => mayMatch(b, variants[i]!)))
       .map(tag => tag.spelling);
-    return tags.length ? { ...finding, key: named.key, tags } : undefined;
+    return missing.length ? { ...finding, key: named.key, missing } : undefined;
   };
   return all.flatMap(e => {
     const found = e.kind === 'node' && e.rule === 'Match' && analyse(e);
@@ -583,12 +583,12 @@ type Emit = (
   params: Record<string, string>,
 ) => void;
 export const lintVariants = (tree: SemanticTree, emit: Emit) => {
-  for (const { shape, span, tags } of missingVariants(tree)) {
-    const many = tags.length > 1;
+  for (const { shape, span, missing } of missingVariants(tree)) {
+    const many = missing.length > 1;
     emit('missing-variant', span, {
       tags: many
-        ? `${tags.slice(0, -1).join(', ')} or ${tags.at(-1)}`
-        : tags[0]!,
+        ? `${missing.slice(0, -1).join(', ')} or ${missing.at(-1)}`
+        : missing[0]!,
       shape,
       branches: many ? 'a branch for each' : 'a branch for it',
       them: many ? 'them' : 'it',
@@ -625,7 +625,7 @@ export const missingVariantsEdit = (
   if (!found) {
     return undefined;
   }
-  const { key, match, tags } = found;
+  const { key, match, missing } = found;
   const ending = match.children.filter(e => isToken(e, 'end')).at(-1);
   const when = match.children.filter(e => isToken(e, 'when')).at(-1);
   if (
@@ -647,11 +647,11 @@ export const missingVariantsEdit = (
   return {
     start: at,
     end: at,
-    count: tags.length,
-    newText: tags
+    count: missing.length,
+    newText: missing
       .map(
-        tag =>
-          `${indent}when ${key === undefined ? tag : `{${key}: ${tag}}`} then${newline}${indent}  -- TODO: handle ${tag}${newline}`,
+        spelling =>
+          `${indent}when ${key === undefined ? spelling : `{${key}: ${spelling}}`} then${newline}${indent}  -- TODO: handle ${spelling}${newline}`,
       )
       .join(''),
   };

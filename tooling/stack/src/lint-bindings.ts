@@ -204,6 +204,10 @@ const covers = (earlier: Pattern, later: Pattern): boolean => {
 };
 
 type KeyRead = { at: SourceSpan; base: SemanticNode; key: string | null };
+const keyName = (node: SemanticNode) =>
+  leaves(node)
+    .map(word => word.text)
+    .join(' ');
 export const keyRead = (root: SemanticNode): KeyRead | undefined => {
   const e = unwrap(root);
   if (e.kind !== 'node') {
@@ -229,21 +233,15 @@ export const keyRead = (root: SemanticNode): KeyRead | undefined => {
     ) {
       return;
     }
-    const key = keyNode ? first(keyNode) : direct[optional ? 2 : 1];
-    if (keyNode && leaves(keyNode).length > 1) {
-      return optional
-        ? { at: keyNode.span, base, key: 'code points' }
-        : undefined;
-    }
     // Optional reads always use map keys, including Built-in spellings.
-    if (
-      !optional &&
-      key?.kind === 'token' &&
-      key.type === 'word' &&
-      propertyNames.has(key.text)
-    ) {
-      return;
+    if (keyNode) {
+      const name = keyName(keyNode);
+      if (!optional && propertyNames.has(name)) {
+        return;
+      }
+      return { at: keyNode.span, base, key: name };
     }
+    const key = direct[optional ? 2 : 1];
     if (key?.kind === 'token' && key.type === 'op' && key.text === '(') {
       return { at: e.span, base, key: null };
     }
@@ -254,19 +252,13 @@ export const keyRead = (root: SemanticNode): KeyRead | undefined => {
     const last = nodes(e).at(-1);
     const key = last?.rule === 'Key' ? last : undefined;
     const base = child(e, 'Primary');
-    const name = key && first(key);
-    if (
-      base &&
-      key &&
-      leaves(key).length === 1 &&
-      name &&
-      !propertyNames.has(name.text)
-    ) {
+    const name = key && keyName(key);
+    if (base && key && name && !propertyNames.has(name)) {
       // A chain's final lookup has a different base; leave it unknown.
       return {
-        at: name.span,
+        at: key.span,
         base: nodes(e).length === 2 ? base : e,
-        key: name.text,
+        key: name,
       };
     }
   }
