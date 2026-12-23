@@ -204,7 +204,7 @@ const covers = (earlier: Pattern, later: Pattern): boolean => {
 };
 
 type KeyRead = { at: SourceSpan; base: SemanticNode; key: string | null };
-const keyRead = (root: SemanticNode): KeyRead | undefined => {
+export const keyRead = (root: SemanticNode): KeyRead | undefined => {
   const e = unwrap(root);
   if (e.kind !== 'node') {
     return;
@@ -215,7 +215,10 @@ const keyRead = (root: SemanticNode): KeyRead | undefined => {
     if (!base || !direct.some(t => t.text === 'of')) {
       return;
     }
-    const optional = direct[1]?.text === 'optional';
+    const optional =
+      direct[1]?.kind === 'token' &&
+      direct[1].type === 'word' &&
+      direct[1].text === 'optional';
     const keyNode = child(e, 'Key');
     if (
       !optional &&
@@ -227,6 +230,11 @@ const keyRead = (root: SemanticNode): KeyRead | undefined => {
       return;
     }
     const key = keyNode ? first(keyNode) : direct[optional ? 2 : 1];
+    if (keyNode && leaves(keyNode).length > 1) {
+      return optional
+        ? { at: keyNode.span, base, key: 'code points' }
+        : undefined;
+    }
     // Optional reads always use map keys, including Built-in spellings.
     if (
       !optional &&
@@ -236,7 +244,7 @@ const keyRead = (root: SemanticNode): KeyRead | undefined => {
     ) {
       return;
     }
-    if (key?.text === '(') {
+    if (key?.kind === 'token' && key.type === 'op' && key.text === '(') {
       return { at: e.span, base, key: null };
     }
     if (key) {
@@ -247,7 +255,13 @@ const keyRead = (root: SemanticNode): KeyRead | undefined => {
     const key = last?.rule === 'Key' ? last : undefined;
     const base = child(e, 'Primary');
     const name = key && first(key);
-    if (base && name && !propertyNames.has(name.text)) {
+    if (
+      base &&
+      key &&
+      leaves(key).length === 1 &&
+      name &&
+      !propertyNames.has(name.text)
+    ) {
       // A chain's final lookup has a different base; leave it unknown.
       return {
         at: name.span,

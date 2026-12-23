@@ -549,3 +549,168 @@ describe('the missing-variant quick fix', () => {
     );
   });
 });
+
+const scalar = (shape: string, pattern: string, subject = 'e') =>
+  matching([`when ${pattern} then return 1`], shape, subject);
+
+describe('missing-variant on scalar subjects', () => {
+  const direction = 'shape Event is "ascending" or "descending"';
+  test('follows nested aliases, optional Shapes and mixed literals in order', () => {
+    const shape = lines(
+      'shape Event is optional (Base or false) or -2 GBP',
+      'shape Base is "a" or 1',
+    );
+    expect(missing(scalar(shape, '1'))).toEqual([
+      '"a", false, nothing or -2 GBP',
+    ]);
+    expect(missing(scalar('shape Event is optional "a"', 'nothing'))).toEqual([
+      '"a"',
+    ]);
+    expect(missing(scalar('shape Event is "a" or nothing', '"a"'))).toEqual([
+      'nothing',
+    ]);
+    expect(
+      missing(scalar('shape Event is text or nothing', 'nothing')),
+    ).toEqual([]);
+    expect(missing(scalar(direction, '"sideways"'))).toEqual([]);
+  });
+  test('reports each match value once using the first spelling', () => {
+    const shape = 'shape Event is 1 m or 100 cm or 2 m or 2.0 m';
+    expect(missing(scalar(shape, '2 m'))).toEqual(['1 m']);
+    expect(missing(scalar(shape, '100 cm'))).toEqual(['2 m']);
+    const folded = scalar(
+      'shape Event is "a" or "A" or "b"',
+      '"B"',
+      'e ignoring case',
+    );
+    expect(missing(folded)).toEqual(['"a"']);
+    expect(missing(fix(folded)!.text)).toEqual([]);
+  });
+  test('uses the spelling in the union even when other Shapes use the same value', () => {
+    const shape = lines(
+      'shape Other is "b"',
+      'shape Event is "a" or `b` or 3 days or "b"',
+    );
+    const source = scalar(shape, '"a"');
+    expect(missing(source)).toEqual(['`b` or 3 days']);
+    expect(missing(fix(source)!.text)).toEqual([]);
+  });
+  test('reads a static Tag Key in either spelling', () => {
+    for (const subject of [
+      'the type of e',
+      "e's type",
+      'the "type" of e',
+      'the ("type") of e',
+      'the optional type of e',
+      'the optional ("type") of e',
+    ]) {
+      const source = scalar(event, '"invoice"', subject);
+      expect(missing(source)).toEqual(['"refund" or "credit"']);
+      const fixed = fix(source)!.text;
+      expect(fixed).toContain(
+        'when "refund" then\n      -- TODO: handle "refund"',
+      );
+      expect(missing(fixed)).toEqual([]);
+    }
+  });
+  test('distinguishes keys from properties, dynamic and nested reads', () => {
+    const shape = 'shape Event is {length: 1} or {length: 2}';
+    for (const subject of [
+      'the length of e',
+      "e's length",
+      'the (k) of e',
+      'the "length" of the note of e',
+    ]) {
+      expect(
+        missing(
+          scalar(shape, '1', subject).replace(
+            'function f e',
+            'function f k, e',
+          ),
+        ),
+      ).toEqual([]);
+    }
+    for (const subject of ['the "length" of e', 'the optional length of e']) {
+      expect(missing(scalar(shape, '1', subject))).toEqual(['2']);
+    }
+  });
+  test('accepts Nothing as a required Tag, and rejects ambiguous or optional keys', () => {
+    const shape = 'shape Event is {type: nothing} or {type: "invoice"}';
+    expect(missing(matching([invoice], shape))).toEqual(['nothing']);
+    expect(
+      missing(matching(['when {type: nothing} then return 1'], shape)),
+    ).toEqual(['"invoice"']);
+    expect(missing(scalar(shape, 'nothing', "e's type"))).toEqual([
+      '"invoice"',
+    ]);
+    expect(
+      missing(
+        scalar(
+          shape.replace('nothing', 'optional "a"'),
+          '"invoice"',
+          "e's type",
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      missing(
+        scalar(
+          'shape Event is {v: 1 m} or {v: 100 cm} or {v: 2 m}',
+          '2 m',
+          "e's v",
+        ),
+      ),
+    ).toEqual([]);
+  });
+  test('keeps narrowing, catch-all and evidence rules for scalar subjects', () => {
+    for (const source of [
+      scalar(direction, '"ascending"'),
+      scalar(event, '"invoice"', "e's type"),
+    ]) {
+      for (const line of ['else', 'when _ then return 2']) {
+        expect(
+          missing(source.replace('  end match', `    ${line}\n  end match`)),
+        ).toEqual([]);
+      }
+      expect(
+        missing(
+          source.replace('  match', '  if e is nothing then return 0\n  match'),
+        ),
+      ).toEqual([]);
+      expect(
+        missing(source.replace('  match', '  put e into e\n  match')),
+      ).toEqual([]);
+      expect(
+        missing(
+          source
+            .replace('function f', 'on handle')
+            .replace('end f', 'end handle'),
+        ),
+      ).toHaveLength(1);
+    }
+  });
+  test('a Guard counts for its literal and a pin could match any value', () => {
+    const guarded = 'when "ascending" where e is "ascending" then return 1';
+    expect(missing(matching([guarded], direction))).toEqual(['"descending"']);
+    const pinned = matching(
+      [guarded, 'when ^k then return 2'],
+      direction,
+    ).replace('an Event\n', 'an Event, k = "x"\n');
+    expect(missing(pinned)).toEqual([]);
+  });
+
+  test('fixes a newly added alternative without changing execution', async () => {
+    const source = lines(
+      scalar(direction, '"ascending"').replace('end f', '  return 0\nend f'),
+      'on pick',
+      'return f("descending")',
+      'end pick',
+    );
+    expect(missing(source.replace(' or "descending"', ''))).toEqual([]);
+    const fixed = fix(source)!.text;
+    expect(fixed).toContain('when "descending" then');
+    expect(missing(fixed)).toEqual([]);
+    expect(await run(source)).toBe('0');
+    expect(await run(fixed)).toBe('0');
+  });
+});
