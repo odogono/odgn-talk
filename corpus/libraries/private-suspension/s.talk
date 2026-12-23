@@ -1,0 +1,11 @@
+-- s.talk: s loads it; strict loads it with forbidSuspension and is refused.
+use hold, later, double from helper
+
+on go
+  hold and wait
+  put it into a
+  later and wait
+  put it into b
+  double 4
+  return [a, b, it]
+end go

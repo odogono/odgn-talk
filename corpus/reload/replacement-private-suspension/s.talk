@@ -1,0 +1,9 @@
+-- s.talk: imports the one Handler middle exports.
+use relayed from middle
+
+script variable got = 0
+
+on go
+  relayed and wait
+  put got + it into got
+end go

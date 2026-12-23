@@ -3104,6 +3104,21 @@ test "forbidSuspension refuses every Suspension Point but a Join Member (ADR 017
     try expectDiagnostics("on t\n  wait 1 s\nend t\n", .{}, "");
 }
 
+test "private declarations follow the suspension rules (#2649)" {
+    const library: Context = .{ .library = true };
+    const waits = "private on b\n  wait 1 s\nend b\n";
+    const still = "private on b\n  return 1\nend b\n";
+    try expectDiagnostics(waits ++ "on a\n  b and wait\nend a", library, "");
+    try expectDiagnostics(waits ++ "on a\n  b\nend a", library, "missing and wait at 5:3\n");
+    try expectDiagnostics(still ++ "on a\n  b\nend a", library, "");
+    try expectDiagnostics(still ++ "on a\n  b and wait\nend a", library, "needless and wait at 5:3\n");
+    try expectDiagnostics("private function f\n  wait 1 s\nend f", library, "can't suspend here at 2:3\n");
+    try expectDiagnostics(waits ++ "private function f\n  return b()\nend f", library, "can't suspend here at 5:10\n");
+    try expectDiagnostics("private on b\n  try\n    put 1 into x\n  finally\n    wait 1 s\n  end try\nend b", library, "can't suspend here at 5:5\n");
+    try expectDiagnostics(waits ++ "private function f\n  return given\n    b and wait\n  end given\nend f", library, "");
+    try expectDiagnostics(waits ++ "private function f\n  return given\n    b\n  end given\nend f", library, "missing and wait at 6:5\n");
+}
+
 test "inherited veto diagnostics retain all clauses and positions and deduplicate calls" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -3681,8 +3696,8 @@ test "every corpus unit gives the diagnostics its case expects" {
         const case = std.fs.path.dirname(entry.path) orelse continue;
         // Cases whose diagnostics need an Operation's Shapes, a Text Pattern
         // program, a run, a Library's calls held to its importer's Grants, or
-        // a Grant revoked before a Reload, or a Reload or Extend refused:
-        // the runner's. Object-kind
+        // a Grant revoked before a Reload, or a Reload, Extend or Library
+        // replacement refused: the runner's. Object-kind
         // declarations (`*-properties`, `implicit-property-targets`) are too.
         if (among(case, &.{
             "load-diagnostics/object-properties",       "load-diagnostics/pattern-too-large",         "load-diagnostics/initialiser-failed",
@@ -3693,6 +3708,7 @@ test "every corpus unit gives the diagnostics its case expects" {
             "capabilities/host-commands-load-checks",   "capabilities/argument-labels-library",       "capabilities/argument-labels-load-checks",
             "libraries/needs-diamond",                  "reload/forbid-suspension",                   "libraries/ask-word-needs",
             "load-diagnostics/mode-and-arguments",      "builtins/literal-shapes",                    "functions/parameter-shapes",
+            "reload/replacement-private-suspension",
         })) continue;
         const toml = try dir.readFileAlloc(io, entry.path, a, .unlimited);
         const trace = dir.readFileAlloc(io, try std.fmt.allocPrint(a, "{s}/case.trace", .{case}), a, .unlimited) catch "";

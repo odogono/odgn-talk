@@ -820,6 +820,30 @@ describe('language server', () => {
       character: 3,
     });
   });
+  test("marks a Library's private Handlers that may suspend, and Handlers that wait through them", () => {
+    const { request, server } = setup('on demo\nend demo\n');
+    const library = 'file:///workspace/helper.talk';
+    const text =
+      'on hold\n  rest and wait\nend hold\nprivate on rest\n  wait 1 s\nend rest\nprivate on still\nend still\n';
+    server.configure({ sources: [{ uri: library, library: 'helper', text }] });
+    server.handle({
+      method: 'textDocument/didOpen',
+      params: { textDocument: { uri: library, text, version: 1 } },
+    });
+    const hints = request('textDocument/inlayHint', {
+      range: {
+        start: { line: 0, character: 0 },
+        end: { line: 8, character: 0 },
+      },
+      textDocument: { uri: library },
+    });
+    expect(hints.map(hint => hint.position)).toEqual([
+      { line: 0, character: 0 },
+      { line: 1, character: 2 },
+      { line: 3, character: 8 },
+      { line: 4, character: 2 },
+    ]);
+  });
   test("marks a Timeout Block's waits, and reports its load errors", () => {
     const { sent, request } = setup(
       'on demo\n with timeout of 5 s\n   wait 1 s\n   send ping to me and wait\n end timeout\nend demo\n',

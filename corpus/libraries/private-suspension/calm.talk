@@ -1,0 +1,7 @@
+-- calm.talk: loaded with forbidSuspension, it imports only what can't suspend.
+use double from helper
+
+on go
+  double 5
+  return it
+end go

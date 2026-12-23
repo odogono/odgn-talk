@@ -1,0 +1,42 @@
+# private-suspension: a Library's private Handlers and functions follow the
+# suspension rules of its exported ones, and an exported Handler that waits
+# only through a private one may suspend wherever it is imported (chapter 5,
+# Suspension Points; chapter 9; #2649).
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "io"
+name = "pause"
+mode = "suspending"
+result = "number"
+
+[[libraries]]
+name = "helper"
+version = "1"
+source = "helper.talk"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+grants = { io = { ops = ["pause"] } }
+
+[[scripts]]
+name = "calm"
+source = "calm.talk"
+forbidSuspension = true
+grants = { io = { ops = ["pause"] } }
+
+[[scripts]]
+name = "strict"
+source = "s.talk"
+forbidSuspension = true
+grants = { io = { ops = ["pause"] } }
+
+[[scripts]]
+name = "plain"
+source = "plain.talk"
+grants = { io = { ops = ["pause"] } }

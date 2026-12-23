@@ -6,6 +6,7 @@ import type { PathStep } from './lexer';
 import { grammar } from './generated/syntax';
 import {
   argumentPositions,
+  declared,
   hostCommands,
   toldLines,
   type Binding,
@@ -483,7 +484,7 @@ const words = (node: SemanticNode) =>
 
 /**
  * Convert a checked Source tree into its declarations. A selection inspects
- * each declaration's construct inside its optional Declaration/private wrapper,
+ * each declaration's construct inside its Declaration and `private` wrappers,
  * so callers needing only imports or Decision bodies avoid converting the rest.
  */
 export const viewSource = (
@@ -493,18 +494,9 @@ export const viewSource = (
   if (select) {
     root = {
       ...root,
-      children: root.children.filter(child => {
-        if (child.kind !== 'node') {
-          return false;
-        }
-        const first =
-          child.children[isToken(child.children[0], 'private') ? 1 : 0];
-        return select(
-          child.rule === 'Declaration' && first?.kind === 'node'
-            ? first
-            : child,
-        );
-      }),
+      children: root.children.filter(
+        child => child.kind === 'node' && select(declared(child)),
+      ),
     };
   }
   const built = new Map<SemanticNode, unknown>();
