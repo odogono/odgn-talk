@@ -119,6 +119,13 @@ export const fixtures: readonly {
     ),
   },
   {
+    id: 'missing-variant',
+    positive:
+      'shape Event is {type: "a"} or {type: "b"}\nfunction f e is an Event\nmatch e\nwhen {type: "a"} then return 1\nend match\nend f',
+    negative:
+      'shape Event is {type: "a"} or {type: "b"}\nfunction f e is an Event\nmatch e\nwhen {type: "a"} then return 1\nelse\nend match\nend f',
+  },
+  {
     id: 'unreachable-clause',
     positive: 'on demo x\nend demo\non demo 1\nend demo',
     negative: 'on demo x where x > 1\nend demo\non demo 1\nend demo',

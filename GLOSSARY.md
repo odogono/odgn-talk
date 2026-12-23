@@ -897,6 +897,18 @@ _Avoid_: schema (for a Shape), type (for a Shape)
 A Shape declared in a Script or Library with `shape Name is …`, in a readable spelling that lowers to Shape data. The name is a Constant holding that data, and `x is a Name` tests a value against it as `conforms` does.
 _Avoid_: type alias, schema
 
+**Tagged Union**:
+A Shape whose every alternative is a map with the same required key, the **Tag Key**, holding a different literal in each, as in `{type: "invoice", amount: GBP} or {type: "refund", reason: text}`.
+_Avoid_: discriminated union, sum type, enum
+
+**Variant**:
+One alternative of a Tagged Union, identified by its Tag. An alternative may be written in place or be another Named Shape.
+_Avoid_: case, branch (that belongs to `match`), subtype
+
+**Tag**:
+The literal a Variant holds under the Tag Key, such as `"refund"`, which tells it from the union's other Variants.
+_Avoid_: discriminator, type field
+
 **Mapping**:
 An ordered description of how selected input values are checked and transformed into a new map. Its rules combine Selection Paths, destination Value Paths and optional Shapes and transformation functions. The `map.transform` Library export executes a Mapping under [chapter 7](spec/07-libraries-and-the-standard-library.md#checked-mappings), returning complete output or diagnostics; its callbacks use restricted execution.
 _Avoid_: transforming Shape, changeset

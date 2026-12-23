@@ -23,6 +23,7 @@ import {
 import { settleLibraryExports } from './library-exports';
 import { isJoinHead, lintBindings } from './lint-bindings';
 import { lintOffers } from './lint-offers';
+import { lintVariants } from './lint-variants';
 import type { OfferIndex } from './offers';
 import {
   idiomAdvice,
@@ -33,6 +34,7 @@ import {
   type IdiomAdvice,
 } from './lint-idioms';
 export { idiomEdit } from './lint-idioms';
+export { missingVariantsEdit } from './lint-variants';
 import { grantDeclarations, type HostManifest } from './lsp/manifest';
 export { lintCatalogue } from './generated/lints';
 export { readManifest, type HostManifest } from './lsp/manifest';
@@ -558,6 +560,7 @@ export const lintSyntax = (
     Object.keys(options.checkOptions?.libraries ?? {}),
     options.checkOptions?.grants,
   );
+  lintVariants(bindings, emitAt);
   if (options.offers !== false) {
     lintOffers(
       bindings.root,

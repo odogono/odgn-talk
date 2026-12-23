@@ -15,7 +15,7 @@ import {
 import { builtinDocs } from '@northtalk/ts/session';
 import { suggestionActions } from './suggest';
 import { formatSource } from '../format';
-import { idiomEdit } from '../lint';
+import { idiomEdit, missingVariantsEdit } from '../lint';
 import {
   boundFuel,
   defaultFuelCaps,
@@ -1627,6 +1627,47 @@ const idiomActions = (analysis: Analysis, requested: Range) =>
           ]
         : [];
     });
+const missingVariantActions = (analysis: Analysis, requested: Range) => {
+  const { text, uri } = analysis.document;
+  return analysis.lints.flatMap(l => {
+    const range = rangeAt(text, l.span.start, l.span.end);
+    const edit =
+      l.id === 'missing-variant' && overlaps(range, requested)
+        ? missingVariantsEdit(
+            analysis.checked.tree,
+            analysis.syntax,
+            text,
+            l.span.start,
+          )
+        : undefined;
+    if (!edit) {
+      return [];
+    }
+    return [
+      {
+        title:
+          edit.count === 1
+            ? 'Add the missing branch'
+            : 'Add the missing branches',
+        kind: 'quickfix',
+        isPreferred: true,
+        diagnostics: analysis.diagnostics.filter(
+          d => d.code === l.id && d.range.start.line === range.start.line,
+        ),
+        edit: {
+          changes: {
+            [uri]: [
+              {
+                range: rangeAt(text, edit.start, edit.end),
+                newText: edit.newText,
+              },
+            ],
+          },
+        },
+      },
+    ];
+  });
+};
 // `wrong ask word` is reported only where the Operation declares the other
 // word, so its fix swaps `to` and `for` (ADR 0185).
 const askWordActions = (analysis: Analysis, requested: Range) => {
@@ -1759,6 +1800,7 @@ export const codeActions = (
   ...importClashActions(analysis, requested),
   ...askWordActions(analysis, requested),
   ...idiomActions(analysis, requested),
+  ...missingVariantActions(analysis, requested),
   ...suggestionActions(analysis, manifest, requested),
 ];
 

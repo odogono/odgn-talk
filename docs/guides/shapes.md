@@ -47,9 +47,9 @@ Notice the difference between `note: optional text` and `note: text or nothing` 
 
 A Named Shape may reference other Named Shapes declared above or below it in the same unit, or imported with `use` from a Library. Recursive Shapes (a Shape that reaches itself) are a load error (`bad shape`).
 
-## Discriminated unions
+## Tagged Unions
 
-Scalar literal fields combine with `or` to model tagged records cleanly:
+Scalar literal fields combine with `or` to make a Tagged Union, whose Variants are told apart by a literal under one shared key:
 
 ```talk
 shape Event is {type: "invoice", amount: GBP} or {type: "refund", reason: text}
@@ -63,6 +63,8 @@ on start args
   --> false
 end start
 ```
+
+When a function or Handler takes `e is an Event` and its `match e` has a branch for one Tag, the editor and `northtalk lint` warn about each Variant that no branch could match, and the editor can add the missing branches. So adding a Variant to `Event` points out the matches in that file that need updating. A `match` that means to ignore the rest says so with an `else`, which may be empty.
 
 ## Clause Shapes vs. Parameter Shapes
 
