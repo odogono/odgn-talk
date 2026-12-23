@@ -914,8 +914,8 @@ A Shape declared in a Script or Library with `shape Name is …`, in a readable 
 _Avoid_: type alias, schema
 
 **Literal Union**:
-A **Shape** whose alternatives are all scalar literals, possibly of different **Kinds**. For example, `optional ("ascending" or "descending")` and `"ascending" or "descending" or nothing` describe the same Literal Union.
-_Avoid_: enum, Tagged Union
+A **Shape** that offers a choice of scalar literals, possibly of different **Kinds**, and may also accept **Nothing**. For example, `optional ("ascending" or "descending")` and `"ascending" or "descending" or nothing` accept the same values.
+_Avoid_: enum
 
 **Tagged Union**:
 A Shape whose every alternative is a map with the same required key, the **Tag Key**, holding a different literal in each, as in `{type: "invoice", amount: GBP} or {type: "refund", reason: text}`.
