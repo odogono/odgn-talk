@@ -17,8 +17,9 @@ import {
   type SourceSpan,
   type SyntaxNode,
   type Value,
+  simpleFold,
 } from '@northtalk/ts';
-import { elements, first, unwrap } from './lint-bindings';
+import { child, elements, first, nodes, unwrap } from './lint-bindings';
 
 type ShapeMap = Extract<ShapeData, { map: unknown }>;
 type ShapeLiteral = Extract<ShapeData, { literal: unknown }>['literal'];
@@ -34,12 +35,9 @@ export type MissingVariants = {
   tags: string[];
 };
 
-const nodes = (node: SemanticNode) =>
-  node.children.filter((e): e is SemanticNode => e.kind === 'node');
+// A text literal is never syntax, whatever it holds, such as the Tag "-".
 const isToken = (e: SemanticElement | undefined, ...texts: string[]) =>
-  e?.kind === 'token' && texts.includes(e.text);
-const child = (node: SemanticNode, rule: SemanticNode['rule']) =>
-  nodes(node).find(e => e.rule === rule);
+  e?.kind === 'token' && e.type !== 'str' && texts.includes(e.text);
 const leavesOf = (node: SemanticNode) =>
   elements(node, true).filter(
     (e): e is SemanticName | SemanticToken => e.kind !== 'node',
@@ -66,20 +64,28 @@ const numeric = (neg: boolean, digits: string, unit?: string) => {
     return undefined;
   }
 };
-// `=`, or under `ignoring case` a superset of it: this only rules matches out.
 const equal = (a: Value, b: Value, ignoringCase: boolean) => {
-  if (a.equals(b)) {
-    return true;
-  }
   const x = a.asText();
   const y = b.asText();
-  if (!ignoringCase || x === undefined || y === undefined) {
-    return false;
-  }
-  return (
-    x.toLowerCase() === y.toLowerCase() || x.toUpperCase() === y.toUpperCase()
-  );
+  return ignoringCase && x !== undefined && y !== undefined
+    ? simpleFold(x) === simpleFold(y)
+    : a.equals(b);
 };
+// Text as its source spells it or, when that would break the line a fix or a
+// message puts it on, as one line of backtick text with escapes.
+// eslint-disable-next-line no-control-regex -- Controls are what this finds.
+const lineBreaking = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/;
+const onOneLine = (raw: string, value: string) =>
+  lineBreaking.test(raw)
+    ? `\`${value
+        .replaceAll(/[$\\`]/g, String.raw`\$&`)
+        .replaceAll('\n', String.raw`\n`)
+        .replaceAll('\r', String.raw`\r`)
+        .replaceAll(
+          new RegExp(lineBreaking, 'g'),
+          c => String.raw`\u${c.codePointAt(0)!.toString(16).padStart(4, '0')}`,
+        )}\``
+    : raw;
 
 // What a pattern asks for, as far as tooling can tell. Pins, Text, Binary and
 // Path Patterns depend on values or matcher rules, so they are `unknown`.
@@ -105,7 +111,8 @@ const patternOf = (node: SemanticNode): Pattern => {
       if (entry.rule === 'MapKey' && name) {
         const value = primary.children[i + 1];
         entries.set(name.text, {
-          key: name.kind === 'token' ? name.raw : name.text,
+          key:
+            name.kind === 'token' ? onOneLine(name.raw, name.text) : name.text,
           pattern: value?.kind === 'node' ? patternOf(value) : { k: 'unknown' },
         });
       } else if (entry.rule === 'Name' && name) {
@@ -118,7 +125,7 @@ const patternOf = (node: SemanticNode): Pattern => {
     return { k: 'list' };
   }
   const leaves = leavesOf(primary);
-  if (leaves.length === 1 && (head.kind === 'name' || head.text === '_')) {
+  if (leaves.length === 1 && (head.kind === 'name' || isToken(head, '_'))) {
     return { k: 'any' };
   }
   if (!leaves.every((e): e is SemanticToken => e.kind === 'token')) {
@@ -167,7 +174,10 @@ const shapesOf = (root: SemanticNode) => {
     }
     for (const leaf of leavesOf(inner)) {
       if (leaf.kind === 'token' && leaf.type === 'str') {
-        spellings.set(leaf.text, spellings.get(leaf.text) ?? leaf.raw);
+        spellings.set(
+          leaf.text,
+          spellings.get(leaf.text) ?? onOneLine(leaf.raw, leaf.text),
+        );
       }
     }
   }
@@ -519,7 +529,6 @@ export const missingVariantsEdit = (
   if (
     !ending ||
     !when ||
-    [key, ...tags].some(part => part.includes('\n')) ||
     // The checked tree leaves out a statement with a syntax error.
     hasError(syntax, match.span)
   ) {

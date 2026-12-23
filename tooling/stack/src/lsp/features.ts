@@ -15,7 +15,7 @@ import {
 import { builtinDocs } from '@northtalk/ts/session';
 import { suggestionActions } from './suggest';
 import { formatSource } from '../format';
-import { idiomEdit, missingVariantsEdit } from '../lint';
+import { idiomEdit, missingVariantsEdit, type Lint } from '../lint';
 import {
   boundFuel,
   defaultFuelCaps,
@@ -1583,76 +1583,32 @@ const idiomTitles = {
   'suggest-range-loop': 'Rewrite as repeat for each',
   'suggest-word-operator': 'Rewrite in words',
 } as const;
-const idiomActions = (analysis: Analysis, requested: Range) =>
-  analysis.lints
-    .filter(
-      l =>
-        l.id in idiomTitles &&
-        overlaps(
-          rangeAt(analysis.document.text, l.span.start, l.span.end),
-          requested,
-        ),
-    )
-    .flatMap(l => {
-      const edit = idiomEdit(
-        analysis.syntax,
-        analysis.document.text,
-        l.id,
-        l.span.start,
-      );
-      return edit
-        ? [
-            {
-              title: idiomTitles[l.id as keyof typeof idiomTitles],
-              kind: 'quickfix',
-              isPreferred: true,
-              diagnostics: analysis.diagnostics.filter(
-                d => d.code === l.id && d.range.start.line === l.span.line - 1,
-              ),
-              edit: {
-                changes: {
-                  [analysis.document.uri]: [
-                    {
-                      range: rangeAt(
-                        analysis.document.text,
-                        edit.start,
-                        edit.end,
-                      ),
-                      newText: edit.newText,
-                    },
-                  ],
-                },
-              },
-            },
-          ]
-        : [];
-    });
-const missingVariantActions = (analysis: Analysis, requested: Range) => {
+// The preferred quick fix for each requested Lint that `fix` can rewrite.
+const lintActions = (
+  analysis: Analysis,
+  requested: Range,
+  fix: (
+    lint: Lint,
+  ) =>
+    | { edit: { end: number; newText: string; start: number }; title: string }
+    | undefined,
+) => {
   const { text, uri } = analysis.document;
   return analysis.lints.flatMap(l => {
-    const range = rangeAt(text, l.span.start, l.span.end);
-    const edit =
-      l.id === 'missing-variant' && overlaps(range, requested)
-        ? missingVariantsEdit(
-            analysis.checked.tree,
-            analysis.syntax,
-            text,
-            l.span.start,
-          )
-        : undefined;
-    if (!edit) {
+    const found = overlaps(rangeAt(text, l.span.start, l.span.end), requested)
+      ? fix(l)
+      : undefined;
+    if (!found) {
       return [];
     }
+    const { edit, title } = found;
     return [
       {
-        title:
-          edit.count === 1
-            ? 'Add the missing branch'
-            : 'Add the missing branches',
+        title,
         kind: 'quickfix',
         isPreferred: true,
         diagnostics: analysis.diagnostics.filter(
-          d => d.code === l.id && d.range.start.line === range.start.line,
+          d => d.code === l.id && d.range.start.line === l.span.line - 1,
         ),
         edit: {
           changes: {
@@ -1668,6 +1624,37 @@ const missingVariantActions = (analysis: Analysis, requested: Range) => {
     ];
   });
 };
+const idiomActions = (analysis: Analysis, requested: Range) =>
+  lintActions(analysis, requested, l => {
+    const edit =
+      l.id in idiomTitles
+        ? idiomEdit(analysis.syntax, analysis.document.text, l.id, l.span.start)
+        : undefined;
+    return (
+      edit && { edit, title: idiomTitles[l.id as keyof typeof idiomTitles] }
+    );
+  });
+const missingVariantActions = (analysis: Analysis, requested: Range) =>
+  lintActions(analysis, requested, l => {
+    const edit =
+      l.id === 'missing-variant'
+        ? missingVariantsEdit(
+            analysis.checked.tree,
+            analysis.syntax,
+            analysis.document.text,
+            l.span.start,
+          )
+        : undefined;
+    return (
+      edit && {
+        edit,
+        title:
+          edit.count === 1
+            ? 'Add the missing branch'
+            : 'Add the missing branches',
+      }
+    );
+  });
 // `wrong ask word` is reported only where the Operation declares the other
 // word, so its fix swaps `to` and `for` (ADR 0185).
 const askWordActions = (analysis: Analysis, requested: Range) => {

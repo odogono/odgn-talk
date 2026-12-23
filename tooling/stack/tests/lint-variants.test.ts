@@ -38,6 +38,15 @@ const invoice = 'when {type: "invoice"} then return 1';
 const refund = 'when {type: "refund"} then return 2';
 const credit = 'when {type: "credit"} then return 3';
 
+/** The missing Tags when one branch names `tag`, `ignoring case`. */
+const folded = (a: string, b: string, tag: string) =>
+  missing(
+    matching(
+      [`when {type: "${tag}"} then return 1`],
+      `shape Event is {type: "${a}"} or {type: "${b}"}`,
+      'e ignoring case',
+    ),
+  );
 /** A Handler Clause with this head, matching `e`. */
 const handler = (head: string) =>
   lines(
@@ -82,14 +91,12 @@ const fix = (source: string) => {
   const { start, end } = edit!.range;
   expect(end).toEqual(start);
   expect(start.character).toBe(0);
-  const text = source.split('\n');
+  // Every line ending the protocol counts, a lone CR included.
+  const before = source.split(/(?<=\r\n|\r(?!\n)|\n)/).slice(0, start.line);
+  const at = before.join('').length;
   return {
     title: action.title,
-    text: [
-      ...text.slice(0, start.line),
-      ...edit!.newText.split('\n').slice(0, -1),
-      ...text.slice(start.line),
-    ].join('\n'),
+    text: source.slice(0, at) + edit!.newText + source.slice(at),
   };
 };
 
@@ -185,6 +192,20 @@ describe('missing-variant', () => {
     expect(
       missing(matching([invoice, upper], event, 'e ignoring case')),
     ).toEqual(['"credit"']);
+  });
+
+  test('folds case as the Core does, not as upper or lower case does', () => {
+    expect(folded('ςß', 'y', 'σẞ')).toEqual(['"y"']);
+    expect(folded('SS', 'ß', 'ss')).toEqual(['"ß"']);
+  });
+
+  test('reads a quoted Tag as text, whatever it holds', () => {
+    for (const tag of ['-', '{', '[', '_', '^', 'true', 'nothing']) {
+      const shape = `shape Event is {type: "${tag}"} or {type: "y"}`;
+      expect(
+        missing(matching([`when {type: "${tag}"} then return 1`], shape)),
+      ).toEqual(['"y"']);
+    }
   });
 
   test('needs a branch that names a Tag', () => {
@@ -467,6 +488,36 @@ describe('the missing-variant quick fix', () => {
     expect(fixed.title).toBe('Add the missing branch');
     expect(fixed.text).toContain('when {"event type": `say "b" now`} then');
     expect(missing(fixed.text)).toEqual([]);
+  });
+
+  test('writes a Tag or key with line breaks on one line', () => {
+    for (const [from, to] of [
+      // Raw text reads every line ending as `\n`.
+      ['\r', String.raw`\n`],
+      ['\n', String.raw`\n`],
+      ['\r\n', String.raw`\n`],
+      ['\u2028', String.raw`\u2028`],
+      ['\u0085', String.raw`\u0085`],
+    ] as const) {
+      const source = matching(
+        ['when {type: "x"} then return 1'],
+        `shape Event is {type: "x"} or {type: """a${from}b\`$\\{"""}`,
+      );
+      const tag = `\`a${to}b${String.raw`\``}${String.raw`\$`}${String.raw`\\`}{\``;
+      expect(missing(source)).toEqual([tag]);
+      const fixed = fix(source)!.text;
+      expect(fixed).toContain(
+        `    when {type: ${tag}} then\n      -- TODO: handle ${tag}\n  end match`,
+      );
+      // It loads, and the new branch matches the same text.
+      expect(missing(fixed)).toEqual([]);
+    }
+    const key = '"""k\ney"""';
+    const source = matching(
+      [`when {${key}: "x"} then return 1`],
+      `shape Event is {${key}: "x"} or {${key}: "y"}`,
+    );
+    expect(missing(fix(source)!.text)).toEqual([]);
   });
 
   test('changes neither loading nor behaviour', async () => {
