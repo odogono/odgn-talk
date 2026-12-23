@@ -218,6 +218,22 @@ test('another error or an exhausted limit never replaces the failure', () => {
   }
   expect(found).toContain('too many');
 
+  // A failure whose input can't be simpler says so.
+  writeFileSync(
+    join(dir, 'least.test.talk'),
+    [
+      'use assert, wholeNumbers from test',
+      'on testLeast',
+      '  ask harness to draw wholeNumbers(3, 9)',
+      '  assert(false)',
+      'end testLeast',
+      '',
+    ].join('\n'),
+  );
+  expect(run(['--only', 'testLeast', dir]).stdout).toContain(
+    '  failed on trial 1 of 100, seed 1; already the simplest input\n  drew 1: 3\n',
+  );
+
   const limit = run(['--only', 'testLimit', dir]).stdout;
   expect(limit).toContain('shop check ended limit fault (fuel)');
   expect(limit).toContain('  failed on trial 1 of 100, seed 1\n');
@@ -243,6 +259,13 @@ test('mistakes in a test fail it without being reduced', () => {
       '    say "ignored"',
       '  end try',
       'end testCaught',
+      'on testCaughtBackwards',
+      '  try',
+      '    ask harness to draw wholeNumbers(9, 1)',
+      '  catch problem',
+      '    say "ignored"',
+      '  end try',
+      'end testCaughtBackwards',
     ],
   );
   const { stdout } = run([dir]);
@@ -251,10 +274,56 @@ test('mistakes in a test fail it without being reduced', () => {
     `FAIL ${file}:3:3 testBackwards\n  shopTest testBackwards errored: {code: "invalid generator", capability: "harness", operation: "draw"}\n    wholeNumbers needs its least bound first\n`,
   );
   expect(stdout).toContain('{code: "draws too much"');
-  expect(stdout).toContain('testCaught draws too much');
+  expect(stdout).toContain(
+    'testCaught caught an error that fails it: draws too much',
+  );
+  expect(stdout).toContain(
+    'testCaughtBackwards caught an error that fails it: invalid generator',
+  );
+  // Neither has an input to replay: no choices, or too many.
   expect(stdout).not.toContain('replay:');
   expect(stdout).not.toContain('reduced');
-  expect(stdout).toEndWith('0 passed, 3 failed\n');
+  expect(stdout).toEndWith('0 passed, 4 failed\n');
+});
+
+test('a replay runs one test of one file and nothing else', () => {
+  const dir = basket();
+  // A Library whose Documentation Example fails.
+  const manifest = join(dir, 'host.talk-manifest.json');
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      kind: 'shop',
+      version: '1',
+      language: coreVersions.language,
+      grants: [],
+      libraries: [
+        {
+          name: 'broken',
+          source:
+            '--| > use one from broken\n--| > one()\n--| 2\nfunction one\n  return 1\nend one\n',
+        },
+      ],
+      messages: [],
+      objects: [],
+      objectKinds: [],
+    }),
+  );
+  const failing = run(['--manifest', manifest, '.'], dir).stdout;
+  expect(failing).toContain('0 passed, 2 failed');
+  copyFileSync(join(example, 'basket.talk'), join(dir, 'basket.talk'));
+  const replay = /replay: northtalk test (.*)/u.exec(failing)![1]!;
+  expect(run(replay.split(' '), dir)).toMatchObject({
+    code: 0,
+    stdout:
+      'ok basket.test.talk testReorderingKeepsTotal (replayed)\n1 passed, 0 failed\n',
+  });
+
+  mkdirSync(join(dir, 'more.test.talk'));
+  expect(run(['--replay', 'testA:1', 'more.test.talk'], dir)).toMatchObject({
+    code: 2,
+    stderr: '--replay needs one Test Script\n',
+  });
 });
 
 test('a replay that no longer fits fails, and bad options are refused', () => {

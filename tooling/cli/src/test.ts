@@ -132,7 +132,10 @@ export const runTests = async (
   if (manifest?.libraries.some(library => library.name === 'test')) {
     throw new Error('The Host Manifest may not name a Library test');
   }
-  const files = [...new Set(paths.flatMap(path => discover(path)))].sort();
+  // A replay is one test of one file, and nothing else.
+  const files = property.replay
+    ? paths
+    : [...new Set(paths.flatMap(path => discover(path)))].sort();
   let passed = 0;
   let failed = 0;
   const report = (ok: boolean, lines: string[]) => {
@@ -144,7 +147,8 @@ export const runTests = async (
     }
   };
   // Each manifest Library's Documentation Examples (ADR 0169).
-  for (const library of manifest?.libraries ?? []) {
+  const libraries = property.replay ? [] : (manifest?.libraries ?? []);
+  for (const library of libraries) {
     for (const example of docExamples(library.name, library.source)) {
       if (options.only && !example.name.includes(options.only)) {
         continue;
@@ -237,7 +241,11 @@ const propertyOptions = (
   if (only !== undefined || seed !== undefined || trials !== undefined) {
     throw new Error("--replay can't be used with --only, --seed or --trials");
   }
-  if (paths.length !== 1 || !paths[0]!.endsWith('.test.talk')) {
+  if (
+    paths.length !== 1 ||
+    !paths[0]!.endsWith('.test.talk') ||
+    !statSync(paths[0]!, { throwIfNoEntry: false })?.isFile()
+  ) {
     throw new Error('--replay needs one Test Script');
   }
   const parts = /^([^:]+):(\d+(?:\.\d+)*)$/u.exec(replay);
@@ -462,7 +470,9 @@ const testHandler = async (
     ? `; reduction stopped early after ${attempts} attempts`
     : attempts
       ? `; reduced in ${attempts} attempt${attempts > 1 ? 's' : ''}`
-      : '';
+      : outcome.failure && !draws.mistake
+        ? '; already the simplest input'
+        : '';
   const command = [
     'northtalk test',
     ...(manifestPath ? ['--manifest', quoted(manifestPath)] : []),
@@ -473,7 +483,10 @@ const testHandler = async (
   return failed(file, test, outcome, [
     `failed on trial ${trial} of ${trials}, seed ${seed}${reduction}`,
     ...drew(draws),
-    ...(draws.choices.length && !draws.overdrawn ? [`replay: ${command}`] : []),
+    // With no choices, there is no input: every run fails alike.
+    ...(draws.choices.length && draws.mistake !== 'draws too much'
+      ? [`replay: ${command}`]
+      : []),
   ]);
 };
 
@@ -629,9 +642,10 @@ class TestRun {
     if (!setup || this.request('setup')) {
       this.request(this.test.name);
     }
-    if (this.draws.overdrawn && !this.problems.length) {
-      // A Script caught the error `draw` raised.
-      this.problems.push({ text: `${this.test.name} draws too much` });
+    if (this.draws.mistake && !this.problems.length) {
+      this.problems.push({
+        text: `${this.test.name} caught an error that fails it: ${this.draws.mistake}`,
+      });
     }
     return this.problems;
   }

@@ -41,8 +41,11 @@ export const MAX_CHOICES = 10_000;
 /** The most Trials spent looking for one failure's Reduced Input. */
 export const MAX_ATTEMPTS = 500;
 
-/** Error Codes `draw` raises for a mistake in the test, never reduced. */
-const MISTAKES = new Set(['invalid generator', 'draws too much']);
+type GeneratorName =
+  'booleans' | 'decimals' | 'listOf' | 'mapOf' | 'oneOf' | 'wholeNumbers';
+
+/** Error Codes `draw` raises for a mistake in the test itself. */
+export type DrawMistake = 'draws too much' | 'invalid generator';
 
 /**
  * Picks a whole number from 0 to `most`, 0 giving the simplest value.
@@ -64,8 +67,11 @@ export class Draws {
   readonly values: Value[] = [];
   /** Every list drawn, for removing items. */
   readonly lists: DrawnList[] = [];
-  /** The Trial made more than `MAX_CHOICES` choices. */
-  overdrawn = false;
+  /**
+   * A mistake `draw` raised. It fails the Trial even if the test caught the
+   * Error, and is never reduced.
+   */
+  mistake: DrawMistake | undefined;
   /** `draw` was called, even if the Generator was invalid. */
   used = false;
   private misfit = false;
@@ -114,7 +120,12 @@ export class Draws {
   /** The value a Generator gives. Raises a Script error for a bad one. */
   draw(generator: Value): Value {
     this.used = true;
-    check(generator);
+    try {
+      check(generator);
+    } catch (error) {
+      this.mistake = 'invalid generator';
+      throw error;
+    }
     const value = this.value(generator);
     this.values.push(value);
     return value;
@@ -122,7 +133,7 @@ export class Draws {
 
   private choice(most: number, bounds: readonly number[] = [0, most]): number {
     if (this.choices.length >= MAX_CHOICES) {
-      this.overdrawn = true;
+      this.mistake = 'draws too much';
       throw new ScriptError(
         'draws too much',
         `A Trial may make at most ${MAX_CHOICES} choices`,
@@ -143,7 +154,7 @@ export class Draws {
   }
 
   private value(generator: Value): Value {
-    switch (generator.get('generator').asText()) {
+    switch (generator.get('generator').asText() as GeneratorName) {
       case 'wholeNumbers': {
         const { least, most } = boundsOf(generator);
         return dec(String(this.whole(least, most)));
@@ -173,7 +184,7 @@ export class Draws {
         this.lists.push(drawn);
         return list(...items);
       }
-      default:
+      case 'mapOf':
         return map(
           generator
             .get('fields')
@@ -256,16 +267,12 @@ const check = (generator: Value): void => {
   }
 };
 
-const boundsOf = (generator: Value): { least: number; most: number } => {
-  const name = generator.get('generator').asText()!;
-  const [least, most] = [generator.get('least'), generator.get('most')].map(
-    bound => scaled(bound, 0),
+const boundsOf = (generator: Value): { least: number; most: number } =>
+  scaledBounds(
+    generator,
+    0,
+    `${generator.get('generator').asText()!} needs whole numbers for its bounds`,
   );
-  if (least === undefined || most === undefined) {
-    return invalid(`${name} needs whole numbers for its bounds`);
-  }
-  return ordered(name, least, most);
-};
 
 const decimalsOf = (
   generator: Value,
@@ -274,29 +281,37 @@ const decimalsOf = (
   if (places === undefined || places < 0 || places > 15) {
     return invalid('decimals needs 0 to 15 decimal places');
   }
-  const [least, most] = [generator.get('least'), generator.get('most')].map(
-    bound => scaled(bound, places),
-  );
-  if (least === undefined || most === undefined) {
-    return invalid(
+  return {
+    ...scaledBounds(
+      generator,
+      places,
       `decimals needs bounds with at most ${places} decimal places`,
-    );
-  }
-  return { ...ordered('decimals', least, most), places };
+    ),
+    places,
+  };
 };
 
-const ordered = (name: string, least: number, most: number) => {
+// A Generator's bounds as counts of steps of `places` decimal places.
+const scaledBounds = (generator: Value, places: number, inexact: string) => {
+  const name = generator.get('generator').asText()!;
+  const least = scaled(generator.get('least'), places);
+  const most = scaled(generator.get('most'), places);
+  if (least === undefined || most === undefined) {
+    return invalid(inexact);
+  }
+  if (![least, most, most - least].every(Number.isSafeInteger)) {
+    return invalid(
+      `${name} needs smaller bounds${places ? ' or fewer decimal places' : ''}`,
+    );
+  }
   if (least > most) {
     return invalid(`${name} needs its least bound first`);
-  }
-  if (!Number.isSafeInteger(most - least)) {
-    return invalid(`${name} needs bounds that are closer together`);
   }
   return { least, most };
 };
 
 // A number as a count of steps of `places` decimal places, or undefined if it
-// isn't one exactly.
+// isn't a whole count. One past 2^53 - 1 is inexact, so callers check.
 const scaled = (value: Value, places: number): number | undefined => {
   const parts = /^(-?)(\d+)(?:\.(\d+))?$/u.exec(
     value.asDecimal()?.toString() ?? '',
@@ -306,9 +321,6 @@ const scaled = (value: Value, places: number): number | undefined => {
     return undefined;
   }
   const count = Number(`${parts[2]}${fraction.padEnd(places, '0')}`);
-  if (!Number.isSafeInteger(count)) {
-    return undefined;
-  }
   return parts[1] && count ? -count : count;
 };
 
@@ -355,14 +367,11 @@ export type TrialOutcome = {
   ok: boolean;
 };
 
-/** A failure's identity, or undefined for a mistake that isn't reduced. */
+/** An Error's identity, or undefined if the Core gave it no position. */
 export const failureOf = (
   code: string,
   at: { col: number; line: number; unit: string } | undefined,
-): string | undefined =>
-  at && !MISTAKES.has(code)
-    ? JSON.stringify([code, at.unit, at.line, at.col])
-    : undefined;
+): string | undefined => at && JSON.stringify([code, at.unit, at.line, at.col]);
 
 export type PropertyResult<T> = {
   /** Trials spent on reduction. */
@@ -434,7 +443,7 @@ const reduce = async <T extends TrialOutcome>(
     tried.add(draws.choices.join('.'));
     if (
       result.failure !== outcome.failure ||
-      draws.overdrawn ||
+      draws.mistake ||
       !simpler(draws.choices, best.draws.choices)
     ) {
       return false;
@@ -500,7 +509,7 @@ const reduce = async <T extends TrialOutcome>(
   };
 
   let before: Draws | undefined;
-  while (outcome.failure && !first.overdrawn && before !== best.draws) {
+  while (outcome.failure && !first.mistake && before !== best.draws) {
     before = best.draws;
     // Outer lists are recorded after the lists inside them.
     for (let i = best.draws.lists.length - 1; i >= 0; i--) {

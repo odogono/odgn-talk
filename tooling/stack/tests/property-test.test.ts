@@ -31,8 +31,8 @@ const numbers = (value: Value) =>
   );
 
 const options = { seed: '1', test: 'testIt', trials: 100 };
-// A property that fails, always in the same way, when `holds` is false.
-const property =
+// A Property Test that fails, always in the same way, when `holds` is false.
+const propertyTest =
   (of: Value, holds: (value: Value) => boolean) =>
   (draws: Draws): TrialOutcome =>
     holds(draws.draw(of)) ? { ok: true } : { ok: false, failure: 'same' };
@@ -119,7 +119,39 @@ test('a malformed Generator is refused, even inside an empty list', () => {
     }
     expect(code).toBe('invalid generator');
     expect(draws.used).toBe(true);
+    expect(draws.mistake).toBe('invalid generator');
   }
+});
+
+const draw = (of: Value) => () => Draws.near([]).draw(of);
+
+test('bounds past what a number holds exactly say so', () => {
+  expect(draw(decimals('0', '100', '15'))).toThrow(
+    'decimals needs smaller bounds or fewer decimal places',
+  );
+  expect(draw(whole('0', '9007199254740992'))).toThrow(
+    'wholeNumbers needs smaller bounds',
+  );
+  expect(draw(decimals('0', '0.001', '2'))).toThrow(
+    'decimals needs bounds with at most 2 decimal places',
+  );
+  expect(draw(decimals('0', '9', '15'))().toString()).toBe('0');
+});
+
+test('a mistake is not reduced, even when the test caught it', async () => {
+  const result = await runTrials(draws => {
+    const n = Number(draws.draw(whole('1', '1000')).toString());
+    if (n > 5) {
+      try {
+        draws.draw(whole('9', '1'));
+      } catch {
+        // Caught, as a Script may.
+      }
+    }
+    return draws.mistake ? { ok: false, failure: 'same' } : { ok: true };
+  }, options);
+  expect(result.draws.mistake).toBe('invalid generator');
+  expect(result.attempts).toBe(0);
 });
 
 test('a Trial that makes too many choices is refused', () => {
@@ -127,7 +159,7 @@ test('a Trial that makes too many choices is refused', () => {
   expect(() => draws.draw(listOf(whole('0', '1'), 0, MAX_CHOICES))).toThrow(
     `at most ${MAX_CHOICES} choices`,
   );
-  expect(draws.overdrawn).toBe(true);
+  expect(draws.mistake).toBe('draws too much');
 });
 
 test('a test that draws nothing runs once', async () => {
@@ -142,20 +174,20 @@ test('a test that draws nothing runs once', async () => {
 
 test('reduction finds the least number and the shortest list', async () => {
   const number = await runTrials(
-    property(whole('0', '1000000'), v => Number(v.toString()) < 4321),
+    propertyTest(whole('0', '1000000'), v => Number(v.toString()) < 4321),
     options,
   );
   expect(number.draws.values.join()).toBe('4321');
 
   const negative = await runTrials(
-    property(whole('-1000', '10'), v => Number(v.toString()) > -77),
+    propertyTest(whole('-1000', '10'), v => Number(v.toString()) > -77),
     options,
   );
   expect(negative.draws.values.join()).toBe('-77');
 
   // Only one item matters, wherever it is.
   const item = await runTrials(
-    property(listOf(whole('0', '99'), 0, 30), v =>
+    propertyTest(listOf(whole('0', '99'), 0, 30), v =>
       numbers(v).every(n => n < 50),
     ),
     options,
@@ -164,7 +196,7 @@ test('reduction finds the least number and the shortest list', async () => {
 
   // Two equal items have to change together.
   const equal = await runTrials(
-    property(listOf(whole('0', '20'), 0, 30), v => {
+    propertyTest(listOf(whole('0', '20'), 0, 30), v => {
       const large = numbers(v).filter(n => n > 4);
       return new Set(large).size === large.length;
     }),
@@ -207,9 +239,6 @@ test('a failure with no identity is not reduced', async () => {
     options,
   );
   expect(result).toMatchObject({ attempts: 0, exhausted: false });
-  expect(
-    failureOf('invalid generator', { unit: 'a', line: 1, col: 1 }),
-  ).toBeUndefined();
   expect(failureOf('bad', undefined)).toBeUndefined();
 });
 
@@ -232,7 +261,7 @@ test('reduction stops at its budget with the simplest failure so far', async () 
 test('a replay makes exactly the choices given, or does not fit', async () => {
   const of = listOf(whole('0', '99'), 0, 5);
   const failed = await runTrials(
-    property(of, v => numbers(v).every(n => n < 50)),
+    propertyTest(of, v => numbers(v).every(n => n < 50)),
     options,
   );
   const again = Draws.replay(failed.draws.choices);
