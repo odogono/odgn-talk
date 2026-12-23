@@ -301,10 +301,10 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 
 ## Testing user Scripts
 
-- Implementation: [Test runner](../../tooling/cli/src/test.ts) over the public Group API
-- Rules: [Testing Scripts](../../tooling/cli/README.md#testing-scripts), [ADR 0056](../../docs/adr/0056-user-scripts-are-tested-by-a-black-box-test-script.md)
-- Tests and cases: [CLI tests](../../tooling/cli/tests/cli.test.ts)
-- First check: `bun test tooling/cli/tests/cli.test.ts`
+- Implementation: [Test runner](../../tooling/cli/src/test.ts) over the public Group API; [Property Tests](../../tooling/stack/src/property-test.ts), whose `Draws` makes and replays choices and whose `runTrials` runs the Trials and finds the Reduced Input
+- Rules: [Testing Scripts](../../tooling/cli/README.md#testing-scripts), [ADR 0056](../../docs/adr/0056-user-scripts-are-tested-by-a-black-box-test-script.md), [ADR 0215](../../docs/adr/0215-a-test-handler-that-draws-values-is-a-property-test.md)
+- Tests and cases: [CLI tests](../../tooling/cli/tests/cli.test.ts), [Property Test reports and replay](../../tooling/cli/tests/property-tests.test.ts), [Generators and reduction](../../tooling/stack/tests/property-test.test.ts), [the worked example](../../examples/property-tests/)
+- First check: `bun test tooling/cli/tests/cli.test.ts tooling/cli/tests/property-tests.test.ts tooling/stack/tests/property-test.test.ts`
 
 ## Live debugging
 

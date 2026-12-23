@@ -6,6 +6,7 @@ when:
         - 'impl/ts/**'
         - 'impl/testdata/**'
         - 'tooling/**'
+        - 'examples/property-tests/**'
         - 'bench/ts/**'
         - 'corpus/**'
         - 'tools/**'

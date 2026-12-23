@@ -1,7 +1,8 @@
 // `northtalk test`: run each Test Handler in a Test Script against the Scripts
 // beside it, and replay each Session Transcript (ADR 0056) and each
 // Documentation Example of the manifest's Libraries (ADR 0169) and of the
-// Scripts' Handlers (ADR 0170). Tooling, so
+// Scripts' Handlers (ADR 0170). A Test Handler that draws values is a Property
+// Test, run for several Trials (ADR 0215). Tooling, so
 // nothing here is normative; it drives the Core only through its public API.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -40,6 +41,16 @@ import {
   toValue,
 } from '@northtalk/ts';
 import { sourceForm } from '@northtalk/ts/debug';
+import {
+  DEFAULT_SEED,
+  DEFAULT_TRIALS,
+  Draws,
+  failureOf,
+  GENERATOR_LIBRARY,
+  MAX_TRIALS,
+  runTrials,
+  type TrialOutcome,
+} from '@northtalk/tooling/property-test';
 import { calendar, locale } from '@northtalk/tooling/builtins';
 import {
   describeMismatches,
@@ -74,11 +85,19 @@ const MAX_STEPS = 10_000;
 const FOREVER_MS = 2_147_483_647;
 const IDENTIFIER = /^[A-Z_a-z]\w*$/u;
 
-export type TestOptions = { manifest?: string; only?: string };
+export type TestOptions = {
+  manifest?: string;
+  only?: string;
+  /** `<test>:<choices>`, one failing Trial to run again (ADR 0215). */
+  replay?: string;
+  seed?: string;
+  trials?: string;
+};
 
 type Test = TestHandler;
 type Location = { col: number; file: string; line: number };
-type Problem = { at?: Location; text: string };
+type Problem = { at?: Location; failure?: string; text: string };
+type ScriptFile = { file: string; name: string; source: string };
 type Stub = { error?: Value; value?: Value };
 type Timer = {
   args: Value[];
@@ -93,6 +112,7 @@ export const runTests = async (
   paths: readonly string[],
   options: TestOptions = {},
 ): Promise<number> => {
+  const property = propertyOptions(paths, options);
   const manifest = options.manifest
     ? readManifest(readFileSync(options.manifest, 'utf8'))
     : null;
@@ -163,7 +183,7 @@ export const runTests = async (
       }
       continue;
     }
-    for (const outcome of testScript(file, manifest, options.only)) {
+    for (const outcome of await testScript(file, manifest, property)) {
       report(outcome.ok, outcome.lines);
     }
   }
@@ -173,6 +193,59 @@ export const runTests = async (
   }
   console.log(`${passed} passed, ${failed} failed`);
   return failed ? 1 : 0;
+};
+
+// How Property Tests run (ADR 0215), and which Test Handlers do.
+type PropertyOptions = {
+  manifestPath: string | undefined;
+  only: string | undefined;
+  replay: { choices: number[]; test: string } | undefined;
+  seed: string;
+  trials: number;
+};
+
+const propertyOptions = (
+  paths: readonly string[],
+  { manifest, only, replay, seed, trials }: TestOptions,
+): PropertyOptions => {
+  if (
+    seed !== undefined &&
+    (!/^\d+$/u.test(seed) || BigInt(seed) >= 2n ** 64n)
+  ) {
+    throw new Error(`--seed needs a whole number below 2^64, not ${seed}`);
+  }
+  if (
+    trials !== undefined &&
+    (!/^\d+$/u.test(trials) ||
+      Number(trials) < 1 ||
+      Number(trials) > MAX_TRIALS)
+  ) {
+    throw new Error(
+      `--trials needs a whole number from 1 to ${MAX_TRIALS}, not ${trials}`,
+    );
+  }
+  const options = {
+    manifestPath: manifest,
+    only,
+    replay: undefined,
+    seed: seed === undefined ? DEFAULT_SEED : String(BigInt(seed)),
+    trials: trials === undefined ? DEFAULT_TRIALS : Number(trials),
+  };
+  if (replay === undefined) {
+    return options;
+  }
+  if (only !== undefined || seed !== undefined || trials !== undefined) {
+    throw new Error("--replay can't be used with --only, --seed or --trials");
+  }
+  if (paths.length !== 1 || !paths[0]!.endsWith('.test.talk')) {
+    throw new Error('--replay needs one Test Script');
+  }
+  const parts = /^([^:]+):(\d+(?:\.\d+)*)$/u.exec(replay);
+  const choices = parts?.[2]?.split('.').map(Number) ?? [];
+  if (!parts || !choices.every(Number.isSafeInteger)) {
+    throw new Error('--replay needs the <test>:<choices> a failure printed');
+  }
+  return { ...options, replay: { test: parts[1]!, choices } };
 };
 
 // Test Scripts, Session Transcripts, Folio Projects and the Scripts whose
@@ -274,11 +347,12 @@ const folioTests = async (
 };
 
 // Every Test Handler in one Test Script, each in a fresh Group.
-const testScript = (
+const testScript = async (
   file: string,
   manifest: HostManifest | null,
-  only: string | undefined,
-): Outcome[] => {
+  options: PropertyOptions,
+): Promise<Outcome[]> => {
+  const { only, replay } = options;
   const source = readFileSync(file, 'utf8');
   const parsed = parseSource(source);
   if (!parsed.tree) {
@@ -291,7 +365,14 @@ const testScript = (
     ];
   }
   const { setup, tests } = testHandlersOf(parsed.tree);
-  const chosen = tests.filter(t => !only || `${file} ${t.name}`.includes(only));
+  const chosen = tests.filter(t =>
+    replay
+      ? t.name === replay.test
+      : !only || `${file} ${t.name}`.includes(only),
+  );
+  if (replay && !chosen.length) {
+    throw new Error(`${file} has no test named ${replay.test}`);
+  }
   if (!chosen.length) {
     return [];
   }
@@ -329,32 +410,120 @@ const testScript = (
       ];
     }
   }
-  return chosen.map(test => {
-    const run = new TestRun(
-      manifest,
-      [...scripts, { name: testName, file, source }],
-      testName,
-      test,
+  const outcomes: Outcome[] = [];
+  for (const test of chosen) {
+    const run = (draws: Draws): Trial => {
+      const trial = new TestRun(
+        manifest,
+        [...scripts, { name: testName, file, source }],
+        testName,
+        test,
+        draws,
+      );
+      const problems = trial.run(setup);
+      return {
+        ok: !problems.length,
+        failure: problems[0]?.failure,
+        output: trial.output,
+        problems,
+      };
+    };
+    outcomes.push(
+      replay
+        ? replayTrial(file, test, run, replay.choices)
+        : await testHandler(file, test, run, options),
     );
-    const problems = run.run(setup);
-    const label = `${file} ${test.name}`;
-    if (!problems.length) {
-      return { ok: true, lines: [`ok ${label}`] };
-    }
-    const at = problems.find(p => p.at)?.at ?? {
-      file,
-      line: test.line,
-      col: test.col,
-    };
-    return {
-      ok: false,
-      lines: [
-        `FAIL ${at.file}:${at.line}:${at.col} ${test.name}`,
-        ...indent(problems.flatMap(p => p.text.split('\n'))),
-        ...run.output.map(line => `  | ${line}`),
-      ],
-    };
-  });
+  }
+  return outcomes;
+};
+
+// One run of a Test Handler: an ordinary test, or a Property Test's Trial.
+type Trial = TrialOutcome & { output: string[]; problems: Problem[] };
+
+// One Test Handler, run for several Trials if it draws values.
+const testHandler = async (
+  file: string,
+  test: Test,
+  run: (draws: Draws) => Trial,
+  { manifestPath, seed, trials }: PropertyOptions,
+): Promise<Outcome> => {
+  const result = await runTrials(run, { seed, trials, test: test.name });
+  const { attempts, draws, exhausted, outcome, trial } = result;
+  if (outcome.ok) {
+    const count = draws.used
+      ? ` (${trials} trial${trials > 1 ? 's' : ''})`
+      : '';
+    return { ok: true, lines: [`ok ${file} ${test.name}${count}`] };
+  }
+  if (!draws.used) {
+    return failed(file, test, outcome);
+  }
+  const reduction = exhausted
+    ? `; reduction stopped early after ${attempts} attempts`
+    : attempts
+      ? `; reduced in ${attempts} attempt${attempts > 1 ? 's' : ''}`
+      : '';
+  const command = [
+    'northtalk test',
+    ...(manifestPath ? ['--manifest', quoted(manifestPath)] : []),
+    '--replay',
+    quoted(`${test.name}:${draws.choices.join('.')}`),
+    quoted(file),
+  ].join(' ');
+  return failed(file, test, outcome, [
+    `failed on trial ${trial} of ${trials}, seed ${seed}${reduction}`,
+    ...drew(draws),
+    ...(draws.choices.length && !draws.overdrawn ? [`replay: ${command}`] : []),
+  ]);
+};
+
+// The one Trial a replay command names.
+const replayTrial = (
+  file: string,
+  test: Test,
+  run: (draws: Draws) => Trial,
+  choices: readonly number[],
+): Outcome => {
+  const draws = Draws.replay(choices);
+  const outcome = run(draws);
+  if (!draws.fits) {
+    const text = `the replay doesn't fit the values ${test.name} draws, which must have changed`;
+    return failed(file, test, { output: [], problems: [{ text }] });
+  }
+  return outcome.ok
+    ? { ok: true, lines: [`ok ${file} ${test.name} (replayed)`] }
+    : failed(file, test, outcome, drew(draws));
+};
+
+const drew = (draws: Draws) =>
+  draws.values.map((value, i) => `drew ${i + 1}: ${sourceForm(value)}`);
+
+// A word for a POSIX shell.
+const quoted = (word: string) =>
+  /^[\w%+,./:=@-]+$/u.test(word)
+    ? word
+    : `'${word.replaceAll("'", String.raw`'\''`)}'`;
+
+const failed = (
+  file: string,
+  test: Test,
+  { output, problems }: Pick<Trial, 'output' | 'problems'>,
+  notes: readonly string[] = [],
+): Outcome => {
+  const at = problems.find(p => p.at)?.at ?? {
+    file,
+    line: test.line,
+    col: test.col,
+  };
+  return {
+    ok: false,
+    lines: [
+      `FAIL ${at.file}:${at.line}:${at.col} ${test.name}`,
+      ...indent(problems.flatMap(p => p.text.split('\n'))),
+      ...indent(notes),
+      ...output.map(line => `  | ${line}`),
+    ],
+  };
 };
 
 // One test: a fresh Group of the Scripts under test and the Test Script, with
@@ -382,9 +551,10 @@ class TestRun {
 
   constructor(
     private readonly manifest: HostManifest | null,
-    scripts: { file: string; name: string; source: string }[],
+    scripts: ScriptFile[],
     private readonly testName: string,
     private readonly test: Test,
+    private readonly draws: Draws,
   ) {
     this.group = newGroup({
       name: 'test',
@@ -456,10 +626,13 @@ class TestRun {
     if (this.loadFailed) {
       return this.problems;
     }
-    if (setup && !this.request('setup')) {
-      return this.problems;
+    if (!setup || this.request('setup')) {
+      this.request(this.test.name);
     }
-    this.request(this.test.name);
+    if (this.draws.overdrawn && !this.problems.length) {
+      // A Script caught the error `draw` raised.
+      this.problems.push({ text: `${this.test.name} draws too much` });
+    }
     return this.problems;
   }
 
@@ -546,6 +719,7 @@ class TestRun {
           ...fields.filter(([k]) => k !== 'at'),
         ]);
         const at = errorAt(r.error.data) ?? r.at;
+        const failure = failureOf(r.error.code, at);
         // A failed assertion's expected and actual can be pasted back as source.
         const shown =
           r.error.code === 'assertion failed'
@@ -553,6 +727,7 @@ class TestRun {
             : error.toString();
         this.problems.push({
           ...(at ? { at: this.location(at) } : {}),
+          ...(failure ? { failure } : {}),
           text: `${who} errored: ${shown}${
             r.error.message ? `\n  ${r.error.message}` : ''
           }`,
@@ -595,7 +770,7 @@ class TestRun {
 
   private libraries(declarations: GrantDecls): Library[] {
     const sources = [
-      { name: 'test', source: TEST_LIBRARY },
+      { name: 'test', source: `${TEST_LIBRARY}\n${GENERATOR_LIBRARY}` },
       ...(this.manifest?.libraries ?? []),
     ];
     // A Library compiles once each Library it imports has, so in any order.
@@ -879,6 +1054,13 @@ class TestRun {
         cost: { fuel: 0 },
         do: (_call, op) =>
           list(...(this.calls.get(mockedOperation(manifest, op)) ?? [])),
+      },
+      draw: {
+        mode: 'immediate',
+        args: [shape.any],
+        result: shape.any,
+        cost: { fuel: 0 },
+        do: (_call, generator) => this.draws.draw(generator),
       },
       advance: {
         mode: 'suspending',

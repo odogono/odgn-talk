@@ -15,6 +15,7 @@
     "./dictionary": "./src/dictionary.ts",
     "./session-driver": "./src/session-driver.ts",
     "./test-script": "./src/test-script.ts",
+    "./property-test": "./src/property-test.ts",
     "./worker-supervisor": "./src/worker-supervisor.ts",
     "./save-diff": "./src/save-diff.ts",
     "./mismatches": "./src/mismatches.ts"

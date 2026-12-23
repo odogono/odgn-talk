@@ -1,0 +1,10 @@
+-- Totals a basket, whose items each have a price and a quantity. A basket
+-- that comes to more than 50 gets 10% off.
+on total items
+  put 0 into sum
+  repeat for each item in items
+    add item's price * item's quantity to sum
+  end repeat
+  if sum > 50 then return sum * 0.9
+  return sum
+end total

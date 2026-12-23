@@ -22,8 +22,10 @@ const usage = `Usage:
   northtalk fmt [--check] -                read source from stdin
   northtalk lint [--manifest <file>] <file>...
                                           print Lints
-  northtalk test [--manifest <file>] [--only <text>] [<path>…]
+  northtalk test [--manifest <file>] [--only <text>] [--seed <n>] [--trials <n>] [<path>…]
                                           run Test Scripts and Transcripts
+  northtalk test [--manifest <file>] --replay <test>:<choices> <file.test.talk>
+                                          rerun a Property Test's failing input
   northtalk diff-save [--first] [--json] <a> <b>
                                           where two saves differ
   northtalk dump-save [--json] <save>      a save as a tree`;
@@ -49,6 +51,14 @@ const isScriptFile = (arg: string | undefined): arg is string =>
   !commands.has(arg) &&
   (arg.endsWith('.talk') ||
     statSync(arg, { throwIfNoEntry: false })?.isFile() === true);
+
+// What each option takes, when that isn't a file.
+const optionValues = new Map([
+  ['--only', 'some text'],
+  ['--replay', 'the <test>:<choices> a failure printed'],
+  ['--seed', 'a whole number'],
+  ['--trials', 'a whole number'],
+]);
 
 const portOf = (value: string | undefined): number => {
   const port = Number(value);
@@ -102,9 +112,7 @@ const main = async (args: string[]): Promise<number> => {
     }
     const value = rest[i + 1];
     if (value === undefined || value.startsWith('--')) {
-      throw new Error(
-        `${name} needs ${name === '--only' ? 'some text' : 'a file'}`,
-      );
+      throw new Error(`${name} needs ${optionValues.get(name) ?? 'a file'}`);
     }
     rest.splice(i, 2);
     return value;
@@ -168,11 +176,20 @@ const main = async (args: string[]): Promise<number> => {
   if (command === 'test') {
     const manifest = option('--manifest');
     const only = option('--only');
+    const seed = option('--seed');
+    const trials = option('--trials');
+    const replayed = option('--replay');
     if (rest.some(arg => arg.startsWith('--'))) {
       throw new Error(usage);
     }
     const { runTests } = await import('./test');
-    return await runTests(rest.length ? rest : ['.'], { manifest, only });
+    return await runTests(rest.length ? rest : ['.'], {
+      manifest,
+      only,
+      seed,
+      trials,
+      replay: replayed,
+    });
   }
   if (command === 'diff-save' || command === 'dump-save') {
     const flags = new Set(rest.filter(arg => arg.startsWith('-')));
