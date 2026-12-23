@@ -19,7 +19,7 @@ const indexes = new WeakMap<WorkspaceSnapshot, OfferIndex>();
 export const offerIndex = (all: WorkspaceSnapshot): OfferIndex => {
   let index = indexes.get(all);
   if (!index) {
-    index = new OfferIndex(name => all.library(name)?.checked.tree.root);
+    index = new OfferIndex(all.libraryRoot);
     indexes.set(all, index);
   }
   return index;
@@ -41,7 +41,7 @@ export const addLibraryLints = (all: WorkspaceSnapshot) => {
       analysis.syntax,
       analysis.checked.tree,
       offerIndex(all),
-      name => all.library(name)?.checked.tree.root,
+      all.libraryRoot,
     );
     if (!lints.length) {
       continue;

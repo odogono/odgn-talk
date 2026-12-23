@@ -1644,7 +1644,7 @@ const missingVariantActions = (
       l.id === 'missing-variant'
         ? missingVariantsEdit(
             analysis.checked.tree,
-            name => all.library(name)?.checked.tree.root,
+            all.libraryRoot,
             analysis.syntax,
             analysis.document.text,
             l.span.start,

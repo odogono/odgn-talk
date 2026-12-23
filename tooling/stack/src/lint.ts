@@ -23,8 +23,8 @@ import {
 import { settleLibraryExports } from './library-exports';
 import { isJoinHead, lintBindings } from './lint-bindings';
 import { lintOffers } from './lint-offers';
-import { lintVariants, type LibraryRoot } from './lint-variants';
-import type { OfferIndex } from './offers';
+import { lintVariants } from './lint-variants';
+import type { LibraryRoots, OfferIndex } from './offers';
 import {
   idiomAdvice,
   kindComparison,
@@ -48,17 +48,16 @@ export type Lint = {
   span: SourceSpan;
 };
 export type LintOptions = {
+  /**
+   * Whether to run the Lints that read the bodies of the Standard Library's
+   * and the manifest's Libraries. True by default. A workspace runs them
+   * itself, with `lintAcrossLibraries`.
+   */
+  acrossLibraries?: boolean;
   /** Bindings already checked from this syntax tree, for editor callers. */
   bindings?: SemanticTree;
   checkOptions?: CheckOptions;
   manifest?: HostManifest | null;
-  /**
-   * The Recovery Offers to check choices against: the workspace's index, or
-   * `false` to skip those Lints and `missing-variant`, which also reads the
-   * Libraries' bodies. By default, the Standard Library's and the
-   * manifest's Libraries' (#2473).
-   */
-  offers?: OfferIndex | false;
 };
 
 const standardRoots = new Map<string, SemanticNode>();
@@ -561,15 +560,16 @@ export const lintSyntax = (
     Object.keys(options.checkOptions?.libraries ?? {}),
     options.checkOptions?.grants,
   );
-  if (options.offers !== false) {
+  if (options.acrossLibraries !== false) {
     const library = libraryRoots(options.manifest);
     lintVariants(bindings, library, emitAt);
-    lintOffers(bindings.root, options.offers ?? library, emitAt);
+    lintOffers(bindings.root, library, emitAt);
   }
   return sorted(lints);
 };
 
-const sorted = (lints: Lint[]) =>
+/** Lints in the order every tool prints them. */
+export const sorted = (lints: Lint[]) =>
   lints.sort((a, b) => a.span.start - b.span.start || a.id.localeCompare(b.id));
 
 /**
@@ -581,7 +581,7 @@ export const lintAcrossLibraries = (
   tree: SyntaxNode,
   bindings: SemanticTree,
   offers: OfferIndex,
-  library: LibraryRoot,
+  library: LibraryRoots,
 ): Lint[] => {
   const { lints, emitAt } = emitter(tree);
   lintVariants(bindings, library, emitAt);

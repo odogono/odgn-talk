@@ -18,6 +18,7 @@ import {
 } from '@northtalk/ts';
 import { settleLibraryExports, type LibraryExports } from '../library-exports';
 import { lintSyntax, type Lint } from '../lint';
+import type { LibraryRoots } from '../offers';
 import { addSendLints } from './interface';
 import { addLibraryLints } from './offers';
 import { grantDeclarations, type HostManifest } from './manifest';
@@ -238,6 +239,10 @@ export class WorkspaceSnapshot extends Map<string, Analysis> {
     return this.#libraries.get(name);
   }
 
+  /** The checked root of the Library `name`. */
+  readonly libraryRoot: LibraryRoots = name =>
+    this.library(name)?.checked.tree.root;
+
   /**
    * An edited copy of a document, for completion probes that repair the text
    * being typed: its recovering parse, and a check of it as the document
@@ -331,11 +336,21 @@ const importNames = new WeakMap<SemanticResult, string[]>();
 const summaryKey = (imports: readonly string[], libraries: LibraryExports) =>
   JSON.stringify(imports.map(name => libraries[name] ?? null));
 
+type AnalyzeOptions = {
+  /**
+   * Whether to load each unit that checks cleanly, which runs its
+   * initialisers with no Fuel limit. The editor shows what they give; no Lint
+   * reads it. True by default.
+   */
+  load?: boolean;
+};
 /** Rebuild bindings as one snapshot so edits in an imported Library update its consumers. */
 export const analyzeWorkspace = (
   documents: readonly Document[],
   manifest: HostManifest | null,
-): WorkspaceSnapshot => analyze(documents, manifest, new Map());
+  options?: AnalyzeOptions,
+): WorkspaceSnapshot =>
+  analyze(documents, manifest, new Map(), new Map(), options);
 
 /**
  * An LSP workspace that keeps each document's analysis between calls and
@@ -366,6 +381,7 @@ const analyze = (
   manifest: HostManifest | null,
   memo: Memo,
   next: Memo = new Map(),
+  { load: loads = true }: AnalyzeOptions = {},
 ): WorkspaceSnapshot => {
   if (!standardWorkspace && (documents.length || manifest)) {
     standardWorkspace = analyzeWorkspace([], null);
@@ -590,8 +606,8 @@ const analyze = (
       manifest,
       bindings: result.tree,
       checkOptions: { unit: document.library ? 'library' : 'script' },
-      // Added to the snapshot, since they read other units' bodies.
-      offers: false,
+      // Added to the snapshot instead.
+      acrossLibraries: false,
     });
     diagnostics.push(
       ...lints.map(l => ({
@@ -719,8 +735,10 @@ const analyze = (
     visited.add(document.uri);
     return analysis.loaded;
   };
-  for (const analysis of out.values()) {
-    load(analysis);
+  if (loads) {
+    for (const analysis of out.values()) {
+      load(analysis);
+    }
   }
   // A Library checked with the manifest's Grants, for its importers' advice.
   const contextualOf = (

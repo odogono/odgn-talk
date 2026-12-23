@@ -20,6 +20,7 @@ import {
   simpleFold,
 } from '@northtalk/ts';
 import { child, elements, first, nodes, unwrap } from './lint-bindings';
+import type { LibraryRoots } from './offers';
 
 type ShapeMap = Extract<ShapeData, { map: unknown }>;
 type ShapeLiteral = Extract<ShapeData, { literal: unknown }>['literal'];
@@ -152,14 +153,12 @@ const patternOf = (node: SemanticNode): Pattern => {
   return literal ? { k: 'literal', value: literal } : { k: 'unknown' };
 };
 
-/** The checked root of the Library `name`, if its source is known. */
-export type LibraryRoot = (name: string) => SemanticNode | undefined;
 type Unit = ReadonlyMap<string, ShapeData>;
 
 // The Shapes a unit declares and imports by name, and each reference to one
 // followed, into the Library that declares it. One that isn't known stays a
 // reference, which might accept anything.
-const shapesOf = (tree: SemanticTree, library: LibraryRoot) => {
+const shapesOf = (tree: SemanticTree, library: LibraryRoots) => {
   /** The unit whose names each reference uses. */
   const homes = new Map<ShapeData, Unit>();
   /** Each Tag's source spelling, since text in source has no escapes. */
@@ -367,7 +366,7 @@ const matcher = ({ follow }: Shapes, ignoringCase: boolean) => {
         })
       );
     }
-    // An imported Shape or a Host Object.
+    // An imported Shape that can't be found, or a Host Object.
     return true;
   };
   return mayMatch;
@@ -424,7 +423,7 @@ const tested = (read: SemanticName, parents: Parents) => {
 /** Each `match` in the unit with a Variant that none of its branches could match. */
 export const missingVariants = (
   tree: SemanticTree,
-  library: LibraryRoot,
+  library: LibraryRoots,
 ): MissingVariants[] => {
   const shapes = shapesOf(tree, library);
   if (!shapes.named.size) {
@@ -542,7 +541,7 @@ type Emit = (
 ) => void;
 export const lintVariants = (
   tree: SemanticTree,
-  library: LibraryRoot,
+  library: LibraryRoots,
   emit: Emit,
 ) => {
   for (const { shape, span, tags } of missingVariants(tree, library)) {
@@ -579,7 +578,7 @@ const hasError = (syntax: SyntaxNode, { start, end }: SourceSpan) => {
  */
 export const missingVariantsEdit = (
   tree: SemanticTree,
-  library: LibraryRoot,
+  library: LibraryRoots,
   syntax: SyntaxNode,
   source: string,
   start: number,

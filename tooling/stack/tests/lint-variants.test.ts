@@ -342,6 +342,24 @@ describe('missing-variant', () => {
     ).toEqual(['"refund" of Event']);
   });
 
+  test('linting a workspace runs no initialiser', () => {
+    const uri = 'file:///main.talk';
+    const text = `constant k = 1 / 0\n${matching([invoice])}`;
+    const { lints } = lintWorkspace([{ uri, text }], null).get(uri)!;
+    expect(lints.map(l => l.id)).toEqual(['missing-variant']);
+    // This initialiser would run for hours.
+    const walk = (depth: number): string =>
+      depth
+        ? `(the length of (every item of a whose ${walk(depth - 1)} = 1))`
+        : '1';
+    const items = Array.from({ length: 200 }, () => '1').join(', ');
+    const slow = `constant a = [${items}]\nconstant b = ${walk(6)}`;
+    expect(checkSource(slow).ok).toBe(true);
+    expect(lintWorkspace([{ uri, text: slow }], null).get(uri)!.lints).toEqual(
+      [],
+    );
+  });
+
   test('is silent for an imported Shape it cannot read', () => {
     const source = matching([invoice], 'use Event from events');
     expect(missingWith(source, {})).toEqual([]);

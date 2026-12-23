@@ -394,7 +394,7 @@ test('lint checks a send against the Scripts given with it', () => {
 });
 
 test('lint takes a given file as the Library the manifest names', () => {
-  const { events, host, main, write } = program();
+  const { dir, events, host, main, write } = program();
   // The manifest's own copy is enough, and a given file replaces it.
   const message = (...files: string[]) =>
     /No branch handles .* of Event/.exec(
@@ -411,7 +411,12 @@ test('lint takes a given file as the Library the manifest names', () => {
   expect(clash.stderr).toContain(
     `${events} and ${again} are both the Library events`,
   );
-  expect(run(['lint', '--manifest', host, events, events]).code).toBe(0);
+  const link = join(dir, 'link');
+  symlinkSync(dir, link);
+  const linked = join(link, 'events.talk');
+  expect(
+    run(['lint', '--manifest', host, events, events, linked]),
+  ).toMatchObject({ code: 0, stderr: '' });
   expect(run(['lint', events, again]).code).toBe(0);
 });
 
