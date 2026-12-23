@@ -173,6 +173,16 @@ describe('Reachable Operations in hover (#2634)', () => {
     );
   });
 
+  test("a Library's Host Commands keep their place among its Operations", () => {
+    const source = 'use keep from events\non go x\n  keep x\nend go\n';
+    const libraries = {
+      events: 'on keep x\n  save x\n  say x\nend keep\n',
+    };
+    expect(summary(source, 'go', { libraries })).toBe(
+      'Operations:\n  store.save, via events.keep\n  console.write, via events.keep',
+    );
+  });
+
   test('recursion ends, and a catch-all hides nothing', () => {
     const source = lines(
       'on ping x',
@@ -239,6 +249,13 @@ const handsOn = (argument: string) =>
     '  return map(xs, f)',
     'end inner',
   );
+/** `go` makes this call of a Library's `apply`, which calls its `cb`. */
+const applied = (call: string, head: string) =>
+  summary(`use apply from lib\non go x\n  put ${call} into y\nend go\n`, 'go', {
+    libraries: {
+      lib: `function apply ${head}\n  return cb(x)\nend apply\n`,
+    },
+  });
 /** `go` gives `work`, with this head and body, a Lambda. */
 const givesWork = (head: string, body: string) =>
   `on go x\n  work ${head.startsWith('[') ? '[given: 1]' : 'given: 1'}\nend go\non work ${head}\n  ${body}\nend work\n`;
@@ -328,6 +345,17 @@ describe('Function Values', () => {
     );
   });
 
+  test("a default is the callee's, in its own source", () => {
+    const left = 'Operations: none found\nMay call more: ';
+    expect(applied('apply(x)', 'x, cb = [1]')).toBe(
+      `${left}calls the default of cb, [1] (lib.talk line 1), via lib.apply`,
+    );
+    expect(applied('apply(x, given n: n)', 'x, cb = [1]')).toBe(
+      'Operations: none',
+    );
+    expect(applied('apply(x)', 'x, cb = given n: n')).toBe('Operations: none');
+  });
+
   test('a named function called from elsewhere has unknown arguments', () => {
     const source = lines(
       'use map from list',
@@ -352,8 +380,8 @@ describe('Function Values', () => {
         'May suspend:',
         '  f(1) (line 2)',
         'May call more:',
-        '  calls a Function Value, (the k of m) (line 3)',
         '  calls the Function Value f (line 2)',
+        '  calls a Function Value, (the k of m) (line 3)',
       ),
     );
   });
@@ -395,6 +423,14 @@ describe('Sends, suspension and what is missing', () => {
     );
   });
 
+  test('a guard keeps a string that looks like a comment', () => {
+    const source =
+      'on go x\n  wait for ready where x = "a--b  c" -- not this\nend go\n';
+    expect(summary(source, 'go')).toContain(
+      'May suspend:\n  wait for ready where x = "a--b  c" (line 2)',
+    );
+  });
+
   test("a Join waits at its end, not at its members' calls", () => {
     const source = lines(
       'on go x',
@@ -427,6 +463,18 @@ describe('Sends, suspension and what is missing', () => {
         "  calls total from gone, whose source can't be read (line 4)",
         "  calls lost, which doesn't resolve (line 5)",
       ),
+    );
+    // One used as a value may be called too, wherever it goes.
+    const value = lines(
+      'use loud from gone',
+      'use map from list',
+      'on go x',
+      '  put loud into later',
+      '  put map(x, loud) into y',
+      'end go',
+    );
+    expect(summary(value, 'go x', { broken: true })).toBe(
+      "Operations: none found\nMay call more: uses loud from gone, whose source can't be read (line 4)",
     );
     const source =
       'use saveIt from events\non go x\n  say x\n  saveIt x\nend go\n';

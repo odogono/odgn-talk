@@ -59,6 +59,8 @@ type Target = { kind: 'function' | 'handler'; library?: string; name: string };
 type Callee =
   { k: 'followed' } | { index: number; k: 'parameter' } | { k: 'unknown' };
 type Argument = { at: SemanticElement; callee: Callee };
+/** A parameter's default, which is in the callee's source, not the caller's. */
+type Default = Argument & { parameter: string };
 type Site = { at: SemanticElement; value: boolean };
 type Call = Site & {
   /** Absent for a function made into a value, called with who knows what. */
@@ -70,7 +72,7 @@ type Body = {
   called: (Site & { index: number })[];
   calls: Call[];
   /** What each position holds when a call leaves it out. */
-  defaults: Map<number, Argument>;
+  defaults: Map<number, Default>;
   gaps: (Site & { reason: string })[];
   operations: (Site & { grant: string; operation: string })[];
   points: (Site & { text: string })[];
@@ -119,12 +121,31 @@ const unwrap = (e: SemanticElement): SemanticElement => {
   return at;
 };
 
+/**
+ * An element's source on one line, up to `end`. It is put together from the
+ * tokens, since `--` starts a comment only outside a string.
+ */
+const sourceOf = (unit: ReachUnit, e: SemanticElement, end = e.span.end) => {
+  let text = '';
+  let last = e.span.start;
+  const work = [e];
+  while (work.length) {
+    const at = work.pop()!;
+    if (at.kind === 'node') {
+      for (let i = at.children.length - 1; i >= 0; i--) {
+        work.push(at.children[i]!);
+      }
+    } else if (at.span.start < end) {
+      text += at.span.start > last ? ' ' : '';
+      text += unit.text.slice(at.span.start, at.span.end);
+      last = at.span.end;
+    }
+  }
+  return text.replaceAll(/\s*\n\s*/g, ' ').trim();
+};
 /** Source on one short line. */
 const written = (unit: ReachUnit, e: SemanticElement) => {
-  const text = unit.text
-    .slice(e.span.start, e.span.end)
-    .replaceAll(/\s+/g, ' ')
-    .trim();
+  const text = sourceOf(unit, e);
   const shown = [...text];
   return shown.length > 40 ? `${shown.slice(0, 39).join('')}…` : text;
 };
@@ -196,6 +217,10 @@ const readClause = (
         : { k: 'unknown' };
     }
     const { binding } = at;
+    // The walk below says what an unreadable import leaves unknown.
+    if (!binding && missing.has(at.text)) {
+      return { k: 'followed' };
+    }
     if (binding?.kind === 'function' || binding?.kind === 'builtin function') {
       return { k: 'followed' };
     }
@@ -227,13 +252,17 @@ const readClause = (
       .filter(n => n.rule !== 'Label')
       .map(at => ({ at, callee: calleeOf(at) }));
   /** A Name that nothing in the unit answers: say so if a `use` promised it. */
-  const unanswered = (name: SemanticName, value: boolean) => {
+  const unanswered = (
+    name: SemanticName,
+    value: boolean,
+    does: 'calls' | 'uses' = 'calls',
+  ) => {
     const library = missing.get(name.text);
     if (library !== undefined) {
       body.gaps.push({
         at: name,
         value,
-        reason: `calls ${phrase(name.text)} from ${library}, whose source can't be read`,
+        reason: `${does} ${phrase(name.text)} from ${library}, whose source can't be read`,
       });
     }
     return library !== undefined;
@@ -253,7 +282,11 @@ const readClause = (
   parameters.forEach((parameter, i) => {
     const given = nodes(parameter).find(n => n.rule === 'Expression');
     if (parameter.rule === 'Parameter' && given) {
-      body.defaults.set(i, { at: given, callee: calleeOf(given) });
+      body.defaults.set(i, {
+        at: given,
+        callee: calleeOf(given),
+        parameter: firstName(parameter)?.text ?? written(unit, parameter),
+      });
     }
   });
 
@@ -271,6 +304,8 @@ const readClause = (
       const target = e.role === 'value' ? targetOf(e) : undefined;
       if (target) {
         body.calls.push({ at: e, target, value: true });
+      } else if (e.role === 'value' && !e.binding) {
+        unanswered(e, outer, 'uses');
       }
       continue;
     }
@@ -292,8 +327,9 @@ const readClause = (
     }
     switch (e.rule) {
       case 'Wait': {
-        const [line] = unit.text.slice(e.span.start, e.span.end).split('\n', 1);
-        point(e, line!.replace(/--.*/, '').trim());
+        // Only the head of a Join, whose members have lines of their own.
+        const newline = unit.text.indexOf('\n', e.span.start);
+        point(e, sourceOf(unit, e, newline < 0 ? undefined : newline));
         break;
       }
       case 'Send': {
@@ -459,6 +495,8 @@ const bodiesOf = (unit: ReachUnit): Bodies => {
   return out;
 };
 
+const bySource = (a: Site, b: Site) => a.at.span.start - b.at.span.start;
+
 type Visit = {
   body: Body;
   path: string[];
@@ -506,15 +544,8 @@ export const reachableFrom = (
     for (const call of visit.body.calls) {
       const found = answer(visit.unit, call.target);
       const value = visit.value || call.value;
-      if (!found) {
-        gaps.push({
-          reason: `calls ${labelOf(call.target)}, whose source can't be read`,
-          line: call.at.span.line,
-          path: visit.path,
-          unit: visit.unit,
-          value,
-        });
-      } else if (
+      if (
+        found &&
         !seen.plain.has(found.body) &&
         !(value && seen.value.has(found.body))
       ) {
@@ -533,22 +564,31 @@ export const reachableFrom = (
   for (const { body } of visits) {
     called.set(body, new Set(body.called.map(c => c.index)));
   }
-  /** The arguments of `call` that its target calls, and what each is. */
+  /**
+   * What `call` gives the parameters its target calls: arguments of its own,
+   * and the target's defaults for those it leaves out.
+   */
   const calledArguments = (visit: Visit, call: Call) => {
+    const given: Argument[] = [];
+    const defaults: (Default & { unit: ReachUnit })[] = [];
     const found = call.args && answer(visit.unit, call.target);
-    return found
-      ? [...(called.get(found.body) ?? [])].flatMap(index => {
-          const argument = call.args![index] ?? found.body.defaults.get(index);
-          return argument ? [argument] : [];
-        })
-      : [];
+    for (const index of (found && called.get(found.body)) ?? []) {
+      const argument = call.args![index];
+      const left = found!.body.defaults.get(index);
+      if (argument) {
+        given.push(argument);
+      } else if (left) {
+        defaults.push({ ...left, unit: found!.unit });
+      }
+    }
+    return { given, defaults };
   };
   for (let changed = true; changed;) {
     changed = false;
     for (const visit of visits) {
       const own = called.get(visit.body)!;
       for (const call of visit.body.calls) {
-        for (const { callee } of calledArguments(visit, call)) {
+        for (const { callee } of calledArguments(visit, call).given) {
           if (callee.k === 'parameter' && !own.has(callee.index)) {
             own.add(callee.index);
             changed = true;
@@ -580,17 +620,12 @@ export const reachableFrom = (
       unit,
       value: visit.value || value,
     });
-    for (const o of body.operations) {
-      operations.push({
-        ...reached(o),
-        grant: o.grant,
-        operation: o.operation,
-      });
-    }
+    // Each list is in source order, whichever way a site was found.
+    const used = [...body.operations];
     for (const s of body.sends) {
       const command = s.selector && lookups.command(s.selector);
       if (command) {
-        operations.push({ ...reached(s), ...command });
+        used.push({ at: s.at, value: s.value, ...command });
         continue;
       }
       sends.push({
@@ -599,31 +634,62 @@ export const reachableFrom = (
         ...(s.receiver === undefined ? {} : { receiver: s.receiver }),
       });
     }
+    operations.push(
+      ...used.sort(bySource).map(o => ({
+        ...reached(o),
+        grant: o.grant,
+        operation: o.operation,
+      })),
+    );
     if (!visit.value) {
       points.push(...body.points.map(p => ({ ...reached(p), text: p.text })));
     }
-    gaps.push(...body.gaps.map(g => ({ ...reached(g), reason: g.reason })));
+    const unknown = [...body.gaps];
     if (open.has(body)) {
-      gaps.push(
+      unknown.push(
         ...body.called.map(c => ({
-          ...reached(c),
+          at: c.at,
+          value: c.value,
           reason: `calls the Function Value ${written(unit, c.at)}`,
         })),
       );
     }
     for (const call of body.calls) {
-      for (const { at, callee } of calledArguments(visit, call)) {
+      if (!answer(unit, call.target)) {
+        unknown.push({
+          at: call.at,
+          value: call.value,
+          reason: `calls ${labelOf(call.target)}, whose source can't be read`,
+        });
+      }
+      const { given, defaults } = calledArguments(visit, call);
+      for (const { at, callee } of given) {
         if (
           callee.k === 'unknown' ||
           (callee.k === 'parameter' && open.has(body))
         ) {
-          gaps.push({
-            ...reached({ at, value: call.value }),
+          unknown.push({
+            at,
+            value: call.value,
             reason: `passes ${written(unit, at)} to ${labelOf(call.target)}, which calls it`,
           });
         }
       }
+      for (const left of defaults) {
+        if (left.callee.k === 'unknown') {
+          gaps.push({
+            line: left.at.span.line,
+            path: [...path, labelOf(call.target)],
+            reason: `calls the default of ${left.parameter}, ${written(left.unit, left.at)}`,
+            unit: left.unit,
+            value: visit.value || call.value,
+          });
+        }
+      }
     }
+    gaps.push(
+      ...unknown.sort(bySource).map(g => ({ ...reached(g), reason: g.reason })),
+    );
   }
   for (const unit of new Set(visits.map(v => v.unit))) {
     if (unit.broken) {
@@ -659,6 +725,8 @@ const nearest = <T extends Reached | Gap>(
       (known.value && !item.value) ||
       (known.value === item.value && item.path.length < known.path.length)
     ) {
+      // Moved to the end too, so the order is that of what is kept.
+      best.delete(key(item));
       best.set(key(item), item);
     }
   }

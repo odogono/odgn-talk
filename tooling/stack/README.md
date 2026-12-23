@@ -265,11 +265,11 @@ Sends, not followed:
 May call more: calls the Function Value onDone (line 12)
 ```
 
-- **Operations** are named by Grant, nearest first, each with the path that has the fewest calls. They are found from source, so no Host Manifest is needed, but only a manifest gives declared errors and identifies Host Commands. Errors are listed whether or not a `try` catches them. A Handler's Clauses count together. A Handler that calls none says `Operations: none`; a function with nothing to list says nothing.
+- **Operations** are named by Grant, nearest first, each with one path: a path of calls by Name if there is one, even when a path through a Function Value is shorter, since only the calls are sure to be in this Run; then the path with the fewest calls, then the first in source order. They are found from source, so no Host Manifest is needed, but only a manifest gives declared errors and identifies Host Commands. Errors are listed whether or not a `try` catches them. A Handler's Clauses count together. A Handler that calls none says `Operations: none`; a function with nothing to list says nothing.
 - **In a Function Value** marks an Operation reached only in a Lambda the code makes, or a named function it uses as a value. Either may be called later, elsewhere or never.
 - **May suspend** appears exactly when the checker says the Handler may, as the ⏸ mark does. A Lambda's own Suspension Points aren't the Handler's.
 - **Sends** start other Runs, so they are listed and never followed. A Command Call that no Handler answers climbs the Message Path; without a manifest it may be a Host Command instead, and the line says so.
-- **May call more** names each thing that couldn't be followed: a Function Value call, a Name that doesn't resolve, a Library whose source can't be read, or a file with syntax errors. When a callee calls its own parameter, as `map` does, what the caller passed is checked, so a Lambda or a named function leaves nothing unknown. A parameter that is written anywhere, or destructured, is unknown.
+- **May call more** names each thing that couldn't be followed: a Function Value call, a Name that doesn't resolve, a Name called or used as a value from a Library whose source can't be read, or a file with syntax errors. When a callee calls its own parameter, as `map` does, what the caller passed, or the default it left in place, is checked, so a Lambda or a named function leaves nothing unknown. A parameter that is written anywhere, or destructured, is unknown.
 - **Not listed:** Host Object property reads and writes, and `pass`. An empty list never means the code has no effects.
 
 After an `ask`'s receiver, completion offers the Ask Words `to` and `for` that
