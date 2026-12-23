@@ -913,6 +913,10 @@ _Avoid_: schema (for a Shape), type (for a Shape)
 A Shape declared in a Script or Library with `shape Name is …`, in a readable spelling that lowers to Shape data. The name is a Constant holding that data, and `x is a Name` tests a value against it as `conforms` does.
 _Avoid_: type alias, schema
 
+**Literal Union**:
+A **Shape** whose alternatives are all scalar literals, possibly of different **Kinds**. For example, `optional ("ascending" or "descending")` and `"ascending" or "descending" or nothing` describe the same Literal Union.
+_Avoid_: enum, Tagged Union
+
 **Tagged Union**:
 A Shape whose every alternative is a map with the same required key, the **Tag Key**, holding a different literal in each, as in `{type: "invoice", amount: GBP} or {type: "refund", reason: text}`.
 _Avoid_: discriminated union, sum type, enum
