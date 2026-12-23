@@ -366,7 +366,7 @@ The simplest drawn values found that still give a Property Test's original failu
 _Avoid_: shrunk input, minimized input, counterexample
 
 **Harness**:
-The Capability only a Test Script is granted, through which it answers the calls the Scripts under test make, reads the calls they made, and moves the Clock on.
+The Capability only a Test Script is granted, through which it answers the calls the Scripts under test make, reads the calls they made, moves the Clock on, and draws values from Generators.
 _Avoid_: mock framework, fixture, test double
 
 **Folio Harness**:
@@ -378,7 +378,7 @@ A Test Handler Folio writes from a reader's keys and clicks in Browse and the ti
 _Avoid_: recording, play-through, golden file
 
 **Test Library**:
-The Library a Test Script imports its assertions from. It is supplied by the tooling that runs the test, and is not part of the Standard Library.
+The Library a Test Script imports its assertions and Generators from. It is supplied by the tooling that runs the test, and is not part of the Standard Library.
 _Avoid_: assert library, test framework
 
 **Documentation Example**:

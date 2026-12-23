@@ -13,14 +13,15 @@ We chose drawing as the opt-in because it needs no marker and can't be wrong. A 
 ## Decisions
 
 - **Opting in:** the runner runs `setup` and the test once. If neither drew, that is the whole test, and its output is what it was before. If either drew, the remaining Trials run. A test may draw more than once, and a later draw may depend on an earlier value.
-- **Generators:** the first set is `wholeNumbers(least, most)`, `decimals(least, most, places)`, `booleans()`, `oneOf(values)`, `listOf(generator, least, most)` and `mapOf(fields)`. A malformed one, such as one with its bounds reversed, raises `invalid generator` at the author's call, which fails the test and isn't reduced.
+- **Generators:** the first set is `wholeNumbers(least, most)`, `decimals(least, most, places)`, `booleans()`, `oneOf(values)`, `listOf(generator, least, most)` and `mapOf(fields)`. A malformed one, such as one with its bounds reversed, raises `invalid generator` at the author's call, which fails the test.
 - **Trials:** 100 by default. `--trials <n>` sets 1 to 10,000 for the whole command. Trial 1 draws the simplest value of everything, and later Trials pick a Generator's bounds more often than chance would.
 - **The seed:** fixed unless `--seed <n>` gives another. A test's draws come from the seed and the test's name, so adding or filtering tests doesn't change another test's inputs. The Script Group's own seed stays 0 in every Trial, so `random` in a Script under test ([ADR 0096](0096-random-draws-from-a-seeded-generator-the-script-group-holds.md)) gives the same sequence each time and the drawn values are the only difference between Trials.
-- **The same failure:** a candidate is kept only if its first problem has the original's error code at the same Script, line and column. Any raised error is reduced, not only a failed assertion. A limit fault, a stuck test and an unhandled message are reported with their original input.
+- **What is reduced:** any raised Error, not only a failed assertion, except `invalid generator` and `draws too much`, which are mistakes in the test itself. Those two, a Limit Fault, a stuck test and an unhandled message are reported without reduction.
+- **The same failure:** a candidate is kept only if its first problem has the original's Error Code, raised at the same line and column of the same Script or Library. The runner compares the position the Core reports, not the one it prints: for an Error inside a Host Manifest's Library it prints the Test Handler's position, which would make two different failures look the same.
 - **Simpler:** a shorter list, then simpler items; a number closer to 0, or to the bound nearest 0, with fewer decimal places; an earlier value of `oneOf`; `false`.
 - **The budget:** 500 attempts per failing test. When it runs out, the report gives the simplest failure found and says that reduction stopped early.
-- **Replay:** each draw is made from a sequence of small whole-number choices, and reduction simplifies that sequence. `--replay <test>:<choices>` reruns one test in one file with those choices, once and without reducing. The command includes `--manifest` if the original did, and refuses `--only`, `--seed` and `--trials`. If the choices no longer fit the test's Generators, the replay fails and says so. A Trial that makes more than 10,000 choices fails with `draws too much`, which keeps the command a usable length.
-- **The report:** a failure adds the Trial, the seed, the number of reduction attempts, one line per draw in Source Form with its position, and the replay command. Console output comes only from the reported run. A pass reads `ok <file> <test> (100 trials)`.
+- **Replay:** each draw is made from a sequence of small whole-number choices, and reduction simplifies that sequence. `--replay <test>:<choices>` reruns one test in one file with those choices, once and without reducing. The command includes `--manifest` if the original did, and refuses `--only`, `--seed` and `--trials`. If the choices no longer fit the test's Generators, the replay fails and says so. A Trial that makes more than 10,000 choices fails with `draws too much`. That keeps the command a usable length, so this failure alone has no replay command: its seed and Trial number are reported instead.
+- **The report:** a failure adds the Trial, the seed, the number of reduction attempts, each drawn value in Source Form, numbered in the order drawn, and the replay command. A draw's source position isn't shown, because the Core doesn't tell a Capability where it was called from. Console output comes only from the reported run. A pass reads `ok <file> <test> (100 trials)`.
 
 ## Considered Options
 
@@ -36,6 +37,6 @@ We chose drawing as the opt-in because it needs no marker and can't be wrong. A 
 
 ## Consequences
 
-- The runner has to keep a problem's error code and position, not only its text.
+- The runner has to keep a problem's Error Code and the position the Core reported, not only its text.
 - Editing a test's Generators can invalidate an old replay command. To keep a failure for good, paste its Reduced Input into an ordinary Test Handler.
 - Folio Projects don't have Property Tests yet: the Folio Harness ([ADR 0133](0133-folio-tests-a-project-with-test-scripts-and-a-folio-harness.md)) has no `draw`, so a Folio test that calls it doesn't load. Generators and reduction live in the tooling the two runners share, so Folio can adopt them later.
