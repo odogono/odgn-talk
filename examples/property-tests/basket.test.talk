@@ -1,0 +1,11 @@
+use assertEqual, decimals, listOf, mapOf, wholeNumbers from test
+use reverse from list
+
+on testReorderingKeepsTotal
+  put mapOf({price: decimals(0, 100, 2), quantity: wholeNumbers(1, 9)}) into anItem
+  ask harness to draw listOf(anItem, 0, 20) into items
+  send total with items to basket and wait
+  put it into total
+  send total with reverse(items) to basket and wait
+  assertEqual(it, total)
+end testReorderingKeepsTotal

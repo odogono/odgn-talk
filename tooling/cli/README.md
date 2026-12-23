@@ -13,7 +13,8 @@ northtalk fmt [--check] -
 northtalk lint [--manifest <file>] <file>...
 northtalk lsp
 northtalk debug <script> [--trace <file>]
-northtalk test [--manifest <file>] [--only <text>] [<path>…]
+northtalk test [--manifest <file>] [--only <text>] [--seed <n>] [--trials <n>] [<path>…]
+northtalk test [--manifest <file>] --replay <test>:<choices> <file.test.talk>
 northtalk diff-save [--first] [--json] <a> <b>
 northtalk dump-save [--json] <save>
 ```
@@ -120,12 +121,14 @@ bun run northtalk test --only testIncrements counter.test.talk
   - `ask harness to calls "<op>"` gives the argument lists of every call so far, oldest first. It also reads `timer.schedule` and `timer.cancel`.
   - `tell harness to set "<object>.<property>", value` sets a well-known object's or owner's property, read-only or not.
   - `ask harness to owner "<script>"` gives the owner of a Script under test, or fails with `no such script`.
+  - `ask harness to draw <generator>` gives a value from a Generator, which makes the test a [Property Test](#property-tests).
   - `ask harness to advance 3 s and wait` moves the Clock on. Each deadline it passes fires in order.
   - A call of an immediate or suspending Operation with nothing queued fails with `unstubbed call`. A fire-and-forget call is only recorded.
 - **The test Library:** `use assert, assertEqual from test`.
   - `assert(condition, message)` throws `{code: "assertion failed", message}` unless `condition` is `true`.
   - `assertEqual(actual, expected)` throws `{code: "assertion failed", expected, actual}` unless they are equal under `=`.
   - Any other `throw` fails a test too.
+  - It also exports the functions that build [Generators](#property-tests).
 - **The Clock:**
   - Each test starts at `2026-01-01T00:00:00Z`.
   - Time moves only on `advance`, or when the test waits with nothing else able to run. Then it jumps to the next deadline, so `wait for reply or 10 s` times out at once.
@@ -138,6 +141,54 @@ bun run northtalk test --only testIncrements counter.test.talk
   - A summary line ends the output.
   - `--only <text>` keeps the tests whose `<file> <test>` contains the text.
   - Exit codes: 0 when every test passes, 1 on any failure or when no tests are found, and 2 for invalid arguments, a missing path or an invalid manifest.
+
+### Property Tests
+
+A **Property Test** checks a rule against many inputs ([ADR 0215](../../docs/adr/0215-a-test-handler-that-draws-values-is-a-property-test.md)). It is an ordinary Test Handler that draws values from the Harness. [This one](../../examples/property-tests/basket.test.talk) checks that the order of a basket's items doesn't change its total:
+
+```talk
+use assertEqual, decimals, listOf, mapOf, wholeNumbers from test
+use reverse from list
+
+on testReorderingKeepsTotal
+  put mapOf({price: decimals(0, 100, 2), quantity: wholeNumbers(1, 9)}) into anItem
+  ask harness to draw listOf(anItem, 0, 20) into items
+  send total with items to basket and wait
+  put it into total
+  send total with reverse(items) to basket and wait
+  assertEqual(it, total)
+end testReorderingKeepsTotal
+```
+
+Suppose `basket` gives a discount to each item after the total passes 50, rather than to the whole basket. The runner finds a basket that breaks the rule and prints the simplest one it can:
+
+```text
+FAIL basket.test.talk:10:3 testReorderingKeepsTotal
+  basketTest testReorderingKeepsTotal errored: {code: "assertion failed", expected: 56, actual: 55.9}
+  failed on trial 2 of 100, seed 1; reduced in 33 attempts
+  drew 1: [{price: 1, quantity: 1}, {price: 11, quantity: 5}]
+  replay: northtalk test --replay testReorderingKeepsTotal:2.0.1.0.0.11.4 basket.test.talk
+```
+
+- **Generators** are plain data, built by functions of the `test` Library. Bounds are included.
+
+  | Generator | Draws |
+  | --- | --- |
+  | `wholeNumbers(least, most)` | a whole number |
+  | `decimals(least, most, places)` | a number with up to `places` decimal places, at most 15 |
+  | `booleans()` | `true` or `false` |
+  | `oneOf(values)` | a value from a list of at least one |
+  | `listOf(generator, least, most)` | a list with `least` to `most` items |
+  | `mapOf(fields)` | a map with the same keys, at least one, each field drawn from its own Generator |
+
+  A test may draw more than once, in `setup` too, and may build a Generator from a value it has drawn. A malformed Generator fails the test with `invalid generator`, even if the test catches it.
+- **Bounds** must be exact: each bound times 10 to the power of `places`, and the difference between them, must be below 2^53, about 9 × 10^15. So `decimals(0, 9, 15)` works and `decimals(0, 100, 15)` doesn't.
+- **Trials:** a test that draws runs up to 100 times, stopping at the first failure. Each Trial has a fresh Group, mocks and Clock. The first draws the simplest value of everything. `--trials <n>` changes the number, from 1 to 10,000. A test that draws nothing runs once.
+- **The seed:** every run tries the same values until `--seed <n>` changes them, with a whole number below 2^64. `random` in a Script under test gives the same sequence in every Trial.
+- **The Reduced Input:** after an Error, such as a failed assertion, the runner tries up to 500 simpler inputs and keeps one only if its first problem has the same Error Code at the same place. Simpler means a shorter list, a number with fewer decimal places, then a positive one, then one closer to 0, an earlier value of `oneOf`, or `false`. The report says when reduction stopped early. A Limit Fault, a stuck test or an unhandled message is reported with its original input.
+- **Replay:** `--replay` runs that input alone, without a search, and works until the test's Generators change. It takes one Test Script, and no `--only`, `--seed` or `--trials`. To keep a failure for good, paste the drawn values into an ordinary Test Handler.
+- **Limits:** a Trial that makes more than 10,000 choices fails with `draws too much`, and has no replay command. Nor does a test that fails before its first choice, since every run fails alike. A number, a list's length, a boolean and a pick from `oneOf` are each a choice, and some numbers take up to three.
+- **Folio Projects** can't draw values yet ([#2638](https://github.com/odogono/odgn-talk/issues/2638)). `--seed` and `--trials` don't affect them.
 
 ## Language server
 

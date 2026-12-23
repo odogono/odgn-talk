@@ -1,0 +1,11 @@
+-- examples/property-tests/basket.talk with a bug: the discount applies to each
+-- item after the total passes 50, so the order of the items matters.
+on total items
+  put 0 into sum
+  repeat for each item in items
+    put item's price * item's quantity into cost
+    if sum > 50 then put cost * 0.9 into cost
+    add cost to sum
+  end repeat
+  return sum
+end total

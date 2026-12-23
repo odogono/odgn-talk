@@ -1121,7 +1121,7 @@ test("test replays the Documentation Examples on a Script's Handlers", () => {
 });
 
 // The examples and lowering.talk carry Handler examples (#2159), so they
-// can't go stale.
+// can't go stale. The count includes the Property Test beside them.
 test("the repo's Handler Documentation Examples pass", () => {
   const repo = resolve(import.meta.dir, '../../..');
   const { code, stdout } = run([
@@ -1129,7 +1129,7 @@ test("the repo's Handler Documentation Examples pass", () => {
     join(repo, 'examples'),
     join(repo, 'tools/machine/lowering.talk'),
   ]);
-  expect(stdout).toContain('11 passed, 0 failed');
+  expect(stdout).toContain('12 passed, 0 failed');
   expect(code).toBe(0);
   // A Handler's examples number across its Clauses (#2162).
   const hello = join(repo, 'examples/http/hello.talk');

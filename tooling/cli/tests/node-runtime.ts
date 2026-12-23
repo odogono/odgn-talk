@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +51,21 @@ try {
   });
   assert.equal(folioTests.status, 0, folioTests.stdout + folioTests.stderr);
   assert.match(folioTests.stdout, /3 passed, 0 failed\n$/u);
+  // Property Tests draw the same values and reduce alike under Node.
+  const bugged = join(directory, 'bugged');
+  cpSync('../../examples/property-tests', bugged, { recursive: true });
+  cpSync(
+    'tests/fixtures/property-tests/basket.talk',
+    join(bugged, 'basket.talk'),
+  );
+  const property = spawnSync(process.execPath, [main, 'test', bugged], {
+    encoding: 'utf8',
+  });
+  assert.equal(property.status, 1, property.stderr);
+  assert.match(
+    property.stdout,
+    / {2}drew 1: \[\{price: 1, quantity: 1\}, \{price: 11, quantity: 5\}\]\n/u,
+  );
   const manifest = join(directory, 'host.talk-manifest.json');
   writeFileSync(
     manifest,
