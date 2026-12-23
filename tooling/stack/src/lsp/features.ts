@@ -58,6 +58,7 @@ import { interfaceText, sendHover, workspaceMessages } from './interface';
 import { shapeCompletion, shapeHover } from './shapes';
 import { pathKeyCompletion } from './paths';
 import { catchAllHover, declarationOffers, offerCompletion } from './offers';
+import { fallbackHover, reachableText } from './reachable';
 import {
   argumentPhrase,
   callSignature,
@@ -1136,6 +1137,11 @@ export const hover = (
   if (catchAll) {
     return catchAll;
   }
+  // A Fallback Handler's head has no Name to hover (#2634).
+  const fallback = fallbackHover(all, analysis, offset, manifest);
+  if (fallback) {
+    return fallback;
+  }
   const within = (n: SemanticNode) =>
     n.span.start <= offset && offset < n.span.end;
   type Leaf = Exclude<ReturnType<typeof leaf>, undefined>;
@@ -1332,6 +1338,17 @@ export const hover = (
     const offers = declarationOffers(all, home, binding.kind, definitionName);
     if (offers) {
       display = `${display ?? ''}\n\n${offers}`;
+    }
+    // The Operations it may call, and where it may suspend (#2634).
+    const reachable = reachableText(
+      all,
+      home,
+      binding.kind,
+      definitionName,
+      manifest,
+    );
+    if (reachable) {
+      display = `${display ?? ''}\n\n${reachable}`;
     }
   }
   const fuel = fuelAt(analysis, name, manifest, fuelSettings);

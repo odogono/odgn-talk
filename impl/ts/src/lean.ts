@@ -229,7 +229,9 @@ export {
   type Trivia,
 } from './syntax';
 
-export type { GrantDecls } from './effects';
+/** Every Operation call a checked unit writes, as loading finds them, for tooling. */
+export { operationUses } from './effects';
+export type { EffectUse, GrantDecls } from './effects';
 export {
   calendarCapability,
   type CalendarImpl,
