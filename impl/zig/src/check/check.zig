@@ -678,6 +678,10 @@ const Site = struct {
         /// A function-style call: never one, but an error when its callee
         /// may suspend.
         function_style,
+        /// A function-style call to an imported Handler that may suspend:
+        /// refused where it stands, but its caller's own callers reach one
+        /// through it.
+        imported_function_style,
     },
     token: Tok,
     /// For calls: the callee's selector.
@@ -2773,7 +2777,10 @@ const Checker = struct {
                 if (ex) |x| {
                     try c.inheritedVetoes(x);
                     if (x.kind == .function and (call.args.len < x.required or call.args.len > x.total)) try c.report(.wrong_argument_count, call.name);
-                    if (x.may_suspend) try c.report(.cant_suspend_here, call.name);
+                    if (x.may_suspend) {
+                        try c.report(.cant_suspend_here, call.name);
+                        try c.site(s, .imported_function_style, call.name, name, waits, s.where);
+                    }
                 }
             },
             else => {},
@@ -2832,7 +2839,7 @@ const Checker = struct {
                     const suspends = switch (x.kind) {
                         .intrinsic => true,
                         .command => if (c.handlers.get(x.target)) |g| g.may_suspend else false,
-                        .function_style => false,
+                        .function_style, .imported_function_style => false,
                     };
                     if (suspends) {
                         h.may_suspend = true;
@@ -2858,6 +2865,7 @@ const Checker = struct {
                         .intrinsic => true,
                         .command => if (c.handlers.get(x.target)) |g| g.may_suspend else false,
                         .function_style => c.reaches(&reaching, x.target),
+                        .imported_function_style => true,
                     };
                     if (reached) {
                         try reaching.put(c.scratch, e.key_ptr.*, {});
@@ -2885,6 +2893,7 @@ const Checker = struct {
                         if (strict and c.reaches(&reaching, x.target)) try c.report(.cant_suspend_here, x.token);
                         break :blk false;
                     },
+                    .imported_function_style => false,
                 };
                 if (!suspends) continue;
                 body.may_suspend = true;
@@ -3166,6 +3175,20 @@ test "can't suspend here follows calls between functions, and leaves a Handler's
     try expectDiagnostics(waits ++ "on t\n  try\n    put 1 into x\n  finally\n    put given: f() into y\n  end try\n  put f() into z\nend t", .{}, "can't suspend here at 2:3\n");
     // A Handler that waits, called function-style, is still refused at the call.
     try expectDiagnostics("on b\n  wait 1 s\nend b\nfunction g\n  return b()\nend g\non t\n  put b() into x\n  put g() into y\nend t", .{}, "can't suspend here at 5:10\ncan't suspend here at 8:7\n");
+}
+
+test "can't suspend here follows an imported Handler's call, and reaches a Recovery Catch (#2650)" {
+    const rest: Inherited = .{ .name = "rest", .unit = "@s", .export_ = .{ .name = "rest", .kind = .handler, .may_suspend = true } };
+    const imports: Context = .{ .inherited = &.{rest} };
+    const f = "function f\n  return rest()\nend f\n";
+    try expectDiagnostics(f ++ "function g\n  return f()\nend g\nfunction h\n  return g()\nend h", imports, "can't suspend here at 2:10\ncan't suspend here at 5:10\ncan't suspend here at 8:10\n");
+    try expectDiagnostics(f ++ "on t\n  try\n    put 1 into x\n  finally\n    put f() into y\n  end try\n  put f() into z\nend t", imports, "can't suspend here at 2:10\ncan't suspend here at 8:9\n");
+    // A Lambda's own call doesn't make the function that holds it reach one.
+    try expectDiagnostics("function f\n  return given: rest()\nend f\nfunction g\n  return f()\nend g", imports, "can't suspend here at 2:17\n");
+    // A Recovery Catch may not reach one through a function; a plain Catch may.
+    const waits = "function f\n  wait 1 s\nend f\n";
+    try expectDiagnostics(waits ++ "on t\n  try\n    throw 1\n  catch 1 before unwind\n    put f() into x\n  end try\nend t", .{}, "can't suspend here at 2:3\ncan't suspend here at 8:9\n");
+    try expectDiagnostics(waits ++ "on t\n  try\n    throw 1\n  catch 1\n    put f() into x\n  end try\nend t", .{}, "can't suspend here at 2:3\n");
 }
 
 test "inherited veto diagnostics retain all clauses and positions and deduplicate calls" {
