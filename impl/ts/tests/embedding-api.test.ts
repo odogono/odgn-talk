@@ -237,6 +237,7 @@ const tsOnly = new Set([
   'grammar',
   'kindNames',
   'shapeData',
+  'simpleFold',
   'ShapeData',
   'loadScript',
   'lowerTree',

@@ -45,10 +45,10 @@ for (const { id, positive, negative, options } of fixtures) {
   });
 }
 
-test('ships forty-three implemented catalogue entries', () => {
-  expect(lintCatalogue).toHaveLength(43);
+test('ships forty-four implemented catalogue entries', () => {
+  expect(lintCatalogue).toHaveLength(44);
   expect(lintCatalogue.every(item => item.status === 'implemented')).toBe(true);
-  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(43);
+  expect(new Set(lintCatalogue.map(item => item.id)).size).toBe(44);
 });
 
 test('a standalone comment suppresses only its id on the next physical line', () => {

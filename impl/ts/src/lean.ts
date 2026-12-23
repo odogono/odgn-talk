@@ -191,6 +191,8 @@ export {
   type RunRecord,
 } from './machine';
 export { canConvert, NotImplementedError, waitUs } from './operations';
+/** The folding `ignoring case` compares by, for tooling. */
+export { simpleFold } from './unicode';
 export {
   disassemble,
   type Body,

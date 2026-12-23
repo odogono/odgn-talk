@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { coreVersions } from '@northtalk/ts';
 import { writeProjectFile } from '@northtalk/creative/project-file';
 import { createTetrisProject } from '../../creative/src/examples/tetris';
+import { analyzeWorkspace } from '../../stack/src/lsp/workspace';
 
 const main = resolve(import.meta.dir, '../src/main.ts');
 const corpus = resolve(import.meta.dir, '../../../corpus/sessions');
@@ -293,6 +294,27 @@ test('lint recovers after syntax errors and returns a syntax failure separately 
   expect(result.code).toBe(1);
   expect(result.stderr).toContain(`${file}:2:5: unexpected token`);
   expect(result.stdout).toContain('[key-shadows-property]');
+});
+
+test('lint and the language server report the same missing Variant', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'northtalk-'));
+  const file = join(dir, 'demo.talk');
+  const source =
+    'shape Event is {type: "invoice", amount: GBP} or {type: "refund", reason: text}\nfunction f e is an Event\n  match e\n    when {type: "invoice"} then return 1\n  end match\nend f\n';
+  writeFileSync(file, source);
+  const result = run(['lint', file]);
+  expect(result.code).toBe(0);
+  const uri = 'file:///demo.talk';
+  const analysis = analyzeWorkspace([{ uri, text: source, version: 1 }], null);
+  const [diagnostic, ...rest] = analysis.get(uri)!.diagnostics;
+  expect(rest).toEqual([]);
+  expect(diagnostic).toMatchObject({
+    code: 'missing-variant',
+    range: { start: { line: 2, character: 2 } },
+  });
+  expect(result.stdout).toBe(
+    `${file}:3:3: warning [missing-variant] ${diagnostic!.message}\n`,
+  );
 });
 
 test('lint suggests list splicing and never rejects nesting', () => {

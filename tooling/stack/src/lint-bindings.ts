@@ -18,15 +18,15 @@ type Emit = (
   span: SourceSpan,
   params?: Record<string, string | number>,
 ) => void;
-const nodes = (node: SemanticNode) =>
+export const nodes = (node: SemanticNode) =>
   node.children.filter((e): e is SemanticNode => e.kind === 'node');
 const leaves = (node: SemanticNode) =>
   node.children.filter(e => e.kind !== 'node');
-const child = (node: SemanticNode, rule: SemanticNode['rule']) =>
+export const child = (node: SemanticNode, rule: SemanticNode['rule']) =>
   nodes(node).find(e => e.rule === rule);
 const boundary = (node: SemanticNode) =>
   ['Handler', 'Function', 'Lambda'].includes(node.rule);
-const elements = (
+export const elements = (
   root: SemanticNode,
   enterBodies = false,
 ): SemanticElement[] => {
@@ -43,14 +43,14 @@ const elements = (
   }
   return out;
 };
-const first = (node: SemanticNode) => {
+export const first = (node: SemanticNode) => {
   let e: SemanticElement = node;
   while (e.kind === 'node' && e.children.length) {
     e = e.children[0]!;
   }
   return e.kind === 'node' ? undefined : e;
 };
-const unwrap = (root: SemanticNode): SemanticElement => {
+export const unwrap = (root: SemanticNode): SemanticElement => {
   let e: SemanticElement = root;
   const wrappers = new Set([
     'Expression',
