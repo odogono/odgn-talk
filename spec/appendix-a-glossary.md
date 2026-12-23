@@ -54,6 +54,10 @@ _Avoid_: alphabetical order, sort order (unqualified)
 One named action a Capability offers, e.g. `fetch` on `http`, called as `ask http to fetch url and wait`, or `write` on `console`, called as `tell console to write "done"`. Each Operation is granted, costed and marked suspending or immediate on its own.
 _Avoid_: method, command (unqualified), endpoint
 
+**Reachable Operation**:
+An Operation that a function or Handler may call, directly, through the functions and Handlers it calls by Name, or in a Function Value it makes. Tooling finds them from source, so the list may be marked incomplete. A message it sends starts another Run, whose Operations aren't included.
+_Avoid_: effect, need (a Library's whole list), permission
+
 **Capability Scope**:
 A resource lifetime owned by one Run through a named Grant, opened and closed by declared Operations and abandoned by the Core if still open when its Run ends. It does not by itself make effects reversible.
 _Avoid_: transaction (for all scopes), lexical scope, using block
