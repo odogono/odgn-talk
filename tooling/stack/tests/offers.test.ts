@@ -26,7 +26,7 @@ const workspace = (text: string, libraries: Record<string, string> = {}) => {
   expect(
     analysis.diagnostics.filter(d => d.severity !== 4).map(d => d.message),
   ).toEqual([]);
-  const index = new OfferIndex(name => all.library(name)?.checked.tree.root);
+  const index = new OfferIndex(all.libraryRoot);
   return { root: analysis.checked.tree.root, index, analysis };
 };
 const shown = (reach: Reach) =>

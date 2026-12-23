@@ -24,7 +24,7 @@ import { settleLibraryExports } from './library-exports';
 import { isJoinHead, lintBindings } from './lint-bindings';
 import { lintOffers } from './lint-offers';
 import { lintVariants } from './lint-variants';
-import type { OfferIndex } from './offers';
+import type { LibraryRoots, OfferIndex } from './offers';
 import {
   idiomAdvice,
   kindComparison,
@@ -48,16 +48,16 @@ export type Lint = {
   span: SourceSpan;
 };
 export type LintOptions = {
+  /**
+   * Whether to run the Lints that read the bodies of the Standard Library's
+   * and the manifest's Libraries. True by default. A workspace runs them
+   * itself, with `lintAcrossLibraries`.
+   */
+  acrossLibraries?: boolean;
   /** Bindings already checked from this syntax tree, for editor callers. */
   bindings?: SemanticTree;
   checkOptions?: CheckOptions;
   manifest?: HostManifest | null;
-  /**
-   * The Recovery Offers to check choices against: the workspace's index, or
-   * `false` to skip those Lints. By default, the Standard Library's and the
-   * manifest's Libraries' (#2473).
-   */
-  offers?: OfferIndex | false;
 };
 
 const standardRoots = new Map<string, SemanticNode>();
@@ -560,31 +560,31 @@ export const lintSyntax = (
     Object.keys(options.checkOptions?.libraries ?? {}),
     options.checkOptions?.grants,
   );
-  lintVariants(bindings, emitAt);
-  if (options.offers !== false) {
-    lintOffers(
-      bindings.root,
-      options.offers ?? libraryRoots(options.manifest),
-      emitAt,
-    );
+  if (options.acrossLibraries !== false) {
+    const library = libraryRoots(options.manifest);
+    lintVariants(bindings, library, emitAt);
+    lintOffers(bindings.root, library, emitAt);
   }
   return sorted(lints);
 };
 
-const sorted = (lints: Lint[]) =>
+/** Lints in the order every tool prints them. */
+export const sorted = (lints: Lint[]) =>
   lints.sort((a, b) => a.span.start - b.span.start || a.id.localeCompare(b.id));
 
 /**
- * Only the Recovery Offer Lints of a checked tree, for the LSP, which runs
- * them on every edit since they read the Libraries' bodies, not only their
- * exports (#2473).
+ * Only the Lints that read the Libraries' bodies, not only their exports: the
+ * Recovery Offer Lints (#2473) and `missing-variant` (#2640). A workspace runs
+ * them on every edit.
  */
-export const lintOfferSyntax = (
+export const lintAcrossLibraries = (
   tree: SyntaxNode,
   bindings: SemanticTree,
   offers: OfferIndex,
+  library: LibraryRoots,
 ): Lint[] => {
   const { lints, emitAt } = emitter(tree);
+  lintVariants(bindings, library, emitAt);
   lintOffers(bindings.root, offers, emitAt);
   return sorted(lints);
 };

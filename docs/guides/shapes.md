@@ -64,7 +64,7 @@ on start args
 end start
 ```
 
-When a function or Handler takes `e is an Event` and its `match e` has a branch for one Tag, the editor and `northtalk lint` warn about each Variant that no branch could match, and the editor can add the missing branches. So adding a Variant to `Event` points out most of the matches in that file that need updating. The warning is cautious: it stays silent where an earlier condition, a Guard or another Handler Clause may already have dealt with a Variant, and for an imported Shape. The [tooling guide](../../tooling/stack/README.md#lints) lists its limits. A `match` that means to ignore the rest says so with an `else`, which may be empty.
+When a function or Handler takes `e is an Event` and its `match e` has a branch for one Tag, the editor and `northtalk lint` warn about each Variant that no branch could match, and the editor can add the missing branches. So adding a Variant to `Event` points out most of the matches that need updating, in every file linted together or open in the editor's workspace. The warning is cautious: it stays silent where an earlier condition, a Guard or another Handler Clause may already have dealt with a Variant, and for an imported Shape whose Library it can't find. The [tooling guide](../../tooling/stack/README.md#lints) lists its limits. A `match` that means to ignore the rest says so with an `else`, which may be empty.
 
 ## Clause Shapes vs. Parameter Shapes
 

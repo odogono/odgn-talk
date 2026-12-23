@@ -1,8 +1,15 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { coreVersions } from '@northtalk/ts';
+import { readManifest } from '@northtalk/tooling/lint';
 import { writeProjectFile } from '@northtalk/creative/project-file';
 import { createTetrisProject } from '../../creative/src/examples/tetris';
 import { analyzeWorkspace } from '../../stack/src/lsp/workspace';
@@ -335,6 +342,128 @@ test.each([
     );
   },
 );
+
+/** Files for linting together: `main` imports `events`, which `host` has. */
+const program = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'northtalk-'));
+  const write = (name: string, text: string) => {
+    const file = join(dir, name);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+    return file;
+  };
+  const manifest = (libraries: { name: string; source: string }[]) =>
+    write(
+      'host.talk-manifest.json',
+      JSON.stringify({
+        kind: 'demo',
+        version: '1',
+        language: coreVersions.language,
+        grants: [],
+        libraries,
+        messages: [],
+        objectKinds: [],
+        objects: [],
+      }),
+    );
+  const events = write(
+    'events.talk',
+    'shape Event is {type: "a"} or {type: "b"} or {type: "c"}\n',
+  );
+  const main = write(
+    'main.talk',
+    'use Event from events\nfunction f e is an Event\n  match e\n    when {type: "a"} then return 1\n  end match\nend f\non go other\n  send move with "x" to other\n  return f({type: "a"})\nend go\n',
+  );
+  const mover = write(
+    'mover.talk',
+    'on move n is a number\n  put {length: n} into x\nend move\n',
+  );
+  return {
+    dir,
+    events,
+    main,
+    mover,
+    write,
+    host: manifest([
+      { name: 'events', source: 'shape Event is {type: "a"} or {type: "b"}' },
+    ]),
+  };
+};
+
+test('lint checks a send against the Scripts given with it', () => {
+  const { dir, events, main, mover } = program();
+  const ids = (args: string[]) => {
+    const result = run(['lint', ...args]);
+    expect(result).toMatchObject({ code: 0, stderr: '' });
+    return [...result.stdout.matchAll(/^(.*?):\d+:\d+: \w+ \[(.*?)]/gm)].map(
+      m => `${basename(m[1]!)} ${m[2]}`,
+    );
+  };
+  // No manifest names `events`, so it is a Script and the import is unknown.
+  expect(ids([main, events])).toEqual([]);
+  expect(ids([main, mover])).toEqual([
+    'main.talk send-fits-no-clause',
+    'mover.talk key-shadows-property',
+  ]);
+  // Nothing prints when a file can't be read.
+  expect(run(['lint', mover, join(dir, 'missing.talk')])).toMatchObject({
+    code: 2,
+    stdout: '',
+  });
+});
+
+test('lint takes a given file as the Library the manifest names', () => {
+  const { dir, events, host, main, write } = program();
+  // The manifest's own copy is enough, and a given file replaces it.
+  const message = (...files: string[]) =>
+    /No branch handles .* of Event/.exec(
+      run(['lint', '--manifest', host, ...files]).stdout,
+    )?.[0];
+  expect(message(main)).toBe('No branch handles "b" of Event');
+  expect(message(main, events)).toBe('No branch handles "b" or "c" of Event');
+  expect(message(events, main)).toBe('No branch handles "b" or "c" of Event');
+
+  // Two files can't both be `events`; one given twice is no clash.
+  const again = write('other/events.talk', 'shape Event is text\n');
+  const clash = run(['lint', '--manifest', host, main, events, again]);
+  expect(clash).toMatchObject({ code: 2, stdout: '' });
+  expect(clash.stderr).toContain(
+    `${events} and ${again} are both the Library events`,
+  );
+  const link = join(dir, 'link');
+  symlinkSync(dir, link);
+  const linked = join(link, 'events.talk');
+  expect(
+    run(['lint', '--manifest', host, events, events, linked]),
+  ).toMatchObject({ code: 0, stderr: '' });
+  expect(run(['lint', events, again]).code).toBe(0);
+});
+
+test("lint gives the language server's findings, in the order files are given", () => {
+  const { events, host, main, mover } = program();
+  const uris = new Map([main, events, mover].map(f => [f, `file://${f}`]));
+  const all = analyzeWorkspace(
+    [...uris].map(([file, uri]) => ({
+      uri,
+      text: readFileSync(file, 'utf8'),
+      ...(file === events ? { library: 'events' } : {}),
+    })),
+    readManifest(readFileSync(host, 'utf8')),
+  );
+  const order = [mover, main, events, mover];
+  const expected = order.flatMap(file =>
+    [...all.get(uris.get(file)!)!.lints]
+      .sort((a, b) => a.span.start - b.span.start)
+      .map(
+        l =>
+          `${file}:${l.span.line}:${l.span.col}: ${l.level} [${l.id}] ${l.message}\n`,
+      ),
+  );
+  expect(expected.length).toBeGreaterThan(4);
+  expect(run(['lint', '--manifest', host, ...order]).stdout).toBe(
+    expected.join(''),
+  );
+});
 
 test('lint suggests list splicing and never rejects nesting', () => {
   const dir = mkdtempSync(join(tmpdir(), 'northtalk-'));

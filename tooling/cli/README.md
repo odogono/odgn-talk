@@ -73,6 +73,16 @@ node tooling/cli/dist/main.js lint example.talk
 
 The shared [Lint engine](../stack/) supplies the advice. It prints `file:line:column: level [id] message` on stdout, with the Core's original source positions. Every Lint is a hint or a warning; Lints never reject a Script or make the command fail. Syntax errors are separate, printed on stderr; recovery lets advice after an error appear too. Exit codes are 0 for advice alone, 1 for syntax errors, and 2 for invalid arguments or file errors. The command implements every catalogue entry using the Core parser and checker without loading or executing the Script. Add `--manifest host.talk-manifest.json` to supply chapter 9's Host Manifest, including Library and well-known Object bindings. `unknown-message` and `message-argument-count` are silent without a manifest. Checker load diagnostics do not become Lints or change the lint command's exit status; an invalid or unreadable manifest is a file/argument error (exit 2).
 
+**Files given together** are linted as one program, with the same findings as the language server for the same files and manifest ([#2640](https://github.com/odogono/odgn-talk/issues/2640)):
+
+```sh
+bun run northtalk lint --manifest host.talk-manifest.json app.talk events.talk
+```
+
+- **Libraries:** a file is a Library only when the manifest lists one with its basename, so `events.talk` is the Library `events` and replaces the manifest's copy. Any other file is a Script. Two different files for one Library are an error (exit 2). The editor finds a lone manifest in the workspace by itself, but this command needs `--manifest`.
+- **Sends:** `send-fits-no-clause` checks a `send` against the Handler Clauses of every Script given. Lint unrelated programs separately, or a message one of them sends may be checked against another's Handlers.
+- **Reading first:** every file is read before anything prints, so an unreadable file gives no partial output. A syntax error in one file can hide its Handlers from the others' checks.
+
 A standalone `-- lint: ignore <id>` comment suppresses that id on the next physical line. Blank lines break adjacency. The [catalogue](../stack/lints.toml) records wording, levels and the Join threshold. The linter leaves source files unchanged. The REPL remains Bun-only.
 
 ## Testing Scripts

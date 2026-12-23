@@ -10,7 +10,7 @@ import {
   type Reach,
   type ReachedOffer,
 } from '../offers';
-import { lintOfferSyntax } from '../lint';
+import { lintAcrossLibraries } from '../lint';
 import { rangeAt } from './protocol';
 import { libraryUri, type Analysis, type WorkspaceSnapshot } from './workspace';
 
@@ -19,28 +19,29 @@ const indexes = new WeakMap<WorkspaceSnapshot, OfferIndex>();
 export const offerIndex = (all: WorkspaceSnapshot): OfferIndex => {
   let index = indexes.get(all);
   if (!index) {
-    index = new OfferIndex(name => all.library(name)?.checked.tree.root);
+    index = new OfferIndex(all.libraryRoot);
     indexes.set(all, index);
   }
   return index;
 };
 
 /**
- * Add `offer-arity` and `unknown-offer` to the workspace's own documents.
+ * Add `offer-arity`, `unknown-offer` and `missing-variant` to the workspace's own documents.
  * They read the bodies of the Libraries a document calls, which may change
  * while its check, keyed by their exports, is reused, so they run each time.
  */
-export const addOfferLints = (all: WorkspaceSnapshot) => {
+export const addLibraryLints = (all: WorkspaceSnapshot) => {
   for (const analysis of all.values()) {
     const { document } = analysis;
     // A Standard Library or manifest copy, which nobody edits.
     if (document.library && document.uri === libraryUri(document.library)) {
       continue;
     }
-    const lints = lintOfferSyntax(
+    const lints = lintAcrossLibraries(
       analysis.syntax,
       analysis.checked.tree,
       offerIndex(all),
+      all.libraryRoot,
     );
     if (!lints.length) {
       continue;

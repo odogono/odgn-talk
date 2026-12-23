@@ -262,9 +262,10 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 - Implementation: [Lint engine](../../tooling/stack/), [CLI](../../tooling/cli/)
 - Rules: [Lints](../../spec/12-sessions-and-tooling.md#lints)
 - Tests and cases: [Lint fixtures](../../tooling/stack/tests/lint.test.ts), [CLI tests](../../tooling/cli/tests/cli.test.ts)
-- Recovery Offer Lints ([#2473](https://github.com/odogono/odgn-talk/issues/2473)): `offer-arity` and `unknown-offer` in [lint-offers.ts](../../tooling/stack/src/lint-offers.ts), reading `OfferIndex.forCatch` and `recoveryCatchIn` from [offers.ts](../../tooling/stack/src/offers.ts); the LSP adds them with `addOfferLints` in [lsp/offers.ts](../../tooling/stack/src/lsp/offers.ts)
+- Recovery Offer Lints ([#2473](https://github.com/odogono/odgn-talk/issues/2473)): `offer-arity` and `unknown-offer` in [lint-offers.ts](../../tooling/stack/src/lint-offers.ts), reading `OfferIndex.forCatch` and `recoveryCatchIn` from [offers.ts](../../tooling/stack/src/offers.ts); the workspace adds them and `missing-variant` with `addLibraryLints` in [lsp/offers.ts](../../tooling/stack/src/lsp/offers.ts)
 - `unreachable-catch` ([#2474](https://github.com/odogono/odgn-talk/issues/2474)): a catch after a same-`try` catch-all, in [lint-catches.ts](../../tooling/stack/src/lint-catches.ts), reusing `tryParts` from [offers.ts](../../tooling/stack/src/offers.ts)
 - `missing-variant` ([#2633](https://github.com/odogono/odgn-talk/issues/2633), [#2639](https://github.com/odogono/odgn-talk/issues/2639)): a `match` that misses a Variant, a Tag or a literal of a Literal Union, and its quick fix, in [lint-variants.ts](../../tooling/stack/src/lint-variants.ts), tested in [lint-variants.test.ts](../../tooling/stack/tests/lint-variants.test.ts)
+- Linting files together ([#2640](https://github.com/odogono/odgn-talk/issues/2640)): `lintWorkspace` in [lint-workspace.ts](../../tooling/stack/src/lint-workspace.ts), called by the CLI's `lintFiles` in [lint.ts](../../tooling/cli/src/lint.ts), which decides which files are Libraries
 - First check: `bun test tooling/stack/tests/lint.test.ts`
 
 ## Editor language server

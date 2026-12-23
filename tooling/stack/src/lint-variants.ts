@@ -26,6 +26,7 @@ import {
   nodes,
   unwrap,
 } from './lint-bindings';
+import type { LibraryRoots } from './offers';
 
 type ShapeMap = Extract<ShapeData, { map: unknown }>;
 type ShapeLiteral = Extract<ShapeData, { literal: unknown }>['literal'];
@@ -159,11 +160,13 @@ const patternOf = (node: SemanticNode): Pattern => {
 };
 
 // Lowering normalises Units and drops text delimiters. Pair each literal
-// with its own source term in declaration order, without following references.
-const recordSpellings = (
+// with its own source term in declaration order, and hand over each reference
+// without following it.
+const recordShape = (
   declaration: SemanticNode,
   shape: ShapeData,
   spellings: Map<ShapeLiteral, string>,
+  onRef: (ref: ShapeData) => void,
 ) => {
   const terms: string[] = [];
   for (const node of elements(declaration)) {
@@ -190,7 +193,9 @@ const recordSpellings = (
     if (typeof at === 'string') {
       return;
     }
-    if ('literal' in at) {
+    if ('ref' in at) {
+      onRef(at);
+    } else if ('literal' in at) {
       const literal = at.literal;
       const spelling = literal.k === 'bool' ? literal.value : terms[index++];
       if (spelling !== undefined) {
@@ -209,32 +214,54 @@ const recordSpellings = (
   visit(shape);
 };
 
-// The unit's own Shapes by name, and each reference to one followed. An
-// imported Shape isn't, since the CLI checks each file alone.
-const shapesOf = (root: SemanticNode) => {
-  const named = new Map<string, ShapeData>();
+type Unit = ReadonlyMap<string, ShapeData>;
+
+// The Shapes a unit declares and imports by name, and each reference to one
+// followed, into the Library that declares it. One that isn't known stays a
+// reference, which might accept anything.
+const shapesOf = (tree: SemanticTree, library: LibraryRoots) => {
+  /** The unit whose names each reference uses. */
+  const homes = new Map<ShapeData, Unit>();
+  /** Each literal as its own declaration spells it. */
   const spellings = new Map<ShapeLiteral, string>();
-  for (const declaration of nodes(root)) {
-    if (declaration.rule !== 'Declaration') {
-      continue;
+  const read = (root: SemanticNode): Unit => {
+    const unit = new Map<string, ShapeData>();
+    for (const declaration of nodes(root)) {
+      if (declaration.rule !== 'Declaration') {
+        continue;
+      }
+      const inner = child(declaration, 'Declaration') ?? declaration;
+      const data = shapeData.get(inner);
+      const name = child(inner, 'Name');
+      if (!data || !name) {
+        continue;
+      }
+      const nameText = first(name)!.text;
+      if (!unit.has(nameText)) {
+        unit.set(nameText, data);
+      }
+      recordShape(inner, data, spellings, ref => homes.set(ref, unit));
     }
-    const inner = child(declaration, 'Declaration') ?? declaration;
-    const data = shapeData.get(inner);
-    const name = child(inner, 'Name');
-    if (!data || !name) {
-      continue;
+    return unit;
+  };
+  const units = new Map<string, Unit | undefined>();
+  const unitOf = (name: string) => {
+    if (!units.has(name)) {
+      const root = library(name);
+      units.set(name, root && read(root));
     }
-    const nameText = first(name)!.text;
-    if (!named.has(nameText)) {
-      named.set(nameText, data);
-    }
-    recordSpellings(inner, data, spellings);
-  }
+    return units.get(name);
+  };
   const follow = (shape: ShapeData): ShapeData => {
     let at = shape;
-    // Shapes that reach themselves have no data, so this ends.
-    while (typeof at !== 'string' && 'ref' in at) {
-      const next = at.ref.importedFrom ? undefined : named.get(at.ref.name);
+    // Libraries that import each other can't load, but can be written.
+    const seen = new Set<ShapeData>();
+    while (typeof at !== 'string' && 'ref' in at && !seen.has(at)) {
+      seen.add(at);
+      const from = at.ref.importedFrom;
+      const next = from
+        ? unitOf(from.library)?.get(from.name)
+        : homes.get(at)?.get(at.ref.name);
       if (!next) {
         return at;
       }
@@ -242,6 +269,12 @@ const shapesOf = (root: SemanticNode) => {
     }
     return at;
   };
+  const named = new Map(read(tree.root));
+  for (const binding of tree.scopes[0]?.bindings ?? []) {
+    if (binding.shape && binding.importedFrom && !named.has(binding.name)) {
+      named.set(binding.name, { ref: binding });
+    }
+  }
   return { named, follow, spellings };
 };
 type Shapes = ReturnType<typeof shapesOf>;
@@ -328,6 +361,8 @@ const matcher = ({ follow }: Shapes, ignoringCase: boolean) => {
     memo.set(pattern, known);
     let answer = known.get(at);
     if (answer === undefined) {
+      // Until it is known, for Shapes that reach themselves.
+      known.set(at, true);
       answer = test(pattern, at);
       known.set(at, answer);
     }
@@ -366,7 +401,7 @@ const matcher = ({ follow }: Shapes, ignoringCase: boolean) => {
         })
       );
     }
-    // An imported Shape or a Host Object.
+    // An imported Shape that can't be found, or a Host Object.
     return true;
   };
   return mayMatch;
@@ -463,8 +498,11 @@ const tested = (read: SemanticName, parents: Parents) => {
 };
 
 /** Each `match` with an alternative that none of its branches could match. */
-export const missingVariants = (tree: SemanticTree): MissingVariants[] => {
-  const shapes = shapesOf(tree.root);
+export const missingVariants = (
+  tree: SemanticTree,
+  library: LibraryRoots,
+): MissingVariants[] => {
+  const shapes = shapesOf(tree, library);
   if (!shapes.named.size) {
     return [];
   }
@@ -582,8 +620,12 @@ type Emit = (
   span: SourceSpan,
   params: Record<string, string>,
 ) => void;
-export const lintVariants = (tree: SemanticTree, emit: Emit) => {
-  for (const { shape, span, missing } of missingVariants(tree)) {
+export const lintVariants = (
+  tree: SemanticTree,
+  library: LibraryRoots,
+  emit: Emit,
+) => {
+  for (const { shape, span, missing } of missingVariants(tree, library)) {
     const many = missing.length > 1;
     emit('missing-variant', span, {
       tags: many
@@ -617,11 +659,14 @@ const hasError = (syntax: SyntaxNode, { start, end }: SourceSpan) => {
  */
 export const missingVariantsEdit = (
   tree: SemanticTree,
+  library: LibraryRoots,
   syntax: SyntaxNode,
   source: string,
   start: number,
 ) => {
-  const found = missingVariants(tree).find(m => m.span.start === start);
+  const found = missingVariants(tree, library).find(
+    m => m.span.start === start,
+  );
   if (!found) {
     return undefined;
   }
