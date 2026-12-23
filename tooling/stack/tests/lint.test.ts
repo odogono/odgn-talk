@@ -300,6 +300,18 @@ test('key emptiness advice distinguishes properties, known keys and reassignment
   for (const [body, expected] of [
     ["if m's title is empty then say 1", true],
     ['if the length of m is empty then say 1', false],
+    ['if the code points of m is empty then say 1', false],
+    ["if m's code points is empty then say 1", false],
+    ['if the optional code points of m is empty then say 1', true],
+    [
+      'put {"code points": ""} into m\nif the optional code points of m is empty then say 1',
+      false,
+    ],
+    [
+      'put {"optional": ""} into m\nif the "optional" of m is empty then say 1',
+      false,
+    ],
+    ['put {"(": ""} into m\nif the "(" of m is empty then say 1', false],
     ['if the "length" of m is empty then say 1', true],
     ['if the "title" of m is nothing then say 1', false],
     ['put {title: ""} into m\nif the "title" of m is empty then say 1', false],

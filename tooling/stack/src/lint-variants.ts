@@ -1,10 +1,9 @@
-// `missing-variant` (#2633): a `match` on a parameter that a Parameter Shape
-// or Clause Shape holds to a Tagged Union, where no branch could match one of
-// the union's Variants. It is advice, so whatever can't be known stays
-// silent: a Variant is missing only when every branch certainly fails on it.
+// missing-variant (#2633, #2639) reports only alternatives that every
+// branch certainly misses, on an unchanged parameter or its Tag Key.
 import {
   bool,
   dec,
+  nothing,
   quantity,
   shapeData,
   text,
@@ -19,21 +18,28 @@ import {
   type Value,
   simpleFold,
 } from '@northtalk/ts';
-import { child, elements, first, nodes, unwrap } from './lint-bindings';
+import {
+  child,
+  elements,
+  first,
+  keyRead,
+  nodes,
+  unwrap,
+} from './lint-bindings';
 import type { LibraryRoots } from './offers';
 
 type ShapeMap = Extract<ShapeData, { map: unknown }>;
 type ShapeLiteral = Extract<ShapeData, { literal: unknown }>['literal'];
-/** A `match` that misses Variants, with what the Lint and its fix say. */
+/** A `match` that misses alternatives, with what the Lint and its fix say. */
 export type MissingVariants = {
-  /** The Tag Key, as a branch or the Shape spells it. */
-  key: string;
+  /** Only whole-map patterns need a Tag Key in the fix. */
+  key?: string;
   match: SemanticNode;
+  /** Missing Tags or literals in declaration order, as the Shape spells them. */
+  missing: string[];
   /** The Shape's name, as written on the parameter. */
   shape: string;
   span: SourceSpan;
-  /** The missing Variants' Tags in declaration order, as the Shape spells them. */
-  tags: string[];
 };
 
 // A text literal is never syntax, whatever it holds, such as the Tag "-".
@@ -91,7 +97,7 @@ const onOneLine = (raw: string, value: string) =>
 // What a pattern asks for, as far as tooling can tell. Pins, Text, Binary and
 // Path Patterns depend on values or matcher rules, so they are `unknown`.
 type Pattern =
-  | { k: 'any' | 'list' | 'nothing' | 'unknown' }
+  | { k: 'any' | 'list' | 'unknown' }
   | { k: 'literal'; value: Value }
   | { entries: Map<string, { key: string; pattern: Pattern }>; k: 'map' };
 
@@ -142,7 +148,7 @@ const patternOf = (node: SemanticNode): Pattern => {
     literal = numeric(neg, value.text, unit?.text);
   } else if (!neg && !unit) {
     if (value.text === 'nothing' && value.type === 'word') {
-      return { k: 'nothing' };
+      return { k: 'literal', value: nothing };
     }
     if (value.type === 'str') {
       literal = text(value.text);
@@ -153,6 +159,61 @@ const patternOf = (node: SemanticNode): Pattern => {
   return literal ? { k: 'literal', value: literal } : { k: 'unknown' };
 };
 
+// Lowering normalises Units and drops text delimiters. Pair each literal
+// with its own source term in declaration order, and hand over each reference
+// without following it.
+const recordShape = (
+  declaration: SemanticNode,
+  shape: ShapeData,
+  spellings: Map<ShapeLiteral, string>,
+  onRef: (ref: ShapeData) => void,
+) => {
+  const terms: string[] = [];
+  for (const node of elements(declaration)) {
+    if (node.kind !== 'node' || node.rule !== 'ShapeTerm') {
+      continue;
+    }
+    const [head, second, third] = node.children;
+    if (head?.kind !== 'token') {
+      continue;
+    }
+    if (head.type === 'str') {
+      terms.push(onOneLine(head.raw, head.text));
+    } else if (head.type === 'num' || isToken(head, '-')) {
+      const [digits, unit] =
+        head.type === 'num' ? [head, second] : [second, third];
+      if (digits?.kind === 'token') {
+        const suffix = unit?.kind === 'token' ? ' ' + unit.raw : '';
+        terms.push((head === digits ? '' : '-') + digits.raw + suffix);
+      }
+    }
+  }
+  let index = 0;
+  const visit = (at: ShapeData) => {
+    if (typeof at === 'string') {
+      return;
+    }
+    if ('ref' in at) {
+      onRef(at);
+    } else if ('literal' in at) {
+      const literal = at.literal;
+      const spelling = literal.k === 'bool' ? literal.value : terms[index++];
+      if (spelling !== undefined) {
+        spellings.set(literal, spelling);
+      }
+    } else if ('oneOf' in at) {
+      at.oneOf.forEach(visit);
+    } else if ('map' in at) {
+      at.map.forEach(field => visit(field.shape));
+    } else if ('optional' in at) {
+      visit(at.optional);
+    } else if ('list' in at) {
+      visit(at.list);
+    }
+  };
+  visit(shape);
+};
+
 type Unit = ReadonlyMap<string, ShapeData>;
 
 // The Shapes a unit declares and imports by name, and each reference to one
@@ -161,7 +222,7 @@ type Unit = ReadonlyMap<string, ShapeData>;
 const shapesOf = (tree: SemanticTree, library: LibraryRoots) => {
   /** The unit whose names each reference uses. */
   const homes = new Map<ShapeData, Unit>();
-  /** Each Tag's source spelling, since text in source has no escapes. */
+  /** Each literal as its own declaration spells it. */
   const spellings = new Map<ShapeLiteral, string>();
   const read = (root: SemanticNode): Unit => {
     const unit = new Map<string, ShapeData>();
@@ -179,40 +240,7 @@ const shapesOf = (tree: SemanticTree, library: LibraryRoots) => {
       if (!unit.has(nameText)) {
         unit.set(nameText, data);
       }
-      const written = new Map<string, string>();
-      for (const leaf of leavesOf(inner)) {
-        if (
-          leaf.kind === 'token' &&
-          leaf.type === 'str' &&
-          !written.has(leaf.text)
-        ) {
-          written.set(leaf.text, onOneLine(leaf.raw, leaf.text));
-        }
-      }
-      const work = [data];
-      while (work.length) {
-        const at = work.pop()!;
-        if (typeof at === 'string') {
-          continue;
-        }
-        if ('ref' in at) {
-          homes.set(at, unit);
-        } else if ('literal' in at) {
-          const spelling =
-            at.literal.k === 'text' && written.get(at.literal.value);
-          if (spelling) {
-            spellings.set(at.literal, spelling);
-          }
-        } else if ('oneOf' in at) {
-          work.push(...at.oneOf);
-        } else if ('optional' in at) {
-          work.push(at.optional);
-        } else if ('list' in at) {
-          work.push(at.list);
-        } else if ('map' in at) {
-          work.push(...at.map.map(field => field.shape));
-        }
-      }
+      recordShape(inner, data, spellings, ref => homes.set(ref, unit));
     }
     return unit;
   };
@@ -241,70 +269,77 @@ const shapesOf = (tree: SemanticTree, library: LibraryRoots) => {
     }
     return at;
   };
-  const spell = (literal: ShapeLiteral) => {
-    if (literal.k === 'text') {
-      return spellings.get(literal) ?? `"${literal.value}"`;
-    }
-    if (literal.k === 'bool') {
-      return literal.value;
-    }
-    const digits = `${literal.neg ? '-' : ''}${literal.text}`;
-    return literal.k === 'quantity' ? `${digits} ${literal.unit}` : digits;
-  };
   const named = new Map(read(tree.root));
   for (const binding of tree.scopes[0]?.bindings ?? []) {
     if (binding.shape && binding.importedFrom && !named.has(binding.name)) {
       named.set(binding.name, { ref: binding });
     }
   }
-  return { named, follow, spell };
+  return { named, follow, spellings };
 };
 type Shapes = ReturnType<typeof shapesOf>;
 
-// A union's alternatives, with nested unions flattened, if all are maps.
-const variantsOf = (shape: ShapeData, { follow }: Shapes) => {
+type Scalar = { spelling: string; value: Value };
+const scalarOf = (shape: ShapeData, shapes: Shapes): Scalar | undefined => {
+  if (shape === 'nothing') {
+    return { spelling: 'nothing', value: nothing };
+  }
+  if (typeof shape !== 'string' && 'literal' in shape) {
+    const value = valueOf(shape.literal);
+    const spelling = shapes.spellings.get(shape.literal);
+    if (value && spelling !== undefined) {
+      return { spelling, value };
+    }
+  }
+};
+
+// Flatten in declaration order. A shared Shape contributes only once.
+const alternativesOf = (shape: ShapeData, shapes: Shapes) => {
   const variants: ShapeMap[] = [];
+  const literals: Scalar[] = [];
   const seen = new Set<ShapeData>();
   const work = [shape];
   while (work.length) {
-    const at = follow(work.pop()!);
-    if (typeof at === 'string') {
-      return undefined;
-    }
-    // A Shape named twice is one alternative.
+    const at = shapes.follow(work.pop()!);
     if (seen.has(at)) {
       continue;
     }
     seen.add(at);
-    if ('oneOf' in at) {
+    if (typeof at !== 'string' && 'oneOf' in at) {
       work.push(...[...at.oneOf].reverse());
-    } else if ('map' in at) {
+    } else if (typeof at !== 'string' && 'optional' in at) {
+      work.push('nothing', at.optional);
+    } else if (typeof at !== 'string' && 'map' in at) {
       variants.push(at);
     } else {
-      return undefined;
+      const scalar = scalarOf(at, shapes);
+      if (!scalar) {
+        return undefined;
+      }
+      literals.push(scalar);
     }
   }
-  return variants.length > 1 ? variants : undefined;
+  if (variants.length > 1 && !literals.length) {
+    return { variants };
+  }
+  return literals.length > 1 && !variants.length ? { literals } : undefined;
 };
 
-type Tag = { literal: ShapeLiteral; value: Value };
 /** Each Tag Key of the union, with its Variants' Tags in their order. */
-const tagKeys = (variants: ShapeMap[], { follow }: Shapes) => {
-  const keys = new Map<string, Tag[]>();
+const tagKeys = (variants: ShapeMap[], shapes: Shapes) => {
+  const keys = new Map<string, Scalar[]>();
   for (const { key } of variants[0]!.map) {
-    const tags: Tag[] = [];
+    const tags: Scalar[] = [];
     for (const variant of variants) {
       const field = variant.map.find(f => f.key === key);
-      const shape = field && !field.optional && follow(field.shape);
-      const literal =
-        shape && typeof shape !== 'string' && 'literal' in shape
-          ? shape.literal
-          : undefined;
-      const value = literal && valueOf(literal);
-      if (!value || tags.some(tag => tag.value.equals(value))) {
+      const tag =
+        field &&
+        !field.optional &&
+        scalarOf(shapes.follow(field.shape), shapes);
+      if (!tag || tags.some(other => other.value.equals(tag.value))) {
         break;
       }
-      tags.push({ literal: literal!, value });
+      tags.push(tag);
     }
     if (tags.length === variants.length) {
       keys.set(key, tags);
@@ -372,6 +407,48 @@ const matcher = ({ follow }: Shapes, ignoringCase: boolean) => {
   return mayMatch;
 };
 
+// A literal branch must identify at least one alternative. A pin or
+// other unknown pattern could cover any of the remaining values.
+const missingScalars = (
+  values: Scalar[],
+  branches: Pattern[],
+  ignoringCase: boolean,
+) => {
+  const missing: Scalar[] = [];
+  let named = false;
+  if (branches.some(b => b.k === 'any' || b.k === 'unknown')) {
+    return [];
+  }
+  for (const scalar of values) {
+    const matches = (value: Value) => equal(value, scalar.value, ignoringCase);
+    if (branches.some(b => b.k === 'literal' && matches(b.value))) {
+      named = true;
+    } else if (!missing.some(other => matches(other.value))) {
+      missing.push(scalar);
+    }
+  }
+  return named ? missing.map(scalar => scalar.spelling) : [];
+};
+
+const matchSubject = (expression: SemanticNode) => {
+  const read = keyRead(expression);
+  const parameter = unwrap(read?.base ?? expression);
+  if (parameter.kind !== 'name' || !parameter.binding) {
+    return;
+  }
+  let key = read?.key;
+  if (key === null) {
+    const node = unwrap(expression);
+    const computed = node.kind === 'node' && child(node, 'Expression');
+    const literal = computed && unwrap(computed);
+    if (!literal || literal.kind !== 'token' || literal.type !== 'str') {
+      return;
+    }
+    key = literal.text;
+  }
+  return { binding: parameter.binding.id, key };
+};
+
 type Parents = Map<SemanticElement, SemanticNode>;
 const enclosing = (e: SemanticElement, parents: Parents, rules: string[]) => {
   let at = parents.get(e);
@@ -420,7 +497,7 @@ const tested = (read: SemanticName, parents: Parents) => {
   return false;
 };
 
-/** Each `match` in the unit with a Variant that none of its branches could match. */
+/** Each `match` with an alternative that none of its branches could match. */
 export const missingVariants = (
   tree: SemanticTree,
   library: LibraryRoots,
@@ -454,26 +531,25 @@ export const missingVariants = (
 
   const analyse = (match: SemanticNode): MissingVariants | undefined => {
     const expression = child(match, 'Expression');
-    const subject = expression && unwrap(expression);
-    const names =
-      subject?.kind === 'name' && subject.binding
-        ? uses.get(subject.binding.id)
-        : undefined;
+    const subject = expression && matchSubject(expression);
     if (
       !expression ||
-      subject?.kind !== 'name' ||
-      !names ||
+      !subject ||
       match.children.some(e => isToken(e, 'else'))
     ) {
+      return undefined;
+    }
+    const names = uses.get(subject.binding);
+    if (!names) {
       return undefined;
     }
     const [head, ...rest] = names;
     const shape = parameterShape(head!, parents);
     const data = shape === undefined ? undefined : shapes.named.get(shape);
-    const variants = data && variantsOf(data, shapes);
+    const alternatives = data && alternativesOf(data, shapes);
     if (
       !shape ||
-      !variants ||
+      !alternatives ||
       // Written, or bound again by a pattern.
       rest.some(name => name.role !== 'value' && name.role !== 'capture')
     ) {
@@ -496,8 +572,22 @@ export const missingVariants = (
     const branches = nodes(match)
       .filter(e => e.rule === 'Pattern')
       .map(patternOf);
-    // Choosing by Tag, rather than by another field, is what makes a missing
-    // Tag look like a mistake.
+    const keyword = match.children[0]!;
+    const finding = {
+      match,
+      shape,
+      span: { ...keyword.span, end: expression.span.end },
+    };
+    const { variants, literals } = alternatives;
+    if (literals || subject.key !== undefined) {
+      const values =
+        subject.key === undefined
+          ? literals
+          : variants && tagKeys(variants, shapes).get(subject.key);
+      const missing = values && missingScalars(values, branches, ignoringCase);
+      return missing?.length ? { ...finding, missing } : undefined;
+    }
+    // Whole maps require a branch choosing by Tag.
     const named = [...tagKeys(variants, shapes)].flatMap(([key, tags]) => {
       const entry = branches
         .map(b => (b.k === 'map' ? b.entries.get(key) : undefined))
@@ -514,19 +604,10 @@ export const missingVariants = (
       return undefined;
     }
     const mayMatch = matcher(shapes, ignoringCase);
-    const tags = named.tags
+    const missing = named.tags
       .filter((_, i) => !branches.some(b => mayMatch(b, variants[i]!)))
-      .map(tag => shapes.spell(tag.literal));
-    const keyword = match.children[0]!;
-    return tags.length
-      ? {
-          key: named.key,
-          match,
-          shape,
-          span: { ...keyword.span, end: subject.span.end },
-          tags,
-        }
-      : undefined;
+      .map(tag => tag.spelling);
+    return missing.length ? { ...finding, key: named.key, missing } : undefined;
   };
   return all.flatMap(e => {
     const found = e.kind === 'node' && e.rule === 'Match' && analyse(e);
@@ -544,12 +625,12 @@ export const lintVariants = (
   library: LibraryRoots,
   emit: Emit,
 ) => {
-  for (const { shape, span, tags } of missingVariants(tree, library)) {
-    const many = tags.length > 1;
+  for (const { shape, span, missing } of missingVariants(tree, library)) {
+    const many = missing.length > 1;
     emit('missing-variant', span, {
       tags: many
-        ? `${tags.slice(0, -1).join(', ')} or ${tags.at(-1)}`
-        : tags[0]!,
+        ? `${missing.slice(0, -1).join(', ')} or ${missing.at(-1)}`
+        : missing[0]!,
       shape,
       branches: many ? 'a branch for each' : 'a branch for it',
       them: many ? 'them' : 'it',
@@ -589,7 +670,7 @@ export const missingVariantsEdit = (
   if (!found) {
     return undefined;
   }
-  const { key, match, tags } = found;
+  const { key, match, missing } = found;
   const ending = match.children.filter(e => isToken(e, 'end')).at(-1);
   const when = match.children.filter(e => isToken(e, 'when')).at(-1);
   if (
@@ -611,11 +692,11 @@ export const missingVariantsEdit = (
   return {
     start: at,
     end: at,
-    count: tags.length,
-    newText: tags
+    count: missing.length,
+    newText: missing
       .map(
-        tag =>
-          `${indent}when {${key}: ${tag}} then${newline}${indent}  -- TODO: handle ${tag}${newline}`,
+        spelling =>
+          `${indent}when ${key === undefined ? spelling : `{${key}: ${spelling}}`} then${newline}${indent}  -- TODO: handle ${spelling}${newline}`,
       )
       .join(''),
   };

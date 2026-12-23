@@ -303,26 +303,45 @@ test('lint recovers after syntax errors and returns a syntax failure separately 
   expect(result.stdout).toContain('[key-shadows-property]');
 });
 
-test('lint and the language server report the same missing Variant', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'northtalk-'));
-  const file = join(dir, 'demo.talk');
-  const source =
-    'shape Event is {type: "invoice", amount: GBP} or {type: "refund", reason: text}\nfunction f e is an Event\n  match e\n    when {type: "invoice"} then return 1\n  end match\nend f\n';
-  writeFileSync(file, source);
-  const result = run(['lint', file]);
-  expect(result.code).toBe(0);
-  const uri = 'file:///demo.talk';
-  const analysis = analyzeWorkspace([{ uri, text: source, version: 1 }], null);
-  const [diagnostic, ...rest] = analysis.get(uri)!.diagnostics;
-  expect(rest).toEqual([]);
-  expect(diagnostic).toMatchObject({
-    code: 'missing-variant',
-    range: { start: { line: 2, character: 2 } },
-  });
-  expect(result.stdout).toBe(
-    `${file}:3:3: warning [missing-variant] ${diagnostic!.message}\n`,
-  );
-});
+test.each([
+  [
+    'a Variant',
+    '{type: "invoice"} or {type: "refund"}',
+    'e',
+    '{type: "invoice"}',
+  ],
+  [
+    'a Tag',
+    '{type: "invoice"} or {type: "refund"}',
+    'the type of e',
+    '"invoice"',
+  ],
+  ['a literal', '"invoice" or "refund"', 'e', '"invoice"'],
+] as const)(
+  'lint and the language server agree when a match misses %s',
+  (_, shape, subject, pattern) => {
+    const dir = mkdtempSync(join(tmpdir(), 'northtalk-'));
+    const file = join(dir, 'demo.talk');
+    const source = `shape Event is ${shape}\nfunction f e is an Event\n  match ${subject}\n    when ${pattern} then return 1\n  end match\nend f\n`;
+    writeFileSync(file, source);
+    const result = run(['lint', file]);
+    expect(result.code).toBe(0);
+    const uri = 'file:///demo.talk';
+    const analysis = analyzeWorkspace(
+      [{ uri, text: source, version: 1 }],
+      null,
+    );
+    const [diagnostic, ...rest] = analysis.get(uri)!.diagnostics;
+    expect(rest).toEqual([]);
+    expect(diagnostic).toMatchObject({
+      code: 'missing-variant',
+      range: { start: { line: 2, character: 2 } },
+    });
+    expect(result.stdout).toBe(
+      `${file}:3:3: warning [missing-variant] ${diagnostic!.message}\n`,
+    );
+  },
+);
 
 /** Files for linting together: `main` imports `events`, which `host` has. */
 const program = () => {
