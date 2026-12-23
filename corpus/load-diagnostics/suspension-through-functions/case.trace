@@ -1,0 +1,17 @@
+# Unblessed: suspension reached through functions (#2650); first blessing awaits human review.
+> load chain identity=81ac2f8d85aa14b54a49f10cf1c5b66b19f9828f0c7d6d34f992909e55c25040
+diag chain code="can't suspend here" pos=4:10 end=4:16
+diag chain code="can't suspend here" pos=8:10 end=8:15
+diag chain code="can't suspend here" pos=12:3 end=12:7
+diag chain code="can't suspend here" pos=18:10 end=18:13
+diag chain code="can't suspend here" pos=22:7 end=22:12
+diag chain code="can't suspend here" pos=23:10 end=23:14
+> load callers identity=dea7f77a617f3bb5d4deca836a5f464efb30f177a76712ea80d26b9631d687c0
+diag callers code="can't suspend here" pos=3:3 end=3:7
+diag callers code="can't suspend here" pos=24:9 end=24:14
+> load strict identity=1fae88514157608e08809e729c555cfd64e996fbb9e8f9026f34ce469e7b1512
+diag strict code="can't suspend here" pos=3:3 end=3:7
+diag strict code="can't suspend here" pos=8:10 end=8:15
+diag strict code="can't suspend here" pos=17:17 end=17:22
+diag strict code="can't suspend here" pos=24:9 end=24:14
+> vars

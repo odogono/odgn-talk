@@ -1,0 +1,26 @@
+-- callers.talk: only rests, and the finally block that calls it, are at fault.
+function rests x
+  wait 1 s
+  return x
+end rests
+
+on calls x
+  return rests(x)
+end calls
+
+on asks x
+  put calls(x) into y
+  return y
+end asks
+
+on makes x
+  return given: rests(x)
+end makes
+
+on tidies x
+  try
+    put 1 into y
+  finally
+    put rests(x) into z
+  end try
+end tidies

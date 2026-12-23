@@ -307,6 +307,7 @@ load-diagnostics/paths
 load-diagnostics/pattern-too-large
 load-diagnostics/ranges
 load-diagnostics/rest-not-last
+load-diagnostics/suspension-through-functions
 load-diagnostics/unknown-import
 load-diagnostics/unknown-kind
 load-diagnostics/unknown-name
