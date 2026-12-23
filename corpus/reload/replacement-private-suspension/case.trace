@@ -1,4 +1,3 @@
-# Unblessed: suspension diagnostics in an importer's private declarations when its Library is replaced (#2649); first blessing awaits human review.
 # - Swapping which of pause and note waits is refused: middle's private calls
 #   to pause, and its export's call to the private relay, no longer need
 #   `and wait`, and its private calls to note can't suspend or lack it.

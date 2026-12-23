@@ -1,6 +1,6 @@
 // Chapter 5's load-time rules for Suspension Points hold in a Library's
 // `private` declarations too (#2649). The Corpus cases
-// `libraries/private-suspension` and `load-diagnostics/private-suspension`
+// `libraries/private-suspension` and `reload/replacement-private-suspension`
 // cover both directions across Cores.
 import { describe, expect, test } from 'bun:test';
 import { checkSource } from '../src/checker';
