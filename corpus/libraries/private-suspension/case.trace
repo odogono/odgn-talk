@@ -1,0 +1,31 @@
+# Unblessed: waits reached through a Library's private Handlers and functions (#2649); first blessing awaits human review.
+> add-library helper identity=61f0e83daec969c2e05f8d90431103602db4b71a8f9c9b4dc556ca047f242a88
+> load s identity=3d2fdb2e3fff34dadd8a70cb1592988ebce0c2e9c22941eab87ce4728573b6d1
+> load calm identity=cfa5b396041c8fe5ec196a3f612fa71df19baa770d637f93e5338551f9b4a39f
+# hold is marked as a Handler that may suspend, though only private code waits.
+> load strict identity=e144211ef5765fa1a27e8485a18dfb570437a41904c9cb223683d09750faa5e3
+diag strict code="can't suspend here" pos=5:3 end=5:7
+diag strict code="can't suspend here" pos=7:3 end=7:8
+> load plain identity=60214460b936c5f14043f33f9324e024b129d8fa8580d2dc4c75a22132ca916c
+diag plain code="missing and wait" pos=5:3 end=5:7
+> deliver d1 to=s message=go
+> deliver d2 to=calm message=go
+> pump clock=2026-12-23T10:00:00Z
+call s/r1.c1 op=io.pause args=[]
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=50 alloc=0 state=496 end=ask-wait
+seg calm/r1 start delivery=d2 handler=go clause=1 fuel=46 alloc=16 state=0 end=return
+run calm/r1 outcome=completed delivery=d2 handler=go value=10 fuel=46 alloc=16
+pumped state=idle fuel=96 next=2026-12-23T10:00:30Z
+> answer s/r1.c1 value=7
+> pump clock=2026-12-23T10:00:01Z
+call s/r1.c2 op=io.pause args=[]
+seg s/r1 resume fuel=79 alloc=64 state=552 end=ask-wait
+pumped state=idle fuel=79 next=2026-12-23T10:00:31Z
+> answer s/r1.c2 value=3
+> pump clock=2026-12-23T10:00:02Z
+seg s/r1 resume fuel=71 alloc=136 state=0 end=return
+run s/r1 outcome=completed delivery=d1 handler=go value=[8, 30, 8] fuel=200 alloc=200
+pumped state=idle fuel=71
+> vars
+vars s
+vars calm

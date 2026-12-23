@@ -1,0 +1,40 @@
+-- helper.talk: hold waits only through two private Handlers, and later only
+-- through a Lambda a private function makes. double calls a private Handler
+-- that can't suspend.
+
+on hold
+  middle and wait
+  return it
+end hold
+
+private on middle
+  rest and wait
+  return it + 1
+end middle
+
+private on rest
+  ask io to pause and wait
+  return it
+end rest
+
+on later
+  put waiter() into f
+  f() and wait
+  return it
+end later
+
+private function waiter
+  return given
+    rest and wait
+    return it * 10
+  end given
+end waiter
+
+on double x
+  twice x
+  return it
+end double
+
+private on twice x
+  return x * 2
+end twice

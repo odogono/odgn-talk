@@ -1,0 +1,38 @@
+# Unblessed: suspension diagnostics in an importer's private declarations when its Library is replaced (#2649); first blessing awaits human review.
+# - Swapping which of pause and note waits is refused: middle's private calls
+#   to pause, and its export's call to the private relay, no longer need
+#   `and wait`, and its private calls to note can't suspend or lack it.
+# - s still runs the old code. A pause that waits through a private Handler
+#   of its own keeps middle valid, and s runs the new code.
+
+> add-library base identity=00a6feac3d11dadab38c66d800755dc266f254f51e653cec57b843ac3db8f3a5
+> add-library middle identity=dc021a60a73dcdd3e3537a91d1067011c881c944cb8e04b417522651be72f65d
+> load s identity=c77bfcd7063d4d0ec73e516ead5e2654d1ca690c97a671213c8ba9fe34fdc753
+> replace-library base carry=yes source="on pause" & newline & "  return 1" & newline & "end pause" & newline & "on note x" & newline & "  wait 1 s" & newline & "  return x" & newline & "end note" identity=5050c7b0d73928d5ce731990be62d5e8f3f726df7232013996e4e9cfa28e1b4c
+diag middle code="needless and wait" pos=6:3 end=6:8
+diag middle code="needless and wait" pos=11:3 end=11:8
+diag middle code="missing and wait" pos=16:3 end=16:7
+diag middle code="can't suspend here" pos=23:5 end=23:9
+diag middle code="can't suspend here" pos=28:10 end=28:14
+diag middle code="missing and wait" pos=33:5 end=33:9
+> deliver d1 to=s message=go
+> pump clock=2026-12-23T10:00:00Z
+seg s/r1 start delivery=d1 handler=go clause=1 fuel=51 alloc=0 state=432 end=wait until=2026-12-23T10:00:01Z
+pumped state=idle fuel=51 next=2026-12-23T10:00:01Z
+> pump clock=2026-12-23T10:00:01Z
+seg s/r1 resume fuel=28 alloc=32 state=16 end=return
+run s/r1 outcome=completed delivery=d1 handler=go fuel=79 alloc=32
+pumped state=idle fuel=28
+
+> replace-library base carry=yes source="on pause" & newline & "  rest and wait" & newline & "  return 10" & newline & "end pause" & newline & "private on rest" & newline & "  wait 1 s" & newline & "end rest" & newline & "on note x" & newline & "  return x" & newline & "end note" identity=ed4a1ac40bd248191c24fb2e4622646128f8586779263ae3109f57c78d309ffd
+stopped s reason="reload"
+> deliver d2 to=s message=go
+> pump clock=2026-12-23T10:00:02Z
+seg s/r2 start delivery=d2 handler=go clause=1 fuel=63 alloc=0 state=512 end=wait until=2026-12-23T10:00:03Z
+pumped state=idle fuel=63 next=2026-12-23T10:00:03Z
+> pump clock=2026-12-23T10:00:03Z
+seg s/r2 resume fuel=32 alloc=32 state=16 end=return
+run s/r2 outcome=completed delivery=d2 handler=go fuel=95 alloc=32
+pumped state=idle fuel=32
+> vars
+vars s got=13

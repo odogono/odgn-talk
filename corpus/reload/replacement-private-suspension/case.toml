@@ -1,0 +1,23 @@
+# replacement-private-suspension: replacing a Library checks the Suspension
+# Points of its importers' private Handlers and functions as it does those of
+# their exports, and is refused where one breaks (chapter 5, Suspension
+# Points; chapter 7, replacing a Library; #2649).
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[libraries]]
+name = "base"
+version = "1"
+source = "base.talk"
+
+[[libraries]]
+name = "middle"
+version = "1"
+source = "middle.talk"
+
+[[scripts]]
+name = "s"
+source = "s.talk"

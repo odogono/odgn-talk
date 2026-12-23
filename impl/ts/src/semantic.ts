@@ -93,6 +93,24 @@ export type SemanticNode = {
 };
 export type SemanticElement = SemanticNode | SemanticName | SemanticToken;
 /**
+ * The construct a top-level `Declaration` holds, inside its own wrapper and
+ * the second one `private` adds. A Constant, Shape or Script Variable has no
+ * node of its own, so its `Declaration` is given back.
+ */
+export const declared = (node: SemanticNode): SemanticNode => {
+  let current = node;
+  while (current.rule === 'Declaration') {
+    const [first, second] = current.children;
+    const inner =
+      first?.kind === 'token' && first.text === 'private' ? second : first;
+    if (inner?.kind !== 'node') {
+      break;
+    }
+    current = inner;
+  }
+  return current;
+};
+/**
  * The `tell` block lines the checker called as `tell`, because their
  * Operation is fire-and-forget (ADR 0063). Every other line is an `ask`.
  */

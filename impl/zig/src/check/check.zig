@@ -3104,6 +3104,21 @@ test "forbidSuspension refuses every Suspension Point but a Join Member (ADR 017
     try expectDiagnostics("on t\n  wait 1 s\nend t\n", .{}, "");
 }
 
+test "private declarations follow the suspension rules (#2649)" {
+    const library: Context = .{ .library = true };
+    const waits = "private on b\n  wait 1 s\nend b\n";
+    const still = "private on b\n  return 1\nend b\n";
+    try expectDiagnostics(waits ++ "on a\n  b and wait\nend a", library, "");
+    try expectDiagnostics(waits ++ "on a\n  b\nend a", library, "missing and wait at 5:3\n");
+    try expectDiagnostics(still ++ "on a\n  b\nend a", library, "");
+    try expectDiagnostics(still ++ "on a\n  b and wait\nend a", library, "needless and wait at 5:3\n");
+    try expectDiagnostics("private function f\n  wait 1 s\nend f", library, "can't suspend here at 2:3\n");
+    try expectDiagnostics(waits ++ "private function f\n  return b()\nend f", library, "can't suspend here at 5:10\n");
+    try expectDiagnostics("private on b\n  try\n    put 1 into x\n  finally\n    wait 1 s\n  end try\nend b", library, "can't suspend here at 5:5\n");
+    try expectDiagnostics(waits ++ "private function f\n  return given\n    b and wait\n  end given\nend f", library, "");
+    try expectDiagnostics(waits ++ "private function f\n  return given\n    b\n  end given\nend f", library, "missing and wait at 6:5\n");
+}
+
 test "inherited veto diagnostics retain all clauses and positions and deduplicate calls" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

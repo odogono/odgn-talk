@@ -1,0 +1,6 @@
+-- plain.talk: hold may suspend, so a plain call to it is refused.
+use hold from helper
+
+on go
+  hold
+end go

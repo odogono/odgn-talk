@@ -3,7 +3,7 @@
 // exactly on a Command Call to a Handler that may; and no Suspension Point
 // in a `finally` block, a named function, or a Handler called function-style,
 // or anywhere in a Script loaded with `forbidSuspension` (ADR 0178).
-import { hostCommands } from './semantic';
+import { declared, hostCommands } from './semantic';
 import { recoveryBody } from './recovery';
 import type { Report } from './control';
 import type {
@@ -217,27 +217,22 @@ export const checkSuspension = (
     if (decl.kind !== 'node') {
       continue;
     }
-    for (const node of decl.children) {
-      if (node.kind !== 'node') {
-        continue;
-      }
-      if (node.rule === 'Handler' || node.rule === 'Function') {
-        const named = node.children.find(
-          (c): c is SemanticNode =>
-            c.kind === 'node' &&
-            (c.rule === 'MessageName' || c.rule === 'Name'),
-        );
-        bodies.push({
-          kind: node.rule === 'Handler' ? 'handler' : 'function',
-          // A Fallback Handler has no MessageName (ADR 0064).
-          name: named
-            ? firstLeaf(named).text
-            : node.rule === 'Handler'
-              ? 'any message'
-              : '',
-          facts: factsOf(node, report, lambdas, forbid),
-        });
-      }
+    const node = declared(decl);
+    if (node.rule === 'Handler' || node.rule === 'Function') {
+      const named = node.children.find(
+        (c): c is SemanticNode =>
+          c.kind === 'node' && (c.rule === 'MessageName' || c.rule === 'Name'),
+      );
+      bodies.push({
+        kind: node.rule === 'Handler' ? 'handler' : 'function',
+        // A Fallback Handler has no MessageName (ADR 0064).
+        name: named
+          ? firstLeaf(named).text
+          : node.rule === 'Handler'
+            ? 'any message'
+            : '',
+        facts: factsOf(node, report, lambdas, forbid),
+      });
     }
   }
   while (lambdas.length) {

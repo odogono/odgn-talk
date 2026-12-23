@@ -215,6 +215,7 @@ libraries/errors
 libraries/needs-diamond
 libraries/needs-suspending
 libraries/needs-transitive
+libraries/private-suspension
 libraries/registration
 libraries/wait-for
 libraries/wait-for-lifecycle
@@ -386,6 +387,7 @@ reload/function-staleness
 reload/reload-carry-and-discard
 reload/replace-library-drop-mailbox
 reload/replace-library-keep-mailbox
+reload/replacement-private-suspension
 reload/replacement-transitive
 rewind/at-crossing
 rewind/decision-at-crossing

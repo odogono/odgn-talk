@@ -1,0 +1,35 @@
+-- middle.talk: only private declarations call base, each in a place with its
+-- own rule. A note that may suspend breaks every one of them.
+use pause, note from base
+
+on relayed
+  relay and wait
+  return it
+end relayed
+
+private on relay
+  pause and wait
+  return it + 1
+end relay
+
+private on plain
+  note 1
+end plain
+
+private on tidies
+  try
+    put 1 into x
+  finally
+    note 2
+  end try
+end tidies
+
+private function counts
+  return note(3)
+end counts
+
+private function makes
+  return given
+    note 4
+  end given
+end makes
