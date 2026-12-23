@@ -8,6 +8,7 @@ import {
 } from '@northtalk/ts';
 import { formatSource } from '../src/format';
 import { lint } from '../src/lint';
+import { lintWorkspace } from '../src/lint-workspace';
 import { codeActions } from '../src/lsp/features';
 import { analyzeWorkspace } from '../src/lsp/workspace';
 
@@ -68,15 +69,37 @@ const run = async (text: string) => {
   return (await reply.result).toString();
 };
 
-/** The document after its `missing-variant` quick fix, if it has one. */
-const fix = (source: string) => {
+const librarySources = (libraries: Record<string, string>) =>
+  Object.entries(libraries).map(([library, text]) => ({
+    uri: `file:///${library}.talk`,
+    library,
+    text,
+    version: 1,
+  }));
+/** The Tags missing from `source` beside these Libraries, in the editor. */
+const missingWith = (source: string, libraries: Record<string, string>) => {
   const uri = 'file:///main.talk';
-  const all = analyzeWorkspace([{ uri, text: source, version: 1 }], null);
+  const sources = [{ uri, text: source }, ...librarySources(libraries)];
+  const inEditor = analyzeWorkspace(sources, null).get(uri)!;
+  const { lints } = lintWorkspace(sources, null).get(uri)!;
+  expect(lints).toEqual(inEditor.lints);
+  return lints
+    .filter(l => l.id === 'missing-variant')
+    .map(l => /^No branch handles (.*)\. Add/.exec(l.message)![1]);
+};
+
+/** The document after its `missing-variant` quick fix, if it has one. */
+const fix = (source: string, libraries: Record<string, string> = {}) => {
+  const uri = 'file:///main.talk';
+  const all = analyzeWorkspace(
+    [{ uri, text: source, version: 1 }, ...librarySources(libraries)],
+    null,
+  );
   const analysis = all.get(uri)!;
   const lint = analysis.diagnostics.find(d => d.code === 'missing-variant');
   const action =
     lint &&
-    codeActions(analysis, lint.range, null).find(a =>
+    codeActions(all, analysis, lint.range, null).find(a =>
       a.title.startsWith('Add the missing branch'),
     );
   if (!action) {
@@ -288,24 +311,55 @@ describe('missing-variant', () => {
     }
   });
 
-  test('is silent for an imported Shape', () => {
-    const libraries = [
-      {
-        uri: 'file:///events.talk',
-        library: 'events',
-        version: 1,
-        text: event,
-      },
-      {
-        uri: 'file:///main.talk',
-        version: 1,
-        text: matching([invoice], 'use Event from events'),
-      },
-    ];
-    const all = analyzeWorkspace(libraries, null);
-    const main = all.get('file:///main.talk')!;
-    expect(main.checked.diagnostics).toEqual([]);
-    expect(main.lints).toEqual([]);
+  test('follows an imported Shape, renamed or through other Libraries', () => {
+    expect(
+      missingWith(matching([invoice], 'use Event from events'), {
+        events: event,
+      }),
+    ).toEqual(['"refund" or "credit" of Event']);
+    const renamed = matching([invoice], 'use Message as Event from events');
+    const through = {
+      events:
+        'use Paid from paid\nshape Message is Paid or Refund\nshape Refund is {type: RefundTag}\nshape RefundTag is `ref"und`',
+      // Its own Refund is another Shape.
+      paid: 'shape Paid is {type: "invoice"} or Refund\nshape Refund is {type: "credit"}',
+    };
+    expect(missingWith(renamed, through)).toEqual([
+      '"credit" or `ref"und` of Event',
+    ]);
+    const fixed = fix(renamed, through)!.text;
+    expect(fixed).toContain('when {type: `ref"und`} then');
+    expect(missingWith(fixed, through)).toEqual([]);
+    // One Shape of the union declared here, the other imported.
+    expect(
+      missingWith(
+        matching(
+          [invoice],
+          'use Refund from refunds\nshape Event is {type: "invoice"} or Refund',
+        ),
+        { refunds: 'shape Refund is {type: "refund"}' },
+      ),
+    ).toEqual(['"refund" of Event']);
+  });
+
+  test('is silent for an imported Shape it cannot read', () => {
+    const source = matching([invoice], 'use Event from events');
+    expect(missingWith(source, {})).toEqual([]);
+    expect(missingWith(source, { events: 'shape Other is text' })).toEqual([]);
+    expect(missingWith(source, { events: 'shape Event is {type: or' })).toEqual(
+      [],
+    );
+    // A union with one unknown alternative isn't known to be Tagged.
+    expect(
+      missingWith(source, { events: `use Gone from gone\n${event} or Gone` }),
+    ).toEqual([]);
+    // Libraries that import each other.
+    expect(
+      missingWith(source, {
+        events: 'use Loop from loop\nshape Event is Loop',
+        loop: 'use Event from events\nshape Loop is Event',
+      }),
+    ).toEqual([]);
   });
 
   test('is silent for a written, rebound or shadowed parameter', () => {

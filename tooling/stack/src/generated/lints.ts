@@ -303,7 +303,7 @@ export const lintCatalogue = [
   },
   {
     "id": "missing-variant",
-    "flags": "a `match` on an unchanged parameter that must fit a Tagged Union declared in the same source, where a branch names one of its Tags, there is no `else`, and no branch could match some other Variant",
+    "flags": "a `match` on an unchanged parameter that must fit a Tagged Union, where a branch names one of its Tags, there is no `else`, and no branch could match some other Variant",
     "level": "warning",
     "message": "No branch handles {tags} of {shape}. Add {branches}, or an `else` if ignoring {them} is intended.",
     "status": "implemented"

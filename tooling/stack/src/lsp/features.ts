@@ -1634,12 +1634,17 @@ const idiomActions = (analysis: Analysis, requested: Range) =>
       edit && { edit, title: idiomTitles[l.id as keyof typeof idiomTitles] }
     );
   });
-const missingVariantActions = (analysis: Analysis, requested: Range) =>
+const missingVariantActions = (
+  all: WorkspaceSnapshot,
+  analysis: Analysis,
+  requested: Range,
+) =>
   lintActions(analysis, requested, l => {
     const edit =
       l.id === 'missing-variant'
         ? missingVariantsEdit(
             analysis.checked.tree,
+            name => all.library(name)?.checked.tree.root,
             analysis.syntax,
             analysis.document.text,
             l.span.start,
@@ -1780,6 +1785,7 @@ const importClashActions = (analysis: Analysis, requested: Range) => {
 };
 
 export const codeActions = (
+  all: WorkspaceSnapshot,
   analysis: Analysis,
   requested: Range,
   manifest: HostManifest | null,
@@ -1787,7 +1793,7 @@ export const codeActions = (
   ...importClashActions(analysis, requested),
   ...askWordActions(analysis, requested),
   ...idiomActions(analysis, requested),
-  ...missingVariantActions(analysis, requested),
+  ...missingVariantActions(all, analysis, requested),
   ...suggestionActions(analysis, manifest, requested),
 ];
 

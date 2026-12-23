@@ -19,7 +19,7 @@ import {
 import { settleLibraryExports, type LibraryExports } from '../library-exports';
 import { lintSyntax, type Lint } from '../lint';
 import { addSendLints } from './interface';
-import { addOfferLints } from './offers';
+import { addLibraryLints } from './offers';
 import { grantDeclarations, type HostManifest } from './manifest';
 import { rangeAt, type LspDiagnostic } from './protocol';
 
@@ -807,7 +807,7 @@ const analyze = (
   }
   const snapshot = new WorkspaceSnapshot(out, manifest, exports);
   addSendLints(snapshot, manifest);
-  addOfferLints(snapshot);
+  addLibraryLints(snapshot);
   return snapshot;
 };
 export const bindingKey = (analysis: Analysis, binding: Binding): string => {

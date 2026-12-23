@@ -23,7 +23,7 @@ import {
 import { settleLibraryExports } from './library-exports';
 import { isJoinHead, lintBindings } from './lint-bindings';
 import { lintOffers } from './lint-offers';
-import { lintVariants } from './lint-variants';
+import { lintVariants, type LibraryRoot } from './lint-variants';
 import type { OfferIndex } from './offers';
 import {
   idiomAdvice,
@@ -54,7 +54,8 @@ export type LintOptions = {
   manifest?: HostManifest | null;
   /**
    * The Recovery Offers to check choices against: the workspace's index, or
-   * `false` to skip those Lints. By default, the Standard Library's and the
+   * `false` to skip those Lints and `missing-variant`, which also reads the
+   * Libraries' bodies. By default, the Standard Library's and the
    * manifest's Libraries' (#2473).
    */
   offers?: OfferIndex | false;
@@ -560,13 +561,10 @@ export const lintSyntax = (
     Object.keys(options.checkOptions?.libraries ?? {}),
     options.checkOptions?.grants,
   );
-  lintVariants(bindings, emitAt);
   if (options.offers !== false) {
-    lintOffers(
-      bindings.root,
-      options.offers ?? libraryRoots(options.manifest),
-      emitAt,
-    );
+    const library = libraryRoots(options.manifest);
+    lintVariants(bindings, library, emitAt);
+    lintOffers(bindings.root, options.offers ?? library, emitAt);
   }
   return sorted(lints);
 };
@@ -575,16 +573,18 @@ const sorted = (lints: Lint[]) =>
   lints.sort((a, b) => a.span.start - b.span.start || a.id.localeCompare(b.id));
 
 /**
- * Only the Recovery Offer Lints of a checked tree, for the LSP, which runs
- * them on every edit since they read the Libraries' bodies, not only their
- * exports (#2473).
+ * Only the Lints that read the Libraries' bodies, not only their exports: the
+ * Recovery Offer Lints (#2473) and `missing-variant` (#2640). A workspace runs
+ * them on every edit.
  */
-export const lintOfferSyntax = (
+export const lintAcrossLibraries = (
   tree: SyntaxNode,
   bindings: SemanticTree,
   offers: OfferIndex,
+  library: LibraryRoot,
 ): Lint[] => {
   const { lints, emitAt } = emitter(tree);
+  lintVariants(bindings, library, emitAt);
   lintOffers(bindings.root, offers, emitAt);
   return sorted(lints);
 };

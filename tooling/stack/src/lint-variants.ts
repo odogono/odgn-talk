@@ -152,40 +152,89 @@ const patternOf = (node: SemanticNode): Pattern => {
   return literal ? { k: 'literal', value: literal } : { k: 'unknown' };
 };
 
-// The unit's own Shapes by name, and each reference to one followed. An
-// imported Shape isn't, since the CLI checks each file alone.
-const shapesOf = (root: SemanticNode) => {
-  const named = new Map<string, ShapeData>();
+/** The checked root of the Library `name`, if its source is known. */
+export type LibraryRoot = (name: string) => SemanticNode | undefined;
+type Unit = ReadonlyMap<string, ShapeData>;
+
+// The Shapes a unit declares and imports by name, and each reference to one
+// followed, into the Library that declares it. One that isn't known stays a
+// reference, which might accept anything.
+const shapesOf = (tree: SemanticTree, library: LibraryRoot) => {
+  /** The unit whose names each reference uses. */
+  const homes = new Map<ShapeData, Unit>();
   /** Each Tag's source spelling, since text in source has no escapes. */
-  const spellings = new Map<string, string>();
-  for (const declaration of nodes(root)) {
-    if (declaration.rule !== 'Declaration') {
-      continue;
-    }
-    const inner = child(declaration, 'Declaration') ?? declaration;
-    const data = shapeData.get(inner);
-    const name = child(inner, 'Name');
-    if (!data || !name) {
-      continue;
-    }
-    const nameText = first(name)!.text;
-    if (!named.has(nameText)) {
-      named.set(nameText, data);
-    }
-    for (const leaf of leavesOf(inner)) {
-      if (leaf.kind === 'token' && leaf.type === 'str') {
-        spellings.set(
-          leaf.text,
-          spellings.get(leaf.text) ?? onOneLine(leaf.raw, leaf.text),
-        );
+  const spellings = new Map<ShapeLiteral, string>();
+  const read = (root: SemanticNode): Unit => {
+    const unit = new Map<string, ShapeData>();
+    for (const declaration of nodes(root)) {
+      if (declaration.rule !== 'Declaration') {
+        continue;
+      }
+      const inner = child(declaration, 'Declaration') ?? declaration;
+      const data = shapeData.get(inner);
+      const name = child(inner, 'Name');
+      if (!data || !name) {
+        continue;
+      }
+      const nameText = first(name)!.text;
+      if (!unit.has(nameText)) {
+        unit.set(nameText, data);
+      }
+      const written = new Map<string, string>();
+      for (const leaf of leavesOf(inner)) {
+        if (
+          leaf.kind === 'token' &&
+          leaf.type === 'str' &&
+          !written.has(leaf.text)
+        ) {
+          written.set(leaf.text, onOneLine(leaf.raw, leaf.text));
+        }
+      }
+      const work = [data];
+      while (work.length) {
+        const at = work.pop()!;
+        if (typeof at === 'string') {
+          continue;
+        }
+        if ('ref' in at) {
+          homes.set(at, unit);
+        } else if ('literal' in at) {
+          const spelling =
+            at.literal.k === 'text' && written.get(at.literal.value);
+          if (spelling) {
+            spellings.set(at.literal, spelling);
+          }
+        } else if ('oneOf' in at) {
+          work.push(...at.oneOf);
+        } else if ('optional' in at) {
+          work.push(at.optional);
+        } else if ('list' in at) {
+          work.push(at.list);
+        } else if ('map' in at) {
+          work.push(...at.map.map(field => field.shape));
+        }
       }
     }
-  }
+    return unit;
+  };
+  const units = new Map<string, Unit | undefined>();
+  const unitOf = (name: string) => {
+    if (!units.has(name)) {
+      const root = library(name);
+      units.set(name, root && read(root));
+    }
+    return units.get(name);
+  };
   const follow = (shape: ShapeData): ShapeData => {
     let at = shape;
-    // Shapes that reach themselves have no data, so this ends.
-    while (typeof at !== 'string' && 'ref' in at) {
-      const next = at.ref.importedFrom ? undefined : named.get(at.ref.name);
+    // Libraries that import each other can't load, but can be written.
+    const seen = new Set<ShapeData>();
+    while (typeof at !== 'string' && 'ref' in at && !seen.has(at)) {
+      seen.add(at);
+      const from = at.ref.importedFrom;
+      const next = from
+        ? unitOf(from.library)?.get(from.name)
+        : homes.get(at)?.get(at.ref.name);
       if (!next) {
         return at;
       }
@@ -195,7 +244,7 @@ const shapesOf = (root: SemanticNode) => {
   };
   const spell = (literal: ShapeLiteral) => {
     if (literal.k === 'text') {
-      return spellings.get(literal.value) ?? `"${literal.value}"`;
+      return spellings.get(literal) ?? `"${literal.value}"`;
     }
     if (literal.k === 'bool') {
       return literal.value;
@@ -203,6 +252,12 @@ const shapesOf = (root: SemanticNode) => {
     const digits = `${literal.neg ? '-' : ''}${literal.text}`;
     return literal.k === 'quantity' ? `${digits} ${literal.unit}` : digits;
   };
+  const named = new Map(read(tree.root));
+  for (const binding of tree.scopes[0]?.bindings ?? []) {
+    if (binding.shape && binding.importedFrom && !named.has(binding.name)) {
+      named.set(binding.name, { ref: binding });
+    }
+  }
   return { named, follow, spell };
 };
 type Shapes = ReturnType<typeof shapesOf>;
@@ -272,6 +327,8 @@ const matcher = ({ follow }: Shapes, ignoringCase: boolean) => {
     memo.set(pattern, known);
     let answer = known.get(at);
     if (answer === undefined) {
+      // Until it is known, for Shapes that reach themselves.
+      known.set(at, true);
       answer = test(pattern, at);
       known.set(at, answer);
     }
@@ -365,8 +422,11 @@ const tested = (read: SemanticName, parents: Parents) => {
 };
 
 /** Each `match` in the unit with a Variant that none of its branches could match. */
-export const missingVariants = (tree: SemanticTree): MissingVariants[] => {
-  const shapes = shapesOf(tree.root);
+export const missingVariants = (
+  tree: SemanticTree,
+  library: LibraryRoot,
+): MissingVariants[] => {
+  const shapes = shapesOf(tree, library);
   if (!shapes.named.size) {
     return [];
   }
@@ -480,8 +540,12 @@ type Emit = (
   span: SourceSpan,
   params: Record<string, string>,
 ) => void;
-export const lintVariants = (tree: SemanticTree, emit: Emit) => {
-  for (const { shape, span, tags } of missingVariants(tree)) {
+export const lintVariants = (
+  tree: SemanticTree,
+  library: LibraryRoot,
+  emit: Emit,
+) => {
+  for (const { shape, span, tags } of missingVariants(tree, library)) {
     const many = tags.length > 1;
     emit('missing-variant', span, {
       tags: many
@@ -515,11 +579,14 @@ const hasError = (syntax: SyntaxNode, { start, end }: SourceSpan) => {
  */
 export const missingVariantsEdit = (
   tree: SemanticTree,
+  library: LibraryRoot,
   syntax: SyntaxNode,
   source: string,
   start: number,
 ) => {
-  const found = missingVariants(tree).find(m => m.span.start === start);
+  const found = missingVariants(tree, library).find(
+    m => m.span.start === start,
+  );
   if (!found) {
     return undefined;
   }
