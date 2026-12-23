@@ -1,0 +1,17 @@
+on pause
+  wait 1 s
+end pause
+
+-- The only `missing and wait` here.
+on forgets
+  pause
+end forgets
+
+on caller
+  forgets
+end caller
+
+-- `forgets` never suspends, so this `and wait` is needless.
+on waiter
+  forgets and wait
+end waiter

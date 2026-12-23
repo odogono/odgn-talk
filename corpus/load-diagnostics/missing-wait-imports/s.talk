@@ -1,0 +1,35 @@
+use rest from helper
+
+on forgets
+  rest
+end forgets
+
+on caller
+  forgets
+end caller
+
+function shortcut
+  rest
+end shortcut
+
+function outer
+  return shortcut()
+end outer
+
+on decides, deciding
+  rest
+  veto
+end decides
+
+-- Refused in the `finally` block, whether or not it says `and wait`.
+on tidies
+  try
+    put 1 into x
+  finally
+    rest
+  end try
+end tidies
+
+on follows
+  tidies
+end follows
