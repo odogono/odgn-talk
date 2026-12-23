@@ -1,4 +1,3 @@
-# Unblessed: suspension reached through functions (#2650); first blessing awaits human review.
 > load chain identity=81ac2f8d85aa14b54a49f10cf1c5b66b19f9828f0c7d6d34f992909e55c25040
 diag chain code="can't suspend here" pos=4:10 end=4:16
 diag chain code="can't suspend here" pos=8:10 end=8:15
