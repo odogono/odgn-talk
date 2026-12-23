@@ -3696,8 +3696,8 @@ test "every corpus unit gives the diagnostics its case expects" {
         const case = std.fs.path.dirname(entry.path) orelse continue;
         // Cases whose diagnostics need an Operation's Shapes, a Text Pattern
         // program, a run, a Library's calls held to its importer's Grants, or
-        // a Grant revoked before a Reload, or a Reload or Extend refused:
-        // the runner's. Object-kind
+        // a Grant revoked before a Reload, or a Reload, Extend or Library
+        // replacement refused: the runner's. Object-kind
         // declarations (`*-properties`, `implicit-property-targets`) are too.
         if (among(case, &.{
             "load-diagnostics/object-properties",       "load-diagnostics/pattern-too-large",         "load-diagnostics/initialiser-failed",
@@ -3708,6 +3708,7 @@ test "every corpus unit gives the diagnostics its case expects" {
             "capabilities/host-commands-load-checks",   "capabilities/argument-labels-library",       "capabilities/argument-labels-load-checks",
             "libraries/needs-diamond",                  "reload/forbid-suspension",                   "libraries/ask-word-needs",
             "load-diagnostics/mode-and-arguments",      "builtins/literal-shapes",                    "functions/parameter-shapes",
+            "reload/replacement-private-suspension",
         })) continue;
         const toml = try dir.readFileAlloc(io, entry.path, a, .unlimited);
         const trace = dir.readFileAlloc(io, try std.fmt.allocPrint(a, "{s}/case.trace", .{case}), a, .unlimited) catch "";
