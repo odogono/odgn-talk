@@ -205,3 +205,4 @@ Find a decision by title, then read its rationale and any supersession notice. T
 - [0212: Hosts learn all Broadcast recipients when the input drains](0212-hosts-learn-all-broadcast-recipients-when-the-input-drains.md)
 - [0213: Batch Reload preserves every Live Run in the original Script Group](0213-batch-reload-preserves-every-live-run.md)
 - [0214: Guard tests run within the waiting Run's limits](0214-guard-tests-run-within-the-waiting-runs-limits.md)
+- [0215: A Test Handler that draws values is a Property Test](0215-a-test-handler-that-draws-values-is-a-property-test.md)

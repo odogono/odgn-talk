@@ -351,6 +351,22 @@ _Avoid_: test suite, spec file, fixture
 A Handler of a Test Script that takes no parameters and is named `test` and then a capital, such as `testIncrements`. Each one is one test, which passes only when every Run it causes completes and every message it causes is handled.
 _Avoid_: test case (the Corpus has cases), test method
 
+**Property Test**:
+A Test Handler that draws values, and so is run for several Trials. It passes only when every Trial passes.
+_Avoid_: property (a Host Object has properties), generative test, fuzz test (the fuzzer compares Cores)
+
+**Generator**:
+A description of the values a Property Test may draw, such as whole numbers from 1 to 9 or a list of up to 20 prices. It is plain data, and holds no value until it is drawn from.
+_Avoid_: arbitrary, strategy; the seeded source behind `random` is not a Generator
+
+**Trial**:
+One run of a Property Test with one set of drawn values, in a fresh Script Group.
+_Avoid_: iteration, case, example, attempt
+
+**Reduced Input**:
+The simplest drawn values found that still give a Property Test's original failure.
+_Avoid_: shrunk input, minimized input, counterexample
+
 **Harness**:
 The Capability only a Test Script is granted, through which it answers the calls the Scripts under test make, reads the calls they made, and moves the Clock on.
 _Avoid_: mock framework, fixture, test double
