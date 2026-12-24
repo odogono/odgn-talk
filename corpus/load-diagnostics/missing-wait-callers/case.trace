@@ -1,0 +1,11 @@
+> load handlers identity=01652d9b12cb1be0fb0fc3f5afa5643245c2331400c680912a542b50eca2531b
+diag handlers code="missing and wait" pos=7:3 end=7:8
+diag handlers code="needless and wait" pos=16:3 end=16:10
+> load functions identity=c90788fc50fbf07e0e4966452648b4ad860a262a01d66acd8b4900c579d50604
+diag functions code="missing and wait" pos=6:3 end=6:8
+> load decisions identity=14a4898ab0ade142022c111b51db262846d3d876ec364a3ba2b813110712da99
+diag decisions code="missing and wait" pos=6:3 end=6:8
+diag decisions code="after a suspension" pos=12:3 end=12:7
+> load strict identity=455557b5eefcec7a7a805e801c133bfb7fcedd4ec429b86aaa8215f3aa7abc90
+diag strict code="can't suspend here" pos=10:5 end=10:10
+> vars

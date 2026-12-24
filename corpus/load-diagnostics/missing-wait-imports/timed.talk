@@ -1,0 +1,8 @@
+-- timed.talk: strict loads it with forbidSuspension.
+use rest from helper
+
+on limits
+  with timeout of 1 s
+    rest
+  end timeout
+end limits

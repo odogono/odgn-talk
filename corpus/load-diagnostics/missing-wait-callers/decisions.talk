@@ -1,0 +1,13 @@
+on pause
+  wait 1 s
+end pause
+
+on forgets, deciding
+  pause
+  veto
+end forgets
+
+on waits, deciding
+  pause and wait
+  veto
+end waits

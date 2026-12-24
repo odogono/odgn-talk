@@ -1772,9 +1772,11 @@ const Checker = struct {
         }
         if (c.importedHandler(c.text(cmd.name))) |ex| {
             try c.inheritedVetoes(ex);
-            if (ex.may_suspend and !waits and !c.forbids(w)) try c.report(.missing_and_wait, cmd.name);
+            // Without `and wait` it never suspends, but is still refused where
+            // no Suspension Point may be.
+            if (ex.may_suspend and !waits) try c.report(if (c.forbids(w)) .cant_suspend_here else .missing_and_wait, cmd.name);
             if (!ex.may_suspend and waits) try c.report(.needless_and_wait, cmd.name);
-            if (ex.may_suspend) try c.intrinsic(s, first, w);
+            if (ex.may_suspend and waits) try c.intrinsic(s, first, w);
             return;
         }
         if (std.mem.eql(u8, sel, "say")) {
@@ -2827,7 +2829,8 @@ const Checker = struct {
     /// diagnostics that depend on it.
     fn suspension(c: *Checker) Allocator.Error!void {
         // A Handler may suspend when a clause holds a written Suspension
-        // Point, or a Command Call to a Handler that may.
+        // Point, or a Command Call with `and wait` to a Handler that may. One
+        // without it never suspends (chapter 5), so only that call is reported.
         var changed = true;
         while (changed) {
             changed = false;
@@ -2838,7 +2841,7 @@ const Checker = struct {
                 for (s.sites) |x| {
                     const suspends = switch (x.kind) {
                         .intrinsic => true,
-                        .command => if (c.handlers.get(x.target)) |g| g.may_suspend else false,
+                        .command => x.waits and c.handlers.get(x.target).?.may_suspend,
                         .function_style, .imported_function_style => false,
                     };
                     if (suspends) {
@@ -2863,7 +2866,7 @@ const Checker = struct {
                 for (c.scopes.items[e.value_ptr.*].sites) |x| {
                     const reached = switch (x.kind) {
                         .intrinsic => true,
-                        .command => if (c.handlers.get(x.target)) |g| g.may_suspend else false,
+                        .command => x.waits and c.handlers.get(x.target).?.may_suspend,
                         .function_style => c.reaches(&reaching, x.target),
                         .imported_function_style => true,
                     };
@@ -2884,7 +2887,8 @@ const Checker = struct {
                         const g = c.handlers.get(x.target).?;
                         if (g.may_suspend and !x.waits and !x.forbidden) try c.report(.missing_and_wait, x.token);
                         if (!g.may_suspend and x.waits) try c.report(.needless_and_wait, x.token);
-                        break :blk g.may_suspend;
+                        // Where it is forbidden, the call is refused either way.
+                        break :blk g.may_suspend and (x.waits or x.forbidden);
                     },
                     .function_style => blk: {
                         // A Handler or Lambda that calls such a function isn't
@@ -2955,8 +2959,10 @@ const Checker = struct {
             .call => |cs| return before or cs.wait != null,
             .command => |cmd| {
                 const sel = try c.selector(cmd.name, cmd.labels);
+                if (cmd.wait == null) return before;
                 if (c.handlers.get(sel)) |g| return before or g.may_suspend;
-                return before or cmd.wait != null;
+                if (c.importedHandler(c.text(cmd.name))) |ex| return before or ex.may_suspend;
+                return true;
             },
             .@"if" => |f| {
                 var out = before;
@@ -3189,6 +3195,33 @@ test "can't suspend here follows an imported Handler's call, and reaches a Recov
     const waits = "function f\n  wait 1 s\nend f\n";
     try expectDiagnostics(waits ++ "on t\n  try\n    throw 1\n  catch 1 before unwind\n    put f() into x\n  end try\nend t", .{}, "can't suspend here at 2:3\ncan't suspend here at 8:9\n");
     try expectDiagnostics(waits ++ "on t\n  try\n    throw 1\n  catch 1\n    put f() into x\n  end try\nend t", .{}, "can't suspend here at 2:3\n");
+}
+
+test "a call missing `and wait` is reported alone, and doesn't suspend (#2652)" {
+    const waits = "on b\n  wait 1 s\nend b\n";
+    // Its callers don't wait through it.
+    try expectDiagnostics(waits ++ "on a\n  b\nend a\non c\n  a\nend c\non d\n  a and wait\nend d", .{}, "missing and wait at 5:3\nneedless and wait at 11:3\n");
+    // Nor does a function reach a Suspension Point through it.
+    try expectDiagnostics(waits ++ "function g\n  b\nend g\nfunction h\n  return g()\nend h", .{}, "missing and wait at 5:3\n");
+    // A Decision may still be made after it.
+    try expectDiagnostics(waits ++ "on t, deciding\n  b\n  veto\nend t", .{}, "missing and wait at 5:3\n");
+    try expectDiagnostics(waits ++ "on t, deciding\n  b and wait\n  veto\nend t", .{}, "after a suspension at 6:3\n");
+    // Another call that does wait still counts.
+    try expectDiagnostics(waits ++ "on a\n  b\n  b and wait\nend a\non c\n  a\nend c", .{}, "missing and wait at 5:3\nmissing and wait at 9:3\n");
+    // An imported Handler follows the same rules.
+    const rest: Inherited = .{ .name = "rest", .unit = "@s", .export_ = .{ .name = "rest", .kind = .handler, .may_suspend = true } };
+    const imports: Context = .{ .inherited = &.{rest} };
+    try expectDiagnostics("on a\n  rest\nend a\non c\n  a\nend c\non d\n  a and wait\nend d", imports, "missing and wait at 2:3\nneedless and wait at 8:3\n");
+    try expectDiagnostics("function g\n  rest\nend g\nfunction h\n  return g()\nend h", imports, "missing and wait at 2:3\n");
+    try expectDiagnostics("on t, deciding\n  rest\n  veto\nend t", imports, "missing and wait at 2:3\n");
+    // In a `finally` block it is refused, and its callers still don't wait.
+    try expectDiagnostics("on a\n  try\n    put 1 into x\n  finally\n    rest\n  end try\nend a\non c\n  a\nend c", imports, "can't suspend here at 5:5\n");
+    // Nor does it give a timeout anything to interrupt, local or imported.
+    const timed = "on t\n  with timeout of 1 s\n    rest\n  end timeout\nend t";
+    const forbidden: Context = .{ .inherited = &.{rest}, .forbid_suspension = true };
+    try expectDiagnostics(timed, imports, "empty timeout at 2:3\nmissing and wait at 3:5\n");
+    try expectDiagnostics(timed, forbidden, "empty timeout at 2:3\ncan't suspend here at 3:5\n");
+    try expectDiagnostics("on rest\n  wait 1 s\nend rest\n" ++ timed, .{}, "empty timeout at 5:3\nmissing and wait at 6:5\n");
 }
 
 test "inherited veto diagnostics retain all clauses and positions and deduplicate calls" {

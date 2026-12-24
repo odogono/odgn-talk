@@ -1,0 +1,27 @@
+# missing-wait-imports: a Command Call to an imported Handler that is missing
+# `and wait` is reported alone, as a local one is (missing-wait-callers). Its
+# callers don't wait through it, a `veto` may follow it, and a timeout around it
+# is empty (chapter 2; chapter 5; #2652).
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[libraries]]
+name = "helper"
+version = "1"
+source = "helper.talk"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
+
+[[scripts]]
+name = "timed"
+source = "timed.talk"
+
+[[scripts]]
+name = "strict"
+source = "timed.talk"
+forbidSuspension = true

@@ -1,0 +1,16 @@
+on pause
+  wait 1 s
+end pause
+
+-- Refused in the `finally` block, whether or not it says `and wait`.
+on forgets
+  try
+    put 1 into x
+  finally
+    pause
+  end try
+end forgets
+
+on caller
+  forgets
+end caller

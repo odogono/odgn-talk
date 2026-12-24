@@ -1,0 +1,24 @@
+# missing-wait-callers: a Command Call that is missing `and wait` is reported
+# alone. It never suspends (chapter 5), so its Handler's or function's own
+# callers don't wait through it, and a `veto` may follow it (chapter 2; #2652).
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[scripts]]
+name = "handlers"
+source = "handlers.talk"
+
+[[scripts]]
+name = "functions"
+source = "functions.talk"
+
+[[scripts]]
+name = "decisions"
+source = "decisions.talk"
+
+[[scripts]]
+name = "strict"
+source = "strict.talk"

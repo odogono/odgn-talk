@@ -1,0 +1,11 @@
+on pause
+  wait 1 s
+end pause
+
+function forgets
+  pause
+end forgets
+
+function caller
+  return forgets()
+end caller

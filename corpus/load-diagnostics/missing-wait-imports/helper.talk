@@ -1,0 +1,3 @@
+on rest
+  wait 1 s
+end rest
