@@ -1772,11 +1772,11 @@ const Checker = struct {
         }
         if (c.importedHandler(c.text(cmd.name))) |ex| {
             try c.inheritedVetoes(ex);
-            if (ex.may_suspend and !waits and !c.forbids(w)) try c.report(.missing_and_wait, cmd.name);
-            if (!ex.may_suspend and waits) try c.report(.needless_and_wait, cmd.name);
             // Without `and wait` it never suspends, but is still refused where
             // no Suspension Point may be.
-            if (ex.may_suspend and (waits or c.forbids(w))) try c.site(s, .intrinsic, first, "", waits, w);
+            if (ex.may_suspend and !waits) try c.report(if (c.forbids(w)) .cant_suspend_here else .missing_and_wait, cmd.name);
+            if (!ex.may_suspend and waits) try c.report(.needless_and_wait, cmd.name);
+            if (ex.may_suspend and waits) try c.intrinsic(s, first, w);
             return;
         }
         if (std.mem.eql(u8, sel, "say")) {
@@ -2840,7 +2840,7 @@ const Checker = struct {
                 if (h.may_suspend) continue;
                 for (s.sites) |x| {
                     const suspends = switch (x.kind) {
-                        .intrinsic => x.waits,
+                        .intrinsic => true,
                         .command => x.waits and c.handlers.get(x.target).?.may_suspend,
                         .function_style, .imported_function_style => false,
                     };
@@ -2865,7 +2865,7 @@ const Checker = struct {
                 if (reaching.contains(e.key_ptr.*)) continue;
                 for (c.scopes.items[e.value_ptr.*].sites) |x| {
                     const reached = switch (x.kind) {
-                        .intrinsic => x.waits,
+                        .intrinsic => true,
                         .command => x.waits and c.handlers.get(x.target).?.may_suspend,
                         .function_style => c.reaches(&reaching, x.target),
                         .imported_function_style => true,
@@ -3216,6 +3216,12 @@ test "a call missing `and wait` is reported alone, and doesn't suspend (#2652)" 
     try expectDiagnostics("on t, deciding\n  rest\n  veto\nend t", imports, "missing and wait at 2:3\n");
     // In a `finally` block it is refused, and its callers still don't wait.
     try expectDiagnostics("on a\n  try\n    put 1 into x\n  finally\n    rest\n  end try\nend a\non c\n  a\nend c", imports, "can't suspend here at 5:5\n");
+    // Nor does it give a timeout anything to interrupt, local or imported.
+    const timed = "on t\n  with timeout of 1 s\n    rest\n  end timeout\nend t";
+    const forbidden: Context = .{ .inherited = &.{rest}, .forbid_suspension = true };
+    try expectDiagnostics(timed, imports, "empty timeout at 2:3\nmissing and wait at 3:5\n");
+    try expectDiagnostics(timed, forbidden, "empty timeout at 2:3\ncan't suspend here at 3:5\n");
+    try expectDiagnostics("on rest\n  wait 1 s\nend rest\n" ++ timed, .{}, "empty timeout at 5:3\nmissing and wait at 6:5\n");
 }
 
 test "inherited veto diagnostics retain all clauses and positions and deduplicate calls" {
