@@ -482,6 +482,7 @@ suspension/join-block-deadline-tie
 suspension/join-closing-position
 suspension/join-early-failures
 suspension/join-early-replies
+suspension/join-failed-late-reply
 suspension/join-finally-abandon
 suspension/join-inner-catch
 suspension/join-member-deadline

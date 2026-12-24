@@ -1,0 +1,14 @@
+-- a.talk: the join-failed-late-reply case's Script. The first member fails
+-- before the Join's closing `end`, and the second answers after the Join has
+-- failed but before the Run resumes.
+
+on go
+  try
+    wait for all
+      ask stock to check "A1" and wait
+      ask stock to check "B2" and wait
+    end wait
+  catch {code: c, index: i}
+    return [c, i]
+  end try
+end go

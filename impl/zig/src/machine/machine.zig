@@ -5483,13 +5483,10 @@ pub const Group = struct {
     pub fn abandonJoin(g: *Group, run: *Run) void {
         const join = run.join orelse return;
         for (join.members.items) |x| {
-            // In `first` and `each`, non-ending member timeouts emit `abandon`
-            // immediately at timer expiry, and already-settled failures are not
-            // pending; only still-pending or cut members are abandoned here.
-            const abandoned = x.pending != null or x.cut or (join.mode == .all and x.with != null and switch (x.with.?) {
-                .answer, .reply => false,
-                else => true,
-            });
+            // A member that answered or failed is no longer pending. One that
+            // timed out is abandoned: in `all` here, and in `first` and `each`
+            // when its timer fires.
+            const abandoned = x.pending != null or x.cut or (join.mode == .all and x.with != null and x.with.? == .timeout);
             if (abandoned) g.write("abandon {s}\n", .{x.waited.id});
         }
         g.dropJoin(run);
@@ -8930,6 +8927,13 @@ pub const Group = struct {
                             }
                         }
                         if (failed) |i| {
+                            // The Join has failed: a later answer is late.
+                            for (join.members.items) |*x| if (x.pending) |sibling| {
+                                g.waits.take(sibling);
+                                g.waits.abandonWait(sibling, .join_failed);
+                                g.destroyPending(sibling);
+                                x.cut = true;
+                            };
                             run.resume_with = .{ .join_failed = i };
                             try run.script.work.append(gpa, .{ .run = run });
                         } else if (all) {

@@ -1,0 +1,16 @@
+# Unblessed: a member answered after its Join failed is late and abandoned (#2657); first blessing awaits human review.
+#
+# The first Fuel Slice holds the body, and the first member fails. The second
+# slice ends exactly at the closing `end`, where the Join fails and stops
+# waiting for the second member, so its answer is late.
+
+> load a
+
+> deliver d1 to=a message=go
+> pump clock=2026-10-06T10:00:00Z fuel-slice=34
+> fail a/r1.c1 error={code: "first"}
+> pump clock=2026-10-06T10:00:00Z fuel-slice=14
+> answer a/r1.c2 value=2
+> pump clock=2026-10-06T10:00:00Z
+
+> vars

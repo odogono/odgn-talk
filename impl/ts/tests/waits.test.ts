@@ -153,13 +153,9 @@ test('ending a Join abandons no member that settled before its `end`', () => {
     settled: { k: 'ready', r: { k: 'join-won', abandon: ['s/r1.c4'] } },
     aborted: [false, false, false, true],
   });
-  // Both Cores abandon an early failure that an earlier-started one beats.
   expect(end('all', failure)).toMatchObject({
-    settled: {
-      k: 'ready',
-      r: { k: 'join-failed', abandon: ['s/r1.c3', 's/r1.c4'] },
-    },
-    aborted: [false, false, true, true],
+    settled: { k: 'ready', r: { k: 'join-failed', abandon: ['s/r1.c4'] } },
+    aborted: [false, false, false, true],
   });
 });
 
