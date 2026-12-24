@@ -5,4 +5,10 @@ diag s code="missing and wait" pos=4:3 end=4:7
 diag s code="missing and wait" pos=12:3 end=12:7
 diag s code="missing and wait" pos=20:3 end=20:7
 diag s code="can't suspend here" pos=29:5 end=29:9
+> load timed identity=b5c955222ee0dfc8c7645134f298e7e2147430a65f6281ef22e69877dc856efc
+diag timed code="empty timeout" pos=5:3 end=5:7
+diag timed code="missing and wait" pos=6:5 end=6:9
+> load strict identity=c51b3b5eb5435cfe46c45a309b037d28fbc12c3761308a2578721e31790706af
+diag strict code="empty timeout" pos=5:3 end=5:7
+diag strict code="can't suspend here" pos=6:5 end=6:9
 > vars
