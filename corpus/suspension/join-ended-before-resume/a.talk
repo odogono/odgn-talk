@@ -1,0 +1,15 @@
+-- a.talk: a Join of each fail-fast or racing mode.
+
+on gather
+  wait for all
+    ask stock to check "A1" and wait
+    ask stock to check "B2" and wait
+  end wait
+end gather
+
+on hurry
+  wait for first of
+    ask stock to check "A1" and wait
+    ask stock to check "B2" and wait
+  end wait
+end hurry

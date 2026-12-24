@@ -38,16 +38,18 @@ export const abandon = (
 /** Why a call was abandoned, if it was. */
 export const abandonReason = (abort: AbortController) => reasons.get(abort);
 
-/** Join Members neither answered nor replied to. */
-export const unanswered = (members: readonly Member[]) =>
-  members.filter(m => m.answer === undefined && !m.reply);
+/** Join Members still pending: neither answered nor failed. */
+const unsettled = (members: readonly Member[]) =>
+  members.filter(
+    m => m.answer === undefined && !m.reply && !m.failure && !m.settled,
+  );
 
-/** Abandons a Join's unanswered members in start order, returning their ids. */
+/** Abandons a Join's unsettled members in start order, returning their ids. */
 export const abandonMembers = (
   members: readonly Member[],
   reason: AbandonReason,
 ): string[] => {
-  const cut = unanswered(members);
+  const cut = unsettled(members);
   for (const m of cut) {
     abandon(m.abort, reason);
   }

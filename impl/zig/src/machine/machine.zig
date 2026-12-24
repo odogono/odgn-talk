@@ -519,6 +519,14 @@ pub const Join = struct {
     start: u32 = 0,
     mode: JoinMode = .all,
     members: std.ArrayList(Member) = .empty,
+
+    /// Whether ending the Join now abandons `x`. A member that answered or
+    /// failed is no longer pending. One cut when the Join settled is still
+    /// owed its record until the Run resumes. One that timed out is abandoned:
+    /// in `all` here, and in `first` and `each` when its timer fires.
+    pub fn abandons(join: *const Join, x: Member) bool {
+        return x.pending != null or x.cut or (join.mode == .all and x.with != null and x.with.? == .timeout);
+    }
 };
 
 pub const MemberTarget = struct { variable: bool, index: usize };
@@ -2325,7 +2333,7 @@ pub const Group = struct {
             if (p.call) |c| try run.abandoned.append(g.gpa, c.id);
             g.destroyPending(p);
         }
-        if (run.join) |join| for (join.members.items) |x| if (x.pending != null) {
+        if (run.join) |join| for (join.members.items) |x| if (join.abandons(x)) {
             try run.abandoned.append(g.gpa, x.waited.id);
         };
         g.dropJoin(run);
@@ -2589,8 +2597,8 @@ pub const Group = struct {
             if (id.len > 0) try r.abandoned.append(g.gpa, id);
             g.destroyPending(p);
         }
-        // A Join's members still pending, in start order.
-        if (r.join) |join| for (join.members.items) |x| if (x.pending != null) {
+        // The members its Join abandons, in start order.
+        if (r.join) |join| for (join.members.items) |x| if (join.abandons(x)) {
             try r.abandoned.append(g.gpa, x.waited.id);
         };
         g.dropJoin(r);
@@ -5482,13 +5490,7 @@ pub const Group = struct {
 
     pub fn abandonJoin(g: *Group, run: *Run) void {
         const join = run.join orelse return;
-        for (join.members.items) |x| {
-            // A member that answered or failed is no longer pending. One that
-            // timed out is abandoned: in `all` here, and in `first` and `each`
-            // when its timer fires.
-            const abandoned = x.pending != null or x.cut or (join.mode == .all and x.with != null and x.with.? == .timeout);
-            if (abandoned) g.write("abandon {s}\n", .{x.waited.id});
-        }
+        for (join.members.items) |x| if (join.abandons(x)) g.write("abandon {s}\n", .{x.waited.id});
         g.dropJoin(run);
     }
 
@@ -6215,9 +6217,9 @@ pub const Group = struct {
                 g.waits.abandonWait(p, .stopped);
                 if (p.call) |c| try abandoned.append(g.gpa, c.id);
             }
-            if (r.join) |j| for (j.members.items) |m| if (m.pending) |p| {
-                g.waits.abandonWait(p, .stopped);
-                if (p.call) |c| try abandoned.append(g.gpa, c.id);
+            if (r.join) |j| for (j.members.items) |m| if (j.abandons(m)) {
+                if (m.pending) |p| g.waits.abandonWait(p, .stopped);
+                if (m.waited.call) |c| try abandoned.append(g.gpa, c.id);
             };
         }
         sorting.stable([]const u8, abandoned.items, {}, struct {
@@ -8928,12 +8930,7 @@ pub const Group = struct {
                         }
                         if (failed) |i| {
                             // The Join has failed: a later answer is late.
-                            for (join.members.items) |*x| if (x.pending) |sibling| {
-                                g.waits.take(sibling);
-                                g.waits.abandonWait(sibling, .join_failed);
-                                g.destroyPending(sibling);
-                                x.cut = true;
-                            };
+                            g.waits.cutJoin(gpa, join, .join_failed);
                             run.resume_with = .{ .join_failed = i };
                             try run.script.work.append(gpa, .{ .run = run });
                         } else if (all) {
@@ -8967,12 +8964,7 @@ pub const Group = struct {
                             }
                         }
                         if (winner) |i| {
-                            for (join.members.items) |*x| if (x.pending) |sibling| {
-                                g.waits.take(sibling);
-                                g.waits.abandonWait(sibling, .join_ended);
-                                g.destroyPending(sibling);
-                                x.cut = true;
-                            };
+                            g.waits.cutJoin(gpa, join, .join_ended);
                             run.resume_with = .{ .join_won = i };
                             try run.script.work.append(gpa, .{ .run = run });
                         } else if (!any_pending) {

@@ -1,4 +1,4 @@
-# Unblessed: a member answered after its Join failed is late and abandoned (#2657); first blessing awaits human review.
+# First blessing approved by the maintainer on 2026-12-24 for #2657.
 #
 # The first Fuel Slice holds the body, and the first member fails. The second
 # slice ends exactly at the closing `end`, where the Join fails and stops

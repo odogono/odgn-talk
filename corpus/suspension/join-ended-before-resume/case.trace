@@ -1,0 +1,82 @@
+# Unblessed: a Run cancelled or stopped after its Join settled abandons only the pending members (#2657); first blessing awaits human review.
+#
+# - r1: the first member fails, and the Run is cancelled before it resumes.
+# - r2: the same, but a preempted body reaches its closing `end` with the
+#   failure already held.
+# - r3: the first member wins a race, and the Run is cancelled.
+# - r4: the first member of a race fails, the race still waits, and the Run
+#   is cancelled.
+# - r5: as r1, but the Script is stopped.
+
+> load a identity=f79ff3783f508c305ee8132966b8a1b5ca83dd54225aa4d35d1dea2e14da492b
+
+> deliver d1 to=a message=gather
+> pump clock=2026-10-06T10:00:00Z
+call a/r1.c1 op=stock.check args=["A1"]
+call a/r1.c2 op=stock.check args=["B2"]
+seg a/r1 start delivery=d1 handler=gather clause=1 fuel=48 alloc=0 state=272 end=join-end
+pumped state=idle fuel=48 next=2026-10-06T10:00:10Z
+> fail a/r1.c1 error={code: "first"}
+> cancel-run a/r1
+> pump clock=2026-10-06T10:00:00Z
+seg a/r1 resume fuel=0 alloc=0 state=0 end=cancel
+abandon a/r1.c2
+run a/r1 outcome=cancelled delivery=d1 handler=gather fuel=48 alloc=0
+pumped state=idle fuel=0
+
+> deliver d2 to=a message=gather
+> pump clock=2026-10-06T10:00:00Z fuel-slice=34
+call a/r2.c1 op=stock.check args=["A1"]
+call a/r2.c2 op=stock.check args=["B2"]
+preempt a/r2 start delivery=d2 handler=gather clause=1 by=slice fuel=38 alloc=0
+pumped state=sliced fuel=38
+> fail a/r2.c1 error={code: "first"}
+> pump clock=2026-10-06T10:00:00Z fuel-slice=14
+seg a/r2 continue fuel=10 alloc=0 state=192 end=join-end
+pumped state=sliced fuel=10
+> cancel-run a/r2
+> pump clock=2026-10-06T10:00:00Z
+seg a/r2 resume fuel=0 alloc=0 state=0 end=cancel
+abandon a/r2.c2
+run a/r2 outcome=cancelled delivery=d2 handler=gather fuel=48 alloc=0
+pumped state=idle fuel=0
+
+> deliver d3 to=a message=hurry
+> pump clock=2026-10-06T10:00:00Z
+call a/r3.c1 op=stock.check args=["A1"]
+call a/r3.c2 op=stock.check args=["B2"]
+seg a/r3 start delivery=d3 handler=hurry clause=1 fuel=48 alloc=0 state=272 end=join-end mode=first
+pumped state=idle fuel=48 next=2026-10-06T10:00:10Z
+> answer a/r3.c1 value=1
+> cancel-run a/r3
+> pump clock=2026-10-06T10:00:00Z
+seg a/r3 resume fuel=0 alloc=0 state=0 end=cancel
+abandon a/r3.c2
+run a/r3 outcome=cancelled delivery=d3 handler=hurry fuel=48 alloc=0
+pumped state=idle fuel=0
+
+> deliver d4 to=a message=hurry
+> pump clock=2026-10-06T10:00:00Z
+call a/r4.c1 op=stock.check args=["A1"]
+call a/r4.c2 op=stock.check args=["B2"]
+seg a/r4 start delivery=d4 handler=hurry clause=1 fuel=48 alloc=0 state=272 end=join-end mode=first
+pumped state=idle fuel=48 next=2026-10-06T10:00:10Z
+> fail a/r4.c1 error={code: "first"}
+> cancel-run a/r4
+> pump clock=2026-10-06T10:00:00Z
+seg a/r4 resume fuel=0 alloc=0 state=0 end=cancel
+abandon a/r4.c2
+run a/r4 outcome=cancelled delivery=d4 handler=hurry fuel=48 alloc=0
+pumped state=idle fuel=0
+
+> deliver d5 to=a message=gather
+> pump clock=2026-10-06T10:00:00Z
+call a/r5.c1 op=stock.check args=["A1"]
+call a/r5.c2 op=stock.check args=["B2"]
+seg a/r5 start delivery=d5 handler=gather clause=1 fuel=48 alloc=0 state=272 end=join-end
+pumped state=idle fuel=48 next=2026-10-06T10:00:10Z
+> fail a/r5.c1 error={code: "first"}
+> stop a reason="off"
+> pump clock=2026-10-06T10:00:00Z
+stopped a reason="off" discarded=[a/r5] abandoned=[a/r5.c2]
+pumped state=stopped fuel=0
