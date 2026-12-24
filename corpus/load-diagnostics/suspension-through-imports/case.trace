@@ -1,4 +1,3 @@
-# Unblessed: suspension reached through an imported Handler (#2650); first blessing awaits human review.
 > add-library helper identity=1dd412bd1218a2ae679f434f24d5bd83f210cabcf9a0d305efc52f3394854006
 > load s identity=d1cdb1e7d0de08c4d9a7525744f628dfebb6f37c2c698001555d034137d9307d
 diag s code="can't suspend here" pos=4:10 end=4:14

@@ -1,4 +1,3 @@
-# Unblessed: an imported call missing `and wait`, reported alone (#2652); first blessing awaits human review.
 > add-library helper identity=3ea80e6782a0ee50ed4798e691aa5e87e4b91e0b5a058a5a096dde67c98ceb9e
 > load s identity=8b6476a341b1b7d19d1b4b22e70595681088fae954d193b4da47df62950ae2d3
 diag s code="missing and wait" pos=4:3 end=4:7
