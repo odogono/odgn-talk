@@ -1,0 +1,22 @@
+# suspension-through-functions: `can't suspend here` follows the calls between
+# named functions, and marks each function's own call. A Handler or Lambda that
+# calls such a function isn't marked, but a `finally` block that does is, and
+# so is a Script loaded with forbidSuspension (chapter 2; #2650).
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[scripts]]
+name = "chain"
+source = "chain.talk"
+
+[[scripts]]
+name = "callers"
+source = "callers.talk"
+
+[[scripts]]
+name = "strict"
+source = "callers.talk"
+forbidSuspension = true

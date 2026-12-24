@@ -1,0 +1,37 @@
+use rest from helper
+
+function rests
+  return rest()
+end rests
+
+function outer
+  return rests()
+end outer
+
+on calls
+  return outer()
+end calls
+
+on tidies
+  try
+    put 1 into x
+  finally
+    put rests() into y
+  end try
+end tidies
+
+on recovers
+  try
+    throw "lost"
+  catch "lost" before unwind
+    put rests() into x
+  end try
+end recovers
+
+on catches
+  try
+    throw "lost"
+  catch "lost"
+    put rests() into x
+  end try
+end catches

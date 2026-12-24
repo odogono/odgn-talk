@@ -1,0 +1,24 @@
+-- chain.talk: every function here reaches rests's wait, whatever the order of
+-- the declarations, and the two that call each other end the search.
+function first x
+  return second(x)
+end first
+
+function second x
+  return rests(x)
+end second
+
+function rests x
+  wait 1 s
+  return x
+end rests
+
+function even n
+  if n = 0 then return true
+  return odd(n - 1)
+end even
+
+function odd n
+  put rests(n) into m
+  return even(m - 1)
+end odd

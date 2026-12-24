@@ -1,0 +1,18 @@
+# suspension-through-imports: a function that calls an imported Handler that
+# waits reaches a Suspension Point, so `can't suspend here` also marks the
+# functions, `finally` blocks and Recovery Catches that call that function
+# (chapter 2; chapter 5, Suspension Points; #2650).
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[libraries]]
+name = "helper"
+version = "1"
+source = "helper.talk"
+
+[[scripts]]
+name = "s"
+source = "s.talk"
