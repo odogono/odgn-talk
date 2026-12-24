@@ -80,3 +80,6 @@ pumped state=idle fuel=48 next=2026-10-06T10:00:10Z
 > pump clock=2026-10-06T10:00:00Z
 stopped a reason="off" discarded=[a/r5] abandoned=[a/r5.c2]
 pumped state=stopped fuel=0
+
+> vars
+vars a
