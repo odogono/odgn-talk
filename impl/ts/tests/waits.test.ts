@@ -127,6 +127,42 @@ test('a failed Join member cuts its pending siblings in start order', () => {
   expect(w.next()).toBeNull();
 });
 
+test('ending a Join abandons no member that settled before its `end`', () => {
+  const failure: Resumption = { k: 'fail', error: null };
+  const end = (mode: 'all' | 'first', own: Resumption) => {
+    const w = new Waits<Bare, Script>();
+    const r = bare();
+    const members = ['c1', 'c2', 'c3', 'c4'].map(c => member(`s/r1.${c}`));
+    // Replies held while the body was preempted, not yet replayed.
+    members[0]!.reply = own;
+    members[1]!.reply = answer('2');
+    members[2]!.reply = failure;
+    const join: JoinWait<Bare, Script> = { mode, members, answers: new Map() };
+    for (const m of members) {
+      w.add(m.id, s, r, w.timer(40n, { k: 'call', id: m.id, ms: 40 }, r), join);
+    }
+    const settled = w.settle('s/r1.c1', own, none);
+    expect(members.some(m => w.has(m.id))).toBe(false);
+    expect(w.next()).toBeNull();
+    return {
+      settled,
+      aborted: members.map(m => m.abort!.signal.aborted),
+    };
+  };
+  expect(end('first', answer('1'))).toMatchObject({
+    settled: { k: 'ready', r: { k: 'join-won', abandon: ['s/r1.c4'] } },
+    aborted: [false, false, false, true],
+  });
+  // Both Cores abandon an early failure that an earlier-started one beats.
+  expect(end('all', failure)).toMatchObject({
+    settled: {
+      k: 'ready',
+      r: { k: 'join-failed', abandon: ['s/r1.c3', 's/r1.c4'] },
+    },
+    aborted: [false, false, true, true],
+  });
+});
+
 test('an answer no Wait is on is held by a preempted Join, or late', () => {
   const w = new Waits<Bare, Script>();
   const open = called('s/r1.c1');

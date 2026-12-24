@@ -1,0 +1,13 @@
+-- race.talk: part of the join-early-replies case. Its Join is preempted after
+-- starting both members, and one or both settle before its closing `end`.
+
+script variable a = "unset"
+script variable b = "unset"
+
+on go
+  wait for first of
+    ask stock to check "A1" into a and wait
+    ask stock to check "B2" into b and wait
+  end wait
+  return it
+end go

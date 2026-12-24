@@ -1,0 +1,62 @@
+# Unblessed: no early-settled Join Member is abandoned (#2655); first blessing awaits human review.
+#
+# - answered: both members answer in reverse start order. The earliest-started
+#   wins, and the other, already answered, is not abandoned.
+# - failed: the second member fails before the first wins, and is not abandoned.
+# - pending: the first member is still pending when the second wins, so it is
+#   abandoned.
+# - all: the failure ends the Join, and the sibling that already answered is
+#   not abandoned.
+
+> load answered identity=f829ac1dcd07deecb62050ed1269caa351ed3aa2b2c93f736350ba97dae7b176
+> load failed identity=22e513986d22ecd5b82bd59b2c37afe9a00e87bcb6b6b754daa3c0b66f0c4cc9
+> load pending identity=113d1271ea2badb6ec14779870983bea24ae590594686670044bd7de17860f14
+> load all identity=69a9a183a3dca711ff35551242f34fd7f501c8753575a643529a53f83166faf3
+
+> deliver d1 to=answered message=go
+> deliver d2 to=failed message=go
+> deliver d3 to=pending message=go
+> deliver d4 to=all message=go
+> pump clock=2026-10-06T10:00:00Z fuel-slice=34
+call answered/r1.c1 op=stock.check args=["A1"]
+call answered/r1.c2 op=stock.check args=["B2"]
+preempt answered/r1 start delivery=d1 handler=go clause=1 by=slice fuel=38 alloc=0
+call failed/r1.c1 op=stock.check args=["A1"]
+call failed/r1.c2 op=stock.check args=["B2"]
+preempt failed/r1 start delivery=d2 handler=go clause=1 by=slice fuel=38 alloc=0
+call pending/r1.c1 op=stock.check args=["A1"]
+call pending/r1.c2 op=stock.check args=["B2"]
+preempt pending/r1 start delivery=d3 handler=go clause=1 by=slice fuel=38 alloc=0
+call all/r1.c1 op=stock.check args=["A1"]
+call all/r1.c2 op=stock.check args=["B2"]
+preempt all/r1 start delivery=d4 handler=go clause=1 by=slice fuel=38 alloc=0
+pumped state=sliced fuel=152
+> answer answered/r1.c2 value=2
+> answer answered/r1.c1 value=1
+> fail failed/r1.c2 error={code: "sold out"}
+> answer failed/r1.c1 value=1
+> answer pending/r1.c2 value=2
+> answer all/r1.c2 value=2
+> fail all/r1.c1 error={code: "sold out"}
+> pump clock=2026-10-06T10:00:00Z
+seg answered/r1 continue fuel=10 alloc=0 state=234 end=join-end mode=first
+seg failed/r1 continue fuel=10 alloc=0 state=234 end=join-end mode=first
+seg pending/r1 continue fuel=10 alloc=0 state=234 end=join-end mode=first
+seg all/r1 continue fuel=10 alloc=0 state=272 end=join-end
+seg answered/r1 resume fuel=8 alloc=16 state=37 end=return
+run answered/r1 outcome=completed delivery=d1 handler=go value=1 fuel=56 alloc=16
+seg failed/r1 resume fuel=8 alloc=16 state=37 end=return
+run failed/r1 outcome=completed delivery=d2 handler=go value=1 fuel=56 alloc=16
+abandon pending/r1.c1
+seg pending/r1 resume fuel=8 alloc=16 state=37 end=return
+run pending/r1 outcome=completed delivery=d3 handler=go value=2 fuel=56 alloc=16
+raise all/r1 code="sold out" at=all:7 pos=9:5
+seg all/r1 resume fuel=22 alloc=88 state=0 end=return
+run all/r1 outcome=completed delivery=d4 handler=go value=["sold out", 1] fuel=70 alloc=88
+pumped state=idle fuel=86
+
+> vars
+vars answered a=1 b="unset"
+vars failed a=1 b="unset"
+vars pending a="unset" b=2
+vars all
