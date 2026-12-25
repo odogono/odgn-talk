@@ -3,10 +3,12 @@ import { parseArgs } from 'node:util';
 import { Worker, campaign, evaluate, peersOf } from './controller';
 import { minimize } from './minimize';
 import { features, readCase, type Feature } from './model';
+import { checkSchedules, recheck, report } from './schedules';
 
 const usage = `Usage:
   northtalk-fuzz smoke [--seed <n>] [--count <n>] [--output <dir>] [--budget-ms <n>] [--profile <features>] [--zig-runner <path>]
   northtalk-fuzz campaign [--seed <n>] [--output <dir>] [--budget-ms <n>] [--search-ms <n>] [--reduction-ms <n>] [--profile <features>] [--zig-runner <path>]
+  northtalk-fuzz schedules [--output <dir>] [--budget-ms <n>] [--zig-runner <path>]
   northtalk-fuzz reproduce <case.json> [--zig-runner <path>]
   northtalk-fuzz minimize <case.json> [--output <file>] [--budget-ms <n>] [--zig-runner <path>]`;
 
@@ -88,11 +90,36 @@ const main = async (argv: string[]): Promise<number> => {
       console.log(JSON.stringify(summary, null, 2));
       return summary.findings ? 1 : 0;
     }
+    case 'schedules': {
+      const budgetMs = integer(values['budget-ms'], 'budget-ms');
+      const cores = [{ name: 'ts', worker: new Worker() }, ...others()];
+      try {
+        const results = await checkSchedules(cores, { budgetMs });
+        console.log(await report(results, values.output ?? 'fuzz-findings'));
+        return results.some(r => r.mismatches.length)
+          ? 1
+          : results.some(r => !r.complete)
+            ? 3
+            : 0;
+      } finally {
+        for (const core of cores) {
+          core.worker.close();
+        }
+      }
+    }
     case 'reproduce': {
       const c = await loadCase(path);
       const ts = new Worker();
       const other = others();
       try {
+        if (c.schedule) {
+          const found = await recheck(c, [
+            { name: 'ts', worker: ts },
+            ...other,
+          ]);
+          console.log(JSON.stringify(found, null, 2));
+          return found.length ? 1 : 0;
+        }
         const result = await evaluate(c, ts, other);
         console.log(JSON.stringify(result.findings, null, 2));
         return result.findings.length ? 1 : 0;

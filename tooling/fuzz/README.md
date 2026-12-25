@@ -5,18 +5,20 @@ Generates Scripts and Host Input sequences, runs them on the Core, and checks th
 ```sh
 bun run fuzz smoke [--seed <n>] [--count <n>] [--output <dir>] [--budget-ms <n>] [--profile <features>] [--zig-runner <path>]
 bun run fuzz campaign [--seed <n>] [--output <dir>] [--budget-ms <n>] [--search-ms <n>] [--reduction-ms <n>] [--profile <features>] [--zig-runner <path>]
+bun run fuzz schedules [--output <dir>] [--budget-ms <n>] [--zig-runner <path>]
 bun run fuzz reproduce <case.json> [--zig-runner <path>]
 bun run fuzz minimize <case.json> [--output <file>] [--budget-ms <n>] [--zig-runner <path>]
 ```
 
-- **`smoke`** runs 64 cases within two minutes and stops at the first finding. CI runs it on every PR with `--seed 1` in [dual-Core mode](#dual-core-mode), so it is a deterministic gate.
+- **`smoke`** runs 64 cases within two minutes and stops at the first finding. With `--seed 1` it is deterministic. The weekly [TS workflow](../../.github/workflows/ts.yml) runs it that way in [dual-Core mode](#dual-core-mode).
 - **`campaign`** searches for 20 minutes, then minimizes up to two retained findings, within 30 minutes in all. The [nightly Woodpecker pipeline](../../.woodpecker/nightly.yaml) runs one against the Zig Core from a fresh seed and prints each finding's summary and cases to its log. Start it by hand as a manual Woodpecker pipeline, with `SEED` and `BUDGET_MINUTES` variables.
+- **`schedules`** checks each Core against the [Schedule Model](#schedule-model). CI runs it on every PR that touches a Core or this directory.
 - **`--zig-runner`** also runs each case on the Zig Core and compares the complete Traces with TS's ([below](#dual-core-mode)).
 - **`reproduce`** reruns a saved case and prints its findings.
 - **`minimize`** reduces a saved case while its first finding keeps the same signature, and writes the smaller case.
 - **Seeds** are unsigned decimal integers. Case *n* of a run uses seed + *n*, so any case can be regenerated from the summary's seed alone. With no `--seed`, the clock picks one.
 - **`--profile`** limits generation to a comma-separated subset of `compute`, `dispatch`, `suspend`, `join`, `decision`, `error`, `scope`, `effect`, `loop`, `send` and `timer`.
-- **Exit codes:** 0 for no findings, 1 for findings (or nothing to minimize), 2 for invalid arguments.
+- **Exit codes:** 0 for no findings, 1 for findings (or nothing to minimize), 2 for invalid arguments, 3 for `schedules` stopped by its budget with no finding.
 
 ## Findings
 
@@ -66,6 +68,28 @@ The Zig worker speaks the [worker](src/worker.ts) protocol of one JSON request a
 - **Anything else** gets `{"error": …}`.
 
 The worker runs no oracles, so a divergence it finds in replay, rollback or metamorphic behaviour shows up only as a Trace difference against TS.
+
+## Schedule Model
+
+Comparing the Cores can't catch a scheduling mistake they share. `schedules` checks each one separately against a small model of `wait for first of`, written from [chapter 5](../../spec/05-handlers-messages-and-scheduling.md#joins) ([#2636](https://github.com/odogono/odgn-talk/issues/2636)):
+
+```sh
+bun run fuzz schedules --zig-runner .cache/zig-fuzz/bin/talk-fuzzworker
+```
+
+- **The Spec decides.** When the model and a Core disagree, read the Spec to find which is wrong. A confirmed Core bug becomes a corpus case; otherwise fix the model.
+- **The model** ([`schedule-model.ts`](src/schedule-model.ts)) imports nothing, so it can't inherit a Core's behaviour. For each Pump it predicts the members started, how the Run was left, the late replies and the members abandoned, then `it` and both Result Targets. It never predicts Fuel.
+- **The adapter** ([`schedules.ts`](src/schedules.ts)) carries out each schedule through the [workers](#how-it-works). The model names where a Fuel Slice ends: before A, after A, or after B but before `end`. The adapter finds the least slice for each stop on that Core, and a stop it can't reach is a finding.
+- **Save and Restore:** each schedule is rerun with one Save and Restore on the same Core, at every point between Pumps that [chapter 11](../../spec/11-the-trace-and-conformance.md#save-and-restore-replays) allows, including with replies queued. The Trace must equal the uninterrupted one without the lines the restore adds.
+- **Findings:** each distinct mismatch prints the shortest schedule that shows it, with its Host Inputs and the expected and observed outcomes. Its `case.json` is saved under `--output`, and `reproduce` checks it against the model again.
+
+**Bounds.** All of these are explored, without sampling: 54 schedules over 22 states, at most 8 Host Inputs after the Delivery, and 233 restored reruns. The output says `complete`, or `incomplete` with counts if `--budget-ms` ran out.
+
+- One Script, one Run and one `wait for first of`, with two suspending Operation calls and distinct Result Targets.
+- Each member is answered successfully once, after it starts.
+- Every Pump has something to do, none preempts the Run after its Join resumes, and the Clock never moves.
+
+`send` members, failures, cancellation, deadlines and concurrent Host Inputs are left for other models.
 
 ## Oracle contract
 

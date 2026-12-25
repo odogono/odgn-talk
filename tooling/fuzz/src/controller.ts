@@ -205,7 +205,7 @@ const executionFailure = (error: Error): Finding => ({
     owner: 'group',
   },
 });
-const run = async (
+export const run = async (
   c: FuzzCase,
   worker: Worker,
   timeoutMs: number,
