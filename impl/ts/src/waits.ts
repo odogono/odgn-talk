@@ -202,17 +202,25 @@ export class Waits<R extends Owner, S> {
 
   /**
    * Cuts a Join's still-pending members in start order, abandoning their
-   * calls, and returns them (chapter 5, Joins).
+   * calls, and returns them (chapter 5, Joins). A member settled while the
+   * Join's body was preempted leaves the table unabandoned, though its reply
+   * hasn't been replayed yet; an early failure cut by another in `wait for
+   * all` is still abandoned.
    */
   cut(members: readonly Member[], reason: AbandonReason): Member[] {
-    const cut = this.pendingMembers(members);
-    for (const m of cut) {
+    const cut: Member[] = [];
+    for (const m of this.pendingMembers(members)) {
       const t = this.pending.get(m.id)!.timer;
       if (t) {
         t.live = false;
       }
       this.pending.delete(m.id);
+      const answered = m.reply?.k === 'answer' || m.reply?.k === 'reply';
+      if (answered || (m.reply && reason === 'join-ended')) {
+        continue;
+      }
       abandon(m.abort, reason);
+      cut.push(m);
     }
     return cut;
   }

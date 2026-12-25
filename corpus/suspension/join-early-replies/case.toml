@@ -1,0 +1,39 @@
+# join-early-replies: Join Members that settle while a Fuel Slice holds the
+# Join's body, before its closing `end`, are no longer pending when the Join
+# ends, so none of them is abandoned (chapter 5, Joins; chapter 11, `abandon`).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "stock"
+name = "check"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 1 }
+maxPending = 10000
+errors = [{ code = "sold out" }]
+
+[[scripts]]
+name = "answered"
+source = "race.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "failed"
+source = "race.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "pending"
+source = "race.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "all"
+source = "all.talk"
+grants = { stock = { ops = ["check"] } }
