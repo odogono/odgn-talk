@@ -143,12 +143,14 @@ export const observe = (trace: readonly string[]): Outcome => {
       continue;
     }
     if (r.name === 'vars') {
-      // `vars s a="A"`: a Script Variable's name is no declared field.
-      const value = (name: string) =>
-        JSON.parse(
+      // `vars s a="A"`: a Script Variable's name is no declared field. Any
+      // value but plain text stays in Display Form, such as `nothing`.
+      const value = (name: string) => {
+        const shown =
           r.ids.find(x => x.startsWith(`${name}=`))?.slice(name.length + 1) ??
-            '""',
-        );
+          '';
+        return /^"(\w*)"$/.exec(shown)?.[1] ?? shown;
+      };
       outcome.it = value('won');
       outcome.targets = { A: value('a'), B: value('b') };
     }
@@ -195,11 +197,13 @@ const isStop = (
 /**
  * Finds the least Fuel Slice that leaves the body at each stop, for every
  * chain of stops a schedule uses. Slices depend on the stops before them,
- * since a Run that overruns a slice owes the difference.
+ * since a Run that overruns a slice owes the difference. Stops early once the
+ * budget has expired.
  */
 const findSlices = async (
   worker: Worker,
   schedules: readonly Input[][],
+  expired: () => boolean,
 ): Promise<Slices> => {
   const slices = new Map<string, number>();
   for (const inputs of schedules) {
@@ -215,6 +219,9 @@ const findSlices = async (
       }
       const expected = predict(prefix).pumps[i]!;
       for (let slice = 1; !slices.has(key); slice++) {
+        if (expired()) {
+          return slices;
+        }
         if (slice > 200) {
           throw new CaseError(
             `no Fuel Slice reaches the stops ${key}`,
@@ -241,6 +248,12 @@ class CaseError extends Error {
     super(message);
   }
 }
+
+const notCarriedOut = (error: CaseError): Difference => ({
+  summary: `can't carry out the schedule: ${error.message}`,
+  expected: null,
+  observed: null,
+});
 
 const traceOf = async (worker: Worker, c: FuzzCase): Promise<string[]> => {
   const { execution, findings } = await run(c, worker, 10_000);
@@ -339,9 +352,6 @@ const checkCore = async (
       result.mismatches.push({ ...difference, case: c, count: 1 });
     }
   };
-  if (expired()) {
-    return result;
-  }
   // A case the Core can't carry out is a finding too, and the rest still run.
   const attempt = async (check: () => Promise<void>) => {
     try {
@@ -351,18 +361,14 @@ const checkCore = async (
       if (!(error instanceof CaseError)) {
         throw error;
       }
-      add(error.failed, {
-        summary: `can't carry out the schedule: ${error.message}`,
-        expected: null,
-        observed: null,
-      });
+      add(error.failed, notCarriedOut(error));
       return false;
     }
   };
   let slices: Slices = new Map();
   if (
     !(await attempt(async () => {
-      slices = await findSlices(worker, schedules);
+      slices = await findSlices(worker, schedules, expired);
     }))
   ) {
     return result;
@@ -406,25 +412,38 @@ export const checkSchedules = (
   return Promise.all(cores.map(core => checkCore(core, rules, expired)));
 };
 
+const recheckCore = async (
+  worker: Worker,
+  c: FuzzCase,
+): Promise<Difference | undefined> => {
+  const { inputs, restoreAfter } = c.schedule!;
+  const trace = await traceOf(worker, c);
+  if (restoreAfter === undefined) {
+    return compareOutcomes(predict(inputs), observe(trace));
+  }
+  const plain = {
+    ...c,
+    inputs: c.inputs.filter(
+      a =>
+        !['restore', 'settle'].includes(a.kind) &&
+        !(a.kind === 'input' && a.line === '> save'),
+    ),
+  };
+  return compareRestored(await traceOf(worker, plain), trace);
+};
+
 /** Checks a saved schedule again on each Core. */
 export const recheck = async (c: FuzzCase, cores: readonly Core[]) => {
-  const { inputs, restoreAfter } = c.schedule!;
   const found: (Difference & { core: string })[] = [];
   for (const { name, worker } of cores) {
-    const trace = await traceOf(worker, c);
     let difference: Difference | undefined;
-    if (restoreAfter === undefined) {
-      difference = compareOutcomes(predict(inputs), observe(trace));
-    } else {
-      const plain = {
-        ...c,
-        inputs: c.inputs.filter(
-          a =>
-            !['restore', 'settle'].includes(a.kind) &&
-            !(a.kind === 'input' && a.line === '> save'),
-        ),
-      };
-      difference = compareRestored(await traceOf(worker, plain), trace);
+    try {
+      difference = await recheckCore(worker, c);
+    } catch (error) {
+      if (!(error instanceof CaseError)) {
+        throw error;
+      }
+      difference = notCarriedOut(error);
     }
     if (difference) {
       found.push({ core: name, ...difference });

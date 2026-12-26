@@ -91,6 +91,16 @@ const main = async (argv: string[]): Promise<number> => {
       return summary.findings ? 1 : 0;
     }
     case 'schedules': {
+      if (path !== undefined) {
+        throw new UsageError(`Unexpected argument '${path}'`);
+      }
+      // Every schedule is explored, so the sampling options mean nothing here.
+      const unused = Object.keys(values).find(
+        name => !['output', 'budget-ms', 'zig-runner'].includes(name),
+      );
+      if (unused) {
+        throw new UsageError(`schedules takes no --${unused}`);
+      }
       const budgetMs = integer(values['budget-ms'], 'budget-ms');
       const cores = [{ name: 'ts', worker: new Worker() }, ...others()];
       try {

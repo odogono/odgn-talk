@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from '../src/controller';
 import { readCase } from '../src/model';
 import { specRules, type Rules } from '../src/schedule-model';
-import { checkSchedules, recheck, report, type Core } from '../src/schedules';
+import {
+  checkSchedules,
+  observe,
+  recheck,
+  report,
+  type Core,
+} from '../src/schedules';
 
 const zig = fileURLToPath(new URL('../../../impl/zig', import.meta.url));
 let dir: string;
@@ -104,4 +110,50 @@ test('a run out of budget is incomplete, not clean', async () => {
   expect(await report(results, dir)).toContain(
     'ts: incomplete: 0 of 54 schedules, 0 of 233 restored reruns',
   );
+});
+
+test('a budget that expires while finding Fuel Slices ends the search', async () => {
+  // Never reaches a stop, so only the budget can end the search cleanly.
+  class Stuck extends Worker {
+    override async request() {
+      await Bun.sleep(5);
+      // Answers both a capabilities request and a run.
+      return {
+        version: 1,
+        features: ['join'],
+        findings: [],
+        execution: { trace: [] },
+      };
+    }
+  }
+  const [result] = await checkSchedules(
+    [{ name: 'stuck', worker: new Stuck() }],
+    { budgetMs: 50 },
+  );
+  expect(result).toMatchObject({
+    complete: false,
+    schedules: 0,
+    mismatches: [],
+  });
+});
+
+test('a value other than text is observed in Display Form', () => {
+  expect(observe(['vars s a="A" b="unset" won=nothing'])).toMatchObject({
+    it: 'nothing',
+    targets: { A: 'A', B: 'unset' },
+  });
+});
+
+test('rechecking a case that crashes a Core reports it and checks the rest', async () => {
+  const crashing = ['one', 'two'].map(name => ({
+    name,
+    worker: new Worker({ entrypoint: '/usr/bin/false', native: true }),
+  }));
+  const [result] = await checkSchedules(crashing);
+  const saved = result!.mismatches[0]!.case;
+  const summary = expect.stringContaining("can't carry out the schedule");
+  expect(await recheck(saved, crashing)).toMatchObject([
+    { core: 'one', summary },
+    { core: 'two', summary },
+  ]);
 });

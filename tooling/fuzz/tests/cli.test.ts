@@ -73,6 +73,9 @@ test('invalid arguments exit 2 with usage', () => {
     ['smoke', '--count', 'many'],
     ['smoke', '--profile', 'teleport'],
     ['reproduce'],
+    ['schedules', '--seed', '1'],
+    ['schedules', '--budget-ms', '0', '--count', '5'],
+    ['schedules', 'case.json'],
   ]) {
     const result = run(...args);
     expect(result.code).toBe(2);
