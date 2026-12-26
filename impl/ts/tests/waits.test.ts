@@ -153,14 +153,32 @@ test('ending a Join abandons no member that settled before its `end`', () => {
     settled: { k: 'ready', r: { k: 'join-won', abandon: ['s/r1.c4'] } },
     aborted: [false, false, false, true],
   });
-  // Both Cores abandon an early failure that an earlier-started one beats.
   expect(end('all', failure)).toMatchObject({
-    settled: {
-      k: 'ready',
-      r: { k: 'join-failed', abandon: ['s/r1.c3', 's/r1.c4'] },
-    },
-    aborted: [false, false, true, true],
+    settled: { k: 'ready', r: { k: 'join-failed', abandon: ['s/r1.c4'] } },
+    aborted: [false, false, false, true],
   });
+});
+
+test('discarding a waiting Join abandons no member that failed', () => {
+  for (const mode of ['first', 'each'] as const) {
+    const w = new Waits<Bare, Script>();
+    const r = bare();
+    const members = ['c1', 'c2', 'c3'].map(c => member(`s/r1.${c}`));
+    const join: JoinWait<Bare, Script> = { mode, members, answers: new Map() };
+    for (const m of members) {
+      w.add(m.id, s, r, w.timer(40n, { k: 'call', id: m.id, ms: 40 }, r), join);
+    }
+    // In `first` the earliest failure is kept and a later one is not.
+    for (const id of ['s/r1.c1', 's/r1.c2']) {
+      expect(w.settle(id, { k: 'fail', error: null }, none).k).toBe('held');
+    }
+    expect(abandonMembers(members, 'cancelled')).toEqual(['s/r1.c3']);
+    expect(members.map(m => m.abort!.signal.aborted)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  }
 });
 
 test('an answer no Wait is on is held by a preempted Join, or late', () => {

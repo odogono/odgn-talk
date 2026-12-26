@@ -102,6 +102,17 @@ pub const Waits = struct {
         if (p.call) |c| w.abandon(c, reason);
     }
 
+    /// Cuts a settled Join's still-pending members in start order, abandoning
+    /// their Calls. Their Trace records wait for the Run to resume or end.
+    pub fn cutJoin(w: *Waits, a: Allocator, join: *machine.Join, reason: AbandonReason) void {
+        for (join.members.items) |*x| if (x.pending) |p| {
+            w.take(p);
+            w.abandonWait(p, reason);
+            destroy(a, p);
+            x.cut = true;
+        };
+    }
+
     /// Settled answers can still be discarded before a Run consumes them.
     pub fn abandonReady(w: *Waits, run: *Run, reason: AbandonReason) void {
         if (run.resume_with != null) {
@@ -346,12 +357,7 @@ pub const Waits = struct {
                     join.members.items[index].with = with;
                     if (failed) {
                         run.resume_with = .{ .join_failed = index };
-                        for (join.members.items) |*x| if (x.pending) |sibling| {
-                            w.take(sibling);
-                            w.abandonWait(sibling, .join_failed);
-                            destroy(a, sibling);
-                            x.cut = true;
-                        };
+                        w.cutJoin(a, join, .join_failed);
                     } else {
                         for (join.members.items) |x| if (x.with == null) return result;
                         run.resume_with = .joined;
@@ -361,12 +367,7 @@ pub const Waits = struct {
                     if (!failed) {
                         join.members.items[index].with = with;
                         run.resume_with = .{ .join_won = index };
-                        for (join.members.items) |*x| if (x.pending) |sibling| {
-                            w.take(sibling);
-                            w.abandonWait(sibling, .join_ended);
-                            destroy(a, sibling);
-                            x.cut = true;
-                        };
+                        w.cutJoin(a, join, .join_ended);
                     } else {
                         // Retain only the earliest-started failure in Persistent State.
                         var earliest: ?usize = null;
@@ -729,6 +730,28 @@ test "settling a failed Join cuts and abandons siblings and removes its bound" {
     try t.expect(second.abandoned.load(.acquire));
     try t.expectEqual(AbandonReason.join_failed, second.abandon_reason.?);
     try t.expect(!first.abandoned.load(.acquire));
+}
+
+test "cutting a Join signals its pending members and none that already failed" {
+    var w: Waits = .{};
+    defer w.deinit(t.allocator);
+    var run = bareRun();
+    var join: machine.Join = .{};
+    defer join.members.deinit(t.allocator);
+    run.join = &join;
+    const failed = try testCall(&w, "s/r1.c1");
+    const pending = try testCall(&w, "s/r1.c2");
+    const p = try testWait(&w, &run, failed, true);
+    _ = try testWait(&w, &run, pending, true);
+    // Its body is still running, so the failure is held.
+    try t.expect(!w.settle(t.allocator, p, .broken).ready);
+    w.cutJoin(t.allocator, &join, .join_failed);
+    try t.expect(!failed.abandoned.load(.acquire));
+    try t.expect(!join.abandons(join.members.items[0]));
+    try t.expect(pending.abandoned.load(.acquire));
+    try t.expectEqual(AbandonReason.join_failed, pending.abandon_reason.?);
+    try t.expect(join.abandons(join.members.items[1]));
+    try t.expectEqual(@as(usize, 0), w.all().len);
 }
 
 test "Join settlement waits for the end and then every successful member" {

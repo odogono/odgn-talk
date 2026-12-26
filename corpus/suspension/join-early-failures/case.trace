@@ -1,4 +1,4 @@
-# Unblessed: which early member failure a preempted Join raises (#1753); first blessing awaits human review.
+# First blessing approved by the maintainer on 2026-12-24 for #1753.
 
 > load a identity=3b323efd5ca55b0cf4e7b6ad74475467f409c40bd528bb1508457bac88638a19
 
@@ -13,7 +13,6 @@ pumped state=sliced fuel=38
 > pump clock=2026-10-06T10:00:00Z
 seg a/r1 continue fuel=10 alloc=0 state=272 end=join-end
 raise a/r1 code="first" at=a:7 pos=9:5
-abandon a/r1.c2
 seg a/r1 resume fuel=22 alloc=85 state=0 end=return
 run a/r1 outcome=completed delivery=d1 handler=go value=["first", 1] fuel=70 alloc=85
 pumped state=idle fuel=32

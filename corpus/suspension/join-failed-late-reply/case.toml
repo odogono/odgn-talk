@@ -1,0 +1,23 @@
+# join-failed-late-reply: a member still pending when an early failure ends its
+# Join is abandoned, and an answer that arrives before the Run resumes is late
+# (spec chapter 5, "Joins"; #2657).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "stock"
+name = "check"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 1 }
+maxPending = 10000
+
+[[scripts]]
+name = "a"
+source = "a.talk"
+grants = { stock = { ops = ["check"] } }

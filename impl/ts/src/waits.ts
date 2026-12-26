@@ -38,16 +38,18 @@ export const abandon = (
 /** Why a call was abandoned, if it was. */
 export const abandonReason = (abort: AbortController) => reasons.get(abort);
 
-/** Join Members neither answered nor replied to. */
-export const unanswered = (members: readonly Member[]) =>
-  members.filter(m => m.answer === undefined && !m.reply);
+/** Join Members still pending: neither answered nor failed. */
+const unsettled = (members: readonly Member[]) =>
+  members.filter(
+    m => m.answer === undefined && !m.reply && !m.failure && !m.settled,
+  );
 
-/** Abandons a Join's unanswered members in start order, returning their ids. */
+/** Abandons a Join's unsettled members in start order, returning their ids. */
 export const abandonMembers = (
   members: readonly Member[],
   reason: AbandonReason,
 ): string[] => {
-  const cut = unanswered(members);
+  const cut = unsettled(members);
   for (const m of cut) {
     abandon(m.abort, reason);
   }
@@ -204,8 +206,7 @@ export class Waits<R extends Owner, S> {
    * Cuts a Join's still-pending members in start order, abandoning their
    * calls, and returns them (chapter 5, Joins). A member settled while the
    * Join's body was preempted leaves the table unabandoned, though its reply
-   * hasn't been replayed yet; an early failure cut by another in `wait for
-   * all` is still abandoned.
+   * hasn't been replayed yet.
    */
   cut(members: readonly Member[], reason: AbandonReason): Member[] {
     const cut: Member[] = [];
@@ -215,12 +216,10 @@ export class Waits<R extends Owner, S> {
         t.live = false;
       }
       this.pending.delete(m.id);
-      const answered = m.reply?.k === 'answer' || m.reply?.k === 'reply';
-      if (answered || (m.reply && reason === 'join-ended')) {
-        continue;
+      if (!m.reply) {
+        abandon(m.abort, reason);
+        cut.push(m);
       }
-      abandon(m.abort, reason);
-      cut.push(m);
     }
     return cut;
   }

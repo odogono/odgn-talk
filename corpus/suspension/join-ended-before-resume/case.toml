@@ -1,0 +1,23 @@
+# join-ended-before-resume: cancelling or stopping a Run whose Join has settled
+# but not resumed abandons the members that were still pending, and no member
+# that had already failed (spec chapter 5, "Joins"; #2657).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "stock"
+name = "check"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 1 }
+maxPending = 10000
+
+[[scripts]]
+name = "a"
+source = "a.talk"
+grants = { stock = { ops = ["check"] } }
