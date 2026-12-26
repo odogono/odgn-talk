@@ -7,6 +7,7 @@ when:
         - 'impl/ts/**'
         - 'impl/zig/**'
         - 'impl/testdata/**'
+        - 'tooling/fuzz/**'
         - 'tools/envelope/**'
         - 'corpus/**'
         - 'spec/**'
@@ -42,6 +43,9 @@ steps:
       - bun run unicode:check
       - bun run wasm:build
       - bun run corpus:cross --quiet
+      # Each Core against the Schedule Model of a two-member Join.
+      - (cd impl/zig && zig build fuzzworker --prefix ../../.cache/zig-fuzz)
+      - bun run fuzz schedules --zig-runner .cache/zig-fuzz/bin/talk-fuzzworker
 
   # The Zig Core's own checks. Actions' zig.yml runs them only weekly, and
   # nightly.yaml only after the merge.

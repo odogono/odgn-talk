@@ -1,4 +1,5 @@
 import type { Setup } from '@northtalk/ts/replay';
+import type { Input } from './schedule-model';
 
 export const features = [
   'compute',
@@ -49,6 +50,8 @@ export type FuzzCase = {
   inputs: Action[];
   mutation?: Mutation;
   profile: Feature[];
+  /** For a `schedules` finding, the schedule the inputs carry out. */
+  schedule?: { inputs: Input[]; restoreAfter?: number };
   seed: string;
   setup: Setup;
   version: 1;

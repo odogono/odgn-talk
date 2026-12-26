@@ -27,8 +27,11 @@ broader matrix on `main` or manually:
 - `.woodpecker/sqlite.yaml` runs vet, tests and race tests for the separate Go
   SQLite module, reusing the Go build and module caches.
 - `.woodpecker/cross-core.yaml` runs chapter 11's cross-Core replay
-  (`bun run corpus:cross`) on the `zig` worker image, for TS, Zig, Corpus and
-  Spec changes.
+  (`bun run corpus:cross`), checks each Core against the
+  [Schedule Model](../../tooling/fuzz/README.md#schedule-model)
+  (`bun run fuzz schedules`), and runs the Zig Core's format, test and
+  generated-file checks. It uses the `zig` worker image, for TS, Zig, Corpus,
+  Spec and `tooling/fuzz` changes.
 - `.woodpecker/nightly.yaml` runs the nightly fuzz campaign and the Zig Core's
   format, test and Corpus checks, on the `nightly` cron registered in the
   repository's Woodpecker settings (daily at 03:17) or by hand. It uses the
@@ -67,7 +70,7 @@ its Go step skips PR events because Actions supplies that check.
 | Go embedding | Actions Go core and Woodpecker Go SQLite |
 | Go SQLite module only | Go SQLite |
 | TS Core | TS core step, cross-Core, package and tooling |
-| `tooling/` or `bench/ts/` only | Tooling |
+| `tooling/` or `bench/ts/` only | Tooling, and cross-Core for `tooling/fuzz/` |
 | Zig Core or native sidecar checks | Cross-Core and Actions macOS sidecar |
 | Spec, dependency lock or shared bootstrap inputs | All consumers |
 | Workflow or worker image | Affected workflows |
@@ -135,13 +138,14 @@ and keeps its reserved taito worker.
 ### M4 Linux worker
 
 Almere has a separate Colima profile for CI, using Apple's virtualization with
-6 CPUs, 10 GiB RAM and a 60 GiB disk. Its native macOS agent continues running
+6 CPUs, 16 GiB RAM and a 60 GiB disk. With 10 GiB, two workflows at once ran out
+of memory compiling Zig. Its native macOS agent continues running
 the Zig sidecar. The Docker agent adds two Linux workflow slots without adding
 PR checks. It requires an explicit `backend: docker` workflow label, and serves
 all activated repositories that match its labels.
 
 ```sh
-colima start woodpecker --cpus 6 --memory 10 --disk 60 --arch aarch64 \
+colima start woodpecker --cpus 6 --memory 16 --disk 60 --arch aarch64 \
   --vm-type vz --runtime docker --activate=false
 ```
 

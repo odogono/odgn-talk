@@ -264,6 +264,10 @@ _Avoid_: bytecode test, snapshot test
 A result a Trace Case supplies in advance for the next call to an immediate Operation (or a charge for a fire-and-forget one), since such a call answers before any later Host Input could.
 _Avoid_: mock (unqualified), fake, canned response
 
+**Schedule Model**:
+A small model of one scheduling rule, written from the spec and independent of every Core, whose every schedule is checked against each Core. When it and a Core disagree, the spec decides which is wrong.
+_Avoid_: reference model, simulator
+
 **Bless**:
 To fill in a case's expected output from the Cores themselves, allowed only when every available Core produces the same output, and followed by human review.
 _Avoid_: snapshot, record, accept
