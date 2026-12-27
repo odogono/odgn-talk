@@ -104,16 +104,17 @@ SayStmt        ::= 'say' '(' Expr ')'
 | 6 | `&` | left | `&` |
 | 7 | `+`, `-` | left | `+`, `-` |
 | 8 | `*`, `/`, `%`, `div` | left | `*`, `/`, `mod`, `div` |
-| 9 | `**` | right | `^` |
-| 10 | unary `-`, `!` | prefix | `-`, `not` |
-| 11 | `x[i]`, `x.k`, `x?.k`, `f(a, …)` | postfix | `item … of x`, `x's k`, `the optional k of x`, `f(a, …)` |
-| 12 | literals, `name`, `[…]`, `{…}`, `(e)` | primary | same, with string re-encoding |
+| 9 | unary `-` | prefix | `-` (looser than `**`: `-2 ** 2` is `-(2 ** 2)`) |
+| 10 | `**` | right | `^` (negative exponent `2 ** -2` still parses via unary) |
+| 11 | unary `!` | prefix | `not` (parenthesised inside comparisons/arithmetic) |
+| 12 | `x[i]`, `x.k`, `x?.k`, `f(a, …)` | postfix | receiver-kind read, `x's k`, `the optional k of x`, `f(a, …)` |
+| 13 | literals, `name`, `[…]`, `{…}`, `(e)` | primary | same, with string re-encoding |
 
-Unary `-` binds looser than `**` is NOT assumed blindly: in Compact `-x ** 2`
-is `-(x ** 2)` (prefix unary wraps the power operand, matching mathematical
-precedence and traditional `-x ^ 2` parenthesised explicitly as `-(x ^ 2)`).
-The emitter explicitly parenthesises whenever child precedence could be parsed
-differently in `.talk`.
+Unary `-` binds looser than `**`: `-2 ** 2` parses as `-(2 ** 2)` (`-4`), while
+`2 ** -2` parses as `2 ** (-2)` (`0.25`). Unary `!` binds tighter than
+comparisons (`!a == b` parses as `(!a) == b`), and nested comparisons
+(`true == 1 < 2`, `1 < 2 == true`) are parenthesised on emission because
+traditional NorthTalk requires explicit grouping for chained comparisons.
 
 ## Translation rules (Milestone 1)
 

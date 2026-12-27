@@ -187,13 +187,17 @@ export class BodyNameAllocator {
 
   constructor(private readonly taken: Set<string>) {}
 
-  /** Resolves a local or parameter name, renaming it only if NorthTalk reserves it. */
-  resolveLocal(name: string): string {
-    if (
-      name === 'me' ||
-      name === 'it' ||
-      (!NORTHTALK_RESERVED.has(name) && name !== '_')
-    ) {
+  /**
+   * Resolves a local or parameter name, renaming it when NorthTalk reserves it.
+   * When `explicitBinding` is true (a declared parameter or assigned local),
+   * even `it` and `me` are renamed so they do not fail Core load as reserved
+   * words. Implicit references (`explicitBinding === false`) keep `it` and `me`.
+   */
+  resolveLocal(name: string, explicitBinding = true): string {
+    if (!explicitBinding && (name === 'me' || name === 'it')) {
+      return name;
+    }
+    if (!NORTHTALK_RESERVED.has(name) && name !== '_') {
       return name;
     }
     const existing = this.localRenames.get(name);

@@ -104,6 +104,7 @@ class Parser {
   private pos = 0;
   private depth = 0;
   private nodeCount = 0;
+  private readonly exprHeight = new WeakMap<CompactExpr, number>();
   readonly diagnostics: CompactDiagnostic[] = [];
 
   constructor(
@@ -149,6 +150,23 @@ class Parser {
         span,
       );
     }
+  }
+
+  private heightOf(expr: CompactExpr): number {
+    return this.exprHeight.get(expr) ?? 1;
+  }
+
+  private recordExpr<T extends CompactExpr>(node: T, childHeight: number): T {
+    const height = childHeight + 1;
+    if (this.depth + height > this.limits.maxDepth) {
+      this.fail(
+        'limit exceeded',
+        `nesting depth exceeds limit (${this.limits.maxDepth})`,
+        node.span,
+      );
+    }
+    this.exprHeight.set(node, height);
+    return node;
   }
 
   private enterDepth<T>(span: Span, fn: () => T): T {
@@ -564,6 +582,7 @@ class Parser {
       this.skipNewlines();
     }
     let left = this.parseUnary(ignoreNewlines);
+    let chainDepth = 0;
 
     for (;;) {
       if (ignoreNewlines) {
@@ -609,6 +628,18 @@ class Parser {
       if (prec < minPrec) {
         break;
       }
+      chainDepth++;
+      const leftHeight = this.heightOf(left);
+      if (
+        this.depth + Math.max(chainDepth, leftHeight + 1) >
+        this.limits.maxDepth
+      ) {
+        this.fail(
+          'limit exceeded',
+          `nesting depth exceeds limit (${this.limits.maxDepth})`,
+          tok.span,
+        );
+      }
       const opTok = this.advance();
       // Trailing binary operator continues across line breaks.
       this.skipNewlines();
@@ -618,14 +649,17 @@ class Parser {
       );
       const span = mergeSpans(left.span, right.span);
       this.bumpNode(span);
-      left = {
-        kind: 'BinaryExpr',
-        op,
-        opSpan: opTok.span,
-        left,
-        right,
-        span,
-      };
+      left = this.recordExpr(
+        {
+          kind: 'BinaryExpr',
+          op,
+          opSpan: opTok.span,
+          left,
+          right,
+          span,
+        },
+        Math.max(leftHeight, this.heightOf(right)),
+      );
     }
 
     return left;
@@ -644,22 +678,41 @@ class Parser {
       );
       const span = mergeSpans(opTok.span, operand.span);
       this.bumpNode(span);
-      return {
-        kind: 'UnaryExpr',
-        op,
-        opSpan: opTok.span,
-        operand,
-        span,
-      };
+      return this.recordExpr(
+        {
+          kind: 'UnaryExpr',
+          op,
+          opSpan: opTok.span,
+          operand,
+          span,
+        },
+        this.heightOf(operand),
+      );
     }
     return this.parsePostfix(ignoreNewlines);
   }
 
   private parsePostfix(ignoreNewlines: boolean): CompactExpr {
     let expr = this.parsePrimary();
+    let chainDepth = 0;
     for (;;) {
+      if (ignoreNewlines) {
+        this.skipNewlines();
+      }
       const tok = this.peek();
       if (tok.kind === 'op' && tok.value === '[') {
+        chainDepth++;
+        const targetHeight = this.heightOf(expr);
+        if (
+          this.depth + Math.max(chainDepth, targetHeight + 1) >
+          this.limits.maxDepth
+        ) {
+          this.fail(
+            'limit exceeded',
+            `nesting depth exceeds limit (${this.limits.maxDepth})`,
+            tok.span,
+          );
+        }
         const open = this.advance();
         expr = this.enterDepth(open.span, () => {
           this.skipNewlines();
@@ -698,37 +751,68 @@ class Parser {
           const bracketSpan = mergeSpans(open.span, close.span);
           const span = mergeSpans(expr.span, close.span);
           this.bumpNode(span);
-          return {
-            kind: 'IndexExpr',
-            target: expr,
-            index,
-            bracketSpan,
-            span,
-          };
+          return this.recordExpr(
+            {
+              kind: 'IndexExpr',
+              target: expr,
+              index,
+              bracketSpan,
+              span,
+            },
+            Math.max(targetHeight, this.heightOf(index)),
+          );
         });
         continue;
       }
       if (tok.kind === 'op' && (tok.value === '.' || tok.value === '?.')) {
+        chainDepth++;
+        const targetHeight = this.heightOf(expr);
+        if (
+          this.depth + Math.max(chainDepth, targetHeight + 1) >
+          this.limits.maxDepth
+        ) {
+          this.fail(
+            'limit exceeded',
+            `nesting depth exceeds limit (${this.limits.maxDepth})`,
+            tok.span,
+          );
+        }
         const dot = this.advance();
         this.skipNewlines();
         const prop = this.expectIdent('property name');
         const span = mergeSpans(expr.span, prop.span);
         this.bumpNode(span);
-        expr = {
-          kind: 'MemberExpr',
-          target: expr,
-          property: prop.value,
-          propertySpan: prop.span,
-          optional: dot.value === '?.',
-          dotSpan: dot.span,
-          span,
-        };
+        expr = this.recordExpr(
+          {
+            kind: 'MemberExpr',
+            target: expr,
+            property: prop.value,
+            propertySpan: prop.span,
+            optional: dot.value === '?.',
+            dotSpan: dot.span,
+            span,
+          },
+          targetHeight,
+        );
         continue;
       }
       if (tok.kind === 'op' && tok.value === '(' && !tok.spaceBefore) {
+        chainDepth++;
+        const targetHeight = this.heightOf(expr);
+        if (
+          this.depth + Math.max(chainDepth, targetHeight + 1) >
+          this.limits.maxDepth
+        ) {
+          this.fail(
+            'limit exceeded',
+            `nesting depth exceeds limit (${this.limits.maxDepth})`,
+            tok.span,
+          );
+        }
         const open = this.advance();
         expr = this.enterDepth(open.span, () => {
           const args: CompactExpr[] = [];
+          let maxChildHeight = targetHeight;
           this.skipNewlines();
           while (!(this.peek().kind === 'op' && this.peek().value === ')')) {
             if (this.peek().kind === 'eof') {
@@ -756,7 +840,9 @@ class Parser {
                 this.peek(1).span,
               );
             }
-            args.push(this.parseExpr(1, true));
+            const arg = this.parseExpr(1, true);
+            maxChildHeight = Math.max(maxChildHeight, this.heightOf(arg));
+            args.push(arg);
             this.skipNewlines();
             if (this.peek().kind === 'op' && this.peek().value === ',') {
               this.advance();
@@ -769,18 +855,18 @@ class Parser {
           const parenSpan = mergeSpans(open.span, close.span);
           const span = mergeSpans(expr.span, close.span);
           this.bumpNode(span);
-          return {
-            kind: 'CallExpr',
-            callee: expr,
-            args,
-            parenSpan,
-            span,
-          };
+          return this.recordExpr(
+            {
+              kind: 'CallExpr',
+              callee: expr,
+              args,
+              parenSpan,
+              span,
+            },
+            maxChildHeight,
+          );
         });
         continue;
-      }
-      if (!ignoreNewlines) {
-        break;
       }
       break;
     }
@@ -822,6 +908,7 @@ class Parser {
     if (tok.kind === 'template') {
       const tmplTok = this.advance();
       return this.enterDepth(tmplTok.span, () => {
+        let maxChildHeight = 0;
         const parts = (tmplTok.parts ?? []).map(part => {
           if (part.kind === 'text') {
             return part;
@@ -832,6 +919,7 @@ class Parser {
           try {
             const expr = sub.parseSingleExpr();
             this.nodeCount = sub.nodeCount;
+            maxChildHeight = Math.max(maxChildHeight, sub.heightOf(expr));
             return { kind: 'expr' as const, expr, span: part.span };
           } catch (error) {
             if (error === PARSE_ABORT) {
@@ -842,7 +930,10 @@ class Parser {
           }
         });
         this.bumpNode(tmplTok.span);
-        return { kind: 'TemplateExpr', parts, span: tmplTok.span };
+        return this.recordExpr(
+          { kind: 'TemplateExpr', parts, span: tmplTok.span },
+          maxChildHeight,
+        );
       });
     }
 
@@ -910,7 +1001,10 @@ class Parser {
         }
         const span = mergeSpans(open.span, close.span);
         this.bumpNode(span);
-        return { kind: 'ParenExpr', expr: inner, span };
+        return this.recordExpr(
+          { kind: 'ParenExpr', expr: inner, span },
+          this.heightOf(inner),
+        );
       });
     }
 
@@ -953,7 +1047,14 @@ class Parser {
         const close = this.expectOp(']');
         const span = mergeSpans(open.span, close.span);
         this.bumpNode(span);
-        return { kind: 'ListExpr', elements, span };
+        const maxElHeight = elements.reduce(
+          (max, el) => Math.max(max, this.heightOf(el)),
+          0,
+        );
+        return this.recordExpr(
+          { kind: 'ListExpr', elements, span },
+          maxElHeight,
+        );
       });
     }
 
@@ -1031,7 +1132,14 @@ class Parser {
         const close = this.expectOp('}');
         const span = mergeSpans(open.span, close.span);
         this.bumpNode(span);
-        return { kind: 'MapExpr', entries, span };
+        const maxValHeight = entries.reduce(
+          (max, entry) => Math.max(max, this.heightOf(entry.value)),
+          0,
+        );
+        return this.recordExpr(
+          { kind: 'MapExpr', entries, span },
+          maxValHeight,
+        );
       });
     }
 

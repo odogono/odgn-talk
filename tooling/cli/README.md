@@ -39,9 +39,9 @@ For Node 22 or later, run `bun run --cwd tooling/cli build`, then
 
 ## Running a Script
 
-`northtalk app.talk [args…]` (or `northtalk app.nt [args…]` for experimental [NorthTalk Compact](../compact/README.md)) runs a Script file, under Bun or in the Node build ([chapter 12, The Script Runner](../../spec/12-sessions-and-tooling.md#the-script-runner); [ADR 0126](../../docs/adr/0126-a-northtalk-command-given-a-file-runs-it-as-a-script-runner.md)). A first argument that ends in `.talk` or `.nt`, or names an existing file and isn't a subcommand, is the file. `.nt` files are translated in memory via [`@northtalk/compact`](../compact/README.md), keeping the basename as the Script name and mapping load and runtime positions back to the authored `.nt` file.
+`northtalk app.talk [args…]` runs a Script file under Bun or in the Node build, matching the Go and native Zig Runners ([chapter 12, The Script Runner](../../spec/12-sessions-and-tooling.md#the-script-runner); [ADR 0126](../../docs/adr/0126-a-northtalk-command-given-a-file-runs-it-as-a-script-runner.md)). A first argument that ends in `.talk`, or names an existing file and isn't a subcommand, is the file.
 
-Use `northtalk transpile [--manifest <file>] <file.nt> [-o <file.talk>]` to print generated `.talk` to stdout or write it to `-o <file.talk>`. Errors print to stderr, exit 1 (or 2 for file/manifest errors) and write no partial output.
+**TS CLI experimental Compact extension:** The TS `northtalk` binary (Bun and Node) additionally accepts `.nt` files ([NorthTalk Compact](../compact/README.md)) and `northtalk transpile [--manifest <file>] <file.nt> [-o <file.talk>]`. `.nt` files are translated in memory via [`@northtalk/compact`](../compact/README.md), keeping the basename as the Script name and mapping load and runtime positions back to the authored `.nt` file. Errors print to stderr, exit 1 (or 2 for file/manifest errors) and write no partial output. The Go and native Zig `northtalk` Runners currently run `.talk` files only and do not interpret `.nt` or provide `transpile`; precompile with `northtalk transpile -o app.talk` to run on those binaries.
 
 ```sh
 bun run northtalk examples/http/hello.talk

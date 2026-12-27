@@ -21,7 +21,7 @@ import {
   type CompactManifestOperation,
 } from './manifest';
 import { parse } from './parser';
-import { SourceIndex } from './source';
+import { START_SPAN } from './source';
 import {
   mapGeneratedPosition,
   type CompactSourceMap,
@@ -63,14 +63,13 @@ export const transpile = (
   if (options?.manifest !== undefined) {
     const parsedManifest = parseCompactManifest(options.manifest);
     if (!parsedManifest.ok) {
-      const index = new SourceIndex(source);
       return {
         ok: false,
         diagnostics: [
           makeDiagnostic(
             'invalid manifest',
             parsedManifest.message,
-            index.span(0, 0),
+            START_SPAN,
             filename,
           ),
         ],
@@ -95,7 +94,13 @@ export {
   STANDARD_GRANTS,
   TRANSPILER_VERSION,
 };
-export { tokenize, type LexResult, type Token, type TokenKind } from './lexer';
+export {
+  tokenize,
+  type CommentTrivia,
+  type LexResult,
+  type Token,
+  type TokenKind,
+} from './lexer';
 export type {
   CompactDecl,
   CompactExpr,

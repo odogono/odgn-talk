@@ -15,6 +15,12 @@ export type Span = {
   readonly start: Position;
 };
 
+/** Zero-allocation span for diagnostics at the start of source (line 1, col 1). */
+export const START_SPAN: Span = Object.freeze({
+  start: Object.freeze({ line: 1, col: 1, offset: 0 }),
+  end: Object.freeze({ line: 1, col: 1, offset: 0 }),
+});
+
 export const spanOf = (start: Position, end: Position): Span => ({
   start,
   end,

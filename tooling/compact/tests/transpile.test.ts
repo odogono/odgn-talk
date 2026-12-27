@@ -165,21 +165,202 @@ describe('@northtalk/compact grammar, lexing, parsing and emission', () => {
     expect(said).toEqual(['Hello Alex, literal: ${name} and ${1 / 0}']);
   });
 
-  test('preserves operator precedence including unary minus with power and ! with ==', () => {
+  test('preserves operator precedence including unary minus with even power, ! with ==, and nested comparisons', () => {
     const src = [
       'on start(args) {',
-      '  a = -2 ** 3',
+      '  a = -2 ** 2',
       '  b = 2 ** 3 ** 2',
       '  c = !true == false',
       '  d = 10 % 3',
       '  e = 10 div 3',
-      '  say(`${a},${b},${c},${d},${e}`)',
+      '  f = true == 1 < 2',
+      '  g = 1 < 2 == true',
+      '  h = 2 ** -2',
+      '  say(`${a},${b},${c},${d},${e},${f},${g},${h}`)',
       '}',
       '',
     ].join('\n');
 
     const { said } = runCompactScript(src);
-    expect(said).toEqual(['-8,512,true,1,3']);
+    expect(said).toEqual(['-4,512,true,1,3,true,true,0.25']);
+  });
+
+  test('chooses the bracket operation by receiver kind for strings, maps, lists, and unknown receivers', () => {
+    const src = [
+      'fn pick(x, k) {',
+      '  return x[k]',
+      '}',
+      'on start(args) {',
+      '  s = "fast,pan"',
+      '  m = {foo: 2}',
+      '  xs = ["fast", "pan"]',
+      '  say("fast,pan"[0])',
+      '  say({foo: 2}["foo"])',
+      '  say(s[0])',
+      '  say(s[-1])',
+      '  say(m["foo"])',
+      '  say(xs[0])',
+      '  say(pick("fast,pan", 0))',
+      '  say(pick({foo: 2}, "foo"))',
+      '  say(pick(["fast", "pan"], 1))',
+      '}',
+      '',
+    ].join('\n');
+
+    const { said } = runCompactScript(src);
+    expect(said).toEqual(['f', '2', 'f', 'n', '2', 'fast', 'f', '2', 'pan']);
+
+    // Reassigning `start`'s `args` parameter switches it to unknown-kind dispatch.
+    const reassigned = runCompactScript(
+      [
+        'on start(args) {',
+        '  args = "fast,pan"',
+        '  say(args[0])',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    expect(reassigned.said).toEqual(['f']);
+  });
+
+  test('preserves left-to-right evaluation order and early failure when hoisting indexes', () => {
+    const src = [
+      'state trace = ""',
+      'fn first() {',
+      '  trace = trace & "first,"',
+      '  return 10',
+      '}',
+      'fn recv() {',
+      '  trace = trace & "receiver,"',
+      '  return [5]',
+      '}',
+      'fn idx() {',
+      '  trace = trace & "index,"',
+      '  return 0',
+      '}',
+      'on start(args) {',
+      '  a = recv()[idx()]',
+      '  b = first() + recv()[idx()]',
+      '  say(`${a}|${b}|${trace}`)',
+      '}',
+      '',
+    ].join('\n');
+
+    const { said } = runCompactScript(src);
+    expect(said).toEqual(['5|15|receiver,index,first,receiver,index,']);
+
+    // If receiver throws, idx() must not run.
+    const throwingSrc = [
+      'fn badRecv() {',
+      '  throw {code: "recv boom"}',
+      '}',
+      'fn idx() {',
+      '  say("idx ran")',
+      '  return 0',
+      '}',
+      'on start(args) {',
+      '  say(badRecv()[idx()])',
+      '}',
+      '',
+    ].join('\n');
+    const throwingRun = runCompactScript(throwingSrc);
+    const runEnd = throwingRun.pump.reports.find(r => r.kind === 'run end');
+    expect(runEnd?.kind === 'run end' && runEnd.error?.code).toBe('recv boom');
+    expect(throwingRun.said).toEqual([]);
+  });
+
+  test('strips template margins once per physical line across interpolation holes', () => {
+    const src = [
+      'on start(args) {',
+      '  a = `',
+      '    Hello ${args[0]}!',
+      '    Hello ${args[0]}  friend',
+      '  `',
+      '  say(a)',
+      '}',
+      '',
+    ].join('\n');
+
+    const { said } = runCompactScript(src, ['Alex']);
+    expect(said).toEqual(['  Hello Alex!\n  Hello Alex  friend']);
+  });
+
+  test('retains ordinary line and block comment spans during tokenization', () => {
+    const lex = tokenize('// a\n/* b */ on start(args) {}', {
+      filename: 'comments.nt',
+    });
+    expect(lex.ok).toBe(true);
+    if (!lex.ok) {
+      throw new Error('expected ok');
+    }
+    const allComments = lex.tokens.flatMap(t => t.leadingComments ?? []);
+    expect(
+      allComments.map(c => ({
+        kind: c.kind,
+        raw: c.raw,
+        line: c.span.start.line,
+        col: c.span.start.col,
+      })),
+    ).toEqual([
+      { kind: 'line', raw: '// a', line: 1, col: 1 },
+      { kind: 'block', raw: '/* b */', line: 2, col: 1 },
+    ]);
+  });
+
+  test('honors newlines inside expression delimiters before postfix operators', () => {
+    const src = [
+      'on start(args) {',
+      '  m = {a: 7}',
+      '  say(args',
+      '    [0])',
+      '  say(m',
+      '    .a)',
+      '  say(m',
+      '    ?.a)',
+      '}',
+      '',
+    ].join('\n');
+
+    const { said } = runCompactScript(src, ['ok']);
+    expect(said).toEqual(['ok', '7', '7']);
+  });
+
+  test('renames explicit reserved parameters like it and me while preserving implicit me', () => {
+    const src = [
+      'fn readIt(it) {',
+      '  return it',
+      '}',
+      'fn readMe(me) {',
+      '  return me',
+      '}',
+      'on start(args) {',
+      '  say(`${readIt("a")},${readMe("b")},${kindOf(me)}`)',
+      '}',
+      '',
+    ].join('\n');
+
+    const { said } = runCompactScript(src);
+    expect(said).toEqual(['a,b,nothing']);
+  });
+
+  test('points at the exact unpaired surrogate escape and rejects uppercase 0X hex prefix', () => {
+    const surrogateSrc = String.raw`on start(args) { say("\uD83D\uDE00\uD800") }`;
+    const res = transpile(surrogateSrc, { filename: 'surrogate.nt' });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.diagnostics[0]!.code).toBe('invalid text escape');
+      expect(res.diagnostics[0]!.line).toBe(1);
+      expect(res.diagnostics[0]!.col).toBe(35);
+    }
+
+    const hexRes = transpile('on start(args) { say(0Xff) }', {
+      filename: 'hex.nt',
+    });
+    expect(hexRes.ok).toBe(false);
+    if (!hexRes.ok) {
+      expect(hexRes.diagnostics[0]!.code).toBe('bad character');
+      expect(hexRes.diagnostics[0]!.col).toBe(22);
+    }
   });
 
   test('avoids generated-name collisions with reserved locals and user _nt_* names', () => {
@@ -189,20 +370,22 @@ describe('@northtalk/compact grammar, lexing, parsing and emission', () => {
       '}',
       'on start(args) {',
       '  _nt_add = "user-var"',
-      '  _nt_idx_0 = "user-temp"',
+      '  _nt_recv_0 = "user-recv"',
+      '  _nt_idx_1 = "user-temp"',
       '  add = "reserved-local"',
       '  picked = args[idx()] ?? "none"',
-      '  m = {add, _nt_add, _nt_idx_0}',
-      '  say(`${m.add}|${m._nt_add}|${m._nt_idx_0}|${picked}`)',
+      '  m = {add, _nt_add, _nt_recv_0, _nt_idx_1}',
+      '  say(`${m.add}|${m._nt_add}|${m._nt_recv_0}|${m._nt_idx_1}|${picked}`)',
       '}',
       '',
     ].join('\n');
 
     const { said, result } = runCompactScript(src, ['zero', 'one']);
-    expect(said).toEqual(['reserved-local|user-var|user-temp|one']);
-    // Ensure generated names did not shadow `_nt_add` or `_nt_idx_0`.
+    expect(said).toEqual(['reserved-local|user-var|user-recv|user-temp|one']);
+    // Ensure generated names did not shadow `_nt_add`, `_nt_recv_0` or `_nt_idx_1`.
     expect(result.source).toContain('_nt_add_1');
-    expect(result.source).toContain('_nt_idx_0_1');
+    expect(result.source).toContain('_nt_recv_0_1');
+    expect(result.source).toContain('_nt_idx_1_1');
   });
 
   test('rejects reserved public declaration names without silently renaming', () => {
@@ -315,6 +498,34 @@ describe('@northtalk/compact grammar, lexing, parsing and emission', () => {
     expect(tmplRes.ok).toBe(false);
     if (!tmplRes.ok) {
       expect(tmplRes.diagnostics[0]!.code).toBe('limit exceeded');
+    }
+
+    // Long left-associative binary chain and postfix chain must hit limit exceeded without RangeError.
+    const longBinary = `on start(args) { say(1${'+1'.repeat(20_000)}) }`;
+    const longBinRes = transpile(longBinary, { filename: 'long-bin.nt' });
+    expect(longBinRes.ok).toBe(false);
+    if (!longBinRes.ok) {
+      expect(longBinRes.diagnostics[0]!.code).toBe('limit exceeded');
+    }
+
+    const longPostfix = `on start(args) { say(a${'.b'.repeat(2000)}) }`;
+    const longPostRes = transpile(longPostfix, { filename: 'long-post.nt' });
+    expect(longPostRes.ok).toBe(false);
+    if (!longPostRes.ok) {
+      expect(longPostRes.diagnostics[0]!.code).toBe('limit exceeded');
+    }
+
+    // Oversized newline-heavy input rejects size BEFORE scanning surrogates or indexing newlines.
+    const oversizedWithSurrogate = `${'\n'.repeat(2048)}\uD800`;
+    const sizeBeforeSurrogate = transpile(oversizedWithSurrogate, {
+      filename: 'oversized.nt',
+      limits: { maxSourceBytes: 1024 },
+    });
+    expect(sizeBeforeSurrogate.ok).toBe(false);
+    if (!sizeBeforeSurrogate.ok) {
+      expect(sizeBeforeSurrogate.diagnostics[0]!.code).toBe('limit exceeded');
+      expect(sizeBeforeSurrogate.diagnostics[0]!.line).toBe(1);
+      expect(sizeBeforeSurrogate.diagnostics[0]!.col).toBe(1);
     }
 
     const huge = `on start(args) {\n  x = "${'a'.repeat(2048)}"\n}\n`;

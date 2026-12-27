@@ -33,9 +33,20 @@ Milestone 1 delivers the transpiler foundation, source maps and CLI integration:
   `` `…${…}…` `` interpolation with `\${` escaping, `"""…"""` raw fenced text),
   numeric literals with exact decimal spellings and [Units](../../spec/01-lexical-structure.md#units),
   lists, maps (including shorthand `{name}`), unary/binary expressions,
-  zero-based bracket indexing `target[index]`, member reads `a.b` and `a?.b`,
+  zero-based bracket reads `target[index]`, member reads `a.b` and `a?.b`,
   function calls, `say(...)`, assignments (`=`, `+=`, `-=`, `*=`, `/=`),
   `return` and `throw`.
+- **Bracket-read scope and limits:** `target[index]` supports `list`, `text`
+  (Unicode Characters), `bytes`, `map` (text keys), `range`, and `path`
+  receivers via static lowering when the receiver kind is known and runtime
+  kind dispatch otherwise, preserving left-to-right operand evaluation order.
+  Milestone 1 rejects dynamic or effectful bracket reads that require hoisting
+  in two positions: top-level `state`/`const` initialisers and the right-hand
+  side of short-circuit operators (`??`, `&&`, `||`) — for example
+  `x ?? args[idx()]` and `const first = xs[i]` fail translation with
+  `unsupported syntax` until Milestone 2 lowers short-circuit hoisting to
+  conditional statements. Static reads (`args[0]`, `"fast,pan"[0]`,
+  `{foo: 2}["foo"]`) and pure name-indexed reads (`x ?? args[i]`) are allowed.
 - **Explicitly rejected (later milestones):** branches (`if`/`else`), loops
   (`for`, `while`, `until`, `repeat`, `loop`), slices (`a[0:2]`), chunk
   selectors (`x[word 0]`), pattern matching (`match`, `let`), lambdas (`=>`),

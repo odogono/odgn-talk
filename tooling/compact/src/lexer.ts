@@ -7,7 +7,12 @@ import {
   type CompactDiagnosticCode,
 } from './diagnostics';
 import { resolveLimits, utf8ByteLength, type TranspileLimits } from './limits';
-import { findLoneSurrogate, SourceIndex, type Span } from './source';
+import {
+  findLoneSurrogate,
+  SourceIndex,
+  START_SPAN,
+  type Span,
+} from './source';
 import { isKnownUnitWord, UNIT_SHAPE, validateUnitSpelling } from './units';
 
 export type TokenKind =
@@ -21,9 +26,17 @@ export type TemplateTokenPart =
       readonly tokens: readonly Token[];
     };
 
+export type CommentTrivia = {
+  readonly kind: 'block' | 'doc' | 'line';
+  readonly raw: string;
+  readonly span: Span;
+  readonly text: string;
+};
+
 export type Token = {
   readonly docs?: readonly DocCommentLine[];
   readonly kind: TokenKind;
+  readonly leadingComments?: readonly CommentTrivia[];
   readonly parts?: readonly TemplateTokenPart[];
   readonly quoteStyle?: 'single' | 'double' | 'raw';
   readonly raw: string;
@@ -132,7 +145,10 @@ const decodeEscapes = (
   text: string,
   startOffset: number,
   endOffset: number,
-  marginStrip?: { readonly margin: string; readonly rawStart: number },
+  marginStrip?: {
+    readonly margin: string;
+    readonly startsAtLineStart: boolean;
+  },
 ): DecodeResult => {
   // First normalize physical line breaks (and apply margin stripping if requested)
   // while keeping a parallel offset map for accurate escape error reporting.
@@ -142,7 +158,7 @@ const decodeEscapes = (
   if (marginStrip) {
     const { margin } = marginStrip;
     let i = startOffset;
-    let atLineStart = true;
+    let atLineStart = marginStrip.startsAtLineStart;
     while (i < endOffset) {
       if (atLineStart) {
         // Check if this is a whitespace-only line before the next newline or end.
@@ -214,11 +230,17 @@ const decodeEscapes = (
   }
 
   let out = '';
-  let firstSurrogateOffset = -1;
+  const outOffsets: number[] = [];
+  const append = (piece: string, srcOffset: number): void => {
+    out += piece;
+    for (let k = 0; k < piece.length; k++) {
+      outOffsets.push(srcOffset);
+    }
+  };
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i]!;
     if (ch !== '\\') {
-      out += ch;
+      append(ch, offsets[i]!);
       continue;
     }
     const slashOffset = offsets[i]!;
@@ -238,27 +260,27 @@ const decodeEscapes = (
     }
     switch (next) {
       case 'b':
-        out += '\b';
+        append('\b', slashOffset);
         i++;
         continue;
       case 'f':
-        out += '\f';
+        append('\f', slashOffset);
         i++;
         continue;
       case 'n':
-        out += '\n';
+        append('\n', slashOffset);
         i++;
         continue;
       case 'r':
-        out += '\r';
+        append('\r', slashOffset);
         i++;
         continue;
       case 't':
-        out += '\t';
+        append('\t', slashOffset);
         i++;
         continue;
       case 'v':
-        out += '\v';
+        append('\v', slashOffset);
         i++;
         continue;
       case '0':
@@ -270,7 +292,7 @@ const decodeEscapes = (
             offset: slashOffset,
           };
         }
-        out += '\0';
+        append('\0', slashOffset);
         i++;
         continue;
       case '1':
@@ -299,7 +321,10 @@ const decodeEscapes = (
             offset: slashOffset,
           };
         }
-        out += String.fromCharCode(Number.parseInt(`${h1}${h2}`, 16));
+        append(
+          String.fromCharCode(Number.parseInt(`${h1}${h2}`, 16)),
+          slashOffset,
+        );
         i += 3;
         continue;
       }
@@ -328,11 +353,10 @@ const decodeEscapes = (
               offset: slashOffset,
             };
           }
-          if (cp >= 0xd8_00 && cp <= 0xdf_ff && firstSurrogateOffset < 0) {
-            firstSurrogateOffset = slashOffset;
-          }
-          out +=
-            cp <= 0xff_ff ? String.fromCharCode(cp) : String.fromCodePoint(cp);
+          append(
+            cp <= 0xff_ff ? String.fromCharCode(cp) : String.fromCodePoint(cp),
+            slashOffset,
+          );
           i = j;
           continue;
         }
@@ -354,14 +378,7 @@ const decodeEscapes = (
           };
         }
         const codeUnit = Number.parseInt(`${h1}${h2}${h3}${h4}`, 16);
-        if (
-          codeUnit >= 0xd8_00 &&
-          codeUnit <= 0xdf_ff &&
-          firstSurrogateOffset < 0
-        ) {
-          firstSurrogateOffset = slashOffset;
-        }
-        out += String.fromCharCode(codeUnit);
+        append(String.fromCharCode(codeUnit), slashOffset);
         i += 5;
         continue;
       }
@@ -369,22 +386,23 @@ const decodeEscapes = (
         // Identity escape: if next is a high surrogate, preserve the surrogate pair.
         const code = next.charCodeAt(0);
         if (code >= 0xd8_00 && code <= 0xdb_ff && i + 2 < chars.length) {
-          out += next + chars[i + 2]!;
+          append(next + chars[i + 2]!, slashOffset);
           i += 2;
         } else {
-          out += next;
+          append(next, slashOffset);
           i++;
         }
       }
     }
   }
 
-  if (findLoneSurrogate(out) >= 0) {
+  const loneIndex = findLoneSurrogate(out);
+  if (loneIndex >= 0) {
     return {
       ok: false,
       code: 'invalid text escape',
       message: 'unpaired UTF-16 surrogate in escape sequence',
-      offset: firstSurrogateOffset >= 0 ? firstSurrogateOffset : startOffset,
+      offset: outOffsets[loneIndex] ?? startOffset,
     };
   }
 
@@ -708,6 +726,7 @@ const lexRange = (
   const tokens: Token[] = [];
   let pos = startOffset;
   let pendingDocs: DocCommentLine[] = [];
+  let pendingComments: CommentTrivia[] = [];
 
   if (pos === 0 && s.charCodeAt(0) === 0xfe_ff) {
     pos = 1;
@@ -732,6 +751,11 @@ const lexRange = (
     if (docs) {
       pendingDocs = [];
     }
+    const leadingComments =
+      pendingComments.length > 0 ? pendingComments : undefined;
+    if (leadingComments) {
+      pendingComments = [];
+    }
     tokens.push({
       kind,
       value,
@@ -740,6 +764,7 @@ const lexRange = (
       spaceBefore,
       spaceAfter,
       ...(docs ? { docs } : {}),
+      ...(leadingComments ? { leadingComments } : {}),
       ...extra,
     });
     return true;
@@ -750,7 +775,7 @@ const lexRange = (
     let blockCommentHadNewline = false;
     let blockNewlineOffset = pos;
 
-    // Skip spaces, tabs and comments.
+    // Skip spaces, tabs and comments (retaining comment spans as leading trivia).
     while (pos < endOffset) {
       if (isHorizontalSpace(s[pos])) {
         spaceBefore = true;
@@ -765,11 +790,16 @@ const lexRange = (
         while (pos < endOffset && !isLineBreakChar(s[pos])) {
           pos++;
         }
+        const span = state.index.span(commentStart, pos);
+        const text = s.slice(textStart, pos);
+        pendingComments.push({
+          kind: isDoc ? 'doc' : 'line',
+          raw: s.slice(commentStart, pos),
+          text,
+          span,
+        });
         if (isDoc) {
-          pendingDocs.push({
-            text: s.slice(textStart, pos),
-            span: state.index.span(commentStart, pos),
-          });
+          pendingDocs.push({ text, span });
         }
         spaceBefore = true;
         continue;
@@ -777,6 +807,7 @@ const lexRange = (
       if (s[pos] === '/' && s[pos + 1] === '*') {
         const commentStart = pos;
         pos += 2;
+        const bodyStart = pos;
         let closed = false;
         while (pos < endOffset) {
           if (s[pos] === '*' && s[pos + 1] === '/') {
@@ -805,6 +836,12 @@ const lexRange = (
           );
           return null;
         }
+        pendingComments.push({
+          kind: 'block',
+          raw: s.slice(commentStart, pos),
+          text: s.slice(bodyStart, pos - 2),
+          span: state.index.span(commentStart, pos),
+        });
         spaceBefore = true;
         continue;
       }
@@ -1115,6 +1152,7 @@ const lexRange = (
       }
 
       const parts: TemplateTokenPart[] = [];
+      let chunkAtLineStart = true;
       for (const chunk of rawChunks) {
         if (chunk.kind === 'text') {
           const decoded = decodeEscapes(
@@ -1123,8 +1161,9 @@ const lexRange = (
             chunk.end,
             margin === undefined
               ? undefined
-              : { margin, rawStart: contentStart },
+              : { margin, startsAtLineStart: chunkAtLineStart },
           );
+          chunkAtLineStart = false;
           if (!decoded.ok) {
             addError(state, decoded.code, decoded.message, decoded.offset);
             return null;
@@ -1135,6 +1174,7 @@ const lexRange = (
             span: state.index.span(chunk.start, chunk.end),
           });
         } else {
+          chunkAtLineStart = false;
           const innerTokens = lexRange(
             state,
             chunk.exprStart,
@@ -1182,10 +1222,20 @@ const lexRange = (
       continue;
     }
 
-    // Numbers (decimal or 0x hex), followed optionally by a Unit token.
+    // Numbers (decimal or lowercase 0x hex), followed optionally by a Unit token.
     if (isDigit(ch)) {
       const numStart = pos;
-      if (ch === '0' && (s[pos + 1] === 'x' || s[pos + 1] === 'X')) {
+      if (ch === '0' && s[pos + 1] === 'X') {
+        addError(
+          state,
+          'bad character',
+          "hexadecimal literals must use lowercase '0x'",
+          numStart,
+          numStart + 2,
+        );
+        return null;
+      }
+      if (ch === '0' && s[pos + 1] === 'x') {
         pos += 2;
         const hexStart = pos;
         while (pos < endOffset && isHexDigit(s[pos])) {
@@ -1313,6 +1363,7 @@ const lexRange = (
     span: state.index.span(endOffset, endOffset),
     spaceBefore: true,
     spaceAfter: true,
+    ...(pendingComments.length > 0 ? { leadingComments: pendingComments } : {}),
   });
   return tokens;
 };
@@ -1328,6 +1379,21 @@ export const tokenize = (
   const limits = resolveLimits(options?.limits);
   const filename = options?.filename;
 
+  const byteLen = utf8ByteLength(source);
+  if (byteLen > limits.maxSourceBytes) {
+    return {
+      ok: false,
+      diagnostics: [
+        makeDiagnostic(
+          'limit exceeded',
+          `source size (${byteLen} bytes) exceeds limit (${limits.maxSourceBytes} bytes)`,
+          START_SPAN,
+          filename,
+        ),
+      ],
+    };
+  }
+
   const lone = findLoneSurrogate(source);
   if (lone >= 0) {
     const index = new SourceIndex(source.slice(0, lone));
@@ -1339,22 +1405,6 @@ export const tokenize = (
           'invalid source',
           'source contains an unpaired UTF-16 surrogate',
           { start: pos, end: pos },
-          filename,
-        ),
-      ],
-    };
-  }
-
-  const byteLen = utf8ByteLength(source);
-  if (byteLen > limits.maxSourceBytes) {
-    const index = new SourceIndex(source);
-    return {
-      ok: false,
-      diagnostics: [
-        makeDiagnostic(
-          'limit exceeded',
-          `source size (${byteLen} bytes) exceeds limit (${limits.maxSourceBytes} bytes)`,
-          index.span(0, 0),
           filename,
         ),
       ],
