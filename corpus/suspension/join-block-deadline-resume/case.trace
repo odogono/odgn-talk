@@ -1,4 +1,4 @@
-# Unblessed: a Timeout Block ends a Join before the Run resumes (#2663); first blessing awaits human review.
+# First blessing approved by the maintainer on 2026-12-27 for #2663 and #2673.
 
 > load all identity=827023269e903a5d6d25e76319821e4605fac6f0ed7ac5ff949b9d6e5479d20b
 > load first identity=ee0801da3d25c4066da64dad207be75abd57b62e261fc1ac562ead7ec2a6040f
