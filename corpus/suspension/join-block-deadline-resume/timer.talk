@@ -1,0 +1,3 @@
+on go
+  wait 15 s
+end go

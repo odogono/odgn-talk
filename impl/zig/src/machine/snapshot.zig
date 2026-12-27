@@ -3385,6 +3385,15 @@ pub fn restore(g: *Group, bytes: []const u8, options: Options, result: *Result) 
         g.traced_inputs = std.math.cast(usize, try recorded.int()) orelse return error.InvalidSave;
         if (g.traced_inputs == 0 or g.traced_inputs > inputs or recorded.pos != body.len) return error.InvalidSave;
     }
+    // Older Zig saves kept member Waits until the Run resumed (ADR 0216).
+    // Read their original order before cutting them, just as expiry does.
+    for (r.runs.items) |run| {
+        if (run.join) |join| {
+            if (run.resume_with != null and run.resume_with.? == .timeout and
+                run.waited.block and std.mem.eql(u8, run.suspended_at, "join-end"))
+                g.waits.cutJoin(a, join, .timeout);
+        }
+    }
     // Each call's Grant binding.
     for (calls) |c| {
         const s = g.script(c.script) orelse return error.InvalidSave;

@@ -12,3 +12,4 @@ Hosts need to tell whether two saved Groups are in the same state, but consecuti
 ## Consequences
 
 - Superseded in part by [ADR 0144](0144-a-save-restores-on-either-core.md): the State Fingerprint is shared by every Core and read from the save's header.
+- [ADR 0216](0216-restore-repairs-stale-join-waits.md) narrows the round-trip guarantee. Repairing stale Join Member Waits can change an older save's State Fingerprint once. Both Cores agree on the repaired state.

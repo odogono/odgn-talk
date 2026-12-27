@@ -3517,7 +3517,7 @@ export class TsGroup implements Group {
         if (action.waiter) {
           this.waits.endWaiter(action.s, action.waiter);
         }
-        const cut = this.waits.cut(action.join?.members ?? [], 'timeout');
+        const cut = action.join ? this.waits.expireJoin(action.join) : [];
         this.ready(action.s, action.running, {
           k: 'deadline',
           after: action.after,

@@ -946,7 +946,7 @@ export type Member = {
   ms: number;
   /** Its wait's place in the timer order, taken when it starts (#1752). */
   order?: number;
-  /** A Script reply received before its preempted Join closes. */
+  /** A reply retained before the Join closes or after its block deadline fires. */
   reply?: Resumption;
   /** Whether this member already settled and was discarded (`wait for first of`). */
   settled?: boolean;
@@ -1951,12 +1951,11 @@ export class Run {
     const join = this.resumption ? null : this.join;
     this.join = null;
     const members = abandonMembers(join?.members ?? [], reason);
-    // Fail-fast abandonment happened at input drain, but its records would
-    // normally wait for resume. Keep them when that resume is discarded.
+    // Settlement or block expiry already abandoned these calls. Discard
+    // must report them when the Run will never resume.
     const ids = [
       ...this.cancellationAbandons,
-      ...(this.resumption?.k === 'join-failed' ||
-      this.resumption?.k === 'join-won'
+      ...(this.resumption && 'abandon' in this.resumption
         ? this.resumption.abandon
         : members),
     ];

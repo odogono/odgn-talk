@@ -234,6 +234,18 @@ export class Waits<R extends Owner, S> {
     return cut;
   }
 
+  /** A block deadline ends the Join. Keep earlier answers and their Fuel
+   * for a save between expiry and the Run raising the timeout (#2673). */
+  expireJoin(join: JoinWait<R, S>): Member[] {
+    for (const member of join.members) {
+      const answer = join.answers.get(member.id);
+      if (answer) {
+        member.reply = answer;
+      }
+    }
+    return this.cut(join.members, 'timeout');
+  }
+
   /** Cancels every timer belonging to `running` (e.g. a continuing open Join). */
   cancelTimers(running: R) {
     for (const t of this.timers) {

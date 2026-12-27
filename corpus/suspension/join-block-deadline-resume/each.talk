@@ -1,0 +1,13 @@
+on go
+  try
+    with timeout of 2 s
+      wait for each of
+        ask stock to check "A" and wait
+        ask stock to check "B" and wait
+        ask stock to check "C" and wait
+      end wait
+    end timeout
+  catch e
+    return e
+  end try
+end go
