@@ -1218,7 +1218,9 @@ export const runFromRecord = (
         if (!suspendedAtEnd) {
           member.reply = settled;
         }
-      } else if (suspendedAtEnd && !m.pending && j.mode === 'first') {
+      } else if (!m.pending && (suspendedAtEnd ? j.mode === 'first' : !m.cut)) {
+        // Outside its closing `end`, only a Zig save from before #2659 holds a
+        // member whose outcome the Join has already raised.
         member.settled = true;
       }
       return member;

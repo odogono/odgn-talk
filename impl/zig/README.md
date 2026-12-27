@@ -1565,8 +1565,9 @@ comes before the faulting instruction's charge, so none of it is made:
 - **Fuel and allocation:** every other instruction faults when its whole
   charge, dispatch's `clause` rate included, won't fit. A search's `unwind`
   is part of the charge of the instruction driving it. An error's raise
-  record precedes that charge; its Join is abandoned only when the error
-  leaves the Join's body. A
+  record precedes that charge. An error at a Join's closing `end` abandons the
+  Join straight after the raise record; one in its body does so only when it
+  leaves the body. A
   Capability call checks its declared cost before the Host is called; one
   whose `Charge` is refused spends its own charge, and one whose result's
   conversion faults on allocation keeps its Fuel before the conversion.

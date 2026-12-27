@@ -291,6 +291,16 @@ pub fn bind(comptime machine: type) type {
             return entry.first <= join.start;
         }
 
+        /// Whether an accepted catch goes on outside the open Join's body.
+        fn acceptLeavesJoin(run: *Run, accept: Accept) bool {
+            const join = run.join orelse return false;
+            if (accept.frame != join.frame) return accept.frame < join.frame;
+            const code = unitOf(run, &run.frames.items[join.frame]).code;
+            var end = join.start;
+            while (end < code.len and code[end].op != .join_end) end += 1;
+            return accept.pc <= join.start or accept.pc > end;
+        }
+
         /// An error escaping a Recovery policy: its original error becomes the
         /// new one's `during`, the policy's exited `finally` blocks and then
         /// the failure's run, and the search goes on outward from the catching
@@ -382,6 +392,9 @@ pub fn bind(comptime machine: type) type {
                 switch (done.then) {
                     .accept => |acc| {
                         done.err.release();
+                        // Only a TS save from before #2659 still holds a Join
+                        // its error left.
+                        if (acceptLeavesJoin(run, acc)) g.abandonJoin(run);
                         while (run.frames.items.len > acc.frame + 1) g.popFrame(run);
                         const f = &run.frames.items[acc.frame];
                         for (f.stack.items) |slot| slot.release(g.gpa);
