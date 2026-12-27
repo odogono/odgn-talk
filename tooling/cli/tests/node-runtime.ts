@@ -12,6 +12,7 @@ import { coreVersions } from '@northtalk/ts';
 import { writeProjectFile } from '@northtalk/creative/project-file';
 import { createTetrisProject } from '../../creative/src/examples/tetris';
 import {
+  verifyCompactCli,
   verifyHttpExample,
   verifyRunnerPeers,
   verifyRunnerWebSockets,
@@ -115,6 +116,10 @@ await verifyLspInvalidConfiguration(process.execPath, main);
 verifyScriptRunner(process.execPath, main);
 process.stdout.write(
   'Node CLI run: start args, exit codes, timers and reads passed\n',
+);
+verifyCompactCli(process.execPath, main);
+process.stdout.write(
+  'Node CLI compact: .nt Script Runner and transpile passed\n',
 );
 await verifyHttpExample(
   process.execPath,

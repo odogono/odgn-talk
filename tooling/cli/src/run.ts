@@ -37,6 +37,12 @@ import { newDrivenGroup } from '@northtalk/ts/driver';
 import { createHttpHost } from '@northtalk/ts/http';
 import type { UserPrompt } from '@northtalk/ts/session';
 import { memoryStores, sessionQuotas } from '@northtalk/ts/store';
+import {
+  formatDiagnostic,
+  mapGeneratedPosition,
+  transpile,
+  type CompactSourceMap,
+} from '@northtalk/compact';
 import { calendar, locale } from '@northtalk/tooling/builtins';
 import { RunnerPeers, type PeerOptions } from './peers';
 import { promptAnswer, promptLines } from './prompts';
@@ -74,7 +80,20 @@ const free: Costs = new Proxy(
 
 /** Runs the file, and returns the exit code. */
 export const runScript = async (o: RunOptions): Promise<number> => {
-  const source = readFileSync(o.file, 'utf8');
+  const rawSource = readFileSync(o.file, 'utf8');
+  let source = rawSource;
+  let sourceMap: CompactSourceMap | undefined;
+  if (extname(o.file) === '.nt') {
+    const translated = transpile(rawSource, { filename: o.file });
+    if (!translated.ok) {
+      for (const diagnostic of translated.diagnostics) {
+        process.stderr.write(`${formatDiagnostic(diagnostic, o.file)}\n`);
+      }
+      return 1;
+    }
+    source = translated.source;
+    sourceMap = translated.map;
+  }
   const name = scriptName(o.file);
   const core = createCore();
   const tty = Boolean(process.stdin.isTTY);
@@ -108,7 +127,7 @@ export const runScript = async (o: RunOptions): Promise<number> => {
       httpHost.pumped(group, result);
       stores.router.pumped(group);
       for (const report of result.reports) {
-        failed = reportProblem(report, o.file, name) || failed;
+        failed = reportProblem(report, o.file, name, sourceMap) || failed;
       }
       if (result.state === 'idle' && result.nextDeadline === undefined) {
         setTimeout(exitIfDone, 0);
@@ -267,7 +286,12 @@ export const runScript = async (o: RunOptions): Promise<number> => {
       const message = d.message.startsWith(d.code)
         ? d.message
         : `${d.code}: ${d.message}`;
-      process.stderr.write(`${o.file}:${d.line}:${d.col}: ${message}\n`);
+      const mapped = sourceMap
+        ? mapGeneratedPosition(sourceMap, d.line, d.col)
+        : undefined;
+      const line = mapped?.line ?? d.line;
+      const col = mapped?.col ?? d.col;
+      process.stderr.write(`${o.file}:${line}:${col}: ${message}\n`);
     }
     await httpHost.close();
     lines.close();
@@ -296,9 +320,21 @@ const errorText = (error: unknown): string =>
 
 // Writes a Run that ended with an uncaught error, or a Host mistake, to
 // standard error. True when the exit code is to be 1.
-const reportProblem = (r: Report, file: string, name: string): boolean => {
-  const where = (at?: { col: number; line: number; unit: string }) =>
-    at && at.unit === name ? `${file}:${at.line}:${at.col}: ` : `${file}: `;
+const reportProblem = (
+  r: Report,
+  file: string,
+  name: string,
+  sourceMap?: CompactSourceMap,
+): boolean => {
+  const where = (at?: { col: number; line: number; unit: string }) => {
+    if (!at || at.unit !== name) {
+      return `${file}: `;
+    }
+    const mapped = sourceMap
+      ? mapGeneratedPosition(sourceMap, at.line, at.col)
+      : undefined;
+    return `${file}:${mapped?.line ?? at.line}:${mapped?.col ?? at.col}: `;
+  };
   if (r.kind === 'run end') {
     const handler = r.handler ? ` in ${r.handler}` : '';
     if (r.outcome === 'errored' && r.error) {

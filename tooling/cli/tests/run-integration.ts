@@ -2,7 +2,13 @@
 // under Bun and Node: each case spawns the real command.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +92,130 @@ export const verifyScriptRunner = (runtime: string, entry: string) => {
       stdout: '',
       stderr: '',
     });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+};
+
+/** Compact `.nt` execution and `northtalk transpile` CLI checks under Bun and Node. */
+export const verifyCompactCli = (runtime: string, entry: string) => {
+  const directory = mkdtempSync(join(tmpdir(), 'northtalk-compact-'));
+  try {
+    const run = (args: string[]) => {
+      const result = spawnSync(runtime, [entry, ...args], {
+        encoding: 'utf8',
+        timeout: 20_000,
+      });
+      return {
+        code: result.status,
+        stdout: result.stdout,
+        stderr: result.stderr,
+      };
+    };
+    const at = (name: string) => join(directory, name);
+
+    const helloNt = [
+      'on start(args) {',
+      '  name = args[0] ?? "Guest"',
+      '  say(`Hello ${name}`)',
+      '}',
+      '',
+    ].join('\n');
+    writeFileSync(at('hello.nt'), helloNt);
+
+    // Greeting with Alex, no argument, and empty string.
+    assert.deepEqual(run([at('hello.nt'), 'Alex']), {
+      code: 0,
+      stdout: 'Hello Alex\n',
+      stderr: '',
+    });
+    assert.deepEqual(run([at('hello.nt')]), {
+      code: 0,
+      stdout: 'Hello Guest\n',
+      stderr: '',
+    });
+    assert.deepEqual(run([at('hello.nt'), '']), {
+      code: 0,
+      stdout: 'Hello \n',
+      stderr: '',
+    });
+
+    // `northtalk transpile hello.nt` prints deterministic `.talk` to stdout.
+    const printed = run(['transpile', at('hello.nt')]);
+    assert.equal(printed.code, 0, printed.stderr);
+    assert.equal(printed.stderr, '');
+    assert.equal(
+      printed.stdout,
+      [
+        'on start args',
+        '  put item 1 of args otherwise "Guest" into name',
+        '  say `Hello ${name}`',
+        'end start',
+        '',
+      ].join('\n'),
+    );
+
+    // `northtalk transpile hello.nt -o hello.talk` writes the file and runs identically.
+    const outTalk = at('hello.talk');
+    const written = run(['transpile', at('hello.nt'), '-o', outTalk]);
+    assert.deepEqual(written, { code: 0, stdout: '', stderr: '' });
+    assert.equal(readFileSync(outTalk, 'utf8'), printed.stdout);
+    assert.deepEqual(run([outTalk, 'Alex']), {
+      code: 0,
+      stdout: 'Hello Alex\n',
+      stderr: '',
+    });
+
+    // Runtime division by zero maps through tabs, CRLF and non-BMP text to authored `/`.
+    writeFileSync(
+      at('divzero.nt'),
+      [
+        'on start(args) {',
+        '\tnumbers = [10]',
+        '\tsay("😀🚀" & (numbers[0] / 0))',
+        '}',
+        '',
+      ].join('\r\n'),
+    );
+    const divzero = run([at('divzero.nt')]);
+    assert.equal(divzero.code, 1);
+    assert.equal(divzero.stdout, '');
+    assert.equal(
+      divzero.stderr,
+      `${at('divzero.nt')}:3:25: uncaught error in start: division by zero: Division by zero\n`,
+    );
+
+    // Core load error maps back to authored line/column in `.nt`.
+    writeFileSync(
+      at('loaderr.nt'),
+      [
+        'const dup = 1',
+        '\tconst dup = 2',
+        'on start(args) { say(dup) }',
+        '',
+      ].join('\r\n'),
+    );
+    const loadErr = run([at('loaderr.nt')]);
+    assert.equal(loadErr.code, 1);
+    assert.equal(loadErr.stdout, '');
+    assert.match(loadErr.stderr, /loaderr\.nt:2:\d+:/u);
+
+    // Syntax error emits no partial output and does not create `-o` file.
+    writeFileSync(
+      at('bad.nt'),
+      'on start(args) {\n  if true { say("x") }\n}\n',
+    );
+    const badRun = run([at('bad.nt')]);
+    assert.equal(badRun.code, 1);
+    assert.equal(badRun.stdout, '');
+    assert.match(badRun.stderr, /bad\.nt:2:3: unsupported syntax/u);
+
+    const nopeOut = at('nope.talk');
+    const badTranspile = run(['transpile', at('bad.nt'), '-o', nopeOut]);
+    assert.equal(badTranspile.code, 1);
+    assert.equal(badTranspile.stdout, '');
+    assert.match(badTranspile.stderr, /bad\.nt:2:3: unsupported syntax/u);
+    assert.equal(existsSync(nopeOut), false);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

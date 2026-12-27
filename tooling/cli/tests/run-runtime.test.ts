@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  verifyCompactCli,
   verifyHttpExample,
   verifyRunnerPeers,
   verifyRunnerWebSockets,
@@ -14,6 +15,10 @@ const main = resolve(import.meta.dir, '../src/main.ts');
 
 test('Bun runs a Script file: start args, exit codes, timers and reads', () => {
   verifyScriptRunner(process.execPath, main);
+}, 60_000);
+
+test('Bun runs Compact .nt Scripts and northtalk transpile', () => {
+  verifyCompactCli(process.execPath, main);
 }, 60_000);
 
 test('Bun serves the HTTP example until SIGINT', async () => {
