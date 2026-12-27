@@ -542,7 +542,7 @@ class RunWriter {
                 ? (joined.answers[i] ?? null)
                 : table?.firstFailure && table.firstFailure.index === i
                   ? table.firstFailure.failure
-                  : (table?.answers.get(m.id) ?? m.reply ?? null);
+                  : (table?.answers.get(m.id) ?? m.reply ?? m.failure ?? null);
         const waiting = ready
           ? false
           : suspended
@@ -578,9 +578,7 @@ class RunWriter {
           },
           with: this.resume(settled),
           cut:
-            (!!failed &&
-              i !== failed.index - 1 &&
-              failed.abandon.includes(m.id)) ||
+            (!!failed && failed.abandon.includes(m.id)) ||
             (!!won && i !== won.index - 1 && won.abandon.includes(m.id)),
         };
       }),
@@ -1195,7 +1193,7 @@ export const runFromRecord = (
       !!rec.waiting || (!rec.continuing && rec.suspendedAt === 'join-end');
     const members: Member[] = j.members.map((m, i) => {
       const call = m.waited.call === undefined ? null : ctx.call(m.waited.call);
-      const settled = resumptionOf(m.with, ctx);
+      const settled = resumptionOf(m.with, ctx, { after: m.waited.after });
       const ms = Number(m.waited.after / 1000n);
       const member: Member = {
         site: { frame: frames[m.frame] ?? ctx.invalid(), pc: m.start },
@@ -1381,15 +1379,7 @@ export const runFromRecord = (
       after: w.after,
       block: w.block,
       timeoutKind,
-      abandon:
-        rec.resumeWith.k === 'join failed'
-          ? [
-              ...(memberResumptions[rec.resumeWith.member]?.k === 'timeout'
-                ? [r.join!.members[rec.resumeWith.member]!.id]
-                : []),
-              ...cut,
-            ]
-          : cut,
+      abandon: cut,
       resumptions: memberResumptions,
     });
   }

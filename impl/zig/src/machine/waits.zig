@@ -347,15 +347,21 @@ pub const Waits = struct {
                 .answer, .reply => false,
                 else => true,
             };
-            const waiting_at_end = std.mem.eql(u8, run.suspended_at, "join-end") and run.resume_with == null;
+            const waiting_at_end = !machine.run_lifecycle.continuing(run) and std.mem.eql(u8, run.suspended_at, "join-end") and run.resume_with == null;
             if (!waiting_at_end) {
                 join.members.items[index].with = with;
+                if (timed_out_id) |id| {
+                    return .{ .run = run, .member = p.member, .ready = false, .abandoned = id };
+                }
                 return result;
             }
             switch (join.mode) {
                 .all => {
                     join.members.items[index].with = with;
                     if (failed) {
+                        if (with == .timeout) {
+                            join.members.items[index].cut = true;
+                        }
                         run.resume_with = .{ .join_failed = index };
                         w.cutJoin(a, join, .join_failed);
                     } else {
@@ -434,6 +440,7 @@ pub const Waits = struct {
         } else {
             run.resume_with = with;
             run.waited = .{ .id = if (p.call) |c| c.id else p.id, .block = p.block, .call = p.call, .grant = p.grant, .operation = p.operation, .decl = p.decl, .after_us = p.after_us };
+            if (p.block) if (run.join) |join| w.cutJoin(a, join, .timeout);
         }
         return .{ .run = run, .member = p.member, .ready = true };
     }
@@ -522,9 +529,6 @@ pub const Waits = struct {
     pub fn next(w: *const Waits) ?Ticks {
         var best: ?Ticks = null;
         for (w.pending.items) |p| if (p.deadline != never and (best == null or p.deadline < best.?)) {
-            // A preempted Run's Join hasn't reached its end, so its members'
-            // waits aren't timers yet.
-            if (p.member != null and machine.run_lifecycle.continuing(p.run)) continue;
             best = p.deadline;
         };
         return best;
@@ -647,9 +651,46 @@ test "a Join Member's Wait is referenced by its member until taken" {
     try t.expectEqual(&m1, join.members.items[1].pending.?);
     // A member's Wait leaves the Run's own reference alone.
     try t.expectEqual(@as(?*Pending, null), run.waiting);
-    // A preempted Run's members aren't timers yet.
+    // A preempted Run's started Join Members already have live deadlines.
     run.state = .preempted;
-    try t.expectEqual(@as(?Ticks, null), w.next());
+    try t.expectEqual(@as(?Ticks, 40), w.next());
+}
+
+test "a Join Member timing out while the body is preempted reports its abandonment immediately" {
+    var w: Waits = .{};
+    defer w.deinit(t.allocator);
+    var run = bareRun();
+    run.state = .preempted;
+    // A second Join after an earlier one still has `suspended_at = "join-end"`.
+    run.suspended_at = "join-end";
+    var join: machine.Join = .{};
+    defer join.members.deinit(t.allocator);
+    run.join = &join;
+    const c1 = try testCall(&w, "s/r1.c1");
+    const p1 = try testWait(&w, &run, c1, true);
+    const settled = w.settle(t.allocator, p1, .timeout);
+    try t.expect(!settled.ready);
+    try t.expectEqualStrings("s/r1.c1", settled.abandoned.?);
+    try t.expectEqual(machine.Resume.timeout, join.members.items[0].with.?);
+    try t.expect(!join.members.items[0].cut);
+    try t.expect(!join.members.items[0].abandons());
+}
+
+test "a suspended wait-for-all member timing out marks itself cut for resume" {
+    var w: Waits = .{};
+    defer w.deinit(t.allocator);
+    var run = bareRun();
+    var join: machine.Join = .{};
+    defer join.members.deinit(t.allocator);
+    run.join = &join;
+    run.suspended_at = "join-end";
+    const c1 = try testCall(&w, "s/r1.c1");
+    const p1 = try testWait(&w, &run, c1, true);
+    const settled = w.settle(t.allocator, p1, .timeout);
+    try t.expect(settled.ready);
+    try t.expectEqual(@as(?[]const u8, null), settled.abandoned);
+    try t.expect(join.members.items[0].cut);
+    try t.expect(join.members.items[0].abandons());
 }
 
 test "of equal deadlines, a Join's Timeout Block wins over its members" {
@@ -747,10 +788,10 @@ test "cutting a Join signals its pending members and none that already failed" {
     try t.expect(!w.settle(t.allocator, p, .broken).ready);
     w.cutJoin(t.allocator, &join, .join_failed);
     try t.expect(!failed.abandoned.load(.acquire));
-    try t.expect(!join.abandons(join.members.items[0]));
+    try t.expect(!join.members.items[0].abandons());
     try t.expect(pending.abandoned.load(.acquire));
     try t.expectEqual(AbandonReason.join_failed, pending.abandon_reason.?);
-    try t.expect(join.abandons(join.members.items[1]));
+    try t.expect(join.members.items[1].abandons());
     try t.expectEqual(@as(usize, 0), w.all().len);
 }
 

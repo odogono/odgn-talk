@@ -1,0 +1,13 @@
+-- send-wait.talk: part of the join-preempted-timeout case. A `send … and wait`
+-- Join Member's `MaxWait` fires while the Join's body is preempted.
+
+on go
+  try
+    wait for all
+      send hold to receiver and wait
+      put 1 + 2 into x
+    end wait
+  catch e
+    return e
+  end try
+end go

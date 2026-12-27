@@ -69,7 +69,7 @@ import { MUSICAL_CLOCK } from './standard-capabilities';
 import { standardChecks } from './standard-capability-checks';
 import { idList, recordLine, traceValue } from './trace';
 import { functionValue, listValues, nothing, text, Value } from './values';
-import type { Waits } from './waits';
+import { memberTimerAction, type Waits } from './waits';
 
 /** Scalar fields `restoreGroup` writes onto `TsGroup` via `assign`. */
 export type RestoredFields = {
@@ -1209,11 +1209,17 @@ const importWaits = (
         invalidSave();
       }
       if (r.suspended?.k !== 'join') {
-        // A preempted Join sets its members' timers at its end, each in
+        // A preempted Join's started members already have live timers, each in
         // the place its wait has here.
         const open = r.join?.members[w.member];
         if (open) {
           open.order = host.waits.reserve();
+          host.waits.timer(
+            open.at,
+            memberTimerAction(open),
+            running,
+            open.order,
+          );
         }
         continue;
       }
@@ -1221,12 +1227,7 @@ const importWaits = (
       const member = join.members[w.member]!;
       const timer = host.waits.timer(
         member.at,
-        {
-          k: 'call',
-          id: member.id,
-          ms: member.ms,
-          ...(member.abort ? { abort: member.abort } : {}),
-        },
+        memberTimerAction(member),
         running,
       );
       host.waits.add(member.id, s, running, timer, join);

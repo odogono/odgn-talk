@@ -6,7 +6,7 @@
 > pump clock=2026-10-06T10:00:00Z fuel-slice=20
 call a/r1.c1 op=stock.check args=["A1"]
 preempt a/r1 start delivery=d1 handler=go clause=1 by=slice fuel=29 alloc=40
-pumped state=sliced fuel=29
+pumped state=sliced fuel=29 next=2026-10-06T10:00:01Z
 > pump clock=2026-10-06T10:00:00Z
 call a/r1.c2 op=stock.check args=["B2"]
 seg a/r1 continue fuel=22 alloc=0 state=360 end=join-end until=2026-10-06T10:00:01Z

@@ -519,14 +519,6 @@ pub const Join = struct {
     start: u32 = 0,
     mode: JoinMode = .all,
     members: std.ArrayList(Member) = .empty,
-
-    /// Whether ending the Join now abandons `x`. A member that answered or
-    /// failed is no longer pending. One cut when the Join settled is still
-    /// owed its record until the Run resumes. One that timed out is abandoned:
-    /// in `all` here, and in `first` and `each` when its timer fires.
-    pub fn abandons(join: *const Join, x: Member) bool {
-        return x.pending != null or x.cut or (join.mode == .all and x.with != null and x.with.? == .timeout);
-    }
 };
 
 pub const MemberTarget = struct { variable: bool, index: usize };
@@ -553,9 +545,16 @@ pub const Member = struct {
     waited: Waited,
     /// How it settled, once it has.
     with: ?Resume = null,
-    /// Whether another member's failure failed the Join first, so it no
-    /// longer waits and a later answer for it is late.
+    /// Whether ending or resuming the Join still owes this member an `abandon`
+    /// record: cut when the Join settled, or timed out to end the Join.
     cut: bool = false,
+
+    /// Whether ending the Join now abandons this member. A member that answered
+    /// or failed is no longer pending, and one that timed out without ending
+    /// the Join already wrote its record when its timer fired.
+    pub fn abandons(x: Member) bool {
+        return x.pending != null or x.cut;
+    }
 };
 
 /// What a ready Run waited on, which its resume names.
@@ -2333,7 +2332,7 @@ pub const Group = struct {
             if (p.call) |c| try run.abandoned.append(g.gpa, c.id);
             g.destroyPending(p);
         }
-        if (run.join) |join| for (join.members.items) |x| if (join.abandons(x)) {
+        if (run.join) |join| for (join.members.items) |x| if (x.abandons()) {
             try run.abandoned.append(g.gpa, x.waited.id);
         };
         g.dropJoin(run);
@@ -2598,7 +2597,7 @@ pub const Group = struct {
             g.destroyPending(p);
         }
         // The members its Join abandons, in start order.
-        if (r.join) |join| for (join.members.items) |x| if (join.abandons(x)) {
+        if (r.join) |join| for (join.members.items) |x| if (x.abandons()) {
             try r.abandoned.append(g.gpa, x.waited.id);
         };
         g.dropJoin(r);
@@ -4771,7 +4770,7 @@ pub const Group = struct {
                 const join = run.join.?;
                 const x = &join.members.items[index];
                 const w = x.with.?;
-                if (w != .timeout) x.with = null;
+                x.with = null;
                 const e = (try g.resumeWith(run, frame, w, x.waited, pc, ins)).?;
                 defer e.release();
                 const at = try chunks.numberValue(gpa, @intCast(index + 1));
@@ -5490,7 +5489,7 @@ pub const Group = struct {
 
     pub fn abandonJoin(g: *Group, run: *Run) void {
         const join = run.join orelse return;
-        for (join.members.items) |x| if (join.abandons(x)) g.write("abandon {s}\n", .{x.waited.id});
+        for (join.members.items) |x| if (x.abandons()) g.write("abandon {s}\n", .{x.waited.id});
         g.dropJoin(run);
     }
 
@@ -6217,7 +6216,7 @@ pub const Group = struct {
                 g.waits.abandonWait(p, .stopped);
                 if (p.call) |c| try abandoned.append(g.gpa, c.id);
             }
-            if (r.join) |j| for (j.members.items) |m| if (j.abandons(m)) {
+            if (r.join) |j| for (j.members.items) |m| if (m.abandons()) {
                 if (m.pending) |p| g.waits.abandonWait(p, .stopped);
                 if (m.waited.call) |c| try abandoned.append(g.gpa, c.id);
             };

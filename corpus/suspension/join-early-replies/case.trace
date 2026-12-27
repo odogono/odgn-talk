@@ -30,7 +30,7 @@ preempt pending/r1 start delivery=d3 handler=go clause=1 by=slice fuel=38 alloc=
 call all/r1.c1 op=stock.check args=["A1"]
 call all/r1.c2 op=stock.check args=["B2"]
 preempt all/r1 start delivery=d4 handler=go clause=1 by=slice fuel=38 alloc=0
-pumped state=sliced fuel=152
+pumped state=sliced fuel=152 next=2026-10-06T10:00:10Z
 > answer answered/r1.c2 value=2
 > answer answered/r1.c1 value=1
 > fail failed/r1.c2 error={code: "sold out"}

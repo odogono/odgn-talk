@@ -1,0 +1,203 @@
+# First blessing approved by the maintainer on 2026-12-27 for #2658.
+
+> load all_both identity=e29932f97e684aa84f8046b120e666fc4ef5fc6f3cc1c891f2222efae866e91c
+> load all_failed identity=4d2c46a63a1fcb506d1fa71294ffc45ca4a7cda706073d787e6a870f111c8250
+> load first_win identity=33bedacc8423000cb7511a316605199ce3d31a960307aca9f914167724bb74a1
+> load first_fail identity=1b218d225920fe06e262564a854853f62bb0236d5f130e874b57596277c7e367
+> load each_mixed identity=9ac6bdf5ff59ac2f232c5f6320cf91824a1ff285fa48b5e95865630a4f7084ab
+> load late identity=a512686b6c1906fa96716c94d2b5a6aee31472c8b9b6cac949dd574e93c56cf4
+> load block identity=06ab684277bf47b30f19afc58e25f6628d5c6e22c2e53190801f1c92ff8932a6
+> load two_joins identity=2e1e1a8ee5e618019363da966224cf2a0f7c11364e1e63ebe789f95e729c94e4
+> load post_end identity=3a6a8639db62010046d855f60e9e1882383601c92014b71088a1d5bc29216dc3
+> load send_wait identity=b012f3e83d54805994b280ac308682c44a73b755d971e8beee9feff4634f8e30
+> load receiver identity=3ad8915b99d7c3fd1380431309a3a0f322d45e63738b5d197afd2d588591abf3
+
+# Row 1: nothing arrives before Pump 2; both members time out in step 3.
+# Pump 2's slice lets `join-end` finish and leaves `resume` for Pump 3,
+# exercising save/restore in the gap (returning the whole error checks `after`).
+> deliver d1 to=all_both message=go
+> pump clock=2026-10-06T10:00:00Z fuel-slice=34
+call all_both/r1.c1 op=stock.check args=["A1"]
+call all_both/r1.c2 op=stock.check args=["B2"]
+preempt all_both/r1 start delivery=d1 handler=go clause=1 by=slice fuel=38 alloc=0
+pumped state=sliced fuel=38 next=2026-10-06T10:00:10Z
+> pump clock=2026-10-06T10:00:20Z fuel-slice=10
+abandon all_both/r1.c1
+abandon all_both/r1.c2
+seg all_both/r1 continue fuel=10 alloc=0 state=224 end=join-end
+pumped state=sliced fuel=10
+> pump clock=2026-10-06T10:00:20Z
+raise all_both/r1 code="timeout" at=all_both:7 pos=10:5
+seg all_both/r1 resume fuel=8 alloc=0 state=0 end=return
+run all_both/r1 outcome=completed delivery=d1 handler=go value={code: "timeout", after: 10000 ms, capability: "stock", operation: "check", at: {unit: "all_both", handler: "go", line: 10, column: 5}, index: 1} fuel=56 alloc=0
+pumped state=idle fuel=8
+
+# Row 2: `c2` fails before Pump 2; `c1` times out in step 3 and wins in start order.
+> deliver d2 to=all_failed message=go
+> pump clock=2026-10-06T10:01:00Z fuel-slice=34
+call all_failed/r1.c1 op=stock.check args=["A1"]
+call all_failed/r1.c2 op=stock.check args=["B2"]
+preempt all_failed/r1 start delivery=d2 handler=go clause=1 by=slice fuel=38 alloc=0
+pumped state=sliced fuel=38 next=2026-10-06T10:01:10Z
+> fail all_failed/r1.c2 error={code: "sold out"}
+> pump clock=2026-10-06T10:01:20Z
+abandon all_failed/r1.c1
+seg all_failed/r1 continue fuel=10 alloc=0 state=224 end=join-end
+raise all_failed/r1 code="timeout" at=all_failed:7 pos=10:5
+seg all_failed/r1 resume fuel=8 alloc=0 state=0 end=return
+run all_failed/r1 outcome=completed delivery=d2 handler=go value={code: "timeout", after: 10000 ms, capability: "stock", operation: "check", at: {unit: "all_failed", handler: "go", line: 10, column: 5}, index: 1} fuel=56 alloc=0
+pumped state=idle fuel=18
+
+# `wait for first of`: `c1` times out in step 3; `c2` answers and wins.
+> deliver d3 to=first_win message=go
+> pump clock=2026-10-06T10:02:00Z fuel-slice=34
+call first_win/r1.c1 op=stock.check args=["A1"]
+call first_win/r1.c2 op=stock.check args=["B2"]
+preempt first_win/r1 start delivery=d3 handler=go clause=1 by=slice fuel=38 alloc=0
+pumped state=sliced fuel=38 next=2026-10-06T10:02:10Z
+> answer first_win/r1.c2 value=2
+> pump clock=2026-10-06T10:02:20Z
+abandon first_win/r1.c1
+seg first_win/r1 continue fuel=10 alloc=0 state=272 end=join-end mode=first
+seg first_win/r1 resume fuel=5 alloc=16 state=0 end=return
+run first_win/r1 outcome=completed delivery=d3 handler=go value=2 fuel=53 alloc=16
+pumped state=idle fuel=15
+
+# `wait for first of`: `c1` times out in step 3; `c2` fails; `c1`'s timeout is raised.
+> deliver d4 to=first_fail message=go
+> pump clock=2026-10-06T10:03:00Z fuel-slice=34
+call first_fail/r1.c1 op=stock.check args=["A1"]
+call first_fail/r1.c2 op=stock.check args=["B2"]
+preempt first_fail/r1 start delivery=d4 handler=go clause=1 by=slice fuel=38 alloc=0
+pumped state=sliced fuel=38 next=2026-10-06T10:03:10Z
+> fail first_fail/r1.c2 error={code: "sold out"}
+> pump clock=2026-10-06T10:03:20Z
+abandon first_fail/r1.c1
+seg first_fail/r1 continue fuel=10 alloc=0 state=256 end=join-end mode=first
+raise first_fail/r1 code="timeout" at=first_fail:7 pos=9:5
+seg first_fail/r1 resume fuel=21 alloc=71 state=0 end=return
+run first_fail/r1 outcome=completed delivery=d4 handler=go value=["timeout", 1] fuel=69 alloc=71
+pumped state=idle fuel=31
+
+# `wait for each of`: `c1` times out in step 3; `c2` answers; both settle in `it`.
+> deliver d5 to=each_mixed message=go
+> pump clock=2026-10-06T10:04:00Z fuel-slice=34
+call each_mixed/r1.c1 op=stock.check args=["A1"]
+call each_mixed/r1.c2 op=stock.check args=["B2"]
+preempt each_mixed/r1 start delivery=d5 handler=go clause=1 by=slice fuel=38 alloc=0
+pumped state=sliced fuel=38 next=2026-10-06T10:04:10Z
+> answer each_mixed/r1.c2 value=2
+> pump clock=2026-10-06T10:04:20Z
+abandon each_mixed/r1.c1
+seg each_mixed/r1 continue fuel=10 alloc=0 state=192 end=join-end mode=each
+seg each_mixed/r1 resume fuel=5 alloc=808 state=0 end=return
+run each_mixed/r1 outcome=completed delivery=d5 handler=go value=[{ok: false, error: {code: "timeout", after: 10000 ms, capability: "stock", operation: "check", at: {unit: "each_mixed", handler: "go", line: 8, column: 3}, index: 1}}, {ok: true, value: 2}] fuel=53 alloc=808
+pumped state=idle fuel=15
+
+# Still preempted after `c1` times out in step 3: a late answer arrives before `end`.
+> deliver d6 to=late message=go
+> pump clock=2026-10-06T10:05:00Z fuel-slice=34
+call late/r1.c1 op=stock.check args=["A1"]
+call late/r1.c2 op=stock.slow args=["B2"]
+preempt late/r1 start delivery=d6 handler=go clause=1 by=slice fuel=38 alloc=0
+pumped state=sliced fuel=38 next=2026-10-06T10:05:10Z
+> pump clock=2026-10-06T10:05:20Z fuel-slice=1
+abandon late/r1.c1
+pumped state=sliced fuel=0 next=2026-10-06T10:05:30Z
+> answer late/r1.c1 value=1
+> pump clock=2026-10-06T10:05:20Z
+note late/r1.c1 kind=late-answer
+seg late/r1 continue fuel=17 alloc=16 state=280 end=join-end
+raise late/r1 code="timeout" at=late:11 pos=11:5
+abandon late/r1.c2
+seg late/r1 resume fuel=21 alloc=71 state=0 end=return
+run late/r1 outcome=completed delivery=d6 handler=go value=["timeout", 1] fuel=76 alloc=87
+pumped state=idle fuel=38
+
+# Timeout Block (15 s) already past at `join-end` after `c1` (10 s) timed out in step 3.
+> deliver d7 to=block message=go
+> pump clock=2026-10-06T10:06:00Z fuel-slice=37
+call block/r1.c1 op=stock.check args=["A1"]
+call block/r1.c2 op=stock.slow args=["B2"]
+preempt block/r1 start delivery=d7 handler=go clause=1 by=slice fuel=41 alloc=40
+pumped state=sliced fuel=41 next=2026-10-06T10:06:10Z
+> pump clock=2026-10-06T10:06:20Z
+abandon block/r1.c1
+raise block/r1 code="timeout" at=block:9 pos=11:7
+abandon block/r1.c2
+seg block/r1 continue fuel=8 alloc=0 state=0 end=return
+run block/r1 outcome=completed delivery=d7 handler=go value={code: "timeout", after: 15000 ms, deadline: true, at: {unit: "block", handler: "go", line: 11, column: 7}} fuel=49 alloc=40
+pumped state=idle fuel=8
+
+# Second Join in one Run: Join 1 completes, then Join 2 is preempted before `end`.
+> deliver d8 to=two_joins message=go
+> pump clock=2026-10-06T10:07:00Z
+call two_joins/r1.c1 op=stock.check args=["first"]
+seg two_joins/r1 start delivery=d8 handler=go clause=1 fuel=36 alloc=0 state=288 end=join-end
+pumped state=idle fuel=36 next=2026-10-06T10:07:10Z
+> answer two_joins/r1.c1 value=1
+> pump clock=2026-10-06T10:07:00Z fuel-slice=34
+call two_joins/r1.c2 op=stock.slow args=["A1"]
+call two_joins/r1.c3 op=stock.check args=["B2"]
+preempt two_joins/r1 resume by=slice fuel=36 alloc=56
+pumped state=sliced fuel=36 next=2026-10-06T10:07:10Z
+> pump clock=2026-10-06T10:07:20Z fuel-slice=1
+abandon two_joins/r1.c3
+pumped state=sliced fuel=0 next=2026-10-06T10:07:30Z
+> pump clock=2026-10-06T10:07:20Z
+seg two_joins/r1 continue fuel=17 alloc=16 state=280 end=join-end
+raise two_joins/r1 code="timeout" at=two_joins:16 pos=13:5
+abandon two_joins/r1.c2
+seg two_joins/r1 resume fuel=8 alloc=0 state=0 end=return
+run two_joins/r1 outcome=completed delivery=d8 handler=go value={code: "timeout", after: 10000 ms, capability: "stock", operation: "check", at: {unit: "two_joins", handler: "go", line: 13, column: 5}, index: 2} fuel=97 alloc=72
+pumped state=idle fuel=25
+
+# Post-`end` `wait for all`: later-started `c2` times out first; `noop` + fuel-cap
+# leaves `post_end/r1` ready for the next Pump so save/restore runs before resume.
+> deliver d9 to=post_end message=go
+> pump clock=2026-10-06T10:08:00Z
+call post_end/r1.c1 op=stock.slow args=["A1"]
+call post_end/r1.c2 op=stock.check args=["B2"]
+seg post_end/r1 start delivery=d9 handler=go clause=1 fuel=48 alloc=0 state=320 end=join-end
+pumped state=idle fuel=48 next=2026-10-06T10:08:10Z
+> deliver d10 to=post_end message=noop
+> pump clock=2026-10-06T10:08:10Z fuel-cap=1
+preempt post_end/r2 start delivery=d10 handler=noop clause=1 by=cap fuel=5 alloc=0
+pumped state=sliced fuel=5
+> pump clock=2026-10-06T10:08:10Z
+seg post_end/r2 continue fuel=2 alloc=0 state=224 end=return
+run post_end/r2 outcome=completed delivery=d10 handler=noop value=0 fuel=7 alloc=0
+raise post_end/r1 code="timeout" at=post_end:7 pos=10:5
+abandon post_end/r1.c1
+abandon post_end/r1.c2
+seg post_end/r1 resume fuel=8 alloc=0 state=0 end=return
+run post_end/r1 outcome=completed delivery=d9 handler=go value={code: "timeout", after: 10000 ms, capability: "stock", operation: "check", at: {unit: "post_end", handler: "go", line: 10, column: 5}, index: 2} fuel=56 alloc=0
+pumped state=idle fuel=10
+
+# `send … and wait` Join Member: `MaxWait` (30 s) fires while the body is preempted.
+> deliver d11 to=send_wait message=go
+> pump clock=2026-10-06T10:09:00Z fuel-slice=25
+send send_wait/r1.c1 to=receiver message=hold wait=join
+preempt send_wait/r1 start delivery=d11 handler=go clause=1 by=slice fuel=36 alloc=32
+seg receiver/r1 start from=send_wait/r1.c1 handler=hold clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-10-06T10:10:00Z
+pumped state=sliced fuel=51 next=2026-10-06T10:09:30Z
+> pump clock=2026-10-06T10:09:40Z
+abandon send_wait/r1.c1
+seg send_wait/r1 continue fuel=17 alloc=16 state=248 end=join-end
+raise send_wait/r1 code="timeout" at=send_wait:9 pos=9:5
+seg send_wait/r1 resume fuel=8 alloc=0 state=0 end=return
+run send_wait/r1 outcome=completed delivery=d11 handler=go value={code: "timeout", after: 30000 ms, at: {unit: "send_wait", handler: "go", line: 9, column: 5}, index: 1} fuel=61 alloc=48
+pumped state=idle fuel=25 next=2026-10-06T10:10:00Z
+
+> vars
+vars all_both
+vars all_failed
+vars first_win
+vars first_fail
+vars each_mixed
+vars late
+vars block
+vars two_joins
+vars post_end
+vars send_wait
+vars receiver

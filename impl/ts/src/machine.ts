@@ -1034,7 +1034,7 @@ export type RunHost = {
   ): string | null;
   /** Sends a Command Call with no Handler up the Message Path, as `send` does. */
   sendUp(message: string, args: Value[], reply: string | null): string | null;
-  /** Reserves a Join Member's place among timers, set when the Join suspends. */
+  /** Reserves a Join Member's place among timers, armed on preemption or at `join-end`. */
   timerOrder?(): number;
   /** The next wait's place in the order waits began. */
   waitOrder?(): number;
@@ -1694,15 +1694,23 @@ export class Run {
   }
 
   /**
-   * The Capability calls an open Join started and hasn't heard from, while a
-   * Fuel Slice has preempted its body: they are pending too (chapter 8).
+   * The Join Members an open Join started and hasn't heard from yet, while a
+   * Fuel Slice has preempted its body: their deadlines are already live.
    */
-  openJoinCalls(): Member[] {
+  openJoinPending(): Member[] {
     const join = this.join;
     if (!join || this.suspended || this.resumption) {
       return [];
     }
-    return join.members.filter(m => m.call && !m.reply);
+    return join.members.filter(m => !m.reply);
+  }
+
+  /**
+   * The Capability calls an open Join started and hasn't heard from, while a
+   * Fuel Slice has preempted its body: they are pending too (chapter 8).
+   */
+  openJoinCalls(): Member[] {
+    return this.openJoinPending().filter(m => m.call !== null);
   }
 
   /** A pending call's context: the one suspended on, or an open Join's. */

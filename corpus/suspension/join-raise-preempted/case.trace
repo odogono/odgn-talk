@@ -123,7 +123,7 @@ pumped state=idle fuel=17
 call past/r1.c1 op=stock.check args=["A1"]
 call past/r1.c2 op=stock.check args=["B2"]
 preempt past/r1 start delivery=d7 handler=go clause=1 by=slice fuel=41 alloc=40
-pumped state=sliced fuel=41
+pumped state=sliced fuel=41 next=2026-10-06T10:06:10Z
 > pump clock=2026-10-06T10:06:03Z fuel-slice=8
 raise past/r1 code="timeout" at=past:9 pos=9:7
 abandon past/r1.c1

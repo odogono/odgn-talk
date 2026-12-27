@@ -1,0 +1,14 @@
+-- first.talk: part of the join-preempted-timeout case. `wait for first of` with
+-- its first member timing out while the body is preempted.
+
+on go
+  try
+    wait for first of
+      ask stock to check "A1" and wait
+      ask stock to check "B2" and wait
+    end wait
+    return it
+  catch {code: c, index: i}
+    return [c, i]
+  end try
+end go

@@ -1,0 +1,10 @@
+-- each.talk: part of the join-preempted-timeout case. `wait for each of` with
+-- its first member timing out while the body is preempted.
+
+on go
+  wait for each of
+    ask stock to check "A1" and wait
+    ask stock to check "B2" and wait
+  end wait
+  return it
+end go

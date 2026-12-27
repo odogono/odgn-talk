@@ -492,6 +492,7 @@ suspension/join-member-deadline
 suspension/join-member-wait-order
 suspension/join-modes
 suspension/join-modes-restore
+suspension/join-preempted-timeout
 suspension/join-preemption
 suspension/join-raise-preempted
 suspension/joins

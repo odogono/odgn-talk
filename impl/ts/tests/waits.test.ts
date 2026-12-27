@@ -112,8 +112,8 @@ test('a failed Join member cuts its pending siblings in start order', () => {
     r: {
       k: 'join-failed',
       index: 2,
-      // The member that timed out first, then the siblings cut.
-      abandon: ['s/r1.c2', 's/r1.c1', 's/r1.c4'],
+      // Every abandoned member, in start order (chapter 11).
+      abandon: ['s/r1.c1', 's/r1.c2', 's/r1.c4'],
     },
   });
   expect(members.map(m => m.abort!.signal.aborted)).toEqual([
@@ -299,10 +299,75 @@ test('a save exports the table and a restore rebuilds it', () => {
 test('a timer set with a reserved order fires in that place (#1752)', () => {
   const w = new Waits<Bare, Script>();
   const r = bare();
-  // A Join Member's wait takes its place when the member starts...
+  // A Join Member's wait takes its place when the member starts.
   const order = w.reserve();
   const between = w.timer(10n, { k: 'wake', s, running: r }, r);
-  // ...though its timer is set only when the Join suspends at its end.
   const member = w.timer(10n, { k: 'wake', s, running: r }, r, order);
   expect([...w.takeDue(10n)]).toEqual([member, between]);
+});
+
+test('an open Join timeout reports abandonment immediately and pre-end replay does not repeat it (#2658)', () => {
+  const w = new Waits<Bare, Script>();
+  const m1 = member('s/r1.c1');
+  const m2 = member('s/r1.c2');
+  const open = bare([m1, m2]);
+  const t1 = w.timer(10n, { k: 'call', id: m1.id, ms: 10 }, open);
+  const t2 = w.timer(20n, { k: 'call', id: m2.id, ms: 20 }, open);
+  // An answer arriving for an open Join cancels its armed timer.
+  expect(
+    w.settle(m2.id, { k: 'answer', value: dec('2'), fuel: 0 }, () => [
+      { running: open, s },
+    ]),
+  ).toEqual({ k: 'held' });
+  expect(t2.live).toBe(false);
+  expect(t1.live).toBe(true);
+  // A timeout on an open Join reports its abandonment immediately.
+  expect(
+    w.settle(m1.id, { k: 'timeout', after: 10 }, () => [{ running: open, s }]),
+  ).toEqual({ k: 'held', abandoned: m1.id });
+  expect(t1.live).toBe(false);
+
+  // Replaying the pre-end timeout at `join-end` does not abandon `m1` again.
+  const members = [member('s/r2.c1'), member('s/r2.c2')];
+  members[0]!.reply = { k: 'timeout', after: 10 };
+  const join = { members, mode: 'all' as const, answers: new Map() };
+  const suspended = bare();
+  w.add(members[0]!.id, s, suspended, undefined, join);
+  w.add(members[1]!.id, s, suspended, undefined, join);
+  expect(w.settle(members[0]!.id, members[0]!.reply, () => [], true)).toEqual({
+    k: 'ready',
+    s,
+    running: suspended,
+    r: {
+      k: 'join-failed',
+      index: 1,
+      failure: { k: 'timeout', after: 10 },
+      abandon: [members[1]!.id],
+    },
+  });
+  expect(members[0]!.abort!.signal.aborted).toBe(false);
+  expect(members[1]!.abort!.signal.aborted).toBe(true);
+
+  // A post-end `wait for all` timeout reports abandoned members in start order.
+  const later = [member('s/r3.c1'), member('s/r3.c2')];
+  const joinLater = {
+    members: later,
+    mode: 'all' as const,
+    answers: new Map(),
+  };
+  w.add(later[0]!.id, s, suspended, undefined, joinLater);
+  w.add(later[1]!.id, s, suspended, undefined, joinLater);
+  expect(w.settle(later[1]!.id, { k: 'timeout', after: 10 }, () => [])).toEqual(
+    {
+      k: 'ready',
+      s,
+      running: suspended,
+      r: {
+        k: 'join-failed',
+        index: 2,
+        failure: { k: 'timeout', after: 10 },
+        abandon: [later[0]!.id, later[1]!.id],
+      },
+    },
+  );
 });

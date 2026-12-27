@@ -29,7 +29,7 @@ pumped state=idle fuel=0
 call a/r2.c1 op=stock.check args=["A1"]
 call a/r2.c2 op=stock.check args=["B2"]
 preempt a/r2 start delivery=d2 handler=gather clause=1 by=slice fuel=38 alloc=0
-pumped state=sliced fuel=38
+pumped state=sliced fuel=38 next=2026-10-06T10:00:10Z
 > fail a/r2.c1 error={code: "first"}
 > pump clock=2026-10-06T10:00:00Z fuel-slice=14
 seg a/r2 continue fuel=10 alloc=0 state=192 end=join-end
