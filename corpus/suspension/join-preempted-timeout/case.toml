@@ -1,0 +1,63 @@
+# join-preempted-timeout: a Join Member's `maxPending` deadline fires in Pump
+# step 3 even while a Fuel Slice holds the Join's body, writing `abandon` at
+# timer expiry (chapter 5, Joins; chapter 11, Inside a Pump).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "stock"
+name = "check"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 1 }
+maxPending = 10000
+errors = [{ code = "sold out" }]
+
+[[operations]]
+capability = "stock"
+name = "slow"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 1 }
+maxPending = 30000
+
+[[scripts]]
+name = "all_both"
+source = "all.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "all_failed"
+source = "all.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "first_win"
+source = "first.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "first_fail"
+source = "first.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "each_mixed"
+source = "each.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "late"
+source = "late.talk"
+grants = { stock = { ops = ["check", "slow"] } }
+
+[[scripts]]
+name = "block"
+source = "block.talk"
+grants = { stock = { ops = ["check", "slow"] } }

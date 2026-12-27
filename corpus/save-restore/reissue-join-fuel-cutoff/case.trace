@@ -6,7 +6,7 @@
 > pump clock=2026-09-30T10:00:00Z fuel-slice=25
 call s/r1.c1 op=api.hold args=[]
 preempt s/r1 start delivery=d1 handler=go clause=1 by=slice fuel=35 alloc=16
-pumped state=sliced fuel=35
+pumped state=sliced fuel=35 next=2026-09-30T10:00:30Z
 > save s1
 > restore from=s1 fingerprint=e413cbd087862b647a0f75ca01ae625579e55c042549677b10fc260febb9605a mode=full pending=[s/r1.c1]
 > stub api.hold charge=1000

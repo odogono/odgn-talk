@@ -4,7 +4,7 @@
 > pump clock=2026-10-02T00:00:00Z fuel-slice=25
 call s/r1.c1 op=api.fetch args=[]
 preempt s/r1 start delivery=d1 handler=gather clause=1 by=slice fuel=27 alloc=0
-pumped state=sliced fuel=27
+pumped state=sliced fuel=27 next=2026-10-02T00:00:01Z
 > pump clock=2026-10-02T00:00:00.5Z
 seg s/r1 continue fuel=146 alloc=184 state=340 end=join-end
 pumped state=idle fuel=146 next=2026-10-02T00:00:01Z

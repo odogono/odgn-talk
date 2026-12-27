@@ -1,0 +1,15 @@
+-- late.talk: part of the join-preempted-timeout case. The first member times
+-- out while the body stays preempted across another Pump, then a late answer
+-- arrives before the closing `end`.
+
+on go
+  try
+    wait for all
+      ask stock to check "A1" and wait
+      ask stock to slow "B2" and wait
+      put 1 + 2 into x
+    end wait
+  catch {code: c, index: i}
+    return [c, i]
+  end try
+end go

@@ -521,11 +521,13 @@ pub const Join = struct {
     members: std.ArrayList(Member) = .empty,
 
     /// Whether ending the Join now abandons `x`. A member that answered or
-    /// failed is no longer pending. One cut when the Join settled is still
-    /// owed its record until the Run resumes. One that timed out is abandoned:
-    /// in `all` here, and in `first` and `each` when its timer fires.
+    /// failed is no longer pending. One cut when the Join settled, or timed
+    /// out to end the Join, is still owed its record until the Run resumes.
+    /// One that timed out without ending the Join already wrote its record
+    /// when its timer fired.
     pub fn abandons(join: *const Join, x: Member) bool {
-        return x.pending != null or x.cut or (join.mode == .all and x.with != null and x.with.? == .timeout);
+        _ = join;
+        return x.pending != null or x.cut;
     }
 };
 
@@ -4771,7 +4773,7 @@ pub const Group = struct {
                 const join = run.join.?;
                 const x = &join.members.items[index];
                 const w = x.with.?;
-                if (w != .timeout) x.with = null;
+                x.with = null;
                 const e = (try g.resumeWith(run, frame, w, x.waited, pc, ins)).?;
                 defer e.release();
                 const at = try chunks.numberValue(gpa, @intCast(index + 1));

@@ -1,0 +1,16 @@
+-- block.talk: part of the join-preempted-timeout case. A Timeout Block (15 s)
+-- wraps a Join whose first member has `maxPending = 10 s` and second has 30 s.
+-- At +20 s, the first member times out in step 3 and the block wins at `end`.
+
+on go
+  try
+    with timeout of 15 s
+      wait for all
+        ask stock to check "A1" and wait
+        ask stock to slow "B2" and wait
+      end wait
+    end timeout
+  catch e
+    return e
+  end try
+end go

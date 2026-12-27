@@ -224,6 +224,15 @@ export class Waits<R extends Owner, S> {
     return cut;
   }
 
+  /** Cancels every timer belonging to `running` (e.g. a continuing open Join). */
+  cancelTimers(running: R) {
+    for (const t of this.timers) {
+      if (t.running === running) {
+        t.live = false;
+      }
+    }
+  }
+
   /**
    * Answers the Wait on `id`. A Join waits for all its members or fails
    * fast, cutting its pending siblings. A call no longer waited on may be
@@ -233,16 +242,23 @@ export class Waits<R extends Owner, S> {
     id: string,
     r: Resumption,
     runs: () => Iterable<Holder<R, S>>,
+    preEnd = false,
   ): Settlement<R, S> {
     const p = this.pending.get(id);
     if (!p) {
       for (const { running } of runs()) {
         if (running.run.replyToOpenJoin(id, r)) {
-          return { k: 'held' };
+          for (const t of this.timers) {
+            if (t.live && t.action.k === 'call' && t.action.id === id) {
+              t.live = false;
+            }
+          }
+          return { k: 'held', ...(r.k === 'timeout' ? { abandoned: id } : {}) };
         }
       }
       return { k: 'late' };
     }
+    const timedOutNow = r.k === 'timeout' && !preEnd;
     this.pending.delete(id);
     if (p.timer) {
       p.timer.live = false;
@@ -277,7 +293,7 @@ export class Waits<R extends Owner, S> {
           },
         };
       }
-      if (r.k === 'timeout') {
+      if (timedOutNow) {
         abandon(members[index]!.abort, 'timeout');
       }
       p.join.failedCount = (p.join.failedCount ?? 0) + 1;
@@ -293,7 +309,7 @@ export class Waits<R extends Owner, S> {
         members[index]!.settled = true;
       }
       if (p.join.failedCount < members.length) {
-        return { k: 'held', ...(r.k === 'timeout' ? { abandoned: id } : {}) };
+        return { k: 'held', ...(timedOutNow ? { abandoned: id } : {}) };
       }
       if (p.join.deadline) {
         p.join.deadline.live = false;
@@ -306,7 +322,7 @@ export class Waits<R extends Owner, S> {
           k: 'join-failed',
           index: p.join.firstFailure.index + 1,
           failure: p.join.firstFailure.failure,
-          abandon: r.k === 'timeout' ? [id] : [],
+          abandon: timedOutNow ? [id] : [],
         },
       };
     }
@@ -316,12 +332,12 @@ export class Waits<R extends Owner, S> {
         members[index]!.answer = r.value;
       } else {
         members[index]!.failure = r;
-        if (r.k === 'timeout') {
+        if (timedOutNow) {
           abandon(members[index]!.abort, 'timeout');
         }
       }
       if (answers.size < members.length) {
-        return { k: 'held', ...(r.k === 'timeout' ? { abandoned: id } : {}) };
+        return { k: 'held', ...(timedOutNow ? { abandoned: id } : {}) };
       }
       if (p.join.deadline) {
         p.join.deadline.live = false;
@@ -332,7 +348,7 @@ export class Waits<R extends Owner, S> {
         s,
         running,
         r: { k: 'joined', answers: all },
-        ...(r.k === 'timeout' ? { abandoned: id } : {}),
+        ...(timedOutNow ? { abandoned: id } : {}),
       };
     }
     if (isSuccess) {
@@ -362,8 +378,9 @@ export class Waits<R extends Owner, S> {
         k: 'join-failed',
         index: index + 1,
         failure: r,
-        // A member that timed out is abandoned too, first.
-        abandon: [...(r.k === 'timeout' ? [id] : []), ...cut.map(m => m.id)],
+        // A member that timed out here is abandoned too, first. One that timed
+        // out before the closing `end` already wrote its `abandon` then.
+        abandon: [...(timedOutNow ? [id] : []), ...cut.map(m => m.id)],
       },
     };
   }

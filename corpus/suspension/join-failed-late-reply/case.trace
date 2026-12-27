@@ -11,7 +11,7 @@
 call a/r1.c1 op=stock.check args=["A1"]
 call a/r1.c2 op=stock.check args=["B2"]
 preempt a/r1 start delivery=d1 handler=go clause=1 by=slice fuel=38 alloc=0
-pumped state=sliced fuel=38
+pumped state=sliced fuel=38 next=2026-10-06T10:00:10Z
 > fail a/r1.c1 error={code: "first"}
 > pump clock=2026-10-06T10:00:00Z fuel-slice=14
 seg a/r1 continue fuel=10 alloc=0 state=272 end=join-end

@@ -3544,8 +3544,8 @@ export class TsGroup implements Group {
   }
 
   // A call's answer or failure, or a reply; one no longer pending is noted.
-  private settleReply(id: string, r: Resumption) {
-    const settled = this.waits.settle(id, r, () => this.holders());
+  private settleReply(id: string, r: Resumption, preEnd = false) {
+    const settled = this.waits.settle(id, r, () => this.holders(), preEnd);
     if ('abandoned' in settled && settled.abandoned) {
       this.trace?.(recordLine('abandon', [settled.abandoned], []));
     }
@@ -3752,7 +3752,12 @@ export class TsGroup implements Group {
       sus.members.forEach((m, i) => {
         const timer = this.waits.timer(
           m.at,
-          { k: 'call', id: m.id, ms: m.ms },
+          {
+            k: 'call',
+            id: m.id,
+            ms: m.ms,
+            ...(m.abort ? { abort: m.abort } : {}),
+          },
           running,
           orders[i],
         );
@@ -3761,7 +3766,7 @@ export class TsGroup implements Group {
       // A sibling's failure may already have cut a retained reply's member.
       for (const { id, reply } of running.run.takeJoinReplies()) {
         if (this.waits.has(id)) {
-          this.settleReply(id, reply);
+          this.settleReply(id, reply, true);
         }
       }
       return block ? block.at : null;
@@ -4950,6 +4955,9 @@ export class TsGroup implements Group {
     if (running.resuming) {
       running.resuming = false;
       how = 'resume';
+    } else if (how === 'continue') {
+      // Clear any open-Join member timers armed while this Run was preempted.
+      this.waits.cancelTimers(running);
     }
     const { run } = running;
     this.debugController?.attach(
@@ -5115,6 +5123,7 @@ export class TsGroup implements Group {
     if (outcome) {
       this.debugController?.ended(run);
       s.suspended.delete(running);
+      this.waits.cancelTimers(running);
     }
     if (outcome) {
       this.writeEnding(running, outcome);
@@ -5262,6 +5271,21 @@ export class TsGroup implements Group {
     }
     if (!outcome) {
       markRest(running, running.run);
+      // A preempted Run's started Join Members already have live deadlines
+      // (chapter 5, Joins).
+      for (const m of running.run.openJoinPending()) {
+        this.waits.timer(
+          m.at,
+          {
+            k: 'call',
+            id: m.id,
+            ms: m.ms,
+            ...(m.abort ? { abort: m.abort } : {}),
+          },
+          running,
+          m.order ?? this.waits.reserve(),
+        );
+      }
       this.trace?.(
         recordLine(
           'preempt',

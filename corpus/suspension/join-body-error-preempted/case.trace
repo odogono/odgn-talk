@@ -60,7 +60,7 @@ call inside/r1.c1 op=stock.check args=["A1"]
 call inside/r1.c2 op=stock.check args=["B2"]
 raise inside/r1 code="body" at=inside:11 pos=11:9
 preempt inside/r1 start delivery=d4 handler=go clause=1 by=slice fuel=78 alloc=144
-pumped state=sliced fuel=78
+pumped state=sliced fuel=78 next=2026-10-06T10:03:10Z
 > answer inside/r1.c2 value=2
 > pump clock=2026-10-06T10:03:00Z
 seg inside/r1 continue fuel=26 alloc=16 state=635 end=join-end

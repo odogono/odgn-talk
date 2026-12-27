@@ -1209,11 +1209,22 @@ const importWaits = (
         invalidSave();
       }
       if (r.suspended?.k !== 'join') {
-        // A preempted Join sets its members' timers at its end, each in
+        // A preempted Join's started members already have live timers, each in
         // the place its wait has here.
         const open = r.join?.members[w.member];
         if (open) {
           open.order = host.waits.reserve();
+          host.waits.timer(
+            open.at,
+            {
+              k: 'call',
+              id: open.id,
+              ms: open.ms,
+              ...(open.abort ? { abort: open.abort } : {}),
+            },
+            running,
+            open.order,
+          );
         }
         continue;
       }
