@@ -768,7 +768,7 @@ Every save restores on either Core ([ADR 0144](../docs/adr/0144-a-save-restores-
 
 - **Four directions:** each save is taken on one Core and restored on each, TS to TS, TS to Zig, Zig to TS and Zig to Zig, with the same policy, Grants, Host Objects and settlements as the save and restore replay.
 - **The same Trace:** the Trace after the restore must equal the case's, as for the save and restore replay.
-- **The same bytes:** both Cores' saves of the same state must be byte-identical, and a save of the restored Group, with nothing run between, must equal the save it came from apart from the Trace save id counter. Their State Fingerprints must be equal.
+- **The same bytes:** both Cores' saves of the same state must be byte-identical, and a save of the restored Group, with nothing run between, must equal the save it came from apart from the Trace save id counter. Their State Fingerprints must be equal. For an older save that requires [repair of stale Join Member Waits](10-save-and-restore.md#repairing-stale-join-member-waits), compare both Cores' repaired saves and fingerprints with each other. The original save is exempt from that comparison only on the first repair.
 
 ## Other case kinds
 

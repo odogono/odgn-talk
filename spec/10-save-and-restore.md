@@ -36,12 +36,20 @@ The [Target Hold extensions](embedding/target-holds.md#save-and-restore) specify
 
 A **State Fingerprint** lets a Host tell whether two saved Groups are in the same state, which their bytes can't show because each save advances the Trace save id counter ([ADR 0142](../docs/adr/0142-saved-state-is-compared-by-state-fingerprint.md)).
 
-- **Two forms:** `group.stateFingerprint()` gives a live Group's, and `core.stateFingerprint(save)` gives a save's. Each is 32 bytes. The second equals the first taken from the Group a full restore of that save would rebuild, without restoring it.
-- **What it covers:** everything [a save holds](#what-a-save-holds) except the Trace save id counter and recorded input prefix. Code counts by its identity, so an Embedded-source and an External-source Snapshot of the same state give the same fingerprint. Host Objects count by kind, id, parent and disposal, never by native handle, so a restored Group's fingerprint equals its save's.
+- **Two forms:** `group.stateFingerprint()` gives a live Group's, and `core.stateFingerprint(save)` gives a save's. Each is 32 bytes. Except for the [repair below](#repairing-stale-join-member-waits), the second equals the first taken from the Group a full restore of that save would rebuild, without restoring it.
+- **What it covers:** everything [a save holds](#what-a-save-holds) except the Trace save id counter and recorded input prefix. Code counts by its identity, so an Embedded-source and an External-source Snapshot of the same state give the same fingerprint. Host Objects count by kind, id, parent and disposal, never by native handle.
 - **What it leaves out:** the Trace save id counter, the recorded input prefix and anything [a save leaves out](#what-a-save-leaves-out). A Session Host's observation state is saved beside the Group, not in it, so it is never covered.
-- **The guarantee:** on one save-format version, two Groups have the same State Fingerprint exactly when everything it covers is equal, whichever Core holds them. So two saves with nothing run between them give the same fingerprint, as does a save, its restore on either Core and a save of that restore. Fingerprints from different save-format versions are not comparable.
+- **The guarantee:** on one save-format version, two Groups have the same State Fingerprint exactly when everything it covers is equal, whichever Core holds them. So two saves with nothing run between them give the same fingerprint, as does a save, its restore on either Core and a save of that restore unless the restore repairs stale Join Member Waits. Fingerprints from different save-format versions are not comparable.
 - **How it is computed:** it is the SHA-256 of each required section's tag byte and digest, in tag order, and a save carries it in [its header](#the-header). So `core.stateFingerprint(save)` checks the body digest and reads 32 bytes, without decoding the sections.
 - **Unobservable:** taking it charges nothing, changes no state or counter, and writes no Trace record. The live form is a worker call. It raises `reentrant call` during a Pump and checks [pending effects](#saving) as Save does. A [Prepared Reload](embedding/batch-reload.md#while-reserved) allows this read of live state while blocking Save. The save form fails with `invalid save` for bytes the Core can't read, and `save mismatch` for a save of another save-format version.
+
+#### Repairing stale Join Member Waits
+
+An older save can hold a Run ready to resume at a Join's closing `end` with a Timeout Block's `timeout`, yet still list some members as pending. After normal validation and before reporting pending calls, both Cores remove precisely those members' Waits and timers and mark those members `cut` ([ADR 0216](../docs/adr/0216-restore-repairs-stale-join-waits.md)). On resumption their `abandon` records follow the `raise` once each in start order. A member's own timeout or a Join still executing its body never triggers this repair.
+
+`core.stateFingerprint(save)` still identifies the state recorded in the original save. Only this repair may change that fingerprint on a full restore within the same format version. Both Cores must produce the same repaired state and fingerprint. Saving that state and restoring it again preserves the fingerprint as usual.
+
+In some older saves, a member with no pending Wait, no retained result and `cut = false` could have answered or been abandoned. Accept the save and keep that flag unchanged. A missing result alone cannot establish abandonment, so a deferred `abandon` omitted by the writer can remain missing.
 
 ### Accounting and Session observations
 
