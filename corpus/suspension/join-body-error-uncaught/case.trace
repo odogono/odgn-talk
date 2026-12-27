@@ -1,4 +1,4 @@
-# Unblessed: an uncaught body error abandons a Join's members before a `finally` block runs (#2659); first blessing awaits human review.
+# First blessing approved by the maintainer on 2026-12-27 for #2659.
 
 > load a identity=37e8528e2deee355f3843885d141c01a21d222d783ba0afadd53257de9e778d0
 
