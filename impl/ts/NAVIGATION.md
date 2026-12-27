@@ -297,10 +297,10 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 
 ## Running a Script file
 
-- Implementation: [Script Runner](../../tooling/cli/src/run.ts), dispatched from [the CLI](../../tooling/cli/src/main.ts), over [`newDrivenGroup`](src/driver.ts) and [the HTTP router](src/http/router.ts)
-- Rules: [The Script Runner](../../spec/12-sessions-and-tooling.md#the-script-runner), [ADR 0126](../../docs/adr/0126-a-northtalk-command-given-a-file-runs-it-as-a-script-runner.md), [CLI guide](../../tooling/cli/README.md#running-a-script)
-- Tests and cases: [Runner checks shared by Bun and Node](../../tooling/cli/tests/run-integration.ts), [the HTTP example](../../examples/http/hello.talk)
-- First check: `bun test tooling/cli/tests/run-runtime.test.ts`
+- Implementation: [Script Runner](../../tooling/cli/src/run.ts), dispatched from [the CLI](../../tooling/cli/src/main.ts), over [`newDrivenGroup`](src/driver.ts) and [the HTTP router](src/http/router.ts); experimental Compact (`.nt`) transpilation via [`@northtalk/compact`](../../tooling/compact/src/index.ts) (`transpile`, `mapGeneratedPosition`) and [`transpileFile`](../../tooling/cli/src/transpile.ts)
+- Rules: [The Script Runner](../../spec/12-sessions-and-tooling.md#the-script-runner), [ADR 0126](../../docs/adr/0126-a-northtalk-command-given-a-file-runs-it-as-a-script-runner.md), [CLI guide](../../tooling/cli/README.md#running-a-script), [Compact grammar sketch](../../tooling/compact/GRAMMAR.md)
+- Tests and cases: [Runner checks shared by Bun and Node](../../tooling/cli/tests/run-integration.ts), [Compact tests](../../tooling/compact/tests/), [the HTTP example](../../examples/http/hello.talk)
+- First check: `bun run --cwd tooling/compact test && bun test tooling/cli/tests/run-runtime.test.ts`
 
 ## Testing user Scripts
 

@@ -7,10 +7,13 @@ import { format } from './format';
 import { lintFiles } from './lint';
 import { lsp } from './lsp';
 import { replay } from './replay';
+import { transpileFile } from './transpile';
 
 const usage = `Usage:
-  northtalk [--port <n>] [--listen [tls://|tcp://|ws://]<host:port>] [--peer <name=tls://host:port#key>]… [--peer-key <file>] <file.talk> [args…]
+  northtalk [--port <n>] [--listen [tls://|tcp://|ws://]<host:port>] [--peer <name=tls://host:port#key>]… [--peer-key <file>] <file.talk|file.nt> [args…]
                                           run a Script: Deliver start args
+  northtalk transpile [--manifest <file>] <file.nt> [-o <file.talk>]
+                                          translate a Compact Script to .talk
   northtalk debug <script> [--trace <file>] live debugger in a Bun Host
   northtalk debug --trace <file> [--setup <file>]
                                           replay debugger (case.toml by default)
@@ -40,16 +43,18 @@ const commands = new Set([
   'test',
   'diff-save',
   'dump-save',
+  'transpile',
   'help',
 ]);
 
-// A first argument that ends in `.talk`, or names an existing file and isn't
-// a subcommand, is a Script to run (ADR 0126).
+// A first argument that ends in `.talk` or `.nt`, or names an existing file
+// and isn't a subcommand, is a Script to run (ADR 0126).
 const isScriptFile = (arg: string | undefined): arg is string =>
   arg !== undefined &&
   !arg.startsWith('-') &&
   !commands.has(arg) &&
   (arg.endsWith('.talk') ||
+    arg.endsWith('.nt') ||
     statSync(arg, { throwIfNoEntry: false })?.isFile() === true);
 
 // What each option takes, when that isn't a file.
@@ -210,6 +215,37 @@ const main = async (args: string[]): Promise<number> => {
           json,
         })
       : saves.dumpSave(files[0]!, json);
+  }
+  if (command === 'transpile') {
+    const manifest = option('--manifest');
+    let output: string | undefined;
+    const files: string[] = [];
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i]!;
+      if (arg === '-o' || arg === '--output') {
+        const value = rest[i + 1];
+        if (value === undefined || value.startsWith('-')) {
+          throw new Error(`${arg} needs a file`);
+        }
+        if (output !== undefined) {
+          throw new Error(usage);
+        }
+        output = value;
+        i++;
+      } else if (arg.startsWith('-')) {
+        throw new Error(usage);
+      } else {
+        files.push(arg);
+      }
+    }
+    if (files.length !== 1) {
+      throw new Error(usage);
+    }
+    return transpileFile({
+      file: files[0]!,
+      ...(manifest === undefined ? {} : { manifest }),
+      ...(output === undefined ? {} : { output }),
+    });
   }
   if (command === 'help' || command === '--help' || command === '-h') {
     console.log(usage);

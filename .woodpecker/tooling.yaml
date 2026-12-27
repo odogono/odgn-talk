@@ -64,7 +64,10 @@ steps:
     commands:
       - bun run typecheck
       - bun run lints:check
-      - cd tooling/cli
+      - cd tooling/compact
+      - bun test --timeout 30000 tests
+      - bun run build
+      - cd ../cli
       - bun test --timeout 30000 tests
       - bun run build
       - bun run test:node

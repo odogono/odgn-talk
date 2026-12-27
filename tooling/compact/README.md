@@ -1,0 +1,55 @@
+# `@northtalk/compact`
+
+Browser-compatible TypeScript transpiler from **NorthTalk Compact** (`.nt`) to
+ordinary NorthTalk (`.talk`). The package keeps all file, terminal and
+platform APIs outside its boundary; the [`northtalk` CLI](../cli/README.md)
+owns file I/O and Script Runner integration.
+
+See the [design proposal](../../docs/design/northtalk-compact.md), the
+[Compact grammar sketch](GRAMMAR.md) and the
+[early experiments report](EXPERIMENTS.md).
+
+## API
+
+```ts
+import { mapGeneratedPosition, transpile } from '@northtalk/compact';
+
+const result = transpile(source, { filename: 'hello.nt', manifest });
+if (result.ok) {
+  // Load result.source and retain result.map for diagnostics/runtime positions.
+  const mapped = mapGeneratedPosition(result.map, line, col);
+} else {
+  // Show result.diagnostics at authored positions in hello.nt.
+}
+```
+
+## Milestone 1 scope and limitations
+
+Milestone 1 delivers the transpiler foundation, source maps and CLI integration:
+
+- **Supported:** `//` line comments, `/* … */` block comments, `///`
+  declaration doc comments (emitted as `--|`), top-level `on`, `fn`, `state`
+  and `const` declarations, string literals (`'…'`, `"…"` with escapes,
+  `` `…${…}…` `` interpolation with `\${` escaping, `"""…"""` raw fenced text),
+  numeric literals with exact decimal spellings and [Units](../../spec/01-lexical-structure.md#units),
+  lists, maps (including shorthand `{name}`), unary/binary expressions,
+  zero-based bracket indexing `target[index]`, member reads `a.b` and `a?.b`,
+  function calls, `say(...)`, assignments (`=`, `+=`, `-=`, `*=`, `/=`),
+  `return` and `throw`.
+- **Explicitly rejected (later milestones):** branches (`if`/`else`), loops
+  (`for`, `while`, `until`, `repeat`, `loop`), slices (`a[0:2]`), chunk
+  selectors (`x[word 0]`), pattern matching (`match`, `let`), lambdas (`=>`),
+  ternaries (`?:`), imports (`use`), `shape`, `private`, `send`, `ask`, `tell`,
+  `wait`, `call`, `set`, `append`, `prepend`, `delete`, `try`/`catch`/`recover`,
+  comprehensions and path/text/binary patterns.
+- **Safety bounds:** input byte size, token count, nesting depth, AST node
+  count, output byte size and output expansion ratio are bounded before runtime
+  Fuel is available. User expressions are never evaluated during translation.
+
+## Commands
+
+```sh
+bun run --cwd tooling/compact test
+bun run --cwd tooling/compact typecheck
+bun run --cwd tooling/compact build
+```

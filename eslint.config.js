@@ -46,6 +46,7 @@ export default [
             './impl/ts/tsconfig.json',
             './tools/tsconfig.json',
             './tooling/cli/tsconfig.json',
+            './tooling/compact/tsconfig.json',
             './tooling/fuzz/tsconfig.json',
             './tooling/stack/tsconfig.json',
             './tooling/editor/tsconfig.json',

@@ -1,0 +1,1379 @@
+// Modal, span-preserving lexer for NorthTalk Compact (.nt).
+// Browser-safe: no Node, Bun, filesystem, or DOM APIs.
+import type { DocCommentLine } from './ast';
+import {
+  makeDiagnostic,
+  type CompactDiagnostic,
+  type CompactDiagnosticCode,
+} from './diagnostics';
+import { resolveLimits, utf8ByteLength, type TranspileLimits } from './limits';
+import { findLoneSurrogate, SourceIndex, type Span } from './source';
+import { isKnownUnitWord, UNIT_SHAPE, validateUnitSpelling } from './units';
+
+export type TokenKind =
+  'eof' | 'ident' | 'nl' | 'number' | 'op' | 'string' | 'template' | 'unit';
+
+export type TemplateTokenPart =
+  | { readonly kind: 'text'; readonly span: Span; readonly value: string }
+  | {
+      readonly kind: 'expr';
+      readonly span: Span;
+      readonly tokens: readonly Token[];
+    };
+
+export type Token = {
+  readonly docs?: readonly DocCommentLine[];
+  readonly kind: TokenKind;
+  readonly parts?: readonly TemplateTokenPart[];
+  readonly quoteStyle?: 'single' | 'double' | 'raw';
+  readonly raw: string;
+  readonly spaceAfter: boolean;
+  readonly spaceBefore: boolean;
+  readonly span: Span;
+  readonly value: string;
+};
+
+export type LexResult =
+  | {
+      readonly diagnostics: readonly [];
+      readonly ok: true;
+      readonly tokens: readonly Token[];
+    }
+  | { readonly diagnostics: readonly CompactDiagnostic[]; readonly ok: false };
+
+const MULTI_OPS = [
+  '...',
+  '..',
+  '??',
+  '?.',
+  '=>',
+  '**',
+  '==',
+  '!=',
+  '<=',
+  '>=',
+  '&&',
+  '||',
+  '+=',
+  '-=',
+  '*=',
+  '/=',
+] as const;
+
+const SINGLE_OPS = new Set([
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  '&',
+  '=',
+  '<',
+  '>',
+  '!',
+  '?',
+  ':',
+  '.',
+  ',',
+  '(',
+  ')',
+  '[',
+  ']',
+  '{',
+  '}',
+  ';',
+]);
+
+const isIdentStart = (ch: string | undefined): boolean =>
+  ch !== undefined &&
+  ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch === '_');
+
+const isIdentPart = (ch: string | undefined): boolean =>
+  ch !== undefined && (isIdentStart(ch) || (ch >= '0' && ch <= '9'));
+
+const isDigit = (ch: string | undefined): boolean =>
+  ch !== undefined && ch >= '0' && ch <= '9';
+
+const isHexDigit = (ch: string | undefined): boolean =>
+  ch !== undefined &&
+  ((ch >= '0' && ch <= '9') ||
+    (ch >= 'a' && ch <= 'f') ||
+    (ch >= 'A' && ch <= 'F'));
+
+const isLineBreakChar = (ch: string | undefined): boolean =>
+  ch === '\n' || ch === '\r';
+
+const isHorizontalSpace = (ch: string | undefined): boolean =>
+  ch === ' ' || ch === '\t';
+
+type LineBreakStep = { readonly length: number };
+
+const lineBreakAt = (text: string, pos: number): LineBreakStep | null => {
+  if (text[pos] === '\r') {
+    return { length: text[pos + 1] === '\n' ? 2 : 1 };
+  }
+  if (text[pos] === '\n') {
+    return { length: 1 };
+  }
+  return null;
+};
+
+type DecodeResult =
+  | { readonly ok: true; readonly value: string }
+  | {
+      readonly code: CompactDiagnosticCode;
+      readonly message: string;
+      readonly offset: number;
+      readonly ok: false;
+    };
+
+/** Decodes Compact / NorthTalk backtick escape sequences on a slice with source offsets. */
+const decodeEscapes = (
+  text: string,
+  startOffset: number,
+  endOffset: number,
+  marginStrip?: { readonly margin: string; readonly rawStart: number },
+): DecodeResult => {
+  // First normalize physical line breaks (and apply margin stripping if requested)
+  // while keeping a parallel offset map for accurate escape error reporting.
+  const chars: string[] = [];
+  const offsets: number[] = [];
+
+  if (marginStrip) {
+    const { margin } = marginStrip;
+    let i = startOffset;
+    let atLineStart = true;
+    while (i < endOffset) {
+      if (atLineStart) {
+        // Check if this is a whitespace-only line before the next newline or end.
+        let wsEnd = i;
+        while (wsEnd < endOffset && isHorizontalSpace(text[wsEnd])) {
+          wsEnd++;
+        }
+        const atEndOrBreak =
+          wsEnd === endOffset || isLineBreakChar(text[wsEnd]);
+        if (atEndOrBreak && wsEnd - i < margin.length) {
+          // Whitespace-only line shorter than margin must be a prefix of margin.
+          for (let m = 0; m < wsEnd - i; m++) {
+            if (text[i + m] !== margin[m]) {
+              return {
+                ok: false,
+                code: 'invalid text indentation',
+                message: 'indentation does not match closing fence margin',
+                offset: i + m,
+              };
+            }
+          }
+          i = wsEnd;
+          atLineStart = false;
+          continue;
+        }
+        // Content line must begin with the exact margin prefix.
+        for (let m = 0; m < margin.length; m++) {
+          if (i + m >= endOffset || text[i + m] !== margin[m]) {
+            return {
+              ok: false,
+              code: 'invalid text indentation',
+              message: 'indentation does not match closing fence margin',
+              offset: i + m,
+            };
+          }
+        }
+        i += margin.length;
+        atLineStart = false;
+      }
+      if (i >= endOffset) {
+        break;
+      }
+      const lb = lineBreakAt(text, i);
+      if (lb) {
+        chars.push('\n');
+        offsets.push(i);
+        i += lb.length;
+        atLineStart = true;
+      } else {
+        chars.push(text[i]!);
+        offsets.push(i);
+        i++;
+      }
+    }
+  } else {
+    let i = startOffset;
+    while (i < endOffset) {
+      const lb = lineBreakAt(text, i);
+      if (lb) {
+        chars.push('\n');
+        offsets.push(i);
+        i += lb.length;
+      } else {
+        chars.push(text[i]!);
+        offsets.push(i);
+        i++;
+      }
+    }
+  }
+
+  let out = '';
+  let firstSurrogateOffset = -1;
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]!;
+    if (ch !== '\\') {
+      out += ch;
+      continue;
+    }
+    const slashOffset = offsets[i]!;
+    if (i + 1 >= chars.length) {
+      return {
+        ok: false,
+        code: 'invalid text escape',
+        message: 'incomplete escape sequence',
+        offset: slashOffset,
+      };
+    }
+    const next = chars[i + 1]!;
+    if (next === '\n' || next === '\u2028' || next === '\u2029') {
+      // Line continuation produces no character.
+      i++;
+      continue;
+    }
+    switch (next) {
+      case 'b':
+        out += '\b';
+        i++;
+        continue;
+      case 'f':
+        out += '\f';
+        i++;
+        continue;
+      case 'n':
+        out += '\n';
+        i++;
+        continue;
+      case 'r':
+        out += '\r';
+        i++;
+        continue;
+      case 't':
+        out += '\t';
+        i++;
+        continue;
+      case 'v':
+        out += '\v';
+        i++;
+        continue;
+      case '0':
+        if (isDigit(chars[i + 2])) {
+          return {
+            ok: false,
+            code: 'invalid text escape',
+            message: 'legacy octal escape is not allowed',
+            offset: slashOffset,
+          };
+        }
+        out += '\0';
+        i++;
+        continue;
+      case '1':
+      case '2':
+      case '3':
+      case '4':
+      case '5':
+      case '6':
+      case '7':
+      case '8':
+      case '9':
+        return {
+          ok: false,
+          code: 'invalid text escape',
+          message: 'numeric escape is not allowed',
+          offset: slashOffset,
+        };
+      case 'x': {
+        const h1 = chars[i + 2];
+        const h2 = chars[i + 3];
+        if (!isHexDigit(h1) || !isHexDigit(h2)) {
+          return {
+            ok: false,
+            code: 'invalid text escape',
+            message: String.raw`expected two hexadecimal digits after \x`,
+            offset: slashOffset,
+          };
+        }
+        out += String.fromCharCode(Number.parseInt(`${h1}${h2}`, 16));
+        i += 3;
+        continue;
+      }
+      case 'u': {
+        if (chars[i + 2] === '{') {
+          let j = i + 3;
+          let hex = '';
+          while (j < chars.length && isHexDigit(chars[j])) {
+            hex += chars[j]!;
+            j++;
+          }
+          if (hex.length === 0 || chars[j] !== '}') {
+            return {
+              ok: false,
+              code: 'invalid text escape',
+              message: String.raw`malformed \u{...} unicode escape`,
+              offset: slashOffset,
+            };
+          }
+          const cp = Number.parseInt(hex, 16);
+          if (cp > 0x10_ff_ff) {
+            return {
+              ok: false,
+              code: 'invalid text escape',
+              message: 'unicode escape exceeds U+10FFFF',
+              offset: slashOffset,
+            };
+          }
+          if (cp >= 0xd8_00 && cp <= 0xdf_ff && firstSurrogateOffset < 0) {
+            firstSurrogateOffset = slashOffset;
+          }
+          out +=
+            cp <= 0xff_ff ? String.fromCharCode(cp) : String.fromCodePoint(cp);
+          i = j;
+          continue;
+        }
+        const h1 = chars[i + 2];
+        const h2 = chars[i + 3];
+        const h3 = chars[i + 4];
+        const h4 = chars[i + 5];
+        if (
+          !isHexDigit(h1) ||
+          !isHexDigit(h2) ||
+          !isHexDigit(h3) ||
+          !isHexDigit(h4)
+        ) {
+          return {
+            ok: false,
+            code: 'invalid text escape',
+            message: String.raw`expected four hexadecimal digits after \u`,
+            offset: slashOffset,
+          };
+        }
+        const codeUnit = Number.parseInt(`${h1}${h2}${h3}${h4}`, 16);
+        if (
+          codeUnit >= 0xd8_00 &&
+          codeUnit <= 0xdf_ff &&
+          firstSurrogateOffset < 0
+        ) {
+          firstSurrogateOffset = slashOffset;
+        }
+        out += String.fromCharCode(codeUnit);
+        i += 5;
+        continue;
+      }
+      default: {
+        // Identity escape: if next is a high surrogate, preserve the surrogate pair.
+        const code = next.charCodeAt(0);
+        if (code >= 0xd8_00 && code <= 0xdb_ff && i + 2 < chars.length) {
+          out += next + chars[i + 2]!;
+          i += 2;
+        } else {
+          out += next;
+          i++;
+        }
+      }
+    }
+  }
+
+  if (findLoneSurrogate(out) >= 0) {
+    return {
+      ok: false,
+      code: 'invalid text escape',
+      message: 'unpaired UTF-16 surrogate in escape sequence',
+      offset: firstSurrogateOffset >= 0 ? firstSurrogateOffset : startOffset,
+    };
+  }
+
+  return { ok: true, value: out };
+};
+
+/** Validates and strips margin from a raw fenced string (`"""..."""`). */
+const stripRawMargin = (
+  text: string,
+  contentStart: number,
+  contentEnd: number,
+  margin: string,
+): DecodeResult => {
+  let out = '';
+  let i = contentStart;
+  let atLineStart = true;
+  while (i < contentEnd) {
+    if (atLineStart) {
+      let wsEnd = i;
+      while (wsEnd < contentEnd && isHorizontalSpace(text[wsEnd])) {
+        wsEnd++;
+      }
+      const atEndOrBreak = wsEnd === contentEnd || isLineBreakChar(text[wsEnd]);
+      if (atEndOrBreak && wsEnd - i < margin.length) {
+        for (let m = 0; m < wsEnd - i; m++) {
+          if (text[i + m] !== margin[m]) {
+            return {
+              ok: false,
+              code: 'invalid text indentation',
+              message: 'indentation does not match closing fence margin',
+              offset: i + m,
+            };
+          }
+        }
+        i = wsEnd;
+        atLineStart = false;
+        continue;
+      }
+      for (let m = 0; m < margin.length; m++) {
+        if (i + m >= contentEnd || text[i + m] !== margin[m]) {
+          return {
+            ok: false,
+            code: 'invalid text indentation',
+            message: 'indentation does not match closing fence margin',
+            offset: i + m,
+          };
+        }
+      }
+      i += margin.length;
+      atLineStart = false;
+    }
+    if (i >= contentEnd) {
+      break;
+    }
+    const lb = lineBreakAt(text, i);
+    if (lb) {
+      out += '\n';
+      i += lb.length;
+      atLineStart = true;
+    } else {
+      out += text[i]!;
+      i++;
+    }
+  }
+  return { ok: true, value: out };
+};
+
+type LexState = {
+  readonly diagnostics: CompactDiagnostic[];
+  readonly filename?: string;
+  readonly index: SourceIndex;
+  readonly limits: TranspileLimits;
+  readonly src: string;
+  tokenCount: number;
+};
+
+const addError = (
+  state: LexState,
+  code: CompactDiagnosticCode,
+  message: string,
+  startOffset: number,
+  endOffset = startOffset + 1,
+): void => {
+  state.diagnostics.push(
+    makeDiagnostic(
+      code,
+      message,
+      state.index.span(startOffset, Math.min(endOffset, state.src.length)),
+      state.filename,
+    ),
+  );
+};
+
+const checkTokenLimit = (state: LexState, offset: number): boolean => {
+  state.tokenCount++;
+  if (state.tokenCount > state.limits.maxTokens) {
+    addError(
+      state,
+      'limit exceeded',
+      `source exceeds maximum token count (${state.limits.maxTokens})`,
+      offset,
+    );
+    return false;
+  }
+  return true;
+};
+
+/**
+ * Finds the matching closing `}` of an interpolation hole `${...}`, respecting
+ * nested braces, strings, raw fences, templates and comments.
+ */
+const scanHoleEnd = (
+  state: LexState,
+  openBraceOffset: number,
+  limitEnd: number,
+  depth: number,
+): number => {
+  const s = state.src;
+  let i = openBraceOffset + 1;
+  let braceDepth = 1;
+  while (i < limitEnd) {
+    const ch = s[i]!;
+    if (ch === '{') {
+      braceDepth++;
+      if (depth + braceDepth > state.limits.maxDepth) {
+        addError(
+          state,
+          'limit exceeded',
+          `nesting depth exceeds limit (${state.limits.maxDepth})`,
+          i,
+        );
+        return -1;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      braceDepth--;
+      if (braceDepth === 0) {
+        return i;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '/' && s[i + 1] === '/') {
+      i += 2;
+      while (i < limitEnd && !isLineBreakChar(s[i])) {
+        i++;
+      }
+      continue;
+    }
+    if (ch === '/' && s[i + 1] === '*') {
+      const start = i;
+      i += 2;
+      let closed = false;
+      while (i < limitEnd) {
+        if (s[i] === '*' && s[i + 1] === '/') {
+          i += 2;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        addError(
+          state,
+          'unterminated comment',
+          'unterminated block comment',
+          start,
+          start + 2,
+        );
+        return -1;
+      }
+      continue;
+    }
+    if (ch === '"' && s[i + 1] === '"' && s[i + 2] === '"') {
+      const fenceStart = i;
+      let width = 3;
+      while (i + width < limitEnd && s[i + width] === '"') {
+        width++;
+      }
+      i += width;
+      let closed = false;
+      while (i < limitEnd) {
+        if (s[i] === '"') {
+          let run = 1;
+          while (i + run < limitEnd && s[i + run] === '"') {
+            run++;
+          }
+          if (run === width) {
+            i += run;
+            closed = true;
+            break;
+          }
+          if (run > width) {
+            addError(
+              state,
+              'invalid text delimiter',
+              'quote run inside raw text is longer than opening fence',
+              i,
+              i + run,
+            );
+            return -1;
+          }
+          i += run;
+        } else {
+          i++;
+        }
+      }
+      if (!closed) {
+        addError(
+          state,
+          'unterminated text',
+          'unterminated raw text literal',
+          fenceStart,
+          fenceStart + width,
+        );
+        return -1;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      const start = i;
+      i++;
+      let closed = false;
+      while (i < limitEnd) {
+        if (s[i] === '\\') {
+          const lb = lineBreakAt(s, i + 1);
+          i += lb ? 1 + lb.length : 2;
+          continue;
+        }
+        if (isLineBreakChar(s[i])) {
+          break;
+        }
+        if (s[i] === quote) {
+          i++;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        addError(
+          state,
+          'unterminated text',
+          'unterminated string literal',
+          start,
+          start + 1,
+        );
+        return -1;
+      }
+      continue;
+    }
+    if (ch === '`') {
+      const start = i;
+      i++;
+      let closed = false;
+      while (i < limitEnd) {
+        if (s[i] === '\\') {
+          const lb = lineBreakAt(s, i + 1);
+          i += lb ? 1 + lb.length : 2;
+          continue;
+        }
+        if (s[i] === '$' && s[i + 1] === '{') {
+          if (depth + 1 > state.limits.maxDepth) {
+            addError(
+              state,
+              'limit exceeded',
+              `nesting depth exceeds limit (${state.limits.maxDepth})`,
+              i,
+              i + 2,
+            );
+            return -1;
+          }
+          const innerEnd = scanHoleEnd(state, i + 1, limitEnd, depth + 1);
+          if (innerEnd < 0) {
+            return -1;
+          }
+          i = innerEnd + 1;
+          continue;
+        }
+        if (s[i] === '`') {
+          i++;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        addError(
+          state,
+          'unterminated text',
+          'unterminated template literal',
+          start,
+          start + 1,
+        );
+        return -1;
+      }
+      continue;
+    }
+    i++;
+  }
+  addError(
+    state,
+    'unterminated interpolation',
+    'unterminated interpolation hole',
+    openBraceOffset - 1,
+    openBraceOffset + 1,
+  );
+  return -1;
+};
+
+const lexRange = (
+  state: LexState,
+  startOffset: number,
+  endOffset: number,
+  depth: number,
+): Token[] | null => {
+  const s = state.src;
+  const tokens: Token[] = [];
+  let pos = startOffset;
+  let pendingDocs: DocCommentLine[] = [];
+
+  if (pos === 0 && s.charCodeAt(0) === 0xfe_ff) {
+    pos = 1;
+  }
+
+  const pushTok = (
+    kind: TokenKind,
+    value: string,
+    tokStart: number,
+    tokEnd: number,
+    spaceBefore: boolean,
+    extra?: Partial<Token>,
+  ): boolean => {
+    if (!checkTokenLimit(state, tokStart)) {
+      return false;
+    }
+    const next = tokEnd < endOffset ? s[tokEnd] : undefined;
+    const spaceAfter =
+      next === undefined || isHorizontalSpace(next) || isLineBreakChar(next);
+    const docs =
+      kind !== 'nl' && pendingDocs.length > 0 ? pendingDocs : undefined;
+    if (docs) {
+      pendingDocs = [];
+    }
+    tokens.push({
+      kind,
+      value,
+      raw: s.slice(tokStart, tokEnd),
+      span: state.index.span(tokStart, tokEnd),
+      spaceBefore,
+      spaceAfter,
+      ...(docs ? { docs } : {}),
+      ...extra,
+    });
+    return true;
+  };
+
+  while (pos < endOffset) {
+    let spaceBefore = pos === startOffset || isLineBreakChar(s[pos - 1]);
+    let blockCommentHadNewline = false;
+    let blockNewlineOffset = pos;
+
+    // Skip spaces, tabs and comments.
+    while (pos < endOffset) {
+      if (isHorizontalSpace(s[pos])) {
+        spaceBefore = true;
+        pos++;
+        continue;
+      }
+      if (s[pos] === '/' && s[pos + 1] === '/') {
+        const isDoc = s[pos + 2] === '/' && s[pos + 3] !== '/';
+        const commentStart = pos;
+        pos += isDoc ? 3 : 2;
+        const textStart = pos;
+        while (pos < endOffset && !isLineBreakChar(s[pos])) {
+          pos++;
+        }
+        if (isDoc) {
+          pendingDocs.push({
+            text: s.slice(textStart, pos),
+            span: state.index.span(commentStart, pos),
+          });
+        }
+        spaceBefore = true;
+        continue;
+      }
+      if (s[pos] === '/' && s[pos + 1] === '*') {
+        const commentStart = pos;
+        pos += 2;
+        let closed = false;
+        while (pos < endOffset) {
+          if (s[pos] === '*' && s[pos + 1] === '/') {
+            pos += 2;
+            closed = true;
+            break;
+          }
+          const lb = lineBreakAt(s, pos);
+          if (lb) {
+            if (!blockCommentHadNewline) {
+              blockCommentHadNewline = true;
+              blockNewlineOffset = pos;
+            }
+            pos += lb.length;
+          } else {
+            pos++;
+          }
+        }
+        if (!closed) {
+          addError(
+            state,
+            'unterminated comment',
+            'unterminated block comment',
+            commentStart,
+            commentStart + 2,
+          );
+          return null;
+        }
+        spaceBefore = true;
+        continue;
+      }
+      break;
+    }
+
+    if (blockCommentHadNewline && pos < endOffset && !isLineBreakChar(s[pos])) {
+      if (
+        !pushTok('nl', '\n', blockNewlineOffset, blockNewlineOffset + 1, true)
+      ) {
+        return null;
+      }
+    }
+
+    if (pos >= endOffset) {
+      break;
+    }
+
+    // Line break token.
+    const lb = lineBreakAt(s, pos);
+    if (lb) {
+      if (!pushTok('nl', '\n', pos, pos + lb.length, spaceBefore)) {
+        return null;
+      }
+      pos += lb.length;
+      // Blank line detaches pending doc comments (as in NorthTalk).
+      if (pendingDocs.length > 0) {
+        let peek = pos;
+        while (peek < endOffset && isHorizontalSpace(s[peek])) {
+          peek++;
+        }
+        if (peek < endOffset && isLineBreakChar(s[peek])) {
+          pendingDocs = [];
+        }
+      }
+      continue;
+    }
+
+    const ch = s[pos]!;
+
+    // Raw fenced text: 3+ double quotes.
+    if (ch === '"' && s[pos + 1] === '"' && s[pos + 2] === '"') {
+      const openStart = pos;
+      let width = 3;
+      while (pos + width < endOffset && s[pos + width] === '"') {
+        width++;
+      }
+      let cursor = pos + width;
+      const openLb = lineBreakAt(s, cursor);
+      const marginMode = openLb !== null;
+      const contentStart = marginMode ? cursor + openLb.length : cursor;
+      cursor = contentStart;
+      let closeStart = -1;
+      while (cursor < endOffset) {
+        if (s[cursor] === '"') {
+          let run = 1;
+          while (cursor + run < endOffset && s[cursor + run] === '"') {
+            run++;
+          }
+          if (run === width) {
+            closeStart = cursor;
+            break;
+          }
+          if (run > width) {
+            addError(
+              state,
+              'invalid text delimiter',
+              'quote run inside raw text is longer than opening fence',
+              cursor,
+              cursor + run,
+            );
+            return null;
+          }
+          cursor += run;
+        } else {
+          cursor++;
+        }
+      }
+      if (closeStart < 0) {
+        addError(
+          state,
+          'unterminated text',
+          'unterminated raw text literal',
+          openStart,
+          openStart + width,
+        );
+        return null;
+      }
+      const closeEnd = closeStart + width;
+      let decoded: string;
+      if (marginMode) {
+        // Find start of closing fence's physical line.
+        let lineStart = closeStart;
+        while (lineStart > contentStart && !isLineBreakChar(s[lineStart - 1])) {
+          lineStart--;
+        }
+        const margin = s.slice(lineStart, closeStart);
+        for (let m = 0; m < margin.length; m++) {
+          if (!isHorizontalSpace(margin[m])) {
+            addError(
+              state,
+              'invalid text indentation',
+              'closing fence in margin-stripped raw text may only be preceded by spaces or tabs',
+              lineStart + m,
+            );
+            return null;
+          }
+        }
+        let bodyEnd = lineStart;
+        if (bodyEnd > contentStart) {
+          if (
+            s[bodyEnd - 1] === '\n' &&
+            bodyEnd - 2 >= contentStart &&
+            s[bodyEnd - 2] === '\r'
+          ) {
+            bodyEnd -= 2;
+          } else if (isLineBreakChar(s[bodyEnd - 1])) {
+            bodyEnd -= 1;
+          }
+        }
+        const stripped = stripRawMargin(s, contentStart, bodyEnd, margin);
+        if (!stripped.ok) {
+          addError(state, stripped.code, stripped.message, stripped.offset);
+          return null;
+        }
+        decoded = stripped.value;
+      } else {
+        decoded = s.slice(contentStart, closeStart).replaceAll(/\r\n?/g, '\n');
+      }
+      if (
+        !pushTok('string', decoded, openStart, closeEnd, spaceBefore, {
+          quoteStyle: 'raw',
+        })
+      ) {
+        return null;
+      }
+      pos = closeEnd;
+      continue;
+    }
+
+    // Single- or double-quoted string with escapes.
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      const openStart = pos;
+      pos++;
+      const contentStart = pos;
+      let closed = false;
+      while (pos < endOffset) {
+        if (s[pos] === '\\') {
+          const escLb = lineBreakAt(s, pos + 1);
+          pos += escLb ? 1 + escLb.length : 2;
+          continue;
+        }
+        if (isLineBreakChar(s[pos])) {
+          break;
+        }
+        if (s[pos] === quote) {
+          closed = true;
+          break;
+        }
+        pos++;
+      }
+      if (!closed) {
+        addError(
+          state,
+          'unterminated text',
+          'unterminated string literal',
+          openStart,
+          openStart + 1,
+        );
+        return null;
+      }
+      const contentEnd = pos;
+      pos++; // closing quote
+      const decoded = decodeEscapes(s, contentStart, contentEnd);
+      if (!decoded.ok) {
+        addError(state, decoded.code, decoded.message, decoded.offset);
+        return null;
+      }
+      if (
+        !pushTok('string', decoded.value, openStart, pos, spaceBefore, {
+          quoteStyle: quote === '"' ? 'double' : 'single',
+        })
+      ) {
+        return null;
+      }
+      continue;
+    }
+
+    // Backtick interpolated template literal.
+    if (ch === '`') {
+      const openStart = pos;
+      pos++;
+      const openLb = lineBreakAt(s, pos);
+      const marginMode = openLb !== null;
+      const contentStart = marginMode ? pos + openLb.length : pos;
+      let cursor = contentStart;
+      type RawChunk =
+        | {
+            readonly end: number;
+            readonly kind: 'text';
+            readonly start: number;
+          }
+        | {
+            readonly exprEnd: number;
+            readonly exprStart: number;
+            readonly kind: 'hole';
+            readonly openOffset: number;
+          };
+      const rawChunks: RawChunk[] = [];
+      let textChunkStart = contentStart;
+      let closeOffset = -1;
+      while (cursor < endOffset) {
+        if (s[cursor] === '\\') {
+          const escLb = lineBreakAt(s, cursor + 1);
+          cursor += escLb ? 1 + escLb.length : 2;
+          continue;
+        }
+        if (s[cursor] === '$' && s[cursor + 1] === '{') {
+          if (depth + 1 > state.limits.maxDepth) {
+            addError(
+              state,
+              'limit exceeded',
+              `nesting depth exceeds limit (${state.limits.maxDepth})`,
+              cursor,
+              cursor + 2,
+            );
+            return null;
+          }
+          if (cursor > textChunkStart) {
+            rawChunks.push({
+              kind: 'text',
+              start: textChunkStart,
+              end: cursor,
+            });
+          }
+          const holeClose = scanHoleEnd(
+            state,
+            cursor + 1,
+            endOffset,
+            depth + 1,
+          );
+          if (holeClose < 0) {
+            return null;
+          }
+          rawChunks.push({
+            kind: 'hole',
+            openOffset: cursor,
+            exprStart: cursor + 2,
+            exprEnd: holeClose,
+          });
+          cursor = holeClose + 1;
+          textChunkStart = cursor;
+          continue;
+        }
+        if (s[cursor] === '`') {
+          closeOffset = cursor;
+          break;
+        }
+        cursor++;
+      }
+      if (closeOffset < 0) {
+        addError(
+          state,
+          'unterminated text',
+          'unterminated template literal',
+          openStart,
+          openStart + 1,
+        );
+        return null;
+      }
+
+      let margin: string | undefined;
+      let bodyEnd = closeOffset;
+      if (marginMode) {
+        let lineStart = closeOffset;
+        while (lineStart > contentStart && !isLineBreakChar(s[lineStart - 1])) {
+          lineStart--;
+        }
+        margin = s.slice(lineStart, closeOffset);
+        for (let m = 0; m < margin.length; m++) {
+          if (!isHorizontalSpace(margin[m])) {
+            addError(
+              state,
+              'invalid text indentation',
+              'closing backtick in margin-stripped template may only be preceded by spaces or tabs',
+              lineStart + m,
+            );
+            return null;
+          }
+        }
+        bodyEnd = lineStart;
+        if (bodyEnd > contentStart) {
+          if (
+            s[bodyEnd - 1] === '\n' &&
+            bodyEnd - 2 >= contentStart &&
+            s[bodyEnd - 2] === '\r'
+          ) {
+            bodyEnd -= 2;
+          } else if (isLineBreakChar(s[bodyEnd - 1])) {
+            bodyEnd -= 1;
+          }
+        }
+      }
+
+      if (bodyEnd > textChunkStart) {
+        rawChunks.push({ kind: 'text', start: textChunkStart, end: bodyEnd });
+      }
+
+      const parts: TemplateTokenPart[] = [];
+      for (const chunk of rawChunks) {
+        if (chunk.kind === 'text') {
+          const decoded = decodeEscapes(
+            s,
+            chunk.start,
+            chunk.end,
+            margin === undefined
+              ? undefined
+              : { margin, rawStart: contentStart },
+          );
+          if (!decoded.ok) {
+            addError(state, decoded.code, decoded.message, decoded.offset);
+            return null;
+          }
+          parts.push({
+            kind: 'text',
+            value: decoded.value,
+            span: state.index.span(chunk.start, chunk.end),
+          });
+        } else {
+          const innerTokens = lexRange(
+            state,
+            chunk.exprStart,
+            chunk.exprEnd,
+            depth + 1,
+          );
+          if (!innerTokens) {
+            return null;
+          }
+          const meaningful = innerTokens.filter(
+            tok => tok.kind !== 'nl' && tok.kind !== 'eof',
+          );
+          if (meaningful.length === 0) {
+            addError(
+              state,
+              'empty interpolation',
+              'interpolation hole cannot be empty',
+              chunk.openOffset,
+              chunk.exprEnd + 1,
+            );
+            return null;
+          }
+          parts.push({
+            kind: 'expr',
+            tokens: innerTokens,
+            span: state.index.span(chunk.openOffset, chunk.exprEnd + 1),
+          });
+        }
+      }
+
+      const closeEnd = closeOffset + 1;
+      if (
+        !pushTok(
+          'template',
+          s.slice(openStart, closeEnd),
+          openStart,
+          closeEnd,
+          spaceBefore,
+          { parts },
+        )
+      ) {
+        return null;
+      }
+      pos = closeEnd;
+      continue;
+    }
+
+    // Numbers (decimal or 0x hex), followed optionally by a Unit token.
+    if (isDigit(ch)) {
+      const numStart = pos;
+      if (ch === '0' && (s[pos + 1] === 'x' || s[pos + 1] === 'X')) {
+        pos += 2;
+        const hexStart = pos;
+        while (pos < endOffset && isHexDigit(s[pos])) {
+          pos++;
+        }
+        if (pos === hexStart) {
+          addError(
+            state,
+            'bad character',
+            'expected hexadecimal digits after 0x',
+            numStart,
+            pos,
+          );
+          return null;
+        }
+      } else {
+        while (pos < endOffset && isDigit(s[pos])) {
+          pos++;
+        }
+        if (s[pos] === '.' && isDigit(s[pos + 1])) {
+          pos++;
+          while (pos < endOffset && isDigit(s[pos])) {
+            pos++;
+          }
+        }
+      }
+      const numRaw = s.slice(numStart, pos);
+      if (!pushTok('number', numRaw, numStart, pos, spaceBefore)) {
+        return null;
+      }
+
+      // Immediately after a numeric literal (with optional horizontal space),
+      // check for a Unit token matching Spec chapter 1.
+      let unitPeek = pos;
+      let unitSpaceBefore = false;
+      while (unitPeek < endOffset && isHorizontalSpace(s[unitPeek])) {
+        unitSpaceBefore = true;
+        unitPeek++;
+      }
+      if (unitPeek < endOffset) {
+        const rest = s.slice(unitPeek, endOffset);
+        const match = UNIT_SHAPE.exec(rest);
+        if (match) {
+          const candidate = match[0]!;
+          const leadWord = candidate.startsWith('1/')
+            ? /^[A-Za-z]+/.exec(candidate.slice(2))?.[0]
+            : /^[A-Za-z]+/.exec(candidate)?.[0];
+          if (leadWord && isKnownUnitWord(leadWord)) {
+            const problem = validateUnitSpelling(candidate);
+            const unitEnd = unitPeek + candidate.length;
+            if (problem !== null) {
+              addError(state, 'bad unit', problem, unitPeek, unitEnd);
+              return null;
+            }
+            if (
+              !pushTok('unit', candidate, unitPeek, unitEnd, unitSpaceBefore)
+            ) {
+              return null;
+            }
+            pos = unitEnd;
+          }
+        }
+      }
+      continue;
+    }
+
+    // Identifiers & keywords.
+    if (isIdentStart(ch)) {
+      const idStart = pos;
+      pos++;
+      while (pos < endOffset && isIdentPart(s[pos])) {
+        pos++;
+      }
+      const word = s.slice(idStart, pos);
+      if (!pushTok('ident', word, idStart, pos, spaceBefore)) {
+        return null;
+      }
+      continue;
+    }
+
+    // Multi-character punctuators & operators.
+    let matchedOp: string | undefined;
+    for (const op of MULTI_OPS) {
+      if (s.startsWith(op, pos) && pos + op.length <= endOffset) {
+        matchedOp = op;
+        break;
+      }
+    }
+    if (matchedOp) {
+      const opStart = pos;
+      pos += matchedOp.length;
+      if (!pushTok('op', matchedOp, opStart, pos, spaceBefore)) {
+        return null;
+      }
+      continue;
+    }
+
+    // Single-character punctuators & operators.
+    if (SINGLE_OPS.has(ch)) {
+      const opStart = pos;
+      pos++;
+      if (!pushTok('op', ch, opStart, pos, spaceBefore)) {
+        return null;
+      }
+      continue;
+    }
+
+    // Anything else is a bad character (including non-ASCII identifiers and non-leading BOM).
+    const code = s.charCodeAt(pos);
+    const step = code >= 0xd8_00 && code <= 0xdb_ff ? 2 : 1;
+    addError(
+      state,
+      'bad character',
+      `unexpected character '${s.slice(pos, pos + step)}'`,
+      pos,
+      pos + step,
+    );
+    return null;
+  }
+
+  tokens.push({
+    kind: 'eof',
+    value: '',
+    raw: '',
+    span: state.index.span(endOffset, endOffset),
+    spaceBefore: true,
+    spaceAfter: true,
+  });
+  return tokens;
+};
+
+/** Tokenises Compact source with original 1-based line and Unicode scalar column spans. */
+export const tokenize = (
+  source: string,
+  options?: {
+    readonly filename?: string;
+    readonly limits?: Partial<TranspileLimits>;
+  },
+): LexResult => {
+  const limits = resolveLimits(options?.limits);
+  const filename = options?.filename;
+
+  const lone = findLoneSurrogate(source);
+  if (lone >= 0) {
+    const index = new SourceIndex(source.slice(0, lone));
+    const pos = index.positionAt(lone);
+    return {
+      ok: false,
+      diagnostics: [
+        makeDiagnostic(
+          'invalid source',
+          'source contains an unpaired UTF-16 surrogate',
+          { start: pos, end: pos },
+          filename,
+        ),
+      ],
+    };
+  }
+
+  const byteLen = utf8ByteLength(source);
+  if (byteLen > limits.maxSourceBytes) {
+    const index = new SourceIndex(source);
+    return {
+      ok: false,
+      diagnostics: [
+        makeDiagnostic(
+          'limit exceeded',
+          `source size (${byteLen} bytes) exceeds limit (${limits.maxSourceBytes} bytes)`,
+          index.span(0, 0),
+          filename,
+        ),
+      ],
+    };
+  }
+
+  const index = new SourceIndex(source);
+  const state: LexState = {
+    src: source,
+    index,
+    filename,
+    limits,
+    diagnostics: [],
+    tokenCount: 0,
+  };
+
+  const tokens = lexRange(state, 0, source.length, 0);
+  if (!tokens || state.diagnostics.length > 0) {
+    return { ok: false, diagnostics: state.diagnostics };
+  }
+  return { ok: true, tokens, diagnostics: [] };
+};

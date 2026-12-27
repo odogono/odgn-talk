@@ -44,8 +44,15 @@
         "northtalk": "./src/main.ts",
       },
       "dependencies": {
+        "@northtalk/compact": "workspace:*",
         "@northtalk/creative": "workspace:*",
         "@northtalk/tooling": "workspace:*",
+        "@northtalk/ts": "workspace:*",
+      },
+    },
+    "tooling/compact": {
+      "name": "@northtalk/compact",
+      "dependencies": {
         "@northtalk/ts": "workspace:*",
       },
     },
@@ -68,7 +75,7 @@
     },
     "tooling/editor": {
       "name": "@northtalk/editor",
-      "version": "0.1.0",
+      "version": "0.4.0",
       "dependencies": {
         "@codemirror/autocomplete": "^6.20.3",
         "@codemirror/commands": "^6.11.1",
@@ -449,6 +456,8 @@
     "@northtalk/bench": ["@northtalk/bench@workspace:bench/ts"],
 
     "@northtalk/cli": ["@northtalk/cli@workspace:tooling/cli"],
+
+    "@northtalk/compact": ["@northtalk/compact@workspace:tooling/compact"],
 
     "@northtalk/creative": ["@northtalk/creative@workspace:tooling/creative"],
 
