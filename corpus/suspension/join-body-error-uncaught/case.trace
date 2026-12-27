@@ -1,0 +1,24 @@
+# First blessing approved by the maintainer on 2026-12-27 for #2659.
+
+> load a identity=37e8528e2deee355f3843885d141c01a21d222d783ba0afadd53257de9e778d0
+
+# The slice ends inside the `finally` block. A reply is late.
+> deliver d1 to=a message=go
+> pump clock=2026-10-06T10:00:00Z fuel-slice=62
+call a/r1.c1 op=stock.check args=["A1"]
+call a/r1.c2 op=stock.check args=["B2"]
+raise a/r1 code="body" at=a:11 pos=10:7
+abandon a/r1.c1
+abandon a/r1.c2
+preempt a/r1 start delivery=d1 handler=go clause=1 by=slice fuel=65 alloc=128
+pumped state=sliced fuel=65
+> answer a/r1.c2 value=2
+> pump clock=2026-10-06T10:00:00Z
+note a/r1.c2 kind=late-answer
+raise a/r1 code="body" at=a:39 pos=6:3
+seg a/r1 continue fuel=14 alloc=16 state=16 end=error
+run a/r1 outcome=errored delivery=d1 handler=go error={code: "body", at: {unit: "a", handler: "go", line: 10, column: 7}} fuel=79 alloc=144
+pumped state=idle fuel=14
+
+> vars
+vars a cleaned=2

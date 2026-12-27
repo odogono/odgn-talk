@@ -111,6 +111,10 @@ pub fn bind(comptime machine: type) type {
                 return null;
             }
             g.writeRaise(run, err, pc, ins);
+            // An error at a Join's closing `end` ends the Join there: the
+            // members it abandons follow the `raise`, before the search, which
+            // a Fuel Slice may preempt.
+            if (ins.op == .join_end) g.abandonJoin(run);
             return search(g, run, err, .{ .frame = top, .entry = 0, .raised = pc, .limit = limitOf(run), .position = top + 1 }, charged);
         }
 
@@ -151,7 +155,7 @@ pub fn bind(comptime machine: type) type {
                 }
             }
             if (s.limit == null) {
-                // Nothing catches it, so it leaves any Join; a caught error
+                // Nothing catches it, so it leaves any open Join; a caught error
                 // abandons one in `catchLeavesJoin`. A limited search goes on
                 // in a later one, or ends a cancelled Run, whose Join is
                 // already dropped.
@@ -287,6 +291,16 @@ pub fn bind(comptime machine: type) type {
             return entry.first <= join.start;
         }
 
+        /// Whether an accepted catch goes on outside the open Join's body.
+        fn acceptLeavesJoin(run: *Run, accept: Accept) bool {
+            const join = run.join orelse return false;
+            if (accept.frame != join.frame) return accept.frame < join.frame;
+            const code = unitOf(run, &run.frames.items[join.frame]).code;
+            var end = join.start;
+            while (end < code.len and code[end].op != .join_end) end += 1;
+            return accept.pc <= join.start or accept.pc > end;
+        }
+
         /// An error escaping a Recovery policy: its original error becomes the
         /// new one's `during`, the policy's exited `finally` blocks and then
         /// the failure's run, and the search goes on outward from the catching
@@ -378,6 +392,9 @@ pub fn bind(comptime machine: type) type {
                 switch (done.then) {
                     .accept => |acc| {
                         done.err.release();
+                        // Only a TS save from before #2659 still holds a Join
+                        // its error left.
+                        if (acceptLeavesJoin(run, acc)) g.abandonJoin(run);
                         while (run.frames.items.len > acc.frame + 1) g.popFrame(run);
                         const f = &run.frames.items[acc.frame];
                         for (f.stack.items) |slot| slot.release(g.gpa);

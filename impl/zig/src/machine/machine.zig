@@ -8905,9 +8905,8 @@ pub const Group = struct {
                     return .next;
                 }
                 if (blockDeadline(frame)) |d| if (d.at <= micros(g.clock)) {
-                    // Already past: abandon the members, then raise.
+                    // Already past: `unwind` abandons the members after the raise.
                     m.uncharged = true;
-                    g.abandonJoin(run);
                     return g.raiseDeadline(d, null);
                 };
                 run.suspended_at = "join-end";

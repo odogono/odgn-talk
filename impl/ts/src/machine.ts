@@ -2753,6 +2753,9 @@ export class Run {
         this.unwind(error.error, ins);
       } else if (error instanceof LimitFaultError) {
         this.holding = false;
+        // Nothing was raised, so what a resumption abandoned follows the fault.
+        this.faultAbandons.push(...this.abandoning);
+        this.abandoning = [];
         this.fault(error.limit, ins);
       } else {
         throw error;
@@ -4535,8 +4538,9 @@ export class Run {
   }
 
   /**
-   * `catch-accept`: the exited `finally` blocks run, innermost first, then
-   * the owner goes on after the instruction with the activation's stack.
+   * `catch-accept`: an error that left a Join's body abandons its members, the
+   * exited `finally` blocks run, innermost first, then the owner goes on after
+   * the instruction with the activation's stack.
    */
   private acceptCatch() {
     const d = this.controls.at(-1) as DispatchControl;
@@ -4548,6 +4552,7 @@ export class Run {
       stack: f.stack,
     };
     const ended = this.endDispatch();
+    this.leaveJoin(then.frame, then.pc);
     this.startCleanup(
       ended.error,
       this.collect(
@@ -4685,6 +4690,7 @@ export class Run {
       const then = u.then;
       switch (then.k) {
         case 'accept': {
+          // Only a save from before #2659 still holds a Join here.
           this.leaveJoin(then.frame, then.pc);
           this.frames.length = then.frame + 1;
           const f = this.frames[then.frame]!;
@@ -6467,8 +6473,13 @@ export class Run {
           frame.stack.push(m.result);
           return next(frame);
         }
-        // Raising here, with the Join open, abandons its members.
-        this.checkDeadline();
+        // Raising here ends the Join: its members' records follow the raise.
+        try {
+          this.checkDeadline();
+        } catch (error) {
+          this.abandoning = this.abandonJoin('join-ended');
+          throw error;
+        }
         this.pay(rate);
         this.suspend({ k: 'join', mode, members });
         return;

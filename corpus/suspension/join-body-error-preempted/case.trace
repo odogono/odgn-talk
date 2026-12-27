@@ -1,0 +1,78 @@
+# First blessing approved by the maintainer on 2026-12-27 for #2659.
+
+> load late identity=a206d2b42bd1ae31349db7a37faa36a7216a78383c673da3b9087ca15a491c7f
+> load cancelled identity=9e1af39f4981ba885d9cc23522424c9eecb7050981a74e2d56099fac802589dd
+> load stopped identity=cda75054c97d9079344e5724c361cab34badeabbc7c5a5b17a126f6a48d427d9
+> load inside identity=69af37ad321d98cc91678bc8bd822af8934364c5cd216376f6dfb98ed15d5b83
+
+# The slice ends inside the `finally` block. A reply is late.
+> deliver d1 to=late message=go
+> pump clock=2026-10-06T10:00:00Z fuel-slice=76
+call late/r1.c1 op=stock.check args=["A1"]
+call late/r1.c2 op=stock.check args=["B2"]
+raise late/r1 code="body" at=late:11 pos=11:9
+abandon late/r1.c1
+abandon late/r1.c2
+preempt late/r1 start delivery=d1 handler=go clause=1 by=slice fuel=78 alloc=144
+pumped state=sliced fuel=78
+> answer late/r1.c2 value=2
+> pump clock=2026-10-06T10:00:00Z
+note late/r1.c2 kind=late-answer
+seg late/r1 continue fuel=8 alloc=0 state=16 end=return
+run late/r1 outcome=completed delivery=d1 handler=go value="body" fuel=86 alloc=144
+pumped state=idle fuel=8
+
+# Cancelled there: nothing is left to abandon.
+> deliver d2 to=cancelled message=go
+> pump clock=2026-10-06T10:01:00Z fuel-slice=76
+call cancelled/r1.c1 op=stock.check args=["A1"]
+call cancelled/r1.c2 op=stock.check args=["B2"]
+raise cancelled/r1 code="body" at=cancelled:11 pos=11:9
+abandon cancelled/r1.c1
+abandon cancelled/r1.c2
+preempt cancelled/r1 start delivery=d2 handler=go clause=1 by=slice fuel=78 alloc=144
+pumped state=sliced fuel=78
+> cancel-run cancelled/r1
+> pump clock=2026-10-06T10:01:00Z
+seg cancelled/r1 continue fuel=0 alloc=0 state=16 end=cancel
+run cancelled/r1 outcome=cancelled delivery=d2 handler=go fuel=78 alloc=144
+pumped state=idle fuel=0
+
+# Stopped there: the report lists no call.
+> deliver d3 to=stopped message=go
+> pump clock=2026-10-06T10:02:00Z fuel-slice=76
+call stopped/r1.c1 op=stock.check args=["A1"]
+call stopped/r1.c2 op=stock.check args=["B2"]
+raise stopped/r1 code="body" at=stopped:11 pos=11:9
+abandon stopped/r1.c1
+abandon stopped/r1.c2
+preempt stopped/r1 start delivery=d3 handler=go clause=1 by=slice fuel=78 alloc=144
+pumped state=sliced fuel=78
+> stop stopped reason="done"
+> pump clock=2026-10-06T10:02:00Z
+stopped stopped reason="done" discarded=[stopped/r1]
+pumped state=idle fuel=0
+
+# The body catches its own error, so both members stay pending.
+> deliver d4 to=inside message=go
+> pump clock=2026-10-06T10:03:00Z fuel-slice=76
+call inside/r1.c1 op=stock.check args=["A1"]
+call inside/r1.c2 op=stock.check args=["B2"]
+raise inside/r1 code="body" at=inside:11 pos=11:9
+preempt inside/r1 start delivery=d4 handler=go clause=1 by=slice fuel=78 alloc=144
+pumped state=sliced fuel=78
+> answer inside/r1.c2 value=2
+> pump clock=2026-10-06T10:03:00Z
+seg inside/r1 continue fuel=26 alloc=16 state=635 end=join-end
+pumped state=idle fuel=26 next=2026-10-06T10:03:10Z
+> answer inside/r1.c1 value=1
+> pump clock=2026-10-06T10:03:00Z
+seg inside/r1 resume fuel=6 alloc=96 state=16 end=return
+run inside/r1 outcome=completed delivery=d4 handler=go value=[1, 2] fuel=110 alloc=256
+pumped state=idle fuel=6
+
+> vars
+vars late cleaned=2
+vars cancelled cleaned=0
+vars stopped cleaned=0
+vars inside cleaned=3

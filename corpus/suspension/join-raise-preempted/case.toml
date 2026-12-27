@@ -1,0 +1,56 @@
+# join-raise-preempted: when a Join raises at its closing `end`, the members it
+# abandons are recorded straight after the `raise`, before a Fuel Slice can
+# preempt the search for a `catch`. When converting the failure exhausts the
+# Run's Fuel instead, they follow the `fault` (spec chapter 5, "Joins", and
+# chapter 11, "Abandoned calls"; #2659).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "stock"
+name = "check"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 1 }
+maxPending = 10000
+
+[[scripts]]
+name = "late"
+source = "all.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "cancelled"
+source = "all.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "stopped"
+source = "all.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "faulted"
+source = "all.talk"
+grants = { stock = { ops = ["check"] } }
+limits = { fuelPerRun = 48 }
+
+[[scripts]]
+name = "shape"
+source = "race.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "deadline"
+source = "block.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "past"
+source = "block.talk"
+grants = { stock = { ops = ["check"] } }

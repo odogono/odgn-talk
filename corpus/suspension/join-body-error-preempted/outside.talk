@@ -1,0 +1,20 @@
+-- outside.talk: a body error runs a `finally` outside the Join, then is caught.
+
+script variable cleaned = 0
+
+on go
+  try
+    try
+      wait for all
+        ask stock to check "A1" and wait
+        ask stock to check "B2" and wait
+        throw {code: "body"}
+      end wait
+    finally
+      add 1 to cleaned
+      add 1 to cleaned
+    end try
+  catch {code: c}
+    return c
+  end try
+end go

@@ -1,0 +1,14 @@
+-- all.talk: a member's failure ends the Join, and the second catch takes it.
+
+on go
+  try
+    wait for all
+      ask stock to check "A1" and wait
+      ask stock to check "B2" and wait
+    end wait
+  catch {code: "other"}
+    return "other"
+  catch {code: c}
+    return c
+  end try
+end go
