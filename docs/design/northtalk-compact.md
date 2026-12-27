@@ -175,12 +175,14 @@ parameter skips that clause. A mismatch on an `fn` parameter raises `wrong kind`
 Use existing names including `text`, `number`, `boolean`, `list`, `map`, `bytes`
 and `nothing`. In a Shape Map, `email?: text` allows omission and requires text
 when present. A trailing `...` admits extra keys. Unit fields such as
-`amount: GBP` are valid in Shape declarations. Give a compound Shape a name
-before using it on a parameter.
+`amount: GBP` are valid in Shape declarations. A parameter accepts a Kind,
+`integer` or a Named Shape. Give a Unit or compound Shape a name first.
+For example, declare `shape Weight = kg` and use `weight: Weight`.
 
 Libraries export definitions by default. `private fn normalise(s) { return tidy(s) }`
-is internal to its Library. Script state and `private` belong to different unit
-kinds. Keep [Library registration and imports](../../spec/07-libraries-and-the-standard-library.md#libraries)
+is internal to its Library. Only Scripts can declare `state`. Only Libraries
+can mark definitions `private`.
+Keep [Library registration and imports](../../spec/07-libraries-and-the-standard-library.md#libraries)
 under Host control. `use { filter, map as transform } from list` selects names
 from a registered Library. It performs no filesystem lookup and re-exports
 neither name.
@@ -408,10 +410,16 @@ expression also leaves `it` alone. The grammar must distinguish a standalone
 `ask` with a target from an embedded expression and specify a spelling for
 each. Never turn a suspending statement into a general expression.
 
-Use repeated `on` clauses with optional `where` Guards. Place `queued`,
-`dropping`, `replacing` or `deciding` after the signature. The default allows
-interleaving at Suspension Points. Keep `pass` for the Message Path and
-`veto` for Decisions, with their existing placement checks.
+Use repeated `on` clauses with optional `where` Guards. Suffixes go at the
+end of the Handler head, after any Guard. Choose at most one of `queued`,
+`dropping` and `replacing`. The default allows interleaving at Suspension
+Points. A `deciding` Handler cannot also be `queued`. Keep `pass` for the
+Message Path and `veto` for Decisions, with their existing placement checks.
+
+Only `on error` accepts `during name`. In `on error(e) during msg { … }`,
+`msg` describes what started the failed Run. It holds `{name, args}` for a
+message or `{fn, args}` for a Function Value call. See
+[uncaught errors](../../spec/06-errors-and-limits.md#uncaught-errors).
 
 ### Joins and recovery
 
@@ -634,6 +642,11 @@ grammar changes. Re-estimate after the first three experiments below.
 | 6. Tooling | Formatter, highlighting, LSP, debugging and Folio integration. Demonstrate editing and stepping through an authored Script. | 5–10 |
 
 Ship milestones 1 and 2 together as the first experimental prototype.
+Early tooling work can start alongside milestone 2. Milestones 3 and 4 can
+proceed in parallel once milestone 2 lands. The
+[implementation tracker](https://github.com/odogono/odgn-talk/issues/2664)
+records dependencies and acceptance criteria.
+
 Allow **5–8 person-weeks** for that prototype and **22–39 person-weeks**
 cumulatively through tooling. These estimates exclude a native parser in either
 Core and ongoing maintenance as NorthTalk evolves.
@@ -645,7 +658,7 @@ Core and ongoing maintenance as NorthTalk evolves.
    and a failing assignment. Check order, evaluation count and cost.
 2. **Source mapping.** Trace a load error, a runtime failure and a generated
    temporary back through Unicode source. Check that reload uses the right map.
-3. **Names and state.** Try conflicting local and public names, closure
+3. **Names and state.** Try conflicting local and public names, Lambda
    captures, a suspended Run and a save. Check that temporaries do not alter
    public names or retain unbounded state.
 
