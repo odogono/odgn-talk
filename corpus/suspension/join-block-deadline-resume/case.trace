@@ -1,0 +1,76 @@
+# Unblessed: a Timeout Block ends a Join before the Run resumes (#2663); first blessing awaits human review.
+
+> load all identity=827023269e903a5d6d25e76319821e4605fac6f0ed7ac5ff949b9d6e5479d20b
+> load first identity=ee0801da3d25c4066da64dad207be75abd57b62e261fc1ac562ead7ec2a6040f
+> load each identity=e40ea435fd67eb55283afc8474f3f9a380e33f2e04898b2339437bd60ff506b6
+> load timer identity=fc59c1053e4dc39b0f92575dc61fc03c9676421171be9cc288eb206adbab6cae
+
+# The late answer is ignored before the Run raises and records both calls.
+> deliver d1 to=all message=go
+> pump clock=2026-10-06T10:00:00Z fuel-slice=42
+call all/r1.c1 op=stock.check args=["A"]
+call all/r1.c2 op=stock.check args=["B"]
+seg all/r1 start delivery=d1 handler=go clause=1 fuel=51 alloc=40 state=360 end=join-end until=2026-10-06T10:00:02Z
+pumped state=idle fuel=51 next=2026-10-06T10:00:02Z
+> pump clock=2026-10-06T10:00:03Z fuel-slice=8
+pumped state=sliced fuel=0
+> answer all/r1.c1 value=1
+> pump clock=2026-10-06T10:00:03Z
+note all/r1.c1 kind=late-answer
+raise all/r1 code="timeout" at=all:9 pos=7:7
+abandon all/r1.c1
+abandon all/r1.c2
+seg all/r1 resume fuel=8 alloc=0 state=0 end=return
+run all/r1 outcome=completed delivery=d1 handler=go value={code: "timeout", after: 2000 ms, deadline: true, at: {unit: "all", handler: "go", line: 7, column: 7}} fuel=59 alloc=40
+pumped state=idle fuel=8
+
+# No late input here, so hidden saves can round-trip the ready Run.
+> deliver d2 to=first message=go
+> pump clock=2026-10-06T10:01:00Z fuel-slice=42
+call first/r1.c1 op=stock.check args=["A"]
+call first/r1.c2 op=stock.check args=["B"]
+seg first/r1 start delivery=d2 handler=go clause=1 fuel=51 alloc=40 state=360 end=join-end until=2026-10-06T10:01:02Z mode=first
+pumped state=idle fuel=51 next=2026-10-06T10:01:02Z
+> pump clock=2026-10-06T10:01:03Z fuel-slice=8
+pumped state=sliced fuel=0
+> pump clock=2026-10-06T10:01:03Z
+raise first/r1 code="timeout" at=first:9 pos=7:7
+abandon first/r1.c1
+abandon first/r1.c2
+seg first/r1 resume fuel=8 alloc=0 state=0 end=return
+run first/r1 outcome=completed delivery=d2 handler=go value={code: "timeout", after: 2000 ms, deadline: true, at: {unit: "first", handler: "go", line: 7, column: 7}} fuel=59 alloc=40
+pumped state=idle fuel=8
+
+# A answers in the input drain. B and C are abandoned. Only the unrelated
+# timer remains live through the save and restore before resumption.
+> deliver d3 to=timer message=go
+> pump clock=2026-10-06T10:02:00Z
+seg timer/r1 start delivery=d3 handler=go clause=1 fuel=15 alloc=0 state=176 end=wait until=2026-10-06T10:02:15Z
+pumped state=idle fuel=15 next=2026-10-06T10:02:15Z
+> deliver d4 to=each message=go
+> pump clock=2026-10-06T10:02:00Z fuel-slice=60
+call each/r1.c1 op=stock.check args=["A"]
+call each/r1.c2 op=stock.check args=["B"]
+call each/r1.c3 op=stock.check args=["C"]
+seg each/r1 start delivery=d4 handler=go clause=1 fuel=63 alloc=40 state=408 end=join-end until=2026-10-06T10:02:02Z mode=each
+pumped state=idle fuel=63 next=2026-10-06T10:02:02Z
+> answer each/r1.c1 value=1
+> pump clock=2026-10-06T10:02:03Z fuel-slice=1
+pumped state=sliced fuel=0 next=2026-10-06T10:02:15Z
+> pump clock=2026-10-06T10:02:03Z
+raise each/r1 code="timeout" at=each:11 pos=8:7
+abandon each/r1.c2
+abandon each/r1.c3
+seg each/r1 resume fuel=8 alloc=0 state=0 end=return
+run each/r1 outcome=completed delivery=d4 handler=go value={code: "timeout", after: 2000 ms, deadline: true, at: {unit: "each", handler: "go", line: 8, column: 7}} fuel=71 alloc=40
+pumped state=idle fuel=8 next=2026-10-06T10:02:15Z
+> pump clock=2026-10-06T10:02:15Z
+seg timer/r1 resume fuel=3 alloc=0 state=0 end=return
+run timer/r1 outcome=completed delivery=d3 handler=go fuel=18 alloc=0
+pumped state=idle fuel=3
+
+> vars
+vars all
+vars first
+vars each
+vars timer

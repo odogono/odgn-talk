@@ -1,0 +1,36 @@
+# A Timeout Block ends a suspended Join while Fuel Slice debt delays resume.
+# Chapters 5, 10 and 11, issues #2663 and #2673.
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "stock"
+name = "check"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 1 }
+maxPending = 10000
+
+[[scripts]]
+name = "all"
+source = "all.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "first"
+source = "first.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "each"
+source = "each.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "timer"
+source = "timer.talk"

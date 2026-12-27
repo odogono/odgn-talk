@@ -522,6 +522,7 @@ class RunWriter {
       p => p.running === running && p.join,
     )?.join;
     const failed = r.resumption?.k === 'join-failed' ? r.resumption : undefined;
+    const deadline = r.resumption?.k === 'deadline' ? r.resumption : undefined;
     const won = r.resumption?.k === 'join-won' ? r.resumption : undefined;
     const joined = r.resumption?.k === 'joined' ? r.resumption : undefined;
     const suspended = r.suspended?.k === 'join';
@@ -578,6 +579,7 @@ class RunWriter {
           },
           with: this.resume(settled),
           cut:
+            (!!deadline && deadline.abandon.includes(m.id)) ||
             (!!failed && failed.abandon.includes(m.id)) ||
             (!!won && i !== won.index - 1 && won.abandon.includes(m.id)),
         };
@@ -1213,7 +1215,7 @@ export const runFromRecord = (
         } else if (suspendedAtEnd) {
           member.failure = settled;
         }
-        if (!suspendedAtEnd) {
+        if (!suspendedAtEnd || rec.resumeWith.k === 'timeout') {
           member.reply = settled;
         }
       } else if (!m.pending && (suspendedAtEnd ? j.mode === 'first' : !m.cut)) {

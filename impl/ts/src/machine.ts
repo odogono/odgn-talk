@@ -946,7 +946,7 @@ export type Member = {
   ms: number;
   /** Its wait's place in the timer order, taken when it starts (#1752). */
   order?: number;
-  /** A Script reply received before its preempted Join closes. */
+  /** A reply retained before the Join closes or after its block deadline fires. */
   reply?: Resumption;
   /** Whether this member already settled and was discarded (`wait for first of`). */
   settled?: boolean;

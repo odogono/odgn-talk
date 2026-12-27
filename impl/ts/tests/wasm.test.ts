@@ -9,6 +9,7 @@ import * as ts from '../src/index';
 // eslint-disable-next-line import-x/no-namespace -- each test takes a whole package.
 import * as wasm from '../src/wasm/index';
 import { autoDrive, newDrivenGroup } from '../src/driver';
+import { editSave, recordsOf } from './save-edit';
 import { artifact } from './reactor-artifact';
 
 const built = existsSync(artifact);
@@ -372,6 +373,86 @@ describe.skipIf(!built)('@northtalk/ts/wasm', () => {
       const reports = g.pump(second).reports;
       expect(reports.filter(r => r.kind === 'call failed')).toHaveLength(1);
       return { ends: ends(reports), value: (await good.result).toString() };
+    },
+  );
+
+  both(
+    'older saves of a Join between block expiry and resume (ADR 0216)',
+    (core, nt) => {
+      const grant = core
+        .defineCapability('stock', {
+          check: {
+            mode: 'suspending',
+            args: [nt.shape.text],
+            result: nt.shape.number,
+            maxPendingMs: 10_000,
+            cost: { fuel: 1 },
+            start: () => {},
+          },
+        })
+        .grant('all', undefined);
+      const group = core.newGroup({ name: 'g' });
+      group
+        .load({
+          name: 's',
+          source: readFileSync(
+            new URL(
+              '../../../corpus/suspension/join-block-deadline-resume/all.talk',
+              import.meta.url,
+            ),
+            'utf8',
+          ),
+          grants: { stock: grant },
+        })
+        .deliver({ name: 'go' });
+      group.pump(0n, { fuelSlice: 42 });
+      const waiting = recordsOf(group.save()).records.runs[0]!.join!.members;
+      expect(group.pump(3n * second, { fuelSlice: 8 }).state).toBe('sliced');
+      const current = group.save();
+      const lines: string[] = [];
+      const restore = (bytes: Uint8Array) =>
+        core.restore(bytes, {
+          name: 'g',
+          trace: line => lines.push(line),
+          libraries: [],
+          grants: () => grant,
+          resolve: () => undefined,
+          onMismatch: 'reject',
+        });
+      // Recreate the older writers' records from the same two Pump boundaries.
+      const legacy = (pending: boolean) =>
+        editSave(current, records => {
+          records.runs[0]!.join!.members.forEach((m, i) => {
+            expect(m.cut).toBe(true);
+            m.cut = false;
+            if (pending) {
+              m.pending = waiting[i]!.pending;
+              records.waits.push({ run: 0, member: i });
+            }
+          });
+        });
+      const oldZig = legacy(true);
+      const { group: repaired, result } = restore(oldZig);
+      expect(result.pending).toEqual([]);
+      const fingerprint = repaired.stateFingerprint();
+      expect(fingerprint).not.toEqual(core.stateFingerprint(oldZig));
+      expect(fingerprint).toEqual(core.stateFingerprint(current));
+      const again = restore(repaired.save()).group;
+      expect(again.stateFingerprint()).toEqual(fingerprint);
+      again.pump(3n * second);
+      expect(lines.filter(l => l.startsWith('abandon '))).toEqual([
+        'abandon s/r1.c1',
+        'abandon s/r1.c2',
+      ]);
+
+      // Without either pending Waits or cut flags the old TS save is ambiguous.
+      lines.length = 0;
+      const oldTS = legacy(false);
+      const copy = restore(oldTS).group;
+      expect(copy.stateFingerprint()).toEqual(core.stateFingerprint(oldTS));
+      copy.pump(3n * second);
+      expect(lines.filter(l => l.startsWith('abandon '))).toEqual([]);
+      return fingerprint;
     },
   );
 

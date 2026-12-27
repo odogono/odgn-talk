@@ -612,6 +612,30 @@ const unitCode = (
   }
 };
 
+// Older Zig saves kept pending member Waits until the Run resumed (ADR 0216).
+// Only an actual Wait proves abandonment. Older TS saves can lack both the
+// result of an answered member and the cut flag of an abandoned one.
+const repairJoinWaits = (state: ReturnType<typeof readState>) => {
+  state.waits = state.waits.filter(w => {
+    const run = state.runs[w.run] ?? invalidSave();
+    if (
+      w.member === undefined ||
+      run.suspendedAt !== 'join-end' ||
+      run.resumeWith.k !== 'timeout' ||
+      !run.waited.block
+    ) {
+      return true;
+    }
+    const member = run.join?.members[w.member] ?? invalidSave();
+    if (!member.pending) {
+      invalidSave();
+    }
+    member.pending = undefined;
+    member.cut = true;
+    return false;
+  });
+};
+
 /** Publishes a save's state in the restored Group. */
 const applyState = (
   host: GroupRestoreHost,
@@ -625,6 +649,7 @@ const applyState = (
   },
 ) => {
   const { result, variablesOnly, partial, changed, keepMailbox } = o;
+  repairJoinWaits(state);
   const objects = [...host.objects.values()];
   const g = state.group;
   const lastClock = g.clock.seconds * 1_000_000n + BigInt(g.clock.micros);
