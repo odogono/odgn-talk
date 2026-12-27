@@ -110,35 +110,36 @@ const keepJoin = (gap: Uint8Array, earlier: Uint8Array, settled: boolean) => {
   });
 };
 
+/** Restores `bytes`, adopts its pending calls and pumps once. */
+const resume = (core: Core, bytes: Uint8Array) => {
+  const trace: string[] = [];
+  const grant = stock([]);
+  const { group, result } = core.restore(bytes, {
+    name: 'g',
+    trace: l => trace.push(l),
+    grants: () => grant,
+    libraries: [],
+    resolve: () => undefined,
+    onMismatch: 'reject',
+  });
+  for (const p of result.pending) {
+    group.settle(p.id, { adopt: true });
+  }
+  group.pump(0n);
+  return trace
+    .filter(l => /^(abandon|call|raise|run) /.test(l))
+    .map(l => l.replace(/ (delivery|args)=.*/, ''));
+};
+
 for (const backend of ['native', 'wasm']) {
   const make = async (): Promise<Core> =>
     backend === 'native' ? createCore() : wasmCore({ wasm: wasm! });
-  const resume = async (bytes: Uint8Array) => {
-    const trace: string[] = [];
-    const grant = stock([]);
-    const { group, result } = (await make()).restore(bytes, {
-      name: 'g',
-      trace: l => trace.push(l),
-      grants: () => grant,
-      libraries: [],
-      resolve: () => undefined,
-      onMismatch: 'reject',
-    });
-    for (const p of result.pending) {
-      group.settle(p.id, { adopt: true });
-    }
-    group.pump(0n);
-    return trace
-      .filter(l => /^(abandon|call|raise|run) /.test(l))
-      .map(l => l.replace(/ (delivery|args)=.*/, ''));
-  };
-
   describe.skipIf(backend === 'wasm' && !wasm)(backend, () => {
     test("abandons the open Join an older TS save kept past its body's error", async () => {
       // Abandoned, with the `finally` block still to run.
       const gap = pumpTo(bodyError, 'abandon s/r1.c2');
       const old = keepJoin(gap, pumpTo(bodyError, 'call s/r1.c2'), false);
-      expect(await resume(old)).toEqual([
+      expect(resume(await make(), old)).toEqual([
         'abandon s/r1.c1',
         'abandon s/r1.c2',
         'call s/r1.c3 op=stock.check',
@@ -152,7 +153,7 @@ for (const backend of ['native', 'wasm']) {
       calls[0]!.answer(text('bad'));
       g.pump(0n, { fuelSlice: 1 });
       const old = keepJoin(g.save(), waiting, true);
-      expect(await resume(old)).toEqual([
+      expect(resume(await make(), old)).toEqual([
         'abandon s/r1.c2',
         'run s/r1 outcome=completed',
       ]);
