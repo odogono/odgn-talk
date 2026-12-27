@@ -3517,17 +3517,7 @@ export class TsGroup implements Group {
         if (action.waiter) {
           this.waits.endWaiter(action.s, action.waiter);
         }
-        // The Wait table goes away now. Preserve each prior answer, including
-        // its Fuel, for a save before the Run raises the timeout (#2673).
-        if (action.join) {
-          for (const member of action.join.members) {
-            const answer = action.join.answers.get(member.id);
-            if (answer) {
-              member.reply = answer;
-            }
-          }
-        }
-        const cut = this.waits.cut(action.join?.members ?? [], 'timeout');
+        const cut = action.join ? this.waits.expireJoin(action.join) : [];
         this.ready(action.s, action.running, {
           k: 'deadline',
           after: action.after,

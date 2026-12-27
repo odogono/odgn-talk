@@ -3,4 +3,4 @@ type: fix
 scope: ts
 ---
 
-Preserve earlier answers and deferred `abandon` records when restoring a Join after a Timeout Block fires, including stale member Waits from older Zig saves (#2673).
+Preserve earlier Join answers across restore and report abandoned calls even when cancellation or Stop prevents the Run from resuming after a Timeout Block fires (#2673).

@@ -612,28 +612,25 @@ const unitCode = (
   }
 };
 
+const expiredJoin = (rec: RunRecord<Value>) =>
+  rec.suspendedAt === 'join-end' &&
+  rec.resumeWith.k === 'timeout' &&
+  rec.waited.block;
+
 // Older Zig saves kept pending member Waits until the Run resumed (ADR 0216).
-// Only an actual Wait proves abandonment. Older TS saves can lack both the
-// result of an answered member and the cut flag of an abandoned one.
-const repairJoinWaits = (state: ReturnType<typeof readState>) => {
-  state.waits = state.waits.filter(w => {
-    const run = state.runs[w.run] ?? invalidSave();
-    if (
-      w.member === undefined ||
-      run.suspendedAt !== 'join-end' ||
-      run.resumeWith.k !== 'timeout' ||
-      !run.waited.block
-    ) {
-      return true;
-    }
-    const member = run.join?.members[w.member] ?? invalidSave();
-    if (!member.pending) {
-      invalidSave();
-    }
-    member.pending = undefined;
-    member.cut = true;
-    return false;
-  });
+// Use the validated members in start order, even if an old Wait is absent
+// from the timer order. A missing result alone proves nothing in a TS save.
+const repairJoinWaits = (rec: RunRecord<Value>, running: Running) => {
+  if (!expiredJoin(rec) || !rec.join?.members.some(m => m.pending)) {
+    return;
+  }
+  const { resumption } = running.run.savedState();
+  if (resumption?.k !== 'deadline') {
+    return invalidSave();
+  }
+  resumption.abandon = rec.join.members.flatMap(m =>
+    m.cut || m.pending ? [m.waited.id] : [],
+  );
 };
 
 /** Publishes a save's state in the restored Group. */
@@ -649,7 +646,6 @@ const applyState = (
   },
 ) => {
   const { result, variablesOnly, partial, changed, keepMailbox } = o;
-  repairJoinWaits(state);
   const objects = [...host.objects.values()];
   const g = state.group;
   const lastClock = g.clock.seconds * 1_000_000n + BigInt(g.clock.micros);
@@ -1114,6 +1110,7 @@ const applyState = (
         continue;
       }
       x.running.run.validateSnapshot(knownCode(host));
+      repairJoinWaits(x.rec, x.running);
       x.running.run.host = host.hostFor(
         x.s,
         x.running.run,
@@ -1232,6 +1229,11 @@ const importWaits = (
       const m = rec.join?.members[w.member];
       if (!m?.pending) {
         invalidSave();
+      }
+      // Validate the saved order above, but never arm a timer for a Join
+      // that already ended. Restore repairs its deferred records separately.
+      if (expiredJoin(rec)) {
+        continue;
       }
       if (r.suspended?.k !== 'join') {
         // A preempted Join's started members already have live timers, each in
@@ -1741,7 +1743,12 @@ const awaitedCallIds = (
       ids.push(w.id);
     }
   }
-  if (rec.join && rec.suspendedAt === 'join-end' && !rec.continuing) {
+  if (
+    rec.join &&
+    rec.suspendedAt === 'join-end' &&
+    !rec.continuing &&
+    !expiredJoin(rec)
+  ) {
     for (const m of rec.join.members) {
       if (m.pending) {
         ids.push(m.waited.id);

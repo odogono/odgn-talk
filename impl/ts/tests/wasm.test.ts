@@ -445,6 +445,14 @@ describe.skipIf(!built)('@northtalk/ts/wasm', () => {
         'abandon s/r1.c2',
       ]);
 
+      // The member record still identifies the Wait if its order entry is absent.
+      const missingOrder = editSave(oldZig, records => {
+        records.waits.shift();
+      });
+      const restored = restore(missingOrder);
+      expect(restored.result.pending).toEqual([]);
+      expect(restored.group.stateFingerprint()).toEqual(fingerprint);
+
       // Without either pending Waits or cut flags the old TS save is ambiguous.
       lines.length = 0;
       const oldTS = legacy(false);

@@ -69,6 +69,54 @@ seg timer/r1 resume fuel=3 alloc=0 state=0 end=return
 run timer/r1 outcome=completed delivery=d3 handler=go fuel=18 alloc=0
 pumped state=idle fuel=3
 
+# Resume without a late answer so every replay uses the restored Group.
+> deliver d5 to=all message=go
+> pump clock=2026-10-06T10:03:00Z fuel-slice=42
+call all/r2.c1 op=stock.check args=["A"]
+call all/r2.c2 op=stock.check args=["B"]
+seg all/r2 start delivery=d5 handler=go clause=1 fuel=51 alloc=40 state=360 end=join-end until=2026-10-06T10:03:02Z
+pumped state=idle fuel=51 next=2026-10-06T10:03:02Z
+> pump clock=2026-10-06T10:03:03Z fuel-slice=8
+pumped state=sliced fuel=0
+> pump clock=2026-10-06T10:03:03Z
+raise all/r2 code="timeout" at=all:9 pos=7:7
+abandon all/r2.c1
+abandon all/r2.c2
+seg all/r2 resume fuel=8 alloc=0 state=0 end=return
+run all/r2 outcome=completed delivery=d5 handler=go value={code: "timeout", after: 2000 ms, deadline: true, at: {unit: "all", handler: "go", line: 7, column: 7}} fuel=59 alloc=40
+pumped state=idle fuel=8
+
+# Cancellation before resume retains the deferred abandon records.
+> deliver d6 to=all message=go
+> pump clock=2026-10-06T10:04:00Z fuel-slice=43
+call all/r3.c1 op=stock.check args=["A"]
+call all/r3.c2 op=stock.check args=["B"]
+seg all/r3 start delivery=d6 handler=go clause=1 fuel=51 alloc=40 state=360 end=join-end until=2026-10-06T10:04:02Z
+pumped state=idle fuel=51 next=2026-10-06T10:04:02Z
+> pump clock=2026-10-06T10:04:03Z fuel-slice=8
+pumped state=sliced fuel=0
+> cancel-run all/r3
+> pump clock=2026-10-06T10:04:03Z
+seg all/r3 resume fuel=0 alloc=0 state=0 end=cancel
+abandon all/r3.c1
+abandon all/r3.c2
+run all/r3 outcome=cancelled delivery=d6 handler=go fuel=51 alloc=40
+pumped state=idle fuel=0
+
+# Stop lists both abandoned calls before the Run can resume.
+> deliver d7 to=all message=go
+> pump clock=2026-10-06T10:05:00Z fuel-slice=45
+call all/r4.c1 op=stock.check args=["A"]
+call all/r4.c2 op=stock.check args=["B"]
+seg all/r4 start delivery=d7 handler=go clause=1 fuel=51 alloc=40 state=360 end=join-end until=2026-10-06T10:05:02Z
+pumped state=idle fuel=51 next=2026-10-06T10:05:02Z
+> pump clock=2026-10-06T10:05:03Z fuel-slice=1
+pumped state=sliced fuel=0
+> stop all reason="done"
+> pump clock=2026-10-06T10:05:03Z
+stopped all reason="done" discarded=[all/r4] abandoned=[all/r4.c1, all/r4.c2]
+pumped state=idle fuel=0
+
 > vars
 vars all
 vars first

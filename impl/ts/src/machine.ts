@@ -1951,12 +1951,11 @@ export class Run {
     const join = this.resumption ? null : this.join;
     this.join = null;
     const members = abandonMembers(join?.members ?? [], reason);
-    // Fail-fast abandonment happened at input drain, but its records would
-    // normally wait for resume. Keep them when that resume is discarded.
+    // Settlement or block expiry already abandoned these calls. Discard
+    // must report them when the Run will never resume.
     const ids = [
       ...this.cancellationAbandons,
-      ...(this.resumption?.k === 'join-failed' ||
-      this.resumption?.k === 'join-won'
+      ...(this.resumption && 'abandon' in this.resumption
         ? this.resumption.abandon
         : members),
     ];

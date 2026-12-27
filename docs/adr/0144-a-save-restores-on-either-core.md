@@ -30,3 +30,4 @@ The State Fingerprint is therefore shared by every Core: equal state gives an eq
 - The Host API is unchanged: `save()` returns bytes and `restore(bytes)` takes them. TS bytes are no longer JSON.
 - Parity is checked by a cross-Core replay of every Trace Case (chapter 11), not by a separate case kind.
 - Shipping needs a `reactor-v*` release, a refresh of the Go adapter's embedded reactor and an Elixir re-pin.
+- [ADR 0216](0216-restore-repairs-stale-join-waits.md) narrows the round-trip guarantee. Repairing stale Join Member Waits can change an older save's State Fingerprint once. Both Cores agree on the repaired state.
