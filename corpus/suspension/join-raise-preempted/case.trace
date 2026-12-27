@@ -1,4 +1,4 @@
-# Unblessed: a Join that raises at its closing `end` records its abandoned members before a Fuel Slice (#2659); first blessing awaits human review.
+# First blessing approved by the maintainer on 2026-12-27 for #2659.
 
 > load late identity=a9972fbc92721f26ea4fa363317e9851bcb8ceff84a17c698453b814d713f9ff
 > load cancelled identity=bd4d957df087cbe2d55df7f2854d9ccc427f2c4bcc68a63a57f4ee0aee5b599c
