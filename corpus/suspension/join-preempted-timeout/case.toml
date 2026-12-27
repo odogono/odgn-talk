@@ -1,6 +1,6 @@
-# join-preempted-timeout: a Join Member's `maxPending` deadline fires in Pump
-# step 3 even while a Fuel Slice holds the Join's body, writing `abandon` at
-# timer expiry (chapter 5, Joins; chapter 11, Inside a Pump).
+# join-preempted-timeout: a Join Member's `maxPending` or `MaxWait` deadline
+# fires in Pump step 3 even while a Fuel Slice holds the Join's body, writing
+# `abandon` at timer expiry (chapter 5, Joins; chapter 11, Inside a Pump).
 
 kind = "trace"
 
@@ -61,3 +61,21 @@ grants = { stock = { ops = ["check", "slow"] } }
 name = "block"
 source = "block.talk"
 grants = { stock = { ops = ["check", "slow"] } }
+
+[[scripts]]
+name = "two_joins"
+source = "two-joins.talk"
+grants = { stock = { ops = ["check", "slow"] } }
+
+[[scripts]]
+name = "post_end"
+source = "post-end.talk"
+grants = { stock = { ops = ["check", "slow"] } }
+
+[[scripts]]
+name = "send_wait"
+source = "send-wait.talk"
+
+[[scripts]]
+name = "receiver"
+source = "receiver.talk"

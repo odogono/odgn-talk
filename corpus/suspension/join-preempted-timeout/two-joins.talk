@@ -1,0 +1,17 @@
+-- two-joins.talk: part of the join-preempted-timeout case. A Run completes one
+-- Join, then starts a second Join whose body is preempted before `end`.
+
+on go
+  wait for all
+    ask stock to check "first" and wait
+  end wait
+  try
+    wait for all
+      ask stock to slow "A1" and wait
+      ask stock to check "B2" and wait
+      put 1 + 2 into x
+    end wait
+  catch e
+    return e
+  end try
+end go

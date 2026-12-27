@@ -93,6 +93,16 @@ export type JoinWait<R, S> = {
   mode: JoinMode;
 };
 
+/** The timer action for a Join Member's own `maxPending` or `MaxWait` deadline. */
+export const memberTimerAction = <R extends Owner, S>(
+  m: Pick<Member, 'abort' | 'id' | 'ms'>,
+): TimerAction<R, S> => ({
+  k: 'call',
+  id: m.id,
+  ms: m.ms,
+  ...(m.abort ? { abort: m.abort } : {}),
+});
+
 /** A timer (chapter 5, A Pump): fired in deadline order, then set order. */
 export type TimerAction<R, S> =
   | { k: 'wake'; running: R; s: S }
@@ -370,6 +380,10 @@ export class Waits<R extends Owner, S> {
     if (p.join.deadline) {
       p.join.deadline.live = false;
     }
+    const abandonedIds = new Set(cut.map(m => m.id));
+    if (timedOutNow) {
+      abandonedIds.add(id);
+    }
     return {
       k: 'ready',
       s,
@@ -378,9 +392,9 @@ export class Waits<R extends Owner, S> {
         k: 'join-failed',
         index: index + 1,
         failure: r,
-        // A member that timed out here is abandoned too, first. One that timed
-        // out before the closing `end` already wrote its `abandon` then.
-        abandon: [...(timedOutNow ? [id] : []), ...cut.map(m => m.id)],
+        // Abandoned members follow `raise` in start order (chapter 11). One
+        // that timed out before the closing `end` already wrote its `abandon`.
+        abandon: members.filter(m => abandonedIds.has(m.id)).map(m => m.id),
       },
     };
   }

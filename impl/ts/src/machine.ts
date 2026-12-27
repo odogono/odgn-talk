@@ -1034,7 +1034,7 @@ export type RunHost = {
   ): string | null;
   /** Sends a Command Call with no Handler up the Message Path, as `send` does. */
   sendUp(message: string, args: Value[], reply: string | null): string | null;
-  /** Reserves a Join Member's place among timers, set when the Join suspends. */
+  /** Reserves a Join Member's place among timers, armed on preemption or at `join-end`. */
   timerOrder?(): number;
   /** The next wait's place in the order waits began. */
   waitOrder?(): number;

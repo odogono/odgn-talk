@@ -1,0 +1,7 @@
+-- receiver.talk: part of the join-preempted-timeout case. Holds the `send … and
+-- wait` reply past `MaxWait`.
+
+on hold
+  wait 60 s
+  return 1
+end hold

@@ -1,0 +1,18 @@
+-- post-end.talk: part of the join-preempted-timeout case. A suspended
+-- `wait for all` whose later-started member times out first; `abandon` records
+-- follow `raise` in member start order, live and after save/restore.
+
+on go
+  try
+    wait for all
+      ask stock to slow "A1" and wait
+      ask stock to check "B2" and wait
+    end wait
+  catch e
+    return e
+  end try
+end go
+
+on noop
+  return 0
+end noop

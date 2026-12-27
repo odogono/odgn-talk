@@ -49,6 +49,7 @@ import {
 } from './machine';
 import {
   abandon,
+  memberTimerAction,
   Waits,
   type JoinWait as WaitJoin,
   type Pending as WaitPending,
@@ -3752,12 +3753,7 @@ export class TsGroup implements Group {
       sus.members.forEach((m, i) => {
         const timer = this.waits.timer(
           m.at,
-          {
-            k: 'call',
-            id: m.id,
-            ms: m.ms,
-            ...(m.abort ? { abort: m.abort } : {}),
-          },
+          memberTimerAction(m),
           running,
           orders[i],
         );
@@ -5276,12 +5272,7 @@ export class TsGroup implements Group {
       for (const m of running.run.openJoinPending()) {
         this.waits.timer(
           m.at,
-          {
-            k: 'call',
-            id: m.id,
-            ms: m.ms,
-            ...(m.abort ? { abort: m.abort } : {}),
-          },
+          memberTimerAction(m),
           running,
           m.order ?? this.waits.reserve(),
         );

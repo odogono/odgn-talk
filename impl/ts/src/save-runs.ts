@@ -1193,7 +1193,7 @@ export const runFromRecord = (
       !!rec.waiting || (!rec.continuing && rec.suspendedAt === 'join-end');
     const members: Member[] = j.members.map((m, i) => {
       const call = m.waited.call === undefined ? null : ctx.call(m.waited.call);
-      const settled = resumptionOf(m.with, ctx);
+      const settled = resumptionOf(m.with, ctx, { after: m.waited.after });
       const ms = Number(m.waited.after / 1000n);
       const member: Member = {
         site: { frame: frames[m.frame] ?? ctx.invalid(), pc: m.start },

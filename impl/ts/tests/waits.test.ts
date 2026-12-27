@@ -112,8 +112,8 @@ test('a failed Join member cuts its pending siblings in start order', () => {
     r: {
       k: 'join-failed',
       index: 2,
-      // The member that timed out first, then the siblings cut.
-      abandon: ['s/r1.c2', 's/r1.c1', 's/r1.c4'],
+      // Every abandoned member, in start order (chapter 11).
+      abandon: ['s/r1.c1', 's/r1.c2', 's/r1.c4'],
     },
   });
   expect(members.map(m => m.abort!.signal.aborted)).toEqual([
@@ -347,4 +347,27 @@ test('an open Join timeout reports abandonment immediately and pre-end replay do
   });
   expect(members[0]!.abort!.signal.aborted).toBe(false);
   expect(members[1]!.abort!.signal.aborted).toBe(true);
+
+  // A post-end `wait for all` timeout reports abandoned members in start order.
+  const later = [member('s/r3.c1'), member('s/r3.c2')];
+  const joinLater = {
+    members: later,
+    mode: 'all' as const,
+    answers: new Map(),
+  };
+  w.add(later[0]!.id, s, suspended, undefined, joinLater);
+  w.add(later[1]!.id, s, suspended, undefined, joinLater);
+  expect(w.settle(later[1]!.id, { k: 'timeout', after: 10 }, () => [])).toEqual(
+    {
+      k: 'ready',
+      s,
+      running: suspended,
+      r: {
+        k: 'join-failed',
+        index: 2,
+        failure: { k: 'timeout', after: 10 },
+        abandon: [later[0]!.id, later[1]!.id],
+      },
+    },
+  );
 });

@@ -347,7 +347,7 @@ pub const Waits = struct {
                 .answer, .reply => false,
                 else => true,
             };
-            const waiting_at_end = std.mem.eql(u8, run.suspended_at, "join-end") and run.resume_with == null;
+            const waiting_at_end = !machine.run_lifecycle.continuing(run) and std.mem.eql(u8, run.suspended_at, "join-end") and run.resume_with == null;
             if (!waiting_at_end) {
                 join.members.items[index].with = with;
                 if (timed_out_id) |id| {
@@ -661,6 +661,8 @@ test "a Join Member timing out while the body is preempted reports its abandonme
     defer w.deinit(t.allocator);
     var run = bareRun();
     run.state = .preempted;
+    // A second Join after an earlier one still has `suspended_at = "join-end"`.
+    run.suspended_at = "join-end";
     var join: machine.Join = .{};
     defer join.members.deinit(t.allocator);
     run.join = &join;
@@ -671,7 +673,7 @@ test "a Join Member timing out while the body is preempted reports its abandonme
     try t.expectEqualStrings("s/r1.c1", settled.abandoned.?);
     try t.expectEqual(machine.Resume.timeout, join.members.items[0].with.?);
     try t.expect(!join.members.items[0].cut);
-    try t.expect(!join.abandons(join.members.items[0]));
+    try t.expect(!join.members.items[0].abandons());
 }
 
 test "a suspended wait-for-all member timing out marks itself cut for resume" {
@@ -688,7 +690,7 @@ test "a suspended wait-for-all member timing out marks itself cut for resume" {
     try t.expect(settled.ready);
     try t.expectEqual(@as(?[]const u8, null), settled.abandoned);
     try t.expect(join.members.items[0].cut);
-    try t.expect(join.abandons(join.members.items[0]));
+    try t.expect(join.members.items[0].abandons());
 }
 
 test "of equal deadlines, a Join's Timeout Block wins over its members" {
@@ -786,10 +788,10 @@ test "cutting a Join signals its pending members and none that already failed" {
     try t.expect(!w.settle(t.allocator, p, .broken).ready);
     w.cutJoin(t.allocator, &join, .join_failed);
     try t.expect(!failed.abandoned.load(.acquire));
-    try t.expect(!join.abandons(join.members.items[0]));
+    try t.expect(!join.members.items[0].abandons());
     try t.expect(pending.abandoned.load(.acquire));
     try t.expectEqual(AbandonReason.join_failed, pending.abandon_reason.?);
-    try t.expect(join.abandons(join.members.items[1]));
+    try t.expect(join.members.items[1].abandons());
     try t.expectEqual(@as(usize, 0), w.all().len);
 }
 
