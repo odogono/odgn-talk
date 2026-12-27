@@ -1,0 +1,39 @@
+# join-body-error-preempted: once a `catch` outside a Join accepts an error from
+# its body, the Join's members are abandoned before any `finally` block runs, so
+# a reply that arrives while a Fuel Slice holds the block is late. A `catch`
+# inside the body keeps them pending (spec chapter 5, "Joins"; #2659).
+
+kind = "trace"
+
+[versions]
+language = "1.0-rc.6"
+costModel = "0"
+
+[[operations]]
+capability = "stock"
+name = "check"
+mode = "suspending"
+args = ["text"]
+result = "number"
+cost = { fuel = 1 }
+maxPending = 10000
+
+[[scripts]]
+name = "late"
+source = "outside.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "cancelled"
+source = "outside.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "stopped"
+source = "outside.talk"
+grants = { stock = { ops = ["check"] } }
+
+[[scripts]]
+name = "inside"
+source = "inside.talk"
+grants = { stock = { ops = ["check"] } }

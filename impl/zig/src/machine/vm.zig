@@ -111,6 +111,10 @@ pub fn bind(comptime machine: type) type {
                 return null;
             }
             g.writeRaise(run, err, pc, ins);
+            // An error at a Join's closing `end` ends the Join there: the
+            // members it abandons follow the `raise`, before the search, which
+            // a Fuel Slice may preempt.
+            if (ins.op == .join_end) g.abandonJoin(run);
             return search(g, run, err, .{ .frame = top, .entry = 0, .raised = pc, .limit = limitOf(run), .position = top + 1 }, charged);
         }
 
@@ -151,7 +155,7 @@ pub fn bind(comptime machine: type) type {
                 }
             }
             if (s.limit == null) {
-                // Nothing catches it, so it leaves any Join; a caught error
+                // Nothing catches it, so it leaves any open Join; a caught error
                 // abandons one in `catchLeavesJoin`. A limited search goes on
                 // in a later one, or ends a cancelled Run, whose Join is
                 // already dropped.

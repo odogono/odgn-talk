@@ -479,6 +479,7 @@ suspension/event-test-group-cap
 suspension/event-test-slice-debt
 suspension/from-argument-label
 suspension/join-block-deadline-tie
+suspension/join-body-error-preempted
 suspension/join-closing-position
 suspension/join-early-failures
 suspension/join-early-replies
@@ -491,6 +492,7 @@ suspension/join-member-wait-order
 suspension/join-modes
 suspension/join-modes-restore
 suspension/join-preemption
+suspension/join-raise-preempted
 suspension/joins
 suspension/late-failure
 suspension/nested-waits

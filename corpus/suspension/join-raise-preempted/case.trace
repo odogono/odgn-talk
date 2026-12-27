@@ -1,0 +1,145 @@
+# Unblessed: a Join that raises at its closing `end` records its abandoned members before a Fuel Slice (#2659); first blessing awaits human review.
+
+> load late identity=a9972fbc92721f26ea4fa363317e9851bcb8ceff84a17c698453b814d713f9ff
+> load cancelled identity=bd4d957df087cbe2d55df7f2854d9ccc427f2c4bcc68a63a57f4ee0aee5b599c
+> load stopped identity=27f2c4849a59202fcf36cb8f4ea04fabc99396a84a64c62e96458cfe1cdbca65
+> load faulted identity=0290a4a941c9bd0e65d5cd9f1dee0364785ce36a74e1853f77f479c1c89d3f1f
+> load shape identity=5fcf7cb8b4110f08d3a1ce4d15ca244c4ebf3df51a21f5695c65e07f4456e972
+> load deadline identity=f89f19ee20e413caa9991349be6b3f5b096afbc183055242ecf0ea9032757c51
+> load past identity=8e5f41a32dda1259e75c40a6a818e08dddcaa4f3f645bd26c0e4058ef49db68d
+
+# The slice ends between the raise and the catch. A reply is late.
+> deliver d1 to=late message=go
+> pump clock=2026-10-06T10:00:00Z
+call late/r1.c1 op=stock.check args=["A1"]
+call late/r1.c2 op=stock.check args=["B2"]
+seg late/r1 start delivery=d1 handler=go clause=1 fuel=48 alloc=0 state=320 end=join-end
+pumped state=idle fuel=48 next=2026-10-06T10:00:10Z
+> fail late/r1.c1 error={code: "first"}
+> pump clock=2026-10-06T10:00:00Z fuel-slice=1
+raise late/r1 code="first" at=late:7 pos=8:5
+abandon late/r1.c2
+preempt late/r1 resume by=slice fuel=1 alloc=16
+pumped state=sliced fuel=1
+> answer late/r1.c2 value=2
+> pump clock=2026-10-06T10:00:00Z
+note late/r1.c2 kind=late-answer
+seg late/r1 continue fuel=18 alloc=0 state=0 end=return
+run late/r1 outcome=completed delivery=d1 handler=go value="first" fuel=67 alloc=16
+pumped state=idle fuel=18
+
+# Cancelled in the same gap: nothing is left to abandon.
+> deliver d2 to=cancelled message=go
+> pump clock=2026-10-06T10:01:00Z
+call cancelled/r1.c1 op=stock.check args=["A1"]
+call cancelled/r1.c2 op=stock.check args=["B2"]
+seg cancelled/r1 start delivery=d2 handler=go clause=1 fuel=48 alloc=0 state=320 end=join-end
+pumped state=idle fuel=48 next=2026-10-06T10:01:10Z
+> fail cancelled/r1.c1 error={code: "first"}
+> pump clock=2026-10-06T10:01:00Z fuel-slice=1
+raise cancelled/r1 code="first" at=cancelled:7 pos=8:5
+abandon cancelled/r1.c2
+preempt cancelled/r1 resume by=slice fuel=1 alloc=16
+pumped state=sliced fuel=1
+> cancel-run cancelled/r1
+> pump clock=2026-10-06T10:01:00Z
+seg cancelled/r1 continue fuel=0 alloc=0 state=0 end=cancel
+run cancelled/r1 outcome=cancelled delivery=d2 handler=go fuel=49 alloc=16
+pumped state=idle fuel=0
+
+# Stopped in the same gap: the report lists no call.
+> deliver d3 to=stopped message=go
+> pump clock=2026-10-06T10:02:00Z
+call stopped/r1.c1 op=stock.check args=["A1"]
+call stopped/r1.c2 op=stock.check args=["B2"]
+seg stopped/r1 start delivery=d3 handler=go clause=1 fuel=48 alloc=0 state=320 end=join-end
+pumped state=idle fuel=48 next=2026-10-06T10:02:10Z
+> fail stopped/r1.c1 error={code: "first"}
+> pump clock=2026-10-06T10:02:00Z fuel-slice=1
+raise stopped/r1 code="first" at=stopped:7 pos=8:5
+abandon stopped/r1.c2
+preempt stopped/r1 resume by=slice fuel=1 alloc=16
+pumped state=sliced fuel=1
+> stop stopped reason="done"
+> pump clock=2026-10-06T10:02:00Z
+stopped stopped reason="done" discarded=[stopped/r1]
+pumped state=idle fuel=0
+
+# Converting the failure exhausts the Fuel, so nothing is raised.
+> deliver d4 to=faulted message=go
+> pump clock=2026-10-06T10:03:00Z
+call faulted/r1.c1 op=stock.check args=["A1"]
+call faulted/r1.c2 op=stock.check args=["B2"]
+seg faulted/r1 start delivery=d4 handler=go clause=1 fuel=48 alloc=0 state=320 end=join-end
+pumped state=idle fuel=48 next=2026-10-06T10:03:10Z
+> fail faulted/r1.c1 error={code: "first"}
+> pump clock=2026-10-06T10:03:00Z
+fault faulted/r1 limit=fuel at=faulted:7 pos=8:5
+abandon faulted/r1.c2
+seg faulted/r1 resume fuel=0 alloc=0 state=0 end=fault
+run faulted/r1 outcome=limit-fault delivery=d4 handler=go limit=fuel fuel=48 alloc=0
+pumped state=idle fuel=0
+
+# The winning answer has the wrong Shape.
+> deliver d5 to=shape message=go
+> pump clock=2026-10-06T10:04:00Z
+call shape/r1.c1 op=stock.check args=["A1"]
+call shape/r1.c2 op=stock.check args=["B2"]
+seg shape/r1 start delivery=d5 handler=go clause=1 fuel=48 alloc=0 state=320 end=join-end mode=first
+pumped state=idle fuel=48 next=2026-10-06T10:04:10Z
+> answer shape/r1.c1 value="bad"
+> pump clock=2026-10-06T10:04:00Z fuel-slice=1
+call-failed shape/r1.c1 op=stock.check
+raise shape/r1 code="host error" at=shape:7 pos=8:5
+abandon shape/r1.c2
+preempt shape/r1 resume by=slice fuel=1 alloc=0
+pumped state=sliced fuel=1
+> pump clock=2026-10-06T10:04:00Z
+seg shape/r1 continue fuel=17 alloc=0 state=0 end=return
+run shape/r1 outcome=completed delivery=d5 handler=go value="host error" fuel=66 alloc=0
+pumped state=idle fuel=17
+
+# The deadline passes while the Join waits.
+> deliver d6 to=deadline message=go
+> pump clock=2026-10-06T10:05:00Z
+call deadline/r1.c1 op=stock.check args=["A1"]
+call deadline/r1.c2 op=stock.check args=["B2"]
+seg deadline/r1 start delivery=d6 handler=go clause=1 fuel=51 alloc=40 state=360 end=join-end until=2026-10-06T10:05:02Z
+pumped state=idle fuel=51 next=2026-10-06T10:05:02Z
+> pump clock=2026-10-06T10:05:03Z fuel-slice=1
+raise deadline/r1 code="timeout" at=deadline:9 pos=9:7
+abandon deadline/r1.c1
+abandon deadline/r1.c2
+preempt deadline/r1 resume by=slice fuel=1 alloc=0
+pumped state=sliced fuel=1
+> pump clock=2026-10-06T10:05:03Z
+seg deadline/r1 continue fuel=17 alloc=0 state=0 end=return
+run deadline/r1 outcome=completed delivery=d6 handler=go value="timeout" fuel=69 alloc=40
+pumped state=idle fuel=17
+
+# The deadline has passed before the body reaches the closing `end`.
+> deliver d7 to=past message=go
+> pump clock=2026-10-06T10:06:00Z fuel-slice=34
+call past/r1.c1 op=stock.check args=["A1"]
+call past/r1.c2 op=stock.check args=["B2"]
+preempt past/r1 start delivery=d7 handler=go clause=1 by=slice fuel=41 alloc=40
+pumped state=sliced fuel=41
+> pump clock=2026-10-06T10:06:03Z fuel-slice=8
+raise past/r1 code="timeout" at=past:9 pos=9:7
+abandon past/r1.c1
+abandon past/r1.c2
+preempt past/r1 continue by=slice fuel=1 alloc=0
+pumped state=sliced fuel=1
+> pump clock=2026-10-06T10:06:03Z
+seg past/r1 continue fuel=17 alloc=0 state=0 end=return
+run past/r1 outcome=completed delivery=d7 handler=go value="timeout" fuel=59 alloc=40
+pumped state=idle fuel=17
+
+> vars
+vars late
+vars cancelled
+vars stopped
+vars faulted
+vars shape
+vars deadline
+vars past

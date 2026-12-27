@@ -1,0 +1,21 @@
+-- inside.talk: the Join's body catches its own error, after a `finally`.
+
+script variable cleaned = 0
+
+on go
+  wait for all
+    ask stock to check "A1" and wait
+    ask stock to check "B2" and wait
+    try
+      try
+        throw {code: "body"}
+      finally
+        add 1 to cleaned
+        add 1 to cleaned
+      end try
+    catch {code: c}
+      add 1 to cleaned
+    end try
+  end wait
+  return it
+end go
