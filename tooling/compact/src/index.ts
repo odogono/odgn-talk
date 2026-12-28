@@ -29,6 +29,7 @@ import { parse } from './parser';
 import { START_SPAN } from './source';
 import {
   authoredLocalName,
+  frameLocalRenames,
   isSyntheticLocal,
   mapGeneratedPosition,
   mapOriginalPosition,
@@ -189,6 +190,7 @@ export {
   DEFAULT_LIMITS,
   formatCompact,
   formatDiagnostic,
+  frameLocalRenames,
   isSyntheticLocal,
   mapGeneratedPosition,
   mapOriginalPosition,

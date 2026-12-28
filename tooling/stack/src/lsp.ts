@@ -376,7 +376,7 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
     }
     if (method === 'textDocument/codeAction') {
       return analysis.compact
-        ? compactCodeActions(analysis, range(params.range))
+        ? compactCodeActions(analyses, analysis, range(params.range))
         : codeActions(analyses, analysis, range(params.range), manifest);
     }
     if (method === 'textDocument/inlayHint') {

@@ -1,16 +1,26 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { formatSource } from '@northtalk/tooling/format';
+import { formatSource, type FormatSyntax } from '@northtalk/tooling/format';
+
+export type CliFormatOptions = {
+  readonly stdinFilename?: string;
+  readonly syntax?: FormatSyntax;
+};
 
 /** All file and process concerns stay in the CLI, outside the tooling stack. */
-export const format = (files: readonly string[], check: boolean): number => {
+export const format = (
+  files: readonly string[],
+  check: boolean,
+  options?: CliFormatOptions,
+): number => {
   let status = 0;
   for (const file of files) {
     try {
       const source = readFileSync(file === '-' ? 0 : file, 'utf8');
-      const result = formatSource(
-        source,
-        file === '-' ? undefined : { filename: file },
-      );
+      const filename = file === '-' ? options?.stdinFilename : file;
+      const result = formatSource(source, {
+        ...(filename === undefined ? {} : { filename }),
+        ...(options?.syntax === undefined ? {} : { syntax: options.syntax }),
+      });
       if (result.error) {
         const { code, tok, message } = result.error;
         console.error(`${file}:${tok.line}:${tok.col}: ${code}: ${message}`);

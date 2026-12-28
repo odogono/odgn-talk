@@ -6,7 +6,6 @@ import type { DeepReadonly } from './readonly';
 import {
   isPageAlignX,
   isPageAlignY,
-  isScriptSyntax,
   projectWithoutIds,
   BASE_PROJECT_NAMES,
   type AddOnRef,
@@ -17,7 +16,6 @@ import {
   type Instrument,
   type Page,
   type Project,
-  type ScriptSyntax,
 } from './model';
 import {
   Checker,
@@ -43,7 +41,7 @@ import { testScriptNameProblem } from './script-names';
 import { readZip, writeZip, ZipError, type ZipEntry } from './zip';
 
 export const PROJECT_MIMETYPE = 'application/vnd.odgn.northtalk-project+zip';
-export const CURRENT_FORMAT = 12;
+export const CURRENT_FORMAT = 13;
 const APP = 'northtalk-creative';
 
 export type { ValidationIssue } from './elements/checker';
@@ -118,23 +116,6 @@ export const assetEntryName = (asset: Asset): string => {
 
 // The builders below run even after a failure, so one read reports every
 // problem. Their placeholder values are discarded whenever issues exist.
-
-/** Reads an optional source syntax; `'talk'` is normalized to absent. */
-const checkSyntax = (
-  c: Checker,
-  raw: unknown,
-  path: string,
-): ScriptSyntax | undefined => {
-  const value = c.optStr(raw, path);
-  if (value === undefined) {
-    return undefined;
-  }
-  if (!isScriptSyntax(value)) {
-    c.fail(path, 'expected talk or compact');
-    return undefined;
-  }
-  return value === 'compact' ? 'compact' : undefined;
-};
 
 /** A control's bindings: field names to binding text, read as written. */
 const checkBindings = (
@@ -223,7 +204,7 @@ const checkElement = (
       setDefined(
         base,
         'scriptSyntax',
-        checkSyntax(c, e.scriptSyntax, `${path}.scriptSyntax`),
+        c.scriptSyntax(e.scriptSyntax, `${path}.scriptSyntax`),
       );
       setDefined(base, 'bindings', checkBindings(c, e.bindings, path));
       return base;
@@ -260,7 +241,7 @@ const checkPage = (c: Checker, value: unknown, path: string): Page => {
   setDefined(
     page,
     'scriptSyntax',
-    checkSyntax(c, p.scriptSyntax, `${path}.scriptSyntax`),
+    c.scriptSyntax(p.scriptSyntax, `${path}.scriptSyntax`),
   );
   for (const [key, valid, prose] of [
     ['alignX', isPageAlignX, 'left, center or right'],
@@ -422,7 +403,7 @@ export const validateProjectJson = (
     const path = `libraries[${i}]`;
     const library = c.obj(raw, path) ?? {};
     const name = c.str(library.name, `${path}.name`) ?? '';
-    const syntax = checkSyntax(c, library.syntax, `${path}.syntax`);
+    const syntax = c.scriptSyntax(library.syntax, `${path}.syntax`);
     return {
       name,
       source: c.str(library.source, `${path}.source`) ?? '',
@@ -439,7 +420,7 @@ export const validateProjectJson = (
       if (problem && typeof script.name === 'string') {
         c.fail(`${path}.name`, problem);
       }
-      const syntax = checkSyntax(c, script.syntax, `${path}.syntax`);
+      const syntax = c.scriptSyntax(script.syntax, `${path}.syntax`);
       return {
         name,
         source: c.str(script.source, `${path}.source`) ?? '',
@@ -467,7 +448,7 @@ export const validateProjectJson = (
   setDefined(
     project,
     'scriptSyntax',
-    checkSyntax(c, root.scriptSyntax, 'scriptSyntax'),
+    c.scriptSyntax(root.scriptSyntax, 'scriptSyntax'),
   );
   if (addOns.length) {
     project.addOns = addOns;
@@ -575,6 +556,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   // Format 12 added the optional `play` (#2028), now ignored (ADR 0174),
   // and a Project with controls lists the controls Add-on.
   11: migrateControls,
+  // Format 13 adds optional per-source Compact syntax (`scriptSyntax` / `syntax`).
+  12: data => ({ ...data }),
 };
 
 /**

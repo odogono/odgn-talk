@@ -1,7 +1,7 @@
 // Reads untrusted Project JSON, collecting every problem rather than
 // stopping at the first, so one read reports them all. Shared by the
 // Project file and each Element kind's `check`.
-import { isIdentifierName } from '../model';
+import { isIdentifierName, isScriptSyntax, type ScriptSyntax } from '../model';
 
 export type ValidationIssue = { message: string; path: string };
 
@@ -117,5 +117,18 @@ export class Checker {
       return undefined;
     }
     return name;
+  }
+
+  /** Reads an optional source syntax; `'talk'` is normalized to absent. */
+  scriptSyntax(raw: unknown, path: string): ScriptSyntax | undefined {
+    const value = this.optStr(raw, path);
+    if (value === undefined) {
+      return undefined;
+    }
+    if (!isScriptSyntax(value)) {
+      this.fail(path, 'expected talk or compact');
+      return undefined;
+    }
+    return value === 'compact' ? 'compact' : undefined;
   }
 }

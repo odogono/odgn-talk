@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { compileSource, newGroup, restore } from '@northtalk/ts';
-import { transpile } from '@northtalk/compact';
-import { LiveDebugger } from '../src/debug';
+import { transpile, type CompactSourceMap } from '@northtalk/compact';
+import { LiveDebugger, ReplayDebugger } from '../src/debug';
 
 describe('Compact (.nt) debugging in LiveDebugger', () => {
   test('maps breakpoints, stepping, stack frames, watches, and hides synthetic temporaries', () => {
@@ -242,8 +242,11 @@ on run() {
       expect(end?.kind === 'run end' && end.result?.toString()).toBe('11');
     }
 
-    // Save the Group and restore it with the exact generated source `t2.source` + `t2.map`.
+    // Save the Group and restore it with the persisted generated source and
+    // JSON-serialized CompactSourceMap.
     const saved = group.save();
+    const persistedMapJson = JSON.stringify(t2.map);
+    const persistedMap = JSON.parse(persistedMapJson) as CompactSourceMap;
     const { group: restoredGroup } = restore(saved, {
       name: 'reload',
       libraries: [],
@@ -258,7 +261,7 @@ on run() {
     restoredDebug.registerSource(
       compileSource(t2.source, { name: 'counter' }).unit!,
       'counter',
-      t2.map,
+      persistedMap,
     );
     const rbp = restoredDebug.setBreakpoints([
       { unit: 'counter', script: 'counter', line: 6 },
@@ -278,5 +281,154 @@ on run() {
       const end = rdone.reports.find(r => r.kind === 'run end');
       expect(end?.kind === 'run end' && end.result?.toString()).toBe('21');
     }
+
+    // Comment-only edits produce byte-identical generated `.talk` (so Core
+    // `restore` accepts the same save digest) while shifting authored lines;
+    // Hosts therefore persist the authored `.nt` + `CompactSourceMap` pair
+    // alongside the save instead of re-transpiling a modified disk file.
+    const v2CommentOnly = `// extra comment 1\n// extra comment 2\n${v2}`;
+    const t2Shifted = transpile(v2CommentOnly, { filename: 'counter.nt' });
+    expect(t2Shifted.ok).toBe(true);
+    if (t2Shifted.ok) {
+      expect(t2Shifted.source).toBe(t2.source);
+      expect(t2Shifted.map.mappings[0]!.original.line).not.toBe(
+        t2.map.mappings[0]!.original.line,
+      );
+    }
+  });
+
+  test('scopes reserved-word local renames per frame when multiple bodies use the same local', () => {
+    const ntSource = `fn plusOne(add) {
+  out = add + 1
+  return out
+}
+
+on go() {
+  add = 10
+  next = plusOne(20)
+  return next + add
+}
+
+on other() {
+  add = 99
+  return add
+}
+`;
+    const translated = transpile(ntSource, { filename: 'scopes.nt' });
+    expect(translated.ok).toBe(true);
+    if (!translated.ok) {
+      return;
+    }
+    // `add` is renamed to distinct generated identifiers across bodies.
+    expect(Object.keys(translated.map.localRenames ?? {}).length).toBe(3);
+
+    const group = newGroup({ name: 'scopes' });
+    const script = group.load({ name: 'scopes', source: translated.source });
+    const debug = new LiveDebugger(group, { now: () => 0n });
+    debug.registerSource(
+      compileSource(translated.source, { name: 'scopes' }).unit!,
+      'scopes',
+      translated.map,
+    );
+    // Break on `return out` (line 3 inside `plusOne`) and `return add` (line 14 inside `other`).
+    const bps = debug.setBreakpoints([
+      { unit: 'scopes', script: 'scopes', line: 3 },
+      { unit: 'scopes', script: 'scopes', line: 14 },
+    ]);
+    expect(bps.every(b => b.verified)).toBe(true);
+
+    script.deliver({ name: 'go' });
+    const p1 = debug.pump(0n);
+    expect(p1.state).toBe('paused');
+    if (p1.state === 'paused') {
+      expect(p1.pause.line).toBe(3);
+      // Inner frame (`plusOne`) sees `add = 20`; outer frame (`go`, index 0) sees `add = 10`.
+      const inner = debug.evaluateWatch('add');
+      expect('value' in inner && inner.value.toString()).toBe('20');
+      const outer = debug.evaluateWatch('add', 0);
+      expect('value' in outer && outer.value.toString()).toBe('10');
+    }
+    debug.resume();
+
+    // Even with a legacy persisted map lacking `bodyLocalRenames`, live frame
+    // locals disambiguate `add` in `other`.
+    const legacyMap: CompactSourceMap = {
+      ...translated.map,
+      bodyLocalRenames: undefined,
+    };
+    debug.registerSource(
+      compileSource(translated.source, { name: 'scopes' }).unit!,
+      'scopes',
+      legacyMap,
+    );
+    script.deliver({ name: 'other' });
+    const p2 = debug.pump(0n);
+    expect(p2.state).toBe('paused');
+    if (p2.state === 'paused') {
+      expect(p2.pause.line).toBe(14);
+      const otherWatch = debug.evaluateWatch('add');
+      expect('value' in otherWatch && otherWatch.value.toString()).toBe('99');
+    }
+    debug.resume();
+  });
+
+  test('ReplayDebugger maps breakpoints, stepping, frames, and locals with Compact sourceMaps', () => {
+    const ntSource = `// header shifts lines
+on go() {
+  add = 10
+  items = ["a", "b"]
+  picked = items[1]
+  return add
+}
+`;
+    const translated = transpile(ntSource, { filename: 'rep.nt' });
+    expect(translated.ok).toBe(true);
+    if (!translated.ok) {
+      return;
+    }
+
+    const trace: string[] = [];
+    const group = newGroup({ name: 'rep', trace: line => trace.push(line) });
+    const script = group.load({ name: 'rep', source: translated.source });
+    script.deliver({ name: 'go' });
+    group.pump(0n);
+
+    const replay = new ReplayDebugger(
+      {
+        scripts: [{ name: 'rep', source: 'rep.talk', text: translated.source }],
+      },
+      trace,
+      undefined,
+      { rep: translated.map },
+    );
+
+    // Break on authored line 5 (`picked = items[1]`).
+    replay.setBreakpoints([{ unit: 'rep', script: 'rep', line: 5 }]);
+    const hit = replay.resume();
+    expect(hit.state).toBe('paused');
+    if (hit.state !== 'paused') {
+      return;
+    }
+    expect(hit.pause.line).toBe(5);
+    expect(replay.current?.line).toBe(5);
+
+    const snap = replay.snapshot();
+    const frame = snap.scripts[0]!.runs[0]!.frames[0]!;
+    expect(frame.line).toBe(5);
+    expect(frame.locals.map(([name]) => name)).toContain('add');
+
+    const stepped = replay.step();
+    expect(stepped.state).toBe('paused');
+    if (stepped.state === 'paused') {
+      expect(stepped.pause.line).toBe(6);
+    }
+
+    const back = replay.reverseStep();
+    expect(back.state).toBe('paused');
+    if (back.state === 'paused') {
+      expect(back.pause.line).toBe(5);
+    }
+
+    expect(replay.resume().state).toBe('ended');
   });
 });

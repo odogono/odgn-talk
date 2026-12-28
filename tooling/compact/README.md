@@ -61,11 +61,11 @@ Milestone 1 delivers the transpiler foundation, source maps and CLI integration:
   `wait`, `call`, `set`, `append`, `prepend`, `delete`, `try`/`catch`/`recover`,
   comprehensions and path/text/binary patterns.
 - **Tooling integrations (Milestone 6 foundation):**
-  - Formatter: `formatCompact` in `@northtalk/compact`, `formatSource` in `@northtalk/tooling/format`, and `northtalk fmt [--check] <file.nt>`.
+  - Formatter: `formatCompact` in `@northtalk/compact`, `formatSource` in `@northtalk/tooling/format`, and `northtalk fmt [--check] [--syntax compact | --stdin-filename <file.nt>] <file.nt | ->`.
   - Highlighting: `northtalkCompact()` / `northtalkCompactLanguage` in `@northtalk/editor`, plus `northtalk-compact` language and generated TextMate grammar in `tooling/vscode`.
   - LSP: Compact diagnostics, completion, hover, definition, references, formatting, rename, reserved-name quick fixes, mixed `.nt`/`.talk` Libraries, and UTF-16 Unicode coordinate conversion in `@northtalk/tooling/lsp` and `northtalk lsp`.
-  - Debugger: source-mapped breakpoints, stepping, stack frames, Compact watches (`transpileExpression`), hidden synthetic temporaries (`syntheticLocals` / `localRenames`), Fix-and-Continue reload, saved-session pairing, and raw Trace preservation in `LiveDebugger` and `northtalk debug`.
-  - Folio: per-source persisted `scriptSyntax` / `syntax`, Code Browser selector, and source-mapped Play/Debug integration in `tooling/creative`.
+  - Debugger: source-mapped breakpoints, stepping, stack frames, frame-scoped Compact watches (`transpileExpression` + `frameLocalRenames`), hidden synthetic temporaries (`syntheticLocals` / `localRenames` / `bodyLocalRenames`), Fix-and-Continue reload, `ReplayDebugger` `sourceMaps`, saved-session pairing (Hosts must persist the authored `.nt` source and `CompactSourceMap` alongside a Core save because comment-only edits keep generated `.talk` bytes identical while shifting authored lines), and raw Trace preservation in `@northtalk/tooling/debug`, `@northtalk/tooling/compact-debug`, and `northtalk debug`.
+  - Folio: per-source persisted `scriptSyntax` / `syntax` (format 13, including Groups), Code Browser selector, and source-mapped Play/Debug/Test Runner integration in `tooling/creative`.
 - **Safety bounds:** input byte size, token count, nesting depth, AST node
   count, output byte size and output expansion ratio are bounded before runtime
   Fuel is available. User expressions are never evaluated during translation.

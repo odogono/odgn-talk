@@ -1,14 +1,17 @@
 // Folio adapter for `@northtalk/compact` (`.nt`). Kept free of LSP imports
 // so the Play worker stays lean and never pulls in the language server.
 import {
-  authoredLocalName,
-  isSyntheticLocal,
   mapGeneratedPosition,
   parse,
   transpile,
-  transpileExpression,
   type CompactSourceMap,
 } from '@northtalk/compact';
+import {
+  compactWatchBody,
+  filterCompactLocals,
+  resolveCompactBreakpointPc,
+  stepCompactController,
+} from '@northtalk/tooling/compact-debug';
 import type { ScriptSyntax } from './model';
 
 export type PreparedFolioSource =
@@ -90,43 +93,11 @@ export const mapCompactLine = (
   return mapGeneratedPosition(map, line, col)?.line ?? line;
 };
 
-/**
- * Hides synthetic `_nt_*` temporaries and restores renamed reserved-word local
- * names in Folio's stopped-frame Views.
- */
-export const filterFolioLocals = <T>(
-  locals: readonly [string, T][],
-  map: CompactSourceMap | undefined,
-): [string, T][] => {
-  if (!map) {
-    return locals.map(([name, value]) => [name, value]);
-  }
-  const out: [string, T][] = [];
-  for (const [name, value] of locals) {
-    if (isSyntheticLocal(map, name)) {
-      continue;
-    }
-    out.push([authoredLocalName(map, name), value]);
-  }
-  return out;
+export {
+  compactWatchBody,
+  filterCompactLocals as filterFolioLocals,
+  mapGeneratedPosition,
+  resolveCompactBreakpointPc,
+  stepCompactController,
+  type CompactSourceMap,
 };
-
-/** Translates a watch expression for a Compact frame. */
-export const compactWatchBody = (
-  expression: string,
-  map: CompactSourceMap | undefined,
-): { body: string; ok: true } | { error: string; line?: number; ok: false } => {
-  if (!map) {
-    return { ok: true, body: `return ${expression}` };
-  }
-  const translated = transpileExpression(expression, {
-    localRenames: map.localRenames,
-  });
-  if (!translated.ok) {
-    const first = translated.diagnostics[0]!;
-    return { ok: false, error: first.message, line: first.line };
-  }
-  return { ok: true, body: translated.body };
-};
-
-export { mapGeneratedPosition, type CompactSourceMap };

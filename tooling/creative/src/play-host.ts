@@ -64,7 +64,8 @@ import {
   compactWatchBody,
   filterFolioLocals,
   mapCompactLine,
-  mapGeneratedPosition,
+  resolveCompactBreakpointPc,
+  stepCompactController,
 } from './compact';
 import { PlayClock, STEP } from './play-clock';
 
@@ -1022,28 +1023,10 @@ export class PlayHost {
         if (JSON.stringify(breakpoint.place) !== JSON.stringify(place)) {
           continue;
         }
-        let pc = -1;
-        if (sourceMap) {
-          let fallbackPc = -1;
-          for (let i = 0; i < unit.code.length; i++) {
-            const ins = unit.code[i]!;
-            const mapped = mapGeneratedPosition(sourceMap, ins.line, ins.col);
-            if (mapped?.line === breakpoint.line) {
-              if (!mapped.synthetic) {
-                pc = i;
-                break;
-              }
-              if (fallbackPc < 0) {
-                fallbackPc = i;
-              }
-            }
-          }
-          if (pc < 0) {
-            pc = fallbackPc;
-          }
-        } else {
-          pc = unit.code.findIndex(i => i.line === breakpoint.line);
-        }
+        const pc = sourceMap
+          ? (resolveCompactBreakpointPc(unit, sourceMap, breakpoint.line)?.pc ??
+            -1)
+          : unit.code.findIndex(i => i.line === breakpoint.line);
         if (pc >= 0) {
           at.push({ pc, unit: unit.name, ...(script ? { script } : {}) });
         }
@@ -1057,64 +1040,15 @@ export class PlayHost {
    * same-authored-line hoisted statements in Compact (`.nt`) units.
    */
   #stepSession(session: PlaySession, step: 'in' | 'out' | 'over'): PumpResult {
-    const debug = session.debug;
-    const startPause = debug.current;
-    const startMap = startPause
-      ? session.sourceMapOf(startPause.unit)
-      : undefined;
-    const startLine = startPause
-      ? mapCompactLine(startMap, startPause.line, startPause.col)
-      : undefined;
-    const frameCount = () => {
-      const cur = debug.current;
-      if (!cur) {
-        return 0;
-      }
-      return (
-        debug
-          .snapshot()
-          .scripts.find(s => s.name === cur.script)
-          ?.runs.find(r => r.id === cur.run)?.frames.length ?? 0
-      );
-    };
-    const startDepth = frameCount();
-    const advance = (kind: 'in' | 'out' | 'over') =>
-      kind === 'in'
-        ? debug.step()
-        : kind === 'over'
-          ? debug.stepOver()
-          : debug.stepOut();
-
-    let result = advance(step);
-    for (let guard = 0; guard < 128; guard++) {
-      const pause = debug.current;
-      if (!pause || pause.reason !== 'step') {
-        break;
-      }
-      const map = session.sourceMapOf(pause.unit);
-      if (!map) {
-        break;
-      }
-      const mapped = mapGeneratedPosition(map, pause.line, pause.col);
-      if (!mapped) {
-        break;
-      }
-      const sameAuthoredLine =
-        startPause !== undefined &&
-        startPause !== null &&
-        startPause.unit === pause.unit &&
-        startLine === mapped.line &&
-        frameCount() === startDepth;
-      if (!mapped.synthetic && !sameAuthoredLine) {
-        break;
-      }
-      result = advance(step === 'out' ? 'in' : step);
-    }
-    return result;
+    const kind =
+      step === 'in' ? 'step' : step === 'over' ? 'stepOver' : 'stepOut';
+    return stepCompactController(session.debug, kind, unit =>
+      session.sourceMapOf(unit),
+    );
   }
 
-  /** Compact source map of the currently selected stopped frame, if any. */
-  #selectedFrameMap(session: PlaySession) {
+  /** Currently selected stopped frame and its Compact source map, if any. */
+  #selectedFrame(session: PlaySession) {
     const pause = session.debug.current;
     if (!pause) {
       return undefined;
@@ -1126,7 +1060,10 @@ export class PlayHost {
         ?.runs.find(r => r.id === pause.run)?.frames ?? [];
     const index = Math.max(0, frames.length - 1 - this.#play.frame);
     const frame = frames[index];
-    return session.sourceMapOf(frame?.unit ?? pause.unit);
+    return {
+      frame,
+      sourceMap: session.sourceMapOf(frame?.unit ?? pause.unit),
+    };
   }
 
   /**
@@ -1224,10 +1161,19 @@ export class PlayHost {
   // Every Watch, again, in the selected frame.
   #evaluateWatches(session: PlaySession): void {
     const encode = valueEncoder(session);
-    const frameMap = this.#selectedFrameMap(session);
+    const selected = this.#selectedFrame(session);
     this.#postWatches(
       this.#watches.map(({ id, text }): WatchResult => {
-        const watch = compactWatchBody(text, frameMap);
+        const watch = compactWatchBody(
+          text,
+          selected?.sourceMap,
+          selected?.frame
+            ? {
+                handler: selected.frame.handler,
+                locals: selected.frame.locals,
+              }
+            : undefined,
+        );
         if (!watch.ok) {
           return {
             id,
@@ -1272,7 +1218,11 @@ export class PlayHost {
                   name: offer.name,
                   params: offer.params,
                   label: this.#whereOf(session, offer.at.unit),
-                  line: offer.at.line,
+                  line: mapCompactLine(
+                    session.sourceMapOf(offer.at.unit),
+                    offer.at.line,
+                    offer.at.col,
+                  ),
                   ...(place ? { place } : {}),
                 };
               }),

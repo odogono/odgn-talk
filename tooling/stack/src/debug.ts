@@ -26,36 +26,19 @@ import {
   type Setup,
 } from '@northtalk/ts/replay';
 import {
-  authoredLocalName,
-  isSyntheticLocal,
   mapGeneratedPosition,
-  transpileExpression,
   type CompactSourceMap,
 } from '@northtalk/compact';
+import {
+  compactWatchBody,
+  filterCompactLocals,
+  mapCompactPause,
+  resolveCompactBreakpointPc,
+  stepCompactController,
+} from './compact-debug';
 import { pausableClock } from './pausable-clock';
 export type { Setup as ReplaySetup } from '@northtalk/ts/replay';
-
-/**
- * Hides Compact synthetic temporaries (unless `includeSynthetic` is true) and
- * restores authored spellings for locals renamed from NorthTalk reserved words.
- */
-export const filterCompactLocals = <T>(
-  locals: readonly [string, T][],
-  sourceMap: CompactSourceMap | undefined,
-  includeSynthetic = false,
-): [string, T][] => {
-  if (!sourceMap) {
-    return locals.map(([name, value]) => [name, value]);
-  }
-  const out: [string, T][] = [];
-  for (const [name, value] of locals) {
-    if (!includeSynthetic && isSyntheticLocal(sourceMap, name)) {
-      continue;
-    }
-    out.push([authoredLocalName(sourceMap, name), value]);
-  }
-  return out;
-};
+export { filterCompactLocals } from './compact-debug';
 
 export type SourceBreakpoint = {
   col?: number;
@@ -91,6 +74,7 @@ export class ReplayDebugger {
   private readonly lines: string[];
   private readonly setup: Setup;
   private readonly sources = new Map<string, string>();
+  private readonly sourceMaps = new Map<string, CompactSourceMap>();
   private inputIndex = 0;
   private completedReports: PumpResult['reports'] = [];
   readonly hostInputCount: number;
@@ -99,10 +83,16 @@ export class ReplayDebugger {
     setup: Setup,
     trace: string | readonly string[],
     readSource?: (file: string) => string,
+    sourceMaps?: Readonly<Record<string, CompactSourceMap>>,
   ) {
     this.setup = structuredClone(setup);
     this.lines = typeof trace === 'string' ? trace.split('\n') : [...trace];
     this.hostInputCount = this.lines.filter(l => l.startsWith('> ')).length;
+    if (sourceMaps) {
+      for (const [unit, map] of Object.entries(sourceMaps)) {
+        this.sourceMaps.set(unit, map);
+      }
+    }
     for (const s of [
       ...(this.setup.scripts ?? []),
       ...(this.setup.libraries ?? []),
@@ -130,7 +120,9 @@ export class ReplayDebugger {
     return this.event?.state === 'paused';
   }
   get current(): DebugPause | null {
-    return this.event?.state === 'paused' ? { ...this.event.pause } : null;
+    return this.event?.state === 'paused'
+      ? this.mapPause(this.event.pause)
+      : null;
   }
   snapshot(): DebugSnapshot {
     if (!this.isPaused) {
@@ -204,7 +196,7 @@ export class ReplayDebugger {
       ) {
         this.inputIndex = index;
         return event.state === 'paused'
-          ? { state: 'paused', pause: event.pause }
+          ? { state: 'paused', pause: this.mapPause(event.pause) }
           : {
               state: 'input',
               hostInputIndex: index,
@@ -264,11 +256,27 @@ export class ReplayDebugger {
       if (event.state === 'paused' && this.position() === previous) {
         this.scanning = false;
         this.configure();
-        return { state: 'paused', pause: event.pause };
+        return { state: 'paused', pause: this.mapPause(event.pause) };
       }
     }
   }
 
+  private mapPause(pause: DebugPause): DebugPause {
+    return this.sourceMaps.size > 0
+      ? mapCompactPause(pause, unit => this.sourceMaps.get(unit))
+      : { ...pause };
+  }
+  private frameDepth(pause: DebugPause): number {
+    if (!this.group) {
+      return 0;
+    }
+    const run = this.group
+      .debug()
+      .snapshot()
+      .scripts.find(s => s.name === pause.script)
+      ?.runs.find(r => r.id === pause.run);
+    return run?.frames.length ?? 0;
+  }
   private position(): string {
     const p = this.current!;
     const run = this.snapshot()
@@ -288,7 +296,39 @@ export class ReplayDebugger {
     if (!this.isPaused) {
       throw new Error('The Group is not debug-paused');
     }
-    return this.advance(action);
+    const startRaw =
+      this.event?.state === 'paused' ? this.event.pause : undefined;
+    const startMapped = startRaw ? this.mapPause(startRaw) : undefined;
+    const startDepth = startRaw ? this.frameDepth(startRaw) : 0;
+
+    let result = this.advance(action);
+    for (let guard = 0; guard < 128; guard++) {
+      if (result.state !== 'paused' || this.event?.state !== 'paused') {
+        break;
+      }
+      const raw = this.event.pause;
+      if (raw.reason !== 'step') {
+        break;
+      }
+      const sourceMap = this.sourceMaps.get(raw.unit);
+      if (!sourceMap) {
+        break;
+      }
+      const mapped = mapGeneratedPosition(sourceMap, raw.line, raw.col);
+      if (!mapped) {
+        break;
+      }
+      const sameAuthoredLine =
+        startMapped !== undefined &&
+        startMapped.unit === raw.unit &&
+        startMapped.line === mapped.line &&
+        this.frameDepth(raw) === startDepth;
+      if (!mapped.synthetic && !sameAuthoredLine) {
+        break;
+      }
+      result = this.advance(action === 'stepOut' ? 'step' : action);
+    }
+    return result;
   }
   private advance(action: ReplayAction): ReplayResult {
     for (;;) {
@@ -298,7 +338,7 @@ export class ReplayDebugger {
         return { state: 'ended' };
       }
       if (event.state === 'paused') {
-        return { state: 'paused', pause: event.pause };
+        return { state: 'paused', pause: this.mapPause(event.pause) };
       }
     }
   }
@@ -343,7 +383,11 @@ export class ReplayDebugger {
       this.debug = new LiveDebugger(this.group, { now: () => 0n });
       this.loadedSources = this.group.debug().sources();
       for (const s of this.loadedSources) {
-        this.debug.registerSource(s.unit, s.script);
+        this.debug.registerSource(
+          s.unit,
+          s.script,
+          this.sourceMaps.get(s.unit.name),
+        );
       }
     }
     const resolved = this.debug.setBreakpoints(this.breaks);
@@ -527,17 +571,18 @@ export class LiveDebugger {
     const sourceMap = frame
       ? this.sourceMapFor(frame.unit, pause.script)
       : this.sourceMapFor(pause.unit, pause.script);
-    if (sourceMap) {
-      const translated = transpileExpression(expression, {
-        localRenames: sourceMap.localRenames,
-      });
-      if (!translated.ok) {
-        const first = translated.diagnostics[0]!;
-        return { error: first.message, line: first.line };
-      }
-      return this.controller.evaluate(translated.body, frameIndex);
+    const watch = compactWatchBody(
+      expression,
+      sourceMap,
+      frame ? { handler: frame.handler, locals: frame.locals } : undefined,
+    );
+    if (!watch.ok) {
+      return {
+        error: watch.error,
+        ...(watch.line === undefined ? {} : { line: watch.line }),
+      };
     }
-    return this.controller.evaluate(`return ${expression}`, frameIndex);
+    return this.controller.evaluate(watch.body, frameIndex);
   }
   /** Epoch microseconds supplied by the Host, less cumulative paused wall time. */
   clock(): bigint {
@@ -608,86 +653,18 @@ export class LiveDebugger {
     return this.sourceEntryFor(unit, script)?.sourceMap;
   }
   private mapPause(pause: DebugPause): DebugPause {
-    const sourceMap = this.sourceMapFor(pause.unit, pause.script);
-    const mapped = sourceMap
-      ? mapGeneratedPosition(sourceMap, pause.line, pause.col)
-      : undefined;
-    const recovery = pause.recovery
-      ? {
-          ...pause.recovery,
-          offers: pause.recovery.offers.map(offer => {
-            const offerMap = this.sourceMapFor(offer.at.unit, pause.script);
-            const offerPos = offerMap
-              ? mapGeneratedPosition(offerMap, offer.at.line, offer.at.col)
-              : undefined;
-            return offerPos
-              ? {
-                  ...offer,
-                  at: {
-                    ...offer.at,
-                    line: offerPos.line,
-                    col: offerPos.col,
-                  },
-                }
-              : offer;
-          }),
-        }
-      : undefined;
-    return {
-      ...pause,
-      ...(mapped ? { line: mapped.line, col: mapped.col } : {}),
-      ...(recovery ? { recovery } : {}),
-    };
-  }
-  private frameDepth(pause: DebugPause): number {
-    const raw = this.controller.snapshot();
-    const run = raw.scripts
-      .find(s => s.name === pause.script)
-      ?.runs.find(r => r.id === pause.run);
-    return run?.frames.length ?? 0;
-  }
-  private advanceStep(action: 'step' | 'stepOut' | 'stepOver'): PumpResult {
-    return action === 'step'
-      ? this.controller.step()
-      : action === 'stepOver'
-        ? this.controller.stepOver()
-        : this.controller.stepOut();
+    return mapCompactPause(pause, (unit, script) =>
+      this.sourceMapFor(unit, script),
+    );
   }
   private stepSkippingSynthetic(
     kind: 'step' | 'stepOut' | 'stepOver',
   ): DebugResult {
-    const startRaw = this.controller.current;
-    const startMapped = startRaw ? this.mapPause(startRaw) : null;
-    const startDepth = startRaw ? this.frameDepth(startRaw) : 0;
-
-    let res = this.advanceStep(kind);
-    for (let guard = 0; guard < 128; guard++) {
-      const pause = this.controller.current;
-      if (!pause || pause.reason !== 'step') {
-        break;
-      }
-      const sourceMap = this.sourceMapFor(pause.unit, pause.script);
-      if (!sourceMap) {
-        break;
-      }
-      const mapped = mapGeneratedPosition(sourceMap, pause.line, pause.col);
-      if (!mapped) {
-        break;
-      }
-      const sameAuthoredLine =
-        startMapped !== null &&
-        startMapped.unit === pause.unit &&
-        startMapped.line === mapped.line &&
-        this.frameDepth(pause) === startDepth;
-      // Keep advancing across purely synthetic statements (hoisted temps /
-      // temp clearing) or multiple generated statements belonging to the same
-      // authored `.nt` line at the same call depth.
-      if (!mapped.synthetic && !sameAuthoredLine) {
-        break;
-      }
-      res = this.advanceStep(kind === 'stepOut' ? 'step' : kind);
-    }
-    return this.result(res);
+    return this.result(
+      stepCompactController(this.controller, kind, (unit, script) =>
+        this.sourceMapFor(unit, script),
+      ),
+    );
   }
   private pausedRun(): DebugSnapshot['scripts'][number]['runs'][number] {
     const pause = this.controller.current;
@@ -732,37 +709,15 @@ export class LiveDebugger {
         return { ...b, verified: false };
       }
       if (source.sourceMap) {
-        const sourceMap = source.sourceMap;
-        type Candidate = {
-          col: number;
-          pc: number;
-          synthetic: boolean;
-        };
-        const matches: Candidate[] = [];
-        for (let pc = 0; pc < source.unit.code.length; pc++) {
-          const ins = source.unit.code[pc]!;
-          const mapped = mapGeneratedPosition(sourceMap, ins.line, ins.col);
-          if (!mapped || mapped.line !== b.line) {
-            continue;
-          }
-          if (b.col !== undefined && mapped.col < b.col) {
-            continue;
-          }
-          matches.push({ pc, col: mapped.col, synthetic: mapped.synthetic });
-        }
-        if (!matches.length) {
+        const chosen = resolveCompactBreakpointPc(
+          source.unit,
+          source.sourceMap,
+          b.line,
+          b.col,
+        );
+        if (!chosen) {
           return { ...b, verified: false };
         }
-        const nonSynthetic = matches.filter(m => !m.synthetic);
-        const pool = nonSynthetic.length ? nonSynthetic : matches;
-        const chosen =
-          b.col === undefined
-            ? pool[0]!
-            : pool.reduce((best, cur) =>
-                cur.col < best.col || (cur.col === best.col && cur.pc < best.pc)
-                  ? cur
-                  : best,
-              );
         const instruction: DebugInstruction = {
           pc: chosen.pc,
           unit: b.unit,

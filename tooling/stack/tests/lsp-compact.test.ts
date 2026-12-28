@@ -6,6 +6,33 @@ import {
   type RpcMessage,
 } from '../src/lsp';
 
+const applyEdits = (
+  text: string,
+  edits: {
+    newText: string;
+    range: {
+      end: { character: number; line: number };
+      start: { character: number; line: number };
+    };
+  }[],
+): string => {
+  const starts = [0];
+  for (const m of text.matchAll(/\r\n|\r|\n/gu)) {
+    starts.push(m.index + m[0].length);
+  }
+  const off = (p: { character: number; line: number }) =>
+    starts[p.line]! + p.character;
+  return [...edits]
+    .sort((a, b) => off(b.range.start) - off(a.range.start))
+    .reduce(
+      (out, e) =>
+        out.slice(0, off(e.range.start)) +
+        e.newText +
+        out.slice(off(e.range.end)),
+      text,
+    );
+};
+
 const sampleManifest = {
   kind: 'northtalk-host-manifest',
   version: '1',
@@ -400,5 +427,253 @@ end go
     const unk = loadDiags.find(d => d.message.includes('unknownName'));
     expect(unk).toBeDefined();
     expect(unk!.range.start).toEqual({ line: 2, character: 12 });
+  });
+
+  test('rename preserves shorthand keys, rejects collisions/keywords/malformed drafts, and updates callers in quick fix', () => {
+    const { request, notify, diagnosticsFor } = createClient();
+
+    // 1. Shorthand map key expands `{price}` -> `{price: fee}`.
+    const shorthandUri = 'file:///workspace/short.nt';
+    const shorthandSrc = `on go() {
+  price = 10
+  tax = 2
+  m = {price}
+  return m.price + price + tax
+}
+`;
+    notify('textDocument/didOpen', {
+      textDocument: { uri: shorthandUri, version: 1, text: shorthandSrc },
+    });
+    const shortRename = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri: shorthandUri },
+      position: { line: 1, character: 3 },
+      newName: 'fee',
+    });
+    const updatedShort = applyEdits(
+      shorthandSrc,
+      shortRename.changes[shorthandUri]!,
+    );
+    expect(updatedShort).toContain('fee = 10');
+    expect(updatedShort).toContain('m = {price: fee}');
+    expect(updatedShort).toContain('return m.price + fee + tax');
+
+    // 2. Collision with existing binding `tax` is rejected.
+    expect(() =>
+      request('textDocument/rename', {
+        textDocument: { uri: shorthandUri },
+        position: { line: 1, character: 3 },
+        newName: 'tax',
+      }),
+    ).toThrow(/already bound/);
+
+    // 3. Compact keyword (`return`) is rejected even for a local variable.
+    expect(() =>
+      request('textDocument/rename', {
+        textDocument: { uri: shorthandUri },
+        position: { line: 1, character: 3 },
+        newName: 'return',
+      }),
+    ).toThrow(/keyword/);
+
+    // 4. Malformed draft disables both prepareRename and rename.
+    const brokenUri = 'file:///workspace/broken.nt';
+    const brokenSrc = `on go() {
+  count = 1
+  say("count") // count
+`;
+    notify('textDocument/didOpen', {
+      textDocument: { uri: brokenUri, version: 1, text: brokenSrc },
+    });
+    expect(
+      request('textDocument/prepareRename', {
+        textDocument: { uri: brokenUri },
+        position: { line: 1, character: 3 },
+      }),
+    ).toBeNull();
+    expect(() =>
+      request('textDocument/rename', {
+        textDocument: { uri: brokenUri },
+        position: { line: 1, character: 3 },
+        newName: 'total',
+      }),
+    ).toThrow(/syntax errors/);
+
+    // 5. Reserved-name quick fix renames declaration AND callers and picks a free suggestion.
+    const qfUri = 'file:///workspace/qf.nt';
+    const qfSrc = `fn addValue(x) {
+  return x
+}
+
+fn add(a, b) {
+  return a + b
+}
+
+on go() {
+  return add(1, 2)
+}
+`;
+    notify('textDocument/didOpen', {
+      textDocument: { uri: qfUri, version: 1, text: qfSrc },
+    });
+    const qfDiags = diagnosticsFor(qfUri);
+    const reservedDiag = qfDiags.find(d => d.code === 'reserved public name')!;
+    const actions = request<
+      {
+        edit: {
+          changes: Record<
+            string,
+            {
+              newText: string;
+              range: {
+                end: { character: number; line: number };
+                start: { character: number; line: number };
+              };
+            }[]
+          >;
+        };
+        title: string;
+      }[]
+    >('textDocument/codeAction', {
+      textDocument: { uri: qfUri },
+      range: reservedDiag.range,
+    });
+    expect(actions).toHaveLength(1);
+    expect(actions[0]!.title).toContain('addValue2');
+    const fixedQf = applyEdits(qfSrc, actions[0]!.edit.changes[qfUri]!);
+    expect(fixedQf).toContain('fn addValue2(a, b) {');
+    expect(fixedQf).toContain('return addValue2(1, 2)');
+  });
+
+  test('renaming and references work cleanly from both .talk callers and .nt Libraries with aliases', () => {
+    const { server, request, notify } = createClient();
+    const libUri = 'file:///workspace/lib.nt';
+    const libSrc = `// line 1 comment
+// line 2 comment
+/// Doubles n.
+fn dbl(n) {
+  return n * 2
+}
+
+fn quad(n) {
+  return dbl(dbl(n))
+}
+`;
+    const talkCallerUri = 'file:///workspace/caller.talk';
+    const talkCallerSrc = `use dbl from lib
+
+on go
+  return dbl(5)
+end go
+`;
+    const aliasedCallerUri = 'file:///workspace/aliased.talk';
+    const aliasedCallerSrc = `use dbl as twice from lib
+
+on go
+  return twice(5)
+end go
+`;
+
+    server.configure({
+      manifest: sampleManifest,
+      sources: [
+        { uri: libUri, text: libSrc, library: 'lib' },
+        { uri: talkCallerUri, text: talkCallerSrc },
+        { uri: aliasedCallerUri, text: aliasedCallerSrc },
+      ],
+    });
+    notify('textDocument/didOpen', {
+      textDocument: { uri: talkCallerUri, version: 1, text: talkCallerSrc },
+    });
+    notify('textDocument/didOpen', {
+      textDocument: { uri: libUri, version: 1, text: libSrc },
+    });
+
+    // 1. References and rename started from `.talk` caller map to authored `.nt` ranges without corrupting comments/body.
+    const refsFromTalk = request<
+      { range: { start: { character: number; line: number } }; uri: string }[]
+    >('textDocument/references', {
+      textDocument: { uri: talkCallerUri },
+      position: { line: 0, character: 5 },
+      context: { includeDeclaration: true },
+    });
+    const libRefs = refsFromTalk
+      .filter(r => r.uri === libUri)
+      .map(r => r.range.start);
+    expect(libRefs).toEqual([
+      { line: 3, character: 3 },
+      { line: 8, character: 9 },
+      { line: 8, character: 13 },
+    ]);
+
+    const renameFromTalk = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri: talkCallerUri },
+      position: { line: 0, character: 5 },
+      newName: 'doubled',
+    });
+    const editedLibFromTalk = applyEdits(
+      libSrc,
+      renameFromTalk.changes[libUri]!,
+    );
+    expect(editedLibFromTalk).toBe(`// line 1 comment
+// line 2 comment
+/// Doubles n.
+fn doubled(n) {
+  return n * 2
+}
+
+fn quad(n) {
+  return doubled(doubled(n))
+}
+`);
+
+    // 2. Rename started from `.nt` Library updates remote import token `dbl` in `use dbl as twice`, leaving alias `twice` intact!
+    const renameFromNt = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri: libUri },
+      position: { line: 3, character: 4 },
+      newName: 'doubled',
+    });
+    const editedAliased = applyEdits(
+      aliasedCallerSrc,
+      renameFromNt.changes[aliasedCallerUri]!,
+    );
+    expect(editedAliased).toBe(`use doubled as twice from lib
+
+on go
+  return twice(5)
+end go
+`);
   });
 });

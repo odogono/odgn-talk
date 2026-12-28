@@ -50,8 +50,11 @@ on start(args, extra) {
 const rate = 0.08 // inline rate
 state total = 0
 
-/* Multi-line
-   block comment */
+/*
+if (a) {
+  b = 1
+}
+*/
 /// Adds an item price.
 fn addPrice(price) {
   // leading inside block
@@ -68,8 +71,11 @@ fn addPrice(price) {
 const rate = 0.08 // inline rate
 state total = 0
 
-/* Multi-line
-  block comment */
+/*
+if (a) {
+  b = 1
+}
+*/
 /// Adds an item price.
 fn addPrice(price) {
   // leading inside block
@@ -79,6 +85,66 @@ fn addPrice(price) {
   // trailing before close
 }
 // EOF comment
+`,
+    );
+  });
+
+  test('preserves quoted map keys, nested trailing comments, and multi-line templates', () => {
+    // Quoted map keys with colons/spaces stay valid and preserve exact keys.
+    const quotedKeys = `const sample = {"x: 1, y": 2, 'first name': 3}
+const multi = {
+  "x: 1, y": 2,
+  'first name': 3
+}
+`;
+    const formattedKeys = assertIdempotent(
+      quotedKeys,
+      `const sample = {"x: 1, y": 2, "first name": 3}
+const multi = {
+  "x: 1, y": 2,
+  "first name": 3,
+}
+`,
+    );
+    const parsedKeys = transpile(formattedKeys);
+    expect(parsedKeys.ok).toBe(true);
+
+    // Nested trailing comments attach to their own element, not the outer sibling.
+    const nested = `on go() {
+  x = [1, [2, // two
+    3]]
+}
+`;
+    assertIdempotent(
+      nested,
+      `on go() {
+  x = [
+    1,
+    [
+      2, // two
+      3,
+    ],
+  ]
+}
+`,
+    );
+
+    // Multi-line backtick templates stay multi-line while formatting hole expressions.
+    const multiTemplate = `on go() {
+  msg = \`
+    hello
+    \${1+2}
+  \`
+}
+`;
+    assertIdempotent(
+      multiTemplate,
+      `on go() {
+  msg = \`
+    hello
+    \${1 + 2}
+  \`
+}
 `,
     );
   });

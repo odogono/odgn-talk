@@ -335,6 +335,10 @@ class Emitter {
   private readonly allNames: Set<string>;
   private readonly publicNames: Set<string>;
   private readonly localRenames: Record<string, string> = {};
+  private readonly bodyLocalRenames: Record<
+    string,
+    Readonly<Record<string, string>>
+  > = {};
   private readonly syntheticLocals: string[] = [];
 
   constructor(
@@ -356,8 +360,18 @@ class Emitter {
     });
   }
 
-  private recordAllocator(allocator: BodyNameAllocator): void {
-    Object.assign(this.localRenames, allocator.getGeneratedToAuthoredRenames());
+  private recordAllocator(
+    allocator: BodyNameAllocator,
+    bodyName?: string,
+  ): void {
+    const renames = allocator.getGeneratedToAuthoredRenames();
+    Object.assign(this.localRenames, renames);
+    if (bodyName && Object.keys(renames).length > 0) {
+      this.bodyLocalRenames[bodyName] = {
+        ...this.bodyLocalRenames[bodyName],
+        ...renames,
+      };
+    }
     for (const name of allocator.getSyntheticNames()) {
       this.syntheticLocals.push(name);
     }
@@ -385,6 +399,7 @@ class Emitter {
         this.emitDeclaration(this.program.declarations[i]!);
       }
       const { source, map } = this.writer.finish(this.filename, {
+        bodyLocalRenames: this.bodyLocalRenames,
         localRenames: this.localRenames,
         syntheticLocals: this.syntheticLocals,
       });
@@ -462,7 +477,7 @@ class Emitter {
       this.writer.write(decl.name, decl.closeBraceSpan);
       this.writer.write('\n');
     });
-    this.recordAllocator(allocator);
+    this.recordAllocator(allocator, decl.name);
   }
 
   /** Whether an IndexExpr itself requires hoisting (for receiver dispatch or index order). */

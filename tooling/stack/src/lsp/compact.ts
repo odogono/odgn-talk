@@ -169,6 +169,7 @@ type CompactOccurrence = {
   readonly end: number;
   readonly isDeclaration: boolean;
   readonly name: string;
+  readonly shorthandKey?: string;
   readonly start: number;
   readonly target: CompactSymbol | null;
 };
@@ -193,6 +194,20 @@ const COMPACT_BODY_KEYWORDS = [
 const COMPACT_ALL_KEYWORDS = new Set([
   ...COMPACT_DECL_KEYWORDS,
   ...COMPACT_BODY_KEYWORDS,
+]);
+const COMPACT_RENAME_FORBIDDEN = new Set([
+  'on',
+  'fn',
+  'state',
+  'const',
+  'return',
+  'throw',
+  'say',
+  'true',
+  'false',
+  'nothing',
+  'div',
+  '_',
 ]);
 
 const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
@@ -270,7 +285,22 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         return;
       case 'MapExpr':
         for (const entry of expr.entries) {
-          visitExpr(entry.value, locals);
+          if (entry.shorthand && entry.value.kind === 'NameExpr') {
+            const target =
+              locals.get(entry.value.name) ??
+              topLevel.get(entry.value.name) ??
+              null;
+            occurrences.push({
+              name: entry.value.name,
+              start: entry.value.span.start.offset,
+              end: entry.value.span.end.offset,
+              isDeclaration: false,
+              shorthandKey: entry.key,
+              target,
+            });
+          } else {
+            visitExpr(entry.value, locals);
+          }
         }
         return;
       case 'UnaryExpr':
@@ -501,6 +531,122 @@ const indexOf = (analysis: Analysis): CompactIndex =>
   analysis.compact?.program
     ? buildAstIndex(analysis.document.text, analysis.compact.program)
     : buildFallbackIndex(analysis.document.text);
+
+/**
+ * Authored occurrences of an exported declaration (`fn` or `const`) inside a
+ * `.nt` Library, used by `.talk` callers for `references` and `rename`.
+ * Returns `null` when the `.nt` Library has syntax errors (no reliable AST).
+ */
+export const compactLibraryOccurrences = (
+  analysis: Analysis,
+  exportName: string,
+):
+  | {
+      declaration: boolean;
+      end: number;
+      shorthandKey?: string;
+      start: number;
+    }[]
+  | null => {
+  if (!analysis.compact?.program) {
+    return null;
+  }
+  const index = buildAstIndex(analysis.document.text, analysis.compact.program);
+  const target = index.symbols.find(
+    s => (s.kind === 'fn' || s.kind === 'const') && s.name === exportName,
+  );
+  if (!target) {
+    return [];
+  }
+  return index.occurrences
+    .filter(o => o.target === target)
+    .map(o => ({
+      start: o.start,
+      end: o.end,
+      declaration: o.isDeclaration,
+      ...(o.shorthandKey === undefined ? {} : { shorthandKey: o.shorthandKey }),
+    }));
+};
+
+/** Checks whether renaming `target` in `index` to `newName` would capture or collide with an existing binding. */
+const hasCompactScopeConflict = (
+  index: CompactIndex,
+  target: CompactSymbol,
+  newName: string,
+): boolean => {
+  const isTopLevel =
+    target.kind === 'fn' ||
+    target.kind === 'on' ||
+    target.kind === 'state' ||
+    target.kind === 'const';
+  if (isTopLevel) {
+    if (
+      index.symbols.some(
+        s =>
+          s !== target &&
+          s.name === newName &&
+          (s.kind === 'fn' ||
+            s.kind === 'on' ||
+            s.kind === 'state' ||
+            s.kind === 'const'),
+      )
+    ) {
+      return true;
+    }
+    const refOffsets = index.occurrences
+      .filter(o => o.target === target && !o.isDeclaration)
+      .map(o => o.start);
+    return index.symbols.some(
+      s =>
+        (s.kind === 'local' || s.kind === 'param') &&
+        s.name === newName &&
+        refOffsets.some(pos => s.scopeStart <= pos && pos <= s.scopeEnd),
+    );
+  }
+  if (
+    index.symbols.some(
+      s =>
+        s !== target &&
+        s.name === newName &&
+        s.scopeStart === target.scopeStart &&
+        s.scopeEnd === target.scopeEnd,
+    )
+  ) {
+    return true;
+  }
+  return index.occurrences.some(
+    o =>
+      o.target !== target &&
+      o.name === newName &&
+      target.scopeStart <= o.start &&
+      o.start <= target.scopeEnd,
+  );
+};
+
+/** Whether renaming a `.nt` Library export to `newName` is disallowed or conflicts inside that Library. */
+export const compactLibraryRenameError = (
+  analysis: Analysis,
+  exportName: string,
+  newName: string,
+): string | null => {
+  if (!analysis.compact?.program) {
+    return `Cannot rename inside ${analysis.document.uri} while it has syntax errors`;
+  }
+  if (
+    COMPACT_RENAME_FORBIDDEN.has(newName) ||
+    NORTHTALK_RESERVED.has(newName)
+  ) {
+    return `Public name '${newName}' conflicts with a Compact or NorthTalk reserved word`;
+  }
+  const index = buildAstIndex(analysis.document.text, analysis.compact.program);
+  const target = index.symbols.find(
+    s => (s.kind === 'fn' || s.kind === 'const') && s.name === exportName,
+  );
+  if (target && hasCompactScopeConflict(index, target, newName)) {
+    return `The name ${newName} is already bound in ${analysis.document.uri}`;
+  }
+  return null;
+};
 
 const isWordChar = (ch: string | undefined): boolean =>
   ch !== undefined && /[A-Za-z0-9_]/u.test(ch);
@@ -857,6 +1003,87 @@ export const compactDefinition = (
   return null;
 };
 
+type TalkImportHit = {
+  readonly analysis: Analysis;
+  readonly end: number;
+  readonly isAliasedUse: boolean;
+  readonly isShorthand: boolean;
+  readonly start: number;
+};
+
+/** Finds `.talk` occurrences referencing `exportName` from `.nt` Library `libName` (respecting ADR 0201 aliases). */
+const talkImporterHits = (
+  analyses: WorkspaceSnapshot,
+  libAnalysis: Analysis,
+  libName: string,
+  exportName: string,
+): TalkImportHit[] => {
+  const hits: TalkImportHit[] = [];
+  for (const other of analyses.values()) {
+    if (other === libAnalysis || other.compact) {
+      continue;
+    }
+    const isShorthandAt = (start: number, end: number) =>
+      other.nodes.some(
+        n =>
+          (n.rule === 'Map' ||
+            (n.rule === 'PatternPrimary' &&
+              n.children[0]?.kind === 'token' &&
+              n.children[0].text === '{')) &&
+          n.children.some(
+            c =>
+              c.kind === 'node' &&
+              c.rule === 'Name' &&
+              c.span.start === start &&
+              c.span.end === end,
+          ),
+      );
+    for (const n of other.names) {
+      if (
+        n.binding?.importedFrom?.library === libName &&
+        n.binding.importedFrom.name === exportName
+      ) {
+        const aliased = n.binding.name !== n.binding.importedFrom.name;
+        hits.push({
+          analysis: other,
+          start: n.span.start,
+          end: n.span.end,
+          isAliasedUse: aliased,
+          isShorthand: isShorthandAt(n.span.start, n.span.end),
+        });
+        continue;
+      }
+      if (n.role === 'import' && n.text === exportName && !n.binding) {
+        const item = other.nodes.find(
+          node =>
+            node.rule === 'UseItem' &&
+            node.span.start <= n.span.start &&
+            n.span.end <= node.span.end,
+        );
+        const imported =
+          item &&
+          other.names.find(
+            cand =>
+              item.span.start <= cand.span.start &&
+              cand.span.end <= item.span.end &&
+              cand.binding?.importedFrom?.library === libName &&
+              cand.binding.importedFrom.name === exportName,
+          );
+        if (imported) {
+          hits.push({
+            analysis: other,
+            start: n.span.start,
+            end: n.span.end,
+            isAliasedUse: false,
+            isShorthand: false,
+          });
+        }
+      }
+    }
+  }
+  return hits;
+};
+
 export const compactReferences = (
   analyses: WorkspaceSnapshot,
   analysis: Analysis,
@@ -883,27 +1110,21 @@ export const compactReferences = (
       range: rangeAt(text, o.start, o.end),
     }));
 
-  // If this is a `.nt` Library export, also include references from `.talk` consumers.
   if (
     analysis.document.library &&
     (target.kind === 'fn' || target.kind === 'const')
   ) {
-    const libName = analysis.document.library;
-    for (const other of analyses.values()) {
-      if (other === analysis || other.compact) {
-        continue;
-      }
-      for (const n of other.names) {
-        if (
-          n.binding?.importedFrom?.library === libName &&
-          n.binding.importedFrom.name === target.name
-        ) {
-          out.push({
-            uri: other.document.uri,
-            range: rangeAt(other.document.text, n.span.start, n.span.end),
-          });
-        }
-      }
+    const hits = talkImporterHits(
+      analyses,
+      analysis,
+      analysis.document.library,
+      target.name,
+    );
+    for (const hit of hits) {
+      out.push({
+        uri: hit.analysis.document.uri,
+        range: rangeAt(hit.analysis.document.text, hit.start, hit.end),
+      });
     }
   }
   return out;
@@ -927,12 +1148,15 @@ export const compactPrepareRename = (
   analysis: Analysis,
   offset: number,
 ): { placeholder: string; range: Range } | null => {
+  if (!analysis.compact?.program) {
+    return null;
+  }
   const text = analysis.document.text;
   const word = wordAt(text, offset);
   if (!word || memberAccessBefore(text, word.start)) {
     return null;
   }
-  const index = indexOf(analysis);
+  const index = buildAstIndex(text, analysis.compact.program);
   const occ = index.occurrences.find(o => o.start <= offset && offset <= o.end);
   if (!occ?.target) {
     return null;
@@ -943,48 +1167,133 @@ export const compactPrepareRename = (
   };
 };
 
-export const compactRename = (
+const renameCompactSymbol = (
   analyses: WorkspaceSnapshot,
   analysis: Analysis,
-  offset: number,
+  index: CompactIndex,
+  target: CompactSymbol,
   newName: string,
 ): { changes: Record<string, TextEdit[]> } => {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(newName)) {
     throw new RpcError(-32_602, `Invalid identifier: ${newName}`);
   }
-  const index = indexOf(analysis);
-  const occ = index.occurrences.find(o => o.start <= offset && offset <= o.end);
-  const target = occ?.target;
-  if (!target) {
-    throw new RpcError(-32_602, 'Nothing to rename at this position');
+  if (COMPACT_RENAME_FORBIDDEN.has(newName)) {
+    throw new RpcError(
+      -32_602,
+      `Name '${newName}' is a Compact keyword and cannot be used as an identifier`,
+    );
   }
   const isPublicDecl =
     target.kind === 'fn' ||
     target.kind === 'on' ||
     target.kind === 'state' ||
     target.kind === 'const';
-  if (isPublicDecl && (newName === '_' || NORTHTALK_RESERVED.has(newName))) {
+  if (isPublicDecl && NORTHTALK_RESERVED.has(newName)) {
     throw new RpcError(
       -32_602,
       `Public name '${newName}' conflicts with a NorthTalk reserved word`,
     );
   }
-  const locations = compactReferences(analyses, analysis, offset, true);
-  const changes: Record<string, TextEdit[]> = {};
-  for (const loc of locations) {
-    const list = (changes[loc.uri] ??= []);
-    list.push({ range: loc.range, newText: newName });
+  if (hasCompactScopeConflict(index, target, newName)) {
+    throw new RpcError(-32_602, `The name ${newName} is already bound`);
   }
+
+  const text = analysis.document.text;
+  const changes: Record<string, TextEdit[]> = {};
+  const addEdit = (uri: string, edit: TextEdit) => {
+    const list = (changes[uri] ??= []);
+    if (
+      !list.some(
+        e =>
+          e.range.start.line === edit.range.start.line &&
+          e.range.start.character === edit.range.start.character,
+      )
+    ) {
+      list.push(edit);
+    }
+  };
+
+  for (const o of index.occurrences) {
+    if (o.target !== target) {
+      continue;
+    }
+    addEdit(analysis.document.uri, {
+      range: rangeAt(text, o.start, o.end),
+      newText: o.shorthandKey ? `${o.shorthandKey}: ${newName}` : newName,
+    });
+  }
+
+  if (
+    analysis.document.library &&
+    (target.kind === 'fn' || target.kind === 'const')
+  ) {
+    const libName = analysis.document.library;
+    const hits = talkImporterHits(analyses, analysis, libName, target.name);
+    for (const hit of hits) {
+      if (hit.isAliasedUse) {
+        continue;
+      }
+      const binding = hit.analysis.names.find(
+        n => n.span.start === hit.start && n.span.end === hit.end,
+      )?.binding;
+      if (binding) {
+        const conflict = hit.analysis.checked.tree.scopes
+          .flatMap(s => s.bindings)
+          .some(b => b.name === newName && b.span && b !== binding);
+        if (conflict) {
+          throw new RpcError(
+            -32_602,
+            `The name ${newName} is already bound in ${hit.analysis.document.uri}`,
+          );
+        }
+      }
+      const old = hit.analysis.document.text.slice(hit.start, hit.end);
+      addEdit(hit.analysis.document.uri, {
+        range: rangeAt(hit.analysis.document.text, hit.start, hit.end),
+        newText: hit.isShorthand ? `${old}: ${newName}` : newName,
+      });
+    }
+  }
+
   return { changes };
 };
 
-export const compactCodeActions = (analysis: Analysis, selection: Range) => {
+export const compactRename = (
+  analyses: WorkspaceSnapshot,
+  analysis: Analysis,
+  offset: number,
+  newName: string,
+): { changes: Record<string, TextEdit[]> } => {
+  if (!analysis.compact?.program) {
+    throw new RpcError(
+      -32_602,
+      'Cannot rename while the document has syntax errors',
+    );
+  }
+  const index = buildAstIndex(analysis.document.text, analysis.compact.program);
+  const occ = index.occurrences.find(o => o.start <= offset && offset <= o.end);
+  const target = occ?.target;
+  if (!target) {
+    throw new RpcError(-32_602, 'Nothing to rename at this position');
+  }
+  return renameCompactSymbol(analyses, analysis, index, target, newName);
+};
+
+export const compactCodeActions = (
+  analyses: WorkspaceSnapshot,
+  analysis: Analysis,
+  selection: Range,
+) => {
   const actions: {
     diagnostics: LspDiagnostic[];
     edit: { changes: Record<string, TextEdit[]> };
     kind: string;
     title: string;
   }[] = [];
+  const program = analysis.compact?.program;
+  const index = program
+    ? buildAstIndex(analysis.document.text, program)
+    : undefined;
   for (const diag of analysis.diagnostics) {
     if (
       diag.code !== 'reserved public name' ||
@@ -997,17 +1306,56 @@ export const compactCodeActions = (analysis: Analysis, selection: Range) => {
       continue;
     }
     const reserved = match[1]!;
-    const suggestion = suggestPublicName(reserved);
-    actions.push({
-      title: `Rename '${reserved}' to '${suggestion}'`,
-      kind: 'quickfix',
-      diagnostics: [diag],
-      edit: {
-        changes: {
-          [analysis.document.uri]: [{ range: diag.range, newText: suggestion }],
+    const base = suggestPublicName(reserved);
+    const declSymbol = index?.symbols.find(
+      s =>
+        s.name === reserved &&
+        (s.kind === 'fn' ||
+          s.kind === 'on' ||
+          s.kind === 'state' ||
+          s.kind === 'const') &&
+        rangeAt(analysis.document.text, s.span.start, s.span.end).start.line ===
+          diag.range.start.line,
+    );
+    if (index && declSymbol) {
+      let chosen = base;
+      let edit: { changes: Record<string, TextEdit[]> } | undefined;
+      for (let suffix = 1; suffix <= 50; suffix++) {
+        const candidate = suffix === 1 ? base : `${base}${suffix}`;
+        try {
+          edit = renameCompactSymbol(
+            analyses,
+            analysis,
+            index,
+            declSymbol,
+            candidate,
+          );
+          chosen = candidate;
+          break;
+        } catch {
+          /* Try the next free name. */
+        }
+      }
+      if (edit) {
+        actions.push({
+          title: `Rename '${reserved}' to '${chosen}'`,
+          kind: 'quickfix',
+          diagnostics: [diag],
+          edit,
+        });
+      }
+    } else {
+      actions.push({
+        title: `Rename '${reserved}' to '${base}'`,
+        kind: 'quickfix',
+        diagnostics: [diag],
+        edit: {
+          changes: {
+            [analysis.document.uri]: [{ range: diag.range, newText: base }],
+          },
         },
-      },
-    });
+      });
+    }
   }
   return actions;
 };

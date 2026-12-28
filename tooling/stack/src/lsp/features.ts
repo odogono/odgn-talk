@@ -47,7 +47,11 @@ import {
   type Location,
   type TextEdit,
 } from './protocol';
-import { mapGeneratedToLspRange } from './compact';
+import {
+  compactLibraryOccurrences,
+  compactLibraryRenameError,
+  mapGeneratedToLspRange,
+} from './compact';
 import {
   askWordOf,
   commandSelectors,
@@ -197,11 +201,33 @@ type Occurrence = {
   analysis: Analysis;
   declaration: boolean;
   end: number;
+  shorthandKey?: string;
   start: number;
 };
 const occurrences = (all: Map<string, Analysis>, key: string): Occurrence[] => {
   const out: Occurrence[] = [];
+  const libMatch = /^library:([^:]+):(.+)$/u.exec(key);
   for (const analysis of all.values()) {
+    if (analysis.compact) {
+      if (libMatch && analysis.document.library === libMatch[1]) {
+        const authored = compactLibraryOccurrences(analysis, libMatch[2]!);
+        if (authored) {
+          for (const occ of authored) {
+            out.push({
+              analysis,
+              start: occ.start,
+              end: occ.end,
+              declaration: occ.declaration,
+              alias: null,
+              ...(occ.shorthandKey === undefined
+                ? {}
+                : { shorthandKey: occ.shorthandKey }),
+            });
+          }
+        }
+      }
+      continue;
+    }
     for (const name of analysis.names) {
       if (targetKey(analysis, name) === key) {
         out.push({
@@ -323,8 +349,38 @@ export const rename = (
     }
   }
   const changes: Record<string, TextEdit[]> = {};
+  const libMatch = /^library:([^:]+):(.+)$/u.exec(key);
   for (const occurrence of selected) {
     const doc = occurrence.analysis;
+    if (doc.compact) {
+      if (libMatch && doc.document.library === libMatch[1]) {
+        const problem = compactLibraryRenameError(doc, libMatch[2]!, newName);
+        if (problem) {
+          throw new RpcError(-32_602, problem);
+        }
+      }
+      const edits = (changes[doc.document.uri] ??= []);
+      const editRange = rangeAt(
+        doc.document.text,
+        occurrence.start,
+        occurrence.end,
+      );
+      if (
+        !edits.some(
+          e =>
+            e.range.start.line === editRange.start.line &&
+            e.range.start.character === editRange.start.character,
+        )
+      ) {
+        edits.push({
+          range: editRange,
+          newText: occurrence.shorthandKey
+            ? `${occurrence.shorthandKey}: ${newName}`
+            : newName,
+        });
+      }
+      continue;
+    }
     const scopes = new Set<number>();
     let scope = doc.nodes
       .filter(

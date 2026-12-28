@@ -21,8 +21,10 @@ const usage = `Usage:
   northtalk [repl] [--transcript <file>]   start a REPL session
   northtalk replay <transcript> [--trace <file>]
                                           replay a Session Transcript
-  northtalk fmt [--check] <file>…          format in place, or check layout
-  northtalk fmt [--check] -                read source from stdin
+  northtalk fmt [--check] [--syntax talk|compact] [--stdin-filename <file>] <file>…
+                                          format in place, or check layout
+  northtalk fmt [--check] [--syntax talk|compact] [--stdin-filename <file>] -
+                                          read source from stdin
   northtalk lint [--manifest <file>] <file>...
                                           print Lints
   northtalk test [--manifest <file>] [--only <text>] [--seed <n>] [--trials <n>] [<path>…]
@@ -62,6 +64,8 @@ const optionValues = new Map([
   ['--only', 'some text'],
   ['--replay', 'the <test>:<choices> a failure printed'],
   ['--seed', 'a whole number'],
+  ['--stdin-filename', 'a filename'],
+  ['--syntax', 'talk or compact'],
   ['--trials', 'a whole number'],
 ]);
 
@@ -153,6 +157,15 @@ const main = async (args: string[]): Promise<number> => {
     return repl({ transcript });
   }
   if (command === 'fmt') {
+    const syntaxArg = option('--syntax');
+    const stdinFilename = option('--stdin-filename');
+    if (
+      syntaxArg !== undefined &&
+      syntaxArg !== 'talk' &&
+      syntaxArg !== 'compact'
+    ) {
+      throw new Error(`--syntax must be talk or compact, not ${syntaxArg}`);
+    }
     const check = rest.includes('--check');
     const files = rest.filter(arg => arg !== '--check');
     if (
@@ -162,7 +175,10 @@ const main = async (args: string[]): Promise<number> => {
     ) {
       throw new Error(usage);
     }
-    return format(files, check);
+    return format(files, check, {
+      ...(syntaxArg === undefined ? {} : { syntax: syntaxArg }),
+      ...(stdinFilename === undefined ? {} : { stdinFilename }),
+    });
   }
   if (command === 'lint') {
     const manifest = option('--manifest');

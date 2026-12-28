@@ -100,27 +100,41 @@ const collectComments = (
   }
 };
 
-/** Re-indents a multi-line block comment to sit cleanly at `depth`. */
+/** Re-indents a multi-line block comment to sit cleanly at `depth`, preserving relative indentation. */
 const formatBlockComment = (raw: string, depth: number): string => {
   if (!raw.includes('\n') && !raw.includes('\r')) {
-    return raw;
+    return raw.trimEnd();
   }
   const lines = raw.replaceAll(/\r\n?/gu, '\n').split('\n');
   const pad = indent(depth);
-  return lines
-    .map((line, i) => {
-      if (i === 0) {
-        return line.trimEnd();
-      }
-      const trimmed = line.trim();
-      if (!trimmed) {
+  const tail = lines.slice(1);
+  const nonEmptyTail = tail.filter(line => line.trim().length > 0);
+  const allStarred =
+    nonEmptyTail.length > 0 &&
+    nonEmptyTail.every(line => line.trimStart().startsWith('*'));
+  if (allStarred) {
+    return [
+      lines[0]!.trimEnd(),
+      ...tail.map(line => {
+        const trimmed = line.trim();
+        return trimmed ? `${pad} ${trimmed}` : '';
+      }),
+    ].join('\n');
+  }
+  const commonIndent = nonEmptyTail.reduce((min, line) => {
+    const spaces = /^[ \t]*/u.exec(line)![0].length;
+    return Math.min(min, spaces);
+  }, Infinity);
+  const strip = Number.isFinite(commonIndent) ? commonIndent : 0;
+  return [
+    lines[0]!.trimEnd(),
+    ...tail.map(line => {
+      if (!line.trim()) {
         return '';
       }
-      return trimmed.startsWith('*')
-        ? `${pad} ${trimmed}`
-        : `${pad}  ${trimmed}`;
-    })
-    .join('\n');
+      return `${pad}${line.slice(strip).trimEnd()}`;
+    }),
+  ].join('\n');
 };
 
 class CompactFormatter {
@@ -175,7 +189,11 @@ class CompactFormatter {
 
       this.emitCommentsBefore(declStartOffset, declStartLine, 0, out);
       this.emitDeclaration(decl, out);
-      this.attachTrailingComment(decl.span.end.line, out);
+      const nextDecl = decls[i + 1];
+      const nextDeclOffset = nextDecl
+        ? (nextDecl.docs[0]?.span.start.offset ?? nextDecl.span.start.offset)
+        : undefined;
+      this.attachTrailingComment(decl.span.end.line, out, nextDeclOffset);
     }
 
     // Emit any remaining comments after the last declaration (or in a comment-only file).
@@ -271,9 +289,16 @@ class CompactFormatter {
     }
   }
 
-  private attachTrailingComment(line: number, out: string[]): void {
+  private attachTrailingComment(
+    line: number,
+    out: string[],
+    beforeOffset?: number,
+  ): void {
     while (this.commentCursor < this.comments.length) {
       const comment = this.comments[this.commentCursor]!;
+      if (comment.span.start.offset >= (beforeOffset ?? Infinity)) {
+        break;
+      }
       if (comment.span.start.line !== line) {
         break;
       }
@@ -315,9 +340,12 @@ class CompactFormatter {
     // Attach any comment on the same line as `{`.
     const openBraceLine =
       decl.params.at(-1)?.span.end.line ?? decl.nameSpan.end.line;
-    this.attachTrailingComment(openBraceLine, out);
+    const firstStmtOffset =
+      decl.body[0]?.span.start.offset ?? decl.closeBraceSpan.start.offset;
+    this.attachTrailingComment(openBraceLine, out, firstStmtOffset);
     let prevStmtEndLine: number | undefined;
-    for (const stmt of decl.body) {
+    for (let i = 0; i < decl.body.length; i++) {
+      const stmt = decl.body[i]!;
       const nextComment = this.peekBefore(stmt.span.start.offset);
       const nextStartLine = nextComment
         ? nextComment.span.start.line
@@ -335,7 +363,9 @@ class CompactFormatter {
         out,
       );
       this.emitStatement(stmt, 1, out);
-      this.attachTrailingComment(stmt.span.end.line, out);
+      const nextStmtOffset =
+        decl.body[i + 1]?.span.start.offset ?? decl.closeBraceSpan.start.offset;
+      this.attachTrailingComment(stmt.span.end.line, out, nextStmtOffset);
       prevStmtEndLine = stmt.span.end.line;
     }
     // Emit any dangling comments inside the block before `}`.
@@ -401,6 +431,21 @@ class CompactFormatter {
           ? this.source.slice(expr.span.start.offset, expr.span.end.offset)
           : encodeCompactDoubleString(expr.value);
       case 'TemplateExpr': {
+        if (expr.span.start.line < expr.span.end.line) {
+          // Preserve multi-line template layout and margin-stripped lines,
+          // formatting only the expressions inside `${…}` holes.
+          let out = '';
+          let cursor = expr.span.start.offset;
+          for (const part of expr.parts) {
+            if (part.kind === 'expr') {
+              out += this.source.slice(cursor, part.span.start.offset);
+              out += `\${${this.formatExpr(part.expr, depth)}}`;
+              cursor = part.span.end.offset;
+            }
+          }
+          out += this.source.slice(cursor, expr.span.end.offset);
+          return out;
+        }
         let out = '`';
         for (const part of expr.parts) {
           out +=
@@ -433,7 +478,7 @@ class CompactFormatter {
           const items = expr.entries.map(entry =>
             entry.shorthand
               ? entry.key
-              : `${entry.key}: ${this.formatExpr(entry.value, depth)}`,
+              : `${this.formatMapKey(entry)}: ${this.formatExpr(entry.value, depth)}`,
           );
           return `{${items.join(', ')}}`;
         }
@@ -483,6 +528,18 @@ class CompactFormatter {
     return lines.join('\n');
   }
 
+  private formatMapKey(entry: {
+    readonly key: string;
+    readonly keySpan: Span;
+  }): string {
+    const first = this.source[entry.keySpan.start.offset];
+    const wasQuoted = first === '"' || first === "'";
+    if (wasQuoted || !/^[A-Z_a-z]\w*$/u.test(entry.key)) {
+      return encodeCompactDoubleString(entry.key);
+    }
+    return entry.key;
+  }
+
   private formatMultilineList(
     elements: readonly CompactExpr[],
     span: Span,
@@ -490,7 +547,8 @@ class CompactFormatter {
   ): string {
     const lines = ['['];
     const itemDepth = depth + 1;
-    for (const el of elements) {
+    for (let i = 0; i < elements.length; i++) {
+      const el = elements[i]!;
       this.emitCommentsBefore(
         el.span.start.offset,
         el.span.start.line,
@@ -498,7 +556,8 @@ class CompactFormatter {
         lines,
       );
       lines.push(`${indent(itemDepth)}${this.formatExpr(el, itemDepth)},`);
-      this.attachTrailingComment(el.span.end.line, lines);
+      const nextOffset = elements[i + 1]?.span.start.offset ?? span.end.offset;
+      this.attachTrailingComment(el.span.end.line, lines, nextOffset);
     }
     this.emitCommentsBefore(span.end.offset, span.end.line, itemDepth, lines);
     lines.push(`${indent(depth)}]`);
@@ -508,6 +567,7 @@ class CompactFormatter {
   private formatMultilineMap(
     entries: readonly {
       readonly key: string;
+      readonly keySpan: Span;
       readonly shorthand: boolean;
       readonly span: Span;
       readonly value: CompactExpr;
@@ -517,7 +577,8 @@ class CompactFormatter {
   ): string {
     const lines = ['{'];
     const itemDepth = depth + 1;
-    for (const entry of entries) {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!;
       this.emitCommentsBefore(
         entry.span.start.offset,
         entry.span.start.line,
@@ -526,9 +587,10 @@ class CompactFormatter {
       );
       const rendered = entry.shorthand
         ? entry.key
-        : `${entry.key}: ${this.formatExpr(entry.value, itemDepth)}`;
+        : `${this.formatMapKey(entry)}: ${this.formatExpr(entry.value, itemDepth)}`;
       lines.push(`${indent(itemDepth)}${rendered},`);
-      this.attachTrailingComment(entry.span.end.line, lines);
+      const nextOffset = entries[i + 1]?.span.start.offset ?? span.end.offset;
+      this.attachTrailingComment(entry.span.end.line, lines, nextOffset);
     }
     this.emitCommentsBefore(span.end.offset, span.end.line, itemDepth, lines);
     lines.push(`${indent(depth)}}`);
@@ -542,7 +604,8 @@ class CompactFormatter {
   ): string {
     const lines = ['('];
     const itemDepth = depth + 1;
-    for (const arg of args) {
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]!;
       this.emitCommentsBefore(
         arg.span.start.offset,
         arg.span.start.line,
@@ -550,7 +613,8 @@ class CompactFormatter {
         lines,
       );
       lines.push(`${indent(itemDepth)}${this.formatExpr(arg, itemDepth)},`);
-      this.attachTrailingComment(arg.span.end.line, lines);
+      const nextOffset = args[i + 1]?.span.start.offset ?? span.end.offset;
+      this.attachTrailingComment(arg.span.end.line, lines, nextOffset);
     }
     this.emitCommentsBefore(span.end.offset, span.end.line, itemDepth, lines);
     lines.push(`${indent(depth)})`);

@@ -17,6 +17,10 @@ export type SourceMapping = {
 };
 
 export type CompactSourceMap = {
+  /** Per-body (`on`/`fn` name) generated local -> authored Compact name map. */
+  readonly bodyLocalRenames?: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
   readonly filename?: string;
   /** Generated local name -> authored Compact name (for renamed reserved words). */
   readonly localRenames?: Readonly<Record<string, string>>;
@@ -28,6 +32,9 @@ export type CompactSourceMap = {
 };
 
 export type SourceMapMetadata = {
+  readonly bodyLocalRenames?: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
   readonly localRenames?: Readonly<Record<string, string>>;
   readonly syntheticLocals?: readonly string[];
 };
@@ -75,14 +82,24 @@ export const createSourceMap = (
   filename?: string,
   meta?: SourceMapMetadata,
 ): CompactSourceMap => {
+  const sortRecord = (
+    record: Readonly<Record<string, string>>,
+  ): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
   const localRenames =
     meta?.localRenames && Object.keys(meta.localRenames).length > 0
-      ? Object.fromEntries(
-          Object.entries(meta.localRenames).sort(([a], [b]) =>
-            a < b ? -1 : a > b ? 1 : 0,
-          ),
-        )
+      ? sortRecord(meta.localRenames)
       : undefined;
+  const bodyEntries = meta?.bodyLocalRenames
+    ? Object.entries(meta.bodyLocalRenames)
+        .filter(([, renames]) => Object.keys(renames).length > 0)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([body, renames]) => [body, sortRecord(renames)] as const)
+    : [];
+  const bodyLocalRenames =
+    bodyEntries.length > 0 ? Object.fromEntries(bodyEntries) : undefined;
   const syntheticLocals =
     meta?.syntheticLocals && meta.syntheticLocals.length > 0
       ? [...new Set(meta.syntheticLocals)].sort()
@@ -92,6 +109,7 @@ export const createSourceMap = (
     transpilerVersion: TRANSPILER_VERSION,
     ...(filename === undefined ? {} : { filename }),
     ...(localRenames === undefined ? {} : { localRenames }),
+    ...(bodyLocalRenames === undefined ? {} : { bodyLocalRenames }),
     ...(syntheticLocals === undefined ? {} : { syntheticLocals }),
     mappings,
   };
@@ -108,6 +126,44 @@ export const authoredLocalName = (
   map: CompactSourceMap,
   generatedName: string,
 ): string => map.localRenames?.[generatedName] ?? generatedName;
+
+/**
+ * Resolves the generated -> authored local rename map for a single paused
+ * frame. Prefers live local names in that frame and the frame's body-scoped
+ * rename table so two handlers/functions that both bind the same reserved
+ * word (for example `add` -> `_nt_add` and `_nt_add_1`) never clobber each
+ * other when translating watches.
+ */
+export const frameLocalRenames = (
+  map: CompactSourceMap,
+  handler?: string,
+  frameLocalNames?: Iterable<string>,
+): Readonly<Record<string, string>> | undefined => {
+  const bodyRenames = handler ? map.bodyLocalRenames?.[handler] : undefined;
+  if (frameLocalNames !== undefined) {
+    const out: Record<string, string> = {};
+    const boundAuthored = new Set<string>();
+    if (map.localRenames) {
+      for (const generated of frameLocalNames) {
+        const authored = map.localRenames[generated];
+        if (authored !== undefined) {
+          out[generated] = authored;
+          boundAuthored.add(authored);
+        }
+      }
+    }
+    if (bodyRenames) {
+      for (const [generated, authored] of Object.entries(bodyRenames)) {
+        if (!boundAuthored.has(authored)) {
+          out[generated] = authored;
+          boundAuthored.add(authored);
+        }
+      }
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  }
+  return bodyRenames ?? map.localRenames;
+};
 
 /**
  * Maps an authored `.nt` 1-based `(line, col?)` position forward to the

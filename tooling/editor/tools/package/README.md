@@ -31,8 +31,9 @@ if (spec) {
 
 ## Exports
 
-- **`northtalk()`:** the language, highlighting and theme, as one extension.
-- **`northtalkLanguage`, `northtalkHighlighting`, `northtalkTheme`:** the same pieces, to use or replace one at a time.
+- **`northtalk()`:** the language, highlighting and theme for `.talk` source, as one extension.
+- **`northtalkCompact()`:** the language, highlighting and theme for NorthTalk Compact (`.nt`) source, as one extension.
+- **`northtalkLanguage`, `northtalkCompactLanguage`, `northtalkHighlighting`, `northtalkTheme`:** the same pieces, to use or replace one at a time.
 - **`diagnosticsSpec(state, diagnostics, options?)`:** a transaction that replaces the field's diagnostics. Each diagnostic has a zero-based `range` in UTF-16 columns and a `message`, and optionally a `severity` (1 error, the default, 2 warning, 3 information, 4 hint), a `code` and a `source`, as in LSP. Pass `checked`, the text you checked, and it returns `null` when the field has changed since, so late results never land on the wrong characters. Pass `actions` to offer quick fixes.
 - **`offsetOf`, `positionOf`:** convert between a document offset and an LSP position.
 

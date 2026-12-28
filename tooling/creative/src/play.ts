@@ -1677,7 +1677,7 @@ export class PlaySession {
         }
         this.#loaded();
       } catch (error) {
-        this.#punchFailed(error, authored);
+        this.#punchFailed(error, authored, undefined, prepared.map);
         continue;
       }
       for (const problem of patternProblems(talkSource, patternNames)) {
@@ -1731,7 +1731,7 @@ export class PlaySession {
       }
       this.#loaded();
     } catch (error) {
-      this.#punchFailed(error, this.project, library);
+      this.#punchFailed(error, this.project, library, compiled.maps.get(name));
       return;
     }
     if (library.id !== undefined) {
@@ -1751,6 +1751,7 @@ export class PlaySession {
     error: unknown,
     owner: DeepReadonly<ScriptOwner>,
     library?: DeepReadonly<ProjectLibrary>,
+    candidateMap?: CompactSourceMap,
   ): void {
     const target = library
       ? { target: { kind: 'library' as const, library } }
@@ -1758,16 +1759,20 @@ export class PlaySession {
     if (error instanceof LoadError) {
       for (const diagnostic of error.diagnostics) {
         const importer = this.#owners.get(diagnostic.unit);
+        const map = importer
+          ? this.#sourceMaps.get(diagnostic.unit)
+          : candidateMap;
+        const line = mapCompactLine(map, diagnostic.line, diagnostic.col);
         this.problems.push(
           importer
             ? {
                 owner: this.#authored.get(importer)!,
-                line: diagnostic.line,
+                line,
                 message: diagnostic.code,
               }
             : {
                 owner,
-                line: diagnostic.line,
+                line,
                 message: diagnostic.code,
                 ...target,
               },

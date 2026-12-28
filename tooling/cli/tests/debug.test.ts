@@ -419,3 +419,77 @@ test('debug CLI supports .nt breakpoints, watches, Fix and Continue, and raw Tra
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('debug CLI maps .nt Core load, reload, and unpaused runtime error positions to authored lines', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'northtalk-debug-nt-err-'));
+  try {
+    // 1. Initial Core LoadError (duplicate constant shifted by comments).
+    const dupFile = join(dir, 'dup.nt');
+    writeFileSync(
+      dupFile,
+      [
+        '// comment 1',
+        '// comment 2',
+        'const dup = 1',
+        'const dup = 2',
+        'on go() {',
+        '  return dup',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    const badLoad = Bun.spawnSync([process.execPath, main, 'debug', dupFile], {
+      stdin: new Uint8Array(),
+    });
+    expect(badLoad.exitCode).toBe(2);
+    expect(badLoad.stderr.toString()).toContain(`${dupFile}:4:`);
+
+    // 2. Runtime error with :errors off reports authored `.nt` line 5 (not generated line 3).
+    const errFile = join(dir, 'boom.nt');
+    writeFileSync(
+      errFile,
+      [
+        '// shift 1',
+        '// shift 2',
+        'on go() {',
+        '  x = 10',
+        '  y = x / 0',
+        '  return y',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    const runtimeErr = Bun.spawnSync(
+      [process.execPath, main, 'debug', errFile],
+      {
+        stdin: new TextEncoder().encode(':run go\n:quit\n'),
+      },
+    );
+    expect(runtimeErr.exitCode).toBe(1);
+    expect(runtimeErr.stdout.toString()).toContain('at boom:5:9');
+
+    // 3. Reloading a `.nt` file with a Core compile/load error maps authored lines
+    // both during paused Fix-and-Continue and during unpaused :reload.
+    const badReload = [
+      '// shift 1',
+      '// shift 2',
+      'const dup = 1',
+      'const dup = 2',
+      'on go() {',
+      '  return dup',
+      '}',
+      '',
+    ].join('\n');
+    const { errors } = await session(errFile, [
+      { input: ':break 4\n:run go\n', until: 'paused breakpoint boom:4:' },
+      {
+        edit: badReload,
+        input: ':reload\n:continue\n:reload\n:quit\n',
+      },
+    ]);
+    const matches = errors.split(`${errFile}:4:`).length - 1;
+    expect(matches).toBe(2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

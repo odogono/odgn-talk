@@ -45,6 +45,25 @@ describe('CLI Compact (.nt) formatting and test discovery', () => {
       const checkAfter = runCli(['fmt', '--check', ntFile, talkFile]);
       expect(checkAfter.code).toBe(0);
       expect(checkAfter.stderr).toBe('');
+
+      // Stdin formatting with --syntax compact and --stdin-filename foo.nt.
+      const stdinInput = "on start(args){\n  x='ok'\n}\n";
+      const bySyntax = Bun.spawnSync(
+        [process.execPath, main, 'fmt', '--syntax', 'compact', '-'],
+        { stdin: new TextEncoder().encode(stdinInput) },
+      );
+      expect(bySyntax.exitCode).toBe(0);
+      expect(bySyntax.stdout.toString()).toBe(
+        'on start(args) {\n  x = "ok"\n}\n',
+      );
+      const byName = Bun.spawnSync(
+        [process.execPath, main, 'fmt', '--stdin-filename', 'draft.nt', '-'],
+        { stdin: new TextEncoder().encode(stdinInput) },
+      );
+      expect(byName.exitCode).toBe(0);
+      expect(byName.stdout.toString()).toBe(
+        'on start(args) {\n  x = "ok"\n}\n',
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
