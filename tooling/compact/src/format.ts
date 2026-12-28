@@ -6,6 +6,7 @@
 import type {
   AssignTarget,
   CallArg,
+  CollectingClause,
   CompactDecl,
   CompactExpr,
   CompactPattern,
@@ -18,6 +19,11 @@ import type {
   MapEntry,
   OnParamNode,
   ParamNode,
+  PathExpr,
+  TextPatternAlt,
+  TextPatternAtom,
+  TextPatternElem,
+  TextPatternExpr,
 } from './ast';
 import type { CompactDiagnostic } from './diagnostics';
 import { escapeTalkBacktick } from './emitter';
@@ -106,6 +112,16 @@ const collectComments = (
           collectComments(part.tokens, out);
         }
       }
+    }
+    if (token.pathSegments) {
+      for (const seg of token.pathSegments) {
+        if (seg.kind === 'hole' || seg.kind === 'splice') {
+          collectComments(seg.tokens, out);
+        }
+      }
+    }
+    if (token.spliceTokens) {
+      collectComments(token.spliceTokens, out);
     }
   }
 };
@@ -427,6 +443,12 @@ class CompactFormatter {
           .join(', ')}}`;
       case 'AliasPattern':
         return `${this.formatPattern(pattern.pattern)} as ${pattern.alias}`;
+      case 'PathPattern':
+        return pattern.pattern
+          ? `${this.formatPathExpr(pattern.path, 0)} is ${this.formatPattern(pattern.pattern)}`
+          : this.formatPathExpr(pattern.path, 0);
+      case 'TextPatternPattern':
+        return this.formatTextPatternExpr(pattern.pattern, 0);
     }
   }
 
@@ -512,16 +534,36 @@ class CompactFormatter {
   private formatAssignTarget(target: AssignTarget, depth: number): string {
     let out = target.root;
     for (const step of target.steps) {
-      out +=
-        step.kind === 'MemberStep'
-          ? `.${step.property}`
-          : `[${this.formatExpr(step.index, depth)}]`;
+      if (step.kind === 'MemberStep') {
+        out += `.${step.property}`;
+      } else if (step.kind === 'IndexStep') {
+        out += `[${this.formatExpr(step.index, depth)}]`;
+      } else if (step.kind === 'ChunkStep') {
+        const body = step.isSlice
+          ? `${step.start ? this.formatExpr(step.start, depth) : ''}:${step.end ? this.formatExpr(step.end, depth) : ''}`
+          : this.formatExpr(step.index!, depth);
+        const delim = step.delimiter
+          ? ` delimited by ${this.formatExpr(step.delimiter, depth)}`
+          : '';
+        out += `[${step.chunkKind} ${body}${delim}]`;
+      } else {
+        out += ` at ${this.formatExpr(step.path, depth)}`;
+      }
     }
     return out;
   }
 
   private formatCounting(counting: CountingClause | undefined): string {
     return counting ? ` counting ${counting.name}` : '';
+  }
+
+  private formatCollecting(
+    collecting: CollectingClause | undefined,
+    depth: number,
+  ): string {
+    return collecting
+      ? ` collecting ${this.formatExpr(collecting.expr, depth)} into ${collecting.target}`
+      : '';
   }
 
   private formatForBinding(binding: ForBinding): string {
@@ -604,6 +646,109 @@ class CompactFormatter {
         out.push(`${pad}delete ${target}`);
         return;
       }
+      case 'LetStmt': {
+        const pat = this.formatPattern(stmt.pattern);
+        const val = this.formatExpr(stmt.value, depth);
+        out.push(`${pad}let ${pat} = ${val}`);
+        return;
+      }
+      case 'MatchStmt': {
+        const subj = this.formatExpr(stmt.subject, depth);
+        const ic = stmt.ignoringCase ? ' ignoring case' : '';
+        out.push(`${pad}match ${subj}${ic} {`);
+        const openLine = stmt.subject.span.end.line;
+        const firstArmOffset =
+          stmt.arms[0]?.span.start.offset ?? stmt.closeBraceSpan.start.offset;
+        this.attachTrailingComment(openLine, out, firstArmOffset);
+        const armDepth = depth + 1;
+        const armPad = indent(armDepth);
+        let prevArmEndLine: number | undefined;
+        for (let i = 0; i < stmt.arms.length; i++) {
+          const arm = stmt.arms[i]!;
+          const nextComment = this.peekBefore(arm.span.start.offset);
+          const nextStartLine = nextComment
+            ? nextComment.span.start.line
+            : arm.span.start.line;
+          if (
+            prevArmEndLine !== undefined &&
+            nextStartLine - prevArmEndLine > 1
+          ) {
+            out.push('');
+          }
+          this.emitCommentsBefore(
+            arm.span.start.offset,
+            arm.span.start.line,
+            armDepth,
+            out,
+          );
+          const contains = arm.contains ? 'contains ' : '';
+          const pat = this.formatPattern(arm.pattern);
+          const guard = arm.guard
+            ? ` where ${this.formatExpr(arm.guard, armDepth)}`
+            : '';
+          const head = `${armPad}${contains}${pat}${guard} =>`;
+          const hadBlock = this.source
+            .slice(arm.arrowSpan.end.offset, arm.span.end.offset)
+            .trimStart()
+            .startsWith('{');
+          if (!hadBlock && arm.body.length === 1) {
+            const stmtLines: string[] = [];
+            this.emitStatement(arm.body[0]!, 0, stmtLines);
+            if (stmtLines.length === 1) {
+              out.push(`${head} ${stmtLines[0]!.trimStart()}`);
+            } else {
+              out.push(`${head} {`);
+              for (const inner of arm.body) {
+                this.emitStatement(inner, armDepth + 1, out);
+              }
+              out.push(`${armPad}}`);
+            }
+          } else {
+            out.push(`${head} {`);
+            const closeSpan: Span = {
+              start: {
+                line: arm.span.end.line,
+                col: arm.span.end.col,
+                offset: Math.max(
+                  arm.arrowSpan.end.offset,
+                  arm.span.end.offset - 1,
+                ),
+              },
+              end: arm.span.end,
+            };
+            this.emitBlockBody(
+              arm.body,
+              arm.arrowSpan.end.line,
+              closeSpan,
+              armDepth,
+              out,
+            );
+            out.push(`${armPad}}`);
+          }
+          const nextArmOffset =
+            stmt.arms[i + 1]?.span.start.offset ??
+            stmt.closeBraceSpan.start.offset;
+          this.attachTrailingComment(arm.span.end.line, out, nextArmOffset);
+          prevArmEndLine = arm.span.end.line;
+        }
+        this.emitCommentsBefore(
+          stmt.closeBraceSpan.start.offset,
+          stmt.closeBraceSpan.start.line,
+          armDepth,
+          out,
+        );
+        out.push(`${pad}}`);
+        return;
+      }
+      case 'ReplaceStmt': {
+        const first = stmt.first ? 'first ' : '';
+        const pat = this.formatExpr(stmt.pattern, depth);
+        const target = this.formatAssignTarget(stmt.target, depth);
+        const rep = this.formatExpr(stmt.replacement, depth);
+        const ic = stmt.ignoringCase ? ' ignoring case' : '';
+        out.push(`${pad}replace ${first}${pat} in ${target} with ${rep}${ic}`);
+        return;
+      }
       case 'IfStmt': {
         for (let i = 0; i < stmt.branches.length; i++) {
           const branch = stmt.branches[i]!;
@@ -645,12 +790,14 @@ class CompactFormatter {
           ? ` by ${this.formatExpr(stmt.step, depth)}`
           : '';
         const counting = this.formatCounting(stmt.counting);
+        const collecting = this.formatCollecting(stmt.collecting, depth);
         const openLine =
+          stmt.collecting?.span.end.line ??
           stmt.counting?.span.end.line ??
           stmt.step?.span.end.line ??
           stmt.iterable.span.end.line;
         out.push(
-          `${pad}for ${idxPrefix}${binding} in ${iterable}${step}${counting} {`,
+          `${pad}for ${idxPrefix}${binding} in ${iterable}${step}${counting}${collecting} {`,
         );
         this.emitBlockBody(
           stmt.body,
@@ -667,9 +814,12 @@ class CompactFormatter {
         const kw = stmt.kind === 'WhileStmt' ? 'while' : 'until';
         const cond = this.formatExpr(stmt.cond, depth);
         const counting = this.formatCounting(stmt.counting);
+        const collecting = this.formatCollecting(stmt.collecting, depth);
         const openLine =
-          stmt.counting?.span.end.line ?? stmt.cond.span.end.line;
-        out.push(`${pad}${kw} ${cond}${counting} {`);
+          stmt.collecting?.span.end.line ??
+          stmt.counting?.span.end.line ??
+          stmt.cond.span.end.line;
+        out.push(`${pad}${kw} ${cond}${counting}${collecting} {`);
         this.emitBlockBody(
           stmt.body,
           openLine,
@@ -683,9 +833,12 @@ class CompactFormatter {
       case 'RepeatStmt': {
         const count = this.formatExpr(stmt.count, depth);
         const counting = this.formatCounting(stmt.counting);
+        const collecting = this.formatCollecting(stmt.collecting, depth);
         const openLine =
-          stmt.counting?.span.end.line ?? stmt.count.span.end.line;
-        out.push(`${pad}repeat ${count}${counting} {`);
+          stmt.collecting?.span.end.line ??
+          stmt.counting?.span.end.line ??
+          stmt.count.span.end.line;
+        out.push(`${pad}repeat ${count}${counting}${collecting} {`);
         this.emitBlockBody(
           stmt.body,
           openLine,
@@ -698,9 +851,12 @@ class CompactFormatter {
       }
       case 'LoopStmt': {
         const counting = this.formatCounting(stmt.counting);
+        const collecting = this.formatCollecting(stmt.collecting, depth);
         const openLine =
-          stmt.counting?.span.end.line ?? stmt.keywordSpan.end.line;
-        out.push(`${pad}loop${counting} {`);
+          stmt.collecting?.span.end.line ??
+          stmt.counting?.span.end.line ??
+          stmt.keywordSpan.end.line;
+        out.push(`${pad}loop${counting}${collecting} {`);
         this.emitBlockBody(
           stmt.body,
           openLine,
@@ -920,9 +1076,99 @@ class CompactFormatter {
         return `ask ${expr.grant}.${expr.operation}(${this.formatCallArgs(expr.args, depth)})`;
       case 'IsExpr':
         return `${this.formatExpr(expr.expr, depth)} is ${expr.negated ? 'not ' : ''}${expr.shape.name}`;
+      case 'AsExpr':
+        return `${this.formatExpr(expr.expr, depth)} as ${expr.target}`;
+      case 'ComprehensionExpr': {
+        const idx = expr.indexBinding ? `${expr.indexBinding.name}, ` : '';
+        const bind = this.formatForBinding(expr.binding);
+        const iter = this.formatExpr(expr.iterable, depth);
+        const step = expr.step
+          ? ` by ${this.formatExpr(expr.step, depth)}`
+          : '';
+        const filter = expr.filter
+          ? ` if ${this.formatExpr(expr.filter, depth)}`
+          : '';
+        return `[${this.formatExpr(expr.expr, depth)} for ${idx}${bind} in ${iter}${step}${filter}]`;
+      }
+      case 'ChunkExpr': {
+        const body = expr.isSlice
+          ? `${expr.start ? this.formatExpr(expr.start, depth) : ''}:${expr.end ? this.formatExpr(expr.end, depth) : ''}`
+          : this.formatExpr(expr.index!, depth);
+        const delim = expr.delimiter
+          ? ` delimited by ${this.formatExpr(expr.delimiter, depth)}`
+          : '';
+        return `${this.formatExpr(expr.target, depth)}[${expr.chunkKind} ${body}${delim}]`;
+      }
+      case 'PathExpr':
+        return this.formatPathExpr(expr, depth);
+      case 'PathAccessExpr':
+        return `${this.formatExpr(expr.target, depth)} at ${this.formatExpr(expr.path, depth)}`;
+      case 'TextPatternExpr':
+        return this.formatTextPatternExpr(expr, depth);
+      case 'MatchesExpr':
+        return `${this.formatExpr(expr.target, depth)} matches ${this.formatExpr(expr.pattern, depth)}${expr.ignoringCase ? ' ignoring case' : ''}`;
+      case 'EveryMatchExpr':
+        return `every match of ${this.formatExpr(expr.pattern, depth)} in ${this.formatExpr(expr.target, depth)}${expr.ignoringCase ? ' ignoring case' : ''}`;
+      case 'ReplaceExpr':
+        return `replace ${expr.first ? 'first ' : ''}${this.formatExpr(expr.pattern, depth)} in ${this.formatExpr(expr.target, depth)} with ${this.formatExpr(expr.replacement, depth)}${expr.ignoringCase ? ' ignoring case' : ''}`;
       case 'ParenExpr':
         return `(${this.formatExpr(expr.expr, depth)})`;
     }
+  }
+
+  private formatPathExpr(expr: PathExpr, depth: number): string {
+    if (expr.segments.length === 0) {
+      return '/';
+    }
+    let out = '';
+    for (const seg of expr.segments) {
+      out += '/';
+      if (seg.kind === 'PathIndex') {
+        out += seg.raw;
+      } else if (seg.kind === 'PathKey') {
+        out +=
+          !seg.quoted && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(seg.value)
+            ? seg.value
+            : encodeCompactDoubleString(seg.value);
+      } else if (seg.kind === 'PathHole') {
+        out += `\${${this.formatExpr(seg.expr, depth)}}`;
+      } else {
+        out += `\${...${this.formatExpr(seg.expr, depth)}}`;
+      }
+    }
+    return out;
+  }
+
+  private formatTextPatternExpr(expr: TextPatternExpr, depth: number): string {
+    const formatAtom = (atom: TextPatternAtom): string => {
+      switch (atom.kind) {
+        case 'PatLiteral':
+          return encodeCompactDoubleString(atom.literal.value);
+        case 'PatKeyword':
+          return atom.word;
+        case 'PatClass':
+        case 'PatAnchor':
+        case 'PatTyped':
+          return atom.text;
+        case 'PatRepeat':
+          return `${atom.mode} ${formatAtom(atom.inner)}`;
+        case 'PatCount':
+          return `${atom.count} ${formatAtom(atom.inner)}`;
+        case 'PatGroup':
+          return `(${atom.items.map(formatAlt).join(', ')})`;
+        case 'PatSplice':
+          return `\${${this.formatExpr(atom.expr, depth)}}`;
+        case 'PatCapture':
+          return `${atom.name}: ${formatAlt(atom.body)}`;
+      }
+    };
+    const formatElem = (elem: TextPatternElem): string =>
+      elem.modifiers.length > 0
+        ? `${formatAtom(elem.atom)} ${elem.modifiers.join(' ')}`
+        : formatAtom(elem.atom);
+    const formatAlt = (alt: TextPatternAlt): string =>
+      alt.branches.map(formatElem).join(' or ');
+    return `<${expr.items.map(formatAlt).join(', ')}>`;
   }
 
   private formatEmptyContainer(

@@ -30,12 +30,12 @@ if (result.ok) {
 }
 ```
 
-## Experimental CLI prototype (Milestones 1–3)
+## Experimental CLI prototype (Milestones 1–4)
 
-Milestones 1, 2 and 3 together deliver core scripting, Libraries, Shapes,
-messaging and Host Capabilities through the TS `northtalk` CLI
-(`northtalk script.nt [args…]` and
-`northtalk transpile script.nt [-o script.talk]`):
+Milestones 1–4 together deliver core scripting, Libraries, Shapes, messaging,
+Host Capabilities, pattern matching, comprehensions, chunks, Paths, Text
+Patterns and Units through the TS `northtalk` CLI (`northtalk script.nt [args…]`
+and `northtalk transpile script.nt [-o script.talk]`):
 
 - **Declarations, Libraries and visibility:** `//`, `/* … */` and `///` doc
   comments (`--|`), `use { trim as tidy } from text`, public-by-default Library
@@ -82,14 +82,35 @@ messaging and Host Capabilities through the TS `northtalk` CLI
   - LSP: Compact diagnostics, completion, hover, definition, references, formatting, rename, reserved-name quick fixes, Host Manifest propagation, mixed `.nt`/`.talk` Libraries, and UTF-16 Unicode coordinate conversion in `@northtalk/tooling/lsp` and `northtalk lsp`.
   - Debugger: source-mapped breakpoints, stepping, stack frames, frame-scoped Compact watches (`transpileExpression` + `frameLocalRenames`), hidden synthetic temporaries (`syntheticLocals` / `localRenames` / `bodyLocalRenames`), Fix-and-Continue reload, `ReplayDebugger` `sourceMaps`, saved-session pairing (Hosts must persist the authored `.nt` source and `CompactSourceMap` alongside a Core save because comment-only edits keep generated `.talk` bytes identical while shifting authored lines), and raw Trace preservation in `@northtalk/tooling/debug`, `@northtalk/tooling/compact-debug`, and `northtalk debug`.
   - Folio: per-source persisted `scriptSyntax` / `syntax` (format 13, including Groups), Code Browser selector, and source-mapped Play/Debug/Test Runner integration in `tooling/creative`.
-- **Explicitly rejected (Milestones 4–5):** semicolons (`;`), slice writes
-  (`xs[0:2] = …`, deferred pending specification) and stepped slices, labelled
-  arguments on function calls (`f(1, to: 2)`), spread arguments outside
-  positional `send` (`call h(...xs)`, `f(...xs)`), chunk selectors
-  (`x[word 0]`), comprehensions, `as` / `matches`, `match`, `let`, handler
-  modifiers (`queued`, `dropping`, `replacing`, `deciding`, `during`), `pass`,
-  `veto`, `try` / `catch` / `finally` / `offer` / `recover` / `choose`,
-  `wait for`, Joins and `timeout` blocks.
+- **Pattern matching, comprehensions, chunks, Paths, Text Patterns and Units (Milestone 4):**
+  - `match subject [ignoring case] { ... }` (ordered branches, destructuring,
+    `where` Guards, aliases, rest, wildcard fallback, `contains`, guard-failure
+    binding isolation) and `let pattern = expr`.
+  - Filtered list comprehensions (`[e for [i,] b in iter [by step] [if filter]]`,
+    safe inside lazy branches) and `collecting <expr> into <name>` on all loop
+    forms (`for`, `while`, `until`, `repeat`, `loop`).
+  - Zero-based chunk selectors (`report[line 2][word 1]`), chunk slices
+    (`sentence[word 1:4]`), `delimited by`, and nested writes (`=`, compound,
+    `append`/`prepend`, `delete`, `replace`) with whitespace/delimiter
+    preservation, padding, evaluation order, and single atomic root updates.
+  - One-based Path Literals (`/users/1/name`, `/`, `/-1`, `/${i}`,
+    `/${...rest}`), `at` reads/writes/deletes, Path patterns (`/a/1 is x`),
+    and agreement with `pointerPath`.
+  - Prototype explicit zero-based search and match-bound helpers
+    (`ZERO_BASED_HELPERS_COMPACT`: `findIndex`, `findOffset`, `findLastOffset`,
+    `matchSliceBounds`, `matchSlice`) usable as an ordinary Library from both
+    `.nt` and `.talk` without modifying `spec/data/stdlib.toml`.
+  - Text Patterns (`<...>`, `matches [ignoring case]`, `every match of`,
+    `replace [first]` statements and expressions, captures, splices, modifiers),
+    attached/spaced Quantities, compound Units (`m/s^2`, `1/s`), and `as`
+    conversions (`speed as km/hr`).
+- **Explicitly rejected (Milestone 5):** semicolons (`;`), non-chunk slice
+  writes (`xs[0:2] = …`, deferred pending specification) and stepped slices,
+  labelled arguments on function calls (`f(1, to: 2)`), spread arguments
+  outside positional `send` (`call h(...xs)`, `f(...xs)`), handler modifiers
+  (`queued`, `dropping`, `replacing`, `deciding`, `during`), `pass`, `veto`,
+  `try` / `catch` / `finally` / `offer` / `recover` / `choose`, `wait for`,
+  Joins and `timeout` blocks.
 - **Safety bounds:** input byte size, token count, nesting depth, AST node
   count, output byte size and output expansion ratio are bounded before runtime
   Fuel is available. User expressions are never evaluated during translation.
@@ -150,11 +171,15 @@ const result = transpile(source, { filename: 'client.nt', manifest });
 
 Paired handwritten `.talk` and generated `.nt` fixtures run under identical Host
 inputs on both `@northtalk/ts` and `@northtalk/ts/wasm` (the Zig reactor) in
-[`tests/dual-core.test.ts`](tests/dual-core.test.ts) and
-[`tests/milestone3.test.ts`](tests/milestone3.test.ts) (covering suspending
-requests with scripted replies and save/restore while waiting, rejected Grants,
-nested Host Object writes, the ported `examples/http/hello.talk` server, and
-the ported `examples/property-tests/basket.test.talk` property test suite):
+[`tests/dual-core.test.ts`](tests/dual-core.test.ts),
+[`tests/milestone3.test.ts`](tests/milestone3.test.ts) (suspending requests
+with scripted replies and save/restore while waiting, rejected Grants, nested
+Host Object writes, `examples/http/hello.talk`, and
+`examples/property-tests/basket.test.talk`), and
+[`tests/milestone4.test.ts`](tests/milestone4.test.ts) (`match`/`let`,
+comprehensions/`collecting`, chunk padding/slices/nested writes, Paths/Path
+patterns, Text Patterns/`replace`, Units/`as`, and prototype zero-based
+helpers):
 
 | Fixture | Handwritten Fuel | Generated Fuel | Overhead | TS vs Zig (same generated source) |
 | --- | ---: | ---: | ---: | --- |
@@ -164,6 +189,12 @@ the ported `examples/property-tests/basket.test.talk` property test suite):
 | `loops-counting-snapshots-and-steps` | 441 | 457 | +16 (+3.6%) | Exact Trace & Fuel match |
 | `nested-effectful-writes-and-lazy-fallbacks` | 136 | 230 | +94 (+69.1%) | Exact Trace & Fuel match |
 | `dynamic-access-and-slices` | 285 | 737 | +452 (+158.6%) | Exact Trace & Fuel match |
+| `chunk-write-padding` (M4) | 105 | 105 | +0 (0.0%) | Exact Trace & Fuel match |
+| `paths-access-writes-patterns` (M4) | 173 | 173 | +0 (0.0%) | Exact Trace & Fuel match |
+| `text-patterns-and-units` (M4) | 165 | 165 | +0 (0.0%) | Exact Trace & Fuel match |
+| `comprehension-and-collecting` (M4) | 206 | 208 | +2 (+1.0%) | Exact Trace & Fuel match |
+| `match-and-let` (M4) | 111 | 116 | +5 (+4.5%) | Exact Trace & Fuel match |
+| `chunk-slices-and-nested-writes` (M4) | 97 | 159 | +62 (+63.9%) | Exact Trace & Fuel match |
 
 Low-budget `fuelPerRun` tests confirm exact TS/Zig Trace and Fuel parity on
 Limit Faults while documenting that dynamic indexing/slicing can hit a tight

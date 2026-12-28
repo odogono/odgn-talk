@@ -2,6 +2,7 @@ import type { Span } from './source';
 
 export type CompactDiagnosticCode =
   | 'bad character'
+  | 'bad path'
   | 'bad unit'
   | 'duplicate declaration'
   | 'empty interpolation'

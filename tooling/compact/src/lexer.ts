@@ -16,12 +16,37 @@ import {
 import { isKnownUnitWord, UNIT_SHAPE, validateUnitSpelling } from './units';
 
 export type TokenKind =
-  'eof' | 'ident' | 'nl' | 'number' | 'op' | 'string' | 'template' | 'unit';
+  | 'eof'
+  | 'ident'
+  | 'nl'
+  | 'number'
+  | 'op'
+  | 'patclose'
+  | 'path'
+  | 'patopen'
+  | 'patSplice'
+  | 'string'
+  | 'template'
+  | 'unit';
 
 export type TemplateTokenPart =
   | { readonly kind: 'text'; readonly span: Span; readonly value: string }
   | {
       readonly kind: 'expr';
+      readonly span: Span;
+      readonly tokens: readonly Token[];
+    };
+
+export type PathTokenSegment =
+  | {
+      readonly kind: 'key';
+      readonly quoted: boolean;
+      readonly span: Span;
+      readonly value: string;
+    }
+  | { readonly kind: 'index'; readonly raw: string; readonly span: Span }
+  | {
+      readonly kind: 'hole' | 'splice';
       readonly span: Span;
       readonly tokens: readonly Token[];
     };
@@ -38,11 +63,13 @@ export type Token = {
   readonly kind: TokenKind;
   readonly leadingComments?: readonly CommentTrivia[];
   readonly parts?: readonly TemplateTokenPart[];
+  readonly pathSegments?: readonly PathTokenSegment[];
   readonly quoteStyle?: 'single' | 'double' | 'raw';
   readonly raw: string;
   readonly spaceAfter: boolean;
   readonly spaceBefore: boolean;
   readonly span: Span;
+  readonly spliceTokens?: readonly Token[];
   readonly value: string;
 };
 
@@ -718,6 +745,217 @@ const scanHoleEnd = (
   return -1;
 };
 
+// Keywords that always introduce an operand on their right.
+const ALWAYS_OPERAND_AFTER = new Set([
+  'append',
+  'ask',
+  'call',
+  'collecting',
+  'contains',
+  'delete',
+  'else',
+  'every',
+  'for',
+  'if',
+  'ignoring',
+  'let',
+  'match',
+  'not',
+  'prepend',
+  'repeat',
+  'replace',
+  'return',
+  'send',
+  'set',
+  'tell',
+  'throw',
+  'until',
+  'wait',
+  'where',
+  'while',
+]);
+
+// Keywords that introduce an operand when they appear in operator position
+// (i.e. after an operand, NOT when used as a bare identifier like `return at / 2`).
+const INFIX_OPERAND_AFTER = new Set([
+  'and',
+  'as',
+  'at',
+  'by',
+  'div',
+  'from',
+  'in',
+  'into',
+  'is',
+  'matches',
+  'of',
+  'or',
+  'to',
+  'with',
+]);
+
+const lexPathLiteral = (
+  state: LexState,
+  startPos: number,
+  endOffset: number,
+  depth: number,
+): {
+  readonly endPos: number;
+  readonly segments: PathTokenSegment[];
+} | null => {
+  const s = state.src;
+  const segments: PathTokenSegment[] = [];
+  const startsSeg = (i: number): boolean =>
+    i < endOffset &&
+    (isIdentStart(s[i]) ||
+      isDigit(s[i]) ||
+      s[i] === '"' ||
+      s[i] === "'" ||
+      (s[i] === '$' && s[i + 1] === '{') ||
+      (s[i] === '-' && isDigit(s[i + 1])));
+  const runsOn = (i: number): boolean =>
+    i < endOffset &&
+    (isIdentPart(s[i]) ||
+      s[i] === '"' ||
+      s[i] === "'" ||
+      (s[i] === '$' && s[i + 1] === '{'));
+
+  let i = startPos + 1;
+  if (!startsSeg(i)) {
+    return { endPos: i, segments };
+  }
+  for (;;) {
+    const segStart = i;
+    if (isDigit(s[i]) || (s[i] === '-' && isDigit(s[i + 1]))) {
+      if (s[i] === '-') {
+        i++;
+      }
+      while (i < endOffset && isDigit(s[i])) {
+        i++;
+      }
+      segments.push({
+        kind: 'index',
+        raw: s.slice(segStart, i),
+        span: state.index.span(segStart, i),
+      });
+    } else if (isIdentStart(s[i])) {
+      i++;
+      while (i < endOffset && isIdentPart(s[i])) {
+        i++;
+      }
+      segments.push({
+        kind: 'key',
+        quoted: false,
+        value: s.slice(segStart, i),
+        span: state.index.span(segStart, i),
+      });
+    } else if (s[i] === '"' || s[i] === "'") {
+      const quote = s[i]!;
+      i++;
+      const contentStart = i;
+      let closed = false;
+      while (i < endOffset) {
+        if (s[i] === '\\') {
+          const escLb = lineBreakAt(s, i + 1);
+          i += escLb ? 1 + escLb.length : 2;
+          continue;
+        }
+        if (isLineBreakChar(s[i])) {
+          break;
+        }
+        if (s[i] === quote) {
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        addError(
+          state,
+          'unterminated text',
+          'unterminated quoted segment in path literal',
+          segStart,
+          segStart + 1,
+        );
+        return null;
+      }
+      const decoded = decodeEscapes(s, contentStart, i);
+      if (!decoded.ok) {
+        addError(state, decoded.code, decoded.message, decoded.offset);
+        return null;
+      }
+      i++; // closing quote
+      segments.push({
+        kind: 'key',
+        quoted: true,
+        value: decoded.value,
+        span: state.index.span(segStart, i),
+      });
+    } else if (s[i] === '$' && s[i + 1] === '{') {
+      const openBrace = i + 1;
+      const closeBrace = scanHoleEnd(state, openBrace, endOffset, depth + 1);
+      if (closeBrace < 0) {
+        return null;
+      }
+      let exprStart = openBrace + 1;
+      let isSplice = false;
+      if (s.startsWith('...', exprStart)) {
+        isSplice = true;
+        exprStart += 3;
+      }
+      const innerTokens = lexRange(state, exprStart, closeBrace, depth + 1);
+      if (!innerTokens) {
+        return null;
+      }
+      const meaningful = innerTokens.filter(
+        t => t.kind !== 'nl' && t.kind !== 'eof',
+      );
+      if (meaningful.length === 0) {
+        addError(
+          state,
+          'empty interpolation',
+          'path interpolation hole cannot be empty',
+          segStart,
+          closeBrace + 1,
+        );
+        return null;
+      }
+      i = closeBrace + 1;
+      segments.push({
+        kind: isSplice ? 'splice' : 'hole',
+        tokens: innerTokens,
+        span: state.index.span(segStart, i),
+      });
+    } else {
+      addError(
+        state,
+        'bad path',
+        'a path literal segment must be a word, integer, quoted text, or interpolation hole',
+        i,
+        Math.min(endOffset, i + 1),
+      );
+      return null;
+    }
+
+    if (runsOn(i)) {
+      addError(
+        state,
+        'bad path',
+        'path literal segment runs directly into another segment without /',
+        i,
+        Math.min(endOffset, i + 1),
+      );
+      return null;
+    }
+
+    if (i < endOffset && s[i] === '/') {
+      i++;
+      continue;
+    }
+    return { endPos: i, segments };
+  }
+};
+
 const lexRange = (
   state: LexState,
   startOffset: number,
@@ -729,6 +967,12 @@ const lexRange = (
   let pos = startOffset;
   let pendingDocs: DocCommentLine[] = [];
   let pendingComments: CommentTrivia[] = [];
+  let expectsOperand = true;
+  let parenBracketDepth = 0;
+  let patDepth = 0;
+  let patOpenOffset = -1;
+  let prevNonNlKind: TokenKind | undefined;
+  let prevNonNlValue = '';
 
   if (pos === 0 && s.charCodeAt(0) === 0xfe_ff) {
     pos = 1;
@@ -769,6 +1013,50 @@ const lexRange = (
       ...(leadingComments ? { leadingComments } : {}),
       ...extra,
     });
+    if (kind === 'nl') {
+      if (parenBracketDepth === 0 && patDepth === 0) {
+        expectsOperand = true;
+      }
+    } else {
+      const wasExpectingOperand = expectsOperand;
+      if (kind === 'op') {
+        if (value === '(' || value === '[') {
+          parenBracketDepth++;
+          expectsOperand = true;
+        } else if (value === ')' || value === ']') {
+          if (parenBracketDepth > 0) {
+            parenBracketDepth--;
+          }
+          expectsOperand = false;
+        } else if (value === '}') {
+          expectsOperand = false;
+        } else {
+          expectsOperand = true;
+        }
+      } else if (kind === 'patopen') {
+        expectsOperand = true;
+      } else if (kind === 'ident') {
+        if (
+          ALWAYS_OPERAND_AFTER.has(value) ||
+          (value === 'of' &&
+            prevNonNlKind === 'ident' &&
+            prevNonNlValue === 'match') ||
+          (value === 'first' &&
+            prevNonNlKind === 'ident' &&
+            prevNonNlValue === 'replace')
+        ) {
+          expectsOperand = true;
+        } else if (!wasExpectingOperand && INFIX_OPERAND_AFTER.has(value)) {
+          expectsOperand = true;
+        } else {
+          expectsOperand = false;
+        }
+      } else {
+        expectsOperand = false;
+      }
+      prevNonNlKind = kind;
+      prevNonNlValue = value;
+    }
     return true;
   };
 
@@ -1224,6 +1512,42 @@ const lexRange = (
       continue;
     }
 
+    // Compound Unit directly after `as` (e.g. `speed as km/hr`, `a as m/s^2`, `f as 1/s`).
+    if (
+      patDepth === 0 &&
+      prevNonNlKind === 'ident' &&
+      prevNonNlValue === 'as' &&
+      (isIdentStart(ch) || (ch === '1' && s[pos + 1] === '/'))
+    ) {
+      const rest = s.slice(pos, endOffset);
+      const match = UNIT_SHAPE.exec(rest);
+      if (match) {
+        const candidate = match[0]!;
+        if (
+          candidate.includes('/') ||
+          candidate.includes('*') ||
+          candidate.includes('^')
+        ) {
+          const leadWord = candidate.startsWith('1/')
+            ? /^[A-Za-z]+/.exec(candidate.slice(2))?.[0]
+            : /^[A-Za-z]+/.exec(candidate)?.[0];
+          if (leadWord && isKnownUnitWord(leadWord)) {
+            const problem = validateUnitSpelling(candidate);
+            const unitEnd = pos + candidate.length;
+            if (problem !== null) {
+              addError(state, 'bad unit', problem, pos, unitEnd);
+              return null;
+            }
+            if (!pushTok('unit', candidate, pos, unitEnd, spaceBefore)) {
+              return null;
+            }
+            pos = unitEnd;
+            continue;
+          }
+        }
+      }
+    }
+
     // Numbers (decimal or lowercase 0x hex), followed optionally by a Unit token.
     if (isDigit(ch)) {
       const numStart = pos;
@@ -1270,37 +1594,135 @@ const lexRange = (
       }
 
       // Immediately after a numeric literal (with optional horizontal space),
-      // check for a Unit token matching Spec chapter 1.
-      let unitPeek = pos;
-      let unitSpaceBefore = false;
-      while (unitPeek < endOffset && isHorizontalSpace(s[unitPeek])) {
-        unitSpaceBefore = true;
-        unitPeek++;
-      }
-      if (unitPeek < endOffset) {
-        const rest = s.slice(unitPeek, endOffset);
-        const match = UNIT_SHAPE.exec(rest);
-        if (match) {
-          const candidate = match[0]!;
-          const leadWord = candidate.startsWith('1/')
-            ? /^[A-Za-z]+/.exec(candidate.slice(2))?.[0]
-            : /^[A-Za-z]+/.exec(candidate)?.[0];
-          if (leadWord && isKnownUnitWord(leadWord)) {
-            const problem = validateUnitSpelling(candidate);
-            const unitEnd = unitPeek + candidate.length;
-            if (problem !== null) {
-              addError(state, 'bad unit', problem, unitPeek, unitEnd);
-              return null;
+      // check for a Unit token matching Spec chapter 1 (not inside `<...>` text patterns).
+      if (patDepth === 0) {
+        let unitPeek = pos;
+        let unitSpaceBefore = false;
+        while (unitPeek < endOffset && isHorizontalSpace(s[unitPeek])) {
+          unitSpaceBefore = true;
+          unitPeek++;
+        }
+        if (unitPeek < endOffset) {
+          const rest = s.slice(unitPeek, endOffset);
+          const match = UNIT_SHAPE.exec(rest);
+          if (match) {
+            const candidate = match[0]!;
+            const leadWord = candidate.startsWith('1/')
+              ? /^[A-Za-z]+/.exec(candidate.slice(2))?.[0]
+              : /^[A-Za-z]+/.exec(candidate)?.[0];
+            if (leadWord && isKnownUnitWord(leadWord)) {
+              const problem = validateUnitSpelling(candidate);
+              const unitEnd = unitPeek + candidate.length;
+              if (problem !== null) {
+                addError(state, 'bad unit', problem, unitPeek, unitEnd);
+                return null;
+              }
+              if (
+                !pushTok('unit', candidate, unitPeek, unitEnd, unitSpaceBefore)
+              ) {
+                return null;
+              }
+              pos = unitEnd;
             }
-            if (
-              !pushTok('unit', candidate, unitPeek, unitEnd, unitSpaceBefore)
-            ) {
-              return null;
-            }
-            pos = unitEnd;
           }
         }
       }
+      continue;
+    }
+
+    // Inside a `<...>` Text Pattern literal: handle `${expr}` splice, nested `<`, and closing `>`.
+    if (patDepth > 0) {
+      if (ch === '$' && s[pos + 1] === '{') {
+        const spliceStart = pos;
+        const closeBrace = scanHoleEnd(state, pos + 1, endOffset, depth + 1);
+        if (closeBrace < 0) {
+          return null;
+        }
+        const innerTokens = lexRange(state, pos + 2, closeBrace, depth + 1);
+        if (!innerTokens) {
+          return null;
+        }
+        const meaningful = innerTokens.filter(
+          t => t.kind !== 'nl' && t.kind !== 'eof',
+        );
+        if (meaningful.length === 0) {
+          addError(
+            state,
+            'empty interpolation',
+            'text pattern splice cannot be empty',
+            spliceStart,
+            closeBrace + 1,
+          );
+          return null;
+        }
+        if (
+          !pushTok(
+            'patSplice',
+            s.slice(spliceStart, closeBrace + 1),
+            spliceStart,
+            closeBrace + 1,
+            spaceBefore,
+            { spliceTokens: innerTokens },
+          )
+        ) {
+          return null;
+        }
+        pos = closeBrace + 1;
+        continue;
+      }
+      if (ch === '>') {
+        const closeStart = pos;
+        pos++;
+        patDepth--;
+        if (!pushTok('patclose', '>', closeStart, pos, spaceBefore)) {
+          return null;
+        }
+        continue;
+      }
+      if (ch === '<') {
+        addError(
+          state,
+          'unexpected token',
+          "nested text patterns '<...>' are not allowed; use '${...}' to splice a pattern",
+          pos,
+          pos + 1,
+        );
+        return null;
+      }
+    }
+
+    // Text Pattern literal opener `<` in operand position.
+    if (patDepth === 0 && expectsOperand && ch === '<' && s[pos + 1] !== '=') {
+      const openStart = pos;
+      pos++;
+      patDepth++;
+      patOpenOffset = openStart;
+      if (!pushTok('patopen', '<', openStart, pos, spaceBefore)) {
+        return null;
+      }
+      continue;
+    }
+
+    // Path Literal `/` in operand position (comments `//` and `/*` are already consumed above).
+    if (patDepth === 0 && expectsOperand && ch === '/' && s[pos + 1] !== '=') {
+      const pathStart = pos;
+      const parsedPath = lexPathLiteral(state, pathStart, endOffset, depth);
+      if (!parsedPath) {
+        return null;
+      }
+      if (
+        !pushTok(
+          'path',
+          s.slice(pathStart, parsedPath.endPos),
+          pathStart,
+          parsedPath.endPos,
+          spaceBefore,
+          { pathSegments: parsedPath.segments },
+        )
+      ) {
+        return null;
+      }
+      pos = parsedPath.endPos;
       continue;
     }
 
@@ -1354,6 +1776,17 @@ const lexRange = (
       `unexpected character '${s.slice(pos, pos + step)}'`,
       pos,
       pos + step,
+    );
+    return null;
+  }
+
+  if (patDepth > 0) {
+    addError(
+      state,
+      'unexpected token',
+      "unterminated text pattern '<...>'",
+      patOpenOffset >= 0 ? patOpenOffset : endOffset,
+      patOpenOffset >= 0 ? patOpenOffset + 1 : endOffset,
     );
     return null;
   }

@@ -238,10 +238,7 @@ export const verifyCompactCli = (runtime: string, entry: string) => {
     });
 
     // Syntax error emits no partial output and does not create `-o` file.
-    writeFileSync(
-      at('bad.nt'),
-      'on start(args) {\n  match args { _ => { say("x") } }\n}\n',
-    );
+    writeFileSync(at('bad.nt'), 'on start(args) {\n  try { say("x") }\n}\n');
     const badRun = run([at('bad.nt')]);
     assert.equal(badRun.code, 1);
     assert.equal(badRun.stdout, '');

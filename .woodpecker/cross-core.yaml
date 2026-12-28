@@ -44,7 +44,7 @@ steps:
       - bun run unicode:check
       - bun run wasm:build
       - bun run corpus:cross --quiet
-      - bun test tooling/compact/tests/dual-core.test.ts tooling/compact/tests/milestone3.test.ts
+      - bun test tooling/compact/tests/dual-core.test.ts tooling/compact/tests/milestone3.test.ts tooling/compact/tests/milestone4.test.ts
       # Each Core against the Schedule Model of a two-member Join.
       - (cd impl/zig && zig build fuzzworker --prefix ../../.cache/zig-fuzz)
       - bun run fuzz schedules --zig-runner .cache/zig-fuzz/bin/talk-fuzzworker

@@ -171,6 +171,17 @@ export type CompactPattern =
       readonly kind: 'AliasPattern';
       readonly pattern: CompactPattern;
       readonly span: Span;
+    }
+  | {
+      readonly kind: 'PathPattern';
+      readonly path: PathExpr;
+      readonly pattern?: CompactPattern;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'TextPatternPattern';
+      readonly pattern: TextPatternExpr;
+      readonly span: Span;
     };
 
 export type OnParamNode = {
@@ -228,6 +239,9 @@ export type ConstDecl = {
 
 export type AssignOp = '=' | '+=' | '-=' | '*=' | '/=';
 
+export type ChunkKind =
+  'byte' | 'character' | 'code point' | 'item' | 'line' | 'word';
+
 export type TargetStep =
   | {
       readonly dotSpan: Span;
@@ -240,6 +254,23 @@ export type TargetStep =
       readonly bracketSpan: Span;
       readonly index: CompactExpr;
       readonly kind: 'IndexStep';
+      readonly span: Span;
+    }
+  | {
+      readonly bracketSpan: Span;
+      readonly chunkKind: ChunkKind;
+      readonly delimiter?: CompactExpr;
+      readonly end?: CompactExpr;
+      readonly index?: CompactExpr;
+      readonly isSlice: boolean;
+      readonly kind: 'ChunkStep';
+      readonly span: Span;
+      readonly start?: CompactExpr;
+    }
+  | {
+      readonly atSpan: Span;
+      readonly kind: 'PathStep';
+      readonly path: CompactExpr;
       readonly span: Span;
     };
 
@@ -276,9 +307,12 @@ export type CompactStmt =
   | DeleteStmt
   | ForStmt
   | IfStmt
+  | LetStmt
   | LoopStmt
+  | MatchStmt
   | PrependStmt
   | RepeatStmt
+  | ReplaceStmt
   | ReturnStmt
   | SayStmt
   | SendStmt
@@ -288,6 +322,45 @@ export type CompactStmt =
   | UntilStmt
   | WaitStmt
   | WhileStmt;
+
+export type LetStmt = {
+  readonly keywordSpan: Span;
+  readonly kind: 'LetStmt';
+  readonly pattern: CompactPattern;
+  readonly span: Span;
+  readonly value: CompactExpr;
+};
+
+export type MatchArm = {
+  readonly arrowSpan: Span;
+  readonly body: readonly CompactStmt[];
+  readonly contains?: boolean;
+  readonly guard?: CompactExpr;
+  readonly kind: 'MatchArm';
+  readonly pattern: CompactPattern;
+  readonly span: Span;
+};
+
+export type MatchStmt = {
+  readonly arms: readonly MatchArm[];
+  readonly closeBraceSpan: Span;
+  readonly ignoringCase?: boolean;
+  readonly keywordSpan: Span;
+  readonly kind: 'MatchStmt';
+  readonly span: Span;
+  readonly subject: CompactExpr;
+};
+
+export type ReplaceStmt = {
+  readonly first: boolean;
+  readonly ignoringCase?: boolean;
+  readonly keywordSpan: Span;
+  readonly kind: 'ReplaceStmt';
+  readonly pattern: CompactExpr;
+  readonly replacement: CompactExpr;
+  readonly span: Span;
+  readonly target: AssignTarget;
+};
 
 export type AssignStmt = {
   readonly kind: 'AssignStmt';
@@ -432,10 +505,19 @@ export type CountingClause = {
   readonly span: Span;
 };
 
+export type CollectingClause = {
+  readonly expr: CompactExpr;
+  readonly keywordSpan: Span;
+  readonly span: Span;
+  readonly target: string;
+  readonly targetSpan: Span;
+};
+
 export type ForStmt = {
   readonly binding: ForBinding;
   readonly body: readonly CompactStmt[];
   readonly closeBraceSpan: Span;
+  readonly collecting?: CollectingClause;
   readonly counting?: CountingClause;
   readonly indexBinding?: { readonly name: string; readonly span: Span };
   readonly iterable: CompactExpr;
@@ -448,6 +530,7 @@ export type ForStmt = {
 export type WhileStmt = {
   readonly body: readonly CompactStmt[];
   readonly closeBraceSpan: Span;
+  readonly collecting?: CollectingClause;
   readonly cond: CompactExpr;
   readonly counting?: CountingClause;
   readonly keywordSpan: Span;
@@ -458,6 +541,7 @@ export type WhileStmt = {
 export type UntilStmt = {
   readonly body: readonly CompactStmt[];
   readonly closeBraceSpan: Span;
+  readonly collecting?: CollectingClause;
   readonly cond: CompactExpr;
   readonly counting?: CountingClause;
   readonly keywordSpan: Span;
@@ -468,6 +552,7 @@ export type UntilStmt = {
 export type RepeatStmt = {
   readonly body: readonly CompactStmt[];
   readonly closeBraceSpan: Span;
+  readonly collecting?: CollectingClause;
   readonly count: CompactExpr;
   readonly counting?: CountingClause;
   readonly keywordSpan: Span;
@@ -478,6 +563,7 @@ export type RepeatStmt = {
 export type LoopStmt = {
   readonly body: readonly CompactStmt[];
   readonly closeBraceSpan: Span;
+  readonly collecting?: CollectingClause;
   readonly counting?: CountingClause;
   readonly keywordSpan: Span;
   readonly kind: 'LoopStmt';
@@ -544,26 +630,205 @@ export type BinaryOp =
 export type UnaryOp = '-' | '!';
 
 export type CompactExpr =
+  | AsExpr
   | AskExpr
   | BinaryExpr
   | BoolExpr
   | CallExpr
+  | ChunkExpr
+  | ComprehensionExpr
+  | EveryMatchExpr
   | IndexExpr
   | IsExpr
   | LambdaExpr
   | ListExpr
   | MapExpr
+  | MatchesExpr
   | MemberExpr
   | NameExpr
   | NothingExpr
   | NumberExpr
   | ParenExpr
+  | PathAccessExpr
+  | PathExpr
   | RangeExpr
+  | ReplaceExpr
   | SliceExpr
   | StringExpr
   | TemplateExpr
   | TernaryExpr
+  | TextPatternExpr
   | UnaryExpr;
+
+export type AsExpr = {
+  readonly expr: CompactExpr;
+  readonly isUnit: boolean;
+  readonly kind: 'AsExpr';
+  readonly opSpan: Span;
+  readonly span: Span;
+  readonly target: string;
+  readonly targetSpan: Span;
+};
+
+export type ComprehensionExpr = {
+  readonly binding: ForBinding;
+  readonly expr: CompactExpr;
+  readonly filter?: CompactExpr;
+  readonly indexBinding?: { readonly name: string; readonly span: Span };
+  readonly iterable: CompactExpr;
+  readonly kind: 'ComprehensionExpr';
+  readonly span: Span;
+  readonly step?: CompactExpr;
+};
+
+export type ChunkExpr = {
+  readonly bracketSpan: Span;
+  readonly chunkKind: ChunkKind;
+  readonly delimiter?: CompactExpr;
+  readonly end?: CompactExpr;
+  readonly index?: CompactExpr;
+  readonly isSlice: boolean;
+  readonly kind: 'ChunkExpr';
+  readonly span: Span;
+  readonly start?: CompactExpr;
+  readonly target: CompactExpr;
+};
+
+export type PathSegmentNode =
+  | {
+      readonly kind: 'PathKey';
+      readonly quoted: boolean;
+      readonly span: Span;
+      readonly value: string;
+    }
+  | { readonly kind: 'PathIndex'; readonly raw: string; readonly span: Span }
+  | {
+      readonly expr: CompactExpr;
+      readonly kind: 'PathHole';
+      readonly span: Span;
+    }
+  | {
+      readonly expr: CompactExpr;
+      readonly kind: 'PathSplice';
+      readonly span: Span;
+    };
+
+export type PathExpr = {
+  readonly kind: 'PathExpr';
+  readonly segments: readonly PathSegmentNode[];
+  readonly span: Span;
+};
+
+export type PathAccessExpr = {
+  readonly atSpan: Span;
+  readonly kind: 'PathAccessExpr';
+  readonly path: CompactExpr;
+  readonly span: Span;
+  readonly target: CompactExpr;
+};
+
+export type TextPatternModifier = 'ignoring case' | 'lazily' | `as ${string}`;
+
+export type TextPatternAtom =
+  | {
+      readonly kind: 'PatLiteral';
+      readonly literal: StringExpr;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'PatKeyword';
+      readonly span: Span;
+      readonly word: string;
+    }
+  | {
+      readonly kind: 'PatClass';
+      readonly span: Span;
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'PatAnchor';
+      readonly span: Span;
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'PatTyped';
+      readonly span: Span;
+      readonly text: string;
+    }
+  | {
+      readonly inner: TextPatternAtom;
+      readonly kind: 'PatRepeat';
+      readonly mode: 'one or more of' | 'optional' | 'zero or more of';
+      readonly span: Span;
+    }
+  | {
+      readonly count: string;
+      readonly inner: TextPatternAtom;
+      readonly kind: 'PatCount';
+      readonly span: Span;
+    }
+  | {
+      readonly items: readonly TextPatternAlt[];
+      readonly kind: 'PatGroup';
+      readonly span: Span;
+    }
+  | {
+      readonly expr: CompactExpr;
+      readonly kind: 'PatSplice';
+      readonly span: Span;
+    }
+  | {
+      readonly body: TextPatternAlt;
+      readonly kind: 'PatCapture';
+      readonly name: string;
+      readonly nameSpan: Span;
+      readonly span: Span;
+    };
+
+export type TextPatternElem = {
+  readonly atom: TextPatternAtom;
+  readonly modifiers: readonly TextPatternModifier[];
+  readonly span: Span;
+};
+
+export type TextPatternAlt = {
+  readonly branches: readonly TextPatternElem[];
+  readonly span: Span;
+};
+
+export type TextPatternExpr = {
+  readonly items: readonly TextPatternAlt[];
+  readonly kind: 'TextPatternExpr';
+  readonly span: Span;
+};
+
+export type MatchesExpr = {
+  readonly ignoringCase?: boolean;
+  readonly kind: 'MatchesExpr';
+  readonly opSpan: Span;
+  readonly pattern: CompactExpr;
+  readonly span: Span;
+  readonly target: CompactExpr;
+};
+
+export type EveryMatchExpr = {
+  readonly ignoringCase?: boolean;
+  readonly kind: 'EveryMatchExpr';
+  readonly pattern: CompactExpr;
+  readonly span: Span;
+  readonly target: CompactExpr;
+};
+
+export type ReplaceExpr = {
+  readonly first: boolean;
+  readonly ignoringCase?: boolean;
+  readonly keywordSpan: Span;
+  readonly kind: 'ReplaceExpr';
+  readonly pattern: CompactExpr;
+  readonly replacement: CompactExpr;
+  readonly span: Span;
+  readonly target: CompactExpr;
+};
 
 export type AskExpr = {
   readonly args: readonly CallArg[];

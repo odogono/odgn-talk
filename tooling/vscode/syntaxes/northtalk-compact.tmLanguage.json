@@ -269,11 +269,11 @@
         },
         {
           "name": "keyword.control.northtalk-compact",
-          "match": "(?<![A-Za-z0-9_])(?:continue|counting|finally|recover|choose|repeat|return|break|catch|match|offer|throw|until|where|while|else|loop|pass|veto|wait|for|try|by|if)(?![A-Za-z0-9_])"
+          "match": "(?<![A-Za-z0-9_])(?:collecting|continue|counting|ignoring|finally|recover|choose|repeat|return|break|catch|match|offer|throw|until|where|while|case|else|loop|pass|veto|wait|for|try|by|if)(?![A-Za-z0-9_])"
         },
         {
           "name": "keyword.operator.word.northtalk-compact",
-          "match": "(?<![A-Za-z0-9_])(?:matches|div|as|in|is)(?![A-Za-z0-9_])"
+          "match": "(?<![A-Za-z0-9_])(?:contains|matches|div|as|at|in|is)(?![A-Za-z0-9_])"
         },
         {
           "name": "storage.modifier.northtalk-compact",
@@ -281,7 +281,7 @@
         },
         {
           "name": "keyword.other.northtalk-compact",
-          "match": "(?<![A-Za-z0-9_])(?:prepend|append|delete|call|from|send|tell|ask|let|say|set|use|to)(?![A-Za-z0-9_])"
+          "match": "(?<![A-Za-z0-9_])(?:delimited|prepend|replace|append|delete|every|first|call|from|into|send|tell|with|ask|let|say|set|use|of|to)(?![A-Za-z0-9_])"
         }
       ]
     },

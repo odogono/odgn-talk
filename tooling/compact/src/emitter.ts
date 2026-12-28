@@ -2,6 +2,7 @@
 // Enforces output size and expansion limits; never evaluates user expressions.
 import type {
   AppendStmt,
+  AsExpr,
   AskExpr,
   AskStmt,
   AssignStmt,
@@ -9,6 +10,9 @@ import type {
   BinaryExpr,
   BinaryOp,
   CallArg,
+  ChunkExpr,
+  ChunkKind,
+  CollectingClause,
   CommandCallStmt,
   CompactDecl,
   CompactExpr,
@@ -16,22 +20,35 @@ import type {
   CompactProgram,
   CompactShapeExpr,
   CompactStmt,
+  ComprehensionExpr,
   DeleteStmt,
   DocCommentLine,
+  EveryMatchExpr,
   ForStmt,
   IfStmt,
   IndexExpr,
   IsExpr,
   LambdaExpr,
+  LetStmt,
+  MatchesExpr,
+  MatchStmt,
   ParamShapeRef,
+  PathAccessExpr,
+  PathExpr,
   PrependStmt,
   RangeExpr,
+  ReplaceExpr,
+  ReplaceStmt,
   SendStmt,
   SetStmt,
   SliceExpr,
   TargetStep,
   TellStmt,
   TernaryExpr,
+  TextPatternAlt,
+  TextPatternAtom,
+  TextPatternElem,
+  TextPatternExpr,
   UntilStmt,
   WaitStmt,
   WhileStmt,
@@ -45,6 +62,8 @@ import {
   collectAllIdentifiers,
   collectBodyBindings,
   collectOnBodyBindings,
+  collectPatternBindings,
+  collectTextPatternCaptures,
   NORTHTALK_RESERVED,
 } from './names';
 import type { Span } from './source';
@@ -273,10 +292,35 @@ const isPureMemberChain = (expr: CompactExpr, maxDepth = 4): boolean => {
   return false;
 };
 
+const isStaticPathExpr = (expr: CompactExpr): expr is PathExpr =>
+  expr.kind === 'PathExpr' &&
+  expr.segments.every(
+    seg => seg.kind === 'PathKey' || seg.kind === 'PathIndex',
+  );
+
+const emitStaticPathText = (expr: PathExpr): string => {
+  if (expr.segments.length === 0) {
+    return '/';
+  }
+  let out = '';
+  for (const seg of expr.segments) {
+    if (seg.kind === 'PathIndex') {
+      out += `/${seg.raw}`;
+    } else if (seg.kind === 'PathKey') {
+      out +=
+        !seg.quoted && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(seg.value)
+          ? `/${seg.value}`
+          : `/${encodeTalkString(seg.value)}`;
+    }
+  }
+  return out;
+};
+
 const collectActiveOverrides = (
   exprs: readonly CompactExpr[],
   overrides: ReadonlyMap<CompactExpr, string>,
   indexSeqTemps: WeakMap<IndexExpr, string>,
+  chunkSeqTemps: WeakMap<ChunkExpr, string>,
 ): Set<string> => {
   const keep = new Set<string>();
   const visit = (expr: CompactExpr): void => {
@@ -364,6 +408,85 @@ const collectActiveOverrides = (
       case 'IsExpr':
         visit(expr.expr);
         return;
+      case 'AsExpr':
+        visit(expr.expr);
+        return;
+      case 'ComprehensionExpr':
+        visit(expr.iterable);
+        if (expr.step) {
+          visit(expr.step);
+        }
+        if (expr.filter) {
+          visit(expr.filter);
+        }
+        visit(expr.expr);
+        return;
+      case 'ChunkExpr': {
+        const seq = chunkSeqTemps.get(expr);
+        if (seq !== undefined) {
+          keep.add(seq);
+        }
+        visit(expr.target);
+        if (expr.index) {
+          visit(expr.index);
+        }
+        if (expr.start) {
+          visit(expr.start);
+        }
+        if (expr.end) {
+          visit(expr.end);
+        }
+        if (expr.delimiter) {
+          visit(expr.delimiter);
+        }
+        return;
+      }
+      case 'PathExpr':
+        for (const seg of expr.segments) {
+          if (seg.kind === 'PathHole' || seg.kind === 'PathSplice') {
+            visit(seg.expr);
+          }
+        }
+        return;
+      case 'PathAccessExpr':
+        visit(expr.target);
+        visit(expr.path);
+        return;
+      case 'TextPatternExpr': {
+        const visitAtom = (atom: TextPatternAtom): void => {
+          if (atom.kind === 'PatSplice') {
+            visit(atom.expr);
+          } else if (atom.kind === 'PatCapture') {
+            for (const b of atom.body.branches) {
+              visitAtom(b.atom);
+            }
+          } else if (atom.kind === 'PatRepeat' || atom.kind === 'PatCount') {
+            visitAtom(atom.inner);
+          } else if (atom.kind === 'PatGroup') {
+            for (const item of atom.items) {
+              for (const b of item.branches) {
+                visitAtom(b.atom);
+              }
+            }
+          }
+        };
+        for (const item of expr.items) {
+          for (const b of item.branches) {
+            visitAtom(b.atom);
+          }
+        }
+        return;
+      }
+      case 'MatchesExpr':
+      case 'EveryMatchExpr':
+        visit(expr.pattern);
+        visit(expr.target);
+        return;
+      case 'ReplaceExpr':
+        visit(expr.pattern);
+        visit(expr.target);
+        visit(expr.replacement);
+        return;
     }
   };
   for (const expr of exprs) {
@@ -372,8 +495,20 @@ const collectActiveOverrides = (
   return keep;
 };
 
+const CHUNK_PLURAL: Readonly<Record<ChunkKind, string>> = {
+  byte: 'bytes',
+  character: 'characters',
+  'code point': 'code points',
+  item: 'items',
+  line: 'lines',
+  word: 'words',
+};
+
 const isWholeExprKind = (expr: CompactExpr): boolean =>
-  expr.kind === 'TernaryExpr' || expr.kind === 'LambdaExpr';
+  expr.kind === 'TernaryExpr' ||
+  expr.kind === 'LambdaExpr' ||
+  expr.kind === 'EveryMatchExpr' ||
+  expr.kind === 'ReplaceExpr';
 
 type ReceiverKind = 'list' | 'map' | 'range' | 'text' | 'unknown';
 
@@ -425,6 +560,36 @@ const countBareRebinds = (
           bump(stmt.target.root);
         }
         break;
+      case 'ReplaceStmt':
+        if (stmt.target.steps.length === 0) {
+          bump(stmt.target.root);
+        }
+        if (stmt.pattern.kind === 'TextPatternExpr') {
+          const caps = new Set<string>();
+          collectTextPatternCaptures(stmt.pattern, caps);
+          for (const c of caps) {
+            bump(c);
+          }
+        }
+        break;
+      case 'LetStmt': {
+        const bound = new Set<string>();
+        collectPatternBindings(stmt.pattern, bound);
+        for (const b of bound) {
+          bump(b);
+        }
+        break;
+      }
+      case 'MatchStmt':
+        for (const arm of stmt.arms) {
+          const bound = new Set<string>();
+          collectPatternBindings(arm.pattern, bound);
+          for (const b of bound) {
+            bump(b);
+          }
+          countBareRebinds(arm.body, counts);
+        }
+        break;
       case 'CommandCallStmt':
       case 'SendStmt':
       case 'AskStmt':
@@ -454,6 +619,9 @@ const countBareRebinds = (
         if (stmt.counting) {
           bump(stmt.counting.name);
         }
+        if (stmt.collecting) {
+          bump(stmt.collecting.target);
+        }
         countBareRebinds(stmt.body, counts);
         break;
       case 'WhileStmt':
@@ -462,6 +630,9 @@ const countBareRebinds = (
       case 'LoopStmt':
         if (stmt.counting) {
           bump(stmt.counting.name);
+        }
+        if (stmt.collecting) {
+          bump(stmt.collecting.target);
         }
         countBareRebinds(stmt.body, counts);
         break;
@@ -498,8 +669,26 @@ const stmtsWriteName = (
       case 'AppendStmt':
       case 'PrependStmt':
       case 'DeleteStmt':
+      case 'ReplaceStmt':
         if (stmt.target.root === name) {
           return true;
+        }
+        break;
+      case 'LetStmt': {
+        const bound = new Set<string>();
+        collectPatternBindings(stmt.pattern, bound);
+        if (bound.has(name)) {
+          return true;
+        }
+        break;
+      }
+      case 'MatchStmt':
+        for (const arm of stmt.arms) {
+          const bound = new Set<string>();
+          collectPatternBindings(arm.pattern, bound);
+          if (bound.has(name) || stmtsWriteName(arm.body, name)) {
+            return true;
+          }
         }
         break;
       case 'CommandCallStmt':
@@ -523,6 +712,7 @@ const stmtsWriteName = (
         if (
           stmt.indexBinding?.name === name ||
           stmt.counting?.name === name ||
+          stmt.collecting?.target === name ||
           (stmt.binding.kind === 'IdentBinding'
             ? stmt.binding.name === name
             : stmt.binding.fields.some(f => f.binding === name)) ||
@@ -535,7 +725,11 @@ const stmtsWriteName = (
       case 'UntilStmt':
       case 'RepeatStmt':
       case 'LoopStmt':
-        if (stmt.counting?.name === name || stmtsWriteName(stmt.body, name)) {
+        if (
+          stmt.counting?.name === name ||
+          stmt.collecting?.target === name ||
+          stmtsWriteName(stmt.body, name)
+        ) {
           return true;
         }
         break;
@@ -662,6 +856,18 @@ class Emitter {
   private readonly stateNames: Set<string>;
   private readonly stateAndConstNames: Set<string>;
   private readonly indexSeqTemps = new WeakMap<IndexExpr, string>();
+  private readonly chunkSeqTemps = new WeakMap<ChunkExpr, string>();
+  private readonly targetChunkDelims = new WeakMap<TargetStep, string>();
+  private readonly targetChunkSliceRefs = new WeakMap<
+    TargetStep,
+    {
+      readonly endRef?: string;
+      readonly endStatic: boolean;
+      readonly startRef?: string;
+      readonly startStatic: boolean;
+    }
+  >();
+  private targetScopeForChunkSlice: BodyScope | undefined;
 
   constructor(
     private readonly program: CompactProgram,
@@ -1042,6 +1248,18 @@ class Emitter {
           const emitted = scope.allocator.resolveLocal(pattern.alias, true);
           this.writer.write(emitted, pattern.aliasSpan);
         });
+        return;
+      case 'PathPattern':
+        this.writer.withSpan(pattern.span, () => {
+          this.emitPathExpr(pattern.path, scope, '', new Map());
+          if (pattern.pattern) {
+            this.writer.write(' is ');
+            this.emitPattern(pattern.pattern, scope);
+          }
+        });
+        return;
+      case 'TextPatternPattern':
+        this.emitTextPatternExpr(pattern.pattern, scope, '', new Map());
     }
   }
 
@@ -1296,6 +1514,45 @@ class Emitter {
         );
       case 'IsExpr':
         return this.exprCanInlineInGuard(expr.expr, scope);
+      case 'AsExpr':
+        return this.exprCanInlineInGuard(expr.expr, scope);
+      case 'PathExpr':
+        return expr.segments.every(
+          seg =>
+            (seg.kind !== 'PathHole' && seg.kind !== 'PathSplice') ||
+            this.exprCanInlineInGuard(seg.expr, scope),
+        );
+      case 'PathAccessExpr':
+        return (
+          this.exprCanInlineInGuard(expr.target, scope) &&
+          this.exprCanInlineInGuard(expr.path, scope)
+        );
+      case 'TextPatternExpr':
+        return this.textPatternExprs(expr).every(e =>
+          this.exprCanInlineInGuard(e, scope),
+        );
+      case 'MatchesExpr':
+      case 'EveryMatchExpr':
+        return (
+          this.exprCanInlineInGuard(expr.target, scope) &&
+          this.exprCanInlineInGuard(expr.pattern, scope)
+        );
+      case 'ReplaceExpr':
+        return (
+          this.exprCanInlineInGuard(expr.pattern, scope) &&
+          this.exprCanInlineInGuard(expr.target, scope) &&
+          this.exprCanInlineInGuard(expr.replacement, scope)
+        );
+      case 'ChunkExpr':
+        if (expr.isSlice) {
+          return false;
+        }
+        return (
+          this.exprCanInlineInGuard(expr.target, scope) &&
+          expr.index !== undefined &&
+          staticIndexInfo(expr.index) !== null &&
+          (!expr.delimiter || this.exprCanInlineInGuard(expr.delimiter, scope))
+        );
       case 'IndexExpr': {
         const recvKind = staticReceiverKind(expr.target, scope);
         const stat = staticIndexInfo(expr.index);
@@ -1321,9 +1578,37 @@ class Emitter {
         return pureTarget && pureIndex;
       }
       case 'AskExpr':
+      case 'ComprehensionExpr':
       case 'SliceExpr':
         return false;
     }
+  }
+
+  private textPatternExprs(pat: TextPatternExpr): CompactExpr[] {
+    const out: CompactExpr[] = [];
+    const visitAtom = (atom: TextPatternAtom): void => {
+      if (atom.kind === 'PatSplice') {
+        out.push(atom.expr);
+      } else if (atom.kind === 'PatCapture') {
+        for (const b of atom.body.branches) {
+          visitAtom(b.atom);
+        }
+      } else if (atom.kind === 'PatRepeat' || atom.kind === 'PatCount') {
+        visitAtom(atom.inner);
+      } else if (atom.kind === 'PatGroup') {
+        for (const item of atom.items) {
+          for (const b of item.branches) {
+            visitAtom(b.atom);
+          }
+        }
+      }
+    };
+    for (const item of pat.items) {
+      for (const b of item.branches) {
+        visitAtom(b.atom);
+      }
+    }
+    return out;
   }
 
   /** Whether an IndexExpr itself requires statement-level hoisting. */
@@ -1395,13 +1680,51 @@ class Emitter {
       case 'AskExpr':
         return true;
       case 'IsExpr':
+      case 'AsExpr':
         return this.exprNeedsPrep(expr.expr, scope);
+      case 'PathExpr':
+        return expr.segments.some(
+          seg =>
+            (seg.kind === 'PathHole' || seg.kind === 'PathSplice') &&
+            this.exprNeedsPrep(seg.expr, scope),
+        );
+      case 'PathAccessExpr':
+        return (
+          this.exprNeedsPrep(expr.target, scope) ||
+          this.exprNeedsPrep(expr.path, scope)
+        );
+      case 'TextPatternExpr':
+        return this.textPatternExprs(expr).some(e =>
+          this.exprNeedsPrep(e, scope),
+        );
+      case 'MatchesExpr':
+      case 'EveryMatchExpr':
+        return (
+          this.exprNeedsPrep(expr.target, scope) ||
+          this.exprNeedsPrep(expr.pattern, scope)
+        );
+      case 'ReplaceExpr':
+        return (
+          this.exprNeedsPrep(expr.pattern, scope) ||
+          this.exprNeedsPrep(expr.target, scope)
+        );
+      case 'ChunkExpr':
+        if (expr.isSlice) {
+          return true;
+        }
+        return (
+          this.exprNeedsPrep(expr.target, scope) ||
+          (expr.index !== undefined && staticIndexInfo(expr.index) === null) ||
+          (expr.delimiter !== undefined &&
+            this.exprNeedsPrep(expr.delimiter, scope))
+        );
       case 'IndexExpr':
         return (
           this.indexSelfNeedsHoist(expr, scope) ||
           this.exprNeedsPrep(expr.target, scope) ||
           this.exprNeedsPrep(expr.index, scope)
         );
+      case 'ComprehensionExpr':
       case 'SliceExpr':
         return true;
     }
@@ -1465,8 +1788,140 @@ class Emitter {
         this.prepareExpr(expr.operand, scope, indent, overrides);
         return;
       case 'IsExpr':
+      case 'AsExpr':
         this.prepareExpr(expr.expr, scope, indent, overrides);
         return;
+      case 'PathExpr': {
+        let lastNeed = -1;
+        for (let i = 0; i < expr.segments.length; i++) {
+          const seg = expr.segments[i]!;
+          if (
+            (seg.kind === 'PathHole' || seg.kind === 'PathSplice') &&
+            this.exprNeedsPrep(seg.expr, scope)
+          ) {
+            lastNeed = i;
+          }
+        }
+        for (let i = 0; i < expr.segments.length; i++) {
+          const seg = expr.segments[i]!;
+          if (seg.kind !== 'PathHole' && seg.kind !== 'PathSplice') {
+            continue;
+          }
+          this.prepareExpr(seg.expr, scope, indent, overrides);
+          if (i < lastNeed && !isTriviallyPure(seg.expr)) {
+            this.hoistIntoTemp(
+              seg.expr,
+              'seg',
+              seg.span,
+              scope,
+              indent,
+              overrides,
+            );
+          }
+        }
+        return;
+      }
+      case 'PathAccessExpr': {
+        this.prepareExpr(expr.target, scope, indent, overrides);
+        if (
+          this.exprNeedsPrep(expr.path, scope) &&
+          !isTriviallyPure(expr.target)
+        ) {
+          this.hoistIntoTemp(
+            expr.target,
+            'recv',
+            expr.target.span,
+            scope,
+            indent,
+            overrides,
+          );
+        }
+        this.prepareExpr(expr.path, scope, indent, overrides);
+        return;
+      }
+      case 'TextPatternExpr': {
+        const splices = this.textPatternExprs(expr);
+        let lastNeed = -1;
+        for (let i = 0; i < splices.length; i++) {
+          if (this.exprNeedsPrep(splices[i]!, scope)) {
+            lastNeed = i;
+          }
+        }
+        for (let i = 0; i < splices.length; i++) {
+          const sp = splices[i]!;
+          this.prepareExpr(sp, scope, indent, overrides);
+          if (i < lastNeed && !isTriviallyPure(sp)) {
+            this.hoistIntoTemp(sp, 'pat', sp.span, scope, indent, overrides);
+          }
+        }
+        return;
+      }
+      case 'MatchesExpr': {
+        this.prepareExpr(expr.target, scope, indent, overrides);
+        if (
+          this.exprNeedsPrep(expr.pattern, scope) &&
+          !isTriviallyPure(expr.target)
+        ) {
+          this.hoistIntoTemp(
+            expr.target,
+            'lhs',
+            expr.target.span,
+            scope,
+            indent,
+            overrides,
+          );
+        }
+        this.prepareExpr(expr.pattern, scope, indent, overrides);
+        return;
+      }
+      case 'EveryMatchExpr': {
+        this.prepareExpr(expr.pattern, scope, indent, overrides);
+        if (
+          this.exprNeedsPrep(expr.target, scope) &&
+          !isTriviallyPure(expr.pattern)
+        ) {
+          this.hoistIntoTemp(
+            expr.pattern,
+            'pat',
+            expr.pattern.span,
+            scope,
+            indent,
+            overrides,
+          );
+        }
+        this.prepareExpr(expr.target, scope, indent, overrides);
+        return;
+      }
+      case 'ReplaceExpr': {
+        this.prepareExpr(expr.pattern, scope, indent, overrides);
+        if (
+          this.exprNeedsPrep(expr.target, scope) &&
+          !isTriviallyPure(expr.pattern)
+        ) {
+          this.hoistIntoTemp(
+            expr.pattern,
+            'pat',
+            expr.pattern.span,
+            scope,
+            indent,
+            overrides,
+          );
+        }
+        this.prepareExpr(expr.target, scope, indent, overrides);
+        return;
+      }
+      case 'ComprehensionExpr': {
+        this.prepareComprehension(expr, scope, indent, overrides);
+        return;
+      }
+      case 'ChunkExpr': {
+        if (expr.isSlice) {
+          this.prepareChunkSlice(expr, scope, indent, overrides);
+        } else {
+          this.prepareChunkIndex(expr, scope, indent, overrides);
+        }
+        return;
+      }
       case 'AskExpr': {
         this.prepareCallArgs(expr.args, scope, indent, overrides);
         const askWord = this.resolveAskWord(
@@ -1945,6 +2400,331 @@ class Emitter {
     }
   }
 
+  /** Lowers a comprehension `[expr for [i,] binding in iterable [by step] [if filter]]` via `repeat ... collecting`. */
+  private prepareComprehension(
+    expr: ComprehensionExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: Map<CompactExpr, string>,
+  ): void {
+    if (
+      expr.indexBinding &&
+      this.stateAndConstNames.has(expr.indexBinding.name)
+    ) {
+      this.fail(
+        'name clash',
+        `comprehension index binding '${expr.indexBinding.name}' clashes with a top-level declaration`,
+        expr.indexBinding.span,
+      );
+    }
+    const iterOverrides = new Map<CompactExpr, string>();
+    const stepNeeds = expr.step ? this.exprNeedsPrep(expr.step, scope) : false;
+    this.prepareExpr(expr.iterable, scope, indent, iterOverrides);
+    if (stepNeeds && !isTriviallyPure(expr.iterable)) {
+      this.hoistIntoTemp(
+        expr.iterable,
+        'iter',
+        expr.iterable.span,
+        scope,
+        indent,
+        iterOverrides,
+      );
+    }
+    if (expr.step) {
+      this.prepareExpr(expr.step, scope, indent, iterOverrides);
+    }
+
+    const resTemp = scope.allocator.freshTemp('comp');
+    const counterTemp = expr.indexBinding
+      ? scope.allocator.freshTemp('i', false)
+      : undefined;
+    const exprNeeds = this.exprNeedsPrep(expr.expr, scope);
+    const valTemp = exprNeeds ? scope.allocator.freshTemp('el') : undefined;
+
+    this.writer.write(indent);
+    this.writer.withSpan(
+      expr.span,
+      () => {
+        this.writer.write('repeat for each ', expr.span, true);
+        this.emitForBinding(expr.binding, scope);
+        this.writer.write(' in ', expr.span, true);
+        this.emitExpr(expr.iterable, scope, indent, iterOverrides);
+        if (expr.step) {
+          this.writer.write(' by ', expr.step.span, true);
+          this.emitExpr(expr.step, scope, indent, iterOverrides);
+        }
+        if (counterTemp !== undefined) {
+          this.writer.write(
+            ` counting ${counterTemp}`,
+            expr.indexBinding!.span,
+            true,
+          );
+        }
+        this.writer.write(' collecting ', expr.span, true);
+        if (valTemp !== undefined) {
+          this.writer.write(valTemp, expr.expr.span, true);
+        } else {
+          this.emitExpr(expr.expr, scope, indent, new Map());
+        }
+        this.writer.write(` into ${resTemp}`, expr.span, true);
+      },
+      true,
+    );
+    this.writer.write('\n');
+
+    const bodyIndent = `${indent}  `;
+    if (expr.indexBinding && counterTemp !== undefined) {
+      const idxName = this.resolveName(expr.indexBinding.name, scope);
+      this.writer.write(
+        `${bodyIndent}put ${counterTemp} - 1 into ${idxName}\n`,
+        expr.indexBinding.span,
+        true,
+      );
+    }
+    if (expr.filter) {
+      const filterOverrides = new Map<CompactExpr, string>();
+      this.prepareExpr(expr.filter, scope, bodyIndent, filterOverrides);
+      this.writer.write(bodyIndent);
+      this.writer.withSpan(
+        expr.filter.span,
+        () => {
+          this.writer.write('if not (', expr.filter!.span, true);
+          this.emitExpr(expr.filter!, scope, bodyIndent, filterOverrides);
+          this.writer.write(') then next repeat', expr.filter!.span, true);
+        },
+        true,
+      );
+      this.writer.write('\n');
+    }
+    if (valTemp !== undefined) {
+      const elOverrides = new Map<CompactExpr, string>();
+      this.prepareExpr(expr.expr, scope, bodyIndent, elOverrides);
+      this.writer.write(bodyIndent);
+      this.writer.withSpan(
+        expr.expr.span,
+        () => {
+          this.writer.write('put ', expr.expr.span, true);
+          this.emitExpr(expr.expr, scope, bodyIndent, elOverrides);
+          this.writer.write(` into ${valTemp}`, expr.expr.span, true);
+        },
+        true,
+      );
+      this.writer.write('\n');
+    }
+    this.writer.write(`${indent}end repeat\n`, expr.span, true);
+    overrides.set(expr, resTemp);
+  }
+
+  /** Prepares a single-index ChunkExpr `target[chunk idx [delimited by d]]` left-to-right. */
+  private prepareChunkIndex(
+    expr: ChunkExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: Map<CompactExpr, string>,
+  ): void {
+    const idx = expr.index!;
+    const stat = staticIndexInfo(idx);
+    const idxNeeds = stat === null;
+    const delimNeeds =
+      expr.delimiter !== undefined && this.exprNeedsPrep(expr.delimiter, scope);
+
+    this.prepareExpr(expr.target, scope, indent, overrides);
+    if ((idxNeeds || delimNeeds) && !isTriviallyPure(expr.target)) {
+      this.hoistIntoTemp(
+        expr.target,
+        'recv',
+        expr.target.span,
+        scope,
+        indent,
+        overrides,
+      );
+    }
+
+    if (idxNeeds) {
+      this.prepareExpr(idx, scope, indent, overrides);
+      const keyRef =
+        isTriviallyPure(idx) && !overrides.has(idx)
+          ? this.emitAtomicExprText(idx, scope, overrides)
+          : this.hoistIntoTemp(
+              idx,
+              'idx',
+              expr.bracketSpan,
+              scope,
+              indent,
+              overrides,
+            );
+      const seqTemp = scope.allocator.freshTemp('pos');
+      if (!isTriviallyPure(idx)) {
+        this.writer.write(
+          `${indent}if ${keyRef} is a range then put ${keyRef} + 0 into ${keyRef}\n`,
+          expr.bracketSpan,
+          true,
+        );
+      }
+      this.writer.write(
+        `${indent}put (if ${keyRef} is a number and ${keyRef} >= 0 then ${keyRef} + 1 else ${keyRef}) into ${seqTemp}\n`,
+        expr.bracketSpan,
+        true,
+      );
+      this.chunkSeqTemps.set(expr, seqTemp);
+    }
+
+    if (expr.delimiter) {
+      this.prepareExpr(expr.delimiter, scope, indent, overrides);
+    }
+  }
+
+  /** Lowers a zero-based end-exclusive chunk slice `target[chunk start:end [delimited by d]]`. */
+  private prepareChunkSlice(
+    expr: ChunkExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: Map<CompactExpr, string>,
+  ): void {
+    const span = expr.bracketSpan;
+    const plural = CHUNK_PLURAL[expr.chunkKind];
+
+    this.prepareExpr(expr.target, scope, indent, overrides);
+    const recvRef = isTriviallyPure(expr.target)
+      ? this.emitAtomicExprText(expr.target, scope, overrides)
+      : this.hoistIntoTemp(
+          expr.target,
+          'recv',
+          expr.target.span,
+          scope,
+          indent,
+          overrides,
+        );
+
+    let startRef: string | undefined;
+    let startStat: ReturnType<typeof staticIndexInfo> = null;
+    if (expr.start) {
+      this.prepareExpr(expr.start, scope, indent, overrides);
+      startStat = staticIndexInfo(expr.start);
+      startRef =
+        startStat !== null
+          ? startStat.value.toString()
+          : this.hoistIntoTemp(
+              expr.start,
+              's',
+              expr.start.span,
+              scope,
+              indent,
+              overrides,
+            );
+    }
+
+    let endRef: string | undefined;
+    let endStat: ReturnType<typeof staticIndexInfo> = null;
+    if (expr.end) {
+      this.prepareExpr(expr.end, scope, indent, overrides);
+      endStat = staticIndexInfo(expr.end);
+      endRef =
+        endStat !== null
+          ? endStat.value.toString()
+          : this.hoistIntoTemp(
+              expr.end,
+              'e',
+              expr.end.span,
+              scope,
+              indent,
+              overrides,
+            );
+    }
+
+    let delimClause = '';
+    if (expr.delimiter) {
+      this.prepareExpr(expr.delimiter, scope, indent, overrides);
+      const dRef =
+        isTriviallyPure(expr.delimiter) && !overrides.has(expr.delimiter)
+          ? this.emitAtomicExprText(expr.delimiter, scope, overrides)
+          : this.hoistIntoTemp(
+              expr.delimiter,
+              'del',
+              expr.delimiter.span,
+              scope,
+              indent,
+              overrides,
+            );
+      delimClause = ` delimited by ${dRef}`;
+    }
+
+    const resTemp = scope.allocator.freshTemp('cslice');
+    const lenTemp = scope.allocator.freshTemp('len');
+    const sTemp = scope.allocator.freshTemp('s');
+    const eTemp = scope.allocator.freshTemp('e');
+
+    this.writer.write(
+      `${indent}put the length of (the ${plural} of ${recvRef}${delimClause}) into ${lenTemp}\n`,
+      span,
+      true,
+    );
+
+    if (startRef === undefined) {
+      this.writer.write(`${indent}put 0 into ${sTemp}\n`, span, true);
+    } else {
+      if (startStat === null) {
+        this.writer.write(
+          `${indent}if not (${startRef} is an integer) then put item (${startRef}) of [] into ${sTemp}\n`,
+          expr.start!.span,
+          true,
+        );
+      }
+      this.writer.write(
+        `${indent}put (if ${startRef} < 0 then ${startRef} + ${lenTemp} else ${startRef}) into ${sTemp}\n`,
+        span,
+        true,
+      );
+      this.writer.write(
+        `${indent}put (if ${sTemp} < 0 then 0 else if ${sTemp} > ${lenTemp} then ${lenTemp} else ${sTemp}) into ${sTemp}\n`,
+        span,
+        true,
+      );
+    }
+
+    if (endRef === undefined) {
+      this.writer.write(`${indent}put ${lenTemp} into ${eTemp}\n`, span, true);
+    } else {
+      if (endStat === null) {
+        this.writer.write(
+          `${indent}if not (${endRef} is an integer) then put item (${endRef}) of [] into ${eTemp}\n`,
+          expr.end!.span,
+          true,
+        );
+      }
+      this.writer.write(
+        `${indent}put (if ${endRef} < 0 then ${endRef} + ${lenTemp} else ${endRef}) into ${eTemp}\n`,
+        span,
+        true,
+      );
+      this.writer.write(
+        `${indent}put (if ${eTemp} < 0 then 0 else if ${eTemp} > ${lenTemp} then ${lenTemp} else ${eTemp}) into ${eTemp}\n`,
+        span,
+        true,
+      );
+    }
+
+    const emptyExpr =
+      expr.chunkKind === 'item'
+        ? `(if ${recvRef} is a list then [] else if ${recvRef} is a path then / else "")`
+        : expr.chunkKind === 'byte'
+          ? `bytes 1..0 of ${recvRef}`
+          : '""';
+    this.writer.write(`${indent}if ${eTemp} <= ${sTemp} then\n`, span, true);
+    this.writer.write(
+      `${indent}  put ${emptyExpr} into ${resTemp}\n`,
+      span,
+      true,
+    );
+    this.writer.write(`${indent}else\n`, span, true);
+    this.writer.write(
+      `${indent}  put ${plural} (${sTemp} + 1)..${eTemp} of ${recvRef}${delimClause} into ${resTemp}\n`,
+      span,
+    );
+    this.writer.write(`${indent}end if\n`, span, true);
+    overrides.set(expr, resTemp);
+  }
+
   /** Lowers an end-exclusive slice `target[start:end]` into statements and stores in a fresh temp. */
   private prepareSlice(
     expr: SliceExpr,
@@ -2159,6 +2939,15 @@ class Emitter {
       case 'DeleteStmt':
         this.emitDeleteStmt(stmt, scope, indent);
         return;
+      case 'LetStmt':
+        this.emitLetStmt(stmt, scope, indent);
+        return;
+      case 'MatchStmt':
+        this.emitMatchStmt(stmt, scope, indent);
+        return;
+      case 'ReplaceStmt':
+        this.emitReplaceStmt(stmt, scope, indent);
+        return;
       case 'IfStmt':
         this.emitIfStmt(stmt, scope, indent);
         return;
@@ -2185,6 +2974,12 @@ class Emitter {
             true,
           );
         }
+        const collectTemp = this.prepareCollectingCheck(
+          stmt.collecting,
+          scope,
+          indent,
+          this.exprNeedsPrep(stmt.count, scope),
+        );
         this.prepareExpr(stmt.count, scope, indent, overrides);
         this.writer.write(indent);
         this.writer.withSpan(stmt.span, () => {
@@ -2207,15 +3002,29 @@ class Emitter {
               stmt.counting.span,
             );
           }
+          this.emitCollectingHead(stmt.collecting, collectTemp, scope, indent);
         });
         this.writer.write('\n');
+        const bodyIndent = `${indent}  `;
         for (const inner of stmt.body) {
-          this.emitStatement(inner, scope, `${indent}  `);
+          this.emitStatement(inner, scope, bodyIndent);
         }
+        this.emitCollectingTail(
+          stmt.collecting,
+          collectTemp,
+          scope,
+          bodyIndent,
+        );
         this.writer.write(`${indent}end repeat\n`, stmt.closeBraceSpan);
         return;
       }
       case 'LoopStmt': {
+        const collectTemp = this.prepareCollectingCheck(
+          stmt.collecting,
+          scope,
+          indent,
+          false,
+        );
         this.writer.write(indent);
         this.writer.withSpan(stmt.span, () => {
           this.writer.write('repeat forever', stmt.keywordSpan);
@@ -2225,11 +3034,19 @@ class Emitter {
               stmt.counting.span,
             );
           }
+          this.emitCollectingHead(stmt.collecting, collectTemp, scope, indent);
         });
         this.writer.write('\n');
+        const bodyIndent = `${indent}  `;
         for (const inner of stmt.body) {
-          this.emitStatement(inner, scope, `${indent}  `);
+          this.emitStatement(inner, scope, bodyIndent);
         }
+        this.emitCollectingTail(
+          stmt.collecting,
+          collectTemp,
+          scope,
+          bodyIndent,
+        );
         this.writer.write(`${indent}end repeat\n`, stmt.closeBraceSpan);
         return;
       }
@@ -2352,6 +3169,11 @@ class Emitter {
     const wrap =
       !overrides.has(expr) &&
       (isWholeExprKind(expr) ||
+        expr.kind === 'PathAccessExpr' ||
+        expr.kind === 'AsExpr' ||
+        expr.kind === 'MatchesExpr' ||
+        expr.kind === 'IsExpr' ||
+        expr.kind === 'ChunkExpr' ||
         (expr.kind === 'BinaryExpr' &&
           (expr.op === '&&' || expr.op === '||' || expr.op === '??')));
     if (wrap) {
@@ -2423,6 +3245,7 @@ class Emitter {
         stmt.args.map(a => a.expr),
         overrides,
         this.indexSeqTemps,
+        this.chunkSeqTemps,
       );
       this.emitClearTempsBeforeSuspension(scope, indent, keep, stmt.span);
     }
@@ -2471,6 +3294,7 @@ class Emitter {
         [stmt.receiver, ...stmt.args.map(a => a.expr)],
         overrides,
         this.indexSeqTemps,
+        this.chunkSeqTemps,
       );
       this.emitClearTempsBeforeSuspension(scope, indent, keep, stmt.span);
     }
@@ -2533,6 +3357,7 @@ class Emitter {
         stmt.args.map(a => a.expr),
         overrides,
         this.indexSeqTemps,
+        this.chunkSeqTemps,
       );
       this.emitClearTempsBeforeSuspension(scope, indent, keep, stmt.span);
     }
@@ -2590,6 +3415,7 @@ class Emitter {
       [stmt.duration],
       overrides,
       this.indexSeqTemps,
+      this.chunkSeqTemps,
     );
     this.emitClearTempsBeforeSuspension(scope, indent, keep, stmt.span);
     this.writer.write(indent);
@@ -2611,7 +3437,9 @@ class Emitter {
 
   private emitSetStmt(stmt: SetStmt, scope: BodyScope, indent: string): void {
     const rootName = this.resolveName(stmt.target.root, scope);
-    const hasIndex = stmt.target.steps.some(s => s.kind === 'IndexStep');
+    const hasIndex = stmt.target.steps.some(
+      s => s.kind === 'IndexStep' || s.kind === 'ChunkStep',
+    );
     if (!hasIndex) {
       const overrides = new Map<CompactExpr, string>();
       this.prepareExpr(stmt.value, scope, indent, overrides);
@@ -2635,6 +3463,13 @@ class Emitter {
     // Evaluate index expressions left-to-right, then RHS value, then emit set.
     type EvaluatedStep =
       | {
+          readonly chunkKind: ChunkKind;
+          readonly delimRef: string;
+          readonly kind: 'chunk';
+          readonly seqRef: string;
+          readonly span: Span;
+        }
+      | {
           readonly keyTemp: string;
           readonly kind: 'dynamic';
           readonly seqTemp: string;
@@ -2648,6 +3483,78 @@ class Emitter {
     for (const step of stmt.target.steps) {
       if (step.kind === 'MemberStep') {
         evaluated.push({ kind: 'member', property: step.property });
+        continue;
+      }
+      if (step.kind === 'PathStep') {
+        this.fail(
+          'not a container',
+          'set writes Host Object properties and cannot use path access (at)',
+          step.atSpan,
+        );
+      }
+      if (step.kind === 'ChunkStep') {
+        if (step.isSlice) {
+          this.fail(
+            'unsupported syntax',
+            'chunk slice targets are not supported in set statements',
+            step.bracketSpan,
+          );
+        }
+        const idxExpr = step.index!;
+        const stat = staticIndexInfo(idxExpr);
+        let seqRef: string;
+        if (stat !== null) {
+          seqRef =
+            stat.kind === 'nonneg'
+              ? (stat.value + 1n).toString()
+              : stat.value.toString();
+        } else {
+          const stepOverrides = new Map<CompactExpr, string>();
+          this.prepareExpr(idxExpr, scope, indent, stepOverrides);
+          const keyTemp = this.hoistIntoTemp(
+            idxExpr,
+            'idx',
+            step.bracketSpan,
+            scope,
+            indent,
+            stepOverrides,
+          );
+          const posTemp = scope.allocator.freshTemp('pos');
+          this.writer.write(
+            `${indent}if ${keyTemp} is a range then put ${keyTemp} + 0 into ${keyTemp}\n`,
+            step.bracketSpan,
+            true,
+          );
+          this.writer.write(
+            `${indent}put (if ${keyTemp} is a number and ${keyTemp} >= 0 then ${keyTemp} + 1 else ${keyTemp}) into ${posTemp}\n`,
+            step.bracketSpan,
+            true,
+          );
+          seqRef = posTemp;
+        }
+        let delimRef = '';
+        if (step.delimiter) {
+          const dOverrides = new Map<CompactExpr, string>();
+          this.prepareExpr(step.delimiter, scope, indent, dOverrides);
+          delimRef =
+            isTriviallyPure(step.delimiter) && !dOverrides.has(step.delimiter)
+              ? this.emitAtomicExprText(step.delimiter, scope, dOverrides)
+              : this.hoistIntoTemp(
+                  step.delimiter,
+                  'del',
+                  step.delimiter.span,
+                  scope,
+                  indent,
+                  dOverrides,
+                );
+        }
+        evaluated.push({
+          kind: 'chunk',
+          chunkKind: step.chunkKind,
+          seqRef,
+          delimRef,
+          span: step.bracketSpan,
+        });
         continue;
       }
       const stat = staticIndexInfo(step.index);
@@ -2710,6 +3617,15 @@ class Emitter {
         emitSteps(
           idx + 1,
           this.appendSetMember(currentTarget, step.property),
+          pad,
+        );
+        return;
+      }
+      if (step.kind === 'chunk') {
+        const delim = step.delimRef ? ` delimited by ${step.delimRef}` : '';
+        emitSteps(
+          idx + 1,
+          `${step.chunkKind} ${step.seqRef} of ${currentTarget}${delim}`,
           pad,
         );
         return;
@@ -2883,6 +3799,96 @@ class Emitter {
       return;
     }
 
+    if (step.kind === 'PathStep') {
+      emitTargetOp(`${containerName} at ${keyRef}`, indent);
+      return;
+    }
+
+    if (step.kind === 'ChunkStep') {
+      const delim = this.targetChunkDelims.get(step) ?? '';
+      const delimClause = delim ? ` delimited by ${delim}` : '';
+      if (!step.isSlice) {
+        if (mayBeRange) {
+          this.writer.write(
+            `${indent}if ${keyRef} is a range then put ${keyRef} + 0 into ${keyRef}\n`,
+            step.bracketSpan,
+            true,
+          );
+        }
+        emitTargetOp(
+          `${step.chunkKind} ${seqRef} of ${containerName}${delimClause}`,
+          indent,
+        );
+        return;
+      }
+      // Chunk slice write: normalize bounds against the chunk count and emit `<plural> (s+1)..e of <container>`.
+      const plural = CHUNK_PLURAL[step.chunkKind];
+      const sliceBounds = this.targetChunkSliceRefs.get(step)!;
+      const lenTemp = this.targetScopeForChunkSlice!.allocator.freshTemp('len');
+      const sTemp = this.targetScopeForChunkSlice!.allocator.freshTemp('s');
+      const eTemp = this.targetScopeForChunkSlice!.allocator.freshTemp('e');
+      this.writer.write(
+        `${indent}put the length of (the ${plural} of ${containerName}${delimClause}) into ${lenTemp}\n`,
+        step.bracketSpan,
+        true,
+      );
+      if (sliceBounds.startRef === undefined) {
+        this.writer.write(
+          `${indent}put 0 into ${sTemp}\n`,
+          step.bracketSpan,
+          true,
+        );
+      } else {
+        if (!sliceBounds.startStatic) {
+          this.writer.write(
+            `${indent}if not (${sliceBounds.startRef} is an integer) then put item (${sliceBounds.startRef}) of [] into ${sTemp}\n`,
+            step.bracketSpan,
+            true,
+          );
+        }
+        this.writer.write(
+          `${indent}put (if ${sliceBounds.startRef} < 0 then ${sliceBounds.startRef} + ${lenTemp} else ${sliceBounds.startRef}) into ${sTemp}\n`,
+          step.bracketSpan,
+          true,
+        );
+        this.writer.write(
+          `${indent}put (if ${sTemp} < 0 then 0 else if ${sTemp} > ${lenTemp} then ${lenTemp} else ${sTemp}) into ${sTemp}\n`,
+          step.bracketSpan,
+          true,
+        );
+      }
+      if (sliceBounds.endRef === undefined) {
+        this.writer.write(
+          `${indent}put ${lenTemp} into ${eTemp}\n`,
+          step.bracketSpan,
+          true,
+        );
+      } else {
+        if (!sliceBounds.endStatic) {
+          this.writer.write(
+            `${indent}if not (${sliceBounds.endRef} is an integer) then put item (${sliceBounds.endRef}) of [] into ${eTemp}\n`,
+            step.bracketSpan,
+            true,
+          );
+        }
+        this.writer.write(
+          `${indent}put (if ${sliceBounds.endRef} < 0 then ${sliceBounds.endRef} + ${lenTemp} else ${sliceBounds.endRef}) into ${eTemp}\n`,
+          step.bracketSpan,
+          true,
+        );
+        this.writer.write(
+          `${indent}put (if ${eTemp} < 0 then 0 else if ${eTemp} > ${lenTemp} then ${lenTemp} else ${eTemp}) into ${eTemp}\n`,
+          step.bracketSpan,
+          true,
+        );
+      }
+      emitTargetOp(
+        `${plural} (${sTemp} + 1)..${eTemp} of ${containerName}${delimClause}`,
+        indent,
+      );
+      return;
+    }
+
     if (knownKind === 'map') {
       emitTargetOp(`the (${keyRef}) of ${containerName}`, indent);
       return;
@@ -2947,9 +3953,147 @@ class Emitter {
     const keyRefs: string[] = [];
     const seqRefs: string[] = [];
     const mayBeRanges: boolean[] = [];
+    this.targetScopeForChunkSlice = scope;
     for (let i = 0; i < target.steps.length; i++) {
       const step = target.steps[i]!;
-      if (step.kind !== 'IndexStep') {
+      if (step.kind === 'MemberStep') {
+        keyRefs.push('');
+        seqRefs.push('');
+        mayBeRanges.push(false);
+        continue;
+      }
+      if (step.kind === 'PathStep') {
+        this.prepareExpr(step.path, scope, indent, overrides);
+        const pathRef =
+          isStaticPathExpr(step.path) && !overrides.has(step.path)
+            ? emitStaticPathText(step.path)
+            : isTriviallyPure(step.path) && !overrides.has(step.path)
+              ? this.emitAtomicExprText(step.path, scope, overrides)
+              : this.hoistIntoTemp(
+                  step.path,
+                  'path',
+                  step.atSpan,
+                  scope,
+                  indent,
+                  overrides,
+                );
+        keyRefs.push(pathRef);
+        seqRefs.push('');
+        mayBeRanges.push(false);
+        continue;
+      }
+      if (step.kind === 'ChunkStep') {
+        if (!step.isSlice) {
+          const idxExpr = step.index!;
+          this.prepareExpr(idxExpr, scope, indent, overrides);
+          const stat = staticIndexInfo(idxExpr);
+          const pureLiteral = isTriviallyPure(idxExpr) || stat !== null;
+          const keyRef =
+            pureLiteral && !overrides.has(idxExpr)
+              ? this.emitAtomicExprText(idxExpr, scope, overrides)
+              : this.hoistIntoTemp(
+                  idxExpr,
+                  'idx',
+                  step.bracketSpan,
+                  scope,
+                  indent,
+                  overrides,
+                );
+          let seqRef: string;
+          if (stat !== null) {
+            seqRef =
+              stat.kind === 'nonneg'
+                ? (stat.value + 1n).toString()
+                : stat.value.toString();
+          } else if (isNonNumericLiteral(idxExpr)) {
+            seqRef = keyRef;
+          } else {
+            const seqTemp = scope.allocator.freshTemp('pos');
+            this.writer.write(
+              `${indent}put (if ${keyRef} is a number and ${keyRef} >= 0 then ${keyRef} + 1 else ${keyRef}) into ${seqTemp}\n`,
+              step.bracketSpan,
+              true,
+            );
+            seqRef = seqTemp;
+          }
+          if (step.delimiter) {
+            this.prepareExpr(step.delimiter, scope, indent, overrides);
+            const delimRef =
+              isTriviallyPure(step.delimiter) && !overrides.has(step.delimiter)
+                ? this.emitAtomicExprText(step.delimiter, scope, overrides)
+                : this.hoistIntoTemp(
+                    step.delimiter,
+                    'del',
+                    step.delimiter.span,
+                    scope,
+                    indent,
+                    overrides,
+                  );
+            this.targetChunkDelims.set(step, delimRef);
+          }
+          keyRefs.push(keyRef);
+          seqRefs.push(seqRef);
+          mayBeRanges.push(!pureLiteral);
+          continue;
+        }
+        // Chunk slice step.
+        let startRef: string | undefined;
+        let startStatic = false;
+        if (step.start) {
+          this.prepareExpr(step.start, scope, indent, overrides);
+          const stat = staticIndexInfo(step.start);
+          startStatic = stat !== null;
+          startRef =
+            stat !== null
+              ? stat.value.toString()
+              : this.hoistIntoTemp(
+                  step.start,
+                  's',
+                  step.start.span,
+                  scope,
+                  indent,
+                  overrides,
+                );
+        }
+        let endRef: string | undefined;
+        let endStatic = false;
+        if (step.end) {
+          this.prepareExpr(step.end, scope, indent, overrides);
+          const stat = staticIndexInfo(step.end);
+          endStatic = stat !== null;
+          endRef =
+            stat !== null
+              ? stat.value.toString()
+              : this.hoistIntoTemp(
+                  step.end,
+                  'e',
+                  step.end.span,
+                  scope,
+                  indent,
+                  overrides,
+                );
+        }
+        if (step.delimiter) {
+          this.prepareExpr(step.delimiter, scope, indent, overrides);
+          const delimRef =
+            isTriviallyPure(step.delimiter) && !overrides.has(step.delimiter)
+              ? this.emitAtomicExprText(step.delimiter, scope, overrides)
+              : this.hoistIntoTemp(
+                  step.delimiter,
+                  'del',
+                  step.delimiter.span,
+                  scope,
+                  indent,
+                  overrides,
+                );
+          this.targetChunkDelims.set(step, delimRef);
+        }
+        this.targetChunkSliceRefs.set(step, {
+          ...(startRef !== undefined ? { startRef } : {}),
+          startStatic,
+          ...(endRef !== undefined ? { endRef } : {}),
+          endStatic,
+        });
         keyRefs.push('');
         seqRefs.push('');
         mayBeRanges.push(false);
@@ -3007,6 +4151,69 @@ class Emitter {
       this.writer.write(
         `${indent}put ${containerName}'s ${step.property} into ${destTemp}\n`,
         step.span,
+        true,
+      );
+      return;
+    }
+    if (step.kind === 'PathStep') {
+      this.writer.write(
+        `${indent}put ${containerName} at ${keyRef} into ${destTemp}\n`,
+        step.atSpan,
+        true,
+      );
+      return;
+    }
+    if (step.kind === 'ChunkStep') {
+      const delim = this.targetChunkDelims.get(step) ?? '';
+      const delimClause = delim ? ` delimited by ${delim}` : '';
+      if (!step.isSlice) {
+        if (mayBeRange) {
+          this.writer.write(
+            `${indent}if ${keyRef} is a range then put ${keyRef} + 0 into ${keyRef}\n`,
+            step.bracketSpan,
+            true,
+          );
+        }
+        this.writer.write(
+          `${indent}put ${step.chunkKind} ${seqRef} of ${containerName}${delimClause} into ${destTemp}\n`,
+          step.bracketSpan,
+          true,
+        );
+        return;
+      }
+      const plural = CHUNK_PLURAL[step.chunkKind];
+      const bounds = this.targetChunkSliceRefs.get(step)!;
+      const lenTemp = this.targetScopeForChunkSlice!.allocator.freshTemp('len');
+      const sTemp = this.targetScopeForChunkSlice!.allocator.freshTemp('s');
+      const eTemp = this.targetScopeForChunkSlice!.allocator.freshTemp('e');
+      this.writer.write(
+        `${indent}put the length of (the ${plural} of ${containerName}${delimClause}) into ${lenTemp}\n`,
+        step.bracketSpan,
+        true,
+      );
+      this.writer.write(
+        `${indent}put ${bounds.startRef === undefined ? '0' : `(if ${bounds.startRef} < 0 then ${bounds.startRef} + ${lenTemp} else ${bounds.startRef})`} into ${sTemp}\n`,
+        step.bracketSpan,
+        true,
+      );
+      this.writer.write(
+        `${indent}put (if ${sTemp} < 0 then 0 else if ${sTemp} > ${lenTemp} then ${lenTemp} else ${sTemp}) into ${sTemp}\n`,
+        step.bracketSpan,
+        true,
+      );
+      this.writer.write(
+        `${indent}put ${bounds.endRef === undefined ? lenTemp : `(if ${bounds.endRef} < 0 then ${bounds.endRef} + ${lenTemp} else ${bounds.endRef})`} into ${eTemp}\n`,
+        step.bracketSpan,
+        true,
+      );
+      this.writer.write(
+        `${indent}put (if ${eTemp} < 0 then 0 else if ${eTemp} > ${lenTemp} then ${lenTemp} else ${eTemp}) into ${eTemp}\n`,
+        step.bracketSpan,
+        true,
+      );
+      this.writer.write(
+        `${indent}put ${plural} (${sTemp} + 1)..${eTemp} of ${containerName}${delimClause} into ${destTemp}\n`,
+        step.bracketSpan,
         true,
       );
       return;
@@ -3384,6 +4591,67 @@ class Emitter {
           true,
         );
         this.writer.write(`${pad}end if\n`, step.span, true);
+      } else if (step.kind === 'ChunkStep') {
+        if (!step.isSlice) {
+          const plural = CHUNK_PLURAL[step.chunkKind];
+          const delim = this.targetChunkDelims.get(step) ?? '';
+          const delimClause = delim ? ` delimited by ${delim}` : '';
+          const lenTemp = scope.allocator.freshTemp('len');
+          const normTemp = scope.allocator.freshTemp('norm');
+          const kRef = keyRefs[i]!;
+          const sRef = seqRefs[i]!;
+          const mayBeRange = mayBeRanges[i]!;
+          if (mayBeRange) {
+            this.writer.write(
+              `${pad}if ${kRef} is a range then put ${kRef} + 0 into ${kRef}\n`,
+              step.bracketSpan,
+              true,
+            );
+          }
+          this.writer.write(
+            `${pad}put the length of (the ${plural} of ${cur}${delimClause}) into ${lenTemp}\n`,
+            step.bracketSpan,
+            true,
+          );
+          this.writer.write(
+            `${pad}put (if ${sRef} < 0 then ${sRef} + ${lenTemp} + 1 else ${sRef}) into ${normTemp}\n`,
+            step.bracketSpan,
+            true,
+          );
+          this.writer.write(
+            `${pad}if ${normTemp} < 1 or ${normTemp} > ${lenTemp} then\n`,
+            step.bracketSpan,
+            true,
+          );
+          this.writer.write(
+            `${pad}  put false into ${okTemp}\n`,
+            step.bracketSpan,
+            true,
+          );
+          this.writer.write(`${pad}else\n`, step.bracketSpan, true);
+          this.emitStepRead(cur, step, kRef, sRef, false, next, `${pad}  `);
+          this.writer.write(`${pad}end if\n`, step.bracketSpan, true);
+        } else {
+          this.emitStepRead(
+            cur,
+            step,
+            keyRefs[i]!,
+            seqRefs[i]!,
+            mayBeRanges[i]!,
+            next,
+            pad,
+          );
+        }
+      } else if (step.kind === 'PathStep') {
+        this.emitStepRead(
+          cur,
+          step,
+          keyRefs[i]!,
+          seqRefs[i]!,
+          mayBeRanges[i]!,
+          next,
+          pad,
+        );
       } else {
         const kRef = keyRefs[i]!;
         const sRef = seqRefs[i]!;
@@ -3517,6 +4785,327 @@ class Emitter {
     this.writer.write(`${indent}end if\n`, stmt.span, true);
   }
 
+  private emitLetStmt(stmt: LetStmt, scope: BodyScope, indent: string): void {
+    const overrides = new Map<CompactExpr, string>();
+    this.prepareExpr(stmt.value, scope, indent, overrides);
+    this.writer.write(indent);
+    this.writer.withSpan(stmt.span, () => {
+      this.writer.write('let ', stmt.keywordSpan);
+      this.emitPattern(stmt.pattern, scope);
+      this.writer.write(' be ', stmt.keywordSpan);
+      this.emitExpr(stmt.value, scope, indent, overrides);
+    });
+    this.writer.write('\n');
+  }
+
+  private emitMatchStmt(
+    stmt: MatchStmt,
+    scope: BodyScope,
+    indent: string,
+  ): void {
+    const overrides = new Map<CompactExpr, string>();
+    this.prepareExpr(stmt.subject, scope, indent, overrides);
+    this.writer.write(indent);
+    this.writer.withSpan(stmt.span, () => {
+      this.writer.write('match ', stmt.keywordSpan);
+      this.emitExpr(stmt.subject, scope, indent, overrides);
+      if (stmt.ignoringCase) {
+        this.writer.write(' ignoring case', stmt.keywordSpan);
+      }
+    });
+    this.writer.write('\n');
+
+    const armIndent = `${indent}  `;
+    const bodyIndent = `${indent}    `;
+    for (let i = 0; i < stmt.arms.length; i++) {
+      const arm = stmt.arms[i]!;
+      const isTrailingElse =
+        i === stmt.arms.length - 1 &&
+        !arm.contains &&
+        !arm.guard &&
+        arm.pattern.kind === 'WildcardPattern';
+      if (isTrailingElse) {
+        this.writer.write(`${armIndent}else\n`, arm.span);
+      } else {
+        this.writer.write(armIndent);
+        this.writer.withSpan(arm.span, () => {
+          this.writer.write('when ', arm.span);
+          if (arm.contains) {
+            this.writer.write('contains ', arm.span);
+          }
+          this.emitPattern(arm.pattern, scope);
+          if (arm.guard) {
+            if (!this.exprCanInlineInGuard(arm.guard, scope)) {
+              this.fail(
+                'unsupported syntax',
+                'guard expressions cannot contain slices, ask expressions, or dynamic subscripts requiring temporary statements',
+                arm.guard.span,
+              );
+            }
+            this.writer.write(' where ');
+            this.emitExpr(arm.guard, scope, armIndent, new Map());
+          }
+          this.writer.write(' then', arm.arrowSpan);
+        });
+        this.writer.write('\n');
+      }
+      for (const inner of arm.body) {
+        this.emitStatement(inner, scope, bodyIndent);
+      }
+    }
+    this.writer.write(`${indent}end match\n`, stmt.closeBraceSpan);
+  }
+
+  private emitReplaceReplacement(
+    replacement: CompactExpr,
+    scope: BodyScope,
+    indent: string,
+    inExpr = false,
+  ): void {
+    if (!this.exprNeedsPrep(replacement, scope)) {
+      const wrap =
+        isWholeExprKind(replacement) ||
+        (inExpr &&
+          (replacement.kind === 'IsExpr' ||
+            replacement.kind === 'MatchesExpr' ||
+            (replacement.kind === 'UnaryExpr' && replacement.op === '!') ||
+            (replacement.kind === 'BinaryExpr' &&
+              COMPACT_PRECEDENCE[replacement.op] < 6))) ||
+        (replacement.kind === 'BinaryExpr' && replacement.op === '??');
+      if (wrap) {
+        this.writer.write('(');
+      }
+      this.emitExpr(replacement, scope, indent, new Map());
+      if (wrap) {
+        this.writer.write(')');
+      }
+      return;
+    }
+    // Wrap replacement requiring prep in a zero-arg IIFE so captures bound by
+    // `replace` remain in scope for each match.
+    const innerIndent = `${indent}  `;
+    this.writer.write('(given\n', replacement.span, true);
+    const repOverrides = new Map<CompactExpr, string>();
+    this.prepareExpr(replacement, scope, innerIndent, repOverrides);
+    this.writer.write(innerIndent);
+    this.writer.withSpan(replacement.span, () => {
+      this.writer.write('return ', replacement.span, true);
+      this.emitExpr(replacement, scope, innerIndent, repOverrides);
+    });
+    this.writer.write('\n');
+    this.writer.write(`${indent}end given)()`, replacement.span, true);
+  }
+
+  private emitReplaceStmt(
+    stmt: ReplaceStmt,
+    scope: BodyScope,
+    indent: string,
+  ): void {
+    const emittedRoot = this.resolveName(stmt.target.root, scope);
+    const steps = stmt.target.steps;
+    const overrides = new Map<CompactExpr, string>();
+    this.prepareExpr(stmt.pattern, scope, indent, overrides);
+
+    if (steps.length === 0 || isAllMemberSteps(steps)) {
+      const targetText =
+        steps.length === 0
+          ? emittedRoot
+          : this.formatMemberChain(emittedRoot, steps);
+      this.writer.write(indent);
+      this.writer.withSpan(stmt.span, () => {
+        this.writer.write(
+          stmt.first ? 'replace first ' : 'replace ',
+          stmt.keywordSpan,
+        );
+        this.emitExpr(stmt.pattern, scope, indent, overrides);
+        this.writer.write(' in ', stmt.keywordSpan);
+        this.writer.write(targetText, stmt.target.span);
+        this.writer.write(' with ', stmt.keywordSpan);
+        this.emitReplaceReplacement(stmt.replacement, scope, indent);
+        if (stmt.ignoringCase) {
+          this.writer.write(' ignoring case', stmt.keywordSpan);
+        }
+      });
+      this.writer.write('\n');
+      return;
+    }
+
+    // Indexed / chunk / path target: evaluate target keys, read leaf into temp,
+    // apply replace to the temp, then write back once to the root.
+    if (
+      stmt.pattern.kind !== 'TextPatternExpr' &&
+      !isTriviallyPure(stmt.pattern) &&
+      !overrides.has(stmt.pattern)
+    ) {
+      this.hoistIntoTemp(
+        stmt.pattern,
+        'pat',
+        stmt.pattern.span,
+        scope,
+        indent,
+        overrides,
+      );
+    }
+    const { keyRefs, seqRefs, mayBeRanges } = this.evalTargetKeys(
+      stmt.target,
+      scope,
+      indent,
+      overrides,
+    );
+    const wholes: string[] = [];
+    for (let i = 0; i <= steps.length; i++) {
+      wholes.push(scope.allocator.freshTemp('w'));
+    }
+    this.writer.write(
+      `${indent}put ${emittedRoot} into ${wholes[0]!}\n`,
+      stmt.target.rootSpan,
+      true,
+    );
+    for (let i = 0; i < steps.length; i++) {
+      this.emitStepRead(
+        wholes[i]!,
+        steps[i]!,
+        keyRefs[i]!,
+        seqRefs[i]!,
+        mayBeRanges[i]!,
+        wholes[i + 1]!,
+        indent,
+      );
+    }
+    const leafTemp = wholes[steps.length]!;
+    this.writer.write(indent);
+    this.writer.withSpan(stmt.span, () => {
+      this.writer.write(
+        stmt.first ? 'replace first ' : 'replace ',
+        stmt.keywordSpan,
+      );
+      this.emitExpr(stmt.pattern, scope, indent, overrides);
+      this.writer.write(` in ${leafTemp} with `, stmt.keywordSpan);
+      this.emitReplaceReplacement(stmt.replacement, scope, indent);
+      if (stmt.ignoringCase) {
+        this.writer.write(' ignoring case', stmt.keywordSpan);
+      }
+    });
+    this.writer.write('\n');
+    for (let i = steps.length - 1; i >= 0; i--) {
+      this.emitSingleStepOp(
+        wholes[i]!,
+        steps[i]!,
+        keyRefs[i]!,
+        seqRefs[i]!,
+        mayBeRanges[i]!,
+        { kind: 'assign', op: '=', valRef: wholes[i + 1]! },
+        'unknown',
+        indent,
+        steps[i]!.span,
+      );
+    }
+    this.writer.write(
+      `${indent}put ${wholes[0]!} into ${emittedRoot}\n`,
+      stmt.span,
+    );
+  }
+
+  private emitForBinding(binding: ForStmt['binding'], scope: BodyScope): void {
+    if (binding.kind === 'IdentBinding') {
+      this.writer.write(this.resolveName(binding.name, scope), binding.span);
+      return;
+    }
+    this.writer.write('{', binding.span);
+    for (let i = 0; i < binding.fields.length; i++) {
+      if (i > 0) {
+        this.writer.write(', ');
+      }
+      const field = binding.fields[i]!;
+      const resolvedBind = this.resolveName(field.binding, scope);
+      if (
+        field.shorthand &&
+        resolvedBind === field.key &&
+        isPlainKey(field.key)
+      ) {
+        this.writer.write(field.key, field.keySpan);
+      } else {
+        const keyText = isPlainKey(field.key)
+          ? field.key
+          : encodeTalkString(field.key);
+        this.writer.write(keyText, field.keySpan);
+        this.writer.write(': ');
+        this.writer.write(resolvedBind, field.bindingSpan);
+      }
+    }
+    this.writer.write('}', binding.span);
+  }
+
+  private prepareCollectingCheck(
+    collecting: CollectingClause | undefined,
+    scope: BodyScope,
+    indent: string,
+    headHasPrep: boolean,
+  ): string | undefined {
+    if (!collecting) {
+      return undefined;
+    }
+    if (this.stateAndConstNames.has(collecting.target)) {
+      this.fail(
+        'name clash',
+        `collecting target '${collecting.target}' clashes with a top-level declaration`,
+        collecting.targetSpan,
+      );
+    }
+    if (headHasPrep) {
+      this.writer.write(
+        `${indent}put [] into ${this.resolveName(collecting.target, scope)}\n`,
+        collecting.targetSpan,
+        true,
+      );
+    }
+    return this.exprNeedsPrep(collecting.expr, scope)
+      ? scope.allocator.freshTemp('col')
+      : undefined;
+  }
+
+  private emitCollectingHead(
+    collecting: CollectingClause | undefined,
+    collectTemp: string | undefined,
+    scope: BodyScope,
+    indent: string,
+  ): void {
+    if (!collecting) {
+      return;
+    }
+    this.writer.write(' collecting ', collecting.keywordSpan);
+    if (collectTemp !== undefined) {
+      this.writer.write(collectTemp, collecting.expr.span, true);
+    } else {
+      this.emitExpr(collecting.expr, scope, indent, new Map());
+    }
+    this.writer.write(' into ', collecting.keywordSpan);
+    this.writer.write(
+      this.resolveName(collecting.target, scope),
+      collecting.targetSpan,
+    );
+  }
+
+  private emitCollectingTail(
+    collecting: CollectingClause | undefined,
+    collectTemp: string | undefined,
+    scope: BodyScope,
+    bodyIndent: string,
+  ): void {
+    if (!collecting || collectTemp === undefined) {
+      return;
+    }
+    const overrides = new Map<CompactExpr, string>();
+    this.prepareExpr(collecting.expr, scope, bodyIndent, overrides);
+    this.writer.write(bodyIndent);
+    this.writer.withSpan(collecting.expr.span, () => {
+      this.writer.write('put ', collecting.expr.span, true);
+      this.emitExpr(collecting.expr, scope, bodyIndent, overrides);
+      this.writer.write(` into ${collectTemp}`, collecting.expr.span, true);
+    });
+    this.writer.write('\n');
+  }
+
   private emitIfStmt(stmt: IfStmt, scope: BodyScope, indent: string): void {
     const emitChain = (branchIdx: number, pad: string): void => {
       const branch = stmt.branches[branchIdx]!;
@@ -3598,6 +5187,12 @@ class Emitter {
         true,
       );
     }
+    const collectTemp = this.prepareCollectingCheck(
+      stmt.collecting,
+      scope,
+      indent,
+      iterNeeds || stepNeeds,
+    );
     this.prepareExpr(stmt.iterable, scope, indent, overrides);
     if (stepNeeds && !isTriviallyPure(stmt.iterable)) {
       this.hoistIntoTemp(
@@ -3622,36 +5217,7 @@ class Emitter {
     this.writer.write(indent);
     this.writer.withSpan(stmt.span, () => {
       this.writer.write('repeat for each ', stmt.keywordSpan);
-      if (stmt.binding.kind === 'IdentBinding') {
-        this.writer.write(
-          this.resolveName(stmt.binding.name, scope),
-          stmt.binding.span,
-        );
-      } else {
-        this.writer.write('{', stmt.binding.span);
-        for (let i = 0; i < stmt.binding.fields.length; i++) {
-          if (i > 0) {
-            this.writer.write(', ');
-          }
-          const field = stmt.binding.fields[i]!;
-          const resolvedBind = this.resolveName(field.binding, scope);
-          if (
-            field.shorthand &&
-            resolvedBind === field.key &&
-            isPlainKey(field.key)
-          ) {
-            this.writer.write(field.key, field.keySpan);
-          } else {
-            const keyText = isPlainKey(field.key)
-              ? field.key
-              : encodeTalkString(field.key);
-            this.writer.write(keyText, field.keySpan);
-            this.writer.write(': ');
-            this.writer.write(resolvedBind, field.bindingSpan);
-          }
-        }
-        this.writer.write('}', stmt.binding.span);
-      }
+      this.emitForBinding(stmt.binding, scope);
       this.writer.write(' in ', stmt.keywordSpan);
       this.emitExpr(stmt.iterable, scope, indent, overrides);
       if (stmt.step) {
@@ -3665,6 +5231,7 @@ class Emitter {
           !stmt.counting,
         );
       }
+      this.emitCollectingHead(stmt.collecting, collectTemp, scope, indent);
     });
     this.writer.write('\n');
 
@@ -3680,6 +5247,7 @@ class Emitter {
     for (const inner of stmt.body) {
       this.emitStatement(inner, scope, bodyIndent);
     }
+    this.emitCollectingTail(stmt.collecting, collectTemp, scope, bodyIndent);
     this.writer.write(`${indent}end repeat\n`, stmt.closeBraceSpan);
   }
 
@@ -3689,6 +5257,12 @@ class Emitter {
     indent: string,
   ): void {
     const keyword = stmt.kind === 'WhileStmt' ? 'while' : 'until';
+    const collectTemp = this.prepareCollectingCheck(
+      stmt.collecting,
+      scope,
+      indent,
+      false,
+    );
     if (!this.exprNeedsPrep(stmt.cond, scope)) {
       this.writer.write(indent);
       this.writer.withSpan(stmt.span, () => {
@@ -3700,11 +5274,14 @@ class Emitter {
             stmt.counting.span,
           );
         }
+        this.emitCollectingHead(stmt.collecting, collectTemp, scope, indent);
       });
       this.writer.write('\n');
+      const bodyIndent = `${indent}  `;
       for (const inner of stmt.body) {
-        this.emitStatement(inner, scope, `${indent}  `);
+        this.emitStatement(inner, scope, bodyIndent);
       }
+      this.emitCollectingTail(stmt.collecting, collectTemp, scope, bodyIndent);
       this.writer.write(`${indent}end repeat\n`, stmt.closeBraceSpan);
       return;
     }
@@ -3736,7 +5313,16 @@ class Emitter {
     }
 
     const bodyIndent = `${indent}  `;
-    this.writer.write(`${indent}repeat forever\n`, stmt.keywordSpan, true);
+    this.writer.write(indent);
+    this.writer.withSpan(
+      stmt.span,
+      () => {
+        this.writer.write('repeat forever', stmt.keywordSpan, true);
+        this.emitCollectingHead(stmt.collecting, collectTemp, scope, indent);
+      },
+      true,
+    );
+    this.writer.write('\n');
     const overrides = new Map<CompactExpr, string>();
     this.prepareExpr(stmt.cond, scope, bodyIndent, overrides);
     this.writer.write(bodyIndent);
@@ -3766,6 +5352,7 @@ class Emitter {
     for (const inner of stmt.body) {
       this.emitStatement(inner, scope, bodyIndent);
     }
+    this.emitCollectingTail(stmt.collecting, collectTemp, scope, bodyIndent);
     this.writer.write(`${indent}end repeat\n`, stmt.closeBraceSpan);
   }
 
@@ -3901,6 +5488,11 @@ class Emitter {
                 expr.operand.kind === 'UnaryExpr' ||
                 expr.operand.kind === 'IndexExpr' ||
                 expr.operand.kind === 'MemberExpr' ||
+                expr.operand.kind === 'ChunkExpr' ||
+                expr.operand.kind === 'PathAccessExpr' ||
+                expr.operand.kind === 'AsExpr' ||
+                expr.operand.kind === 'IsExpr' ||
+                expr.operand.kind === 'MatchesExpr' ||
                 isWholeExprKind(expr.operand));
             if (needParens) {
               this.writer.write('(');
@@ -3916,6 +5508,10 @@ class Emitter {
               (expr.operand.kind === 'BinaryExpr' ||
                 expr.operand.kind === 'RangeExpr' ||
                 expr.operand.kind === 'UnaryExpr' ||
+                expr.operand.kind === 'IsExpr' ||
+                expr.operand.kind === 'MatchesExpr' ||
+                (expr.operand.kind === 'ChunkExpr' &&
+                  expr.operand.delimiter !== undefined) ||
                 isWholeExprKind(expr.operand));
             if (needParens) {
               this.writer.write('(');
@@ -3975,6 +5571,11 @@ class Emitter {
                 expr.target.kind === 'RangeExpr' ||
                 expr.target.kind === 'UnaryExpr' ||
                 expr.target.kind === 'IndexExpr' ||
+                expr.target.kind === 'ChunkExpr' ||
+                expr.target.kind === 'PathAccessExpr' ||
+                expr.target.kind === 'AsExpr' ||
+                expr.target.kind === 'IsExpr' ||
+                expr.target.kind === 'MatchesExpr' ||
                 isWholeExprKind(expr.target) ||
                 (expr.target.kind === 'MemberExpr' && expr.target.optional));
             if (needParens) {
@@ -3996,6 +5597,10 @@ class Emitter {
             !overrides.has(expr.callee) &&
             (expr.callee.kind === 'BinaryExpr' ||
               expr.callee.kind === 'IsExpr' ||
+              expr.callee.kind === 'MatchesExpr' ||
+              expr.callee.kind === 'AsExpr' ||
+              expr.callee.kind === 'PathAccessExpr' ||
+              expr.callee.kind === 'ChunkExpr' ||
               expr.callee.kind === 'RangeExpr' ||
               expr.callee.kind === 'UnaryExpr' ||
               expr.callee.kind === 'IndexExpr' ||
@@ -4024,7 +5629,344 @@ class Emitter {
         return;
       case 'IsExpr':
         this.emitIsExpr(expr, scope, indent, overrides);
+        return;
+      case 'AsExpr':
+        this.emitAsExpr(expr, scope, indent, overrides);
+        return;
+      case 'ChunkExpr':
+        this.emitChunkExpr(expr, scope, indent, overrides);
+        return;
+      case 'PathExpr':
+        this.emitPathExpr(expr, scope, indent, overrides);
+        return;
+      case 'PathAccessExpr':
+        this.emitPathAccessExpr(expr, scope, indent, overrides);
+        return;
+      case 'TextPatternExpr':
+        this.emitTextPatternExpr(expr, scope, indent, overrides);
+        return;
+      case 'MatchesExpr':
+        this.emitMatchesExpr(expr, scope, indent, overrides);
+        return;
+      case 'EveryMatchExpr':
+        this.emitEveryMatchExpr(expr, scope, indent, overrides);
+        return;
+      case 'ReplaceExpr':
+        this.emitReplaceExpr(expr, scope, indent, overrides);
+        return;
+      case 'ComprehensionExpr':
+        return this.fail(
+          'unsupported syntax',
+          'list comprehension could not be lowered in this context',
+          expr.span,
+        );
     }
+  }
+
+  private emitAsExpr(
+    expr: AsExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: ReadonlyMap<CompactExpr, string>,
+  ): void {
+    const needParens =
+      !overrides.has(expr.expr) &&
+      (expr.expr.kind === 'BinaryExpr' ||
+        expr.expr.kind === 'RangeExpr' ||
+        expr.expr.kind === 'UnaryExpr' ||
+        expr.expr.kind === 'IsExpr' ||
+        expr.expr.kind === 'MatchesExpr' ||
+        isWholeExprKind(expr.expr));
+    this.writer.withSpan(expr.span, () => {
+      if (needParens) {
+        this.writer.write('(');
+      }
+      this.emitExpr(expr.expr, scope, indent, overrides);
+      if (needParens) {
+        this.writer.write(')');
+      }
+      this.writer.write(' as ', expr.opSpan);
+      this.writer.write(expr.target, expr.targetSpan);
+    });
+  }
+
+  private emitChunkExpr(
+    expr: ChunkExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: ReadonlyMap<CompactExpr, string>,
+  ): void {
+    if (expr.isSlice) {
+      return this.fail(
+        'unsupported syntax',
+        'chunk slice could not be lowered in this context',
+        expr.bracketSpan,
+      );
+    }
+    const idx = expr.index!;
+    const stat = staticIndexInfo(idx);
+    const seqRef =
+      this.chunkSeqTemps.get(expr) ??
+      (stat !== null
+        ? stat.kind === 'nonneg'
+          ? (stat.value + 1n).toString()
+          : stat.value.toString()
+        : this.emitAtomicExprText(idx, scope, overrides));
+    this.writer.withSpan(expr.span, () => {
+      this.writer.write(`${expr.chunkKind} `, expr.bracketSpan);
+      this.writer.write(seqRef, idx.span);
+      this.writer.write(' of ', expr.bracketSpan);
+      this.emitChunkTarget(expr.target, scope, indent, overrides);
+      if (expr.delimiter) {
+        this.writer.write(' delimited by ', expr.delimiter.span);
+        this.emitExpr(expr.delimiter, scope, indent, overrides);
+      }
+    });
+  }
+
+  private emitPathExpr(
+    expr: PathExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: ReadonlyMap<CompactExpr, string>,
+  ): void {
+    this.writer.withSpan(expr.span, () => {
+      if (expr.segments.length === 0) {
+        this.writer.write('/', expr.span);
+        return;
+      }
+      for (const seg of expr.segments) {
+        this.writer.write('/', seg.span);
+        if (seg.kind === 'PathIndex') {
+          this.writer.write(seg.raw, seg.span);
+        } else if (seg.kind === 'PathKey') {
+          if (!seg.quoted && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(seg.value)) {
+            this.writer.write(seg.value, seg.span);
+          } else {
+            this.writer.write(encodeTalkString(seg.value), seg.span);
+          }
+        } else if (seg.kind === 'PathHole') {
+          this.writer.write('${', seg.span);
+          this.emitExpr(seg.expr, scope, indent, overrides);
+          this.writer.write('}', seg.span);
+        } else {
+          this.writer.write('${...', seg.span);
+          this.emitExpr(seg.expr, scope, indent, overrides);
+          this.writer.write('}', seg.span);
+        }
+      }
+    });
+  }
+
+  private emitPathAccessExpr(
+    expr: PathAccessExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: ReadonlyMap<CompactExpr, string>,
+  ): void {
+    const needTargetParens =
+      !overrides.has(expr.target) &&
+      (expr.target.kind === 'BinaryExpr' ||
+        expr.target.kind === 'RangeExpr' ||
+        expr.target.kind === 'UnaryExpr' ||
+        expr.target.kind === 'IsExpr' ||
+        expr.target.kind === 'MatchesExpr' ||
+        expr.target.kind === 'AsExpr' ||
+        isWholeExprKind(expr.target));
+    const needPathParens =
+      !overrides.has(expr.path) &&
+      (expr.path.kind === 'BinaryExpr' ||
+        expr.path.kind === 'RangeExpr' ||
+        expr.path.kind === 'UnaryExpr' ||
+        expr.path.kind === 'PathAccessExpr' ||
+        isWholeExprKind(expr.path));
+    this.writer.withSpan(expr.span, () => {
+      if (needTargetParens) {
+        this.writer.write('(');
+      }
+      this.emitExpr(expr.target, scope, indent, overrides);
+      if (needTargetParens) {
+        this.writer.write(')');
+      }
+      this.writer.write(' at ', expr.atSpan);
+      if (needPathParens) {
+        this.writer.write('(');
+      }
+      this.emitExpr(expr.path, scope, indent, overrides);
+      if (needPathParens) {
+        this.writer.write(')');
+      }
+    });
+  }
+
+  private emitTextPatternExpr(
+    expr: TextPatternExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: ReadonlyMap<CompactExpr, string>,
+  ): void {
+    const emitAtom = (atom: TextPatternAtom): void => {
+      switch (atom.kind) {
+        case 'PatLiteral':
+          this.writer.write(encodeTalkString(atom.literal.value), atom.span);
+          return;
+        case 'PatKeyword':
+          this.writer.write(atom.word, atom.span);
+          return;
+        case 'PatClass':
+        case 'PatAnchor':
+        case 'PatTyped':
+          this.writer.write(atom.text, atom.span);
+          return;
+        case 'PatRepeat':
+          this.writer.write(`${atom.mode} `, atom.span);
+          emitAtom(atom.inner);
+          return;
+        case 'PatCount':
+          this.writer.write(`${atom.count} `, atom.span);
+          emitAtom(atom.inner);
+          return;
+        case 'PatGroup':
+          this.writer.write('(', atom.span);
+          for (let i = 0; i < atom.items.length; i++) {
+            if (i > 0) {
+              this.writer.write(', ');
+            }
+            emitAlt(atom.items[i]!);
+          }
+          this.writer.write(')', atom.span);
+          return;
+        case 'PatSplice':
+          this.writer.write('${', atom.span);
+          this.emitExpr(atom.expr, scope, indent, overrides);
+          this.writer.write('}', atom.span);
+          return;
+        case 'PatCapture': {
+          const capName = scope.allocator.resolveLocal(atom.name, true);
+          this.writer.write(capName, atom.nameSpan);
+          this.writer.write(': ');
+          emitAlt(atom.body);
+        }
+      }
+    };
+    const emitElem = (elem: TextPatternElem): void => {
+      emitAtom(elem.atom);
+      for (const mod of elem.modifiers) {
+        this.writer.write(` ${mod}`, elem.span);
+      }
+    };
+    const emitAlt = (alt: TextPatternAlt): void => {
+      for (let i = 0; i < alt.branches.length; i++) {
+        if (i > 0) {
+          this.writer.write(' or ');
+        }
+        emitElem(alt.branches[i]!);
+      }
+    };
+    this.writer.withSpan(expr.span, () => {
+      this.writer.write('<', expr.span);
+      for (let i = 0; i < expr.items.length; i++) {
+        if (i > 0) {
+          this.writer.write(', ');
+        }
+        emitAlt(expr.items[i]!);
+      }
+      this.writer.write('>', expr.span);
+    });
+  }
+
+  private emitMatchesExpr(
+    expr: MatchesExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: ReadonlyMap<CompactExpr, string>,
+  ): void {
+    const needLeftParens =
+      !overrides.has(expr.target) &&
+      (isWholeExprKind(expr.target) ||
+        expr.target.kind === 'IsExpr' ||
+        expr.target.kind === 'MatchesExpr' ||
+        (expr.target.kind === 'UnaryExpr' && expr.target.op === '!') ||
+        (expr.target.kind === 'BinaryExpr' &&
+          COMPACT_PRECEDENCE[expr.target.op] <= 5));
+    const needRightParens =
+      !overrides.has(expr.pattern) &&
+      (isWholeExprKind(expr.pattern) ||
+        expr.pattern.kind === 'IsExpr' ||
+        expr.pattern.kind === 'MatchesExpr' ||
+        (expr.pattern.kind === 'BinaryExpr' &&
+          COMPACT_PRECEDENCE[expr.pattern.op] <= 5));
+    this.writer.withSpan(expr.span, () => {
+      if (needLeftParens) {
+        this.writer.write('(');
+      }
+      this.emitExpr(expr.target, scope, indent, overrides);
+      if (needLeftParens) {
+        this.writer.write(')');
+      }
+      this.writer.write(' matches ', expr.opSpan);
+      if (needRightParens) {
+        this.writer.write('(');
+      }
+      this.emitExpr(expr.pattern, scope, indent, overrides);
+      if (needRightParens) {
+        this.writer.write(')');
+      }
+      if (expr.ignoringCase) {
+        this.writer.write(' ignoring case', expr.opSpan);
+      }
+    });
+  }
+
+  private emitEveryMatchExpr(
+    expr: EveryMatchExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: ReadonlyMap<CompactExpr, string>,
+  ): void {
+    this.writer.withSpan(expr.span, () => {
+      this.writer.write('(every match of ', expr.span);
+      this.emitExpr(expr.pattern, scope, indent, overrides);
+      this.writer.write(' in ', expr.span);
+      this.emitExpr(expr.target, scope, indent, overrides);
+      if (expr.ignoringCase) {
+        this.writer.write(' ignoring case', expr.span);
+      }
+      this.writer.write(')', expr.span);
+    });
+  }
+
+  private emitReplaceExpr(
+    expr: ReplaceExpr,
+    scope: BodyScope,
+    indent: string,
+    overrides: ReadonlyMap<CompactExpr, string>,
+  ): void {
+    const wrapTarget =
+      !overrides.has(expr.target) &&
+      (isWholeExprKind(expr.target) ||
+        (expr.target.kind === 'BinaryExpr' && expr.target.op === '??'));
+    this.writer.withSpan(expr.span, () => {
+      this.writer.write(
+        expr.first ? '(replace first ' : '(replace ',
+        expr.keywordSpan,
+      );
+      this.emitExpr(expr.pattern, scope, indent, overrides);
+      this.writer.write(' in ', expr.keywordSpan);
+      if (wrapTarget) {
+        this.writer.write('(');
+      }
+      this.emitExpr(expr.target, scope, indent, overrides);
+      if (wrapTarget) {
+        this.writer.write(')');
+      }
+      this.writer.write(' with ', expr.keywordSpan);
+      this.emitReplaceReplacement(expr.replacement, scope, indent, true);
+      if (expr.ignoringCase) {
+        this.writer.write(' ignoring case', expr.keywordSpan);
+      }
+      this.writer.write(')', expr.keywordSpan);
+    });
   }
 
   private emitAskExpr(
@@ -4061,6 +6003,8 @@ class Emitter {
       !overrides.has(expr.expr) &&
       (isWholeExprKind(expr.expr) ||
         expr.expr.kind === 'IsExpr' ||
+        expr.expr.kind === 'MatchesExpr' ||
+        (expr.expr.kind === 'ChunkExpr' && expr.expr.delimiter !== undefined) ||
         (expr.expr.kind === 'UnaryExpr' && expr.expr.op === '!') ||
         (expr.expr.kind === 'BinaryExpr' &&
           COMPACT_PRECEDENCE[expr.expr.op] <= 5));
@@ -4097,8 +6041,14 @@ class Emitter {
       if (isWholeExprKind(child)) {
         return true;
       }
-      if (child.kind === 'IsExpr') {
+      if (child.kind === 'IsExpr' || child.kind === 'MatchesExpr') {
         return isComparisonOp(expr.op) || parentPrec >= 5;
+      }
+      if (child.kind === 'ChunkExpr' && child.delimiter !== undefined) {
+        return true;
+      }
+      if (child.kind === 'AsExpr') {
+        return parentPrec >= 10;
       }
       if (child.kind === 'RangeExpr') {
         return parentPrec >= 7;
@@ -4138,8 +6088,14 @@ class Emitter {
       if (isWholeExprKind(child)) {
         return true;
       }
-      if (child.kind === 'IsExpr') {
+      if (child.kind === 'IsExpr' || child.kind === 'MatchesExpr') {
         return isComparisonOp(expr.op) || parentPrec >= 5;
+      }
+      if (child.kind === 'ChunkExpr' && child.delimiter !== undefined) {
+        return true;
+      }
+      if (child.kind === 'AsExpr') {
+        return parentPrec >= 10;
       }
       if (child.kind === 'RangeExpr') {
         return parentPrec >= 7;
@@ -4201,7 +6157,13 @@ class Emitter {
       if (overrides.has(child)) {
         return false;
       }
-      if (isWholeExprKind(child) || child.kind === 'RangeExpr') {
+      if (
+        isWholeExprKind(child) ||
+        child.kind === 'RangeExpr' ||
+        child.kind === 'IsExpr' ||
+        child.kind === 'MatchesExpr' ||
+        (child.kind === 'ChunkExpr' && child.delimiter !== undefined)
+      ) {
         return true;
       }
       if (child.kind === 'BinaryExpr') {
@@ -4463,6 +6425,11 @@ class Emitter {
       (target.kind === 'BinaryExpr' ||
         target.kind === 'RangeExpr' ||
         target.kind === 'UnaryExpr' ||
+        target.kind === 'ChunkExpr' ||
+        target.kind === 'PathAccessExpr' ||
+        target.kind === 'AsExpr' ||
+        target.kind === 'IsExpr' ||
+        target.kind === 'MatchesExpr' ||
         isWholeExprKind(target) ||
         (target.kind === 'MemberExpr' && target.optional));
     if (needParens) {

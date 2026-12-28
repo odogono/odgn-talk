@@ -1,12 +1,12 @@
-# NorthTalk Compact Grammar (Milestone 3 Prototype)
+# NorthTalk Compact Grammar (Milestone 4 Prototype)
 
 This document specifies the lexical rules, syntax productions, operator
 precedence, semantic contracts, translation rules and positive/negative examples
-for the Milestone 1–3 experimental prototype subset of NorthTalk Compact
+for the Milestone 1–4 experimental prototype subset of NorthTalk Compact
 (`.nt`). Shared runtime semantics live in the
 [NorthTalk Spec](../../spec/README.md#chapters).
 
-Constructs planned for Milestones 4–5 are listed in [Deferred syntax](#deferred-syntax)
+Constructs planned for Milestone 5 are listed in [Deferred syntax](#deferred-syntax)
 and rejected explicitly at their authored span with `unsupported syntax` and no
 partial output.
 
@@ -19,14 +19,21 @@ are 1-based line and 1-based Unicode scalar column (a tab counts as 1).
 
 ```ebnf
 Token          ::= Ident | Number | Unit | String | RawText | Template
-                 | Punctuator | LineBreak
+                 | PathLiteral | TextPattern | Punctuator | LineBreak
 Ident          ::= [A-Za-z_] [A-Za-z0-9_]*
 Number         ::= [0-9]+ ( '.' [0-9]+ )? | '0x' [0-9A-Fa-f]+
 Unit           ::= ( '1/' UnitFactor | UnitFactor ) ( ( '*' | '/' ) UnitFactor )*
                    /* immediately after Number with optional spaces/tabs,
-                      matching spec/data/units.toml */
+                      or compound Unit after `as`, matching spec/data/units.toml */
 UnitFactor     ::= UnitName ( '^' [1-9] [0-9]* )?
 UnitName       ::= [A-Za-z]+
+PathLiteral    ::= '/' ( PathSegment ( '/' PathSegment )* )?
+                   /* in operand position only; `/` divides in operator position */
+PathSegment    ::= [A-Za-z_] [A-Za-z0-9_]* | '-'? [0-9]+ | DoubleString
+                 | '${' Expr '}' | '${...' Expr '}'
+TextPattern    ::= '<' ( PatAlt ( ',' PatAlt )* )? '>'
+                   /* `<` opens a Text Pattern in operand position only;
+                      `<` compares in operator position */
 SingleString   ::= "'" ( SingleChar | TextEscape )* "'"
 DoubleString   ::= '"' ( DoubleChar | TextEscape )* '"'
 RawText        ::= QuoteFence RawChar* QuoteFence
@@ -69,7 +76,7 @@ LineBreak      ::= #xD #xA | #xA | #xD
 - Inside a declaration, branch, loop or block Lambda `{ ... }`, line breaks
   terminate statements.
 
-## Milestone 3 grammar
+## Milestone 4 grammar
 
 ```ebnf
 Program        ::= NL* ( Declaration ( NL+ Declaration )* )? NL* EOF
@@ -100,6 +107,8 @@ OnParam        ::= Pattern ( ':' ParamShapeRef )?
 Pattern        ::= PatternAtom ( 'as' Ident )?
 PatternAtom    ::= '_' | '^' Ident | Ident
                  | Number | '-' Number | String | 'true' | 'false' | 'nothing'
+                 | PathLiteral ( 'is' Pattern )?
+                 | TextPattern
                  | '[' ( Pattern ( ',' Pattern )* ( ',' '...' Ident? )? | '...' Ident? ) ','? ']'
                  | '{' ( MapPatField ( ',' MapPatField )* )? ','? '}'
 MapPatField    ::= ( Ident | String ) ':' Pattern | Ident
@@ -115,6 +124,9 @@ ConstDecl      ::= 'const' Ident '=' Expr
 Block          ::= '{' NL* ( Statement ( NL+ Statement )* )? NL* '}'
 
 Statement      ::= IfStmt
+                 | MatchStmt
+                 | LetStmt
+                 | ReplaceStmt
                  | ForStmt
                  | WhileStmt
                  | UntilStmt
@@ -137,8 +149,13 @@ Statement      ::= IfStmt
                  | AssignStmt
                  | CallStmt
 
+LetStmt        ::= 'let' Pattern '=' Expr
+MatchStmt      ::= 'match' Expr ( 'ignoring' 'case' )? '{' NL* ( MatchArm ( NL+ MatchArm )* )? NL* '}'
+MatchArm       ::= 'contains'? Pattern ( 'where' Expr )? '=>' ( Block | Statement )
+ReplaceStmt    ::= 'replace' 'first'? Expr 'in' Target 'with' Expr
+
 SetStmt        ::= 'set' SetTarget '=' Expr
-SetTarget      ::= Ident ( '.' Ident | '[' Expr ']' )+
+SetTarget      ::= Ident ( '.' Ident | '[' Expr ']' | ChunkBracket )+
 WaitStmt       ::= 'wait' Expr
 CommandCallStmt ::= ( Ident '=' )? 'wait'? 'call' Ident '(' CallArgList? ')'
 SendStmt       ::= ( Ident '=' )? 'wait'? 'send' SendReceiver '.' Ident '(' SendArgList? ')'
@@ -151,14 +168,15 @@ SendArgList    ::= SendItem ( ',' SendItem )* ','?
 SendItem       ::= '...'? Expr
 
 IfStmt         ::= 'if' Expr Block ( 'else' 'if' Expr Block )* ( 'else' Block )?
-ForStmt        ::= 'for' ( Ident ',' )? ForBinding 'in' Expr ( 'by' Expr )? Counting? Block
+ForStmt        ::= 'for' ( Ident ',' )? ForBinding 'in' Expr ( 'by' Expr )? Counting? Collecting? Block
 ForBinding     ::= Ident | '{' MapBindField ( ',' MapBindField )* ','? '}'
 MapBindField   ::= ( Ident | String ) ':' Ident | Ident
-WhileStmt      ::= 'while' Expr Counting? Block
-UntilStmt      ::= 'until' Expr Counting? Block
-RepeatStmt     ::= 'repeat' Expr Counting? Block
-LoopStmt       ::= 'loop' Counting? Block
+WhileStmt      ::= 'while' Expr Counting? Collecting? Block
+UntilStmt      ::= 'until' Expr Counting? Collecting? Block
+RepeatStmt     ::= 'repeat' Expr Counting? Collecting? Block
+LoopStmt       ::= 'loop' Counting? Collecting? Block
 Counting       ::= 'counting' Ident
+Collecting     ::= 'collecting' Expr 'into' Ident
 BreakStmt      ::= 'break'
 ContinueStmt   ::= 'continue'
 AppendStmt     ::= 'append' '...'? Expr 'to' Target
@@ -169,7 +187,10 @@ ThrowStmt      ::= 'throw' Expr
 SayStmt        ::= 'say' '(' Expr ')'
 AssignStmt     ::= Target AssignOp Expr
 AssignOp       ::= '=' | '+=' | '-=' | '*=' | '/='
-Target         ::= Ident ( '.' Ident | '[' Expr ']' )*
+Target         ::= Ident ( '.' Ident | '[' Expr ']' | ChunkBracket )* ( 'at' PathExprOrName )?
+ChunkBracket   ::= '[' ChunkKind ( Expr | Expr? ':' Expr? ) ( 'delimited' 'by' Expr )? ']'
+ChunkKind      ::= 'character' | 'word' | 'line' | 'item' | 'byte' | 'code' 'point'
+Comprehension  ::= '[' Expr 'for' ( Ident ',' )? ForBinding 'in' Expr ( 'by' Expr )? ( 'if' Expr )? ']'
 CallStmt       ::= CallExpr
 ```
 
@@ -177,13 +198,13 @@ CallStmt       ::= CallExpr
 
 | Level | Operators | Associativity | Traditional NorthTalk |
 | --- | --- | --- | --- |
-| 0 | `(a, b) => e`, `x => e`, `(a) => { … }` | right | `given a, b: e` / `given a … end given` |
+| 0 | `(a, b) => e`, `x => e`, `(a) => { … }`, `every match of p in s`, `replace [first] p in s with r` | right | `given a, b: e` / `given a … end given`, `every match of`, `replace` |
 | 1 | `c ? a : b` | right | `if c then a else b` |
 | 2 | `??` | left | `otherwise` |
 | 3 | `\|\|` | left | `or` |
 | 4 | `&&` | left | `and` |
 | 5 | `==`, `!=` | left (grouped in `.talk` if chained) | `=`, `<>` |
-| 6 | `<`, `<=`, `>`, `>=`, `in`, `is`, `is not` | left (grouped in `.talk` if chained) | `<`, `<=`, `>`, `>=`, `is in`, `is a`, `is not a` |
+| 6 | `<`, `<=`, `>`, `>=`, `in`, `is`, `is not`, `matches [ignoring case]` | left (grouped in `.talk` if chained) | `<`, `<=`, `>`, `>=`, `is in`, `is a`, `is not a`, `matches [ignoring case]` |
 | 7 | `&` | left | `&` |
 | 8 | `..` | non-associative | `..` |
 | 9 | `+`, `-` | left | `+`, `-` |
@@ -191,8 +212,10 @@ CallStmt       ::= CallExpr
 | 11 | unary `-` | prefix | `-` (looser than `**`: `-2 ** 2` is `-(2 ** 2)`) |
 | 12 | `**` | right | `^` (negative exponent `2 ** -2` parses via unary) |
 | 13 | unary `!` | prefix | `not` (parenthesised inside comparisons/arithmetic) |
-| 14 | `x[i]`, `x[a:b]`, `x.k`, `x?.k`, `f(a, …)` | postfix | receiver-kind read/slice, `x's k`, `the optional k of x`, `f(a, …)` |
-| 15 | literals, `name`, `[… , ...xs]`, `{… , ...m}`, `ask g.op(…)`, `(e)` | primary | same, with string re-encoding and immediate `ask` preservation of `it` |
+| 14 | `x as Kind`, `x as Unit` | postfix | `x as Kind`, `x as Unit` |
+| 15 | `x at p` | left | `x at p` (parenthesised inside call/send/ask/tell args) |
+| 16 | `x[i]`, `x[a:b]`, `x[chunk …]`, `x.k`, `x?.k`, `f(a, …)` | postfix | receiver-kind read/slice, chunk read/slice, `x's k`, `the optional k of x`, `f(a, …)` |
+| 17 | literals, `/path`, `<pattern>`, `name`, `[… , ...xs]`, `[e for …]`, `{… , ...m}`, `ask g.op(…)`, `(e)` | primary | same, with string re-encoding, `repeat … collecting` lowering, and immediate `ask` preservation of `it` |
 
 Notes on precedence and grouping:
 
@@ -398,7 +421,72 @@ Notes on precedence and grouping:
 - **Boundary stability:** Compact's zero-based subscript `[0]` applies only to
   Compact indexing syntax; values returned by Standard Library functions (such as
   1-based `indexOf`, `offset`, `lastOffset`) are never rewritten across Library
-  or Host boundaries.
+  or Host boundaries. Explicit zero-based helpers (`findIndex`, `findOffset`,
+  `findLastOffset`, `matchSliceBounds`, `matchSlice`) are prototyped in
+  [`ZERO_BASED_HELPERS_COMPACT`](src/helpers.ts) as an ordinary Library without
+  altering `spec/data/stdlib.toml`.
+
+### Pattern matching, comprehensions, chunks, Paths, Text Patterns and Units (Milestone 4)
+
+- **`match` and `let`:** `match subject [ignoring case] { ... }` tests ordered
+  arms (`[contains] pattern [where guard] => body`). A trailing wildcard arm
+  without `contains` or `where` lowers to NorthTalk's `else`. Bindings appear
+  only when both pattern and Guard succeed; a failed Guard leaves outer locals
+  unchanged. `let pattern = expr` lowers to `let <pattern> be <expr>` and
+  raises `no match` mapped back to the authored line on mismatch.
+- **Filtered comprehensions and `collecting`:**
+  `[expr for [i,] binding in iterable [by step] [if filter]]` lowers to
+  `repeat for each ... collecting ... into _nt_comp_N` (inside a lazy branch,
+  the loop runs only when that branch is taken). All five loop statements
+  (`for`, `while`, `until`, `repeat`, `loop`) also accept
+  `collecting <expr> into <name>`, preserving NorthTalk's skipped-pass
+  (`continue`), early-exit (`break`), zero-pass, and partial-result-on-error
+  semantics.
+- **Zero-based chunk selectors, slices and parsing disambiguation:**
+  `x[chunk index [delimited by d]]` and `x[chunk start:end [delimited by d]]`
+  (`character`, `word`, `line`, `item`, `byte`, `code point`) convert
+  non-negative indexes `k >= 0` to 1-based `k + 1`, keep negative indexes
+  unchanged, clamp end-exclusive slice bounds `[start:end]` to `[0, len]`, and
+  support `=`, `+=`/`-=`/`*=`/`/=`, `append`, `prepend`, `delete`, and
+  `replace` targets with left-to-right single evaluation, whitespace and
+  delimiter preservation, padding (`item`/`line`), and single atomic root
+  updates. Inside `[...]`, chunk selectors disambiguate cleanly from computed
+  keys, calls, ternaries, and ordinary slices:
+  - `m[word]` (followed by `]`) and `xs[word - 1]` (space after `-`) parse as
+    computed key / subtraction expressions, whereas `s[word 0]` and `s[word -1]`
+    (space before `-`, none after) parse as chunk selectors.
+  - `xs[item(1)]` (no space before `(`) parses as a function call index,
+    whereas `s[item (i + 1)]` (space before `(`) parses as a chunk selector.
+  - `cond ? s[word 0] : s[word 1]` closes `]` before `:`, so the ternary colon
+    never collides with a chunk slice colon (`s[word 1:4]`, `s[word :3]`).
+- **One-based Path Literals, `at` and Path patterns:** Path Literals
+  (`/users/1/name`, `/`, `/-1`, `/"a/b"`, holes `/${i}`, splices `/${...rest}`)
+  stay one-based to match NorthTalk's Path value kind and `pointerPath`
+  (`/users/1/name == pointerPath("/users/0/name")`). Lexing is modal: `/` opens
+  a Path only in operand position and divides in operator position; comments
+  `//` and `/*` take precedence over `/`. `at` binds tighter than `as` and
+  supports reads, writes (`=`, compound, `append`/`prepend`), `delete` (keeping
+  `delete p at /` as a load-time `can't write` error), and Path patterns
+  (`/customer/tier is "gold"`, `/refund`). Inside `call`/`send`/`ask`/`tell`
+  arguments, `PathAccessExpr` is parenthesised on emission so `call dock(p at /title)`
+  passes one argument while `call dock(p, at: /title)` calls `dock:at:`. `set`
+  rejects `at` targets with `not a container`.
+- **Text Patterns and `replace`:** `<...>` opens a Text Pattern in operand
+  position (and compares `<` in operator position), supporting NorthTalk's Spec
+  keywords (`digit`, `digits`, `letter`, `letters`, `word`, `words`,
+  `whitespace`, `character`, `characters`, `space`, `spaces`, `punctuation`,
+  `text`), classes (`uppercase`/`lowercase letter(s)`), anchors (`text start`,
+  `text end`, `line start`, `line end`, `word break`), repetitions (`one or more of`,
+  `zero or more of`, `optional`, `<N> <atom>`), groups `(...)`, `or`, typed
+  elements (`a <Kind>`), captures (`name: ...`), splices `${expr}`, and
+  modifiers (`lazily`, `ignoring case`, `as <Kind>`). `matches [ignoring case]`,
+  `every match of <pat> in <text>`, and `replace [first] <pat> in <target> with <rep>`
+  (both statement and expression forms) lower directly to NorthTalk.
+- **Quantities, compound Units and `as`:** Attached (`100cm`, `500ms`) and
+  spaced (`500 mi`, `9.81 m/s^2`, `5 1/s`) quantities and `as` conversions
+  (`speed as km/hr`, `val as text`, `x as number`, `d as civil date`) preserve
+  exact decimal precision and distinguish Unit exponents (`m/s^2`) from
+  expression exponentiation (`2 ** 3`).
 
 ## Translation rules summary
 
@@ -436,17 +524,14 @@ Notes on precedence and grouping:
 
 ## Deferred syntax
 
-Milestone 3 explicitly detects and rejects with `unsupported syntax` (returning
+Milestone 4 explicitly detects and rejects with `unsupported syntax` (returning
 no partial output):
 
 - Semicolons (`;`)
-- Slice writes (`xs[0:2] = …`) and stepped slices (`xs[0:2:1]`)
+- Non-chunk slice writes (`xs[0:2] = …`, deferred pending specification) and
+  stepped slices (`xs[0:2:1]`)
 - Labelled arguments on function calls (`f(1, to: 2)`) and spread arguments
   outside positional `send` (`call h(...xs)`, `f(...xs)`)
-- Chunk selectors (`report[line 2][word 1]`) — Milestone 4
-- List comprehensions (`[x for x in xs]`) — Milestone 4
-- `as` (conversions/Units) and `matches` (Text Patterns) — Milestone 4
-- `match` and `let` — Milestone 4
 - Handler modifiers (`queued`, `dropping`, `replacing`, `deciding`, `during`),
   `pass`, `veto`, `try` / `catch` / `finally` / `offer` / `recover` / `choose`,
   `wait for`, Joins, and `timeout` blocks — Milestone 5
@@ -509,13 +594,14 @@ on start(args) {
 | --- | --- | --- |
 | `on start(args) { say("hi"); }` | `unsupported syntax` at `;` | Semicolons are not part of Compact |
 | `fn add(a, b) { return a + b }` | `reserved public name` at `add` | Public names cannot be silently renamed |
-| `on start(args) { args[0:2] = ["x"] }` | `unsupported syntax` at `[0:2]` | Slice writes are deferred pending specification |
+| `on start(args) { args[0:2] = ["x"] }` | `unsupported syntax` at `[0:2]` | Non-chunk slice writes are deferred pending specification |
 | `on start(args) { x = args[0:2:1] }` | `unsupported syntax` at `:` | Stepped slices are not supported |
 | `on start(args) { user?.name = "a" }` | `not a container` at `?.` | Optional reads cannot be written |
+| `on start(args) { set obj at /a = 1 }` | `not a container` at `at` | `set` writes Host Object properties, not Paths |
 | `on start(args) { for i, i in args {} }` | `name clash` at `i` | Duplicate loop binding name |
 | `on start(args) { say(wait ask clock.now()) }` | `unsupported syntax` at `wait` | `wait` is forbidden inside expressions |
 | `on start(args) { x = ask unknown.op() }` | `unknown operation` at `op` | Operation not declared in Standard Capabilities or Host Manifest |
-| `on start(args) { match args { _ => {} } }` | `unsupported syntax` at `match` | Pattern matching lands in Milestone 4 |
+| `on start(args) { try { say("x") } }` | `unsupported syntax` at `try` | Error recovery lands in Milestone 5 |
 | `on start(args) { x = "a\q` (unclosed) | `unterminated text` at `"` | Unterminated string literal |
 | ``on start(args) { x = `${}` }`` | `empty interpolation` at `${` | Empty interpolation hole |
 | `on start(args) { x = 5 s^-1 }` | `bad unit` at `s^-1` | Negative unit exponent |

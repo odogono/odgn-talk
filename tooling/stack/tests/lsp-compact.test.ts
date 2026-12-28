@@ -842,4 +842,93 @@ on run(c: City) {
     expect(afterAlias).toContain('use { trim as clean } from text');
     expect(afterAlias).toContain('return clean(x)');
   });
+
+  test('supports Milestone 4 match, let, comprehensions, collecting, paths, chunks, text patterns, and rename in LSP', () => {
+    const { server, request, notify, diagnosticsFor } = createClient();
+    const uri = 'file:///workspace/m4.nt';
+    const src = `on analyze(order, textLine) {
+  let {customer} = order
+  match order {
+    /customer/tier is tierName => {
+      say(tierName)
+    }
+    _ => say(customer)
+  }
+  evens = [val * 2 for val in 1..6 if val % 2 == 0]
+  for item in evens collecting item + 1 into bumped {
+    say(item)
+  }
+  replace <num: digits> in textLine with \`#\${num}\`
+  say([bumped, textLine[word 0], (100 km / 2 hr) as m/s])
+}
+`;
+    server.configure({ manifest: sampleManifest });
+    notify('textDocument/didOpen', {
+      textDocument: { uri, version: 1, text: src },
+    });
+
+    expect(diagnosticsFor(uri)).toEqual([]);
+
+    // Rename `tierName` inside match arm pattern & body.
+    const renameTier = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 3, character: 23 },
+      newName: 'level',
+    });
+    const afterTier = applyEdits(src, renameTier.changes[uri]!);
+    expect(afterTier).toContain('/customer/tier is level => {');
+    expect(afterTier).toContain('say(level)');
+
+    // Rename `bumped` across collecting target and usage.
+    const renameBumped = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 9, character: 46 },
+      newName: 'shifted',
+    });
+    const afterBumped = applyEdits(src, renameBumped.changes[uri]!);
+    expect(afterBumped).toContain('collecting item + 1 into shifted');
+    expect(afterBumped).toContain('say([shifted,');
+
+    // Rename `val` inside comprehension binding, filter, and expression.
+    const renameVal = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 8, character: 24 },
+      newName: 'n',
+    });
+    const afterVal = applyEdits(src, renameVal.changes[uri]!);
+    expect(afterVal).toContain('evens = [n * 2 for n in 1..6 if n % 2 == 0]');
+  });
 });

@@ -18,6 +18,8 @@ import {
   type CompactShapeExpr,
   type CompactSourceMap,
   type CompactStmt,
+  type TextPatternAtom,
+  type TextPatternExpr,
   type LineColSpan,
   type Span,
   type Token,
@@ -225,9 +227,24 @@ const COMPACT_BODY_KEYWORDS = [
   'repeat',
   'loop',
   'counting',
+  'collecting',
+  'into',
   'by',
   'in',
   'is',
+  'at',
+  'match',
+  'let',
+  'matches',
+  'replace',
+  'first',
+  'with',
+  'every',
+  'of',
+  'delimited',
+  'ignoring',
+  'case',
+  'contains',
   'break',
   'continue',
   'append',
@@ -273,6 +290,10 @@ const COMPACT_RENAME_FORBIDDEN = new Set([
   'repeat',
   'loop',
   'counting',
+  'collecting',
+  'match',
+  'let',
+  'matches',
   'by',
   'in',
   'is',
@@ -317,6 +338,10 @@ const patternParamLabel = (pattern: CompactPattern): string => {
       return `^${pattern.name}`;
     case 'LiteralPattern':
       return '…';
+    case 'PathPattern':
+      return '/…';
+    case 'TextPatternPattern':
+      return '<…>';
   }
 };
 
@@ -520,7 +545,8 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         case 'AssignStmt':
         case 'AppendStmt':
         case 'PrependStmt':
-        case 'DeleteStmt': {
+        case 'DeleteStmt':
+        case 'ReplaceStmt': {
           const root = stmt.target.root;
           if (
             !locals.has(root) &&
@@ -537,8 +563,34 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
               locals,
             );
           }
+          if (
+            stmt.kind === 'ReplaceStmt' &&
+            stmt.pattern.kind === 'TextPatternExpr'
+          ) {
+            preRegisterTextPatternCaptures(
+              stmt.pattern,
+              scopeStart,
+              scopeEnd,
+              locals,
+            );
+          }
           break;
         }
+        case 'LetStmt':
+          preRegisterPatternLocals(stmt.pattern, scopeStart, scopeEnd, locals);
+          break;
+        case 'MatchStmt':
+          for (const arm of stmt.arms) {
+            preRegisterPatternLocals(arm.pattern, scopeStart, scopeEnd, locals);
+            preRegisterBodyLocals(
+              arm.body,
+              scopeStart,
+              scopeEnd,
+              locals,
+              outerNames,
+            );
+          }
+          break;
         case 'CommandCallStmt':
         case 'SendStmt':
         case 'AskStmt': {
@@ -634,6 +686,17 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
               locals,
             );
           }
+          if (stmt.collecting && !locals.has(stmt.collecting.target)) {
+            registerLocal(
+              stmt.collecting.target,
+              stmt.collecting.targetSpan.start.offset,
+              stmt.collecting.targetSpan.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
           preRegisterBodyLocals(
             stmt.body,
             scopeStart,
@@ -651,6 +714,17 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
               stmt.counting.name,
               stmt.counting.nameSpan.start.offset,
               stmt.counting.nameSpan.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          if (stmt.collecting && !locals.has(stmt.collecting.target)) {
+            registerLocal(
+              stmt.collecting.target,
+              stmt.collecting.targetSpan.start.offset,
+              stmt.collecting.targetSpan.end.offset,
               scopeStart,
               scopeEnd,
               'local',
@@ -691,6 +765,186 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
     for (const step of target.steps) {
       if (step.kind === 'IndexStep') {
         visitExpr(step.index, locals);
+      } else if (step.kind === 'ChunkStep') {
+        if (step.index) {
+          visitExpr(step.index, locals);
+        }
+        if (step.start) {
+          visitExpr(step.start, locals);
+        }
+        if (step.end) {
+          visitExpr(step.end, locals);
+        }
+        if (step.delimiter) {
+          visitExpr(step.delimiter, locals);
+        }
+      } else if (step.kind === 'PathStep') {
+        visitExpr(step.path, locals);
+      }
+    }
+  };
+
+  const preRegisterTextPatternCaptures = (
+    pat: TextPatternExpr,
+    scopeStart: number,
+    scopeEnd: number,
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    const walkAtom = (atom: TextPatternAtom): void => {
+      if (atom.kind === 'PatCapture') {
+        if (!locals.has(atom.name)) {
+          registerLocal(
+            atom.name,
+            atom.nameSpan.start.offset,
+            atom.nameSpan.end.offset,
+            scopeStart,
+            scopeEnd,
+            'local',
+            locals,
+          );
+        }
+        for (const b of atom.body.branches) {
+          walkAtom(b.atom);
+        }
+      } else if (atom.kind === 'PatRepeat' || atom.kind === 'PatCount') {
+        walkAtom(atom.inner);
+      } else if (atom.kind === 'PatGroup') {
+        for (const item of atom.items) {
+          for (const b of item.branches) {
+            walkAtom(b.atom);
+          }
+        }
+      }
+    };
+    for (const item of pat.items) {
+      for (const b of item.branches) {
+        walkAtom(b.atom);
+      }
+    }
+  };
+
+  const preRegisterPatternLocals = (
+    pattern: CompactPattern,
+    scopeStart: number,
+    scopeEnd: number,
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    switch (pattern.kind) {
+      case 'WildcardPattern':
+      case 'LiteralPattern':
+      case 'PinPattern':
+        return;
+      case 'IdentPattern':
+        if (!locals.has(pattern.name)) {
+          registerLocal(
+            pattern.name,
+            pattern.span.start.offset,
+            pattern.span.end.offset,
+            scopeStart,
+            scopeEnd,
+            'local',
+            locals,
+          );
+        }
+        return;
+      case 'ListPattern':
+        for (const item of pattern.items) {
+          if (item.kind === 'RestItem') {
+            if (item.binding && item.bindingSpan && !locals.has(item.binding)) {
+              registerLocal(
+                item.binding,
+                item.bindingSpan.start.offset,
+                item.bindingSpan.end.offset,
+                scopeStart,
+                scopeEnd,
+                'local',
+                locals,
+              );
+            }
+          } else {
+            preRegisterPatternLocals(
+              item.pattern,
+              scopeStart,
+              scopeEnd,
+              locals,
+            );
+          }
+        }
+        return;
+      case 'MapPattern':
+        for (const entry of pattern.entries) {
+          preRegisterPatternLocals(entry.pattern, scopeStart, scopeEnd, locals);
+        }
+        return;
+      case 'AliasPattern':
+        preRegisterPatternLocals(pattern.pattern, scopeStart, scopeEnd, locals);
+        if (!locals.has(pattern.alias)) {
+          registerLocal(
+            pattern.alias,
+            pattern.aliasSpan.start.offset,
+            pattern.aliasSpan.end.offset,
+            scopeStart,
+            scopeEnd,
+            'local',
+            locals,
+          );
+        }
+        return;
+      case 'PathPattern':
+        if (pattern.pattern) {
+          preRegisterPatternLocals(
+            pattern.pattern,
+            scopeStart,
+            scopeEnd,
+            locals,
+          );
+        }
+        return;
+      case 'TextPatternPattern':
+        preRegisterTextPatternCaptures(
+          pattern.pattern,
+          scopeStart,
+          scopeEnd,
+          locals,
+        );
+    }
+  };
+
+  const visitTextPatternExpr = (
+    pat: TextPatternExpr,
+    locals: Map<string, CompactSymbol>,
+    recordCaptures: boolean,
+  ): void => {
+    const walkAtom = (atom: TextPatternAtom): void => {
+      if (atom.kind === 'PatSplice') {
+        visitExpr(atom.expr, locals);
+      } else if (atom.kind === 'PatCapture') {
+        if (recordCaptures) {
+          const sym = locals.get(atom.name) ?? null;
+          occurrences.push({
+            name: atom.name,
+            start: atom.nameSpan.start.offset,
+            end: atom.nameSpan.end.offset,
+            isDeclaration: sym?.span.start === atom.nameSpan.start.offset,
+            target: sym,
+          });
+        }
+        for (const b of atom.body.branches) {
+          walkAtom(b.atom);
+        }
+      } else if (atom.kind === 'PatRepeat' || atom.kind === 'PatCount') {
+        walkAtom(atom.inner);
+      } else if (atom.kind === 'PatGroup') {
+        for (const item of atom.items) {
+          for (const b of item.branches) {
+            walkAtom(b.atom);
+          }
+        }
+      }
+    };
+    for (const item of pat.items) {
+      for (const b of item.branches) {
+        walkAtom(b.atom);
       }
     }
   };
@@ -841,6 +1095,130 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         visitExpr(expr.expr, locals);
         recordShapeRef(expr.shape.name, expr.shape.span);
         return;
+      case 'AsExpr':
+        visitExpr(expr.expr, locals);
+        return;
+      case 'ComprehensionExpr': {
+        visitExpr(expr.iterable, locals);
+        if (expr.step) {
+          visitExpr(expr.step, locals);
+        }
+        const compLocals = new Map(locals);
+        if (expr.indexBinding) {
+          const sym = registerLocal(
+            expr.indexBinding.name,
+            expr.indexBinding.span.start.offset,
+            expr.indexBinding.span.end.offset,
+            expr.span.start.offset,
+            expr.span.end.offset,
+            'local',
+            compLocals,
+          );
+          occurrences.push({
+            name: sym.name,
+            start: expr.indexBinding.span.start.offset,
+            end: expr.indexBinding.span.end.offset,
+            isDeclaration: true,
+            target: sym,
+          });
+        }
+        if (expr.binding.kind === 'IdentBinding') {
+          const sym = registerLocal(
+            expr.binding.name,
+            expr.binding.span.start.offset,
+            expr.binding.span.end.offset,
+            expr.span.start.offset,
+            expr.span.end.offset,
+            'local',
+            compLocals,
+          );
+          occurrences.push({
+            name: sym.name,
+            start: expr.binding.span.start.offset,
+            end: expr.binding.span.end.offset,
+            isDeclaration: true,
+            target: sym,
+          });
+        } else {
+          for (const field of expr.binding.fields) {
+            const sym = registerLocal(
+              field.binding,
+              field.bindingSpan.start.offset,
+              field.bindingSpan.end.offset,
+              expr.span.start.offset,
+              expr.span.end.offset,
+              'local',
+              compLocals,
+            );
+            occurrences.push({
+              name: sym.name,
+              start: field.bindingSpan.start.offset,
+              end: field.bindingSpan.end.offset,
+              isDeclaration: true,
+              ...(field.shorthand ? { shorthandKey: field.key } : {}),
+              target: sym,
+            });
+          }
+        }
+        if (expr.filter) {
+          visitExpr(expr.filter, compLocals);
+        }
+        visitExpr(expr.expr, compLocals);
+        return;
+      }
+      case 'ChunkExpr':
+        visitExpr(expr.target, locals);
+        if (expr.index) {
+          visitExpr(expr.index, locals);
+        }
+        if (expr.start) {
+          visitExpr(expr.start, locals);
+        }
+        if (expr.end) {
+          visitExpr(expr.end, locals);
+        }
+        if (expr.delimiter) {
+          visitExpr(expr.delimiter, locals);
+        }
+        return;
+      case 'PathExpr':
+        for (const seg of expr.segments) {
+          if (seg.kind === 'PathHole' || seg.kind === 'PathSplice') {
+            visitExpr(seg.expr, locals);
+          }
+        }
+        return;
+      case 'PathAccessExpr':
+        visitExpr(expr.target, locals);
+        visitExpr(expr.path, locals);
+        return;
+      case 'TextPatternExpr':
+        visitTextPatternExpr(expr, locals, false);
+        return;
+      case 'MatchesExpr':
+      case 'EveryMatchExpr':
+        visitExpr(expr.pattern, locals);
+        visitExpr(expr.target, locals);
+        return;
+      case 'ReplaceExpr': {
+        if (expr.pattern.kind === 'TextPatternExpr') {
+          const repLocals = new Map(locals);
+          preRegisterTextPatternCaptures(
+            expr.pattern,
+            expr.span.start.offset,
+            expr.span.end.offset,
+            repLocals,
+          );
+          visitTextPatternExpr(expr.pattern, repLocals, true);
+          visitExpr(expr.target, locals);
+          visitExpr(expr.replacement, repLocals);
+        } else {
+          visitExpr(expr.pattern, locals);
+          visitExpr(expr.target, locals);
+          visitExpr(expr.replacement, locals);
+        }
+        return;
+      }
       case 'ParenExpr':
         visitExpr(expr.expr, locals);
     }
@@ -879,6 +1257,31 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         return;
       case 'DeleteStmt':
         visitTarget(stmt.target, locals);
+        return;
+      case 'LetStmt':
+        visitExpr(stmt.value, locals);
+        visitPatternInBody(stmt.pattern, locals);
+        return;
+      case 'MatchStmt':
+        visitExpr(stmt.subject, locals);
+        for (const arm of stmt.arms) {
+          visitPatternInBody(arm.pattern, locals);
+          if (arm.guard) {
+            visitExpr(arm.guard, locals);
+          }
+          for (const inner of arm.body) {
+            visitStmt(inner, locals);
+          }
+        }
+        return;
+      case 'ReplaceStmt':
+        if (stmt.pattern.kind === 'TextPatternExpr') {
+          visitTextPatternExpr(stmt.pattern, locals, true);
+        } else {
+          visitExpr(stmt.pattern, locals);
+        }
+        visitTarget(stmt.target, locals);
+        visitExpr(stmt.replacement, locals);
         return;
       case 'IfStmt':
         for (const branch of stmt.branches) {
@@ -942,6 +1345,18 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
             target: sym,
           });
         }
+        if (stmt.collecting) {
+          visitExpr(stmt.collecting.expr, locals);
+          const sym = locals.get(stmt.collecting.target) ?? null;
+          occurrences.push({
+            name: stmt.collecting.target,
+            start: stmt.collecting.targetSpan.start.offset,
+            end: stmt.collecting.targetSpan.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.collecting.targetSpan.start.offset,
+            target: sym,
+          });
+        }
         for (const inner of stmt.body) {
           visitStmt(inner, locals);
         }
@@ -957,6 +1372,18 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
             end: stmt.counting.nameSpan.end.offset,
             isDeclaration:
               sym?.span.start === stmt.counting.nameSpan.start.offset,
+            target: sym,
+          });
+        }
+        if (stmt.collecting) {
+          visitExpr(stmt.collecting.expr, locals);
+          const sym = locals.get(stmt.collecting.target) ?? null;
+          occurrences.push({
+            name: stmt.collecting.target,
+            start: stmt.collecting.targetSpan.start.offset,
+            end: stmt.collecting.targetSpan.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.collecting.targetSpan.start.offset,
             target: sym,
           });
         }
@@ -977,6 +1404,18 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
             target: sym,
           });
         }
+        if (stmt.collecting) {
+          visitExpr(stmt.collecting.expr, locals);
+          const sym = locals.get(stmt.collecting.target) ?? null;
+          occurrences.push({
+            name: stmt.collecting.target,
+            start: stmt.collecting.targetSpan.start.offset,
+            end: stmt.collecting.targetSpan.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.collecting.targetSpan.start.offset,
+            target: sym,
+          });
+        }
         for (const inner of stmt.body) {
           visitStmt(inner, locals);
         }
@@ -990,6 +1429,18 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
             end: stmt.counting.nameSpan.end.offset,
             isDeclaration:
               sym?.span.start === stmt.counting.nameSpan.start.offset,
+            target: sym,
+          });
+        }
+        if (stmt.collecting) {
+          visitExpr(stmt.collecting.expr, locals);
+          const sym = locals.get(stmt.collecting.target) ?? null;
+          occurrences.push({
+            name: stmt.collecting.target,
+            start: stmt.collecting.targetSpan.start.offset,
+            end: stmt.collecting.targetSpan.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.collecting.targetSpan.start.offset,
             target: sym,
           });
         }
@@ -1170,7 +1621,113 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           isDeclaration: sym.span.start === pattern.aliasSpan.start.offset,
           target: sym,
         });
+        return;
       }
+      case 'PathPattern':
+        visitExpr(pattern.path, locals);
+        if (pattern.pattern) {
+          registerPatternParams(pattern.pattern, scopeStart, scopeEnd, locals);
+        }
+        return;
+      case 'TextPatternPattern':
+        preRegisterTextPatternCaptures(
+          pattern.pattern,
+          scopeStart,
+          scopeEnd,
+          locals,
+        );
+        visitTextPatternExpr(pattern.pattern, locals, true);
+    }
+  };
+
+  const visitPatternInBody = (
+    pattern: CompactPattern,
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    switch (pattern.kind) {
+      case 'WildcardPattern':
+      case 'LiteralPattern':
+        return;
+      case 'PinPattern': {
+        const target =
+          locals.get(pattern.name) ?? topLevel.get(pattern.name) ?? null;
+        occurrences.push({
+          name: pattern.name,
+          start: pattern.nameSpan.start.offset,
+          end: pattern.nameSpan.end.offset,
+          isDeclaration: false,
+          target,
+        });
+        return;
+      }
+      case 'IdentPattern': {
+        const sym = locals.get(pattern.name) ?? null;
+        occurrences.push({
+          name: pattern.name,
+          start: pattern.span.start.offset,
+          end: pattern.span.end.offset,
+          isDeclaration: sym?.span.start === pattern.span.start.offset,
+          target: sym,
+        });
+        return;
+      }
+      case 'ListPattern':
+        for (const item of pattern.items) {
+          if (item.kind === 'RestItem') {
+            if (item.binding && item.bindingSpan) {
+              const sym = locals.get(item.binding) ?? null;
+              occurrences.push({
+                name: item.binding,
+                start: item.bindingSpan.start.offset,
+                end: item.bindingSpan.end.offset,
+                isDeclaration:
+                  sym?.span.start === item.bindingSpan.start.offset,
+                target: sym,
+              });
+            }
+          } else {
+            visitPatternInBody(item.pattern, locals);
+          }
+        }
+        return;
+      case 'MapPattern':
+        for (const entry of pattern.entries) {
+          if (entry.shorthand && entry.pattern.kind === 'IdentPattern') {
+            const sym = locals.get(entry.pattern.name) ?? null;
+            occurrences.push({
+              name: entry.pattern.name,
+              start: entry.pattern.span.start.offset,
+              end: entry.pattern.span.end.offset,
+              isDeclaration:
+                sym?.span.start === entry.pattern.span.start.offset,
+              shorthandKey: entry.key,
+              target: sym,
+            });
+          } else {
+            visitPatternInBody(entry.pattern, locals);
+          }
+        }
+        return;
+      case 'AliasPattern': {
+        visitPatternInBody(pattern.pattern, locals);
+        const sym = locals.get(pattern.alias) ?? null;
+        occurrences.push({
+          name: pattern.alias,
+          start: pattern.aliasSpan.start.offset,
+          end: pattern.aliasSpan.end.offset,
+          isDeclaration: sym?.span.start === pattern.aliasSpan.start.offset,
+          target: sym,
+        });
+        return;
+      }
+      case 'PathPattern':
+        visitExpr(pattern.path, locals);
+        if (pattern.pattern) {
+          visitPatternInBody(pattern.pattern, locals);
+        }
+        return;
+      case 'TextPatternPattern':
+        visitTextPatternExpr(pattern.pattern, locals, true);
     }
   };
 

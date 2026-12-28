@@ -211,6 +211,7 @@ export {
   STANDARD_GRANTS,
   TRANSPILER_VERSION,
 };
+export { ZERO_BASED_HELPERS_COMPACT } from './helpers';
 export { NORTHTALK_RESERVED, suggestPublicName } from './names';
 export {
   tokenize,
@@ -220,6 +221,8 @@ export {
   type TokenKind,
 } from './lexer';
 export type {
+  ChunkKind,
+  CollectingClause,
   CompactDecl,
   CompactExpr,
   CompactPattern,
@@ -227,6 +230,9 @@ export type {
   CompactShapeExpr,
   CompactStmt,
   DocCommentLine,
+  PathSegmentNode,
+  TextPatternAtom,
+  TextPatternExpr,
 } from './ast';
 export type {
   CompactDiagnostic,

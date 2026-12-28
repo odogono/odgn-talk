@@ -11,6 +11,10 @@ import type {
   ForBinding,
   OnParamNode,
   ParamNode,
+  PathExpr,
+  TextPatternAlt,
+  TextPatternAtom,
+  TextPatternExpr,
 } from './ast';
 import { makeDiagnostic, type CompactDiagnostic } from './diagnostics';
 
@@ -81,11 +85,112 @@ const SUGGESTIONS: Readonly<Record<string, string>> = {
 export const suggestPublicName = (reserved: string): string =>
   SUGGESTIONS[reserved] ?? `${reserved}Value`;
 
+const collectPathExprNames = (path: PathExpr, out: Set<string>): void => {
+  for (const seg of path.segments) {
+    if (seg.kind === 'PathHole' || seg.kind === 'PathSplice') {
+      collectExprNames(seg.expr, out);
+    }
+  }
+};
+
+export const collectTextPatternCaptures = (
+  pat: TextPatternExpr,
+  out: Set<string>,
+): void => {
+  const visitAtom = (atom: TextPatternAtom): void => {
+    switch (atom.kind) {
+      case 'PatCapture':
+        out.add(atom.name);
+        visitAlt(atom.body);
+        return;
+      case 'PatRepeat':
+      case 'PatCount':
+        visitAtom(atom.inner);
+        return;
+      case 'PatGroup':
+        for (const item of atom.items) {
+          visitAlt(item);
+        }
+        return;
+      case 'PatLiteral':
+      case 'PatKeyword':
+      case 'PatClass':
+      case 'PatAnchor':
+      case 'PatTyped':
+      case 'PatSplice':
+        return;
+    }
+  };
+  const visitAlt = (alt: TextPatternAlt): void => {
+    for (const branch of alt.branches) {
+      visitAtom(branch.atom);
+    }
+  };
+  for (const item of pat.items) {
+    visitAlt(item);
+  }
+};
+
+const collectTextPatternNames = (
+  pat: TextPatternExpr,
+  out: Set<string>,
+): void => {
+  const visitAtom = (atom: TextPatternAtom): void => {
+    switch (atom.kind) {
+      case 'PatCapture':
+        out.add(atom.name);
+        visitAlt(atom.body);
+        return;
+      case 'PatRepeat':
+      case 'PatCount':
+        visitAtom(atom.inner);
+        return;
+      case 'PatGroup':
+        for (const item of atom.items) {
+          visitAlt(item);
+        }
+        return;
+      case 'PatSplice':
+        collectExprNames(atom.expr, out);
+        return;
+      case 'PatLiteral':
+      case 'PatKeyword':
+      case 'PatClass':
+      case 'PatAnchor':
+      case 'PatTyped':
+        return;
+    }
+  };
+  const visitAlt = (alt: TextPatternAlt): void => {
+    for (const branch of alt.branches) {
+      visitAtom(branch.atom);
+    }
+  };
+  for (const item of pat.items) {
+    visitAlt(item);
+  }
+};
+
 const collectTargetNames = (target: AssignTarget, out: Set<string>): void => {
   out.add(target.root);
   for (const step of target.steps) {
     if (step.kind === 'IndexStep') {
       collectExprNames(step.index, out);
+    } else if (step.kind === 'ChunkStep') {
+      if (step.index) {
+        collectExprNames(step.index, out);
+      }
+      if (step.start) {
+        collectExprNames(step.start, out);
+      }
+      if (step.end) {
+        collectExprNames(step.end, out);
+      }
+      if (step.delimiter) {
+        collectExprNames(step.delimiter, out);
+      }
+    } else if (step.kind === 'PathStep') {
+      collectExprNames(step.path, out);
     }
   }
 };
@@ -144,6 +249,14 @@ export const collectPatternBindings = (
     case 'AliasPattern':
       out.add(pattern.alias);
       collectPatternBindings(pattern.pattern, out);
+      return;
+    case 'PathPattern':
+      if (pattern.pattern) {
+        collectPatternBindings(pattern.pattern, out);
+      }
+      return;
+    case 'TextPatternPattern':
+      collectTextPatternCaptures(pattern.pattern, out);
   }
 };
 
@@ -179,6 +292,15 @@ const collectPatternNames = (
     case 'AliasPattern':
       out.add(pattern.alias);
       collectPatternNames(pattern.pattern, out);
+      return;
+    case 'PathPattern':
+      collectPathExprNames(pattern.path, out);
+      if (pattern.pattern) {
+        collectPatternNames(pattern.pattern, out);
+      }
+      return;
+    case 'TextPatternPattern':
+      collectTextPatternNames(pattern.pattern, out);
   }
 };
 
@@ -223,6 +345,58 @@ const collectExprNames = (expr: CompactExpr, out: Set<string>): void => {
       return;
     case 'IsExpr':
       collectExprNames(expr.expr, out);
+      return;
+    case 'AsExpr':
+      collectExprNames(expr.expr, out);
+      return;
+    case 'ComprehensionExpr':
+      if (expr.indexBinding) {
+        out.add(expr.indexBinding.name);
+      }
+      collectForBindingNames(expr.binding, out);
+      collectExprNames(expr.iterable, out);
+      if (expr.step) {
+        collectExprNames(expr.step, out);
+      }
+      if (expr.filter) {
+        collectExprNames(expr.filter, out);
+      }
+      collectExprNames(expr.expr, out);
+      return;
+    case 'ChunkExpr':
+      collectExprNames(expr.target, out);
+      if (expr.index) {
+        collectExprNames(expr.index, out);
+      }
+      if (expr.start) {
+        collectExprNames(expr.start, out);
+      }
+      if (expr.end) {
+        collectExprNames(expr.end, out);
+      }
+      if (expr.delimiter) {
+        collectExprNames(expr.delimiter, out);
+      }
+      return;
+    case 'PathExpr':
+      collectPathExprNames(expr, out);
+      return;
+    case 'PathAccessExpr':
+      collectExprNames(expr.target, out);
+      collectExprNames(expr.path, out);
+      return;
+    case 'TextPatternExpr':
+      collectTextPatternNames(expr, out);
+      return;
+    case 'MatchesExpr':
+    case 'EveryMatchExpr':
+      collectExprNames(expr.pattern, out);
+      collectExprNames(expr.target, out);
+      return;
+    case 'ReplaceExpr':
+      collectExprNames(expr.pattern, out);
+      collectExprNames(expr.target, out);
+      collectExprNames(expr.replacement, out);
       return;
     case 'AskExpr':
       out.add(expr.grant);
@@ -350,6 +524,10 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
       if (stmt.counting) {
         out.add(stmt.counting.name);
       }
+      if (stmt.collecting) {
+        collectExprNames(stmt.collecting.expr, out);
+        out.add(stmt.collecting.target);
+      }
       for (const inner of stmt.body) {
         collectStmtNames(inner, out);
       }
@@ -360,6 +538,10 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
       if (stmt.counting) {
         out.add(stmt.counting.name);
       }
+      if (stmt.collecting) {
+        collectExprNames(stmt.collecting.expr, out);
+        out.add(stmt.collecting.target);
+      }
       for (const inner of stmt.body) {
         collectStmtNames(inner, out);
       }
@@ -369,6 +551,10 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
       if (stmt.counting) {
         out.add(stmt.counting.name);
       }
+      if (stmt.collecting) {
+        collectExprNames(stmt.collecting.expr, out);
+        out.add(stmt.collecting.target);
+      }
       for (const inner of stmt.body) {
         collectStmtNames(inner, out);
       }
@@ -377,9 +563,34 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
       if (stmt.counting) {
         out.add(stmt.counting.name);
       }
+      if (stmt.collecting) {
+        collectExprNames(stmt.collecting.expr, out);
+        out.add(stmt.collecting.target);
+      }
       for (const inner of stmt.body) {
         collectStmtNames(inner, out);
       }
+      return;
+    case 'LetStmt':
+      collectPatternNames(stmt.pattern, out);
+      collectExprNames(stmt.value, out);
+      return;
+    case 'MatchStmt':
+      collectExprNames(stmt.subject, out);
+      for (const arm of stmt.arms) {
+        collectPatternNames(arm.pattern, out);
+        if (arm.guard) {
+          collectExprNames(arm.guard, out);
+        }
+        for (const inner of arm.body) {
+          collectStmtNames(inner, out);
+        }
+      }
+      return;
+    case 'ReplaceStmt':
+      collectExprNames(stmt.pattern, out);
+      collectTargetNames(stmt.target, out);
+      collectExprNames(stmt.replacement, out);
       return;
     case 'BreakStmt':
     case 'ContinueStmt':
@@ -603,6 +814,196 @@ export type BodyBindings = {
   readonly syntheticLoopBindings: Set<string>;
 };
 
+const collectExprBindings = (expr: CompactExpr, out: BodyBindings): void => {
+  switch (expr.kind) {
+    case 'NameExpr':
+    case 'NumberExpr':
+    case 'BoolExpr':
+    case 'NothingExpr':
+    case 'StringExpr':
+    case 'LambdaExpr':
+      return;
+    case 'TemplateExpr':
+      for (const part of expr.parts) {
+        if (part.kind === 'expr') {
+          collectExprBindings(part.expr, out);
+        }
+      }
+      return;
+    case 'ListExpr':
+      for (const el of expr.elements) {
+        collectExprBindings(el.expr, out);
+      }
+      return;
+    case 'MapExpr':
+      for (const entry of expr.entries) {
+        collectExprBindings(
+          entry.kind === 'spread' ? entry.expr : entry.value,
+          out,
+        );
+      }
+      return;
+    case 'UnaryExpr':
+      collectExprBindings(expr.operand, out);
+      return;
+    case 'BinaryExpr':
+      collectExprBindings(expr.left, out);
+      collectExprBindings(expr.right, out);
+      return;
+    case 'RangeExpr':
+      collectExprBindings(expr.start, out);
+      collectExprBindings(expr.end, out);
+      return;
+    case 'TernaryExpr':
+      collectExprBindings(expr.cond, out);
+      collectExprBindings(expr.thenExpr, out);
+      collectExprBindings(expr.elseExpr, out);
+      return;
+    case 'IndexExpr':
+      collectExprBindings(expr.target, out);
+      collectExprBindings(expr.index, out);
+      return;
+    case 'SliceExpr':
+      collectExprBindings(expr.target, out);
+      if (expr.start) {
+        collectExprBindings(expr.start, out);
+      }
+      if (expr.end) {
+        collectExprBindings(expr.end, out);
+      }
+      return;
+    case 'MemberExpr':
+      collectExprBindings(expr.target, out);
+      return;
+    case 'CallExpr':
+      collectExprBindings(expr.callee, out);
+      for (const arg of expr.args) {
+        collectExprBindings(arg, out);
+      }
+      return;
+    case 'AskExpr':
+      for (const arg of expr.args) {
+        collectExprBindings(arg.expr, out);
+      }
+      return;
+    case 'IsExpr':
+    case 'AsExpr':
+    case 'ParenExpr':
+      collectExprBindings(expr.expr, out);
+      return;
+    case 'ComprehensionExpr':
+      if (expr.indexBinding) {
+        out.declared.add(expr.indexBinding.name);
+        out.syntheticLoopBindings.add(expr.indexBinding.name);
+      }
+      if (expr.binding.kind === 'IdentBinding') {
+        out.declared.add(expr.binding.name);
+      } else {
+        for (const field of expr.binding.fields) {
+          out.declared.add(field.binding);
+        }
+      }
+      collectExprBindings(expr.iterable, out);
+      if (expr.step) {
+        collectExprBindings(expr.step, out);
+      }
+      if (expr.filter) {
+        collectExprBindings(expr.filter, out);
+      }
+      collectExprBindings(expr.expr, out);
+      return;
+    case 'ChunkExpr':
+      collectExprBindings(expr.target, out);
+      if (expr.index) {
+        collectExprBindings(expr.index, out);
+      }
+      if (expr.start) {
+        collectExprBindings(expr.start, out);
+      }
+      if (expr.end) {
+        collectExprBindings(expr.end, out);
+      }
+      if (expr.delimiter) {
+        collectExprBindings(expr.delimiter, out);
+      }
+      return;
+    case 'PathExpr':
+      for (const seg of expr.segments) {
+        if (seg.kind === 'PathHole' || seg.kind === 'PathSplice') {
+          collectExprBindings(seg.expr, out);
+        }
+      }
+      return;
+    case 'PathAccessExpr':
+      collectExprBindings(expr.target, out);
+      collectExprBindings(expr.path, out);
+      return;
+    case 'TextPatternExpr': {
+      const visitAtom = (atom: TextPatternAtom): void => {
+        if (atom.kind === 'PatSplice') {
+          collectExprBindings(atom.expr, out);
+        } else if (atom.kind === 'PatCapture') {
+          for (const b of atom.body.branches) {
+            visitAtom(b.atom);
+          }
+        } else if (atom.kind === 'PatRepeat' || atom.kind === 'PatCount') {
+          visitAtom(atom.inner);
+        } else if (atom.kind === 'PatGroup') {
+          for (const item of atom.items) {
+            for (const b of item.branches) {
+              visitAtom(b.atom);
+            }
+          }
+        }
+      };
+      for (const item of expr.items) {
+        for (const b of item.branches) {
+          visitAtom(b.atom);
+        }
+      }
+      return;
+    }
+    case 'MatchesExpr':
+    case 'EveryMatchExpr':
+      collectExprBindings(expr.pattern, out);
+      collectExprBindings(expr.target, out);
+      return;
+    case 'ReplaceExpr':
+      if (expr.pattern.kind === 'TextPatternExpr') {
+        collectTextPatternCaptures(expr.pattern, out.declared);
+      }
+      collectExprBindings(expr.pattern, out);
+      collectExprBindings(expr.target, out);
+      collectExprBindings(expr.replacement, out);
+  }
+};
+
+const collectTargetExprBindings = (
+  target: AssignTarget,
+  out: BodyBindings,
+): void => {
+  for (const step of target.steps) {
+    if (step.kind === 'IndexStep') {
+      collectExprBindings(step.index, out);
+    } else if (step.kind === 'ChunkStep') {
+      if (step.index) {
+        collectExprBindings(step.index, out);
+      }
+      if (step.start) {
+        collectExprBindings(step.start, out);
+      }
+      if (step.end) {
+        collectExprBindings(step.end, out);
+      }
+      if (step.delimiter) {
+        collectExprBindings(step.delimiter, out);
+      }
+    } else if (step.kind === 'PathStep') {
+      collectExprBindings(step.path, out);
+    }
+  }
+};
+
 const collectStmtsBindings = (
   stmts: readonly CompactStmt[],
   out: BodyBindings,
@@ -612,22 +1013,65 @@ const collectStmtsBindings = (
       case 'AssignStmt':
       case 'AppendStmt':
       case 'PrependStmt':
+        out.assigned.add(stmt.target.root);
+        collectTargetExprBindings(stmt.target, out);
+        collectExprBindings(stmt.value, out);
+        break;
       case 'DeleteStmt':
         out.assigned.add(stmt.target.root);
+        collectTargetExprBindings(stmt.target, out);
+        break;
+      case 'ReplaceStmt':
+        out.assigned.add(stmt.target.root);
+        if (stmt.pattern.kind === 'TextPatternExpr') {
+          collectTextPatternCaptures(stmt.pattern, out.declared);
+        }
+        collectExprBindings(stmt.pattern, out);
+        collectTargetExprBindings(stmt.target, out);
+        collectExprBindings(stmt.replacement, out);
+        break;
+      case 'LetStmt':
+        collectPatternBindings(stmt.pattern, out.declared);
+        collectExprBindings(stmt.value, out);
+        break;
+      case 'MatchStmt':
+        collectExprBindings(stmt.subject, out);
+        for (const arm of stmt.arms) {
+          collectPatternBindings(arm.pattern, out.declared);
+          if (arm.guard) {
+            collectExprBindings(arm.guard, out);
+          }
+          collectStmtsBindings(arm.body, out);
+        }
         break;
       case 'CommandCallStmt':
       case 'SendStmt':
       case 'AskStmt':
+        if (stmt.kind === 'SendStmt') {
+          collectExprBindings(stmt.receiver, out);
+        }
+        for (const arg of stmt.args) {
+          collectExprBindings(arg.expr, out);
+        }
         if (stmt.resultTarget) {
           out.assigned.add(stmt.resultTarget.name);
         }
         break;
       case 'SetStmt':
+        collectTargetExprBindings(stmt.target, out);
+        collectExprBindings(stmt.value, out);
+        break;
       case 'TellStmt':
+        for (const arg of stmt.args) {
+          collectExprBindings(arg.expr, out);
+        }
+        break;
       case 'WaitStmt':
+        collectExprBindings(stmt.duration, out);
         break;
       case 'IfStmt':
         for (const branch of stmt.branches) {
+          collectExprBindings(branch.cond, out);
           collectStmtsBindings(branch.body, out);
         }
         if (stmt.elseBody) {
@@ -646,28 +1090,76 @@ const collectStmtsBindings = (
             out.declared.add(field.binding);
           }
         }
+        collectExprBindings(stmt.iterable, out);
+        if (stmt.step) {
+          collectExprBindings(stmt.step, out);
+        }
         if (stmt.counting) {
           out.declared.add(stmt.counting.name);
           out.syntheticLoopBindings.add(stmt.counting.name);
+        }
+        if (stmt.collecting) {
+          collectExprBindings(stmt.collecting.expr, out);
+          out.declared.add(stmt.collecting.target);
+          out.syntheticLoopBindings.add(stmt.collecting.target);
         }
         collectStmtsBindings(stmt.body, out);
         break;
       case 'WhileStmt':
       case 'UntilStmt':
+        collectExprBindings(stmt.cond, out);
+        if (stmt.counting) {
+          out.declared.add(stmt.counting.name);
+          out.syntheticLoopBindings.add(stmt.counting.name);
+        }
+        if (stmt.collecting) {
+          collectExprBindings(stmt.collecting.expr, out);
+          out.declared.add(stmt.collecting.target);
+          out.syntheticLoopBindings.add(stmt.collecting.target);
+        }
+        collectStmtsBindings(stmt.body, out);
+        break;
       case 'RepeatStmt':
+        collectExprBindings(stmt.count, out);
+        if (stmt.counting) {
+          out.declared.add(stmt.counting.name);
+          out.syntheticLoopBindings.add(stmt.counting.name);
+        }
+        if (stmt.collecting) {
+          collectExprBindings(stmt.collecting.expr, out);
+          out.declared.add(stmt.collecting.target);
+          out.syntheticLoopBindings.add(stmt.collecting.target);
+        }
+        collectStmtsBindings(stmt.body, out);
+        break;
       case 'LoopStmt':
         if (stmt.counting) {
           out.declared.add(stmt.counting.name);
           out.syntheticLoopBindings.add(stmt.counting.name);
         }
+        if (stmt.collecting) {
+          collectExprBindings(stmt.collecting.expr, out);
+          out.declared.add(stmt.collecting.target);
+          out.syntheticLoopBindings.add(stmt.collecting.target);
+        }
         collectStmtsBindings(stmt.body, out);
         break;
       case 'BreakStmt':
       case 'ContinueStmt':
+        break;
       case 'CallStmt':
+        collectExprBindings(stmt.call, out);
+        break;
       case 'SayStmt':
+        collectExprBindings(stmt.arg, out);
+        break;
       case 'ReturnStmt':
+        if (stmt.value) {
+          collectExprBindings(stmt.value, out);
+        }
+        break;
       case 'ThrowStmt':
+        collectExprBindings(stmt.value, out);
         break;
     }
   }
