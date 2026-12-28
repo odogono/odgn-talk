@@ -36,6 +36,10 @@ const COMPACT_KEYWORDS = new Set([
   'ask',
   'tell',
   'wait',
+  'all',
+  'each',
+  'after',
+  'timeout',
   'call',
   'set',
   'append',
@@ -43,13 +47,24 @@ const COMPACT_KEYWORDS = new Set([
   'delete',
   'pass',
   'veto',
+  'any',
+  'message',
   'where',
   'queued',
   'dropping',
   'replacing',
   'deciding',
+  'during',
   'div',
   'is',
+  'can',
+  'be',
+  'begins',
+  'ends',
+  'comes',
+  'before',
+  'not',
+  'or',
   'matches',
   'by',
   'counting',
@@ -232,7 +247,7 @@ export const northtalkCompactParser: StreamParser<CompactState> = {
     // Multi-char operators.
     if (
       stream.match(
-        /^(?:\.\.\.|\.\.|\?\?|\?\.|=>|\*\*|==|!=|<=|>=|&&|\|\||\+=|-=|\*=|\/=)/,
+        /^(?:\.\.\.|\.\.|\?\?|\?\.|=>|\*\*|==|!=|<=|>=|<<|>>|&&|\|\||\+=|-=|\*=|\/=)/,
       )
     ) {
       return 'operator';

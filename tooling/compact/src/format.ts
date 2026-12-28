@@ -5,6 +5,8 @@
 // single-line vs multi-line comma conventions. Idempotent on all valid input.
 import type {
   AssignTarget,
+  BinaryFieldType,
+  BinarySizeExpr,
   CallArg,
   CollectingClause,
   CompactDecl,
@@ -24,6 +26,7 @@ import type {
   TextPatternAtom,
   TextPatternElem,
   TextPatternExpr,
+  WaitEventPattern,
 } from './ast';
 import type { CompactDiagnostic } from './diagnostics';
 import { escapeTalkBacktick } from './emitter';
@@ -380,23 +383,46 @@ class CompactFormatter {
       decl.kind === 'OnDecl' && decl.guard
         ? ` where ${this.formatExpr(decl.guard, 0)}`
         : '';
-    const header = `${priv}${keyword} ${decl.name}(${params})${guard}`;
+    const modifiers =
+      decl.kind === 'OnDecl' && decl.modifiers && decl.modifiers.length > 0
+        ? ` ${decl.modifiers
+            .map(m => (m.kind === 'during' ? `during ${m.name}` : m.kind))
+            .join(', ')}`
+        : '';
+    const header = `${priv}${keyword} ${decl.name}(${params})${guard}${modifiers}`;
     const hasInnerComments = this.hasCommentsIn({
       start: decl.nameSpan.end,
       end: decl.closeBraceSpan.start,
     });
     if (decl.body.length === 0 && !hasInnerComments) {
       out.push(`${header} {}`);
-      return;
+    } else {
+      out.push(`${header} {`);
+      // Attach any comment on the same line as `{`.
+      const openBraceLine =
+        (decl.kind === 'OnDecl' && decl.modifiers?.at(-1)?.span.end.line) ||
+        (decl.kind === 'OnDecl' && decl.guard?.span.end.line) ||
+        decl.params.at(-1)?.span.end.line ||
+        decl.nameSpan.end.line;
+      this.emitBlockBody(decl.body, openBraceLine, decl.closeBraceSpan, 0, out);
+      out.push('}');
     }
-    out.push(`${header} {`);
-    // Attach any comment on the same line as `{`.
-    const openBraceLine =
-      (decl.kind === 'OnDecl' && decl.guard?.span.end.line) ||
-      decl.params.at(-1)?.span.end.line ||
-      decl.nameSpan.end.line;
-    this.emitBlockBody(decl.body, openBraceLine, decl.closeBraceSpan, 0, out);
-    out.push('}');
+    if (decl.kind === 'OnDecl' && decl.finallyBody !== undefined) {
+      const finClose = decl.finallyCloseBraceSpan ?? decl.closeBraceSpan;
+      const finKwLine =
+        decl.finallyKeywordSpan?.end.line ?? decl.closeBraceSpan.end.line;
+      const finHasComments = this.hasCommentsIn({
+        start: decl.finallyKeywordSpan?.end ?? decl.closeBraceSpan.end,
+        end: finClose.start,
+      });
+      if (decl.finallyBody.length === 0 && !finHasComments) {
+        out[out.length - 1] = `${out.at(-1)} finally {}`;
+      } else {
+        out[out.length - 1] = `${out.at(-1)} finally {`;
+        this.emitBlockBody(decl.finallyBody, finKwLine, finClose, 0, out);
+        out.push('}');
+      }
+    }
   }
 
   private formatParam(param: ParamNode, depth: number): string {
@@ -449,7 +475,51 @@ class CompactFormatter {
           : this.formatPathExpr(pattern.path, 0);
       case 'TextPatternPattern':
         return this.formatTextPatternExpr(pattern.pattern, 0);
+      case 'BinaryPattern':
+        return `<<${pattern.fields
+          .map(field => {
+            switch (field.kind) {
+              case 'BinRestField':
+                return `...${field.binding ?? ''}${field.asText ? ' as text' : ''}`;
+              case 'BinNumberField':
+                return field.raw;
+              case 'BinStringField':
+                return encodeCompactDoubleString(field.literal.value);
+              case 'BinTypedField':
+                return `${field.name}: ${this.formatBinaryFieldType(field.fieldType, 0)}`;
+            }
+          })
+          .join(', ')}>>`;
     }
+  }
+
+  private formatBinarySize(size: BinarySizeExpr, depth: number): string {
+    switch (size.kind) {
+      case 'BinSizeNumber':
+        return size.raw;
+      case 'BinSizePin':
+        return `^${size.name}`;
+      case 'BinSizeName':
+        return size.name;
+      case 'BinSizeParen':
+        return `(${this.formatExpr(size.expr, depth)})`;
+    }
+  }
+
+  private formatBinaryFieldType(
+    fieldType: BinaryFieldType,
+    depth: number,
+  ): string {
+    if (fieldType.kind === 'BinIntType') {
+      return fieldType.byteOrder
+        ? `${fieldType.intType} ${fieldType.byteOrder}`
+        : fieldType.intType;
+    }
+    return `${this.formatBinarySize(fieldType.size, depth)} ${fieldType.unit}${fieldType.asText ? ' as text' : ''}`;
+  }
+
+  private formatWaitEventPattern(event: WaitEventPattern): string {
+    return `${event.name}(${event.params.map(p => this.formatOnParam(p)).join(', ')})`;
   }
 
   private formatShapeExpr(shape: CompactShapeExpr, depth: number): string {
@@ -532,7 +602,7 @@ class CompactFormatter {
   }
 
   private formatAssignTarget(target: AssignTarget, depth: number): string {
-    let out = target.root;
+    let out = target.targetRoot ? 'the target' : target.root;
     for (const step of target.steps) {
       if (step.kind === 'MemberStep') {
         out += `.${step.property}`;
@@ -908,8 +978,11 @@ class CompactFormatter {
         const lhs = stmt.resultTarget ? `${stmt.resultTarget.name} = ` : '';
         const wait = stmt.wait ? 'wait ' : '';
         const recv = this.formatExpr(stmt.receiver, depth);
+        const msgPart = stmt.computedMessage
+          ? `(${this.formatExpr(stmt.computedMessage, depth)})`
+          : stmt.message;
         out.push(
-          `${pad}${lhs}${wait}send ${recv}.${stmt.message}(${this.formatCallArgs(stmt.args, depth)})`,
+          `${pad}${lhs}${wait}send ${recv}.${msgPart}(${this.formatCallArgs(stmt.args, depth)})`,
         );
         return;
       }
@@ -934,6 +1007,265 @@ class CompactFormatter {
       case 'ThrowStmt': {
         const value = this.formatExpr(stmt.value, depth);
         out.push(`${pad}throw ${value}`);
+        return;
+      }
+      case 'PassStmt': {
+        if (stmt.fallback) {
+          out.push(`${pad}pass any message`);
+        } else if (stmt.message) {
+          const labels =
+            stmt.labels && stmt.labels.length > 0
+              ? ` ${stmt.labels.map(l => l.name).join(' ')}`
+              : '';
+          out.push(`${pad}pass ${stmt.message}${labels}`);
+        } else {
+          out.push(`${pad}pass`);
+        }
+        return;
+      }
+      case 'VetoStmt': {
+        if (stmt.value) {
+          out.push(`${pad}veto ${this.formatExpr(stmt.value, depth)}`);
+        } else {
+          out.push(`${pad}veto`);
+        }
+        return;
+      }
+      case 'TryStmt': {
+        const tryClose: Span =
+          stmt.offers[0]?.keywordSpan ??
+          stmt.catches[0]?.keywordSpan ??
+          stmt.finallyKeywordSpan ??
+          stmt.closeBraceSpan;
+        out.push(`${pad}try {`);
+        this.emitBlockBody(
+          stmt.body,
+          stmt.keywordSpan.end.line,
+          tryClose,
+          depth,
+          out,
+        );
+        out.push(`${pad}}`);
+        for (const offer of stmt.offers) {
+          const pList = offer.params.map(p => p.name).join(', ');
+          out[out.length - 1] = `${out.at(-1)} offer ${offer.name}(${pList}) {`;
+          this.emitBlockBody(
+            offer.body,
+            offer.nameSpan.end.line,
+            offer.closeBraceSpan,
+            depth,
+            out,
+          );
+          out.push(`${pad}}`);
+        }
+        for (const clause of stmt.catches) {
+          const kw = clause.beforeUnwind ? 'recover' : 'catch';
+          const pat = this.formatPattern(clause.pattern);
+          const guard = clause.guard
+            ? ` where ${this.formatExpr(clause.guard, depth)}`
+            : '';
+          out[out.length - 1] = `${out.at(-1)} ${kw} ${pat}${guard} {`;
+          this.emitBlockBody(
+            clause.body,
+            clause.guard?.span.end.line ?? clause.pattern.span.end.line,
+            clause.closeBraceSpan,
+            depth,
+            out,
+          );
+          out.push(`${pad}}`);
+        }
+        if (stmt.finallyBody !== undefined) {
+          out[out.length - 1] = `${out.at(-1)} finally {`;
+          this.emitBlockBody(
+            stmt.finallyBody,
+            stmt.finallyKeywordSpan?.end.line ?? stmt.span.start.line,
+            stmt.finallyCloseBraceSpan ?? stmt.closeBraceSpan,
+            depth,
+            out,
+          );
+          out.push(`${pad}}`);
+        }
+        return;
+      }
+      case 'ChooseOfferStmt': {
+        const args = stmt.args.map(a => this.formatExpr(a, depth)).join(', ');
+        const suffix =
+          stmt.hasParens || stmt.args.length > 0 ? `(${args})` : '';
+        out.push(`${pad}choose ${stmt.name}${suffix}`);
+        return;
+      }
+      case 'WaitJoinStmt': {
+        const lhs = stmt.resultTarget ? `${stmt.resultTarget.name} = ` : '';
+        const hasComments = this.hasCommentsIn({
+          start: stmt.keywordSpan.end,
+          end: stmt.closeBraceSpan.start,
+        });
+        if (stmt.body.length === 0 && !hasComments) {
+          out.push(`${pad}${lhs}wait ${stmt.mode} {}`);
+          return;
+        }
+        out.push(`${pad}${lhs}wait ${stmt.mode} {`);
+        this.emitBlockBody(
+          stmt.body,
+          stmt.keywordSpan.end.line,
+          stmt.closeBraceSpan,
+          depth,
+          out,
+        );
+        out.push(`${pad}}`);
+        return;
+      }
+      case 'WaitEventStmt': {
+        const lhs = stmt.resultTarget ? `${stmt.resultTarget.name} = ` : '';
+        const from = stmt.from
+          ? `from ${this.formatExpr(stmt.from, depth)} `
+          : '';
+        const ev = this.formatWaitEventPattern(stmt.event);
+        const timeout = stmt.timeout
+          ? ` or ${this.formatExpr(stmt.timeout, depth)}`
+          : '';
+        const guard = stmt.guard
+          ? ` where ${this.formatExpr(stmt.guard, depth)}`
+          : '';
+        out.push(`${pad}${lhs}wait ${from}for ${ev}${timeout}${guard}`);
+        return;
+      }
+      case 'WaitBlockStmt': {
+        const lhs = stmt.resultTarget ? `${stmt.resultTarget.name} = ` : '';
+        out.push(`${pad}${lhs}wait for {`);
+        const firstOffset =
+          stmt.branches[0]?.span.start.offset ??
+          stmt.closeBraceSpan.start.offset;
+        this.attachTrailingComment(stmt.keywordSpan.end.line, out, firstOffset);
+        const armDepth = depth + 1;
+        const armPad = indent(armDepth);
+        let prevEndLine: number | undefined;
+        for (let i = 0; i < stmt.branches.length; i++) {
+          const branch = stmt.branches[i]!;
+          const nextComment = this.peekBefore(branch.span.start.offset);
+          const nextStartLine = nextComment
+            ? nextComment.span.start.line
+            : branch.span.start.line;
+          if (prevEndLine !== undefined && nextStartLine - prevEndLine > 1) {
+            out.push('');
+          }
+          this.emitCommentsBefore(
+            branch.span.start.offset,
+            branch.span.start.line,
+            armDepth,
+            out,
+          );
+          let head: string;
+          if (branch.kind === 'WaitAfterBranch') {
+            head = `${armPad}after ${this.formatExpr(branch.duration, armDepth)} =>`;
+          } else {
+            const from = branch.from
+              ? `from ${this.formatExpr(branch.from, armDepth)}: `
+              : '';
+            const ev = this.formatWaitEventPattern(branch.event);
+            const guard = branch.guard
+              ? ` where ${this.formatExpr(branch.guard, armDepth)}`
+              : '';
+            head = `${armPad}${from}${ev}${guard} =>`;
+          }
+          const hadBlock = this.source
+            .slice(branch.arrowSpan.end.offset, branch.span.end.offset)
+            .trimStart()
+            .startsWith('{');
+          if (!hadBlock && branch.body.length === 1) {
+            const stmtLines: string[] = [];
+            this.emitStatement(branch.body[0]!, 0, stmtLines);
+            if (stmtLines.length === 1) {
+              out.push(`${head} ${stmtLines[0]!.trimStart()}`);
+            } else {
+              out.push(`${head} {`);
+              for (const inner of branch.body) {
+                this.emitStatement(inner, armDepth + 1, out);
+              }
+              out.push(`${armPad}}`);
+            }
+          } else {
+            out.push(`${head} {`);
+            const closeSpan: Span = {
+              start: {
+                line: branch.span.end.line,
+                col: branch.span.end.col,
+                offset: Math.max(
+                  branch.arrowSpan.end.offset,
+                  branch.span.end.offset - 1,
+                ),
+              },
+              end: branch.span.end,
+            };
+            this.emitBlockBody(
+              branch.body,
+              branch.arrowSpan.end.line,
+              closeSpan,
+              armDepth,
+              out,
+            );
+            out.push(`${armPad}}`);
+          }
+          const nextOffset =
+            stmt.branches[i + 1]?.span.start.offset ??
+            stmt.closeBraceSpan.start.offset;
+          this.attachTrailingComment(branch.span.end.line, out, nextOffset);
+          prevEndLine = branch.span.end.line;
+        }
+        this.emitCommentsBefore(
+          stmt.closeBraceSpan.start.offset,
+          stmt.closeBraceSpan.start.line,
+          armDepth,
+          out,
+        );
+        out.push(`${pad}}`);
+        return;
+      }
+      case 'TimeoutBlockStmt': {
+        const dur = this.formatExpr(stmt.duration, depth);
+        out.push(`${pad}timeout ${dur} {`);
+        this.emitBlockBody(
+          stmt.body,
+          stmt.duration.span.end.line,
+          stmt.closeBraceSpan,
+          depth,
+          out,
+        );
+        out.push(`${pad}}`);
+        return;
+      }
+      case 'TellBlockStmt': {
+        out.push(`${pad}tell ${stmt.grant} {`);
+        const lineDepth = depth + 1;
+        const linePad = indent(lineDepth);
+        const firstOffset =
+          stmt.lines[0]?.span.start.offset ?? stmt.closeBraceSpan.start.offset;
+        this.attachTrailingComment(stmt.grantSpan.end.line, out, firstOffset);
+        for (let i = 0; i < stmt.lines.length; i++) {
+          const line = stmt.lines[i]!;
+          this.emitCommentsBefore(
+            line.span.start.offset,
+            line.span.start.line,
+            lineDepth,
+            out,
+          );
+          const lhs = line.resultTarget ? `${line.resultTarget.name} = ` : '';
+          const wait = line.wait ? 'wait ' : '';
+          out.push(
+            `${linePad}${lhs}${wait}${line.operation}(${this.formatCallArgs(line.args, lineDepth)})`,
+          );
+          const nextOffset =
+            stmt.lines[i + 1]?.span.start.offset ??
+            stmt.closeBraceSpan.start.offset;
+          this.attachTrailingComment(line.span.end.line, out, nextOffset);
+        }
+        this.emitCommentsBefore(
+          stmt.closeBraceSpan.start.offset,
+          stmt.closeBraceSpan.start.line,
+          lineDepth,
+          out,
+        );
+        out.push(`${pad}}`);
       }
     }
   }
@@ -1016,7 +1348,7 @@ class CompactFormatter {
       case 'UnaryExpr':
         return `${expr.op}${this.formatExpr(expr.operand, depth)}`;
       case 'BinaryExpr':
-        return `${this.formatExpr(expr.left, depth)} ${expr.op} ${this.formatExpr(expr.right, depth)}`;
+        return `${this.formatExpr(expr.left, depth)} ${expr.op} ${this.formatExpr(expr.right, depth)}${expr.ignoringCase ? ' ignoring case' : ''}`;
       case 'RangeExpr':
         return `${this.formatExpr(expr.start, depth)}..${this.formatExpr(expr.end, depth)}`;
       case 'TernaryExpr':
@@ -1113,6 +1445,21 @@ class CompactFormatter {
         return `replace ${expr.first ? 'first ' : ''}${this.formatExpr(expr.pattern, depth)} in ${this.formatExpr(expr.target, depth)} with ${this.formatExpr(expr.replacement, depth)}${expr.ignoringCase ? ' ignoring case' : ''}`;
       case 'ParenExpr':
         return `(${this.formatExpr(expr.expr, depth)})`;
+      case 'BinaryBuildExpr':
+        return `<<${expr.fields
+          .map(field => {
+            const v = this.formatExpr(field.value, depth);
+            return field.fieldType
+              ? `${v} as ${this.formatBinaryFieldType(field.fieldType, depth)}`
+              : v;
+          })
+          .join(', ')}>>`;
+      case 'CanBeExpr':
+        return `${this.formatExpr(expr.expr, depth)} can be ${expr.shape.name}`;
+      case 'TargetExpr':
+        return 'the target';
+      case 'PinExpr':
+        return `^${expr.name}`;
     }
   }
 

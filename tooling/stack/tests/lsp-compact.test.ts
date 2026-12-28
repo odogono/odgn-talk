@@ -931,4 +931,77 @@ on run(c: City) {
     const afterVal = applyEdits(src, renameVal.changes[uri]!);
     expect(afterVal).toContain('evens = [n * 2 for n in 1..6 if n % 2 == 0]');
   });
+
+  test('supports Milestone 5 try/offer/recover, during modifiers, binary patterns, and wait event bindings in LSP', () => {
+    const { server, request, notify, diagnosticsFor } = createClient();
+    const uri = 'file:///workspace/m5.nt';
+    const src = `on error(err) during failedMsg {
+  say(failedMsg.name)
+}
+
+on handle(buf) {
+  try {
+    let <<0x01, len: uint8, body: len bytes as text>> = buf
+    say(body)
+  } offer useVal(val) {
+    return val
+  } recover {code: "bad"} {
+    choose useVal(0)
+  } catch err {
+    say(err)
+  }
+}
+`;
+    server.configure({
+      manifest: sampleManifest,
+      sources: [{ uri, text: src }],
+    });
+    notify('textDocument/didOpen', {
+      textDocument: { uri, version: 1, text: src },
+    });
+    expect(diagnosticsFor(uri)).toEqual([]);
+
+    // Rename `failedMsg` across `during` modifier and body usage.
+    const renameDuring = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 0, character: 23 },
+      newName: 'origin',
+    });
+    const afterDuring = applyEdits(src, renameDuring.changes[uri]!);
+    expect(afterDuring).toContain('on error(err) during origin {');
+    expect(afterDuring).toContain('say(origin.name)');
+
+    // Rename `len` across BinaryPattern field binding and size reference.
+    const renameLen = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 6, character: 17 },
+      newName: 'size',
+    });
+    const afterLen = applyEdits(src, renameLen.changes[uri]!);
+    expect(afterLen).toContain(
+      'let <<0x01, size: uint8, body: size bytes as text>> = buf',
+    );
+  });
 });

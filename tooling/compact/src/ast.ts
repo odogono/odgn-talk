@@ -136,7 +136,78 @@ export type ListPatternItem =
       readonly span: Span;
     };
 
+export type BinarySizeExpr =
+  | {
+      readonly kind: 'BinSizeNumber';
+      readonly raw: string;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'BinSizePin';
+      readonly name: string;
+      readonly nameSpan: Span;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'BinSizeName';
+      readonly name: string;
+      readonly span: Span;
+    }
+  | {
+      readonly expr: CompactExpr;
+      readonly kind: 'BinSizeParen';
+      readonly span: Span;
+    };
+
+export type BinaryFieldType =
+  | {
+      readonly byteOrder?: 'big' | 'little';
+      readonly intType: string;
+      readonly kind: 'BinIntType';
+      readonly span: Span;
+    }
+  | {
+      readonly asText?: boolean;
+      readonly kind: 'BinSizeType';
+      readonly size: BinarySizeExpr;
+      readonly span: Span;
+      readonly unit: 'bit' | 'bits' | 'byte' | 'bytes';
+    };
+
+export type BinaryPatternField =
+  | {
+      readonly asText?: boolean;
+      readonly binding?: string;
+      readonly bindingSpan?: Span;
+      readonly kind: 'BinRestField';
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'BinNumberField';
+      readonly raw: string;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'BinStringField';
+      readonly literal: StringExpr;
+      readonly span: Span;
+    }
+  | {
+      readonly fieldType: BinaryFieldType;
+      readonly kind: 'BinTypedField';
+      readonly name: string;
+      readonly nameSpan: Span;
+      readonly span: Span;
+    };
+
+export type BinaryPattern = {
+  readonly fields: readonly BinaryPatternField[];
+  readonly kind: 'BinaryPattern';
+  readonly span: Span;
+};
+
 export type CompactPattern =
+  | BinaryPattern
   | { readonly kind: 'WildcardPattern'; readonly span: Span }
   | {
       readonly kind: 'IdentPattern';
@@ -193,12 +264,29 @@ export type OnParamNode = {
   readonly span: Span;
 };
 
+export type HandlerModifier =
+  | {
+      readonly kind: 'deciding' | 'dropping' | 'queued' | 'replacing';
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'during';
+      readonly name: string;
+      readonly nameSpan: Span;
+      readonly span: Span;
+    };
+
 export type OnDecl = {
   readonly body: readonly CompactStmt[];
   readonly closeBraceSpan: Span;
   readonly docs: readonly DocCommentLine[];
+  readonly fallback?: boolean;
+  readonly finallyBody?: readonly CompactStmt[];
+  readonly finallyCloseBraceSpan?: Span;
+  readonly finallyKeywordSpan?: Span;
   readonly guard?: CompactExpr;
   readonly kind: 'OnDecl';
+  readonly modifiers?: readonly HandlerModifier[];
   readonly name: string;
   readonly nameSpan: Span;
   readonly params: readonly OnParamNode[];
@@ -240,7 +328,7 @@ export type ConstDecl = {
 export type AssignOp = '=' | '+=' | '-=' | '*=' | '/=';
 
 export type ChunkKind =
-  'byte' | 'character' | 'code point' | 'item' | 'line' | 'word';
+  'byte' | 'character' | 'code point' | 'element' | 'item' | 'line' | 'word';
 
 export type TargetStep =
   | {
@@ -280,6 +368,7 @@ export type AssignTarget = {
   readonly rootSpan: Span;
   readonly span: Span;
   readonly steps: readonly TargetStep[];
+  readonly targetRoot?: boolean;
 };
 
 export type CallArg = {
@@ -302,6 +391,7 @@ export type CompactStmt =
   | AssignStmt
   | BreakStmt
   | CallStmt
+  | ChooseOfferStmt
   | CommandCallStmt
   | ContinueStmt
   | DeleteStmt
@@ -310,6 +400,7 @@ export type CompactStmt =
   | LetStmt
   | LoopStmt
   | MatchStmt
+  | PassStmt
   | PrependStmt
   | RepeatStmt
   | ReplaceStmt
@@ -317,11 +408,161 @@ export type CompactStmt =
   | SayStmt
   | SendStmt
   | SetStmt
+  | TellBlockStmt
   | TellStmt
   | ThrowStmt
+  | TimeoutBlockStmt
+  | TryStmt
   | UntilStmt
+  | VetoStmt
+  | WaitBlockStmt
+  | WaitEventStmt
+  | WaitJoinStmt
   | WaitStmt
   | WhileStmt;
+
+export type PassStmt = {
+  readonly fallback?: boolean;
+  readonly keywordSpan: Span;
+  readonly kind: 'PassStmt';
+  readonly labels?: readonly { readonly name: string; readonly span: Span }[];
+  readonly message?: string;
+  readonly messageSpan?: Span;
+  readonly span: Span;
+};
+
+export type VetoStmt = {
+  readonly keywordSpan: Span;
+  readonly kind: 'VetoStmt';
+  readonly span: Span;
+  readonly value?: CompactExpr;
+};
+
+export type OfferClause = {
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly keywordSpan: Span;
+  readonly name: string;
+  readonly nameSpan: Span;
+  readonly params: readonly { readonly name: string; readonly span: Span }[];
+  readonly span: Span;
+};
+
+export type CatchClause = {
+  readonly beforeUnwind?: boolean;
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly guard?: CompactExpr;
+  readonly keywordSpan: Span;
+  readonly pattern: CompactPattern;
+  readonly span: Span;
+};
+
+export type TryStmt = {
+  readonly body: readonly CompactStmt[];
+  readonly catches: readonly CatchClause[];
+  readonly closeBraceSpan: Span;
+  readonly finallyBody?: readonly CompactStmt[];
+  readonly finallyCloseBraceSpan?: Span;
+  readonly finallyKeywordSpan?: Span;
+  readonly keywordSpan: Span;
+  readonly kind: 'TryStmt';
+  readonly offers: readonly OfferClause[];
+  readonly span: Span;
+};
+
+export type ChooseOfferStmt = {
+  readonly args: readonly CompactExpr[];
+  readonly hasParens: boolean;
+  readonly keywordSpan: Span;
+  readonly kind: 'ChooseOfferStmt';
+  readonly name: string;
+  readonly nameSpan: Span;
+  readonly span: Span;
+};
+
+export type WaitEventPattern = {
+  readonly name: string;
+  readonly nameSpan: Span;
+  readonly params: readonly OnParamNode[];
+  readonly span: Span;
+};
+
+export type WaitJoinStmt = {
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly keywordSpan: Span;
+  readonly kind: 'WaitJoinStmt';
+  readonly mode: 'all' | 'each' | 'first';
+  readonly resultTarget?: ResultTargetNode;
+  readonly span: Span;
+};
+
+export type WaitEventStmt = {
+  readonly event: WaitEventPattern;
+  readonly from?: CompactExpr;
+  readonly guard?: CompactExpr;
+  readonly keywordSpan: Span;
+  readonly kind: 'WaitEventStmt';
+  readonly resultTarget?: ResultTargetNode;
+  readonly span: Span;
+  readonly timeout?: CompactExpr;
+};
+
+export type WaitBlockBranch =
+  | {
+      readonly arrowSpan: Span;
+      readonly body: readonly CompactStmt[];
+      readonly event: WaitEventPattern;
+      readonly from?: CompactExpr;
+      readonly guard?: CompactExpr;
+      readonly kind: 'WaitEventBranch';
+      readonly span: Span;
+    }
+  | {
+      readonly arrowSpan: Span;
+      readonly body: readonly CompactStmt[];
+      readonly duration: CompactExpr;
+      readonly kind: 'WaitAfterBranch';
+      readonly span: Span;
+    };
+
+export type WaitBlockStmt = {
+  readonly branches: readonly WaitBlockBranch[];
+  readonly closeBraceSpan: Span;
+  readonly keywordSpan: Span;
+  readonly kind: 'WaitBlockStmt';
+  readonly resultTarget?: ResultTargetNode;
+  readonly span: Span;
+};
+
+export type TimeoutBlockStmt = {
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly duration: CompactExpr;
+  readonly keywordSpan: Span;
+  readonly kind: 'TimeoutBlockStmt';
+  readonly span: Span;
+};
+
+export type TellOpLine = {
+  readonly args: readonly CallArg[];
+  readonly operation: string;
+  readonly operationSpan: Span;
+  readonly resultTarget?: ResultTargetNode;
+  readonly span: Span;
+  readonly wait: boolean;
+};
+
+export type TellBlockStmt = {
+  readonly closeBraceSpan: Span;
+  readonly grant: string;
+  readonly grantSpan: Span;
+  readonly keywordSpan: Span;
+  readonly kind: 'TellBlockStmt';
+  readonly lines: readonly TellOpLine[];
+  readonly span: Span;
+};
 
 export type LetStmt = {
   readonly keywordSpan: Span;
@@ -392,6 +633,7 @@ export type CommandCallStmt = {
 
 export type SendStmt = {
   readonly args: readonly CallArg[];
+  readonly computedMessage?: CompactExpr;
   readonly keywordSpan: Span;
   readonly kind: 'SendStmt';
   readonly message: string;
@@ -623,6 +865,12 @@ export type BinaryOp =
   | '>'
   | '>='
   | 'in'
+  | 'not in'
+  | 'contains'
+  | 'begins with'
+  | 'ends with'
+  | 'comes before'
+  | 'comes after'
   | '&&'
   | '||'
   | '??';
@@ -632,9 +880,11 @@ export type UnaryOp = '-' | '!';
 export type CompactExpr =
   | AsExpr
   | AskExpr
+  | BinaryBuildExpr
   | BinaryExpr
   | BoolExpr
   | CallExpr
+  | CanBeExpr
   | ChunkExpr
   | ComprehensionExpr
   | EveryMatchExpr
@@ -651,14 +901,48 @@ export type CompactExpr =
   | ParenExpr
   | PathAccessExpr
   | PathExpr
+  | PinExpr
   | RangeExpr
   | ReplaceExpr
   | SliceExpr
   | StringExpr
+  | TargetExpr
   | TemplateExpr
   | TernaryExpr
   | TextPatternExpr
   | UnaryExpr;
+
+export type BinaryBuildField = {
+  readonly fieldType?: BinaryFieldType;
+  readonly span: Span;
+  readonly value: CompactExpr;
+};
+
+export type BinaryBuildExpr = {
+  readonly fields: readonly BinaryBuildField[];
+  readonly kind: 'BinaryBuildExpr';
+  readonly span: Span;
+};
+
+export type CanBeExpr = {
+  readonly expr: CompactExpr;
+  readonly kind: 'CanBeExpr';
+  readonly opSpan: Span;
+  readonly shape: ParamShapeRef;
+  readonly span: Span;
+};
+
+export type TargetExpr = {
+  readonly kind: 'TargetExpr';
+  readonly span: Span;
+};
+
+export type PinExpr = {
+  readonly kind: 'PinExpr';
+  readonly name: string;
+  readonly nameSpan: Span;
+  readonly span: Span;
+};
 
 export type AsExpr = {
   readonly expr: CompactExpr;
@@ -935,6 +1219,7 @@ export type UnaryExpr = {
 };
 
 export type BinaryExpr = {
+  readonly ignoringCase?: boolean;
   readonly kind: 'BinaryExpr';
   readonly left: CompactExpr;
   readonly op: BinaryOp;

@@ -405,17 +405,15 @@ describe('@northtalk/compact grammar, lexing, parsing and emission', () => {
     }
   });
 
-  test('rejects unsupported Milestone 5 syntax explicitly with no partial output', () => {
+  test('rejects unsupported syntax explicitly with no partial output', () => {
     const unsupported = [
       'on start(args) { say("hi"); }',
       'on start(args) {\n  args[0:2] = ["x"]\n}',
       'on start(args) {\n  x = args[0:2:1]\n}',
-      'on start(args) queued { say("x") }',
-      'on start(args) {\n  try { say("x") }\n}',
-      'on start(args) {\n  wait all {\n    wait send other.ping()\n  }\n}',
       'on start(args) {\n  say(wait ask clock.now())\n}',
-      'on start(args) {\n  pass\n}',
-      'on start(args) {\n  veto\n}',
+      'on start(args) {\n  f(1, to: 2)\n}',
+      'on start(args) {\n  f(...args)\n}',
+      'fn helper() {\n  pass\n}',
     ];
 
     for (const src of unsupported) {

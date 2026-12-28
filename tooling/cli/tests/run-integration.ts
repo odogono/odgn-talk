@@ -238,17 +238,17 @@ export const verifyCompactCli = (runtime: string, entry: string) => {
     });
 
     // Syntax error emits no partial output and does not create `-o` file.
-    writeFileSync(at('bad.nt'), 'on start(args) {\n  try { say("x") }\n}\n');
+    writeFileSync(at('bad.nt'), 'on start(args) {\n  args[0:2] = ["x"]\n}\n');
     const badRun = run([at('bad.nt')]);
     assert.equal(badRun.code, 1);
     assert.equal(badRun.stdout, '');
-    assert.match(badRun.stderr, /bad\.nt:2:3: unsupported syntax/u);
+    assert.match(badRun.stderr, /bad\.nt:2:7: unsupported syntax/u);
 
     const nopeOut = at('nope.talk');
     const badTranspile = run(['transpile', at('bad.nt'), '-o', nopeOut]);
     assert.equal(badTranspile.code, 1);
     assert.equal(badTranspile.stdout, '');
-    assert.match(badTranspile.stderr, /bad\.nt:2:3: unsupported syntax/u);
+    assert.match(badTranspile.stderr, /bad\.nt:2:7: unsupported syntax/u);
     assert.equal(existsSync(nopeOut), false);
   } finally {
     rmSync(directory, { recursive: true, force: true });
