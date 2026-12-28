@@ -1,6 +1,6 @@
 // Safety bounds enforced on untrusted Compact source before runtime Fuel exists.
 
-export const TRANSPILER_VERSION = '0.1.0-m1';
+export const TRANSPILER_VERSION = '0.1.0-m2';
 
 export type TranspileLimits = {
   /** Maximum AST nesting depth (blocks, parens, brackets, expressions, holes). */
