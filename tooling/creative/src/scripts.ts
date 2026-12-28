@@ -42,7 +42,7 @@ import { showContextMenu } from './context-menu';
 import { DictionaryWindow } from './dictionary-window';
 import { h } from './dom';
 import type { EditorTransaction, StackEditor } from './editing';
-import { freshName } from './model';
+import { freshName, syntaxOf, type ScriptSyntax } from './model';
 import { closeRecipePicker, openRecipePicker } from './recipe-picker';
 import {
   languageConfiguration,
@@ -127,6 +127,7 @@ type BrowserWindow = {
   recipes: HTMLElement;
   sourceTitle: HTMLElement;
   stoppedNote: HTMLElement;
+  syntaxSelect: HTMLSelectElement;
   view: EditorView;
 };
 
@@ -178,8 +179,22 @@ export class CodeBrowser {
     setWindowOpener('code-browser', () => this.#show(this.#selected));
   }
 
+  #syntax(source = this.#selected): ScriptSyntax {
+    const project = this.editor.project;
+    if (source.kind === 'library') {
+      const lib = project.libraries.find(l => l.id === source.id);
+      return lib ? syntaxOf(lib) : 'talk';
+    }
+    if (source.kind === 'test') {
+      const test = project.testScripts.find(t => t.id === source.id);
+      return test ? syntaxOf(test) : 'talk';
+    }
+    const owner = ownerById(project, source.id);
+    return owner ? syntaxOf(owner) : 'talk';
+  }
   #uri(source = this.#selected): string {
-    return `creative:///${source.kind}-${source.id}.talk`;
+    const ext = this.#syntax(source) === 'compact' ? 'nt' : 'talk';
+    return `creative:///${source.kind}-${source.id}.${ext}`;
   }
   #library() {
     return this.#selected.kind === 'library'
@@ -530,6 +545,35 @@ export class CodeBrowser {
       { type: 'button', class: 'add-action' },
       'Add action…',
     );
+    const syntaxSelect = h(
+      'select',
+      {
+        class: 'syntax-select',
+        'aria-label': 'Script syntax',
+        title: 'Choose syntax for this source',
+      },
+      h('option', { value: 'talk' }, 'NorthTalk (.talk)'),
+      h('option', { value: 'compact' }, 'Compact (.nt)'),
+    );
+    syntaxSelect.addEventListener('change', () => {
+      const win = this.#window;
+      if (!win || this.editor.readOnly) {
+        return;
+      }
+      const next = syntaxSelect.value === 'compact' ? 'compact' : 'talk';
+      if (next === this.#syntax()) {
+        return;
+      }
+      const source = this.#selected;
+      this.#closeShown(win);
+      this.#states.delete(sourceKey(source));
+      this.editor.edit(edit => setSyntax(edit, source, next));
+      win.view.setState(this.#state(win.lsp));
+      this.redraw();
+      this.sync();
+      this.#openShown(win);
+      this.#markBreakpoints();
+    });
     const showDictionary = h(
       'button',
       { type: 'button', class: 'show-dictionary' },
@@ -586,6 +630,7 @@ export class CodeBrowser {
         { class: 'code-toolbar' },
         path,
         h('span', { class: 'spacer' }),
+        syntaxSelect,
         addAction,
         highlightToggle,
         showDictionary,
@@ -615,6 +660,7 @@ export class CodeBrowser {
       lsp,
       punchNote,
       stoppedNote,
+      syntaxSelect,
       view,
     };
     this.#window = browser;
@@ -1022,12 +1068,15 @@ export class CodeBrowser {
             uri: this.#uri({ kind: 'library', id: l.id! }),
             text: l.source,
             library: l.name,
+            syntax: syntaxOf(l),
           })),
         ),
       );
+      win.syntaxSelect.value = this.#syntax();
+      win.syntaxSelect.disabled = this.editor.readOnly;
       renderCodeOutline(win.outline, {
         project,
-        handlers: scriptHandlers(this.#text()),
+        handlers: scriptHandlers(this.#text(), this.#syntax()),
         onOpenLine: line => this.#show(this.#selected, line),
         ...(named ? { named } : {}),
         selected: this.#selected,
@@ -1162,6 +1211,23 @@ const setSource = (
     const owner = ownerById(project, source.id);
     if (owner) {
       tree.setScript(owner, text);
+    }
+  }
+};
+
+const setSyntax = (
+  { project, tree }: EditorTransaction,
+  source: CodeSelection,
+  syntax: ScriptSyntax,
+): void => {
+  if (source.kind === 'library') {
+    tree.setLibrarySyntax(source.id, syntax);
+  } else if (source.kind === 'test') {
+    tree.setTestScriptSyntax(source.id, syntax);
+  } else {
+    const owner = ownerById(project, source.id);
+    if (owner) {
+      tree.setScriptSyntax(owner, syntax);
     }
   }
 };

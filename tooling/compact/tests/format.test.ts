@@ -1,0 +1,343 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  authoredLocalName,
+  formatCompact,
+  isSyntheticLocal,
+  mapOriginalPosition,
+  transpile,
+  transpileExpression,
+} from '../src/index';
+
+const assertIdempotent = (input: string, expected?: string): string => {
+  const first = formatCompact(input);
+  expect(first.ok, JSON.stringify(first)).toBe(true);
+  if (!first.ok) {
+    throw new Error('unreachable');
+  }
+  if (expected !== undefined) {
+    expect(first.source).toBe(expected);
+  }
+  const second = formatCompact(first.source);
+  expect(second.ok).toBe(true);
+  if (second.ok) {
+    expect(second.source).toBe(first.source);
+  }
+  return first.source;
+};
+
+describe('formatCompact', () => {
+  test('formats declarations with two-space indent, same-line braces, and double quotes', () => {
+    const input = `
+/// Greets a caller.
+on   start( args ,  extra, ) {
+    name='Guest'
+  say( \`Hello \${ name }\` )
+}
+`;
+    assertIdempotent(
+      input,
+      `/// Greets a caller.
+on start(args, extra) {
+  name = "Guest"
+  say(\`Hello \${name}\`)
+}
+`,
+    );
+  });
+
+  test('preserves // line comments, /* */ block comments, and /// doc comments', () => {
+    const input = `// File header comment
+const rate = 0.08 // inline rate
+state total = 0
+
+/*
+if (a) {
+  b = 1
+}
+*/
+/// Adds an item price.
+fn addPrice(price) {
+  // leading inside block
+  sum = price + price * rate // trailing comment
+  /* inline block */
+  return sum
+  // trailing before close
+}
+// EOF comment
+`;
+    assertIdempotent(
+      input,
+      `// File header comment
+const rate = 0.08 // inline rate
+state total = 0
+
+/*
+if (a) {
+  b = 1
+}
+*/
+/// Adds an item price.
+fn addPrice(price) {
+  // leading inside block
+  sum = price + price * rate // trailing comment
+  /* inline block */
+  return sum
+  // trailing before close
+}
+// EOF comment
+`,
+    );
+  });
+
+  test('preserves quoted map keys, nested trailing comments, and multi-line templates', () => {
+    // Quoted map keys with colons/spaces stay valid and preserve exact keys.
+    const quotedKeys = `const sample = {"x: 1, y": 2, 'first name': 3}
+const multi = {
+  "x: 1, y": 2,
+  'first name': 3
+}
+`;
+    const formattedKeys = assertIdempotent(
+      quotedKeys,
+      `const sample = {"x: 1, y": 2, "first name": 3}
+const multi = {
+  "x: 1, y": 2,
+  "first name": 3,
+}
+`,
+    );
+    const parsedKeys = transpile(formattedKeys);
+    expect(parsedKeys.ok).toBe(true);
+
+    // Nested trailing comments attach to their own element, not the outer sibling.
+    const nested = `on go() {
+  x = [1, [2, // two
+    3]]
+}
+`;
+    assertIdempotent(
+      nested,
+      `on go() {
+  x = [
+    1,
+    [
+      2, // two
+      3,
+    ],
+  ]
+}
+`,
+    );
+
+    // Multi-line backtick templates stay multi-line while formatting hole expressions.
+    const multiTemplate = `on go() {
+  msg = \`
+    hello
+    \${1+2}
+  \`
+}
+`;
+    assertIdempotent(
+      multiTemplate,
+      `on go() {
+  msg = \`
+    hello
+    \${1 + 2}
+  \`
+}
+`,
+    );
+  });
+
+  test('applies single-line vs multi-line comma conventions and map shorthand', () => {
+    const input = `on start(args) {
+  shortList = [ 1, 2, 3, ]
+  shortMap = { a: 1 , b , }
+  longList = [
+    'apple',
+    'pear'
+  ]
+  longMap = {
+    name,
+    price: 12.50
+  }
+  say(shortList)
+}
+`;
+    assertIdempotent(
+      input,
+      `on start(args) {
+  shortList = [1, 2, 3]
+  shortMap = {a: 1, b}
+  longList = [
+    "apple",
+    "pear",
+  ]
+  longMap = {
+    name,
+    price: 12.50,
+  }
+  say(shortList)
+}
+`,
+    );
+  });
+
+  test('preserves raw fenced text, escapes, templates, and units', () => {
+    const input = `on start(args) {
+  escaped = 'line1\\n"quoted"\\t\\0'
+  raw = """
+    kept raw
+  """
+  weight = 5 kg + 250 g
+  delay = 500ms
+  msg = \`literal: \\\${weight} = \${weight}\`
+  say(msg)
+}
+`;
+    assertIdempotent(
+      input,
+      `on start(args) {
+  escaped = "line1\\n\\"quoted\\"\\t\\0"
+  raw = """
+    kept raw
+  """
+  weight = 5 kg + 250 g
+  delay = 500ms
+  msg = \`literal: \\\${weight} = \${weight}\`
+  say(msg)
+}
+`,
+    );
+  });
+
+  test('handles empty files, comment-only files, and empty blocks idempotently', () => {
+    assertIdempotent('', '');
+    assertIdempotent('   \n\n  ', '');
+    assertIdempotent('// just a comment\n', '// just a comment\n');
+    assertIdempotent('on noop() {\n}\n', 'on noop() {}\n');
+    assertIdempotent(
+      'on noop() {\n  // nothing here\n}\n',
+      'on noop() {\n  // nothing here\n}\n',
+    );
+  });
+
+  test('formats Milestone 2 control flow, loops, lambdas, spreads, slices, and mutations idempotently', () => {
+    const input = `state cache
+fn compute(x, factor = 2) {
+  double = n => n * factor
+  addPair = (a, b) => {
+    return a + b
+  }
+  items = [1, ...[2, 3]]
+  append 4 to items
+  prepend ...[0] to items
+  delete items[0]
+  sub = items[1:3]
+  out = {a: 1, ...{b: 2}}
+  if x > 0 {
+    say(double(x))
+  } else if x == 0 {
+    say(0)
+  } else {
+    say(addPair(x, 1))
+  }
+  for i, v in 1..5 by 2 counting step {
+    if i == 0 {
+      continue
+    }
+    say(v > 2 ? v : step)
+    break
+  }
+  return sub
+}
+`;
+    assertIdempotent(
+      input,
+      `state cache
+
+fn compute(x, factor = 2) {
+  double = n => n * factor
+  addPair = (a, b) => {
+    return a + b
+  }
+  items = [1, ...[2, 3]]
+  append 4 to items
+  prepend ...[0] to items
+  delete items[0]
+  sub = items[1:3]
+  out = {a: 1, ...{b: 2}}
+  if x > 0 {
+    say(double(x))
+  } else if x == 0 {
+    say(0)
+  } else {
+    say(addPair(x, 1))
+  }
+  for i, v in 1..5 by 2 counting step {
+    if i == 0 {
+      continue
+    }
+    say(v > 2 ? v : step)
+    break
+  }
+  return sub
+}
+`,
+    );
+  });
+
+  test('returns structured diagnostics without modifying invalid source', () => {
+    const bad = 'on start(args) { say("hi"); }\n';
+    const res = formatCompact(bad, { filename: 'bad.nt' });
+    expect(res.ok).toBe(false);
+    expect(res.source).toBe(bad);
+    if (!res.ok) {
+      expect(res.diagnostics[0]!.code).toBe('unsupported syntax');
+      expect(res.diagnostics[0]!.line).toBe(1);
+    }
+  });
+});
+
+describe('source map metadata and watch expressions', () => {
+  test('records localRenames and syntheticLocals in CompactSourceMap', () => {
+    const src = `fn idx() {
+  return 0
+}
+
+on start(args) {
+  add = 1
+  picked = args[idx()]
+  say(add)
+}
+`;
+    const res = transpile(src, { filename: 'meta.nt' });
+    expect(res.ok).toBe(true);
+    if (!res.ok) {
+      return;
+    }
+    expect(res.map.localRenames).toEqual({ _nt_add: 'add' });
+    expect(authoredLocalName(res.map, '_nt_add')).toBe('add');
+    expect(authoredLocalName(res.map, 'picked')).toBe('picked');
+    expect(res.map.syntheticLocals?.length).toBeGreaterThan(0);
+    for (const synth of res.map.syntheticLocals ?? []) {
+      expect(isSyntheticLocal(res.map, synth)).toBe(true);
+    }
+    expect(isSyntheticLocal(res.map, '_nt_add')).toBe(false);
+
+    const mapped = mapOriginalPosition(res.map, 7);
+    expect(mapped).toBeDefined();
+    expect(mapped!.original.line).toBe(7);
+  });
+
+  test('transpileExpression translates Compact watch expressions with renamed locals', () => {
+    const watch = transpileExpression('add + args[0]', {
+      localRenames: { _nt_add: 'add' },
+    });
+    expect(watch.ok).toBe(true);
+    if (watch.ok) {
+      expect(watch.body).toContain('_nt_add');
+      expect(watch.body).toContain('return ');
+    }
+  });
+});

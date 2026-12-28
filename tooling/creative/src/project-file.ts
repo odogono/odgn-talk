@@ -41,7 +41,7 @@ import { testScriptNameProblem } from './script-names';
 import { readZip, writeZip, ZipError, type ZipEntry } from './zip';
 
 export const PROJECT_MIMETYPE = 'application/vnd.odgn.northtalk-project+zip';
-export const CURRENT_FORMAT = 12;
+export const CURRENT_FORMAT = 13;
 const APP = 'northtalk-creative';
 
 export type { ValidationIssue } from './elements/checker';
@@ -201,6 +201,11 @@ const checkElement = (
         visible: c.bool(e.visible, `${path}.visible`) ?? true,
       };
       setDefined(base, 'script', c.optStr(e.script, `${path}.script`));
+      setDefined(
+        base,
+        'scriptSyntax',
+        c.scriptSyntax(e.scriptSyntax, `${path}.scriptSyntax`),
+      );
       setDefined(base, 'bindings', checkBindings(c, e.bindings, path));
       return base;
     },
@@ -233,6 +238,11 @@ const checkPage = (c: Checker, value: unknown, path: string): Page => {
     elements: checked.map(({ element }) => element),
   };
   setDefined(page, 'script', c.optStr(p.script, `${path}.script`));
+  setDefined(
+    page,
+    'scriptSyntax',
+    c.scriptSyntax(p.scriptSyntax, `${path}.scriptSyntax`),
+  );
   for (const [key, valid, prose] of [
     ['alignX', isPageAlignX, 'left, center or right'],
     ['alignY', isPageAlignY, 'top, center or bottom'],
@@ -393,7 +403,12 @@ export const validateProjectJson = (
     const path = `libraries[${i}]`;
     const library = c.obj(raw, path) ?? {};
     const name = c.str(library.name, `${path}.name`) ?? '';
-    return { name, source: c.str(library.source, `${path}.source`) ?? '' };
+    const syntax = c.scriptSyntax(library.syntax, `${path}.syntax`);
+    return {
+      name,
+      source: c.str(library.source, `${path}.source`) ?? '',
+      ...(syntax ? { syntax } : {}),
+    };
   });
   c.unique(libraries, i => `libraries[${i}]`, 'Library');
   const testScripts = (c.arr(root.testScripts, 'testScripts') ?? []).map(
@@ -405,7 +420,12 @@ export const validateProjectJson = (
       if (problem && typeof script.name === 'string') {
         c.fail(`${path}.name`, problem);
       }
-      return { name, source: c.str(script.source, `${path}.source`) ?? '' };
+      const syntax = c.scriptSyntax(script.syntax, `${path}.syntax`);
+      return {
+        name,
+        source: c.str(script.source, `${path}.source`) ?? '',
+        ...(syntax ? { syntax } : {}),
+      };
     },
   );
   c.unique(testScripts, i => `testScripts[${i}]`, 'Test Script');
@@ -425,6 +445,11 @@ export const validateProjectJson = (
     libraries,
     testScripts,
   };
+  setDefined(
+    project,
+    'scriptSyntax',
+    c.scriptSyntax(root.scriptSyntax, 'scriptSyntax'),
+  );
   if (addOns.length) {
     project.addOns = addOns;
   }
@@ -531,6 +556,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   // Format 12 added the optional `play` (#2028), now ignored (ADR 0174),
   // and a Project with controls lists the controls Add-on.
   11: migrateControls,
+  // Format 13 adds optional per-source Compact syntax (`scriptSyntax` / `syntax`).
+  12: data => ({ ...data }),
 };
 
 /**

@@ -26,7 +26,7 @@ import {
 import { applyOf, type CompletionItem } from './completion';
 import { disposedName, type LspClient } from './lsp-client';
 import { positionOf, type Position } from './diagnostics';
-import { northtalkLanguage } from './language';
+import { northtalkCompactLanguage, northtalkLanguage } from './language';
 import { northtalkHighlighting, northtalkTheme } from './theme';
 
 // ------------------------------------------------------------- the editor
@@ -294,7 +294,7 @@ export const northtalkEditor = (
     history(),
     drawSelection(),
     highlightActiveLine(),
-    northtalkLanguage,
+    uri.endsWith('.nt') ? northtalkCompactLanguage : northtalkLanguage,
     northtalkHighlighting,
     northtalkTheme,
     autocompletion({ override: [lspCompletion(uri, lsp)] }),

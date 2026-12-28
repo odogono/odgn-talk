@@ -2,8 +2,14 @@
 import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { createInterface } from 'node:readline';
-import { compileSource, newGroup } from '@northtalk/ts';
+import { compileSource, LoadError, newGroup } from '@northtalk/ts';
 import { offerCall, recoveryPauseLines } from '@northtalk/ts/session';
+import {
+  formatDiagnostic,
+  mapGeneratedPosition,
+  transpile,
+  type CompactSourceMap,
+} from '@northtalk/compact';
 import {
   LiveDebugger,
   copyDebugVar,
@@ -17,6 +23,7 @@ const help = `:break <line>[:<column>]  add a source breakpoint
 :run [message]           deliver a message (default: go)
 :continue                resume the paused Run
 :step / :over / :out      step by statement
+:eval <expression>       evaluate a watch expression in the paused frame
 :runs / :mailbox / :vars  inspect the paused Group
 :copy <name>             print a Script Variable in source form
 :errors on|off           break on caught and uncaught Errors
@@ -30,11 +37,55 @@ const help = `:break <line>[:<column>]  add a source breakpoint
                          paused, rerun the paused Run on it (Fix and Continue)
 :help / :quit`;
 
+const formatMappedDiagnostics = (
+  file: string,
+  diagnostics: readonly {
+    col?: number;
+    line?: number;
+    message: string;
+    span?: { col: number; line: number };
+  }[],
+  map?: CompactSourceMap,
+): string =>
+  diagnostics
+    .map(d => {
+      const rawLine = d.line ?? d.span?.line;
+      const rawCol = d.col ?? d.span?.col;
+      const mapped =
+        map && rawLine !== undefined && rawCol !== undefined
+          ? mapGeneratedPosition(map, rawLine, rawCol)
+          : undefined;
+      const line = mapped?.line ?? rawLine;
+      const col = mapped?.col ?? rawCol;
+      return line !== undefined && col !== undefined
+        ? `${file}:${line}:${col}: ${d.message}`
+        : `${file}: ${d.message}`;
+    })
+    .join('\n');
+
+const prepareDebugSource = (
+  file: string,
+  rawSource: string,
+): { map?: CompactSourceMap; source: string } => {
+  if (extname(file) !== '.nt') {
+    return { source: rawSource };
+  }
+  const translated = transpile(rawSource, { filename: file });
+  if (!translated.ok) {
+    throw new Error(
+      translated.diagnostics.map(d => formatDiagnostic(d, file)).join('\n'),
+    );
+  }
+  return { source: translated.source, map: translated.map };
+};
+
 export const debugScript = async (
   file: string,
   trace?: string,
 ): Promise<number> => {
-  const source = readFileSync(file, 'utf8');
+  const rawSource = readFileSync(file, 'utf8');
+  const prepared = prepareDebugSource(file, rawSource);
+  const source = prepared.source;
   if (trace) {
     const input = statSync(file);
     const output = statSync(trace, { throwIfNoEntry: false });
@@ -50,11 +101,25 @@ export const debugScript = async (
       ? { trace: (line: string) => appendFileSync(trace, `${line}\n`) }
       : {}),
   });
-  const script = group.load({ name, source });
+  let script;
+  try {
+    script = group.load({ name, source });
+  } catch (error) {
+    if (error instanceof LoadError && prepared.map) {
+      throw new Error(
+        formatMappedDiagnostics(file, error.diagnostics, prepared.map),
+      );
+    }
+    throw error;
+  }
   const debug = new LiveDebugger(group, {
     now: () => BigInt(Date.now()) * 1000n,
   });
-  debug.registerSource(compileSource(source, { name }).unit!, name);
+  debug.registerSource(
+    compileSource(source, { name }).unit!,
+    name,
+    prepared.map,
+  );
   const rl = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -93,12 +158,17 @@ export const debugScript = async (
     } else {
       for (const report of result.reports) {
         if (report.kind === 'run end') {
-          console.log(
-            `${report.run} ${report.outcome}${report.result ? ` ${report.result.toString()}` : ''}${report.error ? ` ${report.error.toString()}` : ''}`,
+          const failed = ['errored', 'limit fault', 'effect failed'].includes(
+            report.outcome,
           );
-          if (
-            ['errored', 'limit fault', 'effect failed'].includes(report.outcome)
-          ) {
+          const at =
+            failed && report.at
+              ? ` at ${report.at.unit}:${report.at.line}:${report.at.col}`
+              : '';
+          console.log(
+            `${report.run} ${report.outcome}${report.result ? ` ${report.result.toString()}` : ''}${report.error ? ` ${report.error.toString()}` : ''}${at}`,
+          );
+          if (failed) {
             exitCode = 1;
           }
         }
@@ -141,12 +211,21 @@ export const debugScript = async (
         `${pause.run} has passed a Suspension Point, so it can't be rewound; :continue first`,
       );
     }
-    const changed = readFileSync(file, 'utf8');
-    const compiled = compileSource(changed, { name });
-    if (!compiled.unit) {
+    const changedRaw = readFileSync(file, 'utf8');
+    let nextPrepared: { map?: CompactSourceMap; source: string };
+    try {
+      nextPrepared = prepareDebugSource(file, changedRaw);
+    } catch (error) {
       throw new Error(
-        `not reloaded: ${compiled.diagnostics.map(d => d.message).join('; ')}`,
+        `not reloaded: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+    const compiled = compileSource(nextPrepared.source, { name });
+    if (!compiled.unit) {
+      const details = nextPrepared.map
+        ? formatMappedDiagnostics(file, compiled.diagnostics, nextPrepared.map)
+        : compiled.diagnostics.map(d => d.message).join('; ');
+      throw new Error(`not reloaded: ${details}`);
     }
     const effects = debug
       .repeatedEffects()
@@ -164,8 +243,25 @@ export const debugScript = async (
         : 'No effects happen again.',
     );
     console.log(`Rewind ${pause.run} and reload? [y/N]`);
-    return () =>
-      show(debug.fixAndContinue(changed, 'carry variables', compiled.unit!));
+    return () => {
+      try {
+        show(
+          debug.fixAndContinue(
+            nextPrepared.source,
+            'carry variables',
+            compiled.unit!,
+            nextPrepared.map,
+          ),
+        );
+      } catch (error) {
+        if (error instanceof LoadError && nextPrepared.map) {
+          throw new Error(
+            `not reloaded: ${formatMappedDiagnostics(file, error.diagnostics, nextPrepared.map)}`,
+          );
+        }
+        throw error;
+      }
+    };
   };
   console.log(
     `NorthTalk live debugger: ${file}\n:help lists commands. :run starts a Handler.`,
@@ -275,6 +371,16 @@ export const debugScript = async (
           show(debug.stepOver());
         } else if (command === ':out') {
           show(debug.stepOut());
+        } else if (command === ':eval') {
+          const expr = line.trim().slice(command.length).trim();
+          if (!expr) {
+            throw new Error('Usage: :eval <expression>');
+          }
+          const evaluated = debug.evaluateWatch(expr);
+          if ('error' in evaluated) {
+            throw new Error(evaluated.error);
+          }
+          console.log(evaluated.value.toString());
         } else if (
           command === ':runs' ||
           command === ':mailbox' ||
@@ -298,9 +404,23 @@ export const debugScript = async (
         } else if (command === ':reload' && debug.isPaused) {
           confirming = fixAndContinue();
         } else if (command === ':reload') {
-          const changed = readFileSync(file, 'utf8');
-          script.reload(changed, 'carry variables');
-          debug.registerSource(compileSource(changed, { name }).unit!, name);
+          const changedRaw = readFileSync(file, 'utf8');
+          const nextPrepared = prepareDebugSource(file, changedRaw);
+          try {
+            script.reload(nextPrepared.source, 'carry variables');
+          } catch (error) {
+            if (error instanceof LoadError && nextPrepared.map) {
+              throw new Error(
+                `not reloaded: ${formatMappedDiagnostics(file, error.diagnostics, nextPrepared.map)}`,
+              );
+            }
+            throw error;
+          }
+          debug.registerSource(
+            compileSource(nextPrepared.source, { name }).unit!,
+            name,
+            nextPrepared.map,
+          );
           console.log('reloaded');
         } else if (command) {
           throw new Error('Unknown debug command; :help lists commands');

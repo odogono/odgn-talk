@@ -30,6 +30,16 @@ import {
   suspensionHints,
   type ClientFeatures,
 } from './lsp/features';
+import {
+  compactCodeActions,
+  compactCompletion,
+  compactDefinition,
+  compactFormatting,
+  compactHover,
+  compactPrepareRename,
+  compactReferences,
+  compactRename,
+} from './lsp/compact';
 import { defaultFuelCaps, minimumSizeCap, type FuelCaps } from './fuel';
 import { dictionaryOf, dictionaryText } from './dictionary';
 import {
@@ -360,15 +370,54 @@ export const createLanguageServer = (send: (message: RpcMessage) => void) => {
       throw new RpcError(-32_602, `Unknown document: ${uri}`);
     }
     if (method === 'textDocument/formatting') {
-      return formatting(analysis);
+      return analysis.compact
+        ? compactFormatting(analysis)
+        : formatting(analysis);
     }
     if (method === 'textDocument/codeAction') {
-      return codeActions(analyses, analysis, range(params.range), manifest);
+      return analysis.compact
+        ? compactCodeActions(analyses, analysis, range(params.range))
+        : codeActions(analyses, analysis, range(params.range), manifest);
     }
     if (method === 'textDocument/inlayHint') {
-      return suspensionHints(analysis, range(params.range));
+      return analysis.compact
+        ? []
+        : suspensionHints(analysis, range(params.range));
     }
     const offset = offsetAt(analysis.document.text, position(params.position));
+    if (analysis.compact) {
+      switch (method) {
+        case 'textDocument/completion':
+          return compactCompletion(analysis, offset, manifest, analyses);
+        case 'textDocument/hover':
+          return compactHover(analyses, analysis, offset, manifest, client);
+        case 'textDocument/signatureHelp':
+          return null;
+        case 'textDocument/definition':
+          return compactDefinition(analyses, analysis, offset);
+        case 'textDocument/references':
+          return compactReferences(
+            analyses,
+            analysis,
+            offset,
+            record(params.context).includeDeclaration === true,
+          );
+        case 'textDocument/implementation':
+          return null;
+        case 'textDocument/prepareCallHierarchy':
+          return null;
+        case 'textDocument/rename':
+          return compactRename(
+            analyses,
+            analysis,
+            offset,
+            string(params.newName),
+          );
+        case 'textDocument/prepareRename':
+          return compactPrepareRename(analysis, offset);
+      }
+      return null;
+    }
     switch (method) {
       case 'textDocument/completion':
         return completion(analysis, offset, manifest, analyses, client);

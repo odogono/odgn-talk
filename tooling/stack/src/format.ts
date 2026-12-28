@@ -6,6 +6,14 @@ import {
   type SyntaxNode,
   type Token,
 } from '@northtalk/ts';
+import { formatCompact } from '@northtalk/compact';
+
+export type FormatSyntax = 'compact' | 'talk';
+
+export type FormatOptions = {
+  readonly filename?: string;
+  readonly syntax?: FormatSyntax;
+};
 
 export type FormatResult = {
   error: ParseError | null;
@@ -298,8 +306,49 @@ const gap = (previous: Leaf, next: Leaf): string => {
 
 const indent = (depth: number) => '  '.repeat(depth);
 
-/** Chapter 12's option-free formatter, using only the Core's lossless parse. */
-export const formatSource = (source: string): FormatResult => {
+/**
+ * Chapter 12's option-free formatter. Supports traditional NorthTalk (`.talk`)
+ * and NorthTalk Compact (`.nt`) when `syntax: 'compact'` or a `.nt` filename is
+ * supplied.
+ */
+export const formatSource = (
+  source: string,
+  options?: FormatOptions,
+): FormatResult => {
+  const isCompact =
+    options?.syntax === 'compact' ||
+    (options?.syntax === undefined &&
+      options?.filename?.endsWith('.nt') === true);
+  if (isCompact) {
+    const formatted = formatCompact(source, {
+      ...(options?.filename === undefined
+        ? {}
+        : { filename: options.filename }),
+    });
+    if (!formatted.ok) {
+      const first = formatted.diagnostics[0]!;
+      return {
+        source,
+        error: {
+          code: first.code,
+          message: first.message,
+          tok: {
+            t: 'err',
+            v: '',
+            raw: '',
+            pos: first.span.start.offset,
+            end: first.span.end.offset,
+            line: first.line,
+            col: first.col,
+            spaceBefore: false,
+            spaceAfter: false,
+            leadingTrivia: [],
+          },
+        } as unknown as ParseError,
+      };
+    }
+    return { source: formatted.source, error: null };
+  }
   const parsed = parseSource(source);
   if (parsed.error) {
     return { source, error: parsed.error };

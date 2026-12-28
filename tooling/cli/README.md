@@ -9,8 +9,8 @@ northtalk [--port <n>] [--listen [tls://|tcp://|ws://]<host:port>] [--peer <name
 northtalk transpile [--manifest <file>] <file.nt> [-o <file.talk>]
 northtalk [repl] [--transcript <file>]
 northtalk replay <transcript> [--trace <file>]
-northtalk fmt [--check] <file>…
-northtalk fmt [--check] -
+northtalk fmt [--check] [--syntax talk|compact] [--stdin-filename <file>] <file>…
+northtalk fmt [--check] [--syntax talk|compact] [--stdin-filename <file>] -
 northtalk lint [--manifest <file>] <file>...
 northtalk lsp
 northtalk debug <script> [--trace <file>]
@@ -28,7 +28,7 @@ northtalk dump-save [--json] <save>
 - **`--transcript <file>`** records the session as it goes: each Entry and recorded Session Command, each real Clock reading, each line typed for `read`, each prompt's answer, and each line printed.
 - **`replay`** replays a Transcript through a fresh Session Host, and exits with 1, naming the first differing line, when it doesn't print the same. `--trace` writes the Trace the replay took, ending with `> vars`, as a corpus case's `case.trace` does.
 - **`diff-save`** decodes two saves, from either Core, and prints each part of their state that differs as `path: a → b`, such as `script "a" / variable count (#0): number 0 → number 1`. Equal State Fingerprints print `same state`; a differing Trace save id counter or optional section is a `note:`, outside the state. `--first` stops at the first difference, `--json` prints the result as JSON, and it exits with 1 when the states differ. **`dump-save`** prints one save as a tree. Both read the save format through its schema ([`save-diff.ts`](../stack/src/save-diff.ts), [#1713](https://github.com/odogono/odgn-talk/issues/1713)) and are outside parity.
-- **`fmt`** formats files in place with no layout options. `--check` writes nothing and exits with 1 on unformatted files; `-` reads stdin and writes source to stdout. Syntax errors leave source untouched, report the Core's error on stderr, and exit with 1. Other files are still processed. See the [formatter guide](../stack/README.md#formatter) for the layout rules and clean-checkout Bun and Node commands.
+- **`fmt`** formats `.talk` and `.nt` files in place with no layout options. `--check` writes nothing and exits with 1 on unformatted files; `-` reads stdin and writes source to stdout (pass `--syntax compact` or `--stdin-filename foo.nt` when piping Compact source on stdin). Syntax errors leave source untouched, report the error on stderr, and exit with 1. Other files are still processed. See the [formatter guide](../stack/README.md#formatter) for the layout rules and clean-checkout Bun and Node commands.
 - **Built-in Capabilities** for `:grant`: `clock`, and `calendar` and `locale` answered from the runtime's Intl data ([`builtins.ts`](../stack/src/builtins.ts)), as in `:grant cal calendar Europe/London` or `:grant loc locale de-CH`. Without a binding they default to `UTC` and `und`. Their answers are this Host's own, and a Transcript records each one as a `~` line, so a replay never consults Intl.
 
 From the repository root, `bun run repl` and `bun run northtalk …` run it without installing.
@@ -280,17 +280,19 @@ can instead use the same process configuration and `northtalk` document selector
 The editor must recognize the file's language ID. Enable inlay hints to show
 suspension marks. A syntax grammar is not required for these LSP features.
 
-The server indexes workspace `.talk` files, ignoring hidden directories,
+The server indexes workspace `.talk` and `.nt` files, ignoring hidden directories,
 `node_modules`, `dist` and symlinks. Manifest Library source is checked without
-the Host. A workspace file named `<library>.talk` overrides that Library's
+the Host. A workspace file named `<library>.talk` or `<library>.nt` overrides that Library's
 embedded source for editing and navigation; other files are Scripts. Open
 buffer contents override disk text until close. Save and
 `workspace/didChangeWatchedFiles` reload workspace files and manifests. Clients
-that support dynamic watched-file registration receive watchers for `.talk` and
-`.talk-manifest.json`. Configuration is read from initialization options,
+that support dynamic watched-file registration receive watchers for `.talk`,
+`.nt` and `.talk-manifest.json`. Configuration is read from initialization options,
 `workspace/configuration` when supported, and
 `workspace/didChangeConfiguration` notifications. Each successful update
-refreshes diagnostics for open documents.
+refreshes diagnostics for open documents. Set the editor's language ID to
+`northtalk-compact` for `*.nt` files (the VS Code/Cursor extension configures
+both `northtalk` and `northtalk-compact`).
 
 The [server API guide](../stack/README.md#language-server) describes virtual
 Library URIs, rename semantics and the shipped Lints. For generic editors the stdio adapter materializes manifest and Standard
@@ -314,8 +316,12 @@ bun install
 bun run northtalk debug demo.talk --trace demo.trace
 ```
 
-The file is loaded as one Script, named from its filename without `.talk`. Add
-breakpoints before delivering a message; nothing runs until `:run`. For example,
+The file is loaded as one Script, named from its filename without `.talk` or
+`.nt`. For `.nt` files, the CLI transpiles in memory via `@northtalk/compact`,
+maps breakpoints, stepping, `:eval` watches, load/reload diagnostics, and
+runtime errors to authored `.nt` positions, hides synthetic temporaries, and
+still records the Core's raw generated `.talk` Trace when `--trace` is given.
+Add breakpoints before delivering a message; nothing runs until `:run`. For example,
 with `on go` starting at line 1:
 
 ```text
@@ -337,7 +343,9 @@ with `on go` starting at line 1:
 `:break <line>[:<column>]` adds a breakpoint, reporting its mapped position or
 that it is unverified. `:clear` removes every breakpoint. `:run [message]`
 delivers a zero-argument message, defaulting to `go`. `:step`, `:over` and `:out`
-step by statement; `:continue` resumes. Inspection commands require a pause.
+step by statement; `:continue` resumes. `:eval <expression>` evaluates a watch
+expression in the paused frame (translating Compact syntax for `.nt` Scripts).
+Inspection commands require a pause.
 `:copy <name>` prints a Script Variable in source form, which pastes into a
 Script or test as an equal value; a Function Value or Host Object is labelled as
 not readable as source.
@@ -416,3 +424,6 @@ and sources are read without modification. `:continue` prints completed Run
 reports and `end of Trace` after verifying the recorded outputs. Runtime
 faults give exit code 1; setup, argument, interactive-command or Trace
 divergence failures give 2. Replay has no `:run` or `:reload` commands.
+Note that CLI `debug --trace` currently replays `.talk` setups without a sidecar
+`CompactSourceMap`; programmatic callers can pass `sourceMaps` to
+`ReplayDebugger` directly.

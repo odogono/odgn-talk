@@ -2,6 +2,7 @@
 !package.json
 !README.md
 !language-configuration.json
+!language-configuration-compact.json
 !syntaxes/**
 !dist/extension.js
 !dist/server.mjs

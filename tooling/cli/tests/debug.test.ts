@@ -375,3 +375,121 @@ test('debug CLI refuses Fix and Continue past a Suspension Point', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('debug CLI supports .nt breakpoints, watches, Fix and Continue, and raw Trace', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'northtalk-debug-nt-'));
+  const file = join(dir, 'calc.nt');
+  const trace = join(dir, 'calc.trace');
+  writeFileSync(
+    file,
+    [
+      '// comment shifts generated lines',
+      'state total = 0',
+      'on go() {',
+      '  add = 10',
+      '  items = ["a", "b"]',
+      '  total = add + 5',
+      '  return items[1]',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = Bun.spawnSync(
+      [process.execPath, main, 'debug', file, '--trace', trace],
+      {
+        stdin: new TextEncoder().encode(
+          ':break 6\n:run go\n:eval add + 1\n:eval items[0]\n:continue\n:quit\n',
+        ),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr.toString()).toBe('');
+    const output = result.stdout.toString();
+    expect(output).toContain('breakpoint calc:6:');
+    expect(output).toContain('paused breakpoint calc:6:');
+    expect(output).toContain('11');
+    expect(output).toContain('"a"');
+    expect(output).toContain('calc/r1 completed "b"');
+    // Raw trace keeps the generated `.talk` load and run records intact.
+    const rawTrace = readFileSync(trace, 'utf8');
+    expect(rawTrace).toContain('> load calc ');
+    expect(rawTrace).toContain('outcome=completed');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('debug CLI maps .nt Core load, reload, and unpaused runtime error positions to authored lines', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'northtalk-debug-nt-err-'));
+  try {
+    // 1. Initial Core LoadError (duplicate constant shifted by comments).
+    const dupFile = join(dir, 'dup.nt');
+    writeFileSync(
+      dupFile,
+      [
+        '// comment 1',
+        '// comment 2',
+        'const dup = 1',
+        'const dup = 2',
+        'on go() {',
+        '  return dup',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    const badLoad = Bun.spawnSync([process.execPath, main, 'debug', dupFile], {
+      stdin: new Uint8Array(),
+    });
+    expect(badLoad.exitCode).toBe(2);
+    expect(badLoad.stderr.toString()).toContain(`${dupFile}:4:`);
+
+    // 2. Runtime error with :errors off reports authored `.nt` line 5 (not generated line 3).
+    const errFile = join(dir, 'boom.nt');
+    writeFileSync(
+      errFile,
+      [
+        '// shift 1',
+        '// shift 2',
+        'on go() {',
+        '  x = 10',
+        '  y = x / 0',
+        '  return y',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    const runtimeErr = Bun.spawnSync(
+      [process.execPath, main, 'debug', errFile],
+      {
+        stdin: new TextEncoder().encode(':run go\n:quit\n'),
+      },
+    );
+    expect(runtimeErr.exitCode).toBe(1);
+    expect(runtimeErr.stdout.toString()).toContain('at boom:5:9');
+
+    // 3. Reloading a `.nt` file with a Core compile/load error maps authored lines
+    // both during paused Fix-and-Continue and during unpaused :reload.
+    const badReload = [
+      '// shift 1',
+      '// shift 2',
+      'const dup = 1',
+      'const dup = 2',
+      'on go() {',
+      '  return dup',
+      '}',
+      '',
+    ].join('\n');
+    const { errors } = await session(errFile, [
+      { input: ':break 4\n:run go\n', until: 'paused breakpoint boom:4:' },
+      {
+        edit: badReload,
+        input: ':reload\n:continue\n:reload\n:quit\n',
+      },
+    ]);
+    const matches = errors.split(`${errFile}:4:`).length - 1;
+    expect(matches).toBe(2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

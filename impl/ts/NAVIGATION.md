@@ -253,10 +253,10 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 
 ## Formatting source
 
-- Implementation: [Tooling formatter](../../tooling/stack/src/format.ts), [CLI](../../tooling/cli/src/format.ts)
+- Implementation: [Tooling formatter](../../tooling/stack/src/format.ts), [Compact formatter](../../tooling/compact/src/format.ts) (`formatCompact`), [CLI](../../tooling/cli/src/format.ts)
 - Rules: [formatter](../../spec/12-sessions-and-tooling.md#the-formatter)
-- Tests and cases: [Formatter tests and invariants](../../tooling/stack/tests/), [CLI tests](../../tooling/cli/tests/)
-- First check: `bun test tooling/stack/tests/format.test.ts`
+- Tests and cases: [Formatter tests and invariants](../../tooling/stack/tests/), [Compact formatter tests](../../tooling/compact/tests/format.test.ts), [CLI tests](../../tooling/cli/tests/)
+- First check: `bun test tooling/stack/tests/format.test.ts tooling/compact/tests/format.test.ts`
 
 ## Lints and CLI advice
 
@@ -271,7 +271,7 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 
 ## Editor language server
 
-- Implementation: [LSP entry](../../tooling/stack/src/lsp.ts), [features](../../tooling/stack/src/lsp/features.ts), [workspace analysis and `WorkspaceSnapshot` queries](../../tooling/stack/src/lsp/workspace.ts), [senders and implementors](../../tooling/stack/src/lsp/messages.ts), [Manifest](../../tooling/stack/src/lsp/manifest.ts), [Operation dictionary](../../tooling/stack/src/dictionary.ts), [stdio CLI](../../tooling/cli/src/lsp.ts)
+- Implementation: [LSP entry](../../tooling/stack/src/lsp.ts), [features](../../tooling/stack/src/lsp/features.ts), [Compact LSP](../../tooling/stack/src/lsp/compact.ts) (`analyzeCompactSource`, `compactCompletion`, `compactHover`, `compactDefinition`), [workspace analysis and `WorkspaceSnapshot` queries](../../tooling/stack/src/lsp/workspace.ts), [senders and implementors](../../tooling/stack/src/lsp/messages.ts), [Manifest](../../tooling/stack/src/lsp/manifest.ts), [Operation dictionary](../../tooling/stack/src/dictionary.ts), [stdio CLI](../../tooling/cli/src/lsp.ts)
 - Rules: [LSP](../../spec/12-sessions-and-tooling.md#the-lsp), [Host Manifest](../../spec/09-embedding.md#the-host-manifest-format)
 - Recovery Offers ([#2472](https://github.com/odogono/odgn-talk/issues/2472)): `OfferIndex` and `tryParts` in [offers.ts](../../tooling/stack/src/offers.ts) work out what each function and Handler can make through its calls by name; `declarationOffers`, `catchAllHover` and `offerCompletion` in [lsp/offers.ts](../../tooling/stack/src/lsp/offers.ts) add them to hover and to `choose offer` / `offerAvailable("…")` completion; tests in [offers.test.ts](../../tooling/stack/tests/offers.test.ts)
 - Reachable Operations ([#2634](https://github.com/odogono/odgn-talk/issues/2634)): `reachableFrom` in [reachable.ts](../../tooling/stack/src/reachable.ts) follows calls from the Core's `operationUses` and says what it can't follow; `reachableText` and `fallbackHover` in [lsp/reachable.ts](../../tooling/stack/src/lsp/reachable.ts) add it to hover; tests in [reachable.test.ts](../../tooling/stack/tests/reachable.test.ts)
@@ -283,14 +283,14 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 
 ## Published editor (`@northtalk/editor`)
 
-- Implementation: [public entry](../../tooling/editor/src/index.ts) (`northtalk()`, the extension an embedding app adds; `diagnosticsSpec()`, which sets its check results), [highlighting](../../tooling/editor/src/language.ts), [theme](../../tooling/editor/src/theme.ts), [diagnostics](../../tooling/editor/src/diagnostics.ts), [build](../../tooling/editor/tools/package/build.ts) and [published manifest](../../tooling/editor/tools/package/manifest.ts)
+- Implementation: [public entry](../../tooling/editor/src/index.ts) (`northtalk()`, `northtalkCompact()`, the extensions an embedding app adds; `diagnosticsSpec()`, which sets its check results), [highlighting](../../tooling/editor/src/language.ts), [Compact highlighting](../../tooling/editor/src/compact-language.ts), [theme](../../tooling/editor/src/theme.ts), [diagnostics](../../tooling/editor/src/diagnostics.ts), [build](../../tooling/editor/tools/package/build.ts) and [published manifest](../../tooling/editor/tools/package/manifest.ts)
 - Rules: [ADR 0182](../../docs/adr/0182-northtalk-editor-publishes-framework-free-codemirror-extensions.md), [npm README](../../tooling/editor/tools/package/README.md), [releasing](../../docs/agents/commits.md#when-a-changelog-fragment-is-needed)
 - Tests and cases: [editor tests](../../tooling/editor/tests/), [tarball check](../../tooling/editor/tools/package/check.ts) and its [consumer](../../tooling/editor/tools/package/consumer/)
 - First check: `bun test tooling/editor/tests`; after `bun run --cwd impl/ts build`, `bun run --cwd tooling/editor build && bun run --cwd tooling/editor package:check`
 
 ## VS Code and Cursor extension
 
-- Implementation: [grammar generator](../../tooling/vscode/tools/grammar.ts) → [TextMate grammar](../../tooling/vscode/syntaxes/northtalk.tmLanguage.json), [LSP client](../../tooling/vscode/src/extension.ts)
+- Implementation: [grammar generator](../../tooling/vscode/tools/grammar.ts) → [TextMate grammar](../../tooling/vscode/syntaxes/northtalk.tmLanguage.json) and [Compact TextMate grammar](../../tooling/vscode/syntaxes/northtalk-compact.tmLanguage.json), [LSP client](../../tooling/vscode/src/extension.ts)
 - Rules: [extension guide](../../tooling/vscode/README.md), [LSP](../../spec/12-sessions-and-tooling.md#the-lsp)
 - Tests and cases: [grammar tests](../../tooling/vscode/tests/grammar.test.ts)
 - First check: `bun test tooling/vscode/tests`
@@ -313,7 +313,7 @@ For [Target Holds](../../spec/embedding/target-holds.md) and [Target Retirement]
 
 - Implementation: [Group debug controller and `evaluate()`](src/group-debug.ts) (`createDebugController`, `advanceDebugPump`), [Tooling API](../../tooling/stack/src/debug.ts), [Bun CLI](../../tooling/cli/src/debug.ts)
 - Rules: [Debugger](../../spec/12-sessions-and-tooling.md#the-debugger), [Core hooks](README.md#tooling-debug-hooks)
-- Tests and cases: [Live debugger tests](../../tooling/stack/tests/debug.test.ts), [Trace parity](../../tooling/stack/tests/debug-corpus.test.ts), [CLI tests](../../tooling/cli/tests/debug.test.ts)
+- Tests and cases: [Live debugger tests](../../tooling/stack/tests/debug.test.ts), [Compact debugger tests](../../tooling/stack/tests/debug-compact.test.ts), [Trace parity](../../tooling/stack/tests/debug-corpus.test.ts), [CLI tests](../../tooling/cli/tests/debug.test.ts)
 - First check: `bun test tooling/stack/tests/debug.test.ts`
 - Recovery Pause and Debugger Choice ([ADR 0196](../../docs/adr/0196-the-debugger-may-choose-a-recovery-offer-at-an-uncaught-error.md)): `Run.recoveryPause` and `activeOffers` in [machine.ts](src/machine.ts), `pauseOn({ recoveryPause })`, `chooseOffer`, `unwind` and `replayChoices` in [debug.ts](src/debug.ts), `declaresOffers` in [group.ts](src/group.ts), the `debugChoice` option of `replayTrace` in [replay.ts](src/replay.ts); tests in [recovery-debug.test.ts](../../tooling/stack/tests/recovery-debug.test.ts); the Session REPL's `:choose` and `:unwind` and the listing in [session/recovery.ts](src/session/recovery.ts) and [the Session Host](src/session/host.ts), tested in [Session tests](tests/session.test.ts)
 

@@ -21,6 +21,12 @@ import {
   testHandlersOf,
 } from '@northtalk/tooling/test-script';
 import { textOf, type Project, type ProjectTestScript } from './model';
+import {
+  mapCompactLine,
+  mapGeneratedPosition,
+  prepareFolioSource,
+  type CompactSourceMap,
+} from './compact';
 import { harnessGrant, type HarnessState } from './grants/harness';
 import { PlaySession, unitLabel } from './play';
 import { clickEvent, harnessClick, pointerValue } from './pointer';
@@ -38,6 +44,18 @@ const MAX_STEPS = 10_000;
 
 /** A place in a Test Script. */
 export type TestLocation = { col: number; line: number };
+
+const mapTestLocation = (
+  sourceMap: CompactSourceMap | undefined,
+  line: number,
+  col: number,
+): TestLocation => {
+  if (!sourceMap) {
+    return { line, col };
+  }
+  const mapped = mapGeneratedPosition(sourceMap, line, col);
+  return mapped ? { line: mapped.line, col: mapped.col } : { line, col };
+};
 
 /** One Test Handler's outcome, or a Test Script that doesn't load. */
 export type TestResult = {
@@ -118,27 +136,48 @@ export const runProjectTests = async (
 ): Promise<TestResult[]> => {
   const results: TestResult[] = [];
   for (const script of project.testScripts) {
-    const parsed = parseSource(script.source);
+    const prepared = prepareFolioSource(
+      script.source,
+      script.syntax,
+      `${script.name}.nt`,
+    );
+    if (!prepared.ok) {
+      const first = prepared.diagnostics[0]!;
+      results.push({
+        script,
+        test: '',
+        ok: false,
+        at: { line: first.line, col: first.col },
+        problems: prepared.diagnostics.map(d => d.message),
+      });
+      continue;
+    }
+    const parsed = parseSource(prepared.source);
     if (!parsed.tree) {
       const { tok, message } = parsed.error!;
       results.push({
         script,
         test: '',
         ok: false,
-        at: { line: tok.line, col: tok.col },
+        at: mapTestLocation(prepared.map, tok.line, tok.col),
         problems: [message],
       });
       continue;
     }
+    const compiledScript =
+      prepared.source === script.source
+        ? script
+        : { ...script, source: prepared.source };
     const { setup, tests } = testHandlersOf(parsed.tree);
     for (const test of tests.filter(t => select(script.name, t.name))) {
-      const run = new TestRun(project, script, test);
+      const run = new TestRun(project, compiledScript, test, prepared.map);
       const problems = await run.run(setup);
+      const rawAt = run.failedAt ?? { line: test.line, col: test.col };
       results.push({
         script,
         test: test.name,
         ok: !problems.length,
-        at: run.failedAt ?? { line: test.line, col: test.col },
+        at: mapTestLocation(prepared.map, rawAt.line, rawAt.col),
         problems,
       });
       if (run.loadFailed) {
@@ -183,6 +222,7 @@ class TestRun {
     project: DeepReadonly<Project>,
     private readonly script: DeepReadonly<ProjectTestScript>,
     private readonly test: { col: number; line: number; name: string },
+    private readonly sourceMap?: CompactSourceMap,
   ) {
     this.unit = `test:${script.name}`;
     this.play = new PlaySession(project, 0, { seed: 0n });
@@ -223,7 +263,10 @@ class TestRun {
           ? { line: first.line, col: first.col }
           : undefined;
         this.problems.push(
-          ...error.diagnostics.map(d => `line ${d.line}: ${d.message}`),
+          ...error.diagnostics.map(
+            d =>
+              `line ${mapCompactLine(this.sourceMap, d.line, d.col)}: ${d.message}`,
+          ),
         );
       } else if (error instanceof Error) {
         this.problems.push(error.message);
@@ -348,7 +391,9 @@ class TestRun {
     const who = mine
       ? `${this.script.name}${r.handler ? ` ${r.handler}` : ''}`
       : `${unitLabel(r.script)}${r.handler ? ` ${r.handler}` : ''}${
-          r.at ? ` line ${r.at.line}` : ''
+          r.at
+            ? ` line ${mapCompactLine(this.play.sourceMapOf(r.at.unit), r.at.line, r.at.col)}`
+            : ''
         }`;
     const at = (r.error && errorAt(r.error.data)) ?? r.at;
     if (at?.unit === this.unit) {

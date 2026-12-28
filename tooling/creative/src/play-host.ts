@@ -60,6 +60,13 @@ import { text } from '@northtalk/ts';
 import { pointerValue } from './pointer';
 import { pausableClock } from '@northtalk/tooling/pausable-clock';
 import { AudioClock } from './audio-clock';
+import {
+  compactWatchBody,
+  filterFolioLocals,
+  mapCompactLine,
+  resolveCompactBreakpointPc,
+  stepCompactController,
+} from './compact';
 import { PlayClock, STEP } from './play-clock';
 
 const wallClock = pausableClock(
@@ -592,13 +599,8 @@ export class PlayHost {
       }
       case 'statementStep': {
         if (session.debugPaused) {
-          const debug = session.debug;
-          this.#play.continueWith(
-            request.step === 'in'
-              ? () => debug.step()
-              : request.step === 'over'
-                ? () => debug.stepOver()
-                : () => debug.stepOut(),
+          this.#play.continueWith(() =>
+            this.#stepSession(session, request.step),
           );
         }
         break;
@@ -1016,17 +1018,52 @@ export class PlayHost {
       if (!place) {
         continue;
       }
+      const sourceMap = session.sourceMapOf(unit.name);
       for (const breakpoint of this.#breakpoints) {
         if (JSON.stringify(breakpoint.place) !== JSON.stringify(place)) {
           continue;
         }
-        const pc = unit.code.findIndex(i => i.line === breakpoint.line);
+        const pc = sourceMap
+          ? (resolveCompactBreakpointPc(unit, sourceMap, breakpoint.line)?.pc ??
+            -1)
+          : unit.code.findIndex(i => i.line === breakpoint.line);
         if (pc >= 0) {
           at.push({ pc, unit: unit.name, ...(script ? { script } : {}) });
         }
       }
     }
     session.debug.breakAt(at);
+  }
+
+  /**
+   * Advances statement stepping in `session`, skipping purely synthetic or
+   * same-authored-line hoisted statements in Compact (`.nt`) units.
+   */
+  #stepSession(session: PlaySession, step: 'in' | 'out' | 'over'): PumpResult {
+    const kind =
+      step === 'in' ? 'step' : step === 'over' ? 'stepOver' : 'stepOut';
+    return stepCompactController(session.debug, kind, unit =>
+      session.sourceMapOf(unit),
+    );
+  }
+
+  /** Currently selected stopped frame and its Compact source map, if any. */
+  #selectedFrame(session: PlaySession) {
+    const pause = session.debug.current;
+    if (!pause) {
+      return undefined;
+    }
+    const frames =
+      session.debug
+        .snapshot()
+        .scripts.find(s => s.name === pause.script)
+        ?.runs.find(r => r.id === pause.run)?.frames ?? [];
+    const index = Math.max(0, frames.length - 1 - this.#play.frame);
+    const frame = frames[index];
+    return {
+      frame,
+      sourceMap: session.sourceMapOf(frame?.unit ?? pause.unit),
+    };
   }
 
   /**
@@ -1124,9 +1161,27 @@ export class PlayHost {
   // Every Watch, again, in the selected frame.
   #evaluateWatches(session: PlaySession): void {
     const encode = valueEncoder(session);
+    const selected = this.#selectedFrame(session);
     this.#postWatches(
       this.#watches.map(({ id, text }): WatchResult => {
-        const result = this.#evaluate(session, `return ${text}`);
+        const watch = compactWatchBody(
+          text,
+          selected?.sourceMap,
+          selected?.frame
+            ? {
+                handler: selected.frame.handler,
+                locals: selected.frame.locals,
+              }
+            : undefined,
+        );
+        if (!watch.ok) {
+          return {
+            id,
+            state: 'error',
+            error: evaluationError(watch),
+          };
+        }
+        const result = this.#evaluate(session, watch.body);
         return 'value' in result
           ? { id, state: 'value', value: encode(result.value), effects: false }
           : { id, state: 'error', error: evaluationError(result) };
@@ -1163,7 +1218,11 @@ export class PlayHost {
                   name: offer.name,
                   params: offer.params,
                   label: this.#whereOf(session, offer.at.unit),
-                  line: offer.at.line,
+                  line: mapCompactLine(
+                    session.sourceMapOf(offer.at.unit),
+                    offer.at.line,
+                    offer.at.col,
+                  ),
                   ...(place ? { place } : {}),
                 };
               }),
@@ -1183,10 +1242,13 @@ export class PlayHost {
       // The Core lists frames outermost first.
       frames: [...(run?.frames ?? [])].reverse().map(frame => {
         const place = this.#placeOf(session, frame.unit);
+        const sourceMap = session.sourceMapOf(frame.unit);
         return {
           label: `${frame.handler} in ${this.#whereOf(session, frame.unit)}`,
-          line: frame.line,
-          locals: frame.locals.map(([name, value]) => [name, encode(value)]),
+          line: mapCompactLine(sourceMap, frame.line, frame.col),
+          locals: filterFolioLocals(frame.locals, sourceMap).map(
+            ([name, value]) => [name, encode(value)],
+          ),
           ...(place ? { place } : {}),
         };
       }),

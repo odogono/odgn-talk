@@ -22,6 +22,13 @@ import type { LibraryRoots } from '../offers';
 import { addSendLints } from './interface';
 import { addLibraryLints } from './offers';
 import { grantDeclarations, type HostManifest } from './manifest';
+import {
+  analyzeCompactSource,
+  compactDiagnosticsToLsp,
+  isCompactDocument,
+  mapGeneratedToLspRange,
+  type CompactAnalysis,
+} from './compact';
 import { rangeAt, type LspDiagnostic } from './protocol';
 
 /**
@@ -44,10 +51,16 @@ export const loadErrorMessage = (error: UnitLoadError): string => {
   ].join('');
 };
 
-export type WorkspaceSource = { library?: string; text: string; uri: string };
+export type WorkspaceSource = {
+  library?: string;
+  syntax?: 'compact' | 'talk';
+  text: string;
+  uri: string;
+};
 export type Document = WorkspaceSource & { version?: number };
 export type Analysis = {
   checked: SemanticResult;
+  compact?: CompactAnalysis;
   diagnostics: LspDiagnostic[];
   document: Document;
   lints: Lint[];
@@ -320,6 +333,7 @@ type Entry = {
   analysis?: { base: Analysis; checked: SemanticResult };
   /** Each check of this text by the Libraries it imports' export summaries. */
   checks: Map<string, SemanticResult>;
+  compact?: CompactAnalysis;
   contextual?: { diagnostics: SemanticResult['diagnostics']; key: string };
   load?: {
     checked: SemanticResult;
@@ -328,6 +342,7 @@ type Entry = {
     loaded?: CompiledScript;
   };
   parsed: Parsed;
+  syntax?: 'compact' | 'talk';
   text: string;
 };
 type Memo = Map<string, Entry>;
@@ -432,14 +447,28 @@ const analyze = (
       continue;
     }
     const previous = memo.get(uri);
-    const entry: Entry =
-      previous?.text === doc.text
-        ? { ...previous, checks: new Map() }
-        : {
-            text: doc.text,
-            parsed: parseSourceRecovering(doc.text),
-            checks: new Map(),
-          };
+    const compactMode = isCompactDocument(doc);
+    const docSyntax = compactMode ? 'compact' : 'talk';
+    let entry: Entry;
+    if (previous?.text === doc.text && previous.syntax === docSyntax) {
+      entry = { ...previous, checks: new Map() };
+    } else if (compactMode) {
+      const compact = analyzeCompactSource(doc.text, uri);
+      entry = {
+        text: doc.text,
+        syntax: 'compact',
+        compact,
+        parsed: parseSourceRecovering(compact.generatedSource ?? ''),
+        checks: new Map(),
+      };
+    } else {
+      entry = {
+        text: doc.text,
+        syntax: 'talk',
+        parsed: parseSourceRecovering(doc.text),
+        checks: new Map(),
+      };
+    }
     entries.set(uri, entry);
     next.set(uri, entry);
   }
@@ -536,90 +565,123 @@ const analyze = (
     }
     const all = semanticElements(result.tree.root);
     const diagnostics: LspDiagnostic[] = [];
-    const syntaxError = p.diagnostics[0]?.error;
-    if (syntaxError) {
-      diagnostics.push({
-        range: rangeAt(document.text, syntaxError.tok.pos, syntaxError.tok.end),
-        severity: 1,
-        code: syntaxError.code,
-        source: 'northtalk syntax',
-        message: syntaxError.message,
-      });
-    }
-    // ADR 0055's accidental-label traps fail only after the likely word. Keep
-    // the Core error, and offer advice only when that Selector has no Handler.
-    if (syntaxError && ['nl', 'eof'].includes(syntaxError.tok.t)) {
-      const syntax = elements<SyntaxElement>(p.tree);
-      const label = syntax
-        .filter((e): e is SyntaxNode => e.kind === 'node' && e.rule === 'Label')
-        .map(e => e.children[0] as Token)
-        .find(
-          t =>
-            t.line === syntaxError.tok.line &&
-            document.text.slice(t.end, syntaxError.tok.pos).trim() === '',
-        );
-      const command =
-        label &&
-        syntax.find(
-          (e): e is SyntaxNode =>
-            e.kind === 'node' &&
-            e.rule === 'SimpleStatement' &&
-            e.start <= label.pos &&
-            label.end <= e.end,
-        );
-      const head = command?.children[0];
-      if (label && command && head?.kind === 'token') {
-        const selector = syntaxSelector(command, head.v);
-        const known =
-          result.tree.scopes[0]?.bindings.some(
-            b => b.kind === 'handler' && b.name === selector,
-          ) || manifest?.messages.includes(selector);
-        if (!known) {
-          diagnostics.push({
-            range: rangeAt(document.text, label.pos, label.end),
-            severity: 4,
-            code: 'likely-argument-label',
-            source: 'northtalk advice',
-            message: `“${label.raw}” is read as an Argument Label and needs an argument. No known Handler has this Selector; check this word or separate positional arguments with a comma.`,
-          });
+    const compact = entry.compact;
+    let lints: Lint[] = [];
+    if (compact) {
+      diagnostics.push(
+        ...compactDiagnosticsToLsp(document.text, compact.diagnostics),
+      );
+      if (compact.map) {
+        if (manifest) {
+          diagnostics.push(
+            ...result.diagnostics.map(d => ({
+              range: mapGeneratedToLspRange(
+                document.text,
+                compact.map!,
+                d.span.line,
+                d.span.col,
+              ),
+              severity: 1,
+              code: d.code,
+              source: 'northtalk',
+              message: d.message,
+            })),
+          );
         }
       }
-    }
-    // Without a manifest we deliberately offer grammar-only diagnostics.
-    if (manifest) {
-      diagnostics.push(
-        ...result.diagnostics.map(d => ({
-          range: rangeAt(document.text, d.span.start, d.span.end),
+    } else {
+      const syntaxError = p.diagnostics[0]?.error;
+      if (syntaxError) {
+        diagnostics.push({
+          range: rangeAt(
+            document.text,
+            syntaxError.tok.pos,
+            syntaxError.tok.end,
+          ),
           severity: 1,
-          code: d.code,
-          source: 'northtalk',
-          // `bad position` names the whole Path Literal (ADR 0184), not
-          // its first segment.
-          message:
-            d.code === 'bad position'
-              ? `bad position: ${document.text.slice(d.span.start, d.span.end)}`
-              : d.message,
+          code: syntaxError.code,
+          source: 'northtalk syntax',
+          message: syntaxError.message,
+        });
+      }
+      // ADR 0055's accidental-label traps fail only after the likely word. Keep
+      // the Core error, and offer advice only when that Selector has no Handler.
+      if (syntaxError && ['nl', 'eof'].includes(syntaxError.tok.t)) {
+        const syntax = elements<SyntaxElement>(p.tree);
+        const label = syntax
+          .filter(
+            (e): e is SyntaxNode => e.kind === 'node' && e.rule === 'Label',
+          )
+          .map(e => e.children[0] as Token)
+          .find(
+            t =>
+              t.line === syntaxError.tok.line &&
+              document.text.slice(t.end, syntaxError.tok.pos).trim() === '',
+          );
+        const command =
+          label &&
+          syntax.find(
+            (e): e is SyntaxNode =>
+              e.kind === 'node' &&
+              e.rule === 'SimpleStatement' &&
+              e.start <= label.pos &&
+              label.end <= e.end,
+          );
+        const head = command?.children[0];
+        if (label && command && head?.kind === 'token') {
+          const selector = syntaxSelector(command, head.v);
+          const known =
+            result.tree.scopes[0]?.bindings.some(
+              b => b.kind === 'handler' && b.name === selector,
+            ) || manifest?.messages.includes(selector);
+          if (!known) {
+            diagnostics.push({
+              range: rangeAt(document.text, label.pos, label.end),
+              severity: 4,
+              code: 'likely-argument-label',
+              source: 'northtalk advice',
+              message: `“${label.raw}” is read as an Argument Label and needs an argument. No known Handler has this Selector; check this word or separate positional arguments with a comma.`,
+            });
+          }
+        }
+      }
+      // Without a manifest we deliberately offer grammar-only diagnostics.
+      if (manifest) {
+        diagnostics.push(
+          ...result.diagnostics.map(d => ({
+            range: rangeAt(document.text, d.span.start, d.span.end),
+            severity: 1,
+            code: d.code,
+            source: 'northtalk',
+            // `bad position` names the whole Path Literal (ADR 0184), not
+            // its first segment.
+            message:
+              d.code === 'bad position'
+                ? `bad position: ${document.text.slice(d.span.start, d.span.end)}`
+                : d.message,
+          })),
+        );
+      }
+      lints = lintSyntax(p.tree, {
+        manifest,
+        bindings: result.tree,
+        checkOptions: { unit: document.library ? 'library' : 'script' },
+        // Added to the snapshot instead.
+        acrossLibraries: false,
+      });
+      diagnostics.push(
+        ...lints.map(l => ({
+          range: rangeAt(document.text, l.span.start, l.span.end),
+          severity: l.level === 'warning' ? 2 : 4,
+          code: l.id,
+          source: 'northtalk lint',
+          message: l.message,
         })),
       );
     }
-    const lints = lintSyntax(p.tree, {
-      manifest,
-      bindings: result.tree,
-      checkOptions: { unit: document.library ? 'library' : 'script' },
-      // Added to the snapshot instead.
-      acrossLibraries: false,
-    });
-    diagnostics.push(
-      ...lints.map(l => ({
-        range: rangeAt(document.text, l.span.start, l.span.end),
-        severity: l.level === 'warning' ? 2 : 4,
-        code: l.id,
-        source: 'northtalk lint',
-        message: l.message,
-      })),
-    );
     const base: Analysis = {
       document,
+      ...(compact ? { compact } : {}),
       syntax: p.tree,
       checked: result,
       names: all.filter((e): e is SemanticName => e.kind === 'name'),
@@ -682,6 +744,7 @@ const analyze = (
     } else if (
       checked.ok &&
       !parsed.get(document.uri)!.diagnostics.length &&
+      (!analysis.compact || analysis.compact.map) &&
       importsReady
     ) {
       const before = analysis.diagnostics.length;
@@ -698,25 +761,35 @@ const analyze = (
         // The Core's initializer and literal-pattern load diagnostics also
         // belong in the editor; unsupported lowering doesn't erase bindings.
         if (manifest && error instanceof UnitLoadError) {
-          // A failed initialiser is marked at the token its error was
-          // raised at (chapter 2, Syntax errors): that token's UTF-16 span,
-          // or an empty range at the document start when no token starts
-          // there.
-          const token = checked.tree
-            ? semanticElements(checked.tree.root).find(
-                e =>
-                  e.kind !== 'node' &&
-                  e.span.end > e.span.start &&
-                  e.span.line === error.line &&
-                  e.span.col === error.col,
+          const loadRange = analysis.compact?.map
+            ? mapGeneratedToLspRange(
+                document.text,
+                analysis.compact.map,
+                error.line,
+                error.col,
               )
-            : undefined;
+            : (() => {
+                // A failed initialiser is marked at the token its error was
+                // raised at (chapter 2, Syntax errors): that token's UTF-16 span,
+                // or an empty range at the document start when no token starts
+                // there.
+                const token = checked.tree
+                  ? semanticElements(checked.tree.root).find(
+                      e =>
+                        e.kind !== 'node' &&
+                        e.span.end > e.span.start &&
+                        e.span.line === error.line &&
+                        e.span.col === error.col,
+                    )
+                  : undefined;
+                return rangeAt(
+                  document.text,
+                  token?.span.start ?? 0,
+                  token?.span.end ?? 0,
+                );
+              })();
           analysis.diagnostics.push({
-            range: rangeAt(
-              document.text,
-              token?.span.start ?? 0,
-              token?.span.end ?? 0,
-            ),
+            range: loadRange,
             severity: 1,
             code: error.code,
             source: 'northtalk',

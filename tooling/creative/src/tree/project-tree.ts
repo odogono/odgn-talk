@@ -26,6 +26,7 @@ import {
   type ProjectLibrary,
   type ProjectTestScript,
   type RichText,
+  type ScriptSyntax,
   type TextElement,
 } from '../model';
 import {
@@ -862,6 +863,11 @@ export class ProjectTree {
   setLibrarySource(id: number, source: string): void {
     this.#changeSource('libraries', id, { source });
   }
+  setLibrarySyntax(id: number, syntax: ScriptSyntax): void {
+    this.#changeSource('libraries', id, {
+      syntax: syntax === 'compact' ? 'compact' : undefined,
+    });
+  }
   renameLibrary(id: number, name: string): void {
     this.#changeSource('libraries', id, { name });
   }
@@ -873,6 +879,11 @@ export class ProjectTree {
   }
   setTestScriptSource(id: number, source: string): void {
     this.#changeSource('testScripts', id, { source });
+  }
+  setTestScriptSyntax(id: number, syntax: ScriptSyntax): void {
+    this.#changeSource('testScripts', id, {
+      syntax: syntax === 'compact' ? 'compact' : undefined,
+    });
   }
   renameTestScript(id: number, name: string): void {
     this.#changeSource('testScripts', id, { name });
@@ -917,7 +928,8 @@ export class ProjectTree {
   #changeSource(
     key: SourceList,
     id: number,
-    change: Partial<Pick<ProjectLibrary, 'name' | 'source'>> | undefined,
+    change:
+      Partial<Pick<ProjectLibrary, 'name' | 'source' | 'syntax'>> | undefined,
   ): void {
     this.transaction(() => {
       if (!this.#project[key].some(l => l.id === id)) {
@@ -929,9 +941,19 @@ export class ProjectTree {
       this.#field(
         this.#project,
         key,
-        this.#project[key].flatMap(l =>
-          l.id !== id ? [l] : change ? [{ ...l, ...change }] : [],
-        ),
+        this.#project[key].flatMap(l => {
+          if (l.id !== id) {
+            return [l];
+          }
+          if (!change) {
+            return [];
+          }
+          const updated = { ...l, ...change };
+          if (updated.syntax === undefined || updated.syntax === 'talk') {
+            delete updated.syntax;
+          }
+          return [updated];
+        }),
       );
     });
   }
@@ -1149,6 +1171,15 @@ export class ProjectTree {
   }
   setScript(owner: TreeOwner, source: string): void {
     this.transaction(() => this.#field(this.#mutable(owner), 'script', source));
+  }
+  setScriptSyntax(owner: TreeOwner, syntax: ScriptSyntax): void {
+    this.transaction(() =>
+      this.#field(
+        this.#mutable(owner),
+        'scriptSyntax',
+        syntax === 'compact' ? 'compact' : undefined,
+      ),
+    );
   }
   replaceRichText(
     element: DeepReadonly<TextElement>,

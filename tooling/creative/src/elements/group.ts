@@ -64,6 +64,11 @@ export const groupKind = defineElementKind({
       height: 0,
     };
     setDefined(group, 'script', c.optStr(e.script, `${path}.script`));
+    setDefined(
+      group,
+      'scriptSyntax',
+      c.scriptSyntax(e.scriptSyntax, `${path}.scriptSyntax`),
+    );
     try {
       checkHierarchy([group as Element]);
       refreshBounds([group as Element]);
@@ -77,6 +82,7 @@ export const groupKind = defineElementKind({
     name: element.name,
     visible: element.visible,
     ...(element.script === undefined ? {} : { script: element.script }),
+    ...(element.scriptSyntax === 'compact' ? { scriptSyntax: 'compact' } : {}),
     members: element.members.map(saveMember),
     ...(element.members.length
       ? {}

@@ -15,7 +15,14 @@ import { harnessGrant } from './grants/harness';
 import { TEST_LIBRARY } from '@northtalk/tooling/test-script';
 import { PUMP_FUEL } from './grants/elements';
 import type { WorkspaceConfiguration } from '@northtalk/tooling/lsp';
-import { ELEMENT_KINDS, type Element, type Page, type Project } from './model';
+import {
+  ELEMENT_KINDS,
+  type Element,
+  type Page,
+  type Project,
+  type ScriptSyntax,
+} from './model';
+import { compactHandlers, prepareFolioSource } from './compact';
 import { addOnKinds, kindOf, scriptKindOf } from './elements/registry';
 import { PLACEHOLDER_OBJECT_KIND } from './elements/add-on';
 import { INSTRUMENT_KINDS } from './instruments/registry';
@@ -201,8 +208,19 @@ const messages = [
 // Folio also delivers messages authored Scripts send to each other. Declare
 // an owner's named Handlers alongside the built-in events; the Host event
 // list alone would incorrectly flag custom Handlers as unknown messages.
-const scriptMessages = (source: string) => {
+const scriptMessages = (source: string, syntax?: ScriptSyntax) => {
   const declared = new Map(messages.map(message => [message.name, message]));
+  if (syntax === 'compact') {
+    for (const handler of compactHandlers(source)) {
+      if (!declared.has(handler.name)) {
+        declared.set(handler.name, {
+          name: handler.name,
+          args: Array<string>(handler.arity).fill('value'),
+        });
+      }
+    }
+    return [...declared.values()];
+  }
   const nodes: SyntaxNode[] = [parseSourceRecovering(source).tree];
   while (nodes.length) {
     const node = nodes.pop()!;
@@ -261,7 +279,10 @@ export const scriptManifest = (
           : 'page',
     version: '1',
     language: coreVersions.language,
-    libraries: project.libraries.map(({ name, source }) => ({ name, source })),
+    libraries: project.libraries.map(({ name, source, syntax }) => {
+      const prepared = prepareFolioSource(source, syntax, `${name}.nt`);
+      return { name, source: prepared.ok ? prepared.source : '' };
+    }),
     objects: [
       ...project.pages.map(page => ({ name: page.name, kind: 'page' })),
       ...instruments.map(entry => entry.object),
@@ -278,7 +299,7 @@ export const scriptManifest = (
     ],
     objectKinds: [...sharedObjectKinds(), ...instrumentObjectKinds()],
     grants: [...sharedGrants(), ...instruments.map(entry => entry.grant)],
-    messages: scriptMessages(owner.script ?? ''),
+    messages: scriptMessages(owner.script ?? '', owner.scriptSyntax),
     ...musicalTime,
   };
 };
@@ -294,7 +315,10 @@ export const testScriptManifest = (
   version: '1',
   language: coreVersions.language,
   libraries: [
-    ...project.libraries.map(({ name, source }) => ({ name, source })),
+    ...project.libraries.map(({ name, source, syntax }) => {
+      const prepared = prepareFolioSource(source, syntax, `${name}.nt`);
+      return { name, source: prepared.ok ? prepared.source : '' };
+    }),
     { name: 'test', source: TEST_LIBRARY },
   ],
   objects: [
@@ -322,7 +346,11 @@ export const languageConfiguration = (
 /** A Script's Handlers in source order, with each one's first line. */
 export const scriptHandlers = (
   source: string,
+  syntax?: ScriptSyntax,
 ): { line: number; name: string }[] => {
+  if (syntax === 'compact') {
+    return compactHandlers(source).map(({ line, name }) => ({ line, name }));
+  }
   const handlers: { line: number; name: string }[] = [];
   const nodes: SyntaxNode[] = [parseSourceRecovering(source).tree];
   while (nodes.length) {

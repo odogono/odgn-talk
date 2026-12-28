@@ -38,6 +38,7 @@ import {
   createSourceMap,
   spanToLineCol,
   type CompactSourceMap,
+  type SourceMapMetadata,
   type SourceMapping,
 } from './sourcemap';
 
@@ -452,13 +453,16 @@ class CodeWriter {
     }
   }
 
-  finish(filename?: string): {
+  finish(
+    filename?: string,
+    meta?: SourceMapMetadata,
+  ): {
     readonly map: CompactSourceMap;
     readonly source: string;
   } {
     return {
       source: this.chunks.join(''),
-      map: createSourceMap(this.mappings, filename),
+      map: createSourceMap(this.mappings, filename, meta),
     };
   }
 }
@@ -468,6 +472,12 @@ class Emitter {
   private readonly writer: CodeWriter;
   private readonly allNames: Set<string>;
   private readonly publicNames: Set<string>;
+  private readonly localRenames: Record<string, string> = {};
+  private readonly bodyLocalRenames: Record<
+    string,
+    Readonly<Record<string, string>>
+  > = {};
+  private readonly syntheticLocals: string[] = [];
   private readonly stateNames: Set<string>;
   private readonly stateAndConstNames: Set<string>;
   private readonly indexSeqTemps = new WeakMap<IndexExpr, string>();
@@ -477,8 +487,14 @@ class Emitter {
     sourceBytes: number,
     limits: TranspileLimits,
     private readonly filename?: string,
+    private readonly presetRenames?: Readonly<Record<string, string>>,
   ) {
     this.allNames = collectAllIdentifiers(program);
+    if (presetRenames) {
+      for (const generated of Object.values(presetRenames)) {
+        this.allNames.add(generated);
+      }
+    }
     this.publicNames = new Set(program.declarations.map(d => d.name));
     this.stateNames = new Set(
       program.declarations.filter(d => d.kind === 'StateDecl').map(d => d.name),
@@ -491,6 +507,23 @@ class Emitter {
     this.writer = new CodeWriter(sourceBytes, limits, (message, span) => {
       this.fail('limit exceeded', message, span ?? program.span);
     });
+  }
+
+  private recordAllocator(
+    allocator: BodyNameAllocator,
+    bodyName?: string,
+  ): void {
+    const renames = allocator.getGeneratedToAuthoredRenames();
+    Object.assign(this.localRenames, renames);
+    if (bodyName && Object.keys(renames).length > 0) {
+      this.bodyLocalRenames[bodyName] = {
+        ...this.bodyLocalRenames[bodyName],
+        ...renames,
+      };
+    }
+    for (const name of allocator.getSyntheticNames()) {
+      this.syntheticLocals.push(name);
+    }
   }
 
   private fail(
@@ -514,7 +547,11 @@ class Emitter {
         }
         this.emitDeclaration(this.program.declarations[i]!);
       }
-      const { source, map } = this.writer.finish(this.filename);
+      const { source, map } = this.writer.finish(this.filename, {
+        bodyLocalRenames: this.bodyLocalRenames,
+        localRenames: this.localRenames,
+        syntheticLocals: this.syntheticLocals,
+      });
       return { ok: true, source, map, diagnostics: [] };
     } catch (error) {
       if (error === EMIT_ABORT) {
@@ -596,7 +633,7 @@ class Emitter {
     const knownKinds = new Map<string, ReceiverKind>();
     const excluded = new Set([...this.publicNames, ...bindings.declared]);
     const scope: BodyScope = {
-      allocator: new BodyNameAllocator(this.allNames),
+      allocator: new BodyNameAllocator(this.allNames, this.presetRenames),
       declared: bindings.declared,
       assigned: bindings.assigned,
       knownKinds,
@@ -639,6 +676,7 @@ class Emitter {
       this.writer.write(decl.name, decl.closeBraceSpan);
       this.writer.write('\n');
     });
+    this.recordAllocator(scope.allocator, decl.name);
   }
 
   private recordTopLevelKnownKind(stmt: CompactStmt, scope: BodyScope): void {
@@ -3033,6 +3071,7 @@ class Emitter {
         this.writer.write(`${indent}end given`, expr.body.closeBraceSpan);
       }
     });
+    this.recordAllocator(childAllocator);
   }
 
   private emitAtomicExprText(
@@ -3172,4 +3211,6 @@ export const emitProgram = (
   sourceBytes: number,
   limits: TranspileLimits,
   filename?: string,
-): EmitResult => new Emitter(program, sourceBytes, limits, filename).emit();
+  presetRenames?: Readonly<Record<string, string>>,
+): EmitResult =>
+  new Emitter(program, sourceBytes, limits, filename, presetRenames).emit();

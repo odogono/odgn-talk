@@ -243,3 +243,7 @@ export const northtalkParser: StreamParser<State> = {
 };
 /** NorthTalk's language: its tokens, and `--` line comments for Mod-/. */
 export const northtalkLanguage = StreamLanguage.define(northtalkParser);
+export {
+  northtalkCompactLanguage,
+  northtalkCompactParser,
+} from './compact-language';

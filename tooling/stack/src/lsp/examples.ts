@@ -31,6 +31,7 @@ export const exampleDiagnostics = (
   // A unit that doesn't load would fail every example the same way.
   if (
     !analysis ||
+    analysis.compact ||
     (!name && !script) ||
     (name && Object.hasOwn(stdlibSources, name)) ||
     analysis.diagnostics.some(d => d.severity === 1)
@@ -39,7 +40,12 @@ export const exampleDiagnostics = (
   }
   const libraries = [...analyses.values()].flatMap(a =>
     a.document.library && !Object.hasOwn(stdlibSources, a.document.library)
-      ? [{ name: a.document.library, source: a.document.text }]
+      ? [
+          {
+            name: a.document.library,
+            source: a.compact?.generatedSource ?? a.document.text,
+          },
+        ]
       : [],
   );
   const sources = libraries

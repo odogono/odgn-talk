@@ -8,6 +8,11 @@ import {
   type Library,
   type SemanticElement,
 } from '@northtalk/ts';
+import {
+  mapCompactLine,
+  prepareFolioSource,
+  type CompactSourceMap,
+} from './compact';
 import type { ProjectLibrary } from './model';
 import type { DeepReadonly } from './readonly';
 import { libraryNameProblem } from './script-names';
@@ -65,8 +70,13 @@ export const dependentLibraries = (
 export const compileProjectLibraries = (
   sources: readonly DeepReadonly<ProjectLibrary>[],
   declarations: GrantDecls,
-): { libraries: Library[]; problems: LibraryProblem[] } => {
+): {
+  libraries: Library[];
+  maps: Map<string, CompactSourceMap>;
+  problems: LibraryProblem[];
+} => {
   const libraries: Library[] = [];
+  const maps = new Map<string, CompactSourceMap>();
   const problems: LibraryProblem[] = [];
   const byName = new Map(sources.map(source => [source.name, source]));
   const duplicates = new Set(
@@ -93,7 +103,23 @@ export const compileProjectLibraries = (
       state.set(source.name, 'failed');
       return false;
     }
-    const imports = importsOf(source.source, 'library');
+    const prepared = prepareFolioSource(
+      source.source,
+      source.syntax,
+      `${source.name}.nt`,
+    );
+    if (!prepared.ok) {
+      problems.push(
+        ...prepared.diagnostics.map(d => ({
+          library: source,
+          line: d.line,
+          message: d.message,
+        })),
+      );
+      state.set(source.name, 'failed');
+      return false;
+    }
+    const imports = importsOf(prepared.source, 'library');
     let blocked = false;
     for (const dependency of imports) {
       const imported = byName.get(dependency.name);
@@ -104,7 +130,7 @@ export const compileProjectLibraries = (
       if (cycle || !visit(imported)) {
         problems.push({
           library: source,
-          line: dependency.line,
+          line: mapCompactLine(prepared.map, dependency.line),
           message: cycle
             ? 'import cycle'
             : `Library “${dependency.name}” could not load.`,
@@ -116,11 +142,14 @@ export const compileProjectLibraries = (
       try {
         libraries.push(
           compileLibrary(
-            { name: source.name, source: source.source, version: '1' },
+            { name: source.name, source: prepared.source, version: '1' },
             libraries,
             declarations,
           ),
         );
+        if (prepared.map) {
+          maps.set(source.name, prepared.map);
+        }
         state.set(source.name, 'done');
         return true;
       } catch (error) {
@@ -130,7 +159,7 @@ export const compileProjectLibraries = (
         problems.push(
           ...error.diagnostics.map(d => ({
             library: source,
-            line: d.line,
+            line: mapCompactLine(prepared.map, d.line, d.col),
             message: d.message,
           })),
         );
@@ -140,5 +169,5 @@ export const compileProjectLibraries = (
     return false;
   };
   sources.forEach(visit);
-  return { libraries, problems };
+  return { libraries, maps, problems };
 };

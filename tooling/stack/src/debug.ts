@@ -11,6 +11,7 @@ import {
   isReadable,
   sourceForm,
   type DebugController,
+  type DebugEvaluation,
   type DebugInstruction,
   type DebugPause,
   type DebugSnapshot,
@@ -24,8 +25,20 @@ import {
   type ReplayEvent,
   type Setup,
 } from '@northtalk/ts/replay';
+import {
+  mapGeneratedPosition,
+  type CompactSourceMap,
+} from '@northtalk/compact';
+import {
+  compactWatchBody,
+  filterCompactLocals,
+  mapCompactPause,
+  resolveCompactBreakpointPc,
+  stepCompactController,
+} from './compact-debug';
 import { pausableClock } from './pausable-clock';
 export type { Setup as ReplaySetup } from '@northtalk/ts/replay';
+export { filterCompactLocals } from './compact-debug';
 
 export type SourceBreakpoint = {
   col?: number;
@@ -61,6 +74,7 @@ export class ReplayDebugger {
   private readonly lines: string[];
   private readonly setup: Setup;
   private readonly sources = new Map<string, string>();
+  private readonly sourceMaps = new Map<string, CompactSourceMap>();
   private inputIndex = 0;
   private completedReports: PumpResult['reports'] = [];
   readonly hostInputCount: number;
@@ -69,10 +83,16 @@ export class ReplayDebugger {
     setup: Setup,
     trace: string | readonly string[],
     readSource?: (file: string) => string,
+    sourceMaps?: Readonly<Record<string, CompactSourceMap>>,
   ) {
     this.setup = structuredClone(setup);
     this.lines = typeof trace === 'string' ? trace.split('\n') : [...trace];
     this.hostInputCount = this.lines.filter(l => l.startsWith('> ')).length;
+    if (sourceMaps) {
+      for (const [unit, map] of Object.entries(sourceMaps)) {
+        this.sourceMaps.set(unit, map);
+      }
+    }
     for (const s of [
       ...(this.setup.scripts ?? []),
       ...(this.setup.libraries ?? []),
@@ -100,7 +120,9 @@ export class ReplayDebugger {
     return this.event?.state === 'paused';
   }
   get current(): DebugPause | null {
-    return this.event?.state === 'paused' ? { ...this.event.pause } : null;
+    return this.event?.state === 'paused'
+      ? this.mapPause(this.event.pause)
+      : null;
   }
   snapshot(): DebugSnapshot {
     if (!this.isPaused) {
@@ -174,7 +196,7 @@ export class ReplayDebugger {
       ) {
         this.inputIndex = index;
         return event.state === 'paused'
-          ? { state: 'paused', pause: event.pause }
+          ? { state: 'paused', pause: this.mapPause(event.pause) }
           : {
               state: 'input',
               hostInputIndex: index,
@@ -234,11 +256,27 @@ export class ReplayDebugger {
       if (event.state === 'paused' && this.position() === previous) {
         this.scanning = false;
         this.configure();
-        return { state: 'paused', pause: event.pause };
+        return { state: 'paused', pause: this.mapPause(event.pause) };
       }
     }
   }
 
+  private mapPause(pause: DebugPause): DebugPause {
+    return this.sourceMaps.size > 0
+      ? mapCompactPause(pause, unit => this.sourceMaps.get(unit))
+      : { ...pause };
+  }
+  private frameDepth(pause: DebugPause): number {
+    if (!this.group) {
+      return 0;
+    }
+    const run = this.group
+      .debug()
+      .snapshot()
+      .scripts.find(s => s.name === pause.script)
+      ?.runs.find(r => r.id === pause.run);
+    return run?.frames.length ?? 0;
+  }
   private position(): string {
     const p = this.current!;
     const run = this.snapshot()
@@ -258,7 +296,39 @@ export class ReplayDebugger {
     if (!this.isPaused) {
       throw new Error('The Group is not debug-paused');
     }
-    return this.advance(action);
+    const startRaw =
+      this.event?.state === 'paused' ? this.event.pause : undefined;
+    const startMapped = startRaw ? this.mapPause(startRaw) : undefined;
+    const startDepth = startRaw ? this.frameDepth(startRaw) : 0;
+
+    let result = this.advance(action);
+    for (let guard = 0; guard < 128; guard++) {
+      if (result.state !== 'paused' || this.event?.state !== 'paused') {
+        break;
+      }
+      const raw = this.event.pause;
+      if (raw.reason !== 'step') {
+        break;
+      }
+      const sourceMap = this.sourceMaps.get(raw.unit);
+      if (!sourceMap) {
+        break;
+      }
+      const mapped = mapGeneratedPosition(sourceMap, raw.line, raw.col);
+      if (!mapped) {
+        break;
+      }
+      const sameAuthoredLine =
+        startMapped !== undefined &&
+        startMapped.unit === raw.unit &&
+        startMapped.line === mapped.line &&
+        this.frameDepth(raw) === startDepth;
+      if (!mapped.synthetic && !sameAuthoredLine) {
+        break;
+      }
+      result = this.advance(action === 'stepOut' ? 'step' : action);
+    }
+    return result;
   }
   private advance(action: ReplayAction): ReplayResult {
     for (;;) {
@@ -268,7 +338,7 @@ export class ReplayDebugger {
         return { state: 'ended' };
       }
       if (event.state === 'paused') {
-        return { state: 'paused', pause: event.pause };
+        return { state: 'paused', pause: this.mapPause(event.pause) };
       }
     }
   }
@@ -313,7 +383,11 @@ export class ReplayDebugger {
       this.debug = new LiveDebugger(this.group, { now: () => 0n });
       this.loadedSources = this.group.debug().sources();
       for (const s of this.loadedSources) {
-        this.debug.registerSource(s.unit, s.script);
+        this.debug.registerSource(
+          s.unit,
+          s.script,
+          this.sourceMaps.get(s.unit.name),
+        );
       }
     }
     const resolved = this.debug.setBreakpoints(this.breaks);
@@ -366,7 +440,7 @@ export class LiveDebugger {
   private readonly controller: DebugController;
   private readonly sources = new Map<
     string,
-    { script?: string; unit: CodeUnit }
+    { script?: string; sourceMap?: CompactSourceMap; unit: CodeUnit }
   >();
   private breakpoints: SourceBreakpoint[] = [];
   private readonly pausable: () => bigint;
@@ -385,16 +459,23 @@ export class LiveDebugger {
     return this.controller.isPaused;
   }
   get current(): DebugPause | null {
-    return this.controller.current;
+    const raw = this.controller.current;
+    return raw ? this.mapPause(raw) : null;
   }
 
   /** Register the exact lowering used by the Host, including Library units.
-   * Register replacement code after a successful Reload to rebind breakpoints.
+   * Register replacement code (and its matching Compact source map, if any)
+   * after a successful Reload to rebind breakpoints.
    */
-  registerSource(unit: CodeUnit, script?: string): void {
+  registerSource(
+    unit: CodeUnit,
+    script?: string,
+    sourceMap?: CompactSourceMap,
+  ): void {
     this.sources.set(JSON.stringify([unit.name, script]), {
       unit,
       ...(script ? { script } : {}),
+      ...(sourceMap ? { sourceMap } : {}),
     });
     this.resolveBreakpoints();
   }
@@ -439,8 +520,69 @@ export class LiveDebugger {
   unwind(): DebugResult {
     return this.result(this.controller.unwind());
   }
-  snapshot(): DebugSnapshot {
-    return this.controller.snapshot();
+  snapshot(options?: { includeSynthetic?: boolean }): DebugSnapshot {
+    const raw = this.controller.snapshot();
+    const includeSynthetic = options?.includeSynthetic === true;
+    return {
+      ...raw,
+      scripts: raw.scripts.map(script => ({
+        ...script,
+        runs: script.runs.map(run => ({
+          ...run,
+          frames: run.frames.map(frame => {
+            const sourceMap = this.sourceMapFor(frame.unit, script.name);
+            if (!sourceMap) {
+              return frame;
+            }
+            const mapped = mapGeneratedPosition(
+              sourceMap,
+              frame.line,
+              frame.col,
+            );
+            return {
+              ...frame,
+              ...(mapped ? { line: mapped.line, col: mapped.col } : {}),
+              locals: filterCompactLocals(
+                frame.locals,
+                sourceMap,
+                includeSynthetic,
+              ),
+            };
+          }),
+        })),
+      })),
+    };
+  }
+  /**
+   * Evaluates a watch expression in the paused Run's frame. For Compact units,
+   * translates Compact syntax (including zero-based indexing and renamed local
+   * variables) before evaluating against the Core.
+   */
+  evaluateWatch(expression: string, frameIndex?: number): DebugEvaluation {
+    const pause = this.controller.current;
+    if (!pause) {
+      return { error: 'The Group is not debug-paused' };
+    }
+    const rawSnapshot = this.controller.snapshot();
+    const run = rawSnapshot.scripts
+      .find(s => s.name === pause.script)
+      ?.runs.find(r => r.id === pause.run);
+    const frame = run?.frames[frameIndex ?? run.frames.length - 1];
+    const sourceMap = frame
+      ? this.sourceMapFor(frame.unit, pause.script)
+      : this.sourceMapFor(pause.unit, pause.script);
+    const watch = compactWatchBody(
+      expression,
+      sourceMap,
+      frame ? { handler: frame.handler, locals: frame.locals } : undefined,
+    );
+    if (!watch.ok) {
+      return {
+        error: watch.error,
+        ...(watch.line === undefined ? {} : { line: watch.line }),
+      };
+    }
+    return this.controller.evaluate(watch.body, frameIndex);
   }
   /** Epoch microseconds supplied by the Host, less cumulative paused wall time. */
   clock(): bigint {
@@ -453,13 +595,13 @@ export class LiveDebugger {
     return this.result(this.controller.resume());
   }
   step(): DebugResult {
-    return this.result(this.controller.step());
+    return this.stepSkippingSynthetic('step');
   }
   stepOver(): DebugResult {
-    return this.result(this.controller.stepOver());
+    return this.stepSkippingSynthetic('stepOver');
   }
   stepOut(): DebugResult {
-    return this.result(this.controller.stepOut());
+    return this.stepSkippingSynthetic('stepOut');
   }
   /** The paused Run's effects that Fix and Continue would make happen again. */
   repeatedEffects(): RepeatedEffect[] {
@@ -468,12 +610,14 @@ export class LiveDebugger {
   /**
    * Fix and Continue (ADR 0068): rewind the paused Run, Reload its Script from
    * source with the mailbox kept, and pause where its message runs again.
-   * unit is source's lowering, to rebind breakpoints.
+   * unit is source's lowering, to rebind breakpoints (with optional Compact
+   * source map).
    */
   fixAndContinue(
     source: string,
     carry: CarryOver,
     unit: CodeUnit,
+    sourceMap?: CompactSourceMap,
   ): DebugResult {
     const pause = this.controller.current!;
     if (!this.pausedRun().rewindable) {
@@ -488,11 +632,40 @@ export class LiveDebugger {
       throw new Error(`The Rewind of ${pause.run} didn't land`);
     }
     script.reload(source, carry, { keepMailbox: true });
-    this.registerSource(unit, pause.script);
+    this.registerSource(unit, pause.script, sourceMap);
     this.controller.pauseAtNextStart(pause.script);
     return this.pump(this.clock());
   }
 
+  private sourceEntryFor(unit: string, script?: string) {
+    return (
+      this.sources.get(JSON.stringify([unit, script])) ??
+      this.sources.get(JSON.stringify([unit, undefined])) ??
+      (!script
+        ? [...this.sources.values()].find(s => s.unit.name === unit)
+        : undefined)
+    );
+  }
+  private sourceMapFor(
+    unit: string,
+    script?: string,
+  ): CompactSourceMap | undefined {
+    return this.sourceEntryFor(unit, script)?.sourceMap;
+  }
+  private mapPause(pause: DebugPause): DebugPause {
+    return mapCompactPause(pause, (unit, script) =>
+      this.sourceMapFor(unit, script),
+    );
+  }
+  private stepSkippingSynthetic(
+    kind: 'step' | 'stepOut' | 'stepOver',
+  ): DebugResult {
+    return this.result(
+      stepCompactController(this.controller, kind, (unit, script) =>
+        this.sourceMapFor(unit, script),
+      ),
+    );
+  }
   private pausedRun(): DebugSnapshot['scripts'][number]['runs'][number] {
     const pause = this.controller.current;
     if (!pause) {
@@ -504,22 +677,61 @@ export class LiveDebugger {
   }
   private result(result: PumpResult): DebugResult {
     const pause = this.controller.current;
-    return pause ? { state: 'paused', pause } : result;
+    if (pause) {
+      return { state: 'paused', pause: this.mapPause(pause) };
+    }
+    if (!result.reports.length) {
+      return result;
+    }
+    return {
+      ...result,
+      reports: result.reports.map(report => {
+        if (report.kind !== 'run end' || !report.at) {
+          return report;
+        }
+        const sourceMap = this.sourceMapFor(report.at.unit, report.script);
+        const mapped = sourceMap
+          ? mapGeneratedPosition(sourceMap, report.at.line, report.at.col)
+          : undefined;
+        return mapped
+          ? {
+              ...report,
+              at: { ...report.at, line: mapped.line, col: mapped.col },
+            }
+          : report;
+      }),
+    };
   }
   private resolveBreakpoints(): ResolvedBreakpoint[] {
     const resolved = this.breakpoints.map((b): ResolvedBreakpoint => {
-      const source =
-        this.sources.get(JSON.stringify([b.unit, b.script])) ??
-        this.sources.get(JSON.stringify([b.unit, undefined])) ??
-        (!b.script
-          ? [...this.sources.values()].find(s => s.unit.name === b.unit)
-          : undefined);
+      const source = this.sourceEntryFor(b.unit, b.script);
+      if (!source) {
+        return { ...b, verified: false };
+      }
+      if (source.sourceMap) {
+        const chosen = resolveCompactBreakpointPc(
+          source.unit,
+          source.sourceMap,
+          b.line,
+          b.col,
+        );
+        if (!chosen) {
+          return { ...b, verified: false };
+        }
+        const instruction: DebugInstruction = {
+          pc: chosen.pc,
+          unit: b.unit,
+          ...(b.script ? { script: b.script } : {}),
+          ...(b.run ? { run: b.run } : {}),
+        };
+        return { ...b, col: chosen.col, verified: true, instruction };
+      }
       // Keep breakpoints on their requested line. A blank line is unverified.
       // A line-only breakpoint uses its first emitted instruction. With a column,
       // pick the nearest mapped column at or after the requested column, then
       // the first instruction at that position in execution order.
       const columns =
-        source?.unit.code
+        source.unit.code
           .filter(i => i.line === b.line && i.col >= (b.col ?? 1))
           .map(i => i.col) ?? [];
       if (!columns.length) {
@@ -527,9 +739,9 @@ export class LiveDebugger {
       }
       const col =
         b.col === undefined
-          ? source!.unit.code.find(i => i.line === b.line)!.col
+          ? source.unit.code.find(i => i.line === b.line)!.col
           : Math.min(...columns);
-      const pc = source!.unit.code.findIndex(
+      const pc = source.unit.code.findIndex(
         i => i.line === b.line && i.col === col,
       );
       const instruction: DebugInstruction = {

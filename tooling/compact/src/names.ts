@@ -318,9 +318,13 @@ export const checkPublicNames = (
 /** Manages deterministic collision-free local renames and synthetic temps for one body. */
 export class BodyNameAllocator {
   private readonly localRenames = new Map<string, string>();
+  private readonly syntheticNames: string[] = [];
   private tempCounter = 0;
 
-  constructor(private readonly taken: Set<string>) {}
+  constructor(
+    private readonly taken: Set<string>,
+    private readonly presetRenames?: Readonly<Record<string, string>>,
+  ) {}
 
   /**
    * Resolves a local or parameter name, renaming it when NorthTalk reserves it.
@@ -329,6 +333,11 @@ export class BodyNameAllocator {
    * words. Implicit references (`explicitBinding === false`) keep `it` and `me`.
    */
   resolveLocal(name: string, explicitBinding = true): string {
+    const preset = this.presetRenames?.[name];
+    if (preset !== undefined) {
+      this.localRenames.set(name, preset);
+      return preset;
+    }
     const existing = this.localRenames.get(name);
     if (existing) {
       return existing;
@@ -364,7 +373,23 @@ export class BodyNameAllocator {
     const base = hint
       ? `_nt_${hint}_${this.tempCounter++}`
       : `_nt_${this.tempCounter++}`;
-    return this.claimFresh(base);
+    const name = this.claimFresh(base);
+    this.syntheticNames.push(name);
+    return name;
+  }
+
+  /** Map from generated local name back to authored Compact name (e.g. `_nt_add` -> `add`). */
+  getGeneratedToAuthoredRenames(): Readonly<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const [authored, generated] of this.localRenames) {
+      out[generated] = authored;
+    }
+    return out;
+  }
+
+  /** Synthetic temporary names allocated in this body. */
+  getSyntheticNames(): readonly string[] {
+    return this.syntheticNames;
   }
 
   private claimFresh(base: string): string {

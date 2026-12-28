@@ -86,7 +86,7 @@ source and the Core's `ParseError`; it never formats a partial tree. Invalid
 Unicode scalar text throws the Core's `HostError`, as `parseSource` does.
 Checking bindings or supplying a Host Manifest is unnecessary for formatting.
 
-There are no layout options. The formatter uses two spaces per block and one
+There are no layout options. For `.talk` source, the formatter uses two spaces per block and one
 extra level for continuation lines and `match` / block `wait for` branch heads.
 It normalises spacing within each line, preserves token spelling and comment
 text, and keeps at most one consecutive blank line outside fenced literals.
@@ -101,6 +101,14 @@ have one space before them. Spacing that distinguishes syntax, such as
 `say (x)` versus `say(x)`, is retained. Labelled
 Handler heads, Command Calls, `pass`, event patterns and target-first `send`
 keep their labels and parse identically after formatting.
+
+For NorthTalk Compact (`.nt`) source (`formatSource(source, { syntax: 'compact' })`
+or `formatCompact` from [`@northtalk/compact`](../compact/README.md)), formatting
+canonicalises Compact syntax to 2-space indentation, same-line braces, LF line
+endings with a trailing newline, double-quoted strings (preserving escapes, raw
+fences, multi-line backtick templates, quoted map keys and Units), map shorthand,
+and single-line vs multi-line comma conventions, while preserving `//`, `/* … */`
+and `///` comments.
 
 From a clean checkout, with Bun 1.4.2, run these commands at the repository root:
 
@@ -433,6 +441,18 @@ The stdio adapter supplies temporary file URIs for generic editors and includes
 manifest source updates in rename edits; Standard Library export names are
 read-only. Ordinary workspace Library files remain directly editable.
 
+For NorthTalk Compact (`.nt`, language ID `northtalk-compact`) documents, the
+server provides source-mapped diagnostics (transpiler + Core check/load),
+completion, hover, definition, references, rename (including mixed `.nt`/`.talk`
+workspace Libraries), formatting, and `reserved public name` quick fixes.
+Traditional `.talk` idiom Lints are intentionally omitted on transpiled output,
+and Compact-native Lints, `textDocument/signatureHelp`, and `callHierarchy` are
+not yet implemented. When a Compact draft has a syntax error, the server uses a
+read-only token/line fallback for completion, hover, and definition and refuses
+rename until the file parses cleanly. See
+[`tooling/compact/TOOLING-EVIDENCE.md`](../compact/TOOLING-EVIDENCE.md) for the
+current Milestone 1–6 boundary.
+
 See the [editor setup](../cli/README.md#language-server) for clean-checkout Bun
 and Node commands and a generic client configuration. Tests include real stdio
 fixture-workspace sessions under both runtimes, browser bundling without Node
@@ -466,7 +486,14 @@ if (result.state === 'paused') {
 ```
 
 Register each Script and Library's exact compiled `CodeUnit`, using the same
-checker options as the Host (Grants, Libraries and objects). Script registration
+checker options as the Host (Grants, Libraries and objects). For NorthTalk Compact
+(`.nt`) units, pass the matching `CompactSourceMap` as the third argument to
+`registerSource(unit, script, sourceMap)` and `fixAndContinue(source, carry, unit, sourceMap)`:
+breakpoints, stepping (skipping synthetic hoisted temporaries and same-authored-line
+generated steps), frames, runtime errors, `evaluateWatch(expr, frameIndex?)`, and
+local variable views (`filterCompactLocals`, shared via the browser-safe
+`@northtalk/tooling/compact-debug` entrypoint) then work in authored `.nt`
+coordinates while raw Trace lines keep generated `.talk` coordinates. Script registration
 can be scoped to its runtime name; Library registration can omit it. Breakpoints
 use one-based line and column positions from the Core source map. A line-only
 breakpoint selects its first emitted instruction; a column selects the nearest
@@ -558,7 +585,11 @@ debug.runToHostInput(0);
 ```
 
 The `ReplaySetup` type describes Scripts, Libraries, Grant declarations, Limits,
-Standard Capabilities and Host Objects as a Trace Case does. The source reader
+Standard Capabilities and Host Objects as a Trace Case does. Pass an optional
+fourth `sourceMaps` argument (`Record<string, CompactSourceMap>`) to
+`new ReplayDebugger(setup, trace, readSource, sourceMaps)` to map Compact `.nt`
+breakpoints, stepping, frames and locals during replay while verifying the raw
+generated `.talk` Trace. The source reader
 runs only during construction; reverse navigation reuses those captured sources.
 No live Host is called: recorded results, errors, charges, property answers and
 lifecycle outcomes answer crossings, and every Pump reads its recorded Clock.

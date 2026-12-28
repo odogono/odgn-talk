@@ -6,14 +6,21 @@ platform APIs outside its boundary; the [`northtalk` CLI](../cli/README.md)
 owns file I/O and Script Runner integration.
 
 See the [design proposal](../../docs/design/northtalk-compact.md), the
-[Compact grammar](GRAMMAR.md) and the
-[early experiments report](EXPERIMENTS.md).
+[Compact grammar](GRAMMAR.md), the
+[early experiments report](EXPERIMENTS.md), and the
+[tooling evidence report](TOOLING-EVIDENCE.md).
 
 ## API
 
 ```ts
-import { mapGeneratedPosition, transpile } from '@northtalk/compact';
+import {
+  formatCompact,
+  mapGeneratedPosition,
+  transpile,
+  transpileExpression,
+} from '@northtalk/compact';
 
+const formatted = formatCompact(source, { filename: 'hello.nt' });
 const result = transpile(source, { filename: 'hello.nt', manifest });
 if (result.ok) {
   // Load result.source and retain result.map for diagnostics/runtime positions.
@@ -53,6 +60,12 @@ through the TS `northtalk` CLI (`northtalk script.nt [args…]` and
 - **Diagnostics and source maps:** parse, load and runtime positions map back
   to authored `.nt` 1-based line and Unicode scalar column across tabs, CRLF,
   non-BMP text and synthetic statements. Errors emit no partial output.
+- **Tooling integrations (Milestone 6 foundation):**
+  - Formatter: `formatCompact` in `@northtalk/compact`, `formatSource` in `@northtalk/tooling/format`, and `northtalk fmt [--check] [--syntax compact | --stdin-filename <file.nt>] <file.nt | ->`.
+  - Highlighting: `northtalkCompact()` / `northtalkCompactLanguage` in `@northtalk/editor`, plus `northtalk-compact` language and generated TextMate grammar in `tooling/vscode`.
+  - LSP: Compact diagnostics, completion, hover, definition, references, formatting, rename, reserved-name quick fixes, mixed `.nt`/`.talk` Libraries, and UTF-16 Unicode coordinate conversion in `@northtalk/tooling/lsp` and `northtalk lsp`.
+  - Debugger: source-mapped breakpoints, stepping, stack frames, frame-scoped Compact watches (`transpileExpression` + `frameLocalRenames`), hidden synthetic temporaries (`syntheticLocals` / `localRenames` / `bodyLocalRenames`), Fix-and-Continue reload, `ReplayDebugger` `sourceMaps`, saved-session pairing (Hosts must persist the authored `.nt` source and `CompactSourceMap` alongside a Core save because comment-only edits keep generated `.talk` bytes identical while shifting authored lines), and raw Trace preservation in `@northtalk/tooling/debug`, `@northtalk/tooling/compact-debug`, and `northtalk debug`.
+  - Folio: per-source persisted `scriptSyntax` / `syntax` (format 13, including Groups), Code Browser selector, and source-mapped Play/Debug/Test Runner integration in `tooling/creative`.
 - **Explicitly rejected (Milestones 3–5):** semicolons (`;`), slice writes
   (`xs[0:2] = …`, deferred pending specification) and stepped slices, chunk
   selectors (`x[word 0]`), comprehensions, `is` / `as` / `matches`, `use`,
