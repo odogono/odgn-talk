@@ -12,12 +12,173 @@ export type CompactProgram = {
   readonly span: Span;
 };
 
-export type CompactDecl = ConstDecl | FnDecl | OnDecl | StateDecl;
+export type CompactDecl =
+  ConstDecl | FnDecl | OnDecl | ShapeDecl | StateDecl | UseDecl;
+
+export type UseItemNode = {
+  readonly alias?: string;
+  readonly aliasSpan?: Span;
+  readonly name: string;
+  readonly nameSpan: Span;
+  readonly span: Span;
+};
+
+export type UseDecl = {
+  readonly docs: readonly DocCommentLine[];
+  readonly from: string;
+  readonly fromSpan: Span;
+  readonly items: readonly UseItemNode[];
+  readonly kind: 'UseDecl';
+  readonly span: Span;
+};
+
+export type ShapeFieldNode = {
+  readonly key: string;
+  readonly keySpan: Span;
+  readonly optional: boolean;
+  readonly shape: CompactShapeExpr;
+  readonly span: Span;
+};
+
+export type CompactShapeExpr =
+  | {
+      readonly kind: 'ShapeUnion';
+      readonly members: readonly CompactShapeExpr[];
+      readonly span: Span;
+    }
+  | {
+      readonly inner: CompactShapeExpr;
+      readonly kind: 'ShapeOptional';
+      readonly span: Span;
+    }
+  | {
+      readonly element: CompactShapeExpr;
+      readonly kind: 'ShapeList';
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'ShapeObject';
+      readonly objectKind: string;
+      readonly objectKindSpan: Span;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'ShapeQuantity';
+      readonly span: Span;
+      readonly unitKind: string;
+      readonly unitKindSpan: Span;
+    }
+  | {
+      readonly fields: readonly ShapeFieldNode[];
+      readonly kind: 'ShapeMap';
+      readonly open: boolean;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'ShapeLiteral';
+      readonly literal: BoolExpr | NothingExpr | NumberExpr | StringExpr;
+      readonly negative?: boolean;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'ShapeName';
+      readonly name: string;
+      readonly span: Span;
+    }
+  | {
+      readonly inner: CompactShapeExpr;
+      readonly kind: 'ShapeParen';
+      readonly span: Span;
+    };
+
+export type ShapeDecl = {
+  readonly docs: readonly DocCommentLine[];
+  readonly kind: 'ShapeDecl';
+  readonly name: string;
+  readonly nameSpan: Span;
+  readonly private?: boolean;
+  readonly shape: CompactShapeExpr;
+  readonly span: Span;
+};
+
+/** Parameter / Clause / `is` Shape reference (Kind, `integer`, `civil date`, `function`, or Named Shape). */
+export type ParamShapeRef = {
+  readonly name: string;
+  readonly span: Span;
+};
 
 export type ParamNode = {
   readonly default?: CompactExpr;
   readonly kind: 'Param';
   readonly name: string;
+  readonly shape?: ParamShapeRef;
+  readonly span: Span;
+};
+
+export type MapPatternEntry = {
+  readonly key: string;
+  readonly keySpan: Span;
+  readonly pattern: CompactPattern;
+  readonly shorthand: boolean;
+  readonly span: Span;
+};
+
+export type ListPatternItem =
+  | {
+      readonly kind: 'PatternItem';
+      readonly pattern: CompactPattern;
+      readonly span: Span;
+    }
+  | {
+      readonly binding?: string;
+      readonly bindingSpan?: Span;
+      readonly kind: 'RestItem';
+      readonly span: Span;
+    };
+
+export type CompactPattern =
+  | { readonly kind: 'WildcardPattern'; readonly span: Span }
+  | {
+      readonly kind: 'IdentPattern';
+      readonly name: string;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'PinPattern';
+      readonly name: string;
+      readonly nameSpan: Span;
+      readonly span: Span;
+    }
+  | {
+      readonly kind: 'LiteralPattern';
+      readonly literal: BoolExpr | NothingExpr | NumberExpr | StringExpr;
+      readonly negative?: boolean;
+      readonly span: Span;
+    }
+  | {
+      readonly items: readonly ListPatternItem[];
+      readonly kind: 'ListPattern';
+      readonly span: Span;
+    }
+  | {
+      readonly entries: readonly MapPatternEntry[];
+      readonly kind: 'MapPattern';
+      readonly span: Span;
+    }
+  | {
+      readonly alias: string;
+      readonly aliasSpan: Span;
+      readonly kind: 'AliasPattern';
+      readonly pattern: CompactPattern;
+      readonly span: Span;
+    };
+
+export type OnParamNode = {
+  readonly kind: 'OnParam';
+  readonly label?: string;
+  readonly labelSpan?: Span;
+  readonly pattern: CompactPattern;
+  readonly shape?: ParamShapeRef;
   readonly span: Span;
 };
 
@@ -25,10 +186,12 @@ export type OnDecl = {
   readonly body: readonly CompactStmt[];
   readonly closeBraceSpan: Span;
   readonly docs: readonly DocCommentLine[];
+  readonly guard?: CompactExpr;
   readonly kind: 'OnDecl';
   readonly name: string;
   readonly nameSpan: Span;
-  readonly params: readonly ParamNode[];
+  readonly params: readonly OnParamNode[];
+  readonly private?: boolean;
   readonly span: Span;
 };
 
@@ -40,6 +203,7 @@ export type FnDecl = {
   readonly name: string;
   readonly nameSpan: Span;
   readonly params: readonly ParamNode[];
+  readonly private?: boolean;
   readonly span: Span;
 };
 
@@ -58,6 +222,7 @@ export type ConstDecl = {
   readonly kind: 'ConstDecl';
   readonly name: string;
   readonly nameSpan: Span;
+  readonly private?: boolean;
   readonly span: Span;
 };
 
@@ -86,11 +251,27 @@ export type AssignTarget = {
   readonly steps: readonly TargetStep[];
 };
 
+export type CallArg = {
+  readonly expr: CompactExpr;
+  readonly label?: string;
+  readonly labelSpan?: Span;
+  readonly span: Span;
+  readonly spread?: boolean;
+  readonly spreadSpan?: Span;
+};
+
+export type ResultTargetNode = {
+  readonly name: string;
+  readonly span: Span;
+};
+
 export type CompactStmt =
   | AppendStmt
+  | AskStmt
   | AssignStmt
   | BreakStmt
   | CallStmt
+  | CommandCallStmt
   | ContinueStmt
   | DeleteStmt
   | ForStmt
@@ -100,8 +281,12 @@ export type CompactStmt =
   | RepeatStmt
   | ReturnStmt
   | SayStmt
+  | SendStmt
+  | SetStmt
+  | TellStmt
   | ThrowStmt
   | UntilStmt
+  | WaitStmt
   | WhileStmt;
 
 export type AssignStmt = {
@@ -111,6 +296,68 @@ export type AssignStmt = {
   readonly span: Span;
   readonly target: AssignTarget;
   readonly value: CompactExpr;
+};
+
+export type SetStmt = {
+  readonly keywordSpan: Span;
+  readonly kind: 'SetStmt';
+  readonly span: Span;
+  readonly target: AssignTarget;
+  readonly value: CompactExpr;
+};
+
+export type CommandCallStmt = {
+  readonly args: readonly CallArg[];
+  readonly keywordSpan: Span;
+  readonly kind: 'CommandCallStmt';
+  readonly name: string;
+  readonly nameSpan: Span;
+  readonly resultTarget?: ResultTargetNode;
+  readonly span: Span;
+  readonly wait: boolean;
+};
+
+export type SendStmt = {
+  readonly args: readonly CallArg[];
+  readonly keywordSpan: Span;
+  readonly kind: 'SendStmt';
+  readonly message: string;
+  readonly messageSpan: Span;
+  readonly receiver: CompactExpr;
+  readonly resultTarget?: ResultTargetNode;
+  readonly span: Span;
+  readonly wait: boolean;
+};
+
+export type AskStmt = {
+  readonly args: readonly CallArg[];
+  readonly grant: string;
+  readonly grantSpan: Span;
+  readonly keywordSpan: Span;
+  readonly kind: 'AskStmt';
+  readonly operation: string;
+  readonly operationSpan: Span;
+  readonly resultTarget?: ResultTargetNode;
+  readonly span: Span;
+  readonly wait: boolean;
+};
+
+export type TellStmt = {
+  readonly args: readonly CallArg[];
+  readonly grant: string;
+  readonly grantSpan: Span;
+  readonly keywordSpan: Span;
+  readonly kind: 'TellStmt';
+  readonly operation: string;
+  readonly operationSpan: Span;
+  readonly span: Span;
+};
+
+export type WaitStmt = {
+  readonly duration: CompactExpr;
+  readonly keywordSpan: Span;
+  readonly kind: 'WaitStmt';
+  readonly span: Span;
 };
 
 export type AppendStmt = {
@@ -297,10 +544,12 @@ export type BinaryOp =
 export type UnaryOp = '-' | '!';
 
 export type CompactExpr =
+  | AskExpr
   | BinaryExpr
   | BoolExpr
   | CallExpr
   | IndexExpr
+  | IsExpr
   | LambdaExpr
   | ListExpr
   | MapExpr
@@ -315,6 +564,26 @@ export type CompactExpr =
   | TemplateExpr
   | TernaryExpr
   | UnaryExpr;
+
+export type AskExpr = {
+  readonly args: readonly CallArg[];
+  readonly grant: string;
+  readonly grantSpan: Span;
+  readonly keywordSpan: Span;
+  readonly kind: 'AskExpr';
+  readonly operation: string;
+  readonly operationSpan: Span;
+  readonly span: Span;
+};
+
+export type IsExpr = {
+  readonly expr: CompactExpr;
+  readonly kind: 'IsExpr';
+  readonly negated?: boolean;
+  readonly opSpan: Span;
+  readonly shape: ParamShapeRef;
+  readonly span: Span;
+};
 
 export type NameExpr = {
   readonly kind: 'NameExpr';

@@ -405,26 +405,23 @@ describe('@northtalk/compact grammar, lexing, parsing and emission', () => {
     }
   });
 
-  test('rejects unsupported Milestone 3+ syntax explicitly with no partial output', () => {
+  test('rejects unsupported Milestone 4+ syntax explicitly with no partial output', () => {
     const unsupported = [
       'on start(args) { say("hi"); }',
       'on start(args) {\n  x = args[word 0]\n}',
       'on start(args) {\n  args[0:2] = ["x"]\n}',
       'on start(args) {\n  x = args[0:2:1]\n}',
       'on start(args) {\n  x = [a for a in args]\n}',
-      'on start(args) {\n  x = args is list\n}',
       'on start(args) {\n  x = "1" as number\n}',
       'on start(args) {\n  x = "a" matches "a"\n}',
-      'use { trim } from text\non start(args) {}',
-      'shape Customer = { name: text }',
-      'private fn helper() { return 1 }',
       'on start(args) queued { say("x") }',
-      'on start(args) {\n  send other.ping()\n}',
-      'on start(args) {\n  ask clock.now()\n}',
       'on start(args) {\n  try { say("x") }\n}',
       'on start(args) {\n  match args { _ => { say("x") } }\n}',
       'on start(args) {\n  let [a] = args\n}',
-      'on start(args) {\n  set me.label = "ok"\n}',
+      'on start(args) {\n  wait all {\n    wait send other.ping()\n  }\n}',
+      'on start(args) {\n  say(wait ask clock.now())\n}',
+      'on start(args) {\n  pass\n}',
+      'on start(args) {\n  veto\n}',
     ];
 
     for (const src of unsupported) {

@@ -287,6 +287,60 @@ fn compute(x, factor = 2) {
     );
   });
 
+  test('formats Milestone 3 imports, private declarations, shapes, clauses, calls, sends, capabilities, and set idempotently', () => {
+    const input = `use { trim as tidy, upper } from text
+
+shape Customer = {
+  name: text,
+  age: number,
+  email?: text,
+  ...
+}
+private const minAge = 18
+
+on register({name, age} as customer: Customer) where age >= minAge {
+  set me.label = tidy(upper(name))
+  verdict = wait send approvals.review(customer)
+  nowVal = ask clock.now()
+  tell console.write(verdict)
+  call log(customer, at: nowVal)
+  wait 500ms
+  return verdict is text
+}
+
+on move(piece: text, from start: text, to dest: text) {
+  send board.move(piece, from: start, to: dest)
+}
+`;
+    assertIdempotent(
+      input,
+      `use { trim as tidy, upper } from text
+
+shape Customer = {
+  name: text,
+  age: number,
+  email?: text,
+  ...
+}
+private const minAge = 18
+
+on register({name, age} as customer: Customer) where age >= minAge {
+  set me.label = tidy(upper(name))
+  verdict = wait send approvals.review(customer)
+  nowVal = ask clock.now()
+  tell console.write(verdict)
+  call log(customer, at: nowVal)
+  wait 500ms
+  return verdict is text
+}
+
+on move(piece: text, from start: text, to dest: text) {
+  send board.move(piece, from: start, to: dest)
+}
+`,
+    );
+  });
+
   test('returns structured diagnostics without modifying invalid source', () => {
     const bad = 'on start(args) { say("hi"); }\n';
     const res = formatCompact(bad, { filename: 'bad.nt' });
@@ -338,6 +392,27 @@ on start(args) {
     if (watch.ok) {
       expect(watch.body).toContain('_nt_add');
       expect(watch.body).toContain('return ');
+    }
+  });
+
+  test('formats optional object, quantity, and nested optional Shapes into reparsable source', () => {
+    const input = `shape OptButton = optional object Button
+shape OptLen = optional quantity of length
+shape OptNested = optional optional text
+`;
+    const first = formatCompact(input, { filename: 'shapes.nt' });
+    expect(first.ok).toBe(true);
+    if (!first.ok) {
+      throw new Error(first.diagnostics.map(d => d.message).join('\n'));
+    }
+    expect(first.source).toBe(`shape OptButton = object Button?
+shape OptLen = quantity of length?
+shape OptNested = optional text?
+`);
+    const second = formatCompact(first.source, { filename: 'shapes.nt' });
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect(second.source).toBe(first.source);
     }
   });
 });

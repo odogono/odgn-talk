@@ -676,4 +676,170 @@ on go
 end go
 `);
   });
+
+  test('supports Milestone 3 use imports, Shapes, and custom Host Manifest Operations in LSP', () => {
+    const { server, request, notify, diagnosticsFor } = createClient();
+    const customManifest = {
+      ...sampleManifest,
+      grants: [
+        ...sampleManifest.grants,
+        {
+          name: 'api',
+          capability: 'api',
+          operations: [
+            {
+              name: 'status',
+              description: 'Returns the current API status.',
+              mode: 'immediate' as const,
+              ask: 'for' as const,
+              args: [],
+              result: 'text',
+              errors: [],
+            },
+          ],
+        },
+      ],
+    };
+    const uri = 'file:///workspace/m3.nt';
+    const src = `use { trim as tidy } from text
+
+/// A request payload.
+shape Request = {
+  body: text,
+}
+
+on handle(req: Request) {
+  status = ask api.status()
+  say(tidy(req.body) & ":" & status)
+}
+`;
+    server.configure({ manifest: customManifest });
+    notify('textDocument/didOpen', {
+      textDocument: { uri, version: 1, text: src },
+    });
+
+    expect(diagnosticsFor(uri).filter(d => d.severity === 1)).toEqual([]);
+
+    const hover = request<{ contents: { value: string } } | null>(
+      'textDocument/hover',
+      {
+        textDocument: { uri },
+        position: { line: 3, character: 8 },
+      },
+    );
+    expect(hover?.contents.value).toContain('shape Request');
+    expect(hover?.contents.value).toContain('A request payload.');
+  });
+
+  test('renames Shapes across annotations/is/nested definitions, Selector-matched call sites, and use aliases', () => {
+    const { server, request, notify } = createClient();
+    const uri = 'file:///workspace/m3-rename.nt';
+    const src = `use { trim as tidy } from text
+
+shape City = text
+shape Trip = {
+  from: City,
+}
+
+fn validate(v: City) {
+  return v is City
+}
+
+on ping(x) {
+  return tidy(x)
+}
+
+on ping(x, to dest) {
+  return dest
+}
+
+on run(c: City) {
+  r1 = call ping("hi")
+  r2 = call ping("hi", to: "there")
+  return [validate(c), r1, r2]
+}
+`;
+    server.configure({ manifest: sampleManifest });
+    notify('textDocument/didOpen', {
+      textDocument: { uri, version: 1, text: src },
+    });
+
+    // 1. Renaming `shape City` updates declaration, nested shape field, fn param, `is City`, and `on` param.
+    const renameShape = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 2, character: 7 },
+      newName: 'Town',
+    });
+    const afterShape = applyEdits(src, renameShape.changes[uri]!);
+    expect(afterShape).toContain('shape Town = text');
+    expect(afterShape).toContain('from: Town,');
+    expect(afterShape).toContain('fn validate(v: Town)');
+    expect(afterShape).toContain('return v is Town');
+    expect(afterShape).toContain('on run(c: Town)');
+
+    // 2. Renaming `on ping(x)` updates `call ping("hi")` while leaving labelled `ping:to:` untouched!
+    const renameHandler = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 11, character: 4 },
+      newName: 'echo',
+    });
+    const afterHandler = applyEdits(src, renameHandler.changes[uri]!);
+    expect(afterHandler).toContain('on echo(x)');
+    expect(afterHandler).toContain('r1 = call echo("hi")');
+    expect(afterHandler).toContain('on ping(x, to dest)');
+    expect(afterHandler).toContain('r2 = call ping("hi", to: "there")');
+
+    // 3. Go-to-definition and rename on `use { trim as tidy }` alias works!
+    const aliasDef = request<{
+      range: { start: { character: number; line: number } };
+      uri: string;
+    } | null>('textDocument/definition', {
+      textDocument: { uri },
+      position: { line: 12, character: 10 },
+    });
+    expect(aliasDef?.uri).toBe(uri);
+    expect(aliasDef?.range.start).toEqual({ line: 0, character: 14 });
+
+    const renameAlias = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 12, character: 10 },
+      newName: 'clean',
+    });
+    const afterAlias = applyEdits(src, renameAlias.changes[uri]!);
+    expect(afterAlias).toContain('use { trim as clean } from text');
+    expect(afterAlias).toContain('return clean(x)');
+  });
 });

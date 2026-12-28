@@ -15,6 +15,7 @@ export type CompactDiagnosticCode =
   | 'not a container'
   | 'reserved public name'
   | 'unexpected token'
+  | 'unknown operation'
   | 'unsupported syntax'
   | 'unterminated comment'
   | 'unterminated interpolation'

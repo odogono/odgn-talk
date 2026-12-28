@@ -1,6 +1,7 @@
 // LSP support for NorthTalk Compact (`.nt`): Unicode coordinate conversion,
 // syntax-tree and fallback token indexing for malformed drafts, diagnostics
 // mapping, completion, hover, navigation, formatting, rename and quick fixes.
+import { coreVersions } from '@northtalk/ts';
 import { builtinDocs } from '@northtalk/ts/session';
 import {
   formatCompact,
@@ -12,7 +13,9 @@ import {
   transpile,
   type CompactDiagnostic,
   type CompactExpr,
+  type CompactPattern,
   type CompactProgram,
+  type CompactShapeExpr,
   type CompactSourceMap,
   type CompactStmt,
   type LineColSpan,
@@ -116,13 +119,35 @@ export const mapGeneratedToLspRange = (
 
 // --------------------------------------------------- parsing & symbol indexing
 
+const toCompactManifestJson = (manifest: HostManifest) => ({
+  kind: 'northtalk-host-manifest',
+  version: '1',
+  language: coreVersions.language,
+  grants: [...manifest.grants.entries()].map(([name, ops]) => ({
+    name,
+    operations: [...ops.entries()].map(([opName, decl]) => ({
+      name: opName,
+      mode: decl.mode,
+      command: decl.command === true,
+      ...(decl.ask === 'for' ? { ask: 'for' } : {}),
+      ...(decl.labels?.length ? { labels: decl.labels } : {}),
+    })),
+  })),
+  libraries: manifest.libraries.map(l => ({ name: l.name })),
+  objects: manifest.objects.map(name => ({ name })),
+});
+
 export const analyzeCompactSource = (
   text: string,
   uri: string,
+  manifest?: HostManifest,
 ): CompactAnalysis => {
   const lexed = tokenize(text, { filename: uri });
   const parsed = parse(text, { filename: uri });
-  const translated = transpile(text, { filename: uri });
+  const translated = transpile(text, {
+    filename: uri,
+    ...(manifest ? { manifest: toCompactManifestJson(manifest) } : {}),
+  });
   return {
     tokens: lexed.ok ? lexed.tokens : undefined,
     program: parsed.ok ? parsed.program : undefined,
@@ -147,13 +172,16 @@ export const compactDiagnosticsToLsp = (
     severity: 1,
     code: d.code,
     source:
-      d.code === 'reserved public name' || d.code === 'duplicate declaration'
+      d.code === 'reserved public name' ||
+      d.code === 'duplicate declaration' ||
+      d.code === 'unknown operation'
         ? 'northtalk'
         : 'northtalk syntax',
     message: d.message,
   }));
 
-type SymbolKind = 'const' | 'fn' | 'local' | 'on' | 'param' | 'state';
+type SymbolKind =
+  'const' | 'fn' | 'import' | 'local' | 'on' | 'param' | 'shape' | 'state';
 
 type CompactSymbol = {
   readonly docs: readonly string[];
@@ -179,7 +207,15 @@ type CompactIndex = {
   readonly symbols: readonly CompactSymbol[];
 };
 
-const COMPACT_DECL_KEYWORDS = new Set(['on', 'fn', 'state', 'const']);
+const COMPACT_DECL_KEYWORDS = new Set([
+  'use',
+  'on',
+  'fn',
+  'state',
+  'const',
+  'shape',
+  'private',
+]);
 const COMPACT_BODY_KEYWORDS = [
   'if',
   'else',
@@ -191,12 +227,22 @@ const COMPACT_BODY_KEYWORDS = [
   'counting',
   'by',
   'in',
+  'is',
   'break',
   'continue',
   'append',
   'prepend',
   'delete',
+  'call',
+  'send',
+  'wait',
+  'ask',
+  'tell',
+  'set',
   'to',
+  'from',
+  'as',
+  'where',
   'return',
   'throw',
   'say',
@@ -212,10 +258,13 @@ const COMPACT_ALL_KEYWORDS = new Set([
   ...COMPACT_BODY_KEYWORDS,
 ]);
 const COMPACT_RENAME_FORBIDDEN = new Set([
+  'use',
   'on',
   'fn',
   'state',
   'const',
+  'shape',
+  'private',
   'if',
   'else',
   'for',
@@ -226,12 +275,22 @@ const COMPACT_RENAME_FORBIDDEN = new Set([
   'counting',
   'by',
   'in',
+  'is',
   'break',
   'continue',
   'append',
   'prepend',
   'delete',
+  'call',
+  'send',
+  'wait',
+  'ask',
+  'tell',
+  'set',
   'to',
+  'from',
+  'as',
+  'where',
   'return',
   'throw',
   'say',
@@ -242,24 +301,123 @@ const COMPACT_RENAME_FORBIDDEN = new Set([
   '_',
 ]);
 
+const patternParamLabel = (pattern: CompactPattern): string => {
+  switch (pattern.kind) {
+    case 'IdentPattern':
+      return pattern.name;
+    case 'AliasPattern':
+      return pattern.alias;
+    case 'WildcardPattern':
+      return '_';
+    case 'MapPattern':
+      return '{…}';
+    case 'ListPattern':
+      return '[…]';
+    case 'PinPattern':
+      return `^${pattern.name}`;
+    case 'LiteralPattern':
+      return '…';
+  }
+};
+
+const selectorKey = (
+  name: string,
+  labels: readonly (string | undefined)[],
+): string => {
+  const present = labels.filter((l): l is string => l !== undefined);
+  return present.length > 0 ? `${name}:${present.join(':')}:` : name;
+};
+
 const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
   const symbols: CompactSymbol[] = [];
   const occurrences: CompactOccurrence[] = [];
   const topLevel = new Map<string, CompactSymbol>();
+  const handlersBySelector = new Map<string, CompactSymbol>();
 
   for (const decl of program.declarations) {
+    if (decl.kind === 'UseDecl') {
+      for (const item of decl.items) {
+        if (item.alias && item.aliasSpan) {
+          const sym: CompactSymbol = {
+            name: item.alias,
+            kind: 'import',
+            docs: [],
+            span: {
+              start: item.aliasSpan.start.offset,
+              end: item.aliasSpan.end.offset,
+            },
+            scopeStart: 0,
+            scopeEnd: text.length,
+          };
+          symbols.push(sym);
+          if (!topLevel.has(sym.name)) {
+            topLevel.set(sym.name, sym);
+          }
+          occurrences.push({
+            name: sym.name,
+            start: sym.span.start,
+            end: sym.span.end,
+            isDeclaration: true,
+            target: sym,
+          });
+        }
+      }
+      continue;
+    }
+    if (decl.kind === 'OnDecl') {
+      const sel = selectorKey(
+        decl.name,
+        decl.params.slice(1).map(p => p.label),
+      );
+      const existing = handlersBySelector.get(sel);
+      if (existing) {
+        occurrences.push({
+          name: decl.name,
+          start: decl.nameSpan.start.offset,
+          end: decl.nameSpan.end.offset,
+          isDeclaration: true,
+          target: existing,
+        });
+        continue;
+      }
+      const sym: CompactSymbol = {
+        name: decl.name,
+        kind: 'on',
+        docs: decl.docs.map(d => d.text.trim()),
+        params: decl.params.map(p => patternParamLabel(p.pattern)),
+        span: {
+          start: decl.nameSpan.start.offset,
+          end: decl.nameSpan.end.offset,
+        },
+        scopeStart: 0,
+        scopeEnd: text.length,
+      };
+      symbols.push(sym);
+      handlersBySelector.set(sel, sym);
+      if (!topLevel.has(sym.name)) {
+        topLevel.set(sym.name, sym);
+      }
+      occurrences.push({
+        name: sym.name,
+        start: sym.span.start,
+        end: sym.span.end,
+        isDeclaration: true,
+        target: sym,
+      });
+      continue;
+    }
     const sym: CompactSymbol = {
       name: decl.name,
       kind:
         decl.kind === 'FnDecl'
           ? 'fn'
-          : decl.kind === 'OnDecl'
-            ? 'on'
+          : decl.kind === 'ShapeDecl'
+            ? 'shape'
             : decl.kind === 'StateDecl'
               ? 'state'
               : 'const',
       docs: decl.docs.map(d => d.text.trim()),
-      ...(decl.kind === 'FnDecl' || decl.kind === 'OnDecl'
+      ...(decl.kind === 'FnDecl'
         ? { params: decl.params.map(p => p.name) }
         : {}),
       span: {
@@ -281,6 +439,48 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       target: sym,
     });
   }
+
+  const recordShapeRef = (name: string, span: Span): void => {
+    const sym = topLevel.get(name);
+    if (sym && (sym.kind === 'shape' || sym.kind === 'import')) {
+      occurrences.push({
+        name,
+        start: span.start.offset,
+        end: span.end.offset,
+        isDeclaration: false,
+        target: sym,
+      });
+    }
+  };
+
+  const visitShapeExpr = (shape: CompactShapeExpr): void => {
+    switch (shape.kind) {
+      case 'ShapeUnion':
+        for (const member of shape.members) {
+          visitShapeExpr(member);
+        }
+        return;
+      case 'ShapeOptional':
+      case 'ShapeParen':
+        visitShapeExpr(shape.inner);
+        return;
+      case 'ShapeList':
+        visitShapeExpr(shape.element);
+        return;
+      case 'ShapeMap':
+        for (const field of shape.fields) {
+          visitShapeExpr(field.shape);
+        }
+        return;
+      case 'ShapeName':
+        recordShapeRef(shape.name, shape.span);
+        return;
+      case 'ShapeObject':
+      case 'ShapeQuantity':
+      case 'ShapeLiteral':
+        return;
+    }
+  };
 
   const registerLocal = (
     name: string,
@@ -339,6 +539,31 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           }
           break;
         }
+        case 'CommandCallStmt':
+        case 'SendStmt':
+        case 'AskStmt': {
+          if (
+            stmt.resultTarget &&
+            !locals.has(stmt.resultTarget.name) &&
+            !topLevel.has(stmt.resultTarget.name) &&
+            !outerNames?.has(stmt.resultTarget.name)
+          ) {
+            registerLocal(
+              stmt.resultTarget.name,
+              stmt.resultTarget.span.start.offset,
+              stmt.resultTarget.span.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          break;
+        }
+        case 'SetStmt':
+        case 'TellStmt':
+        case 'WaitStmt':
+          break;
         case 'IfStmt':
           for (const branch of stmt.branches) {
             preRegisterBodyLocals(
@@ -607,9 +832,35 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           visitExpr(arg, locals);
         }
         return;
+      case 'AskExpr':
+        for (const arg of expr.args) {
+          visitExpr(arg.expr, locals);
+        }
+        return;
+      case 'IsExpr':
+        visitExpr(expr.expr, locals);
+        recordShapeRef(expr.shape.name, expr.shape.span);
+        return;
       case 'ParenExpr':
         visitExpr(expr.expr, locals);
     }
+  };
+
+  const recordResultTarget = (
+    target: { readonly name: string; readonly span: Span } | undefined,
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    if (!target) {
+      return;
+    }
+    const sym = locals.get(target.name) ?? topLevel.get(target.name) ?? null;
+    occurrences.push({
+      name: target.name,
+      start: target.span.start.offset,
+      end: target.span.end.offset,
+      isDeclaration: sym?.span.start === target.span.start.offset,
+      target: sym,
+    });
   };
 
   const visitStmt = (
@@ -760,12 +1011,177 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           visitExpr(stmt.value, locals);
         }
         return;
+      case 'SetStmt':
+        visitExpr(stmt.value, locals);
+        visitTarget(stmt.target, locals);
+        return;
+      case 'CommandCallStmt': {
+        const sel = selectorKey(
+          stmt.name,
+          stmt.args.slice(1).map(a => a.label),
+        );
+        const handlerSym = handlersBySelector.get(sel) ?? null;
+        occurrences.push({
+          name: stmt.name,
+          start: stmt.nameSpan.start.offset,
+          end: stmt.nameSpan.end.offset,
+          isDeclaration: false,
+          target: handlerSym,
+        });
+        for (const arg of stmt.args) {
+          visitExpr(arg.expr, locals);
+        }
+        recordResultTarget(stmt.resultTarget, locals);
+        return;
+      }
+      case 'SendStmt':
+        visitExpr(stmt.receiver, locals);
+        for (const arg of stmt.args) {
+          visitExpr(arg.expr, locals);
+        }
+        recordResultTarget(stmt.resultTarget, locals);
+        return;
+      case 'AskStmt':
+        for (const arg of stmt.args) {
+          visitExpr(arg.expr, locals);
+        }
+        recordResultTarget(stmt.resultTarget, locals);
+        return;
+      case 'TellStmt':
+        for (const arg of stmt.args) {
+          visitExpr(arg.expr, locals);
+        }
+        return;
+      case 'WaitStmt':
+        visitExpr(stmt.duration, locals);
+        return;
       case 'ThrowStmt':
         visitExpr(stmt.value, locals);
     }
   };
 
+  const registerPatternParams = (
+    pattern: CompactPattern,
+    scopeStart: number,
+    scopeEnd: number,
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    switch (pattern.kind) {
+      case 'WildcardPattern':
+      case 'LiteralPattern':
+        return;
+      case 'PinPattern': {
+        const target =
+          locals.get(pattern.name) ?? topLevel.get(pattern.name) ?? null;
+        occurrences.push({
+          name: pattern.name,
+          start: pattern.nameSpan.start.offset,
+          end: pattern.nameSpan.end.offset,
+          isDeclaration: false,
+          target,
+        });
+        return;
+      }
+      case 'IdentPattern': {
+        const sym = registerLocal(
+          pattern.name,
+          pattern.span.start.offset,
+          pattern.span.end.offset,
+          scopeStart,
+          scopeEnd,
+          'param',
+          locals,
+        );
+        occurrences.push({
+          name: sym.name,
+          start: pattern.span.start.offset,
+          end: pattern.span.end.offset,
+          isDeclaration: sym.span.start === pattern.span.start.offset,
+          target: sym,
+        });
+        return;
+      }
+      case 'ListPattern':
+        for (const item of pattern.items) {
+          if (item.kind === 'RestItem') {
+            if (item.binding && item.bindingSpan) {
+              const sym = registerLocal(
+                item.binding,
+                item.bindingSpan.start.offset,
+                item.bindingSpan.end.offset,
+                scopeStart,
+                scopeEnd,
+                'param',
+                locals,
+              );
+              occurrences.push({
+                name: sym.name,
+                start: item.bindingSpan.start.offset,
+                end: item.bindingSpan.end.offset,
+                isDeclaration: sym.span.start === item.bindingSpan.start.offset,
+                target: sym,
+              });
+            }
+          } else {
+            registerPatternParams(item.pattern, scopeStart, scopeEnd, locals);
+          }
+        }
+        return;
+      case 'MapPattern':
+        for (const entry of pattern.entries) {
+          if (entry.shorthand && entry.pattern.kind === 'IdentPattern') {
+            const sym = registerLocal(
+              entry.pattern.name,
+              entry.pattern.span.start.offset,
+              entry.pattern.span.end.offset,
+              scopeStart,
+              scopeEnd,
+              'param',
+              locals,
+            );
+            occurrences.push({
+              name: sym.name,
+              start: entry.pattern.span.start.offset,
+              end: entry.pattern.span.end.offset,
+              isDeclaration: sym.span.start === entry.pattern.span.start.offset,
+              shorthandKey: entry.key,
+              target: sym,
+            });
+          } else {
+            registerPatternParams(entry.pattern, scopeStart, scopeEnd, locals);
+          }
+        }
+        return;
+      case 'AliasPattern': {
+        registerPatternParams(pattern.pattern, scopeStart, scopeEnd, locals);
+        const sym = registerLocal(
+          pattern.alias,
+          pattern.aliasSpan.start.offset,
+          pattern.aliasSpan.end.offset,
+          scopeStart,
+          scopeEnd,
+          'param',
+          locals,
+        );
+        occurrences.push({
+          name: sym.name,
+          start: pattern.aliasSpan.start.offset,
+          end: pattern.aliasSpan.end.offset,
+          isDeclaration: sym.span.start === pattern.aliasSpan.start.offset,
+          target: sym,
+        });
+      }
+    }
+  };
+
   for (const decl of program.declarations) {
+    if (decl.kind === 'UseDecl') {
+      continue;
+    }
+    if (decl.kind === 'ShapeDecl') {
+      visitShapeExpr(decl.shape);
+      continue;
+    }
     if (decl.kind === 'StateDecl' || decl.kind === 'ConstDecl') {
       if (decl.init) {
         visitExpr(decl.init, new Map());
@@ -773,26 +1189,46 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       continue;
     }
     const locals = new Map<string, CompactSymbol>();
-    for (const param of decl.params) {
-      if (param.default) {
-        visitExpr(param.default, new Map());
+    if (decl.kind === 'OnDecl') {
+      for (const param of decl.params) {
+        registerPatternParams(
+          param.pattern,
+          decl.span.start.offset,
+          decl.span.end.offset,
+          locals,
+        );
+        if (param.shape) {
+          recordShapeRef(param.shape.name, param.shape.span);
+        }
       }
-      const sym = registerLocal(
-        param.name,
-        param.span.start.offset,
-        param.span.end.offset,
-        decl.span.start.offset,
-        decl.span.end.offset,
-        'param',
-        locals,
-      );
-      occurrences.push({
-        name: sym.name,
-        start: sym.span.start,
-        end: sym.span.end,
-        isDeclaration: true,
-        target: sym,
-      });
+      if (decl.guard) {
+        visitExpr(decl.guard, locals);
+      }
+    } else {
+      for (const param of decl.params) {
+        if (param.shape) {
+          recordShapeRef(param.shape.name, param.shape.span);
+        }
+        if (param.default) {
+          visitExpr(param.default, new Map());
+        }
+        const sym = registerLocal(
+          param.name,
+          param.span.start.offset,
+          param.span.end.offset,
+          decl.span.start.offset,
+          decl.span.end.offset,
+          'param',
+          locals,
+        );
+        occurrences.push({
+          name: sym.name,
+          start: sym.span.start,
+          end: sym.span.end,
+          isDeclaration: true,
+          target: sym,
+        });
+      }
     }
     preRegisterBodyLocals(
       decl.body,
@@ -969,6 +1405,8 @@ const hasCompactScopeConflict = (
   const isTopLevel =
     target.kind === 'fn' ||
     target.kind === 'on' ||
+    target.kind === 'shape' ||
+    target.kind === 'import' ||
     target.kind === 'state' ||
     target.kind === 'const';
   if (isTopLevel) {
@@ -979,6 +1417,8 @@ const hasCompactScopeConflict = (
           s.name === newName &&
           (s.kind === 'fn' ||
             s.kind === 'on' ||
+            s.kind === 'shape' ||
+            s.kind === 'import' ||
             s.kind === 'state' ||
             s.kind === 'const'),
       )
@@ -1104,6 +1544,10 @@ const symbolHeader = (sym: CompactSymbol): string => {
       return `state ${sym.name}`;
     case 'const':
       return `const ${sym.name}`;
+    case 'shape':
+      return `shape ${sym.name}`;
+    case 'import':
+      return `import ${sym.name}`;
     case 'param':
       return `parameter ${sym.name}`;
     case 'local':
@@ -1578,6 +2022,8 @@ const renameCompactSymbol = (
   const isPublicDecl =
     target.kind === 'fn' ||
     target.kind === 'on' ||
+    target.kind === 'shape' ||
+    target.kind === 'import' ||
     target.kind === 'state' ||
     target.kind === 'const';
   if (isPublicDecl && NORTHTALK_RESERVED.has(newName)) {

@@ -5,14 +5,18 @@
 // single-line vs multi-line comma conventions. Idempotent on all valid input.
 import type {
   AssignTarget,
+  CallArg,
   CompactDecl,
   CompactExpr,
+  CompactPattern,
   CompactProgram,
+  CompactShapeExpr,
   CompactStmt,
   CountingClause,
   ForBinding,
   ListItem,
   MapEntry,
+  OnParamNode,
   ParamNode,
 } from './ast';
 import type { CompactDiagnostic } from './diagnostics';
@@ -325,19 +329,42 @@ class CompactFormatter {
     for (const doc of decl.docs) {
       out.push(`///${doc.text}`.trimEnd());
     }
+    if (decl.kind === 'UseDecl') {
+      const items = decl.items
+        .map(item => (item.alias ? `${item.name} as ${item.alias}` : item.name))
+        .join(', ');
+      out.push(`use { ${items} } from ${decl.from}`);
+      return;
+    }
+    if (decl.kind === 'ShapeDecl') {
+      const priv = decl.private ? 'private ' : '';
+      out.push(
+        `${priv}shape ${decl.name} = ${this.formatShapeExpr(decl.shape, 0)}`,
+      );
+      return;
+    }
     if (decl.kind === 'StateDecl' || decl.kind === 'ConstDecl') {
+      const priv = decl.kind === 'ConstDecl' && decl.private ? 'private ' : '';
       const keyword = decl.kind === 'StateDecl' ? 'state' : 'const';
       if (!decl.init) {
-        out.push(`${keyword} ${decl.name}`);
+        out.push(`${priv}${keyword} ${decl.name}`);
       } else {
         const init = this.formatExpr(decl.init, 0);
-        out.push(`${keyword} ${decl.name} = ${init}`);
+        out.push(`${priv}${keyword} ${decl.name} = ${init}`);
       }
       return;
     }
+    const priv = decl.private ? 'private ' : '';
     const keyword = decl.kind === 'OnDecl' ? 'on' : 'fn';
-    const params = decl.params.map(p => this.formatParam(p, 0)).join(', ');
-    const header = `${keyword} ${decl.name}(${params})`;
+    const params =
+      decl.kind === 'OnDecl'
+        ? decl.params.map(p => this.formatOnParam(p)).join(', ')
+        : decl.params.map(p => this.formatParam(p, 0)).join(', ');
+    const guard =
+      decl.kind === 'OnDecl' && decl.guard
+        ? ` where ${this.formatExpr(decl.guard, 0)}`
+        : '';
+    const header = `${priv}${keyword} ${decl.name}(${params})${guard}`;
     const hasInnerComments = this.hasCommentsIn({
       start: decl.nameSpan.end,
       end: decl.closeBraceSpan.start,
@@ -349,15 +376,137 @@ class CompactFormatter {
     out.push(`${header} {`);
     // Attach any comment on the same line as `{`.
     const openBraceLine =
-      decl.params.at(-1)?.span.end.line ?? decl.nameSpan.end.line;
+      (decl.kind === 'OnDecl' && decl.guard?.span.end.line) ||
+      decl.params.at(-1)?.span.end.line ||
+      decl.nameSpan.end.line;
     this.emitBlockBody(decl.body, openBraceLine, decl.closeBraceSpan, 0, out);
     out.push('}');
   }
 
   private formatParam(param: ParamNode, depth: number): string {
-    return param.default
-      ? `${param.name} = ${this.formatExpr(param.default, depth)}`
+    const typed = param.shape
+      ? `${param.name}: ${param.shape.name}`
       : param.name;
+    return param.default
+      ? `${typed} = ${this.formatExpr(param.default, depth)}`
+      : typed;
+  }
+
+  private formatOnParam(param: OnParamNode): string {
+    const label = param.label ? `${param.label} ` : '';
+    const pat = this.formatPattern(param.pattern);
+    const shape = param.shape ? `: ${param.shape.name}` : '';
+    return `${label}${pat}${shape}`;
+  }
+
+  private formatPattern(pattern: CompactPattern): string {
+    switch (pattern.kind) {
+      case 'WildcardPattern':
+        return '_';
+      case 'IdentPattern':
+        return pattern.name;
+      case 'PinPattern':
+        return `^${pattern.name}`;
+      case 'LiteralPattern':
+        return `${pattern.negative ? '-' : ''}${this.formatExpr(pattern.literal, 0)}`;
+      case 'ListPattern':
+        return `[${pattern.items
+          .map(item =>
+            item.kind === 'RestItem'
+              ? `...${item.binding ?? ''}`
+              : this.formatPattern(item.pattern),
+          )
+          .join(', ')}]`;
+      case 'MapPattern':
+        return `{${pattern.entries
+          .map(entry =>
+            entry.shorthand
+              ? entry.key
+              : `${this.formatMapKey(entry)}: ${this.formatPattern(entry.pattern)}`,
+          )
+          .join(', ')}}`;
+      case 'AliasPattern':
+        return `${this.formatPattern(pattern.pattern)} as ${pattern.alias}`;
+    }
+  }
+
+  private formatShapeExpr(shape: CompactShapeExpr, depth: number): string {
+    switch (shape.kind) {
+      case 'ShapeUnion':
+        return shape.members
+          .map(member => this.formatShapeExpr(member, depth))
+          .join(' | ');
+      case 'ShapeOptional': {
+        const inner = this.formatShapeExpr(shape.inner, depth);
+        if (shape.inner.kind === 'ShapeOptional') {
+          return `optional ${inner}`;
+        }
+        return shape.inner.kind === 'ShapeUnion' ? `(${inner})?` : `${inner}?`;
+      }
+      case 'ShapeList':
+        return `[${this.formatShapeExpr(shape.element, depth)}]`;
+      case 'ShapeObject':
+        return `object ${shape.objectKind}`;
+      case 'ShapeQuantity':
+        return `quantity of ${shape.unitKind}`;
+      case 'ShapeLiteral':
+        return `${shape.negative ? '-' : ''}${this.formatExpr(shape.literal, depth)}`;
+      case 'ShapeName':
+        return shape.name;
+      case 'ShapeParen':
+        return `(${this.formatShapeExpr(shape.inner, depth)})`;
+      case 'ShapeMap': {
+        if (shape.fields.length === 0 && !shape.open) {
+          return '{}';
+        }
+        const multi =
+          shape.span.start.line < shape.span.end.line ||
+          this.hasCommentsIn(shape.span);
+        if (!multi) {
+          const parts = shape.fields.map(
+            f =>
+              `${this.formatMapKey(f)}${f.optional ? '?' : ''}: ${this.formatShapeExpr(f.shape, depth)}`,
+          );
+          if (shape.open) {
+            parts.push('...');
+          }
+          return `{${parts.join(', ')}}`;
+        }
+        const itemDepth = depth + 1;
+        const lines = ['{'];
+        for (const f of shape.fields) {
+          this.emitCommentsBefore(
+            f.span.start.offset,
+            f.span.start.line,
+            itemDepth,
+            lines,
+          );
+          lines.push(
+            `${indent(itemDepth)}${this.formatMapKey(f)}${f.optional ? '?' : ''}: ${this.formatShapeExpr(f.shape, itemDepth)},`,
+          );
+        }
+        if (shape.open) {
+          lines.push(`${indent(itemDepth)}...`);
+        }
+        this.emitCommentsBefore(
+          shape.span.end.offset,
+          shape.span.end.line,
+          itemDepth,
+          lines,
+        );
+        lines.push(`${indent(depth)}}`);
+        return lines.join('\n');
+      }
+    }
+  }
+
+  private formatCallArgs(args: readonly CallArg[], depth: number): string {
+    return args
+      .map(arg => {
+        const prefix = arg.label ? `${arg.label}: ` : arg.spread ? '...' : '';
+        return `${prefix}${this.formatExpr(arg.expr, depth)}`;
+      })
+      .join(', ');
   }
 
   private formatAssignTarget(target: AssignTarget, depth: number): string {
@@ -585,6 +734,47 @@ class CompactFormatter {
         }
         return;
       }
+      case 'SetStmt': {
+        const target = this.formatAssignTarget(stmt.target, depth);
+        const value = this.formatExpr(stmt.value, depth);
+        out.push(`${pad}set ${target} = ${value}`);
+        return;
+      }
+      case 'CommandCallStmt': {
+        const lhs = stmt.resultTarget ? `${stmt.resultTarget.name} = ` : '';
+        const wait = stmt.wait ? 'wait ' : '';
+        out.push(
+          `${pad}${lhs}${wait}call ${stmt.name}(${this.formatCallArgs(stmt.args, depth)})`,
+        );
+        return;
+      }
+      case 'SendStmt': {
+        const lhs = stmt.resultTarget ? `${stmt.resultTarget.name} = ` : '';
+        const wait = stmt.wait ? 'wait ' : '';
+        const recv = this.formatExpr(stmt.receiver, depth);
+        out.push(
+          `${pad}${lhs}${wait}send ${recv}.${stmt.message}(${this.formatCallArgs(stmt.args, depth)})`,
+        );
+        return;
+      }
+      case 'AskStmt': {
+        const lhs = stmt.resultTarget ? `${stmt.resultTarget.name} = ` : '';
+        const wait = stmt.wait ? 'wait ' : '';
+        out.push(
+          `${pad}${lhs}${wait}ask ${stmt.grant}.${stmt.operation}(${this.formatCallArgs(stmt.args, depth)})`,
+        );
+        return;
+      }
+      case 'TellStmt': {
+        out.push(
+          `${pad}tell ${stmt.grant}.${stmt.operation}(${this.formatCallArgs(stmt.args, depth)})`,
+        );
+        return;
+      }
+      case 'WaitStmt': {
+        out.push(`${pad}wait ${this.formatExpr(stmt.duration, depth)}`);
+        return;
+      }
       case 'ThrowStmt': {
         const value = this.formatExpr(stmt.value, depth);
         out.push(`${pad}throw ${value}`);
@@ -726,6 +916,10 @@ class CompactFormatter {
         }
         return `${callee}${this.formatMultilineArgs(expr.args, expr.span, depth)}`;
       }
+      case 'AskExpr':
+        return `ask ${expr.grant}.${expr.operation}(${this.formatCallArgs(expr.args, depth)})`;
+      case 'IsExpr':
+        return `${this.formatExpr(expr.expr, depth)} is ${expr.negated ? 'not ' : ''}${expr.shape.name}`;
       case 'ParenExpr':
         return `(${this.formatExpr(expr.expr, depth)})`;
     }

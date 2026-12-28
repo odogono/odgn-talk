@@ -453,7 +453,11 @@ const analyze = (
     if (previous?.text === doc.text && previous.syntax === docSyntax) {
       entry = { ...previous, checks: new Map() };
     } else if (compactMode) {
-      const compact = analyzeCompactSource(doc.text, uri);
+      const compact = analyzeCompactSource(
+        doc.text,
+        uri,
+        manifest ?? undefined,
+      );
       entry = {
         text: doc.text,
         syntax: 'compact',
