@@ -83,10 +83,12 @@ messaging and Host Capabilities through the TS `northtalk` CLI
   - Debugger: source-mapped breakpoints, stepping, stack frames, frame-scoped Compact watches (`transpileExpression` + `frameLocalRenames`), hidden synthetic temporaries (`syntheticLocals` / `localRenames` / `bodyLocalRenames`), Fix-and-Continue reload, `ReplayDebugger` `sourceMaps`, saved-session pairing (Hosts must persist the authored `.nt` source and `CompactSourceMap` alongside a Core save because comment-only edits keep generated `.talk` bytes identical while shifting authored lines), and raw Trace preservation in `@northtalk/tooling/debug`, `@northtalk/tooling/compact-debug`, and `northtalk debug`.
   - Folio: per-source persisted `scriptSyntax` / `syntax` (format 13, including Groups), Code Browser selector, and source-mapped Play/Debug/Test Runner integration in `tooling/creative`.
 - **Explicitly rejected (Milestones 4–5):** semicolons (`;`), slice writes
-  (`xs[0:2] = …`, deferred pending specification) and stepped slices, chunk
-  selectors (`x[word 0]`), comprehensions, `as` / `matches`, `match`, `let`,
-  handler modifiers (`queued`, `dropping`, `replacing`, `deciding`, `during`),
-  `pass`, `veto`, `try` / `catch` / `finally` / `offer` / `recover` / `choose`,
+  (`xs[0:2] = …`, deferred pending specification) and stepped slices, labelled
+  arguments on function calls (`f(1, to: 2)`), spread arguments outside
+  positional `send` (`call h(...xs)`, `f(...xs)`), chunk selectors
+  (`x[word 0]`), comprehensions, `as` / `matches`, `match`, `let`, handler
+  modifiers (`queued`, `dropping`, `replacing`, `deciding`, `during`), `pass`,
+  `veto`, `try` / `catch` / `finally` / `offer` / `recover` / `choose`,
   `wait for`, Joins and `timeout` blocks.
 - **Safety bounds:** input byte size, token count, nesting depth, AST node
   count, output byte size and output expansion ratio are bounded before runtime
@@ -97,13 +99,17 @@ messaging and Host Capabilities through the TS `northtalk` CLI
 Compact uses built-in Standard Capability declarations from
 `spec/data/stdlib.toml` (`clock`, `calendar`, `locale`, `timer`, `console`,
 `store`, `sqlite`, `user`, `http`, `peer`) to select `ask … for` vs `ask … to`
-per ADR 0185. For Host-defined Capabilities, pass the Host Manifest (or a
-minimal `{ grants: [...] }` manifest) to `transpile(source, { filename, manifest })`:
+per ADR 0185. For Host-defined Capabilities, pass a Host Manifest (`kind`,
+`version`, `language`, and `grants`) to `transpile(source, { filename, manifest })`:
 
 ```ts
-import { resolveOperation, transpile } from '@northtalk/compact';
+import { coreVersions } from '@northtalk/ts';
+import { transpile } from '@northtalk/compact';
 
 const manifest = {
+  kind: 'northtalk-host-manifest',
+  version: '1',
+  language: coreVersions.language,
   grants: [
     {
       name: 'api',
@@ -117,6 +123,12 @@ const manifest = {
 
 const result = transpile(source, { filename: 'client.nt', manifest });
 ```
+
+- **CLI and Folio manifest scope:** `northtalk transpile --manifest <file>`
+  and the LSP propagate a Host Manifest to `transpile`. `northtalk script.nt`,
+  `northtalk debug`, and Folio currently pass no manifest to `transpile`, so
+  Host-defined Grants outside the Standard Capabilities fail there with
+  `unknown operation` unless precompiled with `northtalk transpile --manifest`.
 
 - **Conflict policy:** If a manifest declares a Grant with the same name as a
   Standard Capability, the manifest declaration completely shadows that

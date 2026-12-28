@@ -525,4 +525,88 @@ on click() {
     expect(dupResult.at.line).toBe(4);
     expect(dupResult.problems[0]).toContain('line 4:');
   });
+
+  test('PlayHost runs Milestone 3 Compact set and send between Folio elements', () => {
+    const editor = new StackEditor(createProject('Compact M3 Folio'));
+    const senderScript = `on click() {
+  set me.label = "Sent"
+  send receiverBtn.updateLabel("Delivered")
+}
+`;
+    const receiverScript = `on updateLabel(next) {
+  set me.label = next
+}
+`;
+    editor.edit(({ tree }) => {
+      const page = tree.project.pages[0]!;
+      tree.insert(page, {
+        ...createElement('button', 'senderBtn'),
+        label: 'Send',
+        left: 10,
+        top: 10,
+        width: 100,
+        height: 32,
+      });
+      const sender = tree.project.pages[0]!.elements[0]!;
+      tree.setScript(sender, senderScript);
+      tree.setScriptSyntax(sender, 'compact');
+
+      tree.insert(page, {
+        ...createElement('button', 'receiverBtn'),
+        label: 'Waiting',
+        left: 120,
+        top: 10,
+        width: 120,
+        height: 32,
+      });
+      const receiver = tree.project.pages[0]!.elements[1]!;
+      tree.setScript(receiver, receiverScript);
+      tree.setScriptSyntax(receiver, 'compact');
+    });
+
+    const events: PlayResponse[] = [];
+    const { scheduler, drain } = createScheduler();
+    let now = 1_000_000n;
+    const host = new PlayHost(reply => events.push(reply.response), {
+      scheduler,
+      now: () => (now += 1000n),
+    });
+
+    let reqId = 1;
+    const dispatch = (request: PlayRequest) => {
+      host.receive({ id: reqId++, request });
+      drain();
+    };
+
+    dispatch({
+      kind: 'open',
+      session: 1,
+      project: thaw<Project>(editor.snapshot()),
+      pageIndex: 0,
+      seed: 1n,
+    });
+    dispatch({
+      kind: 'send',
+      session: 1,
+      pageIndex: 0,
+      target: 'senderBtn',
+      message: 'click',
+    });
+
+    const lastView = [...events]
+      .reverse()
+      .find(
+        (e): e is Extract<PlayResponse, { kind: 'view' }> => e.kind === 'view',
+      );
+    expect(lastView).toBeDefined();
+    expect(lastView!.problems).toEqual([]);
+    const senderEl = lastView!.elements.find(
+      e => e.element.name === 'senderBtn',
+    )?.element;
+    const receiverEl = lastView!.elements.find(
+      e => e.element.name === 'receiverBtn',
+    )?.element;
+    expect(senderEl?.kind === 'button' && senderEl.label).toBe('Sent');
+    expect(receiverEl?.kind === 'button' && receiverEl.label).toBe('Delivered');
+  });
 });

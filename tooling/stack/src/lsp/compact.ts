@@ -15,6 +15,7 @@ import {
   type CompactExpr,
   type CompactPattern,
   type CompactProgram,
+  type CompactShapeExpr,
   type CompactSourceMap,
   type CompactStmt,
   type LineColSpan,
@@ -179,7 +180,8 @@ export const compactDiagnosticsToLsp = (
     message: d.message,
   }));
 
-type SymbolKind = 'const' | 'fn' | 'local' | 'on' | 'param' | 'shape' | 'state';
+type SymbolKind =
+  'const' | 'fn' | 'import' | 'local' | 'on' | 'param' | 'shape' | 'state';
 
 type CompactSymbol = {
   readonly docs: readonly string[];
@@ -318,13 +320,90 @@ const patternParamLabel = (pattern: CompactPattern): string => {
   }
 };
 
+const selectorKey = (
+  name: string,
+  labels: readonly (string | undefined)[],
+): string => {
+  const present = labels.filter((l): l is string => l !== undefined);
+  return present.length > 0 ? `${name}:${present.join(':')}:` : name;
+};
+
 const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
   const symbols: CompactSymbol[] = [];
   const occurrences: CompactOccurrence[] = [];
   const topLevel = new Map<string, CompactSymbol>();
+  const handlersBySelector = new Map<string, CompactSymbol>();
 
   for (const decl of program.declarations) {
     if (decl.kind === 'UseDecl') {
+      for (const item of decl.items) {
+        if (item.alias && item.aliasSpan) {
+          const sym: CompactSymbol = {
+            name: item.alias,
+            kind: 'import',
+            docs: [],
+            span: {
+              start: item.aliasSpan.start.offset,
+              end: item.aliasSpan.end.offset,
+            },
+            scopeStart: 0,
+            scopeEnd: text.length,
+          };
+          symbols.push(sym);
+          if (!topLevel.has(sym.name)) {
+            topLevel.set(sym.name, sym);
+          }
+          occurrences.push({
+            name: sym.name,
+            start: sym.span.start,
+            end: sym.span.end,
+            isDeclaration: true,
+            target: sym,
+          });
+        }
+      }
+      continue;
+    }
+    if (decl.kind === 'OnDecl') {
+      const sel = selectorKey(
+        decl.name,
+        decl.params.slice(1).map(p => p.label),
+      );
+      const existing = handlersBySelector.get(sel);
+      if (existing) {
+        occurrences.push({
+          name: decl.name,
+          start: decl.nameSpan.start.offset,
+          end: decl.nameSpan.end.offset,
+          isDeclaration: true,
+          target: existing,
+        });
+        continue;
+      }
+      const sym: CompactSymbol = {
+        name: decl.name,
+        kind: 'on',
+        docs: decl.docs.map(d => d.text.trim()),
+        params: decl.params.map(p => patternParamLabel(p.pattern)),
+        span: {
+          start: decl.nameSpan.start.offset,
+          end: decl.nameSpan.end.offset,
+        },
+        scopeStart: 0,
+        scopeEnd: text.length,
+      };
+      symbols.push(sym);
+      handlersBySelector.set(sel, sym);
+      if (!topLevel.has(sym.name)) {
+        topLevel.set(sym.name, sym);
+      }
+      occurrences.push({
+        name: sym.name,
+        start: sym.span.start,
+        end: sym.span.end,
+        isDeclaration: true,
+        target: sym,
+      });
       continue;
     }
     const sym: CompactSymbol = {
@@ -332,19 +411,15 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       kind:
         decl.kind === 'FnDecl'
           ? 'fn'
-          : decl.kind === 'OnDecl'
-            ? 'on'
-            : decl.kind === 'ShapeDecl'
-              ? 'shape'
-              : decl.kind === 'StateDecl'
-                ? 'state'
-                : 'const',
+          : decl.kind === 'ShapeDecl'
+            ? 'shape'
+            : decl.kind === 'StateDecl'
+              ? 'state'
+              : 'const',
       docs: decl.docs.map(d => d.text.trim()),
       ...(decl.kind === 'FnDecl'
         ? { params: decl.params.map(p => p.name) }
-        : decl.kind === 'OnDecl'
-          ? { params: decl.params.map(p => patternParamLabel(p.pattern)) }
-          : {}),
+        : {}),
       span: {
         start: decl.nameSpan.start.offset,
         end: decl.nameSpan.end.offset,
@@ -364,6 +439,48 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       target: sym,
     });
   }
+
+  const recordShapeRef = (name: string, span: Span): void => {
+    const sym = topLevel.get(name);
+    if (sym && (sym.kind === 'shape' || sym.kind === 'import')) {
+      occurrences.push({
+        name,
+        start: span.start.offset,
+        end: span.end.offset,
+        isDeclaration: false,
+        target: sym,
+      });
+    }
+  };
+
+  const visitShapeExpr = (shape: CompactShapeExpr): void => {
+    switch (shape.kind) {
+      case 'ShapeUnion':
+        for (const member of shape.members) {
+          visitShapeExpr(member);
+        }
+        return;
+      case 'ShapeOptional':
+      case 'ShapeParen':
+        visitShapeExpr(shape.inner);
+        return;
+      case 'ShapeList':
+        visitShapeExpr(shape.element);
+        return;
+      case 'ShapeMap':
+        for (const field of shape.fields) {
+          visitShapeExpr(field.shape);
+        }
+        return;
+      case 'ShapeName':
+        recordShapeRef(shape.name, shape.span);
+        return;
+      case 'ShapeObject':
+      case 'ShapeQuantity':
+      case 'ShapeLiteral':
+        return;
+    }
+  };
 
   const registerLocal = (
     name: string,
@@ -722,10 +839,28 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         return;
       case 'IsExpr':
         visitExpr(expr.expr, locals);
+        recordShapeRef(expr.shape.name, expr.shape.span);
         return;
       case 'ParenExpr':
         visitExpr(expr.expr, locals);
     }
+  };
+
+  const recordResultTarget = (
+    target: { readonly name: string; readonly span: Span } | undefined,
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    if (!target) {
+      return;
+    }
+    const sym = locals.get(target.name) ?? topLevel.get(target.name) ?? null;
+    occurrences.push({
+      name: target.name,
+      start: target.span.start.offset,
+      end: target.span.end.offset,
+      isDeclaration: sym?.span.start === target.span.start.offset,
+      target: sym,
+    });
   };
 
   const visitStmt = (
@@ -880,63 +1015,37 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         visitExpr(stmt.value, locals);
         visitTarget(stmt.target, locals);
         return;
-      case 'CommandCallStmt':
+      case 'CommandCallStmt': {
+        const sel = selectorKey(
+          stmt.name,
+          stmt.args.slice(1).map(a => a.label),
+        );
+        const handlerSym = handlersBySelector.get(sel) ?? null;
+        occurrences.push({
+          name: stmt.name,
+          start: stmt.nameSpan.start.offset,
+          end: stmt.nameSpan.end.offset,
+          isDeclaration: false,
+          target: handlerSym,
+        });
         for (const arg of stmt.args) {
           visitExpr(arg.expr, locals);
         }
-        if (stmt.resultTarget) {
-          const sym =
-            locals.get(stmt.resultTarget.name) ??
-            topLevel.get(stmt.resultTarget.name) ??
-            null;
-          occurrences.push({
-            name: stmt.resultTarget.name,
-            start: stmt.resultTarget.span.start.offset,
-            end: stmt.resultTarget.span.end.offset,
-            isDeclaration:
-              sym?.span.start === stmt.resultTarget.span.start.offset,
-            target: sym,
-          });
-        }
+        recordResultTarget(stmt.resultTarget, locals);
         return;
+      }
       case 'SendStmt':
         visitExpr(stmt.receiver, locals);
         for (const arg of stmt.args) {
           visitExpr(arg.expr, locals);
         }
-        if (stmt.resultTarget) {
-          const sym =
-            locals.get(stmt.resultTarget.name) ??
-            topLevel.get(stmt.resultTarget.name) ??
-            null;
-          occurrences.push({
-            name: stmt.resultTarget.name,
-            start: stmt.resultTarget.span.start.offset,
-            end: stmt.resultTarget.span.end.offset,
-            isDeclaration:
-              sym?.span.start === stmt.resultTarget.span.start.offset,
-            target: sym,
-          });
-        }
+        recordResultTarget(stmt.resultTarget, locals);
         return;
       case 'AskStmt':
         for (const arg of stmt.args) {
           visitExpr(arg.expr, locals);
         }
-        if (stmt.resultTarget) {
-          const sym =
-            locals.get(stmt.resultTarget.name) ??
-            topLevel.get(stmt.resultTarget.name) ??
-            null;
-          occurrences.push({
-            name: stmt.resultTarget.name,
-            start: stmt.resultTarget.span.start.offset,
-            end: stmt.resultTarget.span.end.offset,
-            isDeclaration:
-              sym?.span.start === stmt.resultTarget.span.start.offset,
-            target: sym,
-          });
-        }
+        recordResultTarget(stmt.resultTarget, locals);
         return;
       case 'TellStmt':
         for (const arg of stmt.args) {
@@ -1066,7 +1175,11 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
   };
 
   for (const decl of program.declarations) {
-    if (decl.kind === 'UseDecl' || decl.kind === 'ShapeDecl') {
+    if (decl.kind === 'UseDecl') {
+      continue;
+    }
+    if (decl.kind === 'ShapeDecl') {
+      visitShapeExpr(decl.shape);
       continue;
     }
     if (decl.kind === 'StateDecl' || decl.kind === 'ConstDecl') {
@@ -1084,12 +1197,18 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           decl.span.end.offset,
           locals,
         );
+        if (param.shape) {
+          recordShapeRef(param.shape.name, param.shape.span);
+        }
       }
       if (decl.guard) {
         visitExpr(decl.guard, locals);
       }
     } else {
       for (const param of decl.params) {
+        if (param.shape) {
+          recordShapeRef(param.shape.name, param.shape.span);
+        }
         if (param.default) {
           visitExpr(param.default, new Map());
         }
@@ -1286,6 +1405,8 @@ const hasCompactScopeConflict = (
   const isTopLevel =
     target.kind === 'fn' ||
     target.kind === 'on' ||
+    target.kind === 'shape' ||
+    target.kind === 'import' ||
     target.kind === 'state' ||
     target.kind === 'const';
   if (isTopLevel) {
@@ -1296,6 +1417,8 @@ const hasCompactScopeConflict = (
           s.name === newName &&
           (s.kind === 'fn' ||
             s.kind === 'on' ||
+            s.kind === 'shape' ||
+            s.kind === 'import' ||
             s.kind === 'state' ||
             s.kind === 'const'),
       )
@@ -1423,6 +1546,8 @@ const symbolHeader = (sym: CompactSymbol): string => {
       return `const ${sym.name}`;
     case 'shape':
       return `shape ${sym.name}`;
+    case 'import':
+      return `import ${sym.name}`;
     case 'param':
       return `parameter ${sym.name}`;
     case 'local':
@@ -1897,6 +2022,8 @@ const renameCompactSymbol = (
   const isPublicDecl =
     target.kind === 'fn' ||
     target.kind === 'on' ||
+    target.kind === 'shape' ||
+    target.kind === 'import' ||
     target.kind === 'state' ||
     target.kind === 'const';
   if (isPublicDecl && NORTHTALK_RESERVED.has(newName)) {

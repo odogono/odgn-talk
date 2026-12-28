@@ -38,6 +38,7 @@ import {
   type CompactDiagnosticCode,
 } from './diagnostics';
 import { tokenize, type Token } from './lexer';
+import { isValidArgumentLabel, NORTHTALK_RESERVED } from './names';
 import { resolveLimits, type TranspileLimits } from './limits';
 import { mergeSpans, type Span } from './source';
 import { validateUnitSpelling } from './units';
@@ -552,6 +553,20 @@ class Parser {
       this.bumpNode(span);
       return { kind: 'ShapeList', element, span };
     }
+
+    let term = this.parseShapePrimary();
+    if (this.peek().kind === 'op' && this.peek().value === '?') {
+      const qTok = this.advance();
+      const span = mergeSpans(term.span, qTok.span);
+      this.bumpNode(span);
+      term = { kind: 'ShapeOptional', inner: term, span };
+    }
+    return term;
+  }
+
+  private parseShapePrimary(): CompactShapeExpr {
+    const tok = this.peek();
+
     if (tok.kind === 'ident' && tok.value === 'object') {
       if (this.peek(1).kind === 'ident' && this.peek(1).value === 'of') {
         const kw = this.advance();
@@ -600,19 +615,6 @@ class Parser {
         span,
       };
     }
-
-    let term = this.parseShapePrimary();
-    while (this.peek().kind === 'op' && this.peek().value === '?') {
-      const qTok = this.advance();
-      const span = mergeSpans(term.span, qTok.span);
-      this.bumpNode(span);
-      term = { kind: 'ShapeOptional', inner: term, span };
-    }
-    return term;
-  }
-
-  private parseShapePrimary(): CompactShapeExpr {
-    const tok = this.peek();
 
     if (tok.kind === 'op' && tok.value === '(') {
       const open = this.advance();
@@ -1140,6 +1142,13 @@ class Parser {
         !(next.kind === 'ident' && next.value === 'as') &&
         this.startsPattern(next)
       ) {
+        if (!isValidArgumentLabel(cur.value)) {
+          this.fail(
+            'unexpected token',
+            `'${cur.value}' is a reserved word and cannot be used as an argument label`,
+            cur.span,
+          );
+        }
         this.advance();
         label = cur.value;
         labelSpan = cur.span;
@@ -1764,7 +1773,7 @@ class Parser {
       if (cur.kind === 'SliceExpr') {
         this.fail(
           'unsupported syntax',
-          'slice writes are not supported in Milestone 2; slice targets are read-only pending slice-write specification',
+          'slice writes are not supported in Milestone 3; slice targets are read-only pending slice-write specification',
           cur.bracketSpan,
         );
       }
@@ -1845,6 +1854,13 @@ class Parser {
           }
           const lbl = this.advance();
           this.advance(); // ':'
+          if (!isValidArgumentLabel(lbl.value)) {
+            this.fail(
+              'unexpected token',
+              `'${lbl.value}' is a reserved word and cannot be used as an argument label`,
+              lbl.span,
+            );
+          }
           label = lbl.value;
           labelSpan = lbl.span;
           this.skipNewlines();
@@ -1916,6 +1932,13 @@ class Parser {
   ): CompactStmt {
     const kw = this.advance(); // 'call'
     const nameTok = this.expectIdent('handler name');
+    if (NORTHTALK_RESERVED.has(nameTok.value)) {
+      this.fail(
+        'reserved public name',
+        `'${nameTok.value}' is a reserved NorthTalk word and cannot name a handler`,
+        nameTok.span,
+      );
+    }
     const { args, closeSpan } = this.parseCallArgs({
       allowLabels: true,
       allowSpread: false,

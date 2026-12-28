@@ -394,4 +394,25 @@ on start(args) {
       expect(watch.body).toContain('return ');
     }
   });
+
+  test('formats optional object, quantity, and nested optional Shapes into reparsable source', () => {
+    const input = `shape OptButton = optional object Button
+shape OptLen = optional quantity of length
+shape OptNested = optional optional text
+`;
+    const first = formatCompact(input, { filename: 'shapes.nt' });
+    expect(first.ok).toBe(true);
+    if (!first.ok) {
+      throw new Error(first.diagnostics.map(d => d.message).join('\n'));
+    }
+    expect(first.source).toBe(`shape OptButton = object Button?
+shape OptLen = quantity of length?
+shape OptNested = optional text?
+`);
+    const second = formatCompact(first.source, { filename: 'shapes.nt' });
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect(second.source).toBe(first.source);
+    }
+  });
 });

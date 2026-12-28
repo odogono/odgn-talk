@@ -18,6 +18,23 @@ export const NORTHTALK_RESERVED: ReadonlySet<string> = new Set(
   grammar.reserved,
 );
 
+const LABEL_RESERVED: ReadonlySet<string> = new Set(grammar.labels.reserved);
+const LABEL_EXCLUDED: ReadonlySet<string> = new Set(grammar.labels.excluded);
+// Infix word operators that NorthTalk's expression parser consumes after a
+// preceding argument instead of ending the argument at a label.
+const LABEL_OPERATOR_WORDS: ReadonlySet<string> = new Set([
+  'contains',
+  'div',
+  'matches',
+  'mod',
+]);
+
+/** Returns true when `word` is a valid NorthTalk Argument Label (ADR 0055/0190). */
+export const isValidArgumentLabel = (word: string): boolean =>
+  (!NORTHTALK_RESERVED.has(word) || LABEL_RESERVED.has(word)) &&
+  !LABEL_EXCLUDED.has(word) &&
+  !LABEL_OPERATOR_WORDS.has(word);
+
 const SUGGESTIONS: Readonly<Record<string, string>> = {
   add: 'addValue',
   delete: 'remove',
@@ -482,6 +499,7 @@ export const checkPublicNames = (
 export class BodyNameAllocator {
   private readonly localRenames = new Map<string, string>();
   private readonly syntheticNames: string[] = [];
+  private readonly clearableSyntheticNames: string[] = [];
   private tempCounter = 0;
 
   constructor(
@@ -532,12 +550,15 @@ export class BodyNameAllocator {
   }
 
   /** Allocates a fresh temporary variable name guaranteed not to collide with any user name. */
-  freshTemp(hint?: string): string {
+  freshTemp(hint?: string, clearable = true): string {
     const base = hint
       ? `_nt_${hint}_${this.tempCounter++}`
       : `_nt_${this.tempCounter++}`;
     const name = this.claimFresh(base);
     this.syntheticNames.push(name);
+    if (clearable) {
+      this.clearableSyntheticNames.push(name);
+    }
     return name;
   }
 
@@ -553,6 +574,11 @@ export class BodyNameAllocator {
   /** Synthetic temporary names allocated in this body. */
   getSyntheticNames(): readonly string[] {
     return this.syntheticNames;
+  }
+
+  /** Writable body-local synthetic temporaries that may be cleared to `nothing` before suspension. */
+  getClearableSyntheticNames(): readonly string[] {
+    return this.clearableSyntheticNames;
   }
 
   private claimFresh(base: string): string {

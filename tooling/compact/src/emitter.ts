@@ -219,6 +219,159 @@ const isTriviallyPure = (expr: CompactExpr): boolean =>
   expr.kind === 'NothingExpr' ||
   expr.kind === 'StringExpr';
 
+const isStaticAskLiteral = (expr: CompactExpr): boolean =>
+  isTriviallyPure(expr) ||
+  (expr.kind === 'UnaryExpr' &&
+    expr.op === '-' &&
+    expr.operand.kind === 'NumberExpr');
+
+const endsWithBareNumber = (
+  expr: CompactExpr,
+  overrides: ReadonlyMap<CompactExpr, string>,
+): boolean => {
+  if (overrides.has(expr)) {
+    return false;
+  }
+  switch (expr.kind) {
+    case 'NumberExpr':
+      return expr.unit === undefined;
+    case 'UnaryExpr':
+      return endsWithBareNumber(expr.operand, overrides);
+    case 'BinaryExpr':
+      return endsWithBareNumber(expr.right, overrides);
+    case 'RangeExpr':
+      return endsWithBareNumber(expr.end, overrides);
+    case 'TernaryExpr':
+      return endsWithBareNumber(expr.elseExpr, overrides);
+    default:
+      return false;
+  }
+};
+
+const startsWithOptionalShape = (shape: CompactShapeExpr): boolean => {
+  if (shape.kind === 'ShapeOptional') {
+    return true;
+  }
+  if (shape.kind === 'ShapeUnion') {
+    return (
+      shape.members.length > 0 && startsWithOptionalShape(shape.members[0]!)
+    );
+  }
+  return false;
+};
+
+const isPureMemberChain = (expr: CompactExpr, maxDepth = 4): boolean => {
+  if (maxDepth < 0) {
+    return false;
+  }
+  if (expr.kind === 'NameExpr') {
+    return true;
+  }
+  if (expr.kind === 'MemberExpr' && !expr.optional) {
+    return isPureMemberChain(expr.target, maxDepth - 1);
+  }
+  return false;
+};
+
+const collectActiveOverrides = (
+  exprs: readonly CompactExpr[],
+  overrides: ReadonlyMap<CompactExpr, string>,
+  indexSeqTemps: WeakMap<IndexExpr, string>,
+): Set<string> => {
+  const keep = new Set<string>();
+  const visit = (expr: CompactExpr): void => {
+    const ov = overrides.get(expr);
+    if (ov !== undefined) {
+      keep.add(ov);
+      return;
+    }
+    switch (expr.kind) {
+      case 'NameExpr':
+      case 'NumberExpr':
+      case 'BoolExpr':
+      case 'NothingExpr':
+      case 'StringExpr':
+      case 'LambdaExpr':
+        return;
+      case 'ParenExpr':
+        visit(expr.expr);
+        return;
+      case 'UnaryExpr':
+        visit(expr.operand);
+        return;
+      case 'BinaryExpr':
+        visit(expr.left);
+        visit(expr.right);
+        return;
+      case 'RangeExpr':
+        visit(expr.start);
+        visit(expr.end);
+        return;
+      case 'TernaryExpr':
+        visit(expr.cond);
+        visit(expr.thenExpr);
+        visit(expr.elseExpr);
+        return;
+      case 'TemplateExpr':
+        for (const part of expr.parts) {
+          if (part.kind === 'expr') {
+            visit(part.expr);
+          }
+        }
+        return;
+      case 'ListExpr':
+        for (const el of expr.elements) {
+          visit(el.expr);
+        }
+        return;
+      case 'MapExpr':
+        for (const entry of expr.entries) {
+          visit(entry.kind === 'spread' ? entry.expr : entry.value);
+        }
+        return;
+      case 'MemberExpr':
+        visit(expr.target);
+        return;
+      case 'IndexExpr': {
+        const seq = indexSeqTemps.get(expr);
+        if (seq !== undefined) {
+          keep.add(seq);
+        }
+        visit(expr.target);
+        visit(expr.index);
+        return;
+      }
+      case 'SliceExpr':
+        visit(expr.target);
+        if (expr.start) {
+          visit(expr.start);
+        }
+        if (expr.end) {
+          visit(expr.end);
+        }
+        return;
+      case 'CallExpr':
+        visit(expr.callee);
+        for (const arg of expr.args) {
+          visit(arg);
+        }
+        return;
+      case 'AskExpr':
+        for (const arg of expr.args) {
+          visit(arg.expr);
+        }
+        return;
+      case 'IsExpr':
+        visit(expr.expr);
+        return;
+    }
+  };
+  for (const expr of exprs) {
+    visit(expr);
+  }
+  return keep;
+};
+
 const isWholeExprKind = (expr: CompactExpr): boolean =>
   expr.kind === 'TernaryExpr' || expr.kind === 'LambdaExpr';
 
@@ -712,8 +865,18 @@ class Emitter {
             this.writer.write(': ');
             if (field.optional) {
               this.writer.write('optional ', field.span);
+              if (startsWithOptionalShape(field.shape)) {
+                this.emitGroupedLeadingOptionalShape(field.shape);
+              } else {
+                this.emitShapeExpr(field.shape);
+              }
+            } else if (startsWithOptionalShape(field.shape)) {
+              // Required field whose value may be `nothing`: group leading
+              // `optional` so NorthTalk does not treat the map key itself as optional.
+              this.emitGroupedLeadingOptionalShape(field.shape);
+            } else {
+              this.emitShapeExpr(field.shape);
             }
-            this.emitShapeExpr(field.shape);
           }
           if (shape.open) {
             if (shape.fields.length > 0) {
@@ -742,6 +905,30 @@ class Emitter {
           this.writer.write(')');
         });
     }
+  }
+
+  private emitGroupedLeadingOptionalShape(shape: CompactShapeExpr): void {
+    if (shape.kind === 'ShapeUnion') {
+      this.writer.withSpan(shape.span, () => {
+        for (let i = 0; i < shape.members.length; i++) {
+          if (i > 0) {
+            this.writer.write(' or ');
+          }
+          const member = shape.members[i]!;
+          if (i === 0 && startsWithOptionalShape(member)) {
+            this.emitGroupedLeadingOptionalShape(member);
+          } else {
+            this.emitShapeExpr(member);
+          }
+        }
+      });
+      return;
+    }
+    this.writer.withSpan(shape.span, () => {
+      this.writer.write('(');
+      this.emitShapeExpr(shape);
+      this.writer.write(')');
+    });
   }
 
   private emitLiteralExpr(
@@ -962,10 +1149,10 @@ class Emitter {
           }
         }
         if (decl.guard) {
-          if (this.exprNeedsPrep(decl.guard, scope)) {
+          if (!this.exprCanInlineInGuard(decl.guard, scope)) {
             this.fail(
               'unsupported syntax',
-              'dynamic indexing or slicing requiring temporary statements is not supported inside a where guard',
+              'guard expressions cannot contain slices, ask expressions, or dynamic subscripts requiring temporary statements',
               decl.guard.span,
             );
           }
@@ -1051,6 +1238,91 @@ class Emitter {
       if (kind !== 'unknown') {
         scope.knownKinds.set(stmt.target.root, kind);
       }
+    }
+  }
+
+  /** Whether an expression can be emitted inline inside a `where` guard. */
+  private exprCanInlineInGuard(expr: CompactExpr, scope: BodyScope): boolean {
+    switch (expr.kind) {
+      case 'NameExpr':
+      case 'NumberExpr':
+      case 'BoolExpr':
+      case 'NothingExpr':
+      case 'StringExpr':
+      case 'LambdaExpr':
+        return true;
+      case 'ParenExpr':
+        return this.exprCanInlineInGuard(expr.expr, scope);
+      case 'UnaryExpr':
+        return this.exprCanInlineInGuard(expr.operand, scope);
+      case 'BinaryExpr':
+        return (
+          this.exprCanInlineInGuard(expr.left, scope) &&
+          this.exprCanInlineInGuard(expr.right, scope)
+        );
+      case 'RangeExpr':
+        return (
+          this.exprCanInlineInGuard(expr.start, scope) &&
+          this.exprCanInlineInGuard(expr.end, scope)
+        );
+      case 'TernaryExpr':
+        return (
+          this.exprCanInlineInGuard(expr.cond, scope) &&
+          this.exprCanInlineInGuard(expr.thenExpr, scope) &&
+          this.exprCanInlineInGuard(expr.elseExpr, scope)
+        );
+      case 'TemplateExpr':
+        return expr.parts.every(
+          part =>
+            part.kind !== 'expr' || this.exprCanInlineInGuard(part.expr, scope),
+        );
+      case 'ListExpr':
+        return expr.elements.every(el =>
+          this.exprCanInlineInGuard(el.expr, scope),
+        );
+      case 'MapExpr':
+        return expr.entries.every(entry =>
+          this.exprCanInlineInGuard(
+            entry.kind === 'spread' ? entry.expr : entry.value,
+            scope,
+          ),
+        );
+      case 'MemberExpr':
+        return this.exprCanInlineInGuard(expr.target, scope);
+      case 'CallExpr':
+        return (
+          this.exprCanInlineInGuard(expr.callee, scope) &&
+          expr.args.every(arg => this.exprCanInlineInGuard(arg, scope))
+        );
+      case 'IsExpr':
+        return this.exprCanInlineInGuard(expr.expr, scope);
+      case 'IndexExpr': {
+        const recvKind = staticReceiverKind(expr.target, scope);
+        const stat = staticIndexInfo(expr.index);
+        if (recvKind === 'map') {
+          return (
+            isTriviallyPure(expr.index) &&
+            this.exprCanInlineInGuard(expr.target, scope)
+          );
+        }
+        if (
+          recvKind === 'list' ||
+          recvKind === 'text' ||
+          recvKind === 'range'
+        ) {
+          return stat !== null && this.exprCanInlineInGuard(expr.target, scope);
+        }
+        const pureTarget =
+          isTriviallyPure(expr.target) || isPureMemberChain(expr.target);
+        const pureIndex =
+          isTriviallyPure(expr.index) ||
+          stat !== null ||
+          isPureMemberChain(expr.index);
+        return pureTarget && pureIndex;
+      }
+      case 'AskExpr':
+      case 'SliceExpr':
+        return false;
     }
   }
 
@@ -1202,16 +1474,20 @@ class Emitter {
           expr.operation,
           expr.operationSpan,
         );
-        // Evaluate arguments in the enclosing scope and run the immediate `ask`
-        // inside an immediately-invoked lambda so the caller's `it` stays
-        // untouched while working on both TS and Zig Cores.
-        const paramNames = expr.args.map(() =>
-          scope.allocator.freshTemp('arg'),
+        // Evaluate non-literal arguments in the enclosing scope and run the
+        // immediate `ask` inside an immediately-invoked lambda so the caller's
+        // `it` stays untouched while literal arguments remain visible to the
+        // Core's static load-time Shape checks (Spec §9).
+        const paramNames: (string | null)[] = expr.args.map(arg =>
+          !overrides.has(arg.expr) && isStaticAskLiteral(arg.expr)
+            ? null
+            : scope.allocator.freshTemp('arg', false),
         );
+        const activeParams = paramNames.filter((p): p is string => p !== null);
         const resTemp = scope.allocator.freshTemp('ask');
         const innerIndent = `${indent}  `;
         const paramHeader =
-          paramNames.length > 0 ? ` ${paramNames.join(', ')}` : '';
+          activeParams.length > 0 ? ` ${activeParams.join(', ')}` : '';
         const isLabelled =
           expr.args.length > 1 && expr.args[1]!.label !== undefined;
         this.writer.write(indent);
@@ -1241,17 +1517,37 @@ class Emitter {
                     this.writer.write(', ');
                   }
                 }
-                this.writer.write(paramNames[i]!, arg.span);
+                const pName = paramNames[i];
+                if (pName !== null && pName !== undefined) {
+                  this.writer.write(pName, arg.span);
+                } else {
+                  const wrapNum =
+                    isLabelled &&
+                    i + 1 < expr.args.length &&
+                    endsWithBareNumber(arg.expr, overrides);
+                  if (wrapNum) {
+                    this.writer.write('(');
+                  }
+                  this.emitExpr(arg.expr, scope, innerIndent, overrides);
+                  if (wrapNum) {
+                    this.writer.write(')');
+                  }
+                }
               }
             }
             this.writer.write('\n');
             this.writer.write(`${innerIndent}return it\n`, expr.span, true);
             this.writer.write(`${indent}end given)(`, expr.span, true);
+            let emittedCallArg = 0;
             for (let i = 0; i < expr.args.length; i++) {
-              if (i > 0) {
+              if (paramNames[i] === null) {
+                continue;
+              }
+              if (emittedCallArg > 0) {
                 this.writer.write(', ');
               }
               this.emitExpr(expr.args[i]!.expr, scope, indent, overrides);
+              emittedCallArg++;
             }
             this.writer.write(`) into ${resTemp}\n`, expr.span, true);
           },
@@ -2088,7 +2384,30 @@ class Emitter {
       if (arg.spread) {
         this.writer.write('...', arg.spreadSpan ?? arg.span);
       }
+      const wrapNum =
+        isLabelled &&
+        i + 1 < args.length &&
+        endsWithBareNumber(arg.expr, overrides);
+      if (wrapNum) {
+        this.writer.write('(');
+      }
       this.emitCallArgExpr(arg.expr, scope, indent, overrides);
+      if (wrapNum) {
+        this.writer.write(')');
+      }
+    }
+  }
+
+  private emitClearTempsBeforeSuspension(
+    scope: BodyScope,
+    indent: string,
+    keepTemps: ReadonlySet<string>,
+    span: Span,
+  ): void {
+    for (const tmp of scope.allocator.getClearableSyntheticNames()) {
+      if (!keepTemps.has(tmp)) {
+        this.writer.write(`${indent}put nothing into ${tmp}\n`, span, true);
+      }
     }
   }
 
@@ -2099,6 +2418,14 @@ class Emitter {
   ): void {
     const overrides = new Map<CompactExpr, string>();
     this.prepareCallArgs(stmt.args, scope, indent, overrides);
+    if (stmt.wait) {
+      const keep = collectActiveOverrides(
+        stmt.args.map(a => a.expr),
+        overrides,
+        this.indexSeqTemps,
+      );
+      this.emitClearTempsBeforeSuspension(scope, indent, keep, stmt.span);
+    }
     this.writer.write(indent);
     this.writer.withSpan(stmt.span, () => {
       this.writer.write(stmt.name, stmt.nameSpan);
@@ -2120,11 +2447,15 @@ class Emitter {
 
   private emitSendStmt(stmt: SendStmt, scope: BodyScope, indent: string): void {
     const overrides = new Map<CompactExpr, string>();
-    const anyArgNeedsPrep = stmt.args.some(a =>
-      this.exprNeedsPrep(a.expr, scope),
-    );
+    // Keep bare `me` and non-state identifiers (such as Script names like
+    // `approvals`, constants, locals, or Host Objects) directly in receiver
+    // position; evaluate computed receivers and mutable `state` receivers
+    // before any arguments so receiver side effects run strictly left-to-right.
+    const isStableBareReceiver =
+      stmt.receiver.kind === 'NameExpr' &&
+      !this.stateNames.has(stmt.receiver.name);
     this.prepareExpr(stmt.receiver, scope, indent, overrides);
-    if (anyArgNeedsPrep && !isTriviallyPure(stmt.receiver)) {
+    if (!isStableBareReceiver && stmt.args.length > 0) {
       this.hoistIntoTemp(
         stmt.receiver,
         'recv',
@@ -2135,6 +2466,14 @@ class Emitter {
       );
     }
     this.prepareCallArgs(stmt.args, scope, indent, overrides);
+    if (stmt.wait) {
+      const keep = collectActiveOverrides(
+        [stmt.receiver, ...stmt.args.map(a => a.expr)],
+        overrides,
+        this.indexSeqTemps,
+      );
+      this.emitClearTempsBeforeSuspension(scope, indent, keep, stmt.span);
+    }
 
     const isLabelled =
       stmt.args.length > 1 && stmt.args[1]!.label !== undefined;
@@ -2189,6 +2528,14 @@ class Emitter {
     );
     const overrides = new Map<CompactExpr, string>();
     this.prepareCallArgs(stmt.args, scope, indent, overrides);
+    if (stmt.wait) {
+      const keep = collectActiveOverrides(
+        stmt.args.map(a => a.expr),
+        overrides,
+        this.indexSeqTemps,
+      );
+      this.emitClearTempsBeforeSuspension(scope, indent, keep, stmt.span);
+    }
     this.writer.write(indent);
     this.writer.withSpan(stmt.span, () => {
       this.writer.write('ask ', stmt.keywordSpan);
@@ -2239,6 +2586,12 @@ class Emitter {
   private emitWaitStmt(stmt: WaitStmt, scope: BodyScope, indent: string): void {
     const overrides = new Map<CompactExpr, string>();
     this.prepareExpr(stmt.duration, scope, indent, overrides);
+    const keep = collectActiveOverrides(
+      [stmt.duration],
+      overrides,
+      this.indexSeqTemps,
+    );
+    this.emitClearTempsBeforeSuspension(scope, indent, keep, stmt.span);
     this.writer.write(indent);
     this.writer.withSpan(stmt.span, () => {
       this.writer.write('wait ', stmt.keywordSpan);
@@ -2371,6 +2724,12 @@ class Emitter {
       }
       if (step.kind === 'staticSeq') {
         emitSteps(idx + 1, `item ${step.seq} of ${currentTarget}`, pad);
+        return;
+      }
+      // Step 0 of `set` always targets a Host Object property (never a sequence),
+      // so omit the `item` branch that the Core would reject as `not a container`.
+      if (idx === 0) {
+        emitSteps(1, `the (${step.keyTemp}) of ${currentTarget}`, pad);
         return;
       }
       const innerPad = `${pad}  `;
@@ -3257,7 +3616,7 @@ class Emitter {
     const counterName = stmt.counting
       ? this.resolveName(stmt.counting.name, scope)
       : stmt.indexBinding
-        ? scope.allocator.freshTemp('i')
+        ? scope.allocator.freshTemp('i', false)
         : undefined;
 
     this.writer.write(indent);
@@ -4005,6 +4364,12 @@ class Emitter {
           !expr.operand.unit
         ) {
           return `-${expr.operand.raw}`;
+        }
+        return '';
+      case 'MemberExpr':
+        if (!expr.optional && isPureMemberChain(expr)) {
+          const base = this.emitAtomicExprText(expr.target, scope, overrides);
+          return base ? `${base}'s ${expr.property}` : '';
         }
         return '';
       default:

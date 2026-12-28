@@ -88,20 +88,20 @@ ShapeAtom      ::= 'optional' ShapeAtom
                  | '[' ShapeExpr ']'
                  | 'list' 'of' ShapeTerm
                  | 'object' 'of'? Ident
-                 | 'quantity' 'of' UnitOrKind
+                 | 'quantity' 'of' Ident
                  | '{' ( ShapeField ( ',' ShapeField )* ( ',' '...' )? | '...' ) ','? '}'
                  | Number | '-' Number | String | 'true' | 'false' | 'nothing'
-                 | 'civil' 'date' | Ident
+                 | 'civil' 'date' | Unit | Ident
 ShapeField     ::= ( Ident | String ) '?'? ':' ShapeExpr
 
 OnDecl         ::= 'on' Ident '(' OnParamList? ')' ( 'where' Expr )? Block
-OnParamList    ::= OnParam ( ',' OnParam )* ','?
-OnParam        ::= ( Label )? Pattern ( ':' ParamShapeRef )?
+OnParamList    ::= OnParam ( ( ',' OnParam )* | ( ',' Label OnParam )+ ) ','?
+OnParam        ::= Pattern ( ':' ParamShapeRef )?
 Pattern        ::= PatternAtom ( 'as' Ident )?
 PatternAtom    ::= '_' | '^' Ident | Ident
                  | Number | '-' Number | String | 'true' | 'false' | 'nothing'
                  | '[' ( Pattern ( ',' Pattern )* ( ',' '...' Ident? )? | '...' Ident? ) ','? ']'
-                 | '{' ( MapPatField ( ',' MapPatField )* ( ',' '...' )? | '...' ) ','? '}'
+                 | '{' ( MapPatField ( ',' MapPatField )* )? ','? '}'
 MapPatField    ::= ( Ident | String ) ':' Pattern | Ident
 
 FnDecl         ::= 'fn' Ident '(' FnParamList? ')' Block
@@ -141,12 +141,14 @@ SetStmt        ::= 'set' SetTarget '=' Expr
 SetTarget      ::= Ident ( '.' Ident | '[' Expr ']' )+
 WaitStmt       ::= 'wait' Expr
 CommandCallStmt ::= ( Ident '=' )? 'wait'? 'call' Ident '(' CallArgList? ')'
-SendStmt       ::= ( Ident '=' )? 'wait'? 'send' SendReceiver '.' Ident '(' CallArgList? ')'
+SendStmt       ::= ( Ident '=' )? 'wait'? 'send' SendReceiver '.' Ident '(' SendArgList? ')'
 SendReceiver   ::= Primary ( '.' Ident | '[' Expr ']' | '(' ExprList? ')' )*
 AskStmt        ::= ( Ident '=' )? 'wait'? 'ask' Ident '.' Ident '(' CallArgList? ')'
 TellStmt       ::= 'tell' Ident '.' Ident '(' CallArgList? ')'
-CallArgList    ::= CallArg ( ',' CallArg )* ','?
-CallArg        ::= '...' Expr | ( Ident ':' )? Expr
+CallArgList    ::= Expr ( ( ',' Expr )* | ( ',' Label ':' Expr )+ ) ','?
+SendArgList    ::= SendItem ( ',' SendItem )* ','?
+                 | Expr ( ',' Label ':' Expr )+ ','?
+SendItem       ::= '...'? Expr
 
 IfStmt         ::= 'if' Expr Block ( 'else' 'if' Expr Block )* ( 'else' Block )?
 ForStmt        ::= 'for' ( Ident ',' )? ForBinding 'in' Expr ( 'by' Expr )? Counting? Block
@@ -331,17 +333,27 @@ Notes on precedence and grouping:
   and `private use` are syntax errors). Both `.nt` and `.talk` Libraries and
   Scripts can import and call each other transparently.
 - `shape Name = ShapeExpr` emits `shape Name is <ShapeExpr>`. Optional fields
-  (`email?: text`) emit `email: optional text`; unions (`a | b`) emit `a or b`;
-  lists (`[T]`) emit `list of T`; objects (`object Button` / `object of Button`)
-  emit `object of Button`; quantities (`quantity of length` / `quantity of m/s^2`)
-  emit `quantity of …`; open maps end with `...`.
+  (`email?: text`) emit `email: optional text`, while required fields whose
+  value may be `nothing` (`value: text?`) emit `value: (optional text)` so the
+  key stays required; unions (`a | b`) emit `a or b`; lists (`[T]`) emit
+  `list of T`; objects (`object Button` / `object of Button`) emit
+  `object of Button`; `quantity of length` takes a single Unit Kind name
+  (emitting `a quantity of length`), while standalone compound Units such as
+  `shape Accel = m/s^2` write the Unit directly without `quantity of`; open
+  maps end with `...`.
 - `fn` parameter Shape annotations (`fn total(items: ItemList)`) emit
   `items is a ItemList` and raise `wrong kind` on mismatch.
 - `on` Handler Clauses accept destructuring patterns (`_`, `^pin`, literals,
-  lists with optional `...rest`, maps with optional `...`, and `as alias`),
-  Argument Labels (`on move(piece, from a, to b)` → `move:from:to:`), Clause
-  Shapes (`req: Request`), and `where` Guards. A mismatched pattern, Shape or
-  Guard falls through to the next matching Clause.
+  lists with optional `...rest`, open map patterns `{name, age}` which permit
+  extra keys by default, and `as alias`), Argument Labels on parameters after
+  the first (`on move(piece, from a, to b)` → `move:from:to:`, rejecting
+  reserved words outside `from`/`on`/`to`, `otherwise`, and infix word
+  operators `mod`/`div`/`contains`/`matches`), Clause Shapes (`req: Request`),
+  and `where` Guards. A mismatched pattern, Shape or Guard falls through to the
+  next matching Clause. Guards support inline expressions including pure
+  subscripts on member chains (`where r.segments[0] == "users"`), while slices,
+  `ask` expressions, and expressions requiring statement-level temporaries are
+  rejected inside Guards with `unsupported syntax`.
 
 ### Messaging, Capabilities, `it` timing and Host Manifests
 
@@ -429,6 +441,8 @@ no partial output):
 
 - Semicolons (`;`)
 - Slice writes (`xs[0:2] = …`) and stepped slices (`xs[0:2:1]`)
+- Labelled arguments on function calls (`f(1, to: 2)`) and spread arguments
+  outside positional `send` (`call h(...xs)`, `f(...xs)`)
 - Chunk selectors (`report[line 2][word 1]`) — Milestone 4
 - List comprehensions (`[x for x in xs]`) — Milestone 4
 - `as` (conversions/Units) and `matches` (Text Patterns) — Milestone 4
@@ -499,7 +513,7 @@ on start(args) {
 | `on start(args) { x = args[0:2:1] }` | `unsupported syntax` at `:` | Stepped slices are not supported |
 | `on start(args) { user?.name = "a" }` | `not a container` at `?.` | Optional reads cannot be written |
 | `on start(args) { for i, i in args {} }` | `name clash` at `i` | Duplicate loop binding name |
-| `on start(args) { x = wait ask clock.now() }` | `unsupported syntax` at `wait` | `wait` is forbidden inside expressions |
+| `on start(args) { say(wait ask clock.now()) }` | `unsupported syntax` at `wait` | `wait` is forbidden inside expressions |
 | `on start(args) { x = ask unknown.op() }` | `unknown operation` at `op` | Operation not declared in Standard Capabilities or Host Manifest |
 | `on start(args) { match args { _ => {} } }` | `unsupported syntax` at `match` | Pattern matching lands in Milestone 4 |
 | `on start(args) { x = "a\q` (unclosed) | `unterminated text` at `"` | Unterminated string literal |

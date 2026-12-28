@@ -24,6 +24,7 @@ import { TEST_LIBRARY } from '../../stack/src/test-script';
 import {
   formatDiagnostic,
   mapGeneratedPosition,
+  STANDARD_GRANTS,
   transpile,
   type CompactSourceMap,
 } from '../src/index';
@@ -1264,7 +1265,7 @@ on httpRequest({method: "GET", segments: ["never"]}) {}
     }
   });
 
-  test('ported basket property test (basket.nt + basket.test.nt) runs and shrinks like basket.test.talk', async () => {
+  test('ported basket property test (basket.nt + basket.test.nt) matches basket.test.talk on both TS and Zig Cores', async () => {
     const harnessManifest = {
       kind: 'northtalk-host-manifest',
       version: '1',
@@ -1276,6 +1277,31 @@ on httpRequest({method: "GET", segments: ["never"]}) {}
         },
       ],
     };
+
+    const basketGoodTalk = readFileSync(
+      resolve(import.meta.dir, '../../../examples/property-tests/basket.talk'),
+      'utf8',
+    );
+    const basketTestTalk = readFileSync(
+      resolve(
+        import.meta.dir,
+        '../../../examples/property-tests/basket.test.talk',
+      ),
+      'utf8',
+    );
+    const basketBuggyTalk = `on total items
+  put 0 into sum
+  repeat for each item in items
+    put item's price * item's quantity into line
+    if sum > 50 then
+      add line * 0.9 to sum
+    else
+      add line to sum
+    end if
+  end repeat
+  return sum
+end total
+`;
 
     const basketGoodNt = `on total(items) {
   sum = 0
@@ -1321,66 +1347,591 @@ on testReorderingKeepsTotal() {
       harnessManifest,
     );
 
-    const runBasketTrial = (basketSource: string) =>
-      runTrials(
-        draws => {
-          const core = tsCore.createCore();
-          const group = core.newGroup({ name: 'prop' });
-          const testLib = core.compileLibrary(
-            {
-              name: 'test',
-              version: '1',
-              source: `${TEST_LIBRARY}\n${GENERATOR_LIBRARY}`,
-            },
-            [],
-          );
-          group.addLibrary(testLib);
-          const harnessCap = core.defineCapability<undefined>()('harness', {
-            draw: {
-              mode: 'immediate',
-              args: [tsCore.shape.any],
-              result: tsCore.shape.any,
-              cost: { fuel: 0 },
-              do: (_call, generator) => draws.draw(generator),
-            },
-          });
-          group.load({ name: 'basket', source: basketSource });
-          const testScript = group.load({
-            name: 'basketTest',
-            source: compiledTest.source,
-            grants: { harness: harnessCap.grant('all', undefined) },
-            grantsAsUsed: true,
-          });
-          testScript.deliver({ name: 'testReorderingKeepsTotal' });
-          const pump = group.pump(0n);
-          const failed = pump.reports.find(
-            (r): r is Extract<Report, { kind: 'run end' }> =>
-              r.kind === 'run end' && r.outcome !== 'completed',
-          );
-          return Promise.resolve({
-            ok: !failed,
-            failure: failed
-              ? failureOf(failed.error?.code ?? failed.outcome, failed.at)
-              : undefined,
-            errorCode: failed?.error?.code,
-            at: failed?.at,
-          });
+    const runSingleTrial = async (
+      nt: NorthTalkPkg,
+      useWasm: boolean,
+      basketSource: string,
+      testSource: string,
+      draws: Draws,
+    ) => {
+      const core = await makeCore(nt, useWasm);
+      const group = core.newGroup({ name: 'prop' });
+      const testLib = core.compileLibrary(
+        {
+          name: 'test',
+          version: '1',
+          source: `${TEST_LIBRARY}\n${GENERATOR_LIBRARY}`,
         },
-        { seed: '1', test: 'reordering', trials: 25 },
+        [],
+      );
+      group.addLibrary(testLib);
+      const harnessCap = core.defineCapability<undefined>()('harness', {
+        draw: {
+          mode: 'immediate',
+          args: [nt.shape.any],
+          result: nt.shape.any,
+          cost: { fuel: 0 },
+          do: (_call, generator) => draws.draw(generator),
+        },
+      });
+      group.load({ name: 'basket', source: basketSource });
+      const testScript = group.load({
+        name: 'basketTest',
+        source: testSource,
+        grants: { harness: harnessCap.grant('all', undefined) },
+        grantsAsUsed: true,
+      });
+      testScript.deliver({ name: 'testReorderingKeepsTotal' });
+      const pump = group.pump(0n);
+      const failed = pump.reports.find(
+        (r): r is Extract<Report, { kind: 'run end' }> =>
+          r.kind === 'run end' && r.outcome !== 'completed',
+      );
+      return {
+        ok: !failed,
+        failure: failed
+          ? failureOf(failed.error?.code ?? failed.outcome, failed.at)
+          : undefined,
+        errorCode: failed?.error?.code,
+        at: failed?.at,
+      };
+    };
+
+    const runSuite = (
+      nt: NorthTalkPkg,
+      useWasm: boolean,
+      basketSource: string,
+      testSource: string,
+      trials: number,
+    ) =>
+      runTrials(
+        draws => runSingleTrial(nt, useWasm, basketSource, testSource, draws),
+        { seed: '1', test: 'reordering', trials },
       );
 
-    const goodOutcome = await runBasketTrial(compiledGood.source);
-    expect(goodOutcome.outcome.ok).toBe(true);
-    expect(goodOutcome.trial).toBe(25);
+    // 1. TS Core: handwritten `.talk` vs Compact `.nt` agree on passing and reduced failure.
+    const tsGoodTalk = await runSuite(
+      tsCore,
+      false,
+      basketGoodTalk,
+      basketTestTalk,
+      20,
+    );
+    const tsGoodNt = await runSuite(
+      tsCore,
+      false,
+      compiledGood.source,
+      compiledTest.source,
+      20,
+    );
+    expect(tsGoodTalk.outcome.ok).toBe(true);
+    expect(tsGoodNt.outcome.ok).toBe(true);
+    expect(tsGoodNt.trial).toBe(tsGoodTalk.trial);
 
-    // Buggy per-item discount fails and shrinks down to a counterexample!
-    const buggyOutcome = await runBasketTrial(compiledBuggy.source);
-    expect(buggyOutcome.outcome.ok).toBe(false);
-    expect(buggyOutcome.outcome.errorCode).toBe('assertion failed');
-    expect(buggyOutcome.draws.choices.length).toBeGreaterThan(0);
+    const tsBuggyTalk = await runSuite(
+      tsCore,
+      false,
+      basketBuggyTalk,
+      basketTestTalk,
+      20,
+    );
+    const tsBuggyNt = await runSuite(
+      tsCore,
+      false,
+      compiledBuggy.source,
+      compiledTest.source,
+      20,
+    );
+    expect(tsBuggyTalk.outcome.ok).toBe(false);
+    expect(tsBuggyNt.outcome.ok).toBe(false);
+    expect(tsBuggyNt.outcome.errorCode).toBe('assertion failed');
+    expect(tsBuggyTalk.outcome.errorCode).toBe('assertion failed');
+    expect(tsBuggyNt.trial).toBe(tsBuggyTalk.trial);
+    expect(tsBuggyNt.draws.choices).toEqual(tsBuggyTalk.draws.choices);
+    expect(tsBuggyNt.draws.choices.length).toBeGreaterThan(0);
 
-    // Verify `Draws.replay` reproduces the reduced failure deterministically.
-    const replayDraws = Draws.replay(buggyOutcome.draws.choices);
-    expect(replayDraws.choices).toEqual([]);
+    // Replay the reduced choices through the buggy Compact fixture and confirm it reproduces `assertion failed`!
+    const replayDraws = Draws.replay(tsBuggyNt.draws.choices);
+    const replayOutcome = await runSingleTrial(
+      tsCore,
+      false,
+      compiledBuggy.source,
+      compiledTest.source,
+      replayDraws,
+    );
+    expect(replayOutcome.ok).toBe(false);
+    expect(replayOutcome.errorCode).toBe('assertion failed');
+    expect(replayDraws.choices).toEqual(tsBuggyNt.draws.choices);
+
+    // 2. Zig WASM Core: handwritten `.talk` and Compact `.nt` match TS on passing, failing, and replay!
+    if (hasWasm) {
+      const zigPkg = wasmCore as unknown as NorthTalkPkg;
+      const zigGoodTalk = await runSuite(
+        zigPkg,
+        true,
+        basketGoodTalk,
+        basketTestTalk,
+        5,
+      );
+      const zigGoodNt = await runSuite(
+        zigPkg,
+        true,
+        compiledGood.source,
+        compiledTest.source,
+        5,
+      );
+      expect(zigGoodTalk.outcome.ok).toBe(true);
+      expect(zigGoodNt.outcome.ok).toBe(true);
+
+      const zigReplayTalk = await runSingleTrial(
+        zigPkg,
+        true,
+        basketBuggyTalk,
+        basketTestTalk,
+        Draws.replay(tsBuggyNt.draws.choices),
+      );
+      const zigReplayNt = await runSingleTrial(
+        zigPkg,
+        true,
+        compiledBuggy.source,
+        compiledTest.source,
+        Draws.replay(tsBuggyNt.draws.choices),
+      );
+      expect(zigReplayTalk.ok).toBe(false);
+      expect(zigReplayTalk.errorCode).toBe('assertion failed');
+      expect(zigReplayNt.ok).toBe(false);
+      expect(zigReplayNt.errorCode).toBe('assertion failed');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Milestone 3 Edge-Case & PR Review Regressions
+// ---------------------------------------------------------------------------
+
+describe('Milestone 3: edge cases and review regressions', () => {
+  test('STANDARD_GRANTS matches spec/data/stdlib.toml capabilities, modes, and ask words', () => {
+    const toml = readFileSync(
+      resolve(import.meta.dir, '../../../spec/data/stdlib.toml'),
+      'utf8',
+    );
+    const ops: {
+      ask?: string;
+      capability: string;
+      mode: string;
+      name: string;
+    }[] = [];
+    let current: Record<string, string> | null = null;
+    for (const rawLine of toml.split(/\r?\n/u)) {
+      const line = rawLine.trim();
+      if (line === '[[operation]]') {
+        if (current) {
+          ops.push({
+            capability: current.capability!,
+            name: current.name!,
+            mode: current.mode!,
+            ...(current.ask ? { ask: current.ask } : {}),
+          });
+        }
+        current = {};
+        continue;
+      }
+      if (line.startsWith('[')) {
+        if (current) {
+          ops.push({
+            capability: current.capability!,
+            name: current.name!,
+            mode: current.mode!,
+            ...(current.ask ? { ask: current.ask } : {}),
+          });
+          current = null;
+        }
+        continue;
+      }
+      if (!current) {
+        continue;
+      }
+      const match = /^(capability|name|mode|ask)\s*=\s*"([^"]+)"$/u.exec(line);
+      if (match) {
+        current[match[1]!] = match[2]!;
+      }
+    }
+    if (current) {
+      ops.push({
+        capability: current.capability!,
+        name: current.name!,
+        mode: current.mode!,
+        ...(current.ask ? { ask: current.ask } : {}),
+      });
+    }
+
+    const fromToml = new Map<
+      string,
+      Map<string, { ask?: string; mode: string }>
+    >();
+    for (const op of ops) {
+      let grant = fromToml.get(op.capability);
+      if (!grant) {
+        grant = new Map();
+        fromToml.set(op.capability, grant);
+      }
+      grant.set(op.name, {
+        mode: op.mode,
+        ...(op.ask ? { ask: op.ask } : {}),
+      });
+    }
+
+    expect([...STANDARD_GRANTS.keys()].sort()).toEqual(
+      [...fromToml.keys()].sort(),
+    );
+    for (const [grantName, tomlOps] of fromToml) {
+      const compactOps = STANDARD_GRANTS.get(grantName)!;
+      expect([...compactOps.keys()].sort()).toEqual([...tomlOps.keys()].sort());
+      for (const [opName, tomlOp] of tomlOps) {
+        const compactOp = compactOps.get(opName)!;
+        expect([grantName, opName, compactOp.mode, compactOp.ask]).toEqual([
+          grantName,
+          opName,
+          tomlOp.mode,
+          tomlOp.ask,
+        ]);
+      }
+    }
+  });
+
+  test('send keeps bare Script names and ownerless me in receiver position and evaluates computed receivers before args', async () => {
+    const approvalsSrc = `on review(item) {
+  return \`ok:\${item}\`
+}
+
+on ping(v) {
+  return \`pong:\${v}\`
+}
+`;
+    const mainSrc = `state order = []
+
+fn dest() {
+  append "dest" to order
+  return targetObj
+}
+
+fn arg() {
+  append "arg" to order
+  return "payload"
+}
+
+on h(v) {
+  append \`self:\${v}\` to order
+}
+
+on run(items, i) {
+  // Bare Script name with prepared index arg must stay in receiver position.
+  r1 = wait send approvals.review(items[i])
+  append r1 to order
+  // Literal \`me\` in an ownerless Script with prepared index arg must not hoist \`me\`.
+  send me.h(items[i])
+  // Computed receiver must evaluate BEFORE arguments even when args need no temp.
+  r2 = wait send dest().ping(arg())
+  append r2 to order
+  return order
+}
+`;
+    const approvals = mustTranspile(approvalsSrc, 'approvals.nt');
+    const main = mustTranspile(mainSrc, 'main.nt');
+
+    const runOn = async (nt: NorthTalkPkg, useWasm: boolean) => {
+      const core = await makeCore(nt, useWasm);
+      const targetKind = core.defineObjectKind<undefined>({
+        name: 'target',
+        props: {},
+      });
+      const group = core.newGroup({ name: 'recv-order' });
+      const targetObj = group.object(targetKind, 't1', undefined);
+      group.load({
+        name: 'approvals',
+        source: approvals.source,
+        owner: targetObj,
+      });
+      // `main` intentionally has NO owner so `me` is `nothing`.
+      group.load({
+        name: 'main',
+        source: main.source,
+        objects: { targetObj },
+      });
+      group.script('main')!.deliver({
+        name: 'run',
+        args: [nt.list(nt.text('alpha')), nt.num(0)],
+      });
+      const p = group.pump(0n);
+      const end = p.reports.find(
+        (r): r is Extract<Report, { kind: 'run end' }> =>
+          r.kind === 'run end' && r.run === 'main/r1',
+      );
+      return end?.result?.toString();
+    };
+
+    const tsResult = await runOn(tsCore, false);
+    expect(tsResult).toBe(
+      '["ok:alpha", "dest", "arg", "self:alpha", "pong:payload"]',
+    );
+    if (hasWasm) {
+      const zigResult = await runOn(wasmCore as unknown as NorthTalkPkg, true);
+      expect(zigResult).toBe(tsResult);
+    }
+  });
+
+  test('distinguishes optional value ({value: text?}) from optional field ({value?: text})', () => {
+    const src = `shape ReqOptVal = {value: text?}
+shape OptField = {value?: text}
+shape ReqOptUnion = {value: text? | number}
+
+fn checkReqOptVal(x: ReqOptVal) {
+  return x
+}
+
+fn checkOptField(x: OptField) {
+  return x
+}
+
+fn checkReqOptUnion(x: ReqOptUnion) {
+  return x
+}
+
+on testCases() {
+  return [
+    {} is ReqOptVal,
+    {value: nothing} is ReqOptVal,
+    {value: "hi"} is ReqOptVal,
+    {} is OptField,
+    {value: nothing} is OptField,
+    {value: "hi"} is OptField,
+    {} is ReqOptUnion,
+    {value: nothing} is ReqOptUnion,
+    {value: 7} is ReqOptUnion,
+  ]
+}
+`;
+    const compiled = mustTranspile(src, 'opt-shapes.nt');
+    const core = tsCore.createCore();
+    const group = core.newGroup({ name: 'opt-shapes' });
+    group.load({ name: 's', source: compiled.source });
+    group.script('s')!.deliver({ name: 'testCases' });
+    const end = group
+      .pump(0n)
+      .reports.find(
+        (r): r is Extract<Report, { kind: 'run end' }> => r.kind === 'run end',
+      );
+    expect(end?.outcome).toBe('completed');
+    expect(end?.result?.toString()).toBe(
+      '[false, true, true, true, false, true, false, true, true]',
+    );
+  });
+
+  test('embedded AskExpr preserves literal arguments for Core static wrong-argument load checks', async () => {
+    const manifest = {
+      kind: 'northtalk-host-manifest',
+      version: '1',
+      language: tsCore.coreVersions.language,
+      grants: [
+        {
+          name: 'api',
+          operations: [{ name: 'lookup', mode: 'immediate' }],
+        },
+      ],
+    };
+    const src = `on go() {
+  return ask api.lookup(42)
+}
+`;
+    const compiled = mustTranspile(src, 'ask-lit.nt', manifest);
+    const checkOn = async (nt: NorthTalkPkg, useWasm: boolean) => {
+      const core = await makeCore(nt, useWasm);
+      const apiCap = core.defineCapability<undefined>()('api', {
+        lookup: {
+          mode: 'immediate',
+          args: [nt.shape.text],
+          result: nt.shape.text,
+          cost: { fuel: 1 },
+          do: (_call, key) => nt.text(key),
+        },
+      });
+      const group = core.newGroup({ name: 'ask-lit' });
+      let caught: tsCore.LoadError | undefined;
+      try {
+        group.load({
+          name: 's',
+          source: compiled.source,
+          grants: { api: apiCap.grant('all', undefined) },
+        });
+      } catch (error) {
+        if (isLoadError(error)) {
+          caught = error;
+        } else {
+          throw error;
+        }
+      }
+      expect(caught).toBeDefined();
+      return caught!.diagnostics[0]!.code;
+    };
+
+    const tsCode = await checkOn(tsCore, false);
+    expect(tsCode).toBe('wrong argument');
+    if (hasWasm) {
+      const zigCode = await checkOn(wasmCore as unknown as NorthTalkPkg, true);
+      expect(zigCode).toBe(tsCode);
+    }
+  });
+
+  test('rejects repeated postfix ?, reserved call names, and reserved labels, while parenthesising numeric args before labels', () => {
+    // 1. Repeated postfix `?` returns a diagnostic without stack overflow.
+    const hugeQ = transpile(`shape S = text${' ?'.repeat(30_000)}`, {
+      filename: 'huge-q.nt',
+    });
+    expect(hugeQ.ok).toBe(false);
+
+    // 2. Statement keywords cannot be invoked via `call`.
+    const badCallDelete = transpile('on go(xs) {\n  call delete(xs)\n}\n', {
+      filename: 'bad-call.nt',
+    });
+    expect(badCallDelete.ok).toBe(false);
+    if (!badCallDelete.ok) {
+      expect(badCallDelete.diagnostics[0]!.code).toBe('reserved public name');
+    }
+    const badCallReturn = transpile('on go() {\n  call return(5)\n}\n', {
+      filename: 'bad-ret.nt',
+    });
+    expect(badCallReturn.ok).toBe(false);
+
+    // 3. Reserved words like `mod` and `into` are rejected as Argument Labels.
+    const badLabelMod = transpile('on go() {\n  send me.h(7, mod: 2)\n}\n', {
+      filename: 'bad-mod.nt',
+    });
+    expect(badLabelMod.ok).toBe(false);
+    const badLabelInto = transpile('on go() {\n  call h(1, into: x)\n}\n', {
+      filename: 'bad-into.nt',
+    });
+    expect(badLabelInto.ok).toBe(false);
+
+    // 4. Numeric arg preceding unit-named label `m:` is parenthesised and dispatches `h:m:`.
+    const goodUnitLabel = mustTranspile(
+      `on h(a, m b) {
+  return [a, b]
+}
+
+on go() {
+  r = call h(5, m: -2)
+  return r
+}
+`,
+      'unit-label.nt',
+    );
+    const core = tsCore.createCore();
+    const group = core.newGroup({ name: 'unit-label' });
+    group.load({ name: 's', source: goodUnitLabel.source });
+    group.script('s')!.deliver({ name: 'go' });
+    const end = group
+      .pump(0n)
+      .reports.find(
+        (r): r is Extract<Report, { kind: 'run end' }> => r.kind === 'run end',
+      );
+    expect(end?.outcome).toBe('completed');
+    expect(end?.result?.toString()).toBe('[5, -2]');
+  });
+
+  test('clears synthetic temporaries to nothing before Suspension Points so saves do not retain large intermediates', () => {
+    const src = `fn mk() {
+  out = []
+  repeat 500 counting n {
+    append \`item-\${n}\` to out
+  }
+  return out
+}
+
+on go(i) {
+  a = mk()[i]
+  wait 5ms
+  return a
+}
+`;
+    const compiled = mustTranspile(src, 'clear-temp.nt');
+    expect(compiled.source).toContain('put nothing into _nt_');
+
+    const core = tsCore.createCore();
+    const group = core.newGroup({ name: 'clear-temp' });
+    group.load({ name: 's', source: compiled.source });
+    group.script('s')!.deliver({ name: 'go', args: [tsCore.num(3)] });
+    group.pump(0n);
+    const saved = group.save();
+    // Without clearing `_nt_recv_0`, the 500-string list bloats the save to ~8 KB;
+    // with clearing, it stays well under 3 KB.
+    expect(saved.byteLength).toBeLessThan(3000);
+  });
+
+  test('supports constant subscripts on member chains in where Guards and dynamic first keys in set on both Cores', async () => {
+    const src = `on route(r) where r.segments[0] == "users" {
+  return "users-route"
+}
+
+on route(r) {
+  return "other"
+}
+
+on renameProp(k, v) {
+  set me[k] = v
+  return me.title
+}
+`;
+    const compiled = mustTranspile(src, 'guard-and-set.nt');
+    const runOn = async (nt: NorthTalkPkg, useWasm: boolean) => {
+      const core = await makeCore(nt, useWasm);
+      const boxKind = core.defineObjectKind<{ title: string }>({
+        name: 'box',
+        props: {
+          title: {
+            get: o => nt.text(o.native.title),
+            set: (o, val) => {
+              o.native.title = val.asText()!;
+            },
+            getCost: { fuel: 1 },
+            setCost: { fuel: 1 },
+          },
+        },
+      });
+      const group = core.newGroup({ name: 'gs' });
+      const box = group.object(boxKind, 'b', { title: 'init' });
+      group.load({ name: 's', source: compiled.source, owner: box });
+      group.script('s')!.deliver({
+        name: 'route',
+        args: [
+          nt.map([['segments', nt.list(nt.text('users'), nt.text('42'))]]),
+        ],
+      });
+      const r1 = group
+        .pump(0n)
+        .reports.find(
+          (r): r is Extract<Report, { kind: 'run end' }> =>
+            r.kind === 'run end',
+        )
+        ?.result?.toString();
+      group.script('s')!.deliver({
+        name: 'renameProp',
+        args: [nt.text('title'), nt.text('Updated')],
+      });
+      const r2 = group
+        .pump(0n)
+        .reports.find(
+          (r): r is Extract<Report, { kind: 'run end' }> =>
+            r.kind === 'run end',
+        )
+        ?.result?.toString();
+      return { r1, r2 };
+    };
+
+    const tsOut = await runOn(tsCore, false);
+    expect(tsOut).toEqual({ r1: '"users-route"', r2: '"Updated"' });
+    if (hasWasm) {
+      const zigOut = await runOn(wasmCore as unknown as NorthTalkPkg, true);
+      expect(zigOut).toEqual(tsOut);
+    }
   });
 });

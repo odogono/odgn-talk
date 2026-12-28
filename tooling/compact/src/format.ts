@@ -438,6 +438,9 @@ class CompactFormatter {
           .join(' | ');
       case 'ShapeOptional': {
         const inner = this.formatShapeExpr(shape.inner, depth);
+        if (shape.inner.kind === 'ShapeOptional') {
+          return `optional ${inner}`;
+        }
         return shape.inner.kind === 'ShapeUnion' ? `(${inner})?` : `${inner}?`;
       }
       case 'ShapeList':
