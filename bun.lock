@@ -62,6 +62,7 @@
         "@codemirror/lint": "^6.9.7",
         "@codemirror/state": "^6.7.6",
         "@codemirror/view": "^6.43.13",
+        "@northtalk/compact": "workspace:*",
         "@northtalk/editor": "workspace:*",
         "@northtalk/tooling": "workspace:*",
         "@northtalk/ts": "workspace:*",
@@ -120,6 +121,7 @@
     "tooling/stack": {
       "name": "@northtalk/tooling",
       "dependencies": {
+        "@northtalk/compact": "workspace:*",
         "@northtalk/ts": "workspace:*",
       },
     },

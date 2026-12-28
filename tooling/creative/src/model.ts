@@ -28,6 +28,24 @@ export type Paragraph = { align?: Exclude<TextAlign, 'left'>; runs: TextRun[] };
  */
 export type RichText = Paragraph[];
 
+/** The source syntax of a Script, Library, or Test Script. */
+export const SCRIPT_SYNTAXES = ['talk', 'compact'] as const;
+export type ScriptSyntax = (typeof SCRIPT_SYNTAXES)[number];
+export const isScriptSyntax = (value: unknown): value is ScriptSyntax =>
+  SCRIPT_SYNTAXES.includes(value as ScriptSyntax);
+
+/** Reads a source's syntax, defaulting to traditional NorthTalk (`talk`). */
+export const syntaxOf = (
+  source: DeepReadonly<
+    { scriptSyntax?: ScriptSyntax } | { syntax?: ScriptSyntax }
+  >,
+): ScriptSyntax =>
+  'scriptSyntax' in source
+    ? (source.scriptSyntax ?? 'talk')
+    : 'syntax' in source
+      ? (source.syntax ?? 'talk')
+      : 'talk';
+
 export type ElementBase = {
   /**
    * A control's fields bound to an Instrument parameter, `tempo` or, for a
@@ -41,6 +59,8 @@ export type ElementBase = {
   name: string;
   /** The Element's Owning Script source, when it has one. */
   script?: string;
+  /** The Owning Script's syntax; absent means traditional `.talk`. */
+  scriptSyntax?: ScriptSyntax;
   top: number;
   visible: boolean;
   width: number;
@@ -181,6 +201,8 @@ export type Page = {
   /** Present on a Palette, which Play shows in its own floating window. */
   palette?: PaletteSettings;
   script?: string;
+  /** The Page Script's syntax; absent means traditional `.talk`. */
+  scriptSyntax?: ScriptSyntax;
 };
 
 /**
@@ -248,6 +270,8 @@ export type ProjectLibrary = {
   id?: number;
   name: string;
   source: string;
+  /** Source syntax; absent means traditional `.talk`. */
+  syntax?: ScriptSyntax;
 };
 
 /**
@@ -260,6 +284,8 @@ export type ProjectTestScript = {
   /** An identifier and then `.test`, such as `rules.test`. */
   name: string;
   source: string;
+  /** Source syntax; absent means traditional `.talk`. */
+  syntax?: ScriptSyntax;
 };
 
 /** A parameter's value: a number, a choice or a switch. */
@@ -320,6 +346,8 @@ export type Project = {
   pages: Page[];
   /** The Project Script source. */
   script: string;
+  /** The Project Script's syntax; absent means traditional `.talk`. */
+  scriptSyntax?: ScriptSyntax;
   testScripts: ProjectTestScript[];
 };
 

@@ -47,6 +47,7 @@ import {
   type Location,
   type TextEdit,
 } from './protocol';
+import { mapGeneratedToLspRange } from './compact';
 import {
   askWordOf,
   commandSelectors,
@@ -171,6 +172,17 @@ export const definition = (
         bindingKey(doc, n.binding) === key,
     );
     if (declaration?.binding?.span) {
+      if (doc.compact?.map) {
+        return {
+          uri: doc.document.uri,
+          range: mapGeneratedToLspRange(
+            doc.document.text,
+            doc.compact.map,
+            declaration.binding.span.line,
+            declaration.binding.span.col,
+          ),
+        };
+      }
       return location(
         doc,
         declaration.binding.span.start,

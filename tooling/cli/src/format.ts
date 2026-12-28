@@ -7,7 +7,10 @@ export const format = (files: readonly string[], check: boolean): number => {
   for (const file of files) {
     try {
       const source = readFileSync(file === '-' ? 0 : file, 'utf8');
-      const result = formatSource(source);
+      const result = formatSource(
+        source,
+        file === '-' ? undefined : { filename: file },
+      );
       if (result.error) {
         const { code, tok, message } = result.error;
         console.error(`${file}:${tok.line}:${tok.col}: ${code}: ${message}`);

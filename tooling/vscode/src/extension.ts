@@ -43,7 +43,10 @@ const serverOptions = (context: ExtensionContext): ServerOptions => {
 
 const start = async (context: ExtensionContext) => {
   const clientOptions: LanguageClientOptions = {
-    documentSelector: [{ language: 'northtalk' }],
+    documentSelector: [
+      { language: 'northtalk' },
+      { language: 'northtalk-compact' },
+    ],
     initializationOptions: { northtalk: settings() },
     synchronize: {
       configurationSection: 'northtalk',

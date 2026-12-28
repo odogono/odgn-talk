@@ -1,7 +1,7 @@
 {
   "name": "northtalk",
   "displayName": "NorthTalk",
-  "description": "NorthTalk syntax highlighting and language server for .talk files",
+  "description": "NorthTalk syntax highlighting and language server for .talk and .nt files",
   "version": "0.1.0",
   "private": true,
   "publisher": "odgn",
@@ -20,7 +20,8 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onLanguage:northtalk"
+    "onLanguage:northtalk",
+    "onLanguage:northtalk-compact"
   ],
   "contributes": {
     "languages": [
@@ -34,6 +35,17 @@
           ".talk"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "northtalk-compact",
+        "aliases": [
+          "NorthTalk Compact",
+          "northtalk-compact"
+        ],
+        "extensions": [
+          ".nt"
+        ],
+        "configuration": "./language-configuration-compact.json"
       }
     ],
     "grammars": [
@@ -41,6 +53,11 @@
         "language": "northtalk",
         "scopeName": "source.northtalk",
         "path": "./syntaxes/northtalk.tmLanguage.json"
+      },
+      {
+        "language": "northtalk-compact",
+        "scopeName": "source.northtalk.compact",
+        "path": "./syntaxes/northtalk-compact.tmLanguage.json"
       }
     ],
     "configuration": {

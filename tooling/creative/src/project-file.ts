@@ -6,6 +6,7 @@ import type { DeepReadonly } from './readonly';
 import {
   isPageAlignX,
   isPageAlignY,
+  isScriptSyntax,
   projectWithoutIds,
   BASE_PROJECT_NAMES,
   type AddOnRef,
@@ -16,6 +17,7 @@ import {
   type Instrument,
   type Page,
   type Project,
+  type ScriptSyntax,
 } from './model';
 import {
   Checker,
@@ -117,6 +119,23 @@ export const assetEntryName = (asset: Asset): string => {
 // The builders below run even after a failure, so one read reports every
 // problem. Their placeholder values are discarded whenever issues exist.
 
+/** Reads an optional source syntax; `'talk'` is normalized to absent. */
+const checkSyntax = (
+  c: Checker,
+  raw: unknown,
+  path: string,
+): ScriptSyntax | undefined => {
+  const value = c.optStr(raw, path);
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isScriptSyntax(value)) {
+    c.fail(path, 'expected talk or compact');
+    return undefined;
+  }
+  return value === 'compact' ? 'compact' : undefined;
+};
+
 /** A control's bindings: field names to binding text, read as written. */
 const checkBindings = (
   c: Checker,
@@ -201,6 +220,11 @@ const checkElement = (
         visible: c.bool(e.visible, `${path}.visible`) ?? true,
       };
       setDefined(base, 'script', c.optStr(e.script, `${path}.script`));
+      setDefined(
+        base,
+        'scriptSyntax',
+        checkSyntax(c, e.scriptSyntax, `${path}.scriptSyntax`),
+      );
       setDefined(base, 'bindings', checkBindings(c, e.bindings, path));
       return base;
     },
@@ -233,6 +257,11 @@ const checkPage = (c: Checker, value: unknown, path: string): Page => {
     elements: checked.map(({ element }) => element),
   };
   setDefined(page, 'script', c.optStr(p.script, `${path}.script`));
+  setDefined(
+    page,
+    'scriptSyntax',
+    checkSyntax(c, p.scriptSyntax, `${path}.scriptSyntax`),
+  );
   for (const [key, valid, prose] of [
     ['alignX', isPageAlignX, 'left, center or right'],
     ['alignY', isPageAlignY, 'top, center or bottom'],
@@ -393,7 +422,12 @@ export const validateProjectJson = (
     const path = `libraries[${i}]`;
     const library = c.obj(raw, path) ?? {};
     const name = c.str(library.name, `${path}.name`) ?? '';
-    return { name, source: c.str(library.source, `${path}.source`) ?? '' };
+    const syntax = checkSyntax(c, library.syntax, `${path}.syntax`);
+    return {
+      name,
+      source: c.str(library.source, `${path}.source`) ?? '',
+      ...(syntax ? { syntax } : {}),
+    };
   });
   c.unique(libraries, i => `libraries[${i}]`, 'Library');
   const testScripts = (c.arr(root.testScripts, 'testScripts') ?? []).map(
@@ -405,7 +439,12 @@ export const validateProjectJson = (
       if (problem && typeof script.name === 'string') {
         c.fail(`${path}.name`, problem);
       }
-      return { name, source: c.str(script.source, `${path}.source`) ?? '' };
+      const syntax = checkSyntax(c, script.syntax, `${path}.syntax`);
+      return {
+        name,
+        source: c.str(script.source, `${path}.source`) ?? '',
+        ...(syntax ? { syntax } : {}),
+      };
     },
   );
   c.unique(testScripts, i => `testScripts[${i}]`, 'Test Script');
@@ -425,6 +464,11 @@ export const validateProjectJson = (
     libraries,
     testScripts,
   };
+  setDefined(
+    project,
+    'scriptSyntax',
+    checkSyntax(c, root.scriptSyntax, 'scriptSyntax'),
+  );
   if (addOns.length) {
     project.addOns = addOns;
   }

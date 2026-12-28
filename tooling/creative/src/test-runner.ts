@@ -21,6 +21,7 @@ import {
   testHandlersOf,
 } from '@northtalk/tooling/test-script';
 import { textOf, type Project, type ProjectTestScript } from './model';
+import { mapCompactLine, prepareFolioSource } from './compact';
 import { harnessGrant, type HarnessState } from './grants/harness';
 import { PlaySession, unitLabel } from './play';
 import { clickEvent, harnessClick, pointerValue } from './pointer';
@@ -118,27 +119,54 @@ export const runProjectTests = async (
 ): Promise<TestResult[]> => {
   const results: TestResult[] = [];
   for (const script of project.testScripts) {
-    const parsed = parseSource(script.source);
+    const prepared = prepareFolioSource(
+      script.source,
+      script.syntax,
+      `${script.name}.nt`,
+    );
+    if (!prepared.ok) {
+      const first = prepared.diagnostics[0]!;
+      results.push({
+        script,
+        test: '',
+        ok: false,
+        at: { line: first.line, col: first.col },
+        problems: prepared.diagnostics.map(d => d.message),
+      });
+      continue;
+    }
+    const parsed = parseSource(prepared.source);
     if (!parsed.tree) {
       const { tok, message } = parsed.error!;
       results.push({
         script,
         test: '',
         ok: false,
-        at: { line: tok.line, col: tok.col },
+        at: {
+          line: mapCompactLine(prepared.map, tok.line, tok.col),
+          col: tok.col,
+        },
         problems: [message],
       });
       continue;
     }
+    const compiledScript =
+      prepared.source === script.source
+        ? script
+        : { ...script, source: prepared.source };
     const { setup, tests } = testHandlersOf(parsed.tree);
     for (const test of tests.filter(t => select(script.name, t.name))) {
-      const run = new TestRun(project, script, test);
+      const run = new TestRun(project, compiledScript, test);
       const problems = await run.run(setup);
+      const rawAt = run.failedAt ?? { line: test.line, col: test.col };
       results.push({
         script,
         test: test.name,
         ok: !problems.length,
-        at: run.failedAt ?? { line: test.line, col: test.col },
+        at: {
+          line: mapCompactLine(prepared.map, rawAt.line, rawAt.col),
+          col: rawAt.col,
+        },
         problems,
       });
       if (run.loadFailed) {

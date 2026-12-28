@@ -29,6 +29,7 @@
     "test:browser": "bun tools/browser-smoke.ts"
   },
   "dependencies": {
+    "@northtalk/compact": "workspace:*",
     "@northtalk/ts": "workspace:*"
   }
 }

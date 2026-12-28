@@ -97,8 +97,12 @@ const workspace = (
         const path = join(directory, entry.name);
         if (entry.isDirectory()) {
           work.push(path);
-        } else if (entry.isFile() && entry.name.endsWith('.talk')) {
-          const name = basename(entry.name, '.talk');
+        } else if (
+          entry.isFile() &&
+          (entry.name.endsWith('.talk') || entry.name.endsWith('.nt'))
+        ) {
+          const ext = entry.name.endsWith('.nt') ? '.nt' : '.talk';
+          const name = basename(entry.name, ext);
           sources.push({
             uri: pathToFileURL(path).href,
             text: readFileSync(path, 'utf8'),
@@ -281,6 +285,7 @@ export const lsp = async (): Promise<number> => {
                 registerOptions: {
                   watchers: [
                     { globPattern: '**/*.talk' },
+                    { globPattern: '**/*.nt' },
                     { globPattern: '**/*.talk-manifest.json' },
                   ],
                 },

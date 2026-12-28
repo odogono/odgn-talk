@@ -1,0 +1,404 @@
+import { describe, expect, test } from 'bun:test';
+import { coreVersions } from '@northtalk/ts';
+import {
+  createLanguageServer,
+  type LspDiagnostic,
+  type RpcMessage,
+} from '../src/lsp';
+
+const sampleManifest = {
+  kind: 'northtalk-host-manifest',
+  version: '1',
+  language: coreVersions.language,
+  grants: [
+    {
+      name: 'console',
+      capability: 'console',
+      operations: [
+        {
+          name: 'write',
+          description: 'Writes a value to the console.',
+          mode: 'fire-and-forget',
+          args: ['any'],
+          errors: [],
+        },
+      ],
+    },
+    {
+      name: 'clock',
+      capability: 'clock',
+      operations: [
+        {
+          name: 'now',
+          description: 'Returns the current instant.',
+          mode: 'immediate',
+          ask: 'for',
+          args: [],
+          result: 'instant',
+          errors: [],
+        },
+      ],
+    },
+  ],
+  libraries: [],
+  objectKinds: [
+    {
+      name: 'button',
+      props: [
+        { name: 'label', shape: 'text', readOnly: false },
+        { name: 'enabled', shape: 'boolean', readOnly: true },
+      ],
+    },
+  ],
+  objects: [{ name: 'submitBtn', kind: 'button' }],
+  ownerKind: 'button',
+  messages: [
+    {
+      name: 'click',
+      description: 'Delivered when the button is pressed.',
+      args: [],
+      receivers: ['button'],
+    },
+  ],
+};
+
+const createClient = () => {
+  const notifications: RpcMessage[] = [];
+  const responses = new Map<number, RpcMessage>();
+  let nextId = 1;
+  const server = createLanguageServer(msg => {
+    if (msg.id !== undefined && msg.id !== null) {
+      responses.set(Number(msg.id), msg);
+    } else {
+      notifications.push(msg);
+    }
+  });
+  const request = <T = unknown>(method: string, params?: unknown): T => {
+    const id = nextId++;
+    server.handle({ jsonrpc: '2.0', id, method, params });
+    const reply = responses.get(id);
+    if (!reply) {
+      throw new Error(`No reply for ${method}`);
+    }
+    if (reply.error) {
+      throw new Error(`${reply.error.code}: ${reply.error.message}`);
+    }
+    return reply.result as T;
+  };
+  const notify = (method: string, params?: unknown) => {
+    server.handle({ jsonrpc: '2.0', method, params });
+  };
+  const diagnosticsFor = (uri: string): LspDiagnostic[] => {
+    const matching = notifications.filter(
+      n =>
+        n.method === 'textDocument/publishDiagnostics' &&
+        (n.params as { uri: string }).uri === uri,
+    );
+    return (
+      (matching.at(-1)?.params as { diagnostics: LspDiagnostic[] } | undefined)
+        ?.diagnostics ?? []
+    );
+  };
+  request('initialize', {
+    capabilities: { textDocument: { hover: { contentFormat: ['markdown'] } } },
+  });
+  notify('initialized', {});
+  return { server, request, notify, diagnosticsFor };
+};
+
+describe('LSP support for NorthTalk Compact (.nt)', () => {
+  test('provides diagnostics, completion, hover, definition, references, rename, and formatting', () => {
+    const { server, request, notify, diagnosticsFor } = createClient();
+    server.configure({ manifest: sampleManifest });
+
+    const uri = 'file:///workspace/app.nt';
+    const text = `/// Computes a greeting.
+fn greet(who) {
+  return \`Hello \${who}\`
+}
+
+on click() {
+  label = submitBtn.label
+  msg = greet(label)
+  say(msg)
+}
+`;
+    notify('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'northtalk-compact', version: 1, text },
+    });
+    expect(diagnosticsFor(uri)).toEqual([]);
+
+    // Member completion on Host Object `submitBtn.` and `me.` and Grant `clock.`.
+    const objComplete = request<{ items: { label: string }[] }>(
+      'textDocument/completion',
+      { textDocument: { uri }, position: { line: 6, character: 20 } },
+    );
+    expect(objComplete.items.map(i => i.label)).toContain('label');
+    expect(objComplete.items.map(i => i.label)).toContain('enabled');
+
+    // Hover on `greet` call shows signature and `///` doc comment.
+    const greetHover = request<{ contents: { value: string } } | null>(
+      'textDocument/hover',
+      { textDocument: { uri }, position: { line: 7, character: 10 } },
+    );
+    expect(greetHover?.contents.value).toContain('fn greet(who)');
+    expect(greetHover?.contents.value).toContain('Computes a greeting.');
+
+    // Hover on `submitBtn.label` shows Host Object property info.
+    const propHover = request<{ contents: { value: string } } | null>(
+      'textDocument/hover',
+      { textDocument: { uri }, position: { line: 6, character: 22 } },
+    );
+    expect(propHover?.contents.value).toContain('label');
+    expect(propHover?.contents.value).toContain('text');
+
+    // Hover on `on click()` includes manifest message documentation.
+    const msgHover = request<{ contents: { value: string } } | null>(
+      'textDocument/hover',
+      { textDocument: { uri }, position: { line: 5, character: 4 } },
+    );
+    expect(msgHover?.contents.value).toContain('on click()');
+    expect(msgHover?.contents.value).toContain(
+      'Delivered when the button is pressed',
+    );
+
+    // Go to definition on `greet` call jumps to `fn greet`.
+    const def = request<{
+      range: {
+        end: { character: number; line: number };
+        start: { character: number; line: number };
+      };
+      uri: string;
+    } | null>('textDocument/definition', {
+      textDocument: { uri },
+      position: { line: 7, character: 10 },
+    });
+    expect(def).toEqual({
+      uri,
+      range: {
+        start: { line: 1, character: 3 },
+        end: { line: 1, character: 8 },
+      },
+    });
+
+    // References finds both declaration and call site.
+    const refs = request<{ range: { start: { line: number } } }[]>(
+      'textDocument/references',
+      {
+        textDocument: { uri },
+        position: { line: 1, character: 4 },
+        context: { includeDeclaration: true },
+      },
+    );
+    expect(refs.map(r => r.range.start.line)).toEqual([1, 7]);
+
+    // Rename renames both declaration and call site.
+    const renameEdit = request<{
+      changes: Record<string, { newText: string }[]>;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 7, character: 10 },
+      newName: 'formatGreeting',
+    });
+    expect(renameEdit.changes[uri]?.length).toBe(2);
+
+    // Formatting returns edits for unformatted Compact code.
+    notify('textDocument/didChange', {
+      textDocument: { uri, version: 2 },
+      contentChanges: [{ text: "on   start(args){\n  x='hi'\n  say(x)\n}\n" }],
+    });
+    const edits = request<{ newText: string }[]>('textDocument/formatting', {
+      textDocument: { uri },
+    });
+    expect(edits).toHaveLength(1);
+    expect(edits[0]!.newText).toBe(
+      'on start(args) {\n  x = "hi"\n  say(x)\n}\n',
+    );
+  });
+
+  test('handles malformed drafts gracefully for diagnostics, completion, and hover', () => {
+    const { server, request, notify, diagnosticsFor } = createClient();
+    server.configure({ manifest: sampleManifest });
+
+    const uri = 'file:///workspace/draft.nt';
+    const draft = `/// Helper docs.
+fn helper(x) {
+  return x + 1
+}
+
+on click() {
+  clock.
+`;
+    notify('textDocument/didOpen', {
+      textDocument: {
+        uri,
+        languageId: 'northtalk-compact',
+        version: 1,
+        text: draft,
+      },
+    });
+
+    const diags = diagnosticsFor(uri);
+    expect(diags.length).toBeGreaterThan(0);
+
+    // Grant member completion still works in a malformed draft!
+    const grantComplete = request<{ items: { label: string }[] }>(
+      'textDocument/completion',
+      { textDocument: { uri }, position: { line: 6, character: 8 } },
+    );
+    expect(grantComplete.items.map(i => i.label)).toContain('now');
+
+    // Hover on `helper` still works in a malformed draft!
+    const hover = request<{ contents: { value: string } } | null>(
+      'textDocument/hover',
+      { textDocument: { uri }, position: { line: 1, character: 4 } },
+    );
+    expect(hover?.contents.value).toContain('fn helper(x)');
+    expect(hover?.contents.value).toContain('Helper docs.');
+  });
+
+  test('reports conflicting public names with quick-fix code action and refuses reserved rename', () => {
+    const { request, notify, diagnosticsFor } = createClient();
+    const uri = 'file:///workspace/conflict.nt';
+    const src = `fn add(a, b) {
+  return a + b
+}
+`;
+    notify('textDocument/didOpen', {
+      textDocument: {
+        uri,
+        languageId: 'northtalk-compact',
+        version: 1,
+        text: src,
+      },
+    });
+    const diags = diagnosticsFor(uri);
+    expect(diags).toHaveLength(1);
+    expect(diags[0]!.code).toBe('reserved public name');
+    expect(diags[0]!.range.start).toEqual({ line: 0, character: 3 });
+
+    const actions = request<
+      {
+        edit: { changes: Record<string, { newText: string }[]> };
+        title: string;
+      }[]
+    >('textDocument/codeAction', {
+      textDocument: { uri },
+      range: diags[0]!.range,
+    });
+    expect(actions).toHaveLength(1);
+    expect(actions[0]!.title).toContain('addValue');
+    expect(actions[0]!.edit.changes[uri]![0]!.newText).toBe('addValue');
+
+    // Renaming a public function to a reserved word is refused.
+    expect(() =>
+      request('textDocument/rename', {
+        textDocument: { uri },
+        position: { line: 0, character: 4 },
+        newName: 'put',
+      }),
+    ).toThrow(/reserved word/);
+  });
+
+  test('supports mixed .nt and .talk Libraries in the same workspace', () => {
+    const { server, request, notify, diagnosticsFor } = createClient();
+    const compactLibUri = 'file:///workspace/compactHelper.nt';
+    const talkLibUri = 'file:///workspace/talkHelper.talk';
+    const talkScriptUri = 'file:///workspace/caller.talk';
+    const compactScriptUri = 'file:///workspace/script.nt';
+
+    const compactLib = `/// Doubles a number.
+fn doubleValue(n) {
+  return n * 2
+}
+`;
+    const talkLib = `function tripleValue n
+  return n * 3
+end tripleValue
+`;
+    const talkCaller = `use doubleValue from compactHelper
+
+on go
+  say doubleValue(21)
+end go
+`;
+    const compactScript = `on start(args) {
+  say(tripleValue(7))
+}
+`;
+    server.configure({
+      manifest: sampleManifest,
+      sources: [
+        { uri: compactLibUri, text: compactLib, library: 'compactHelper' },
+        { uri: talkLibUri, text: talkLib, library: 'talkHelper' },
+      ],
+    });
+    notify('textDocument/didOpen', {
+      textDocument: { uri: talkScriptUri, version: 1, text: talkCaller },
+    });
+    notify('textDocument/didOpen', {
+      textDocument: { uri: compactScriptUri, version: 1, text: compactScript },
+    });
+
+    // `.talk` caller importing from `.nt` Library checks cleanly!
+    expect(diagnosticsFor(talkScriptUri).filter(d => d.severity === 1)).toEqual(
+      [],
+    );
+
+    // Go to definition from `.talk` caller lands on authored `.nt` declaration span!
+    const defFromTalk = request<{
+      range: { start: { character: number; line: number } };
+      uri: string;
+    } | null>('textDocument/definition', {
+      textDocument: { uri: talkScriptUri },
+      position: { line: 3, character: 8 },
+    });
+    expect(defFromTalk?.uri).toBe(compactLibUri);
+    expect(defFromTalk?.range.start).toEqual({ line: 1, character: 3 });
+
+    // Go to definition from `.nt` Script into `.talk` Library finds `tripleValue`!
+    const defFromCompact = request<{
+      range: { start: { character: number; line: number } };
+      uri: string;
+    } | null>('textDocument/definition', {
+      textDocument: { uri: compactScriptUri },
+      position: { line: 1, character: 8 },
+    });
+    expect(defFromCompact?.uri).toBe(talkLibUri);
+    expect(defFromCompact?.range.start.line).toBe(0);
+  });
+
+  test('converts non-BMP Unicode scalar columns and CRLF accurately to LSP UTF-16 positions', () => {
+    const { server, notify, diagnosticsFor } = createClient();
+    server.configure({ manifest: sampleManifest });
+
+    const uri = 'file:///workspace/unicode.nt';
+    // Line 1 (0-indexed): `\tmsg = "😀😀"` then `;` (unsupported syntax).
+    // UTF-16 offsets on line 1:
+    //   0: '\t' (1), 1..7: 'msg = ' (6), 7: '"' (1), 8..9: '😀' (2), 10..11: '😀' (2), 12: '"' (1), 13: ';' (1)
+    // Scalar column of `;` is 12 (1-based), while UTF-16 character is 13 (0-based)!
+    const src = 'on start(args) {\r\n\tmsg = "😀😀";\r\n}\r\n';
+    notify('textDocument/didOpen', {
+      textDocument: { uri, version: 1, text: src },
+    });
+    const diags = diagnosticsFor(uri);
+    expect(diags).toHaveLength(1);
+    expect(diags[0]!.code).toBe('unsupported syntax');
+    expect(diags[0]!.range.start).toEqual({ line: 1, character: 13 });
+    expect(diags[0]!.range.end).toEqual({ line: 1, character: 14 });
+
+    // Also test a Core semantic diagnostic mapped through CompactSourceMap after non-BMP text!
+    // `const bad = 1 / 0` raises a Core load diagnostic at `/` after emoji comment/string.
+    const loadUri = 'file:///workspace/unicode-load.nt';
+    const loadSrc =
+      'on start(args) {\r\n\t// 😀😀\r\n\tx = "😀" & unknownName\r\n}\r\n';
+    notify('textDocument/didOpen', {
+      textDocument: { uri: loadUri, version: 1, text: loadSrc },
+    });
+    const loadDiags = diagnosticsFor(loadUri);
+    // `unknownName` starts at UTF-16 index 12 on line 2: `\tx = "😀" & ` = 1+4+1+2+1+3 = 12!
+    const unk = loadDiags.find(d => d.message.includes('unknownName'));
+    expect(unk).toBeDefined();
+    expect(unk!.range.start).toEqual({ line: 2, character: 12 });
+  });
+});

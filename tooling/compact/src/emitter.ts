@@ -24,6 +24,7 @@ import {
   createSourceMap,
   spanToLineCol,
   type CompactSourceMap,
+  type SourceMapMetadata,
   type SourceMapping,
 } from './sourcemap';
 
@@ -308,13 +309,16 @@ class CodeWriter {
     }
   }
 
-  finish(filename?: string): {
+  finish(
+    filename?: string,
+    meta?: SourceMapMetadata,
+  ): {
     readonly map: CompactSourceMap;
     readonly source: string;
   } {
     return {
       source: this.chunks.join(''),
-      map: createSourceMap(this.mappings, filename),
+      map: createSourceMap(this.mappings, filename, meta),
     };
   }
 }
@@ -330,18 +334,33 @@ class Emitter {
   private readonly writer: CodeWriter;
   private readonly allNames: Set<string>;
   private readonly publicNames: Set<string>;
+  private readonly localRenames: Record<string, string> = {};
+  private readonly syntheticLocals: string[] = [];
 
   constructor(
     private readonly program: CompactProgram,
     sourceBytes: number,
     limits: TranspileLimits,
     private readonly filename?: string,
+    private readonly presetRenames?: Readonly<Record<string, string>>,
   ) {
     this.allNames = collectAllIdentifiers(program);
+    if (presetRenames) {
+      for (const generated of Object.values(presetRenames)) {
+        this.allNames.add(generated);
+      }
+    }
     this.publicNames = new Set(program.declarations.map(d => d.name));
     this.writer = new CodeWriter(sourceBytes, limits, (message, span) => {
       this.fail('limit exceeded', message, span ?? program.span);
     });
+  }
+
+  private recordAllocator(allocator: BodyNameAllocator): void {
+    Object.assign(this.localRenames, allocator.getGeneratedToAuthoredRenames());
+    for (const name of allocator.getSyntheticNames()) {
+      this.syntheticLocals.push(name);
+    }
   }
 
   private fail(
@@ -365,7 +384,10 @@ class Emitter {
         }
         this.emitDeclaration(this.program.declarations[i]!);
       }
-      const { source, map } = this.writer.finish(this.filename);
+      const { source, map } = this.writer.finish(this.filename, {
+        localRenames: this.localRenames,
+        syntheticLocals: this.syntheticLocals,
+      });
       return { ok: true, source, map, diagnostics: [] };
     } catch (error) {
       if (error === EMIT_ABORT) {
@@ -416,7 +438,7 @@ class Emitter {
 
     const bodyLocals = collectBodyLocals(decl);
     const knownLists = knownListParamsOf(decl);
-    const allocator = new BodyNameAllocator(this.allNames);
+    const allocator = new BodyNameAllocator(this.allNames, this.presetRenames);
     const keyword = decl.kind === 'OnDecl' ? 'on ' : 'function ';
     this.writer.withSpan(decl.span, () => {
       this.writer.write(keyword, decl.span);
@@ -440,6 +462,7 @@ class Emitter {
       this.writer.write(decl.name, decl.closeBraceSpan);
       this.writer.write('\n');
     });
+    this.recordAllocator(allocator);
   }
 
   /** Whether an IndexExpr itself requires hoisting (for receiver dispatch or index order). */
@@ -1463,4 +1486,6 @@ export const emitProgram = (
   sourceBytes: number,
   limits: TranspileLimits,
   filename?: string,
-): EmitResult => new Emitter(program, sourceBytes, limits, filename).emit();
+  presetRenames?: Readonly<Record<string, string>>,
+): EmitResult =>
+  new Emitter(program, sourceBytes, limits, filename, presetRenames).emit();

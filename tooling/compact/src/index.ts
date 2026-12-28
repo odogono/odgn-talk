@@ -8,6 +8,11 @@ import {
 } from './diagnostics';
 import { emitProgram } from './emitter';
 import {
+  formatCompact,
+  type FormatCompactOptions,
+  type FormatCompactResult,
+} from './format';
+import {
   DEFAULT_LIMITS,
   resolveLimits,
   TRANSPILER_VERSION,
@@ -23,10 +28,14 @@ import {
 import { parse } from './parser';
 import { START_SPAN } from './source';
 import {
+  authoredLocalName,
+  isSyntheticLocal,
   mapGeneratedPosition,
+  mapOriginalPosition,
   type CompactSourceMap,
   type LineColSpan,
   type MappedPosition,
+  type SourceMapMetadata,
   type SourceMapping,
 } from './sourcemap';
 
@@ -85,15 +94,110 @@ export const transpile = (
   return emitProgram(parsed.program, utf8ByteLength(source), limits, filename);
 };
 
+export type TranspileExpressionOptions = {
+  readonly limits?: Partial<TranspileLimits>;
+  /** Map from generated local name -> authored Compact name (e.g. `sourceMap.localRenames`). */
+  readonly localRenames?: Readonly<Record<string, string>>;
+};
+
+export type TranspileExpressionResult =
+  | {
+      readonly body: string;
+      readonly diagnostics: readonly [];
+      readonly ok: true;
+    }
+  | {
+      readonly diagnostics: readonly CompactDiagnostic[];
+      readonly ok: false;
+    };
+
+/**
+ * Transpiles a single Compact expression (for example, a debugger watch) into a
+ * `.talk` handler body ending with `return <expr>`, preserving left-to-right
+ * evaluation, zero-based indexing, and renamed local variables.
+ */
+export const transpileExpression = (
+  expression: string,
+  options?: TranspileExpressionOptions,
+): TranspileExpressionResult => {
+  const trimmed = expression.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      diagnostics: [
+        makeDiagnostic(
+          'unexpected token',
+          'expected an expression',
+          START_SPAN,
+        ),
+      ],
+    };
+  }
+  const limits = resolveLimits(options?.limits);
+  const wrapper = `fn __nt_watch__() {\n  return ${trimmed}\n}\n`;
+  const parsed = parse(wrapper, { limits });
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      diagnostics: parsed.diagnostics.map(d => ({
+        ...d,
+        line: Math.max(1, d.line - 1),
+        col: d.line === 2 ? Math.max(1, d.col - 9) : d.col,
+      })),
+    };
+  }
+  // Invert generated -> authored renames into authored -> generated preset renames.
+  let presetRenames: Record<string, string> | undefined;
+  if (options?.localRenames) {
+    presetRenames = {};
+    for (const [generated, authored] of Object.entries(options.localRenames)) {
+      presetRenames[authored] = generated;
+    }
+  }
+  const emitted = emitProgram(
+    parsed.program,
+    utf8ByteLength(wrapper),
+    limits,
+    undefined,
+    presetRenames,
+  );
+  if (!emitted.ok) {
+    return {
+      ok: false,
+      diagnostics: emitted.diagnostics.map(d => ({
+        ...d,
+        line: Math.max(1, d.line - 1),
+        col: d.line === 2 ? Math.max(1, d.col - 9) : d.col,
+      })),
+    };
+  }
+  const lines = emitted.source.split('\n');
+  // Strip `function __nt_watch__` and trailing `end __nt_watch__`.
+  let endIndex = lines.length;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i]!.startsWith('end ')) {
+      endIndex = i;
+      break;
+    }
+  }
+  const body = lines.slice(1, endIndex).join('\n');
+  return { ok: true, body, diagnostics: [] };
+};
+
 export {
+  authoredLocalName,
   DEFAULT_LIMITS,
+  formatCompact,
   formatDiagnostic,
+  isSyntheticLocal,
   mapGeneratedPosition,
+  mapOriginalPosition,
   parse,
   parseCompactManifest,
   STANDARD_GRANTS,
   TRANSPILER_VERSION,
 };
+export { NORTHTALK_RESERVED, suggestPublicName } from './names';
 export {
   tokenize,
   type CommentTrivia,
@@ -114,8 +218,11 @@ export type {
   CompactManifest,
   CompactManifestOperation,
   CompactSourceMap,
+  FormatCompactOptions,
+  FormatCompactResult,
   LineColSpan,
   MappedPosition,
+  SourceMapMetadata,
   SourceMapping,
   TranspileLimits,
 };

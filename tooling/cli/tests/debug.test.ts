@@ -375,3 +375,47 @@ test('debug CLI refuses Fix and Continue past a Suspension Point', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('debug CLI supports .nt breakpoints, watches, Fix and Continue, and raw Trace', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'northtalk-debug-nt-'));
+  const file = join(dir, 'calc.nt');
+  const trace = join(dir, 'calc.trace');
+  writeFileSync(
+    file,
+    [
+      '// comment shifts generated lines',
+      'state total = 0',
+      'on go() {',
+      '  add = 10',
+      '  items = ["a", "b"]',
+      '  total = add + 5',
+      '  return items[1]',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = Bun.spawnSync(
+      [process.execPath, main, 'debug', file, '--trace', trace],
+      {
+        stdin: new TextEncoder().encode(
+          ':break 6\n:run go\n:eval add + 1\n:eval items[0]\n:continue\n:quit\n',
+        ),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr.toString()).toBe('');
+    const output = result.stdout.toString();
+    expect(output).toContain('breakpoint calc:6:');
+    expect(output).toContain('paused breakpoint calc:6:');
+    expect(output).toContain('11');
+    expect(output).toContain('"a"');
+    expect(output).toContain('calc/r1 completed "b"');
+    // Raw trace keeps the generated `.talk` load and run records intact.
+    const rawTrace = readFileSync(trace, 'utf8');
+    expect(rawTrace).toContain('> load calc ');
+    expect(rawTrace).toContain('outcome=completed');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

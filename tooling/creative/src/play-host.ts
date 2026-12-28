@@ -60,6 +60,12 @@ import { text } from '@northtalk/ts';
 import { pointerValue } from './pointer';
 import { pausableClock } from '@northtalk/tooling/pausable-clock';
 import { AudioClock } from './audio-clock';
+import {
+  compactWatchBody,
+  filterFolioLocals,
+  mapCompactLine,
+  mapGeneratedPosition,
+} from './compact';
 import { PlayClock, STEP } from './play-clock';
 
 const wallClock = pausableClock(
@@ -592,13 +598,8 @@ export class PlayHost {
       }
       case 'statementStep': {
         if (session.debugPaused) {
-          const debug = session.debug;
-          this.#play.continueWith(
-            request.step === 'in'
-              ? () => debug.step()
-              : request.step === 'over'
-                ? () => debug.stepOver()
-                : () => debug.stepOut(),
+          this.#play.continueWith(() =>
+            this.#stepSession(session, request.step),
           );
         }
         break;
@@ -1016,17 +1017,116 @@ export class PlayHost {
       if (!place) {
         continue;
       }
+      const sourceMap = session.sourceMapOf(unit.name);
       for (const breakpoint of this.#breakpoints) {
         if (JSON.stringify(breakpoint.place) !== JSON.stringify(place)) {
           continue;
         }
-        const pc = unit.code.findIndex(i => i.line === breakpoint.line);
+        let pc = -1;
+        if (sourceMap) {
+          let fallbackPc = -1;
+          for (let i = 0; i < unit.code.length; i++) {
+            const ins = unit.code[i]!;
+            const mapped = mapGeneratedPosition(sourceMap, ins.line, ins.col);
+            if (mapped?.line === breakpoint.line) {
+              if (!mapped.synthetic) {
+                pc = i;
+                break;
+              }
+              if (fallbackPc < 0) {
+                fallbackPc = i;
+              }
+            }
+          }
+          if (pc < 0) {
+            pc = fallbackPc;
+          }
+        } else {
+          pc = unit.code.findIndex(i => i.line === breakpoint.line);
+        }
         if (pc >= 0) {
           at.push({ pc, unit: unit.name, ...(script ? { script } : {}) });
         }
       }
     }
     session.debug.breakAt(at);
+  }
+
+  /**
+   * Advances statement stepping in `session`, skipping purely synthetic or
+   * same-authored-line hoisted statements in Compact (`.nt`) units.
+   */
+  #stepSession(session: PlaySession, step: 'in' | 'out' | 'over'): PumpResult {
+    const debug = session.debug;
+    const startPause = debug.current;
+    const startMap = startPause
+      ? session.sourceMapOf(startPause.unit)
+      : undefined;
+    const startLine = startPause
+      ? mapCompactLine(startMap, startPause.line, startPause.col)
+      : undefined;
+    const frameCount = () => {
+      const cur = debug.current;
+      if (!cur) {
+        return 0;
+      }
+      return (
+        debug
+          .snapshot()
+          .scripts.find(s => s.name === cur.script)
+          ?.runs.find(r => r.id === cur.run)?.frames.length ?? 0
+      );
+    };
+    const startDepth = frameCount();
+    const advance = (kind: 'in' | 'out' | 'over') =>
+      kind === 'in'
+        ? debug.step()
+        : kind === 'over'
+          ? debug.stepOver()
+          : debug.stepOut();
+
+    let result = advance(step);
+    for (let guard = 0; guard < 128; guard++) {
+      const pause = debug.current;
+      if (!pause || pause.reason !== 'step') {
+        break;
+      }
+      const map = session.sourceMapOf(pause.unit);
+      if (!map) {
+        break;
+      }
+      const mapped = mapGeneratedPosition(map, pause.line, pause.col);
+      if (!mapped) {
+        break;
+      }
+      const sameAuthoredLine =
+        startPause !== undefined &&
+        startPause !== null &&
+        startPause.unit === pause.unit &&
+        startLine === mapped.line &&
+        frameCount() === startDepth;
+      if (!mapped.synthetic && !sameAuthoredLine) {
+        break;
+      }
+      result = advance(step === 'out' ? 'in' : step);
+    }
+    return result;
+  }
+
+  /** Compact source map of the currently selected stopped frame, if any. */
+  #selectedFrameMap(session: PlaySession) {
+    const pause = session.debug.current;
+    if (!pause) {
+      return undefined;
+    }
+    const frames =
+      session.debug
+        .snapshot()
+        .scripts.find(s => s.name === pause.script)
+        ?.runs.find(r => r.id === pause.run)?.frames ?? [];
+    const index = Math.max(0, frames.length - 1 - this.#play.frame);
+    const frame = frames[index];
+    return session.sourceMapOf(frame?.unit ?? pause.unit);
   }
 
   /**
@@ -1124,9 +1224,18 @@ export class PlayHost {
   // Every Watch, again, in the selected frame.
   #evaluateWatches(session: PlaySession): void {
     const encode = valueEncoder(session);
+    const frameMap = this.#selectedFrameMap(session);
     this.#postWatches(
       this.#watches.map(({ id, text }): WatchResult => {
-        const result = this.#evaluate(session, `return ${text}`);
+        const watch = compactWatchBody(text, frameMap);
+        if (!watch.ok) {
+          return {
+            id,
+            state: 'error',
+            error: evaluationError(watch),
+          };
+        }
+        const result = this.#evaluate(session, watch.body);
         return 'value' in result
           ? { id, state: 'value', value: encode(result.value), effects: false }
           : { id, state: 'error', error: evaluationError(result) };
@@ -1183,10 +1292,13 @@ export class PlayHost {
       // The Core lists frames outermost first.
       frames: [...(run?.frames ?? [])].reverse().map(frame => {
         const place = this.#placeOf(session, frame.unit);
+        const sourceMap = session.sourceMapOf(frame.unit);
         return {
           label: `${frame.handler} in ${this.#whereOf(session, frame.unit)}`,
-          line: frame.line,
-          locals: frame.locals.map(([name, value]) => [name, encode(value)]),
+          line: mapCompactLine(sourceMap, frame.line, frame.col),
+          locals: filterFolioLocals(frame.locals, sourceMap).map(
+            ([name, value]) => [name, encode(value)],
+          ),
           ...(place ? { place } : {}),
         };
       }),

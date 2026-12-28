@@ -76,8 +76,15 @@ import {
   type Project,
   type ProjectLibrary,
   type RichText,
+  type ScriptSyntax,
   type TextElement,
 } from './model';
+import {
+  compactDefinesHandler,
+  mapCompactLine,
+  prepareFolioSource,
+  type CompactSourceMap,
+} from './compact';
 import {
   knownOwnerId,
   ownerId,
@@ -176,18 +183,26 @@ const handlerCache = new Map<string, Map<string, boolean>>();
 const HANDLER_CACHE_LIMIT = 256;
 
 /** Whether a Script's source declares a Handler for `message`. */
-export const definesHandler = (source: string, message: string): boolean => {
-  let known = handlerCache.get(source);
+export const definesHandler = (
+  source: string,
+  message: string,
+  syntax?: ScriptSyntax,
+): boolean => {
+  const cacheKey = syntax === 'compact' ? `\0nt\0${source}` : source;
+  let known = handlerCache.get(cacheKey);
   if (!known) {
     if (handlerCache.size >= HANDLER_CACHE_LIMIT) {
       handlerCache.clear();
     }
     known = new Map();
-    handlerCache.set(source, known);
+    handlerCache.set(cacheKey, known);
   }
   let defines = known.get(message);
   if (defines === undefined) {
-    defines = declaresHandler(source, message);
+    defines =
+      syntax === 'compact'
+        ? compactDefinesHandler(source, message)
+        : declaresHandler(source, message);
     known.set(message, defines);
   }
   return defines;
@@ -250,6 +265,11 @@ export class PlaySession {
   libraryOf(unit: string): DeepReadonly<ProjectLibrary> | undefined {
     return this.#librarySources.get(unit);
   }
+  /** The Compact source map for a loaded unit, when authored in `.nt`. */
+  sourceMapOf(unit: string): CompactSourceMap | undefined {
+    return this.#sourceMaps.get(unit);
+  }
+  readonly #sourceMaps = new Map<string, CompactSourceMap>();
 
   #debug: DebugController | undefined;
   /**
@@ -1090,6 +1110,9 @@ export class PlaySession {
       project.libraries,
       grantDeclarations(),
     );
+    for (const [libName, map] of compiled.maps) {
+      this.#sourceMaps.set(libName, map);
+    }
     for (const library of compiled.libraries) {
       this.group.addLibrary(library);
     }
@@ -1409,11 +1432,27 @@ export class PlaySession {
       this.#owners.set(name, owner);
       this.#scripts.set(owner, name);
       const objects = container ? objectsOf(container) : pages;
+      const prepared = prepareFolioSource(
+        owner.script,
+        owner.scriptSyntax,
+        `${name}.nt`,
+      );
+      if (!prepared.ok) {
+        for (const diagnostic of prepared.diagnostics) {
+          this.problems.push({
+            owner: this.#authored.get(owner)!,
+            line: diagnostic.line,
+            message: diagnostic.message,
+          });
+        }
+        continue;
+      }
+      const talkSource = prepared.source;
       // A bad pattern is reported but never stops the Script loading.
-      for (const problem of patternProblems(owner.script, patternNames)) {
+      for (const problem of patternProblems(talkSource, patternNames)) {
         this.problems.push({
           owner: this.#authored.get(owner)!,
-          line: problem.line,
+          line: mapCompactLine(prepared.map, problem.line),
           message: problem.message,
         });
       }
@@ -1428,21 +1467,26 @@ export class PlaySession {
         }
         const existing = this.group.script(name);
         if (existing) {
-          const reports = existing.reload(owner.script, 'reset variables');
+          const reports = existing.reload(talkSource, 'reset variables');
           this.fuel.observe(reports);
           this.performance.reports(reports);
         } else {
           this.group.load({
             name,
-            source: owner.script,
+            source: talkSource,
             owner: this.#objects.get(owner),
             objects,
             grants: this.#grants,
           });
         }
+        if (prepared.map) {
+          this.#sourceMaps.set(name, prepared.map);
+        } else {
+          this.#sourceMaps.delete(name);
+        }
         this.#loaded();
-        this.#register(name, owner, owner.script);
-        this.#openScript(name, owner.script);
+        this.#register(name, owner, talkSource);
+        this.#openScript(name, talkSource);
       } catch (error) {
         if (!(error instanceof LoadError)) {
           throw error;
@@ -1450,7 +1494,7 @@ export class PlaySession {
         for (const diagnostic of error.diagnostics) {
           this.problems.push({
             owner: this.#authored.get(owner)!,
-            line: diagnostic.line,
+            line: mapCompactLine(prepared.map, diagnostic.line, diagnostic.col),
             message: diagnostic.code,
           });
         }
@@ -1604,26 +1648,47 @@ export class PlaySession {
     for (const name of names) {
       const owner = this.#owners.get(name)!;
       const authored = this.#authored.get(owner)!;
+      const prepared = prepareFolioSource(
+        source,
+        owner.scriptSyntax,
+        `${name}.nt`,
+      );
+      if (!prepared.ok) {
+        for (const diagnostic of prepared.diagnostics) {
+          this.problems.push({
+            owner: authored,
+            line: diagnostic.line,
+            message: diagnostic.message,
+          });
+        }
+        continue;
+      }
+      const talkSource = prepared.source;
       try {
         const reports = this.group
           .script(name)!
-          .reload(source, 'carry variables', { keepMailbox: true });
+          .reload(talkSource, 'carry variables', { keepMailbox: true });
         this.fuel.observe(reports);
         this.performance.reports(reports);
+        if (prepared.map) {
+          this.#sourceMaps.set(name, prepared.map);
+        } else {
+          this.#sourceMaps.delete(name);
+        }
         this.#loaded();
       } catch (error) {
         this.#punchFailed(error, authored);
         continue;
       }
-      for (const problem of patternProblems(source, patternNames)) {
+      for (const problem of patternProblems(talkSource, patternNames)) {
         this.problems.push({
           owner: authored,
-          line: problem.line,
+          line: mapCompactLine(prepared.map, problem.line),
           message: problem.message,
         });
       }
       this.#tree.setScript(owner, source);
-      this.#afterPunch(name, owner, source);
+      this.#afterPunch(name, owner, talkSource);
     }
   }
 
@@ -1658,6 +1723,12 @@ export class PlaySession {
       );
       this.fuel.observe(reports);
       this.performance.reports(reports);
+      const libMap = compiled.maps.get(name);
+      if (libMap) {
+        this.#sourceMaps.set(name, libMap);
+      } else {
+        this.#sourceMaps.delete(name);
+      }
       this.#loaded();
     } catch (error) {
       this.#punchFailed(error, this.project, library);
@@ -1850,7 +1921,9 @@ export class PlaySession {
     if (current !== this.project) {
       path.push(this.project);
     }
-    return path.some(o => !!o.script && definesHandler(o.script, message));
+    return path.some(
+      o => !!o.script && definesHandler(o.script, message, o.scriptSyntax),
+    );
   }
 
   send(owner: ScriptOwner, name: PlayMessage, args: Value[] = []): void {
@@ -2174,11 +2247,19 @@ export class PlaySession {
         ? this.#commandUnits.has(report.at.unit)
         : command !== undefined;
       const ownerless = report.script.startsWith(MESSAGE_SCRIPT);
-      const line = Math.max(
+      const rawLine = Math.max(
         1,
         (report.at?.line ?? MESSAGE_FIRST_LINE) -
           (generated || ownerless ? MESSAGE_FIRST_LINE - 1 : 0),
       );
+      const line =
+        !ownerless && !generated && report.at
+          ? mapCompactLine(
+              this.#sourceMaps.get(report.at.unit),
+              report.at.line,
+              report.at.col,
+            )
+          : rawLine;
       if (command) {
         command.error = `${generated ? '' : `${report.script}: `}line ${line}: ${error}`;
       }

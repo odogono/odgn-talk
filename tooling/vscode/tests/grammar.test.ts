@@ -9,6 +9,10 @@ const grammarPath = new URL(
   '../syntaxes/northtalk.tmLanguage.json',
   import.meta.url,
 );
+const compactGrammarPath = new URL(
+  '../syntaxes/northtalk-compact.tmLanguage.json',
+  import.meta.url,
+);
 
 await loadWASM(
   readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm')).buffer,
@@ -18,16 +22,27 @@ const registry = new Registry({
     createOnigScanner: patterns => new OnigScanner(patterns),
     createOnigString: text => new OnigString(text),
   }),
-  loadGrammar: async () => JSON.parse(readFileSync(grammarPath, 'utf8')),
+  loadGrammar: async scopeName =>
+    JSON.parse(
+      readFileSync(
+        scopeName === 'source.northtalk.compact'
+          ? compactGrammarPath
+          : grammarPath,
+        'utf8',
+      ),
+    ),
 });
 const grammar = (await registry.loadGrammar('source.northtalk')) as IGrammar;
+const compactGrammar = (await registry.loadGrammar(
+  'source.northtalk.compact',
+)) as IGrammar;
 
 // Each token's text with its innermost scope, skipping whitespace.
-const tokenize = (source: string) => {
+const tokenizeWith = (target: IGrammar, source: string) => {
   let state = INITIAL;
   const tokens: [string, string][] = [];
   for (const line of source.split('\n')) {
-    const result = grammar.tokenizeLine(line, state);
+    const result = target.tokenizeLine(line, state);
     for (const token of result.tokens) {
       const text = line.slice(token.startIndex, token.endIndex);
       if (text.trim()) {
@@ -38,8 +53,13 @@ const tokenize = (source: string) => {
   }
   return tokens;
 };
+const tokenize = (source: string) => tokenizeWith(grammar, source);
+const tokenizeCompact = (source: string) =>
+  tokenizeWith(compactGrammar, source);
 const scopeOf = (source: string, text: string) =>
   tokenize(source).find(([t]) => t === text)?.[1];
+const compactScopeOf = (source: string, text: string) =>
+  tokenizeCompact(source).find(([t]) => t === text)?.[1];
 
 describe('the TextMate grammar', () => {
   test('is generated from the current Data Files', () => {
@@ -308,6 +328,69 @@ describe('map literals (ADR 0189)', () => {
     expect(tokens).toContainEqual(['id', 'variable.other.northtalk']);
     expect(scopeOf('  choose offer retry', 'offer')).toBe(
       'keyword.control.northtalk',
+    );
+  });
+});
+
+describe('the NorthTalk Compact TextMate grammar (.nt)', () => {
+  test('scopes declarations, doc comments, line and block comments', () => {
+    const src = `/// Greets the caller.
+// line note
+/* block note */
+state count = 0
+const limit = 10
+fn greet(name) {
+  return \`Hello \${name}\`
+}
+on start(args) {
+  say(greet(args[0] ?? 'Guest'))
+}`;
+    expect(compactScopeOf(src, '/// Greets the caller.')).toBe(
+      'comment.line.documentation.northtalk-compact',
+    );
+    expect(compactScopeOf(src, '// line note')).toBe(
+      'comment.line.double-slash.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'block note')).toBe(
+      'comment.block.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'state')).toBe(
+      'storage.modifier.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'const')).toBe(
+      'storage.modifier.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'fn')).toBe(
+      'storage.type.function.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'greet')).toBe(
+      'entity.name.function.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'on')).toBe(
+      'storage.type.function.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'start')).toBe(
+      'entity.name.function.northtalk-compact',
+    );
+    expect(compactScopeOf(src, '??')).toBe(
+      'keyword.operator.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'Guest')).toBe(
+      'string.quoted.single.northtalk-compact',
+    );
+  });
+
+  test('scopes Units, escapes, and map keys in Compact', () => {
+    expect(tokenizeCompact('weight = 5 kg + 250 g')).toContainEqual([
+      'kg',
+      'keyword.other.unit.northtalk-compact',
+    ]);
+    expect(tokenizeCompact(String.raw`msg = "a\nb"`)).toContainEqual([
+      String.raw`\n`,
+      'constant.character.escape.northtalk-compact',
+    ]);
+    expect(compactScopeOf('x = {return: 1, on: 2}', 'return')).toBe(
+      'variable.other.northtalk-compact',
     );
   });
 });

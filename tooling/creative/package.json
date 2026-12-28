@@ -19,6 +19,7 @@
     "@codemirror/lint": "^6.9.7",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.13",
+    "@northtalk/compact": "workspace:*",
     "@northtalk/ts": "workspace:*",
     "@northtalk/editor": "workspace:*",
     "@northtalk/tooling": "workspace:*",

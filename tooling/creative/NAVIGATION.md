@@ -895,3 +895,24 @@ Loading an edited Script or Library into a browsing session (ADR 0157, #1897).
   [rich-text.browser.ts](tests/rich-text.browser.ts),
   [lighthouse.browser.ts](tests/lighthouse.browser.ts).
 - First check: `bun test tooling/creative/tests/rich-text.test.ts`.
+
+## NorthTalk Compact (`.nt`)
+
+- [compact.ts](src/compact.ts): browser-safe adapter over `@northtalk/compact`
+  (`prepareFolioSource`, `compactHandlers`, `compactDefinesHandler`,
+  `mapCompactLine`, `filterFolioLocals`, `compactWatchBody`), kept free of LSP
+  imports so `play.worker.js` stays isolated from the language server.
+- Persistence: per-source `scriptSyntax` / `syntax` in [model.ts](src/model.ts),
+  [project-file.ts](src/project-file.ts) (omitted when `'talk'` so default
+  Projects keep unchanged JSON and fingerprints), and
+  [tree/project-tree.ts](src/tree/project-tree.ts) (`setScriptSyntax`,
+  `setLibrarySyntax`, `setTestScriptSyntax`).
+- Authoring & Play: Code Browser syntax selector and `.nt` URI dispatch in
+  [scripts.ts](src/scripts.ts), transpilation and source-mapped problems in
+  [play.ts](src/play.ts), [libraries.ts](src/libraries.ts) and
+  [test-runner.ts](src/test-runner.ts), and source-mapped breakpoints, stepping,
+  hidden synthetic temporaries and Compact watches in
+  [play-host.ts](src/play-host.ts).
+- Tests: [compact.test.ts](tests/compact.test.ts) and
+  [build.test.ts](tests/build.test.ts).
+- First check: `bun test tooling/creative/tests/compact.test.ts`.
