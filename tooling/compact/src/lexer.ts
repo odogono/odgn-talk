@@ -948,7 +948,7 @@ const lexPathLiteral = (
       return null;
     }
 
-    if (i < endOffset && s[i] === '/') {
+    if (i < endOffset && s[i] === '/' && s[i + 1] !== '/' && s[i + 1] !== '*') {
       i++;
       continue;
     }
@@ -1036,7 +1036,12 @@ const lexRange = (
       } else if (kind === 'patopen') {
         expectsOperand = true;
       } else if (kind === 'ident') {
-        if (
+        const isMember =
+          prevNonNlKind === 'op' &&
+          (prevNonNlValue === '.' || prevNonNlValue === '?.');
+        if (isMember) {
+          expectsOperand = false;
+        } else if (
           ALWAYS_OPERAND_AFTER.has(value) ||
           (value === 'of' &&
             prevNonNlKind === 'ident' &&

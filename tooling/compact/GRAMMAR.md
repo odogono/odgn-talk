@@ -151,11 +151,13 @@ Statement      ::= IfStmt
 
 LetStmt        ::= 'let' Pattern '=' Expr
 MatchStmt      ::= 'match' Expr ( 'ignoring' 'case' )? '{' NL* ( MatchArm ( NL+ MatchArm )* )? NL* '}'
-MatchArm       ::= 'contains'? Pattern ( 'where' Expr )? '=>' ( Block | Statement )
+MatchArm       ::= ( 'contains' TextPattern | Pattern ) ( 'where' Expr )? '=>' ( Block | Statement )
 ReplaceStmt    ::= 'replace' 'first'? Expr 'in' Target 'with' Expr
 
 SetStmt        ::= 'set' SetTarget '=' Expr
-SetTarget      ::= Ident ( '.' Ident | '[' Expr ']' | ChunkBracket )+
+SetTarget      ::= Ident ( '.' Ident | '[' Expr ']' | SetChunkBracket )+
+SetChunkBracket ::= '[' ChunkKind Expr ( 'delimited' 'by' Expr )? ']'
+                   /* chunk slices are rejected in `set` targets */
 WaitStmt       ::= 'wait' Expr
 CommandCallStmt ::= ( Ident '=' )? 'wait'? 'call' Ident '(' CallArgList? ')'
 SendStmt       ::= ( Ident '=' )? 'wait'? 'send' SendReceiver '.' Ident '(' SendArgList? ')'
@@ -295,13 +297,14 @@ Notes on precedence and grouping:
   dynamic bounds as integers, and return the receiver's empty value (`[]`, `""`,
   `<<>>` or `/`) when `end <= start`. Slicing a `map` (including `m[0:0]`)
   raises `wrong kind`.
-- **Slice-write decision:** Slice targets (`xs[a:b] = …`, `xs[a:b] += …`,
-  `append/prepend … to xs[a:b]`, `delete xs[a:b]`) are **explicitly rejected**
-  with `unsupported syntax` in Milestone 2. Traditional NorthTalk rejects
-  reversed/empty range writes (`2..1`) with `out of range`, and out-of-bounds
-  clipping vs padding differs across `list`, `text` and `bytes`. Slice-write
-  semantics will be decided alongside chunk selectors in Milestone 4 (#2668)
-  before enabling slice targets.
+- **Slice-write decision:** Explicit chunk slice targets (`sentence[word 1:4] = …`,
+  `delete sentence[word 1:3]`, etc.) are supported in Milestone 4 (excluding `set`
+  Host Object targets). Ordinary non-chunk slice targets (`xs[a:b] = …`,
+  `xs[a:b] += …`, `append/prepend … to xs[a:b]`, `delete xs[a:b]`) remain
+  **explicitly rejected** with `unsupported syntax` pending slice-write
+  specification because traditional NorthTalk rejects reversed/empty range
+  writes (`2..1`) with `out of range`, and out-of-bounds clipping vs padding
+  differs across `list`, `text` and `bytes`.
 
 ### Nested writes and evaluation order
 
@@ -437,9 +440,11 @@ Notes on precedence and grouping:
 - **Filtered comprehensions and `collecting`:**
   `[expr for [i,] binding in iterable [by step] [if filter]]` lowers to
   `repeat for each ... collecting ... into _nt_comp_N` (inside a lazy branch,
-  the loop runs only when that branch is taken). All five loop statements
-  (`for`, `while`, `until`, `repeat`, `loop`) also accept
-  `collecting <expr> into <name>`, preserving NorthTalk's skipped-pass
+  the loop runs only when that branch is taken). Comprehension bindings (`i`
+  and `binding`) are lexically scoped to fresh synthetic locals so they never
+  clobber enclosing locals or clash with top-level `state`/`const` declarations.
+  All five loop statements (`for`, `while`, `until`, `repeat`, `loop`) also
+  accept `collecting <expr> into <name>`, preserving NorthTalk's skipped-pass
   (`continue`), early-exit (`break`), zero-pass, and partial-result-on-error
   semantics.
 - **Zero-based chunk selectors, slices and parsing disambiguation:**
@@ -452,11 +457,12 @@ Notes on precedence and grouping:
   delimiter preservation, padding (`item`/`line`), and single atomic root
   updates. Inside `[...]`, chunk selectors disambiguate cleanly from computed
   keys, calls, ternaries, and ordinary slices:
-  - `m[word]` (followed by `]`) and `xs[word - 1]` (space after `-`) parse as
-    computed key / subtraction expressions, whereas `s[word 0]` and `s[word -1]`
-    (space before `-`, none after) parse as chunk selectors.
-  - `xs[item(1)]` (no space before `(`) parses as a function call index,
-    whereas `s[item (i + 1)]` (space before `(`) parses as a chunk selector.
+  - `m[word]` (followed by `]`), `"ABC DEF"[word-1]`, `xs[word - 1]` (space
+    after `-`), `xs[word:2]` (no space before `:`), `xs[item[0]]` (no space
+    before `[`), and `xs[item(1)]` (no space before `(`) parse as computed
+    key/index/slice expressions, whereas `s[word 0]`, `s[word -1]` (space
+    before `-`, none after), `s[word :2]` (space before `:`), and
+    `s[item (i + 1)]` (space before `(`) parse as chunk selectors.
   - `cond ? s[word 0] : s[word 1]` closes `]` before `:`, so the ternary colon
     never collides with a chunk slice colon (`s[word 1:4]`, `s[word :3]`).
 - **One-based Path Literals, `at` and Path patterns:** Path Literals
@@ -464,13 +470,16 @@ Notes on precedence and grouping:
   stay one-based to match NorthTalk's Path value kind and `pointerPath`
   (`/users/1/name == pointerPath("/users/0/name")`). Lexing is modal: `/` opens
   a Path only in operand position and divides in operator position; comments
-  `//` and `/*` take precedence over `/`. `at` binds tighter than `as` and
-  supports reads, writes (`=`, compound, `append`/`prepend`), `delete` (keeping
+  `//` and `/*` take precedence over `/` (including directly after a Path
+  segment, as in `/abc//comment`). `at` binds tighter than `as` and supports
+  reads, writes (`=`, compound, `append`/`prepend`), `delete` (keeping
   `delete p at /` as a load-time `can't write` error), and Path patterns
   (`/customer/tier is "gold"`, `/refund`). Inside `call`/`send`/`ask`/`tell`
-  arguments, `PathAccessExpr` is parenthesised on emission so `call dock(p at /title)`
-  passes one argument while `call dock(p, at: /title)` calls `dock:at:`. `set`
-  rejects `at` targets with `not a container`.
+  and `say` arguments, any unbracketed `at` expression (top-level or nested,
+  such as `say(d at /a)` or `call dock(p at /a == 3)`) is parenthesised on
+  emission so `at` is never misparsed as a NorthTalk Argument Label while
+  explicit `call dock(p, at: /title)` calls `dock:at:`. `set` rejects `at`
+  targets with `not a container`.
 - **Text Patterns and `replace`:** `<...>` opens a Text Pattern in operand
   position (and compares `<` in operator position), supporting NorthTalk's Spec
   keywords (`digit`, `digits`, `letter`, `letters`, `word`, `words`,
@@ -478,8 +487,10 @@ Notes on precedence and grouping:
   `text`), classes (`uppercase`/`lowercase letter(s)`), anchors (`text start`,
   `text end`, `line start`, `line end`, `word break`), repetitions (`one or more of`,
   `zero or more of`, `optional`, `<N> <atom>`), groups `(...)`, `or`, typed
-  elements (`a <Kind>`), captures (`name: ...`), splices `${expr}`, and
-  modifiers (`lazily`, `ignoring case`, `as <Kind>`). `matches [ignoring case]`,
+  elements (`a <Kind>`), captures (`name: ...`; NorthTalk Reserved Words are
+  rejected with `reserved public name` rather than leaking renamed keys into
+  `Match.captures` / `Match.ranges`), splices `${expr}`, and modifiers
+  (`lazily`, `ignoring case`, `as <Kind>`). `matches [ignoring case]`,
   `every match of <pat> in <text>`, and `replace [first] <pat> in <target> with <rep>`
   (both statement and expression forms) lower directly to NorthTalk.
 - **Quantities, compound Units and `as`:** Attached (`100cm`, `500ms`) and

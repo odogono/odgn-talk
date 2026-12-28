@@ -11,6 +11,7 @@ import {
   suggestPublicName,
   tokenize,
   transpile,
+  walkTextPattern,
   type CompactDiagnostic,
   type CompactExpr,
   type CompactPattern,
@@ -18,7 +19,6 @@ import {
   type CompactShapeExpr,
   type CompactSourceMap,
   type CompactStmt,
-  type TextPatternAtom,
   type TextPatternExpr,
   type LineColSpan,
   type Span,
@@ -790,37 +790,19 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
     scopeEnd: number,
     locals: Map<string, CompactSymbol>,
   ): void => {
-    const walkAtom = (atom: TextPatternAtom): void => {
-      if (atom.kind === 'PatCapture') {
-        if (!locals.has(atom.name)) {
-          registerLocal(
-            atom.name,
-            atom.nameSpan.start.offset,
-            atom.nameSpan.end.offset,
-            scopeStart,
-            scopeEnd,
-            'local',
-            locals,
-          );
-        }
-        for (const b of atom.body.branches) {
-          walkAtom(b.atom);
-        }
-      } else if (atom.kind === 'PatRepeat' || atom.kind === 'PatCount') {
-        walkAtom(atom.inner);
-      } else if (atom.kind === 'PatGroup') {
-        for (const item of atom.items) {
-          for (const b of item.branches) {
-            walkAtom(b.atom);
-          }
-        }
+    walkTextPattern(pat, atom => {
+      if (atom.kind === 'PatCapture' && !locals.has(atom.name)) {
+        registerLocal(
+          atom.name,
+          atom.nameSpan.start.offset,
+          atom.nameSpan.end.offset,
+          scopeStart,
+          scopeEnd,
+          'local',
+          locals,
+        );
       }
-    };
-    for (const item of pat.items) {
-      for (const b of item.branches) {
-        walkAtom(b.atom);
-      }
-    }
+    });
   };
 
   const preRegisterPatternLocals = (
@@ -915,38 +897,20 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
     locals: Map<string, CompactSymbol>,
     recordCaptures: boolean,
   ): void => {
-    const walkAtom = (atom: TextPatternAtom): void => {
+    walkTextPattern(pat, atom => {
       if (atom.kind === 'PatSplice') {
         visitExpr(atom.expr, locals);
-      } else if (atom.kind === 'PatCapture') {
-        if (recordCaptures) {
-          const sym = locals.get(atom.name) ?? null;
-          occurrences.push({
-            name: atom.name,
-            start: atom.nameSpan.start.offset,
-            end: atom.nameSpan.end.offset,
-            isDeclaration: sym?.span.start === atom.nameSpan.start.offset,
-            target: sym,
-          });
-        }
-        for (const b of atom.body.branches) {
-          walkAtom(b.atom);
-        }
-      } else if (atom.kind === 'PatRepeat' || atom.kind === 'PatCount') {
-        walkAtom(atom.inner);
-      } else if (atom.kind === 'PatGroup') {
-        for (const item of atom.items) {
-          for (const b of item.branches) {
-            walkAtom(b.atom);
-          }
-        }
+      } else if (atom.kind === 'PatCapture' && recordCaptures) {
+        const sym = locals.get(atom.name) ?? null;
+        occurrences.push({
+          name: atom.name,
+          start: atom.nameSpan.start.offset,
+          end: atom.nameSpan.end.offset,
+          isDeclaration: sym?.span.start === atom.nameSpan.start.offset,
+          target: sym,
+        });
       }
-    };
-    for (const item of pat.items) {
-      for (const b of item.branches) {
-        walkAtom(b.atom);
-      }
-    }
+    });
   };
 
   const visitExpr = (

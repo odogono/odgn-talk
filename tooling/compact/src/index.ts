@@ -212,7 +212,11 @@ export {
   TRANSPILER_VERSION,
 };
 export { ZERO_BASED_HELPERS_COMPACT } from './helpers';
-export { NORTHTALK_RESERVED, suggestPublicName } from './names';
+export {
+  NORTHTALK_RESERVED,
+  suggestPublicName,
+  walkTextPattern,
+} from './names';
 export {
   tokenize,
   type CommentTrivia,

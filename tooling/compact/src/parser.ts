@@ -1117,8 +1117,8 @@ class Parser {
       const path = this.parsePathLiteral(this.advance());
       let inner: CompactPattern | undefined;
       if (this.peek().kind === 'ident' && this.peek().value === 'is') {
-        this.advance();
-        inner = this.parsePattern();
+        const isTok = this.advance();
+        inner = this.enterDepth(isTok.span, () => this.parsePattern());
       }
       const span = inner ? mergeSpans(path.span, inner.span) : path.span;
       this.bumpNode(span);
@@ -1299,7 +1299,7 @@ class Parser {
     ) {
       this.fail(
         'unsupported syntax',
-        `handler modifier '${nextAfterHead.value}' is not supported in Milestone 3`,
+        `handler modifier '${nextAfterHead.value}' is not yet supported`,
         nextAfterHead.span,
       );
     }
@@ -1562,13 +1562,25 @@ class Parser {
         }
         const armStart = this.peek().span;
         let contains = false;
-        if (
-          this.peek().kind === 'ident' &&
-          this.peek().value === 'contains' &&
-          this.startsPattern(this.peek(1))
-        ) {
-          this.advance();
-          contains = true;
+        if (this.peek().kind === 'ident' && this.peek().value === 'contains') {
+          const next = this.peek(1);
+          if (next.kind === 'patopen') {
+            this.advance();
+            contains = true;
+          } else if (
+            !(
+              (next.kind === 'op' && next.value === '=>') ||
+              (next.kind === 'ident' &&
+                (next.value === 'where' || next.value === 'as'))
+            ) &&
+            this.startsPattern(next)
+          ) {
+            this.fail(
+              'unexpected token',
+              "expected a Text Pattern '<...>' after 'contains' in match arm",
+              next.span,
+            );
+          }
         }
         const pattern = this.parsePattern();
         let guard: CompactExpr | undefined;
@@ -1644,35 +1656,53 @@ class Parser {
     if (next.kind === 'eof' || next.kind === 'nl') {
       return false;
     }
-    if (next.kind === 'ident' && next.value === 'first') {
-      return true;
-    }
-    if (
-      next.kind === 'patopen' ||
-      next.kind === 'string' ||
-      next.kind === 'template'
-    ) {
-      return true;
-    }
-    if (
-      next.kind === 'op' &&
-      (next.value === '(' ||
-        next.value === '.' ||
-        next.value === '?.' ||
-        next.value === '[' ||
-        next.value === '=' ||
-        next.value === '+=' ||
-        next.value === '-=' ||
-        next.value === '*=' ||
-        next.value === '/=')
-    ) {
+    if (next.kind === 'op' && ASSIGN_OPS.has(next.value as AssignOp)) {
       return false;
     }
-    return (
-      next.kind === 'ident' &&
-      this.peek(2).kind === 'ident' &&
-      this.peek(2).value === 'in'
-    );
+    let depth = 0;
+    let sawIn = false;
+    for (let offset = 1; ; offset++) {
+      const t = this.peek(offset);
+      if (t.kind === 'eof') {
+        return false;
+      }
+      if (depth === 0) {
+        if (
+          t.kind === 'nl' ||
+          (t.kind === 'op' && (t.value === '}' || t.value === ';'))
+        ) {
+          return false;
+        }
+        if (!sawIn && t.kind === 'op' && ASSIGN_OPS.has(t.value as AssignOp)) {
+          return false;
+        }
+        if (t.kind === 'ident') {
+          if (!sawIn && t.value === 'in') {
+            sawIn = true;
+            continue;
+          }
+          if (sawIn && t.value === 'with') {
+            return true;
+          }
+        }
+      }
+      if (
+        t.kind === 'patopen' ||
+        (t.kind === 'op' &&
+          (t.value === '(' || t.value === '[' || t.value === '{'))
+      ) {
+        depth++;
+      } else if (
+        t.kind === 'patclose' ||
+        (t.kind === 'op' &&
+          (t.value === ')' || t.value === ']' || t.value === '}'))
+      ) {
+        if (depth === 0) {
+          return false;
+        }
+        depth--;
+      }
+    }
   }
 
   private parseReplaceStmt(): CompactStmt {
@@ -2126,7 +2156,7 @@ class Parser {
       if (cur.kind === 'SliceExpr') {
         this.fail(
           'unsupported syntax',
-          'slice writes are not supported in Milestone 4; slice targets are read-only pending slice-write specification',
+          'slice writes are not yet supported; slice targets are read-only pending slice-write specification',
           cur.bracketSpan,
         );
       }
@@ -2490,7 +2520,7 @@ class Parser {
       ) {
         this.fail(
           'unsupported syntax',
-          `'wait ${next.value}' is not supported in Milestone 3`,
+          `'wait ${next.value}' is not yet supported`,
           next.span,
         );
       }
@@ -2556,7 +2586,7 @@ class Parser {
       if (DEFERRED_STMT_KEYWORDS.has(tok.value)) {
         this.fail(
           'unsupported syntax',
-          `'${tok.value}' statements are not supported in Milestone 3`,
+          `'${tok.value}' statements are not yet supported`,
           tok.span,
         );
       }
@@ -3318,17 +3348,16 @@ class Parser {
     }
     if (after.kind === 'op') {
       if (
-        after.value === ':' ||
-        after.value === '[' ||
-        after.value === '{' ||
-        after.value === '!'
+        after.spaceBefore &&
+        (after.value === ':' ||
+          after.value === '[' ||
+          after.value === '{' ||
+          after.value === '!' ||
+          after.value === '(')
       ) {
         return { kind, consumed };
       }
-      if (after.value === '(' && after.spaceBefore) {
-        return { kind, consumed };
-      }
-      if (after.value === '-' && !after.spaceAfter) {
+      if (after.value === '-' && after.spaceBefore && !after.spaceAfter) {
         return { kind, consumed };
       }
     }
@@ -3865,7 +3894,7 @@ class Parser {
       if (DEFERRED_STMT_KEYWORDS.has(idTok.value)) {
         this.fail(
           'unsupported syntax',
-          `'${idTok.value}' is not supported in Milestone 3`,
+          `'${idTok.value}' is not yet supported`,
           idTok.span,
         );
       }

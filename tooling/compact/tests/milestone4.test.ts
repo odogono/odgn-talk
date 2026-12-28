@@ -98,7 +98,9 @@ type RunOutcome = {
   readonly fuel: number;
   readonly outcome?: string;
   readonly reports: readonly Report[];
+  readonly result?: string;
   readonly said: readonly string[];
+  readonly trace: readonly string[];
   readonly vars: Readonly<Record<string, string>>;
 };
 
@@ -112,8 +114,12 @@ const runSource = async (
 ): Promise<RunOutcome> => {
   const core = await makeCore(nt, useWasm);
   const said: string[] = [];
+  const trace: string[] = [];
   const consoleCap = makeConsole(core, nt, said);
-  const group = core.newGroup({ name: 'm4' });
+  const group = core.newGroup({
+    name: 'm4',
+    trace: line => trace.push(line),
+  });
   const compiledLibs = [];
   for (const lib of libraries) {
     const compiled = core.compileLibrary(
@@ -140,11 +146,16 @@ const runSource = async (
   const alloc = runEnd?.kind === 'run end' ? runEnd.alloc : 0;
   return {
     said,
+    trace,
     vars,
     fuel,
     alloc,
     reports: pump.reports,
     outcome: runEnd?.kind === 'run end' ? runEnd.outcome : undefined,
+    result:
+      runEnd?.kind === 'run end' && runEnd.result !== undefined
+        ? runEnd.result.toString()
+        : undefined,
     errorCode: runEnd?.kind === 'run end' ? runEnd.error?.code : undefined,
     errorLoc:
       runEnd?.kind === 'run end' && runEnd.at
@@ -319,59 +330,41 @@ on go() {
   });
 
   test('preserves partial collecting results after an error (adapted corpus/collecting/partial-error)', async () => {
-    // Use a Compact Library performing `collecting` + a .talk Script with `try/catch`
-    // (try/catch is Milestone 5 in Compact) to verify partial results on error!
-    const libNt = mustTranspile(
-      `fn divideAll(nums) {
-  for n in nums collecting 6 / n into xs {
-  }
-  return xs
-}
-`,
-      'partial-lib.nt',
-    );
-    // Also test direct partial-error preservation in a Compact Script where an outer
-    // `.talk` handler catches and inspects a Script Variable updated via collecting-like pass,
-    // AND verify the exact generated `.talk` for `collecting` preserves partial `xs`.
-    const scriptNt = mustTranspile(
-      `state partial = []
-
-on go() {
+    // Transpile the Compact `for ... collecting 6 / n into xs` loop and wrap the
+    // generated loop body inside a `.talk` `try`/`catch` in the same Handler
+    // (`try`/`catch` itself is Milestone 5) so we observe `xs` directly alongside
+    // `division by zero`, matching `corpus/collecting/partial-error`.
+    const loopNt = mustTranspile(
+      `on go() {
   for n in [2, 1, 0] collecting 6 / n into xs {
-    append n to partial
   }
-  say(xs)
 }
 `,
       'partial.nt',
     );
-    expect(scriptNt.source).toContain('collecting 6 / n into xs');
-    const res = await runSource(tsCore, false, scriptNt.source);
-    expect(res.outcome).toBe('errored');
-    expect(res.errorCode).toBe('division by zero');
-    // Passes n=2, n=1 completed before n=0 divided by zero during collecting evaluation.
-    expect(res.vars.partial).toBe('[2, 1, 0]');
-
-    // Verify library call from .talk catches division by zero cleanly.
-    const callerTalk = `use divideAll from plib
-on go
+    const loopLines = loopNt.source
+      .split('\n')
+      .filter(line => line !== 'on go' && line !== 'end go' && line.length > 0)
+      .map(line => `  ${line}`)
+      .join('\n');
+    const wrappedTalk = `on go
   try
-    return divideAll([2, 1, 0])
+${loopLines}
   catch e
-    say the code of e
+    return [xs, the code of e]
   end try
 end go
 `;
-    const caught = await runSource(
-      tsCore,
-      false,
-      callerTalk,
-      'go',
-      [],
-      [{ name: 'plib', source: libNt.source }],
-    );
-    expect(caught.outcome).toBe('completed');
-    expect(caught.said).toEqual(['division by zero']);
+    const tsRes = await runSource(tsCore, false, wrappedTalk);
+    expect(tsRes.outcome).toBe('completed');
+    expect(tsRes.result).toBe('[[3, 6], "division by zero"]');
+
+    if (hasWasm) {
+      const zigRes = await runSource(wasmCore, true, wrappedTalk);
+      expect(zigRes.outcome).toBe(tsRes.outcome);
+      expect(zigRes.result).toBe(tsRes.result);
+      expect(zigRes.trace).toEqual(tsRes.trace);
+    }
   });
 });
 
@@ -1012,12 +1005,14 @@ describe('Milestone 4.7: dual-Core parity (TS vs Zig WASM), paired .talk/.nt par
         expect(talkZig.vars).toEqual(talkTs.vars);
         expect(talkZig.fuel).toBe(talkTs.fuel);
         expect(talkZig.alloc).toBe(talkTs.alloc);
+        expect(talkZig.trace).toEqual(talkTs.trace);
 
         expect(compactZig.outcome).toBe(compactTs.outcome);
         expect(compactZig.vars).toEqual(compactTs.vars);
         expect(compactZig.said).toEqual(compactTs.said);
         expect(compactZig.fuel).toBe(compactTs.fuel);
         expect(compactZig.alloc).toBe(compactTs.alloc);
+        expect(compactZig.trace).toEqual(compactTs.trace);
       }
     });
   }
@@ -1076,6 +1071,223 @@ on go() {
       expect(zigRes.vars).toEqual(tsRes.vars);
       expect(zigRes.fuel).toBe(tsRes.fuel);
       expect(zigRes.alloc).toBe(tsRes.alloc);
+      expect(zigRes.trace).toEqual(tsRes.trace);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. PR #2680 review regressions (both TS and Zig WASM Cores)
+// ---------------------------------------------------------------------------
+
+const runBothCores = async (
+  compactSource: string,
+  filename: string,
+): Promise<RunOutcome> => {
+  const tsRes = await runCompact(tsCore, false, compactSource, filename);
+  if (hasWasm) {
+    const zigRes = await runCompact(wasmCore, true, compactSource, filename);
+    expect(zigRes.outcome).toBe(tsRes.outcome);
+    expect(zigRes.errorCode).toBe(tsRes.errorCode);
+    expect(zigRes.vars).toEqual(tsRes.vars);
+    expect(zigRes.said).toEqual(tsRes.said);
+    expect(zigRes.fuel).toBe(tsRes.fuel);
+    expect(zigRes.trace).toEqual(tsRes.trace);
+  }
+  return tsRes;
+};
+
+describe('Milestone 4.8: edge-case and review regressions', () => {
+  test('protects nested and top-level Path Access (at) in say and call arguments across overloads', async () => {
+    const src = `state log = []
+
+on dock(ship) {
+  append ["dock", ship] to log
+}
+
+on dock(ship, at bay) {
+  append ["dock:at:", ship, bay] to log
+}
+
+on take(val) {
+  append ["take", val] to log
+}
+
+on go() {
+  p = {a: 3}
+  d = {a: "x", n: 1}
+  call dock(p at /a == 3)
+  call dock(p, at: /a)
+  call take(d at /a & "!")
+  say(d at /a)
+  say("v: " & d at /a)
+  say(d at /n + 1)
+}
+`;
+    const res = await runBothCores(src, 'call-arg-at.nt');
+    expect(res.outcome).toBe('completed');
+    expect(res.vars.log).toBe(
+      '[["dock", true], ["dock:at:", {a: 3}, /a], ["take", "x!"]]',
+    );
+    expect(res.said).toEqual(['x', 'v: x', '2']);
+  });
+
+  test('preserves replacement Captures when subject needs hoisting and evaluates pattern splices before target index', async () => {
+    const src = `state log = []
+state order = []
+
+fn pick() {
+  append "pick" to order
+  return "bar"
+}
+
+fn idx() {
+  append "idx" to order
+  return 1
+}
+
+on go() {
+  n = "old"
+  r = replace <n: digits> in "123abc"[0:3] with n
+  r0 = replace <m: digits> in "456xyz"[0:3] with \`[\${m}]\`
+  append [r, r0] to log
+
+  s = "foo bar baz"
+  replace <\${pick()}> in s[word idx()] with "X"
+  append [s, order] to log
+
+  // Also test parenthesised and member-expression replace patterns.
+  o = {p: <"a">}
+  t1 = "aba"
+  replace (<"a">) in t1 with "Z"
+  t2 = "aba"
+  replace o.p in t2 with "Q"
+  append [t1, t2] to log
+}
+`;
+    const res = await runBothCores(src, 'replace-edge.nt');
+    expect(res.outcome).toBe('completed');
+    expect(res.vars.log).toBe(
+      '[["123", "[456]"], ["foo X baz", ["pick", "idx"]], ["ZbZ", "QbQ"]]',
+    );
+  });
+
+  test('invalidates known receiver kind on root Path writes (static / and runtime p)', async () => {
+    const src = `state out = []
+
+on go() {
+  x = [1, 2]
+  x at / = "fast,pan"
+  y = [1, 2]
+  p = /
+  y at p = "hello"
+  out = [x[0], y[0]]
+}
+`;
+    const res = await runBothCores(src, 'root-path-rebind.nt');
+    expect(res.outcome).toBe('completed');
+    expect(res.vars.out).toBe('["f", "h"]');
+  });
+
+  test('preserves unspaced computed subscripts/slices, member keywords before / or <, adjacent Path comments, and quoted Path keys with quotes/newlines', async () => {
+    const src = String.raw`state out = []
+
+on go() {
+  word = 2
+  item = [0, 1]
+  xs = ["a", "b", "c", "d"]
+  // Unspaced computed subscripts/slices stay non-chunk expressions.
+  sub1 = "ABC DEF"[word-1]
+  sub2 = xs[word:4]
+  sub3 = xs[item[1]]
+  // Spaced chunk selectors still work.
+  chk1 = "ABC DEF"[word -1]
+  chk2 = "one two three"[word :2]
+
+  // Keyword member names before / and <.
+  m = {match: 8}
+  divRes = m.match / 2
+  ltRes = m.match < 3
+
+  // Adjacent comments after Path literals.
+  p1 = /abc//comment
+  p2 = /key/*x*/
+
+  // Quoted Path keys containing quote or newline (both read and write).
+  q = {"a\"b": 10, "a\nb": 20}
+  q at /"a\"b" = 11
+  q at /"a\nb" = 22
+  out = [sub1, sub2, sub3, chk1, chk2, divRes, ltRes, p1, p2, q at /"a\"b", q at /"a\nb"]
+}
+`;
+    const res = await runBothCores(src, 'lex-parse-edge.nt');
+    expect(res.outcome).toBe('completed');
+    expect(res.vars.out).toBe(
+      '["B", ["c", "d"], "b", "DEF", "one two", 4, false, /abc, /key, 11, 22]',
+    );
+  });
+
+  test('validates earlier Path segments before later hole preparation, handles empty Range item slice, skips empty slice ancestor delete, and isolates comprehension bindings', async () => {
+    // 1. Earlier invalid Path segment (0 -> out of range) must fail before later hole prep (1 / 0 -> division by zero).
+    const pathOrderSrc = `on go() {
+  p = /\${0}/\${[1][1 / 0]}
+  say(p)
+}
+`;
+    const pathRes = await runBothCores(pathOrderSrc, 'path-order.nt');
+    expect(pathRes.outcome).toBe('errored');
+    expect(pathRes.errorCode).toBe('out of range');
+
+    // 2. Empty item slice on integer Range -> [], empty slice ancestor delete leaves root intact, comprehension bindings stay scoped.
+    const miscSrc = `state x = 9
+state out = []
+
+on go() {
+  rEmpty = (1..3)[item 0:0]
+  rOne = (1..3)[item 0:1]
+  s = "abc"
+  delete s[word 9:10][word 0]
+  localX = 9
+  comp1 = [localX * 2 for localX in 1..3]
+  comp2 = [x + 1 for x in 1..2]
+  out = [rEmpty, rOne, s, comp1, localX, comp2, x]
+}
+`;
+    const miscRes = await runBothCores(miscSrc, 'misc-edge.nt');
+    expect(miscRes.outcome).toBe('completed');
+    expect(miscRes.vars.out).toBe('[[], [1], "abc", [2, 4, 6], 9, [2, 3], 9]');
+  });
+
+  test('diagnoses reserved Capture names, non-TextPattern contains arms, and deep Path pattern nesting', () => {
+    // Reserved Capture name rejected instead of leaking _nt_end into Match.captures.
+    const resCap = transpile(
+      'on go() {\n  hits = every match of <end: digits> in "a123"\n  say(hits)\n}\n',
+      { filename: 'cap.nt' },
+    );
+    expect(resCap.ok).toBe(false);
+    if (!resCap.ok) {
+      expect(resCap.diagnostics[0]!.code).toBe('reserved public name');
+    }
+
+    // `contains` in match arm requires a Text Pattern `<...>`.
+    const badContains = transpile(
+      'on go() {\n  match "ab" {\n    contains "b" => say("t")\n  }\n}\n',
+      { filename: 'contains.nt' },
+    );
+    expect(badContains.ok).toBe(false);
+    if (!badContains.ok) {
+      expect(badContains.diagnostics[0]!.code).toBe('unexpected token');
+    }
+
+    // Nested Path patterns obey `limits.maxDepth`.
+    const deepPathPat = `on go() {\n  let ${'/a is '.repeat(10)}x = {}\n  say(x)\n}\n`;
+    const deepRes = transpile(deepPathPat, {
+      filename: 'deep-path-pat.nt',
+      limits: { maxDepth: 5 },
+    });
+    expect(deepRes.ok).toBe(false);
+    if (!deepRes.ok) {
+      expect(deepRes.diagnostics[0]!.code).toBe('limit exceeded');
     }
   });
 });

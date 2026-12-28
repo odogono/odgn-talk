@@ -93,14 +93,15 @@ const collectPathExprNames = (path: PathExpr, out: Set<string>): void => {
   }
 };
 
-export const collectTextPatternCaptures = (
+/** Visits every atom in a TextPatternExpr recursively in source order. */
+export const walkTextPattern = (
   pat: TextPatternExpr,
-  out: Set<string>,
+  visit: (atom: TextPatternAtom) => void,
 ): void => {
   const visitAtom = (atom: TextPatternAtom): void => {
+    visit(atom);
     switch (atom.kind) {
       case 'PatCapture':
-        out.add(atom.name);
         visitAlt(atom.body);
         return;
       case 'PatRepeat':
@@ -131,44 +132,28 @@ export const collectTextPatternCaptures = (
   }
 };
 
+export const collectTextPatternCaptures = (
+  pat: TextPatternExpr,
+  out: Set<string>,
+): void => {
+  walkTextPattern(pat, atom => {
+    if (atom.kind === 'PatCapture') {
+      out.add(atom.name);
+    }
+  });
+};
+
 const collectTextPatternNames = (
   pat: TextPatternExpr,
   out: Set<string>,
 ): void => {
-  const visitAtom = (atom: TextPatternAtom): void => {
-    switch (atom.kind) {
-      case 'PatCapture':
-        out.add(atom.name);
-        visitAlt(atom.body);
-        return;
-      case 'PatRepeat':
-      case 'PatCount':
-        visitAtom(atom.inner);
-        return;
-      case 'PatGroup':
-        for (const item of atom.items) {
-          visitAlt(item);
-        }
-        return;
-      case 'PatSplice':
-        collectExprNames(atom.expr, out);
-        return;
-      case 'PatLiteral':
-      case 'PatKeyword':
-      case 'PatClass':
-      case 'PatAnchor':
-      case 'PatTyped':
-        return;
+  walkTextPattern(pat, atom => {
+    if (atom.kind === 'PatCapture') {
+      out.add(atom.name);
+    } else if (atom.kind === 'PatSplice') {
+      collectExprNames(atom.expr, out);
     }
-  };
-  const visitAlt = (alt: TextPatternAlt): void => {
-    for (const branch of alt.branches) {
-      visitAtom(branch.atom);
-    }
-  };
-  for (const item of pat.items) {
-    visitAlt(item);
-  }
+  });
 };
 
 const collectTargetNames = (target: AssignTarget, out: Set<string>): void => {
@@ -892,17 +877,8 @@ const collectExprBindings = (expr: CompactExpr, out: BodyBindings): void => {
       collectExprBindings(expr.expr, out);
       return;
     case 'ComprehensionExpr':
-      if (expr.indexBinding) {
-        out.declared.add(expr.indexBinding.name);
-        out.syntheticLoopBindings.add(expr.indexBinding.name);
-      }
-      if (expr.binding.kind === 'IdentBinding') {
-        out.declared.add(expr.binding.name);
-      } else {
-        for (const field of expr.binding.fields) {
-          out.declared.add(field.binding);
-        }
-      }
+      // Comprehension bindings are lexically scoped to fresh synthetic locals
+      // in the emitter, so they do not declare or clobber enclosing body locals.
       collectExprBindings(expr.iterable, out);
       if (expr.step) {
         collectExprBindings(expr.step, out);
@@ -938,31 +914,13 @@ const collectExprBindings = (expr: CompactExpr, out: BodyBindings): void => {
       collectExprBindings(expr.target, out);
       collectExprBindings(expr.path, out);
       return;
-    case 'TextPatternExpr': {
-      const visitAtom = (atom: TextPatternAtom): void => {
+    case 'TextPatternExpr':
+      walkTextPattern(expr, atom => {
         if (atom.kind === 'PatSplice') {
           collectExprBindings(atom.expr, out);
-        } else if (atom.kind === 'PatCapture') {
-          for (const b of atom.body.branches) {
-            visitAtom(b.atom);
-          }
-        } else if (atom.kind === 'PatRepeat' || atom.kind === 'PatCount') {
-          visitAtom(atom.inner);
-        } else if (atom.kind === 'PatGroup') {
-          for (const item of atom.items) {
-            for (const b of item.branches) {
-              visitAtom(b.atom);
-            }
-          }
         }
-      };
-      for (const item of expr.items) {
-        for (const b of item.branches) {
-          visitAtom(b.atom);
-        }
-      }
+      });
       return;
-    }
     case 'MatchesExpr':
     case 'EveryMatchExpr':
       collectExprBindings(expr.pattern, out);
