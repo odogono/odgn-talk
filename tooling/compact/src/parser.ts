@@ -6,6 +6,8 @@ import type {
   BinaryOp,
   BoolExpr,
   CallArg,
+  ChunkKind,
+  CollectingClause,
   CompactDecl,
   CompactExpr,
   CompactPattern,
@@ -21,15 +23,23 @@ import type {
   ListPatternItem,
   MapEntry,
   MapPatternEntry,
+  MatchArm,
   NothingExpr,
   NumberExpr,
   OnParamNode,
   ParamNode,
   ParamShapeRef,
+  PathExpr,
+  PathSegmentNode,
   ResultTargetNode,
   ShapeFieldNode,
   StringExpr,
   TargetStep,
+  TextPatternAlt,
+  TextPatternAtom,
+  TextPatternElem,
+  TextPatternExpr,
+  TextPatternModifier,
   UseItemNode,
 } from './ast';
 import {
@@ -55,8 +65,6 @@ export type ParseResult =
     };
 
 const DEFERRED_STMT_KEYWORDS = new Set([
-  'match',
-  'let',
   'try',
   'catch',
   'finally',
@@ -67,7 +75,46 @@ const DEFERRED_STMT_KEYWORDS = new Set([
   'veto',
 ]);
 
-const DEFERRED_EXPR_OPERATORS = new Set(['as', 'matches']);
+const CHUNK_WORD_TO_KIND: Readonly<Record<string, ChunkKind>> = {
+  byte: 'byte',
+  bytes: 'byte',
+  character: 'character',
+  characters: 'character',
+  item: 'item',
+  items: 'item',
+  line: 'line',
+  lines: 'line',
+  word: 'word',
+  words: 'word',
+};
+
+const TEXT_PATTERN_KEYWORDS = new Set([
+  'character',
+  'characters',
+  'digit',
+  'digits',
+  'letter',
+  'letters',
+  'punctuation',
+  'space',
+  'spaces',
+  'text',
+  'whitespace',
+  'word',
+  'words',
+]);
+
+const INFIX_WORD_OPS = new Set([
+  'and',
+  'as',
+  'at',
+  'by',
+  'div',
+  'in',
+  'is',
+  'matches',
+  'or',
+]);
 
 const LITERAL_KEYWORDS = new Set(['true', 'false', 'nothing']);
 
@@ -92,6 +139,8 @@ const STATEMENT_KEYWORDS = new Set([
   'wait',
   'call',
   'set',
+  'let',
+  'match',
 ]);
 
 const RESULT_CALL_VERBS = new Set(['wait', 'ask', 'call', 'send']);
@@ -138,6 +187,7 @@ const PARSE_ABORT = Symbol('parseAbort');
 class Parser {
   private pos = 0;
   private depth = 0;
+  private inMatchGuard = false;
   private nodeCount = 0;
   private readonly exprHeight = new WeakMap<CompactExpr, number>();
   readonly diagnostics: CompactDiagnostic[] = [];
@@ -1063,6 +1113,33 @@ class Parser {
       };
     }
 
+    if (tok.kind === 'path') {
+      const path = this.parsePathLiteral(this.advance());
+      let inner: CompactPattern | undefined;
+      if (this.peek().kind === 'ident' && this.peek().value === 'is') {
+        const isTok = this.advance();
+        inner = this.enterDepth(isTok.span, () => this.parsePattern());
+      }
+      const span = inner ? mergeSpans(path.span, inner.span) : path.span;
+      this.bumpNode(span);
+      return {
+        kind: 'PathPattern',
+        path,
+        ...(inner ? { pattern: inner } : {}),
+        span,
+      };
+    }
+
+    if (tok.kind === 'patopen') {
+      const pattern = this.parseTextPattern();
+      this.bumpNode(pattern.span);
+      return {
+        kind: 'TextPatternPattern',
+        pattern,
+        span: pattern.span,
+      };
+    }
+
     if (tok.kind === 'ident') {
       const idTok = this.advance();
       if (idTok.value === '_') {
@@ -1098,7 +1175,9 @@ class Parser {
     if (
       tok.kind === 'ident' ||
       tok.kind === 'string' ||
-      tok.kind === 'number'
+      tok.kind === 'number' ||
+      tok.kind === 'path' ||
+      tok.kind === 'patopen'
     ) {
       return true;
     }
@@ -1220,7 +1299,7 @@ class Parser {
     ) {
       this.fail(
         'unsupported syntax',
-        `handler modifier '${nextAfterHead.value}' is not supported in Milestone 3`,
+        `handler modifier '${nextAfterHead.value}' is not yet supported`,
         nextAfterHead.span,
       );
     }
@@ -1419,6 +1498,253 @@ class Parser {
     return undefined;
   }
 
+  private parseOptionalCollecting(): CollectingClause | undefined {
+    const tok = this.peek();
+    if (tok.kind === 'ident' && tok.value === 'collecting') {
+      const kw = this.advance();
+      const expr = this.parseExpression(false);
+      this.expectKeyword('into');
+      const targetTok = this.expectBindingIdent('collecting target variable');
+      const span = mergeSpans(kw.span, targetTok.span);
+      this.bumpNode(span);
+      return {
+        keywordSpan: kw.span,
+        expr,
+        target: targetTok.value,
+        targetSpan: targetTok.span,
+        span,
+      };
+    }
+    return undefined;
+  }
+
+  private parseLetStmt(): CompactStmt {
+    const kw = this.advance(); // 'let'
+    const pattern = this.parsePattern();
+    this.expectOp('=');
+    const value = this.parseExpression(false);
+    const span = mergeSpans(kw.span, value.span);
+    this.bumpNode(span);
+    return {
+      kind: 'LetStmt',
+      keywordSpan: kw.span,
+      pattern,
+      value,
+      span,
+    };
+  }
+
+  private parseMatchStmt(): CompactStmt {
+    const kw = this.advance(); // 'match'
+    const subject = this.parseExpression(false);
+    let ignoringCase = false;
+    if (
+      this.peek().kind === 'ident' &&
+      this.peek().value === 'ignoring' &&
+      this.peek(1).kind === 'ident' &&
+      this.peek(1).value === 'case'
+    ) {
+      this.advance();
+      this.advance();
+      ignoringCase = true;
+    }
+    const open = this.expectOp('{');
+    return this.enterDepth(open.span, () => {
+      const arms: MatchArm[] = [];
+      this.skipNewlines();
+      while (!(this.peek().kind === 'op' && this.peek().value === '}')) {
+        if (this.peek().kind === 'eof') {
+          this.fail(
+            'unexpected token',
+            "expected '}' to close match block",
+            this.peek().span,
+          );
+        }
+        const armStart = this.peek().span;
+        let contains = false;
+        if (this.peek().kind === 'ident' && this.peek().value === 'contains') {
+          const next = this.peek(1);
+          if (next.kind === 'patopen') {
+            this.advance();
+            contains = true;
+          } else if (
+            !(
+              (next.kind === 'op' && next.value === '=>') ||
+              (next.kind === 'ident' &&
+                (next.value === 'where' || next.value === 'as'))
+            ) &&
+            this.startsPattern(next)
+          ) {
+            this.fail(
+              'unexpected token',
+              "expected a Text Pattern '<...>' after 'contains' in match arm",
+              next.span,
+            );
+          }
+        }
+        const pattern = this.parsePattern();
+        let guard: CompactExpr | undefined;
+        if (this.peek().kind === 'ident' && this.peek().value === 'where') {
+          this.advance();
+          const prevInGuard = this.inMatchGuard;
+          this.inMatchGuard = true;
+          try {
+            guard = this.parseExpression(false);
+          } finally {
+            this.inMatchGuard = prevInGuard;
+          }
+        }
+        const arrowTok = this.expectOp('=>');
+        let body: readonly CompactStmt[];
+        let armEnd: Span;
+        if (this.peek().kind === 'op' && this.peek().value === '{') {
+          const blk = this.parseBlock();
+          body = blk.body;
+          armEnd = blk.closeBraceSpan;
+        } else {
+          const stmt = this.parseStatement();
+          body = [stmt];
+          armEnd = stmt.span;
+        }
+        const armSpan = mergeSpans(armStart, armEnd);
+        this.bumpNode(armSpan);
+        arms.push({
+          kind: 'MatchArm',
+          ...(contains ? { contains: true } : {}),
+          pattern,
+          ...(guard ? { guard } : {}),
+          arrowSpan: arrowTok.span,
+          body,
+          span: armSpan,
+        });
+        if (this.peek().kind === 'op' && this.peek().value === '}') {
+          break;
+        }
+        if (this.peek().kind === 'op' && this.peek().value === ';') {
+          this.fail(
+            'unsupported syntax',
+            'semicolons are not used in Compact; end match arms with a line break',
+            this.peek().span,
+          );
+        }
+        if (this.peek().kind !== 'nl') {
+          this.fail(
+            'unexpected token',
+            `expected line break or '}' after match arm, found ${this.describe(this.peek())}`,
+            this.peek().span,
+          );
+        }
+        this.skipNewlines();
+      }
+      const close = this.expectOp('}');
+      const span = mergeSpans(kw.span, close.span);
+      this.bumpNode(span);
+      return {
+        kind: 'MatchStmt',
+        keywordSpan: kw.span,
+        subject,
+        ...(ignoringCase ? { ignoringCase: true } : {}),
+        arms,
+        closeBraceSpan: close.span,
+        span,
+      };
+    });
+  }
+
+  private isReplaceStart(): boolean {
+    const next = this.peek(1);
+    if (next.kind === 'eof' || next.kind === 'nl') {
+      return false;
+    }
+    if (next.kind === 'op' && ASSIGN_OPS.has(next.value as AssignOp)) {
+      return false;
+    }
+    let depth = 0;
+    let sawIn = false;
+    for (let offset = 1; ; offset++) {
+      const t = this.peek(offset);
+      if (t.kind === 'eof') {
+        return false;
+      }
+      if (depth === 0) {
+        if (
+          t.kind === 'nl' ||
+          (t.kind === 'op' && (t.value === '}' || t.value === ';'))
+        ) {
+          return false;
+        }
+        if (!sawIn && t.kind === 'op' && ASSIGN_OPS.has(t.value as AssignOp)) {
+          return false;
+        }
+        if (t.kind === 'ident') {
+          if (!sawIn && t.value === 'in') {
+            sawIn = true;
+            continue;
+          }
+          if (sawIn && t.value === 'with') {
+            return true;
+          }
+        }
+      }
+      if (
+        t.kind === 'patopen' ||
+        (t.kind === 'op' &&
+          (t.value === '(' || t.value === '[' || t.value === '{'))
+      ) {
+        depth++;
+      } else if (
+        t.kind === 'patclose' ||
+        (t.kind === 'op' &&
+          (t.value === ')' || t.value === ']' || t.value === '}'))
+      ) {
+        if (depth === 0) {
+          return false;
+        }
+        depth--;
+      }
+    }
+  }
+
+  private parseReplaceStmt(): CompactStmt {
+    const kw = this.advance(); // 'replace'
+    let first = false;
+    if (this.peek().kind === 'ident' && this.peek().value === 'first') {
+      this.advance();
+      first = true;
+    }
+    const pattern = this.parseBinary(6, false);
+    this.expectKeyword('in');
+    const targetExpr = this.parsePathAccess(false);
+    const target = this.toAssignTarget(targetExpr);
+    this.expectKeyword('with');
+    const replacement = this.parseExpression(false);
+    let ignoringCase = false;
+    let endSpan = replacement.span;
+    if (
+      this.peek().kind === 'ident' &&
+      this.peek().value === 'ignoring' &&
+      this.peek(1).kind === 'ident' &&
+      this.peek(1).value === 'case'
+    ) {
+      this.advance();
+      const caseTok = this.advance();
+      ignoringCase = true;
+      endSpan = caseTok.span;
+    }
+    const span = mergeSpans(kw.span, endSpan);
+    this.bumpNode(span);
+    return {
+      kind: 'ReplaceStmt',
+      keywordSpan: kw.span,
+      first,
+      pattern,
+      target,
+      replacement,
+      ...(ignoringCase ? { ignoringCase: true } : {}),
+      span,
+    };
+  }
+
   private parseIfStmt(): CompactStmt {
     const firstKw = this.advance();
     const firstCond = this.parseExpression(false);
@@ -1594,6 +1920,7 @@ class Parser {
       step = this.parseExpression(false);
     }
     const counting = this.parseOptionalCounting();
+    const collecting = this.parseOptionalCollecting();
 
     // Check duplicate binding names within the same loop header.
     const seen = new Set<string>();
@@ -1616,6 +1943,9 @@ class Parser {
     if (counting) {
       checkDup(counting.name, counting.nameSpan);
     }
+    if (collecting) {
+      checkDup(collecting.target, collecting.targetSpan);
+    }
 
     const { body, closeBraceSpan } = this.parseBlock();
     const span = mergeSpans(kw.span, closeBraceSpan);
@@ -1628,6 +1958,7 @@ class Parser {
       iterable,
       ...(step ? { step } : {}),
       ...(counting ? { counting } : {}),
+      ...(collecting ? { collecting } : {}),
       body,
       closeBraceSpan,
       span,
@@ -1638,6 +1969,14 @@ class Parser {
     const kw = this.advance();
     const cond = this.parseExpression(false);
     const counting = this.parseOptionalCounting();
+    const collecting = this.parseOptionalCollecting();
+    if (counting && collecting && counting.name === collecting.target) {
+      this.fail(
+        'name clash',
+        `duplicate loop binding name '${collecting.target}'`,
+        collecting.targetSpan,
+      );
+    }
     const { body, closeBraceSpan } = this.parseBlock();
     const span = mergeSpans(kw.span, closeBraceSpan);
     this.bumpNode(span);
@@ -1646,6 +1985,7 @@ class Parser {
       keywordSpan: kw.span,
       cond,
       ...(counting ? { counting } : {}),
+      ...(collecting ? { collecting } : {}),
       body,
       closeBraceSpan,
       span,
@@ -1656,6 +1996,14 @@ class Parser {
     const kw = this.advance();
     const count = this.parseExpression(false);
     const counting = this.parseOptionalCounting();
+    const collecting = this.parseOptionalCollecting();
+    if (counting && collecting && counting.name === collecting.target) {
+      this.fail(
+        'name clash',
+        `duplicate loop binding name '${collecting.target}'`,
+        collecting.targetSpan,
+      );
+    }
     const { body, closeBraceSpan } = this.parseBlock();
     const span = mergeSpans(kw.span, closeBraceSpan);
     this.bumpNode(span);
@@ -1664,6 +2012,7 @@ class Parser {
       keywordSpan: kw.span,
       count,
       ...(counting ? { counting } : {}),
+      ...(collecting ? { collecting } : {}),
       body,
       closeBraceSpan,
       span,
@@ -1673,6 +2022,14 @@ class Parser {
   private parseLoopStmt(): CompactStmt {
     const kw = this.advance();
     const counting = this.parseOptionalCounting();
+    const collecting = this.parseOptionalCollecting();
+    if (counting && collecting && counting.name === collecting.target) {
+      this.fail(
+        'name clash',
+        `duplicate loop binding name '${collecting.target}'`,
+        collecting.targetSpan,
+      );
+    }
     const { body, closeBraceSpan } = this.parseBlock();
     const span = mergeSpans(kw.span, closeBraceSpan);
     this.bumpNode(span);
@@ -1680,6 +2037,7 @@ class Parser {
       kind: 'LoopStmt',
       keywordSpan: kw.span,
       ...(counting ? { counting } : {}),
+      ...(collecting ? { collecting } : {}),
       body,
       closeBraceSpan,
       span,
@@ -1699,7 +2057,7 @@ class Parser {
     }
     const value = this.parseExpression(false);
     this.expectKeyword('to');
-    const targetExpr = this.parsePostfix(false);
+    const targetExpr = this.parsePathAccess(false);
     const target = this.toAssignTarget(targetExpr);
     const span = mergeSpans(kw.span, target.span);
     this.bumpNode(span);
@@ -1716,7 +2074,7 @@ class Parser {
 
   private parseDeleteStmt(): CompactStmt {
     const kw = this.advance();
-    const targetExpr = this.parsePostfix(false);
+    const targetExpr = this.parsePathAccess(false);
     const target = this.toAssignTarget(targetExpr);
     const span = mergeSpans(kw.span, target.span);
     this.bumpNode(span);
@@ -1770,16 +2128,41 @@ class Parser {
         cur = cur.target;
         continue;
       }
+      if (cur.kind === 'ChunkExpr') {
+        steps.push({
+          kind: 'ChunkStep',
+          chunkKind: cur.chunkKind,
+          isSlice: cur.isSlice,
+          ...(cur.index ? { index: cur.index } : {}),
+          ...(cur.start ? { start: cur.start } : {}),
+          ...(cur.end ? { end: cur.end } : {}),
+          ...(cur.delimiter ? { delimiter: cur.delimiter } : {}),
+          bracketSpan: cur.bracketSpan,
+          span: cur.span,
+        });
+        cur = cur.target;
+        continue;
+      }
+      if (cur.kind === 'PathAccessExpr') {
+        steps.push({
+          kind: 'PathStep',
+          path: cur.path,
+          atSpan: cur.atSpan,
+          span: cur.span,
+        });
+        cur = cur.target;
+        continue;
+      }
       if (cur.kind === 'SliceExpr') {
         this.fail(
           'unsupported syntax',
-          'slice writes are not supported in Milestone 3; slice targets are read-only pending slice-write specification',
+          'slice writes are not yet supported; slice targets are read-only pending slice-write specification',
           cur.bracketSpan,
         );
       }
       this.fail(
         'not a container',
-        'assignment or mutation target must be a variable, member, or bracket path',
+        'assignment or mutation target must be a variable, member, chunk, path, or bracket path',
         expr.span,
       );
     }
@@ -2104,6 +2487,14 @@ class Parser {
         target.span,
       );
     }
+    const pathStep = target.steps.find(s => s.kind === 'PathStep');
+    if (pathStep) {
+      this.fail(
+        'not a container',
+        'set writes Host Object properties and cannot use path access (at)',
+        pathStep.atSpan,
+      );
+    }
     this.expectOp('=');
     const value = this.parseExpression(false);
     const span = mergeSpans(kw.span, value.span);
@@ -2129,7 +2520,7 @@ class Parser {
       ) {
         this.fail(
           'unsupported syntax',
-          `'wait ${next.value}' is not supported in Milestone 3`,
+          `'wait ${next.value}' is not yet supported`,
           next.span,
         );
       }
@@ -2195,7 +2586,7 @@ class Parser {
       if (DEFERRED_STMT_KEYWORDS.has(tok.value)) {
         this.fail(
           'unsupported syntax',
-          `'${tok.value}' statements are not supported in Milestone 3`,
+          `'${tok.value}' statements are not yet supported`,
           tok.span,
         );
       }
@@ -2311,6 +2702,15 @@ class Parser {
           return this.parseAppendOrPrependStmt('PrependStmt');
         case 'delete':
           return this.parseDeleteStmt();
+        case 'let':
+          return this.parseLetStmt();
+        case 'match':
+          return this.parseMatchStmt();
+        case 'replace':
+          if (this.isReplaceStart()) {
+            return this.parseReplaceStmt();
+          }
+          break;
         case 'call':
           if (this.isVerbStart('call')) {
             return this.parseCommandCallStmt(tok.span, false);
@@ -2631,7 +3031,7 @@ class Parser {
       }
       const tok = this.peek();
 
-      if (tok.kind === 'op' && tok.value === '=>') {
+      if (!this.inMatchGuard && tok.kind === 'op' && tok.value === '=>') {
         this.fail(
           'unexpected token',
           "expected a parameter list before '=>'",
@@ -2665,12 +3065,43 @@ class Parser {
         );
         continue;
       }
-      if (tok.kind === 'ident' && DEFERRED_EXPR_OPERATORS.has(tok.value)) {
-        this.fail(
-          'unsupported syntax',
-          `'${tok.value}' expressions are not supported in Milestone 3`,
-          tok.span,
+      if (tok.kind === 'ident' && tok.value === 'matches') {
+        const prec = 5;
+        if (prec < minPrec) {
+          break;
+        }
+        const opTok = this.advance();
+        this.skipNewlines();
+        const pattern = this.enterDepth(opTok.span, () =>
+          this.parseBinary(prec + 1, ignoreNewlines),
         );
+        let ignoringCase = false;
+        let endSpan = pattern.span;
+        if (
+          this.peek().kind === 'ident' &&
+          this.peek().value === 'ignoring' &&
+          this.peek(1).kind === 'ident' &&
+          this.peek(1).value === 'case'
+        ) {
+          this.advance();
+          const caseTok = this.advance();
+          ignoringCase = true;
+          endSpan = caseTok.span;
+        }
+        const span = mergeSpans(left.span, endSpan);
+        this.bumpNode(span);
+        left = this.recordExpr(
+          {
+            kind: 'MatchesExpr',
+            target: left,
+            opSpan: opTok.span,
+            pattern,
+            ...(ignoringCase ? { ignoringCase: true } : {}),
+            span,
+          },
+          Math.max(this.heightOf(left), this.heightOf(pattern)),
+        );
+        continue;
       }
 
       const op = isBinaryOpToken(tok);
@@ -2766,7 +3197,171 @@ class Parser {
         this.heightOf(operand),
       );
     }
-    return this.parsePostfix(ignoreNewlines);
+    return this.parseConversion(ignoreNewlines);
+  }
+
+  private parseConversion(ignoreNewlines: boolean): CompactExpr {
+    let expr = this.parsePathAccess(ignoreNewlines);
+    for (;;) {
+      if (ignoreNewlines) {
+        this.skipNewlines();
+      }
+      const tok = this.peek();
+      if (tok.kind === 'ident' && tok.value === 'as') {
+        const opTok = this.advance();
+        const targetTok = this.peek();
+        if (targetTok.kind === 'unit') {
+          this.advance();
+          const span = mergeSpans(expr.span, targetTok.span);
+          this.bumpNode(span);
+          expr = this.recordExpr(
+            {
+              kind: 'AsExpr',
+              expr,
+              opSpan: opTok.span,
+              target: targetTok.value,
+              targetSpan: targetTok.span,
+              isUnit: true,
+              span,
+            },
+            this.heightOf(expr),
+          );
+          continue;
+        }
+        if (
+          targetTok.kind === 'ident' &&
+          targetTok.value === 'civil' &&
+          this.peek(1).kind === 'ident' &&
+          this.peek(1).value === 'date'
+        ) {
+          const t1 = this.advance();
+          const t2 = this.advance();
+          const targetSpan = mergeSpans(t1.span, t2.span);
+          const span = mergeSpans(expr.span, targetSpan);
+          this.bumpNode(span);
+          expr = this.recordExpr(
+            {
+              kind: 'AsExpr',
+              expr,
+              opSpan: opTok.span,
+              target: 'civil date',
+              targetSpan,
+              isUnit: false,
+              span,
+            },
+            this.heightOf(expr),
+          );
+          continue;
+        }
+        const idTok = this.expectIdent('conversion target kind or unit');
+        const span = mergeSpans(expr.span, idTok.span);
+        this.bumpNode(span);
+        expr = this.recordExpr(
+          {
+            kind: 'AsExpr',
+            expr,
+            opSpan: opTok.span,
+            target: idTok.value,
+            targetSpan: idTok.span,
+            isUnit: false,
+            span,
+          },
+          this.heightOf(expr),
+        );
+        continue;
+      }
+      break;
+    }
+    return expr;
+  }
+
+  private parsePathAccess(ignoreNewlines: boolean): CompactExpr {
+    let expr = this.parsePostfix(ignoreNewlines);
+    for (;;) {
+      if (ignoreNewlines) {
+        this.skipNewlines();
+      }
+      const tok = this.peek();
+      if (tok.kind === 'ident' && tok.value === 'at') {
+        const atTok = this.advance();
+        if (ignoreNewlines) {
+          this.skipNewlines();
+        }
+        const path = this.enterDepth(atTok.span, () =>
+          this.parsePostfix(ignoreNewlines),
+        );
+        const span = mergeSpans(expr.span, path.span);
+        this.bumpNode(span);
+        expr = this.recordExpr(
+          {
+            kind: 'PathAccessExpr',
+            target: expr,
+            atSpan: atTok.span,
+            path,
+            span,
+          },
+          Math.max(this.heightOf(expr), this.heightOf(path)),
+        );
+        continue;
+      }
+      break;
+    }
+    return expr;
+  }
+
+  private tryPeekChunkKind(): {
+    readonly consumed: number;
+    readonly kind: ChunkKind;
+  } | null {
+    const t0 = this.peek();
+    if (t0.kind !== 'ident') {
+      return null;
+    }
+    let kind: ChunkKind | undefined;
+    let consumed = 0;
+    if (
+      t0.value === 'code' &&
+      this.peek(1).kind === 'ident' &&
+      (this.peek(1).value === 'point' || this.peek(1).value === 'points')
+    ) {
+      kind = 'code point';
+      consumed = 2;
+    } else if (Object.hasOwn(CHUNK_WORD_TO_KIND, t0.value)) {
+      kind = CHUNK_WORD_TO_KIND[t0.value];
+      consumed = 1;
+    }
+    if (!kind) {
+      return null;
+    }
+    const after = this.peek(consumed);
+    if (
+      after.kind === 'number' ||
+      after.kind === 'string' ||
+      after.kind === 'template' ||
+      after.kind === 'path' ||
+      after.kind === 'patopen'
+    ) {
+      return { kind, consumed };
+    }
+    if (after.kind === 'ident' && !INFIX_WORD_OPS.has(after.value)) {
+      return { kind, consumed };
+    }
+    if (after.kind === 'op') {
+      if (
+        after.spaceBefore &&
+        (after.value === ':' ||
+          after.value === '[' ||
+          after.value === '{' ||
+          after.value === '!' ||
+          after.value === '(')
+      ) {
+        return { kind, consumed };
+      }
+      if (after.value === '-' && after.spaceBefore && !after.spaceAfter) {
+        return { kind, consumed };
+      }
+    }
+    return null;
   }
 
   private parsePostfix(ignoreNewlines: boolean): CompactExpr {
@@ -2817,6 +3412,98 @@ class Parser {
             'unexpected token',
             'expected an index or slice expression inside []',
             this.peek().span,
+          );
+        }
+
+        // Chunk selector or chunk slice: `report[line 2]`, `sentence[word 1:4]`,
+        // `row[item 1 delimited by ";"]`.
+        const chunkHead = this.tryPeekChunkKind();
+        if (chunkHead) {
+          for (let c = 0; c < chunkHead.consumed; c++) {
+            this.advance();
+          }
+          this.skipNewlines();
+          let isSlice = false;
+          let index: CompactExpr | undefined;
+          let start: CompactExpr | undefined;
+          let end: CompactExpr | undefined;
+          if (this.peek().kind === 'op' && this.peek().value === ':') {
+            isSlice = true;
+            this.advance();
+            this.skipNewlines();
+            if (
+              !(this.peek().kind === 'op' && this.peek().value === ']') &&
+              !(
+                this.peek().kind === 'ident' &&
+                this.peek().value === 'delimited'
+              )
+            ) {
+              end = this.parseExpression(true);
+              this.skipNewlines();
+            }
+          } else {
+            const first = this.parseExpression(true);
+            this.skipNewlines();
+            if (this.peek().kind === 'op' && this.peek().value === ':') {
+              isSlice = true;
+              start = first;
+              this.advance();
+              this.skipNewlines();
+              if (
+                !(this.peek().kind === 'op' && this.peek().value === ']') &&
+                !(
+                  this.peek().kind === 'ident' &&
+                  this.peek().value === 'delimited'
+                )
+              ) {
+                end = this.parseExpression(true);
+                this.skipNewlines();
+              }
+            } else {
+              index = first;
+            }
+          }
+          if (this.peek().kind === 'op' && this.peek().value === ':') {
+            this.fail(
+              'unsupported syntax',
+              'stepped slice syntax ([a:b:c]) is not supported',
+              this.peek().span,
+            );
+          }
+          let delimiter: CompactExpr | undefined;
+          if (
+            this.peek().kind === 'ident' &&
+            this.peek().value === 'delimited'
+          ) {
+            this.advance();
+            this.expectKeyword('by');
+            delimiter = this.parseExpression(true);
+            this.skipNewlines();
+          }
+          const close = this.expectOp(']');
+          const bracketSpan = mergeSpans(open.span, close.span);
+          const span = mergeSpans(expr.span, close.span);
+          this.bumpNode(span);
+          return this.recordExpr(
+            {
+              kind: 'ChunkExpr',
+              target: expr,
+              chunkKind: chunkHead.kind,
+              isSlice,
+              ...(index ? { index } : {}),
+              ...(start ? { start } : {}),
+              ...(end ? { end } : {}),
+              ...(delimiter ? { delimiter } : {}),
+              bracketSpan,
+              span,
+            },
+            Math.max(
+              targetHeight,
+              index ? this.heightOf(index) : 0,
+              start ? this.heightOf(start) : 0,
+              end ? this.heightOf(end) : 0,
+              delimiter ? this.heightOf(delimiter) : 0,
+            ),
           );
         }
         // Leading `:` -> slice with omitted start (`xs[:end]` or `xs[:]`).
@@ -2894,10 +3581,9 @@ class Parser {
         }
 
         if (!(this.peek().kind === 'op' && this.peek().value === ']')) {
-          // E.g. `report[line 2]` chunk selector (Milestone 4).
           this.fail(
-            'unsupported syntax',
-            'chunk selectors and multi-part bracket forms are not supported in Milestone 3',
+            'unexpected token',
+            `expected ']' to close subscript, found ${this.describe(this.peek())}`,
             this.peek().span,
           );
         }
@@ -3059,7 +3745,99 @@ class Parser {
       });
     }
 
+    if (tok.kind === 'path') {
+      return this.parsePathLiteral(this.advance());
+    }
+
+    if (tok.kind === 'patopen') {
+      return this.parseTextPattern();
+    }
+
     if (tok.kind === 'ident') {
+      if (
+        tok.value === 'every' &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(1).value === 'match' &&
+        this.peek(2).kind === 'ident' &&
+        this.peek(2).value === 'of'
+      ) {
+        const kw = this.advance();
+        this.advance(); // 'match'
+        this.advance(); // 'of'
+        const pattern = this.parseBinary(6, false);
+        this.expectKeyword('in');
+        const target = this.parseBinary(6, false);
+        let ignoringCase = false;
+        let endSpan = target.span;
+        if (
+          this.peek().kind === 'ident' &&
+          this.peek().value === 'ignoring' &&
+          this.peek(1).kind === 'ident' &&
+          this.peek(1).value === 'case'
+        ) {
+          this.advance();
+          const caseTok = this.advance();
+          ignoringCase = true;
+          endSpan = caseTok.span;
+        }
+        const span = mergeSpans(kw.span, endSpan);
+        this.bumpNode(span);
+        return this.recordExpr(
+          {
+            kind: 'EveryMatchExpr',
+            pattern,
+            target,
+            ...(ignoringCase ? { ignoringCase: true } : {}),
+            span,
+          },
+          Math.max(this.heightOf(pattern), this.heightOf(target)),
+        );
+      }
+      if (tok.value === 'replace' && this.isReplaceStart()) {
+        const kw = this.advance();
+        let first = false;
+        if (this.peek().kind === 'ident' && this.peek().value === 'first') {
+          this.advance();
+          first = true;
+        }
+        const pattern = this.parseBinary(6, false);
+        this.expectKeyword('in');
+        const target = this.parseBinary(6, false);
+        this.expectKeyword('with');
+        const replacement = this.parseExpression(false);
+        let ignoringCase = false;
+        let endSpan = replacement.span;
+        if (
+          this.peek().kind === 'ident' &&
+          this.peek().value === 'ignoring' &&
+          this.peek(1).kind === 'ident' &&
+          this.peek(1).value === 'case'
+        ) {
+          this.advance();
+          const caseTok = this.advance();
+          ignoringCase = true;
+          endSpan = caseTok.span;
+        }
+        const span = mergeSpans(kw.span, endSpan);
+        this.bumpNode(span);
+        return this.recordExpr(
+          {
+            kind: 'ReplaceExpr',
+            keywordSpan: kw.span,
+            first,
+            pattern,
+            target,
+            replacement,
+            ...(ignoringCase ? { ignoringCase: true } : {}),
+            span,
+          },
+          Math.max(
+            this.heightOf(pattern),
+            this.heightOf(target),
+            this.heightOf(replacement),
+          ),
+        );
+      }
       if (
         tok.value === 'ask' &&
         this.peek(1).kind === 'ident' &&
@@ -3116,7 +3894,7 @@ class Parser {
       if (DEFERRED_STMT_KEYWORDS.has(idTok.value)) {
         this.fail(
           'unsupported syntax',
-          `'${idTok.value}' is not supported in Milestone 3`,
+          `'${idTok.value}' is not yet supported`,
           idTok.span,
         );
       }
@@ -3188,11 +3966,105 @@ class Parser {
             span: itemSpan,
           });
           this.skipNewlines();
-          if (this.peek().kind === 'ident' && this.peek().value === 'for') {
-            this.fail(
-              'unsupported syntax',
-              'list comprehensions are not supported in Milestone 2',
-              this.peek().span,
+          if (
+            !spread &&
+            elements.length === 1 &&
+            this.peek().kind === 'ident' &&
+            this.peek().value === 'for'
+          ) {
+            this.advance(); // 'for'
+            this.skipNewlines();
+            let indexBinding:
+              { readonly name: string; readonly span: Span } | undefined;
+            let binding: ForBinding;
+            if (this.peek().kind === 'op' && this.peek().value === '{') {
+              binding = this.parseForMapBinding();
+            } else {
+              const firstBind = this.expectBindingIdent(
+                'comprehension variable',
+              );
+              this.skipNewlines();
+              if (this.peek().kind === 'op' && this.peek().value === ',') {
+                this.advance();
+                this.skipNewlines();
+                indexBinding = { name: firstBind.value, span: firstBind.span };
+                if (this.peek().kind === 'op' && this.peek().value === '{') {
+                  binding = this.parseForMapBinding();
+                } else {
+                  const valTok = this.expectBindingIdent(
+                    'comprehension value variable',
+                  );
+                  binding = {
+                    kind: 'IdentBinding',
+                    name: valTok.value,
+                    span: valTok.span,
+                  };
+                }
+              } else {
+                binding = {
+                  kind: 'IdentBinding',
+                  name: firstBind.value,
+                  span: firstBind.span,
+                };
+              }
+            }
+            this.skipNewlines();
+            this.expectKeyword('in');
+            const iterable = this.parseExpression(true);
+            this.skipNewlines();
+            let step: CompactExpr | undefined;
+            if (this.peek().kind === 'ident' && this.peek().value === 'by') {
+              this.advance();
+              step = this.parseExpression(true);
+              this.skipNewlines();
+            }
+            let filter: CompactExpr | undefined;
+            if (this.peek().kind === 'ident' && this.peek().value === 'if') {
+              this.advance();
+              filter = this.parseExpression(true);
+              this.skipNewlines();
+            }
+            const seen = new Set<string>();
+            const checkDup = (name: string, span: Span): void => {
+              if (seen.has(name)) {
+                this.fail(
+                  'name clash',
+                  `duplicate comprehension binding name '${name}'`,
+                  span,
+                );
+              }
+              seen.add(name);
+            };
+            if (indexBinding) {
+              checkDup(indexBinding.name, indexBinding.span);
+            }
+            if (binding.kind === 'IdentBinding') {
+              checkDup(binding.name, binding.span);
+            } else {
+              for (const field of binding.fields) {
+                checkDup(field.binding, field.bindingSpan);
+              }
+            }
+            const close = this.expectOp(']');
+            const span = mergeSpans(open.span, close.span);
+            this.bumpNode(span);
+            return this.recordExpr(
+              {
+                kind: 'ComprehensionExpr',
+                expr: itemExpr,
+                ...(indexBinding ? { indexBinding } : {}),
+                binding,
+                iterable,
+                ...(step ? { step } : {}),
+                ...(filter ? { filter } : {}),
+                span,
+              },
+              Math.max(
+                this.heightOf(itemExpr),
+                this.heightOf(iterable),
+                step ? this.heightOf(step) : 0,
+                filter ? this.heightOf(filter) : 0,
+              ),
             );
           }
           if (this.peek().kind === 'op' && this.peek().value === ',') {
@@ -3331,6 +4203,357 @@ class Parser {
     this.fail(
       'unexpected token',
       `expected an expression, found ${this.describe(tok)}`,
+      tok.span,
+    );
+  }
+
+  private parsePathLiteral(pathTok: Token): PathExpr {
+    return this.enterDepth(pathTok.span, () => {
+      let maxChildHeight = 0;
+      const segments: PathSegmentNode[] = (pathTok.pathSegments ?? []).map(
+        seg => {
+          if (seg.kind === 'key') {
+            return {
+              kind: 'PathKey',
+              quoted: seg.quoted,
+              value: seg.value,
+              span: seg.span,
+            };
+          }
+          if (seg.kind === 'index') {
+            return {
+              kind: 'PathIndex',
+              raw: seg.raw,
+              span: seg.span,
+            };
+          }
+          const sub = new Parser(seg.tokens, this.limits, this.filename);
+          sub.depth = this.depth;
+          sub.nodeCount = this.nodeCount;
+          try {
+            const expr = sub.parseSingleExpr();
+            this.nodeCount = sub.nodeCount;
+            maxChildHeight = Math.max(maxChildHeight, sub.heightOf(expr));
+            return {
+              kind: seg.kind === 'splice' ? 'PathSplice' : 'PathHole',
+              expr,
+              span: seg.span,
+            };
+          } catch (error) {
+            if (error === PARSE_ABORT) {
+              this.diagnostics.push(...sub.diagnostics);
+              throw error;
+            }
+            throw error;
+          }
+        },
+      );
+      this.bumpNode(pathTok.span);
+      return this.recordExpr(
+        { kind: 'PathExpr', segments, span: pathTok.span },
+        maxChildHeight,
+      ) as PathExpr;
+    });
+  }
+
+  private parseTextPattern(): TextPatternExpr {
+    const open = this.advance(); // 'patopen'
+    return this.enterDepth(open.span, () => {
+      const items: TextPatternAlt[] = [];
+      this.skipNewlines();
+      while (this.peek().kind !== 'patclose') {
+        if (this.peek().kind === 'eof') {
+          this.fail(
+            'unexpected token',
+            "expected '>' to close text pattern",
+            this.peek().span,
+          );
+        }
+        items.push(this.parseTextPatternAlt());
+        this.skipNewlines();
+        if (this.peek().kind === 'op' && this.peek().value === ',') {
+          this.advance();
+          this.skipNewlines();
+        } else {
+          break;
+        }
+      }
+      if (this.peek().kind !== 'patclose') {
+        this.fail(
+          'unexpected token',
+          `expected '>' or ',' in text pattern, found ${this.describe(this.peek())}`,
+          this.peek().span,
+        );
+      }
+      const close = this.advance();
+      const span = mergeSpans(open.span, close.span);
+      this.bumpNode(span);
+      return { kind: 'TextPatternExpr', items, span };
+    });
+  }
+
+  private parseTextPatternAlt(): TextPatternAlt {
+    const branches: TextPatternElem[] = [this.parseTextPatternElem()];
+    while (this.peek().kind === 'ident' && this.peek().value === 'or') {
+      this.advance();
+      this.skipNewlines();
+      branches.push(this.parseTextPatternElem());
+    }
+    const span = mergeSpans(branches[0]!.span, branches.at(-1)!.span);
+    this.bumpNode(span);
+    return { branches, span };
+  }
+
+  private parseTextPatternElem(): TextPatternElem {
+    const atom = this.parseTextPatternAtom();
+    const modifiers: TextPatternModifier[] = [];
+    let endSpan = atom.span;
+    for (;;) {
+      const t = this.peek();
+      if (t.kind === 'ident' && t.value === 'lazily') {
+        const m = this.advance();
+        modifiers.push('lazily');
+        endSpan = m.span;
+        continue;
+      }
+      if (
+        t.kind === 'ident' &&
+        t.value === 'ignoring' &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(1).value === 'case'
+      ) {
+        this.advance();
+        const m = this.advance();
+        modifiers.push('ignoring case');
+        endSpan = m.span;
+        continue;
+      }
+      if (
+        t.kind === 'ident' &&
+        t.value === 'as' &&
+        this.peek(1).kind === 'ident'
+      ) {
+        this.advance();
+        const k1 = this.advance();
+        if (
+          k1.value === 'civil' &&
+          this.peek().kind === 'ident' &&
+          this.peek().value === 'date'
+        ) {
+          const k2 = this.advance();
+          modifiers.push('as civil date');
+          endSpan = k2.span;
+        } else {
+          modifiers.push(`as ${k1.value}`);
+          endSpan = k1.span;
+        }
+        continue;
+      }
+      break;
+    }
+    const span = mergeSpans(atom.span, endSpan);
+    this.bumpNode(span);
+    return { atom, modifiers, span };
+  }
+
+  private parseTextPatternAtom(): TextPatternAtom {
+    const tok = this.peek();
+
+    if (tok.kind === 'string') {
+      const strTok = this.advance();
+      const literal: StringExpr = {
+        kind: 'StringExpr',
+        value: strTok.value,
+        quoteStyle: strTok.quoteStyle ?? 'double',
+        span: strTok.span,
+      };
+      this.bumpNode(strTok.span);
+      return { kind: 'PatLiteral', literal, span: strTok.span };
+    }
+
+    if (tok.kind === 'patSplice') {
+      const spTok = this.advance();
+      const sub = new Parser(
+        spTok.spliceTokens ?? [],
+        this.limits,
+        this.filename,
+      );
+      sub.depth = this.depth + 1;
+      sub.nodeCount = this.nodeCount;
+      try {
+        const expr = sub.parseSingleExpr();
+        this.nodeCount = sub.nodeCount;
+        this.bumpNode(spTok.span);
+        return { kind: 'PatSplice', expr, span: spTok.span };
+      } catch (error) {
+        if (error === PARSE_ABORT) {
+          this.diagnostics.push(...sub.diagnostics);
+          throw error;
+        }
+        throw error;
+      }
+    }
+
+    if (tok.kind === 'op' && tok.value === '(') {
+      const open = this.advance();
+      return this.enterDepth(open.span, () => {
+        const items: TextPatternAlt[] = [];
+        this.skipNewlines();
+        if (this.peek().kind === 'op' && this.peek().value === ')') {
+          this.fail(
+            'unexpected token',
+            'empty group () is not allowed in a text pattern',
+            this.peek().span,
+          );
+        }
+        while (!(this.peek().kind === 'op' && this.peek().value === ')')) {
+          if (this.peek().kind === 'eof' || this.peek().kind === 'patclose') {
+            this.fail(
+              'unexpected token',
+              "expected ')' to close text pattern group",
+              this.peek().span,
+            );
+          }
+          items.push(this.parseTextPatternAlt());
+          this.skipNewlines();
+          if (this.peek().kind === 'op' && this.peek().value === ',') {
+            this.advance();
+            this.skipNewlines();
+          } else {
+            break;
+          }
+        }
+        const close = this.expectOp(')');
+        const span = mergeSpans(open.span, close.span);
+        this.bumpNode(span);
+        return { kind: 'PatGroup', items, span };
+      });
+    }
+
+    if (tok.kind === 'number') {
+      const numTok = this.advance();
+      const inner = this.enterDepth(numTok.span, () =>
+        this.parseTextPatternAtom(),
+      );
+      const span = mergeSpans(numTok.span, inner.span);
+      this.bumpNode(span);
+      return { kind: 'PatCount', count: numTok.value, inner, span };
+    }
+
+    if (tok.kind === 'ident') {
+      // Capture: `name: <alt>`.
+      if (this.peek(1).kind === 'op' && this.peek(1).value === ':') {
+        const nameTok = this.advance();
+        this.advance(); // ':'
+        this.skipNewlines();
+        const body = this.enterDepth(nameTok.span, () =>
+          this.parseTextPatternAlt(),
+        );
+        const span = mergeSpans(nameTok.span, body.span);
+        this.bumpNode(span);
+        return {
+          kind: 'PatCapture',
+          name: nameTok.value,
+          nameSpan: nameTok.span,
+          body,
+          span,
+        };
+      }
+
+      // Repetitions: `one or more of`, `zero or more of`, `optional`.
+      if (
+        (tok.value === 'one' || tok.value === 'zero') &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(1).value === 'or' &&
+        this.peek(2).kind === 'ident' &&
+        this.peek(2).value === 'more' &&
+        this.peek(3).kind === 'ident' &&
+        this.peek(3).value === 'of'
+      ) {
+        const kw = this.advance();
+        this.advance(); // 'or'
+        this.advance(); // 'more'
+        this.advance(); // 'of'
+        this.skipNewlines();
+        const inner = this.enterDepth(kw.span, () =>
+          this.parseTextPatternAtom(),
+        );
+        const mode = tok.value === 'one' ? 'one or more of' : 'zero or more of';
+        const span = mergeSpans(kw.span, inner.span);
+        this.bumpNode(span);
+        return { kind: 'PatRepeat', mode, inner, span };
+      }
+      if (tok.value === 'optional') {
+        const kw = this.advance();
+        this.skipNewlines();
+        const inner = this.enterDepth(kw.span, () =>
+          this.parseTextPatternAtom(),
+        );
+        const span = mergeSpans(kw.span, inner.span);
+        this.bumpNode(span);
+        return { kind: 'PatRepeat', mode: 'optional', inner, span };
+      }
+
+      // Two-word classes: `uppercase letter(s)`, `lowercase letter(s)`.
+      if (
+        (tok.value === 'uppercase' || tok.value === 'lowercase') &&
+        this.peek(1).kind === 'ident' &&
+        (this.peek(1).value === 'letter' || this.peek(1).value === 'letters')
+      ) {
+        const t1 = this.advance();
+        const t2 = this.advance();
+        const span = mergeSpans(t1.span, t2.span);
+        this.bumpNode(span);
+        return { kind: 'PatClass', text: `${t1.value} ${t2.value}`, span };
+      }
+
+      // Anchors: `text start/end`, `line start/end`, `word break`.
+      if (
+        (tok.value === 'text' || tok.value === 'line') &&
+        this.peek(1).kind === 'ident' &&
+        (this.peek(1).value === 'start' || this.peek(1).value === 'end')
+      ) {
+        const t1 = this.advance();
+        const t2 = this.advance();
+        const span = mergeSpans(t1.span, t2.span);
+        this.bumpNode(span);
+        return { kind: 'PatAnchor', text: `${t1.value} ${t2.value}`, span };
+      }
+      if (
+        tok.value === 'word' &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(1).value === 'break'
+      ) {
+        const t1 = this.advance();
+        const t2 = this.advance();
+        const span = mergeSpans(t1.span, t2.span);
+        this.bumpNode(span);
+        return { kind: 'PatAnchor', text: 'word break', span };
+      }
+
+      // Typed element: `a number` (or `an <kind>`).
+      if (
+        (tok.value === 'a' || tok.value === 'an') &&
+        this.peek(1).kind === 'ident'
+      ) {
+        const t1 = this.advance();
+        const t2 = this.advance();
+        const span = mergeSpans(t1.span, t2.span);
+        this.bumpNode(span);
+        return { kind: 'PatTyped', text: `${t1.value} ${t2.value}`, span };
+      }
+
+      // Single-word Text Pattern keywords.
+      if (TEXT_PATTERN_KEYWORDS.has(tok.value)) {
+        const kw = this.advance();
+        this.bumpNode(kw.span);
+        return { kind: 'PatKeyword', word: kw.value, span: kw.span };
+      }
+    }
+
+    this.fail(
+      'unexpected token',
+      `expected text pattern element, found ${this.describe(tok)}`,
       tok.span,
     );
   }

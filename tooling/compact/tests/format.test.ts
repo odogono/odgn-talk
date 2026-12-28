@@ -415,4 +415,34 @@ shape OptNested = optional text?
       expect(second.source).toBe(first.source);
     }
   });
+
+  test('formats Milestone 4 match, let, comprehensions, collecting, chunks, paths, text patterns, and units idempotently', () => {
+    const input = `on demo(order, report, lineText) {
+  let {customer: {name}, items: [first, ...rest]} = order
+  match order ignoring case {
+    /customer/tier is "gold" where first > 0 => say(name)
+    contains <code: one or more of digit> => {
+      say(code)
+    }
+    _ => say("other")
+  }
+  evens = [n * 2 for i, n in 1..6 by 1 if n % 2 == 0]
+  for n in 1..4 collecting n * 10 into tens {
+    if n == 2 {
+      continue
+    }
+  }
+  report[line 1][word 0] = "ok"
+  sub = report[item 1:3 delimited by ";"]
+  val = order at /reviews/1/rating as text
+  speed = (500 mi / 4 hr) as km/hr
+  ok = lineText matches <text start, letters> ignoring case
+  hits = every match of <digits> in lineText
+  cleaned = replace first <digits> in lineText with "N"
+  replace <d: digits> in lineText with \`[\${d}]\`
+  say([evens, tens, sub, val, speed, ok, hits, cleaned, rest])
+}
+`;
+    assertIdempotent(input, input);
+  });
 });

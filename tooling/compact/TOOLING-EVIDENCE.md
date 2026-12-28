@@ -29,16 +29,16 @@ Bundle impact:
 - `@northtalk/compact` browser bundle: `154.93 KB` (zero Node, Bun, filesystem, or DOM APIs).
 - Folio `play.worker.js` stays isolated from `lsp.ts` and `lsp/features.ts` (verified by `tooling/creative/tests/build.test.ts`).
 
-## Port Evidence and Remaining Milestone 4–5 Blockers
+## Port Evidence and Remaining Milestone 5 Blockers
 
-Representative ports validated across Milestones 1–3 (verified locally on 2026-12-28 in PR [#2679](https://github.com/odogono/odgn-talk/pull/2679) on both `@northtalk/ts` and `@northtalk/ts/wasm`), with remaining blockers for Milestones 4–5 ([#2668](https://github.com/odogono/odgn-talk/issues/2668)–[#2669](https://github.com/odogono/odgn-talk/issues/2669)):
+Representative ports validated across Milestones 1–4 (verified locally on 2026-12-28 on both `@northtalk/ts` and `@northtalk/ts/wasm`), with remaining blockers for Milestone 5 ([#2669](https://github.com/odogono/odgn-talk/issues/2669)):
 
 | Port | Current status | Blocking milestones / constructs |
 | --- | --- | --- |
 | **Folio interactive Script** | **Verified on Milestones 1–3** — Folio `PlayHost` tests in [compact.test.ts](../creative/tests/compact.test.ts) exercise button `on click()`, `state`, `fn`, `me.label` reads and `set me.label = ...` writes, `send` between Folio elements, dynamic zero-based indexing, breakpoints, step-in/step-over, hidden synthetic temporaries, Compact watches, Punch In live reload, and runtime error line mapping; nested/indexed Host Object writes (`set panel.children[i].label = ...`) and read-only checks are additionally verified in dual-Core fixtures ([milestone3.test.ts](tests/milestone3.test.ts)). | None for core scripting, `set`, and `send`; advanced event `wait for` / `deciding` scripts wait on #2669. |
 | **Property tests** (`examples/property-tests/basket.test.talk`) | **Verified on Milestone 3** ([milestone3.test.ts](tests/milestone3.test.ts)) — ported `basket.nt` + `basket.test.nt` using `use`, `for`, `if`/ternary, `wait send`, and `ask harness.draw(...)`, verified with `runTrials` and `Draws.replay` against handwritten `basket.talk` + `basket.test.talk` on both TS and Zig WASM Cores. | None. |
 | **HTTP example** (`examples/http/hello.talk`) | **Verified on Milestone 3** ([milestone3.test.ts](tests/milestone3.test.ts)) — ported `hello.nt` using `use`, `if`/`else`, `wait ask http.serve`, `ask http.respond`, and `say(...)`, exercising server start and scripted request handling with exact TS and Zig WASM parity against `examples/http/hello.talk`. | None. |
-| **Webhook rules** (`impl/ts/examples/webhooks/rules.talk`) | **Deferred to #2668–#2669** | Needs `match` / patterns (#2668) and recovery/concurrency constructs (#2669). |
+| **Webhook rules** (`impl/ts/examples/webhooks/rules.talk`) | **Deferred to #2669** — `match` / patterns / Paths / Units / Text Patterns are now verified on both TS and Zig WASM Cores ([milestone4.test.ts](tests/milestone4.test.ts)); remaining blocker is Milestone 5 error recovery / concurrency constructs. | Needs recovery/concurrency constructs (#2669). |
 
 ## Remaining Diagnostic Gaps and Stability Constraints
 
