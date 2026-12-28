@@ -4,13 +4,13 @@
 // Trace + Fuel agreement across Cores for identical generated source.
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Core, Limits, Report, Value } from '@northtalk/ts';
 // eslint-disable-next-line import-x/no-namespace -- the Host takes the whole package.
 import * as tsCore from '@northtalk/ts';
 // eslint-disable-next-line import-x/no-namespace -- the Host takes the whole package.
 import * as wasmCore from '@northtalk/ts/wasm';
+import { artifact } from '../../../impl/ts/tests/reactor-artifact';
 import { formatDiagnostic, transpile } from '../src/index';
 
 type NorthTalkPkg = {
@@ -29,8 +29,14 @@ type Fixture = {
   readonly compact: string;
   readonly handler: string;
   readonly handwritten: string;
-  /** True when the case exercises pre-existing Zig `chunk_get` wrong-kind payload divergence (#2676). */
-  readonly knownZigChunkGetParityIssue?: boolean;
+  /**
+   * Exact known Zig Core `chunk_get` wrong-kind payload replacement (#2676)
+   * when this fixture exercises a pre-existing Core divergence.
+   */
+  readonly knownZigChunkGetDiff?: {
+    readonly tsFragment: string;
+    readonly zigFragment: string;
+  };
   readonly limits?: Partial<Limits>;
   readonly name: string;
 };
@@ -45,11 +51,6 @@ type RunOutcome = {
   readonly trace: readonly string[];
   readonly vars: Readonly<Record<string, string>>;
 };
-
-const artifact = resolve(
-  import.meta.dir,
-  process.env.NORTHTALK_WASM ?? '../../../.cache/zig-wasi/bin/talk.wasm',
-);
 
 const runOnCore = async (
   nt: NorthTalkPkg,
@@ -429,7 +430,10 @@ const NEGATIVE_FIXTURES: readonly Fixture[] = [
   {
     name: 'neg-string-index-on-list',
     handler: 'go',
-    knownZigChunkGetParityIssue: true,
+    knownZigChunkGetDiff: {
+      tsFragment: 'expected: "number", got: "text", value: "0"',
+      zigFragment: 'expected: "number", got: "list", value: ["a", "b"]',
+    },
     handwritten:
       'on go\n  put ["a", "b"] into xs\n  return item "0" of xs\nend go\n',
     compact: 'on go() {\n  xs = ["a", "b"]\n  return xs["0"]\n}\n',
@@ -437,19 +441,15 @@ const NEGATIVE_FIXTURES: readonly Fixture[] = [
   {
     name: 'neg-map-slice',
     handler: 'go',
-    knownZigChunkGetParityIssue: true,
+    knownZigChunkGetDiff: {
+      tsFragment: 'expected: "list", got: "map", value: {a: 1}',
+      zigFragment: 'expected: "text", got: "map", value: {a: 1}',
+    },
     handwritten:
       'on go\n  put {a: 1} into m\n  return items 1..1 of m\nend go\n',
     compact: 'on go() {\n  m = {a: 1}\n  return m[0:1]\n}\n',
   },
 ];
-
-const overheadReport: {
-  readonly delta: number;
-  readonly generatedFuel: number;
-  readonly handwrittenFuel: number;
-  readonly name: string;
-}[] = [];
 
 describe('Milestone 2 paired handwritten vs generated fixtures (TS Core)', () => {
   for (const fixture of [...POSITIVE_FIXTURES, ...NEGATIVE_FIXTURES]) {
@@ -476,13 +476,6 @@ describe('Milestone 2 paired handwritten vs generated fixtures (TS Core)', () =>
       expect(gen.errorCode).toBe(hw.errorCode);
       expect(gen.vars).toEqual(hw.vars);
       expect(gen.said).toEqual(hw.said);
-
-      overheadReport.push({
-        name: fixture.name,
-        handwrittenFuel: hw.fuel,
-        generatedFuel: gen.fuel,
-        delta: gen.fuel - hw.fuel,
-      });
     });
   }
 
@@ -524,16 +517,35 @@ describe('Milestone 2 paired handwritten vs generated fixtures (TS Core)', () =>
     expect(genTight.vars.rows).toBe('[[1, 2], [3, 4]]');
   });
 
-  test('reports Fuel overhead separately with zero overhead on static idiomatic fixtures', () => {
-    const byName = new Map(overheadReport.map(entry => [entry.name, entry]));
-    expect(byName.get('basket')?.delta).toBe(0);
-    expect(byName.get('greeting-and-defaults')?.delta).toBe(0);
-    expect(byName.get('lambdas-spreads-and-mutations')?.delta).toBe(0);
-    expect(byName.get('loops-counting-snapshots-and-steps')?.delta).toBe(16);
+  test('reports Fuel overhead separately with zero overhead on static idiomatic fixtures', async () => {
+    const measured = new Map<string, number>();
+    for (const fixture of POSITIVE_FIXTURES) {
+      const generated = compileCompact(fixture.compact, fixture.name);
+      const args = fixture.args ? fixture.args(tsCore) : [];
+      const hw = await runOnCore(
+        tsCore,
+        fixture.handwritten,
+        fixture.handler,
+        args,
+        fixture.limits,
+      );
+      const gen = await runOnCore(
+        tsCore,
+        generated,
+        fixture.handler,
+        args,
+        fixture.limits,
+      );
+      measured.set(fixture.name, gen.fuel - hw.fuel);
+    }
+    expect(measured.get('basket')).toBe(0);
+    expect(measured.get('lambdas-spreads-and-mutations')).toBe(0);
+    expect(measured.get('greeting-and-defaults')).toBe(12);
+    expect(measured.get('loops-counting-snapshots-and-steps')).toBe(16);
     expect(
-      byName.get('nested-effectful-writes-and-lazy-fallbacks')?.delta,
+      measured.get('nested-effectful-writes-and-lazy-fallbacks'),
     ).toBeGreaterThan(0);
-    expect(byName.get('dynamic-access-and-slices')?.delta).toBeGreaterThan(0);
+    expect(measured.get('dynamic-access-and-slices')).toBeGreaterThan(0);
   });
 });
 
@@ -571,12 +583,18 @@ describe.skipIf(!existsSync(artifact))(
         expect(wasmGen.vars).toEqual(tsGen.vars);
         expect(wasmGen.said).toEqual(tsGen.said);
         expect(wasmGen.fuel).toBe(tsGen.fuel);
-        if (fixture.knownZigChunkGetParityIssue) {
-          // Pre-existing Zig Core `chunk_get` wrong-kind payload divergence (#2676);
-          // raise position, segment Fuel, and all non-error-payload Trace lines match.
-          expect(wasmGen.trace.filter(l => !l.startsWith('run '))).toEqual(
-            tsGen.trace.filter(l => !l.startsWith('run ')),
+        if (fixture.knownZigChunkGetDiff) {
+          // Known exception to exact parity for pre-existing Zig Core `chunk_get`
+          // wrong-kind payload divergence (#2676): pin ONLY the exact diverging fields
+          // while verifying every other Trace line, position, fuel, alloc, and Run record.
+          const { tsFragment, zigFragment } = fixture.knownZigChunkGetDiff;
+          expect(wasmGen.trace.some(line => line.includes(zigFragment))).toBe(
+            true,
           );
+          const normalizedWasmTrace: readonly string[] = wasmGen.trace.map(
+            line => line.replace(zigFragment, tsFragment),
+          );
+          expect(normalizedWasmTrace).toEqual(tsGen.trace);
         } else {
           expect(wasmGen.trace).toEqual(tsGen.trace);
         }

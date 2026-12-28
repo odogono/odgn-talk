@@ -25,8 +25,8 @@ export const DEFAULT_LIMITS: TranspileLimits = Object.freeze({
   maxDepth: 64,
   maxNodes: 100_000,
   maxOutputBytes: 4_194_304,
-  maxOutputRatio: 16,
-  outputRatioFloor: 8192,
+  maxOutputRatio: 64,
+  outputRatioFloor: 16_384,
 });
 
 export const resolveLimits = (

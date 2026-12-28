@@ -4,6 +4,8 @@ import {
   consoleCapability,
   createCore,
   list,
+  map,
+  num,
   path,
   text,
   type Value,
@@ -731,5 +733,288 @@ describe('Milestone 2: loops, paired iteration, counting, snapshots, ranges, and
       expect(mapped?.line).toBe(3);
       expect(mapped?.filename).toBe('oob.nt');
     }
+  });
+});
+
+describe('Milestone 2: semantic edge cases and hygiene regressions', () => {
+  test('guards sequence subscripts against Range values on reads, writes, and deletes', () => {
+    const cases = [
+      'on go() {\n  xs = [1, 2, 3]\n  k = 1..2\n  return xs[k]\n}\n',
+      'on go() {\n  xs = [1, 2, 3]\n  return xs[1..2]\n}\n',
+      'on go() {\n  xs = [1, 2, 3]\n  k = 1..2\n  xs[k] = [8]\n  return xs\n}\n',
+      'on go() {\n  xs = [1, 2, 3]\n  k = 1..2\n  delete xs[k]\n  return xs\n}\n',
+      'fn pick(xs, k) {\n  return xs[k]\n}\non go() {\n  return pick([1, 2, 3], 1..2)\n}\n',
+      'fn poke(xs, k) {\n  xs[k] = [8]\n  return xs\n}\non go() {\n  return poke([1, 2, 3], 1..2)\n}\n',
+      'fn dropAt(xs, k) {\n  delete xs[k]\n  return xs\n}\non go() {\n  return dropAt([1, 2, 3], 1..2)\n}\n',
+      'on go() {\n  m = {a: 1}\n  k = 1..2\n  return m[k]\n}\n',
+    ];
+    for (const src of cases) {
+      const { runEnd } = runCompact(src, { handler: 'go' });
+      expect(runEnd?.kind === 'run end' && runEnd.error?.code).toBe(
+        'wrong kind',
+      );
+    }
+  });
+
+  test('dispatches `on start(msg)` dynamically across text, map, and list arguments', () => {
+    const writeText = runCompact(
+      'on start(x) {\n  x[0] = "Q"\n  return x\n}\n',
+      { handler: 'start', args: [text('fast,pan')] },
+    );
+    expect(
+      writeText.runEnd?.kind === 'run end' &&
+        writeText.runEnd.result?.toString(),
+    ).toBe('"Qast,pan"');
+
+    const readText = runCompact(
+      'on start(msg) {\n  return [msg[0], msg[0:2]]\n}\n',
+      { handler: 'start', args: [text('hello')] },
+    );
+    expect(
+      readText.runEnd?.kind === 'run end' && readText.runEnd.result?.toString(),
+    ).toBe('["h", "he"]');
+
+    const readMap = runCompact('on start(msg) {\n  return msg["a"]\n}\n', {
+      handler: 'start',
+      args: [map([['a', num(1)]])],
+    });
+    expect(
+      readMap.runEnd?.kind === 'run end' && readMap.runEnd.result?.toString(),
+    ).toBe('1');
+  });
+
+  test('uses unshadowable kind tests even when user code defines local or public `kindOf`', () => {
+    const localShadow = runCompact(
+      [
+        'state xs = [1]',
+        'fn first(v) {',
+        '  kindOf = "any"',
+        '  return v[0]',
+        '}',
+        'on go() {',
+        '  kindOf = 42',
+        '  xs[0] = 8',
+        '  return [first("hello"), xs[0]]',
+        '}',
+        '',
+      ].join('\n'),
+      { handler: 'go' },
+    );
+    expect(
+      localShadow.runEnd?.kind === 'run end' &&
+        localShadow.runEnd.result?.toString(),
+    ).toBe('["h", 8]');
+
+    const fnShadow = runCompact(
+      [
+        'fn kindOf(x) {',
+        '  return "mine"',
+        '}',
+        'fn first(v) {',
+        '  return [v[0], v[0:2]]',
+        '}',
+        'on go() {',
+        '  return first("hello")',
+        '}',
+        '',
+      ].join('\n'),
+      { handler: 'go' },
+    );
+    expect(
+      fnShadow.runEnd?.kind === 'run end' && fnShadow.runEnd.result?.toString(),
+    ).toBe('["h", "he"]');
+  });
+
+  test('snapshots mutable state callees and validates earlier spreads before hoisted entries', () => {
+    const mutableCallee = runCompact(
+      [
+        'state cb = nothing',
+        'fn tweak() {',
+        '  cb = x => 42',
+        '  return 0',
+        '}',
+        'on go() {',
+        '  cb = x => 1',
+        '  return cb([0][tweak()])',
+        '}',
+        '',
+      ].join('\n'),
+      { handler: 'go' },
+    );
+    expect(
+      mutableCallee.runEnd?.kind === 'run end' &&
+        mutableCallee.runEnd.result?.toString(),
+    ).toBe('1');
+
+    const badListSpread = runCompact(
+      'fn tweak() {\n  throw "later"\n}\non go() {\n  return [...1, [0][tweak()]]\n}\n',
+      { handler: 'go' },
+    );
+    expect(
+      badListSpread.runEnd?.kind === 'run end' &&
+        badListSpread.runEnd.error?.code,
+    ).toBe('wrong kind');
+
+    const badMapSpread = runCompact(
+      'fn tweak() {\n  throw "later"\n}\non go() {\n  return {...1, k: [0][tweak()]}\n}\n',
+      { handler: 'go' },
+    );
+    expect(
+      badMapSpread.runEnd?.kind === 'run end' &&
+        badMapSpread.runEnd.error?.code,
+    ).toBe('wrong kind');
+  });
+
+  test('resets counting before preparing loop heads, shadows paired loop indexes in lambdas, and handles repeat(forever)', () => {
+    const countingReset = runCompact(
+      [
+        'on go() {',
+        '  n = 1',
+        '  for x in [7, 8][n:] counting n {',
+        '    y = x',
+        '  }',
+        '  m = 1',
+        '  total = 0',
+        '  repeat [2, 3][m] counting m {',
+        '    total += 1',
+        '  }',
+        '  s = 1',
+        '  steps = []',
+        '  for v in 1..3 by [1, 2][s] counting s {',
+        '    append v to steps',
+        '  }',
+        '  return [n, total, m, steps, s]',
+        '}',
+        '',
+      ].join('\n'),
+      { handler: 'go' },
+    );
+    expect(
+      countingReset.runEnd?.kind === 'run end' &&
+        countingReset.runEnd.result?.toString(),
+    ).toBe('[2, 2, 2, [1, 2, 3], 3]');
+
+    const lambdaShadow = runCompact(
+      [
+        'on go() {',
+        '  i = 42',
+        '  f = () => {',
+        '    for i, x in [2] {}',
+        '    return i',
+        '  }',
+        '  return [f(), i]',
+        '}',
+        '',
+      ].join('\n'),
+      { handler: 'go' },
+    );
+    expect(
+      lambdaShadow.runEnd?.kind === 'run end' &&
+        lambdaShadow.runEnd.result?.toString(),
+    ).toBe('[0, 42]');
+
+    const repeatForeverLocal = runCompact(
+      [
+        'on go() {',
+        '  forever = 3',
+        '  s = 0',
+        '  repeat forever {',
+        '    s += 1',
+        '  }',
+        '  return s',
+        '}',
+        '',
+      ].join('\n'),
+      { handler: 'go' },
+    );
+    expect(
+      repeatForeverLocal.runEnd?.kind === 'run end' &&
+        repeatForeverLocal.runEnd.result?.toString(),
+    ).toBe('3');
+  });
+
+  test('keeps compound assignment target-read timing uniform on mutable state variables', () => {
+    const res = runCompact(
+      [
+        'state t = 1',
+        'fn two() {',
+        '  t = 10',
+        '  return 2',
+        '}',
+        'fn bump() {',
+        '  t = 10',
+        '  return [2]',
+        '}',
+        'on go() {',
+        '  t = 1',
+        '  t *= two()',
+        '  a = t',
+        '  t = 1',
+        '  t *= bump()[0]',
+        '  b = t',
+        '  t = 1',
+        '  t += two()',
+        '  c = t',
+        '  t = 1',
+        '  t /= two()',
+        '  d = t',
+        '  return [a, b, c, d]',
+        '}',
+        '',
+      ].join('\n'),
+      { handler: 'go' },
+    );
+    expect(
+      res.runEnd?.kind === 'run end' && res.runEnd.result?.toString(),
+    ).toBe('[20, 20, 12, 5]');
+  });
+
+  test('transpiles multiple dynamic nested writes within default output limits and runs GRAMMAR.md example', () => {
+    const mul = runCompact(
+      [
+        'fn mul(a, b, c, i, j, k) {',
+        '  c[i][j] += a[i][k] * b[k][j]',
+        '  c[i][j] += a[i][k] * b[k][j]',
+        '  c[i][j] += a[i][k] * b[k][j]',
+        '  return c',
+        '}',
+        'on go() {',
+        '  return mul([[2]], [[3]], [[1]], 0, 0, 0)',
+        '}',
+        '',
+      ].join('\n'),
+      { handler: 'go' },
+    );
+    expect(
+      mul.runEnd?.kind === 'run end' && mul.runEnd.result?.toString(),
+    ).toBe('[[19]]');
+
+    const grammarExample = runCompact(
+      [
+        'state log = []',
+        'state rows = [[1, 2], [3, 4]]',
+        'fn getRow() {',
+        '  append "row" to log',
+        '  return 1',
+        '}',
+        'fn getColumn() {',
+        '  append "column" to log',
+        '  return 0',
+        '}',
+        'fn calculate() {',
+        '  append "value" to log',
+        '  return 42',
+        '}',
+        'on start(args) {',
+        '  rows[getRow()][getColumn()] = calculate()',
+        '  scale = (n) => n * 2',
+        '  for i, row in rows counting n {',
+        '    say(`${i}/${n}: ${scale(row[0:1][0])}`)',
+        '  }',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    expect(grammarExample.said).toEqual(['0/1: 2', '1/2: 84']);
   });
 });

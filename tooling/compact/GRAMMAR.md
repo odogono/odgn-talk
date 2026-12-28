@@ -172,13 +172,17 @@ Notes on precedence and grouping:
   NorthTalk's constant-initialiser rules (slicing and dynamic bracket indexing
   are rejected in initialisers).
 - `fn` parameters accept trailing constant defaults (`fn tax(amount, rate = 0.2)`).
-  Non-trailing defaults are rejected at load. `on` handlers do not take default
-  values.
-- Assigning to any bare or nested target whose root is not a `state` variable
-  establishes a **body-scoped local** (branches and loops introduce no inner
-  block scope). Every local that is not a parameter starts as `nothing` on body
-  entry, so reading a local before any assignment — or after an untaken branch
-  or zero-pass loop — evaluates to `nothing`.
+  Non-trailing defaults are rejected at load, and slicing or dynamic bracket
+  indexing in a parameter default is rejected with `unsupported syntax`. `on`
+  handlers do not take default values.
+- Assigning to any bare or nested target whose root is not a top-level
+  declaration establishes a **body-scoped local** (branches and loops introduce
+  no inner block scope). Assigning to a `state` variable updates that Script
+  Variable; assigning to a root matching a public `fn` or `const` name is
+  rejected at load (`name clash` or `can't write`). Every local that is not a
+  parameter starts as `nothing` on body entry, so reading a local before any
+  assignment — or after an untaken branch or zero-pass loop — evaluates to
+  `nothing`.
 - Lambdas capture outer locals by value (read-only; assigning to a captured
   local fails Core load with `can't write`) and read/write Script Variables
   live. A Lambda parameter or `for` binding shadows an outer local of the same
@@ -201,7 +205,9 @@ Notes on precedence and grouping:
 
 - `x[k]` is zero-based for non-negative integer indexes (`k >= 0` maps to
   1-based position `k + 1`) and preserves negative indexes (`-1` is the last
-  element). Receiver kind selects the operation:
+  element). Passing a Range value as `k` (`xs[1..2]` or `xs[r]`) raises
+  `wrong kind` on sequence receivers rather than acting as a one-based slice.
+  Receiver kind selects the operation:
   - `list`, integer `range`, `path`: `item` (missing gives `nothing`; list
     write past end pads with `nothing`; range and path writes raise `wrong kind`).
   - `text`: Unicode grapheme-cluster `character` (missing read gives `""`;
@@ -231,6 +237,9 @@ Notes on precedence and grouping:
 - For `rows[getRow()][getColumn()] = calculate()`, path expressions and the
   right-hand value evaluate left-to-right, once each (`row`, `column`, `value`).
   Any early operand failure prevents later operands from running.
+- All four compound assignments (`+=`, `-=`, `*=`, `/=`) follow the same order:
+  evaluate target path indexes left-to-right, then evaluate the right-hand value,
+  then read the target's current value and store the updated result once.
 - For `append value to target` and `prepend value to target`, `value` evaluates
   first in source order, followed by `target`'s index expressions left-to-right.
 - Multi-level writes copy the root into a temporary, update down and rebuild up,
@@ -249,10 +258,14 @@ Notes on precedence and grouping:
   per NorthTalk (`by 0` raises `out of domain`; a step pointing away from the
   end runs zero passes).
 - `counting n` on any loop preserves NorthTalk's one-based pass counter: `n`
-  resets to `0` before the loop starts, increments to `1` on the first pass,
-  and is read-only inside the loop body.
+  resets to `0` before the loop head is evaluated, increments to `1` on the
+  first pass, and is read-only inside the loop body. Naming `n` after a
+  top-level `state` or `const` fails with `name clash` (both in direct loops
+  and when a `for`, `repeat`, `while` or `until` head requires hoisting).
 - **Zero-based paired binding (`for i, x in xs`):** `i` is bound as a body
-  local at the start of each pass to `0, 1, 2, …`.
+  local at the start of each pass to `0, 1, 2, …`. Naming `i` after a top-level
+  `state` or `const` fails with `name clash`. Inside a Lambda, a paired index
+  `i` shadows any enclosing outer local of the same name.
   - After a completed loop of `k > 0` passes, `i` holds `k - 1` (the index of
     the last visited element, matching `x`).
   - After `break` on zero-based pass `m`, `i` holds `m` (matching `x`).
@@ -353,8 +366,8 @@ fn calculate() {
 on start(args) {
   rows[getRow()][getColumn()] = calculate()
   scale = (n) => n * 2
-  for i, row in rows counting pass {
-    say(`${i}/${pass}: ${scale(row[0:1][0])}`)
+  for i, row in rows counting n {
+    say(`${i}/${n}: ${scale(row[0:1][0])}`)
   }
 }
 ```

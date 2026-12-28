@@ -73,11 +73,11 @@ inputs on both `@northtalk/ts` and `@northtalk/ts/wasm` (the Zig reactor) in
 | Fixture | Handwritten Fuel | Generated Fuel | Overhead | TS vs Zig (same generated source) |
 | --- | ---: | ---: | ---: | --- |
 | `basket` (`48.150` + exact `50.00`) | 190 | 190 | +0 (0.0%) | Exact Trace & Fuel match |
-| `greeting-and-defaults` | 86 | 86 | +0 (0.0%) | Exact Trace & Fuel match |
 | `lambdas-spreads-and-mutations` | 188 | 188 | +0 (0.0%) | Exact Trace & Fuel match |
+| `greeting-and-defaults` | 86 | 98 | +12 (+14.0%) | Exact Trace & Fuel match |
 | `loops-counting-snapshots-and-steps` | 441 | 457 | +16 (+3.6%) | Exact Trace & Fuel match |
-| `nested-effectful-writes-and-lazy-fallbacks` | 136 | 267 | +131 (+96.3%) | Exact Trace & Fuel match |
-| `dynamic-access-and-slices` | 285 | 817 | +532 (+186.7%) | Exact Trace & Fuel match |
+| `nested-effectful-writes-and-lazy-fallbacks` | 136 | 230 | +94 (+69.1%) | Exact Trace & Fuel match |
+| `dynamic-access-and-slices` | 285 | 737 | +452 (+158.6%) | Exact Trace & Fuel match |
 
 Low-budget `fuelPerRun` tests confirm exact TS/Zig Trace and Fuel parity on
 Limit Faults while documenting that dynamic indexing/slicing can hit a tight
@@ -88,6 +88,9 @@ tracked in [#2676](https://github.com/odogono/odgn-talk/issues/2676).
 ## Commands
 
 ```sh
+# Build the Zig WASM reactor first to exercise the dual-Core TS/Zig parity tests
+# (otherwise `tests/dual-core.test.ts` skips its Zig suite with a stderr warning).
+bun run wasm:build
 bun run --cwd tooling/compact test
 bun run --cwd tooling/compact typecheck
 bun run --cwd tooling/compact build

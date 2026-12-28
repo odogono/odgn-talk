@@ -148,7 +148,7 @@ export const verifyCompactCli = (runtime: string, entry: string) => {
       printed.stdout,
       [
         'on start args',
-        '  put item 1 of args otherwise "Guest" into name',
+        '  put (if args is a map then the (0) of args else if args is a text then character 1 of args else if args is a bytes then byte 1 of args else item 1 of args) otherwise "Guest" into name',
         '  say `Hello ${name}`',
         'end start',
         '',

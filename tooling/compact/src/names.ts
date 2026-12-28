@@ -3,7 +3,6 @@
 import { grammar } from '@northtalk/ts/lean';
 import type {
   AssignTarget,
-  CompactDecl,
   CompactExpr,
   CompactProgram,
   CompactStmt,
@@ -330,12 +329,27 @@ export class BodyNameAllocator {
    * words. Implicit references (`explicitBinding === false`) keep `it` and `me`.
    */
   resolveLocal(name: string, explicitBinding = true): string {
+    const existing = this.localRenames.get(name);
+    if (existing) {
+      return existing;
+    }
     if (!explicitBinding && (name === 'me' || name === 'it')) {
       return name;
     }
     if (!NORTHTALK_RESERVED.has(name) && name !== '_') {
       return name;
     }
+    const safe = this.claimFresh(`_nt_${name}`);
+    this.localRenames.set(name, safe);
+    return safe;
+  }
+
+  /**
+   * Forces a collision-free local rename for a loop binding inside a Lambda
+   * that shadows an outer local (needed when lowered via `put` rather than a
+   * native NorthTalk pattern binding).
+   */
+  forceShadowLocal(name: string): string {
     const existing = this.localRenames.get(name);
     if (existing) {
       return existing;
@@ -369,6 +383,10 @@ export type BodyBindings = {
   readonly assigned: Set<string>;
   /** Explicit parameters, loop bindings and counting targets in this body. */
   readonly declared: Set<string>;
+  /** Explicit parameters of this body (natively shadow outer locals in NorthTalk). */
+  readonly params: Set<string>;
+  /** Loop index and counting bindings that may emit `put` statements and need fresh names when shadowing outer locals in a Lambda. */
+  readonly syntheticLoopBindings: Set<string>;
 };
 
 const collectStmtsBindings = (
@@ -394,6 +412,7 @@ const collectStmtsBindings = (
       case 'ForStmt':
         if (stmt.indexBinding) {
           out.declared.add(stmt.indexBinding.name);
+          out.syntheticLoopBindings.add(stmt.indexBinding.name);
         }
         if (stmt.binding.kind === 'IdentBinding') {
           out.declared.add(stmt.binding.name);
@@ -404,6 +423,7 @@ const collectStmtsBindings = (
         }
         if (stmt.counting) {
           out.declared.add(stmt.counting.name);
+          out.syntheticLoopBindings.add(stmt.counting.name);
         }
         collectStmtsBindings(stmt.body, out);
         break;
@@ -413,6 +433,7 @@ const collectStmtsBindings = (
       case 'LoopStmt':
         if (stmt.counting) {
           out.declared.add(stmt.counting.name);
+          out.syntheticLoopBindings.add(stmt.counting.name);
         }
         collectStmtsBindings(stmt.body, out);
         break;
@@ -435,26 +456,13 @@ export const collectBodyBindings = (
   const bindings: BodyBindings = {
     declared: new Set(),
     assigned: new Set(),
+    params: new Set(),
+    syntheticLoopBindings: new Set(),
   };
   for (const param of params) {
     bindings.declared.add(param.name);
+    bindings.params.add(param.name);
   }
   collectStmtsBindings(stmts, bindings);
   return bindings;
-};
-
-/** Collects all body-local names (params, loop bindings, assigned roots) in a handler/function body. */
-export const collectBodyLocals = (decl: CompactDecl): Set<string> => {
-  const locals = new Set<string>();
-  if (decl.kind !== 'OnDecl' && decl.kind !== 'FnDecl') {
-    return locals;
-  }
-  const bindings = collectBodyBindings(decl.params, decl.body);
-  for (const name of bindings.declared) {
-    locals.add(name);
-  }
-  for (const name of bindings.assigned) {
-    locals.add(name);
-  }
-  return locals;
 };

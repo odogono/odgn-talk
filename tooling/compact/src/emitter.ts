@@ -312,60 +312,6 @@ const singleRebindLocalsOf = (
   return single;
 };
 
-/** Checks whether any statement in `stmts` replaces or deletes bare variable `name`. */
-const stmtsRebindRoot = (
-  stmts: readonly CompactStmt[],
-  name: string,
-): boolean => {
-  for (const stmt of stmts) {
-    switch (stmt.kind) {
-      case 'AssignStmt':
-        if (stmt.target.root === name && stmt.target.steps.length === 0) {
-          return true;
-        }
-        break;
-      case 'DeleteStmt':
-        if (stmt.target.root === name && stmt.target.steps.length === 0) {
-          return true;
-        }
-        break;
-      case 'IfStmt':
-        for (const branch of stmt.branches) {
-          if (stmtsRebindRoot(branch.body, name)) {
-            return true;
-          }
-        }
-        if (stmt.elseBody && stmtsRebindRoot(stmt.elseBody, name)) {
-          return true;
-        }
-        break;
-      case 'ForStmt':
-        if (
-          stmt.indexBinding?.name === name ||
-          stmt.counting?.name === name ||
-          (stmt.binding.kind === 'IdentBinding'
-            ? stmt.binding.name === name
-            : stmt.binding.fields.some(f => f.binding === name)) ||
-          stmtsRebindRoot(stmt.body, name)
-        ) {
-          return true;
-        }
-        break;
-      case 'WhileStmt':
-      case 'UntilStmt':
-      case 'RepeatStmt':
-      case 'LoopStmt':
-        if (stmt.counting?.name === name || stmtsRebindRoot(stmt.body, name)) {
-          return true;
-        }
-        break;
-      default:
-        break;
-    }
-  }
-  return false;
-};
-
 /** Checks whether any statement writes to or rebinds `name` (used for counting target guard). */
 const stmtsWriteName = (
   stmts: readonly CompactStmt[],
@@ -418,21 +364,13 @@ const stmtsWriteName = (
   return false;
 };
 
-/** Collects handler/function parameters statically guaranteed to remain lists. */
-const knownListParamsOf = (decl: CompactDecl): ReadonlySet<string> => {
-  if (
-    decl.kind !== 'OnDecl' ||
-    decl.name !== 'start' ||
-    decl.params.length !== 1
-  ) {
-    return new Set();
-  }
-  const argName = decl.params[0]!.name;
-  return stmtsRebindRoot(decl.body, argName) ? new Set() : new Set([argName]);
-};
-
 const isAllMemberSteps = (steps: readonly TargetStep[]): boolean =>
   steps.every(s => s.kind === 'MemberStep');
+
+const isNonNumericLiteral = (expr: CompactExpr): boolean =>
+  expr.kind === 'StringExpr' ||
+  expr.kind === 'BoolExpr' ||
+  expr.kind === 'NothingExpr';
 
 class CodeWriter {
   private readonly chunks: string[] = [];
@@ -530,7 +468,9 @@ class Emitter {
   private readonly writer: CodeWriter;
   private readonly allNames: Set<string>;
   private readonly publicNames: Set<string>;
+  private readonly stateNames: Set<string>;
   private readonly stateAndConstNames: Set<string>;
+  private readonly indexSeqTemps = new WeakMap<IndexExpr, string>();
 
   constructor(
     private readonly program: CompactProgram,
@@ -540,6 +480,9 @@ class Emitter {
   ) {
     this.allNames = collectAllIdentifiers(program);
     this.publicNames = new Set(program.declarations.map(d => d.name));
+    this.stateNames = new Set(
+      program.declarations.filter(d => d.kind === 'StateDecl').map(d => d.name),
+    );
     this.stateAndConstNames = new Set(
       program.declarations
         .filter(d => d.kind === 'StateDecl' || d.kind === 'ConstDecl')
@@ -651,9 +594,6 @@ class Emitter {
 
     const bindings = collectBodyBindings(decl.params, decl.body);
     const knownKinds = new Map<string, ReceiverKind>();
-    for (const listParam of knownListParamsOf(decl)) {
-      knownKinds.set(listParam, 'list');
-    }
     const excluded = new Set([...this.publicNames, ...bindings.declared]);
     const scope: BodyScope = {
       allocator: new BodyNameAllocator(this.allNames),
@@ -1055,10 +995,39 @@ class Emitter {
           }
         }
         for (let i = 0; i < expr.elements.length; i++) {
-          const el = expr.elements[i]!.expr;
-          this.prepareExpr(el, scope, indent, overrides);
-          if (i < lastNeed && !isTriviallyPure(el)) {
-            this.hoistIntoTemp(el, 'val', el.span, scope, indent, overrides);
+          const item = expr.elements[i]!;
+          this.prepareExpr(item.expr, scope, indent, overrides);
+          if (i < lastNeed) {
+            if (item.spread) {
+              // Materialise spread immediately so an invalid spread raises `wrong kind`
+              // before later items are prepared or evaluated.
+              const tempName = scope.allocator.freshTemp('spread');
+              this.writer.write(indent);
+              this.writer.withSpan(
+                item.span,
+                () => {
+                  this.writer.write('put [...', item.spreadSpan, true);
+                  this.emitExpr(item.expr, scope, indent, overrides);
+                  this.writer.write(
+                    `] into ${tempName}`,
+                    item.spreadSpan,
+                    true,
+                  );
+                },
+                true,
+              );
+              this.writer.write('\n');
+              overrides.set(item.expr, tempName);
+            } else if (!isTriviallyPure(item.expr)) {
+              this.hoistIntoTemp(
+                item.expr,
+                'val',
+                item.expr.span,
+                scope,
+                indent,
+                overrides,
+              );
+            }
           }
         }
         return;
@@ -1076,15 +1045,37 @@ class Emitter {
           const entry = expr.entries[i]!;
           const target = entry.kind === 'spread' ? entry.expr : entry.value;
           this.prepareExpr(target, scope, indent, overrides);
-          if (i < lastNeed && !isTriviallyPure(target)) {
-            this.hoistIntoTemp(
-              target,
-              'val',
-              target.span,
-              scope,
-              indent,
-              overrides,
-            );
+          if (i < lastNeed) {
+            if (entry.kind === 'spread') {
+              // Materialise spread immediately so an invalid spread raises `wrong kind`
+              // before later entries are prepared or evaluated.
+              const tempName = scope.allocator.freshTemp('spread');
+              this.writer.write(indent);
+              this.writer.withSpan(
+                entry.span,
+                () => {
+                  this.writer.write('put {...', entry.spreadSpan, true);
+                  this.emitExpr(target, scope, indent, overrides);
+                  this.writer.write(
+                    `} into ${tempName}`,
+                    entry.spreadSpan,
+                    true,
+                  );
+                },
+                true,
+              );
+              this.writer.write('\n');
+              overrides.set(target, tempName);
+            } else if (!isTriviallyPure(target)) {
+              this.hoistIntoTemp(
+                target,
+                'val',
+                target.span,
+                scope,
+                indent,
+                overrides,
+              );
+            }
           }
         }
         return;
@@ -1100,7 +1091,13 @@ class Emitter {
           }
         }
         this.prepareExpr(expr.callee, scope, indent, overrides);
-        if (lastNeed >= 0 && expr.callee.kind !== 'NameExpr') {
+        // Snapshot computed callees and mutable `state` callees before preparing arguments
+        // so argument side effects cannot change which function runs.
+        if (
+          lastNeed >= 0 &&
+          (expr.callee.kind !== 'NameExpr' ||
+            this.stateNames.has(expr.callee.name))
+        ) {
           this.hoistIntoTemp(
             expr.callee,
             'val',
@@ -1151,7 +1148,7 @@ class Emitter {
               (stat === null || recvKind === 'unknown' || recvKind === 'map') &&
               !isTriviallyPure(expr.index)
             ) {
-              this.hoistIntoTemp(
+              const keyTemp = this.hoistIntoTemp(
                 expr.index,
                 'idx',
                 expr.bracketSpan,
@@ -1159,6 +1156,15 @@ class Emitter {
                 indent,
                 overrides,
               );
+              if (recvKind === 'unknown' && stat === null) {
+                const seqTemp = scope.allocator.freshTemp('s');
+                this.writer.write(
+                  `${indent}put (if ${keyTemp} is a number and ${keyTemp} >= 0 then ${keyTemp} + 1 else ${keyTemp}) into ${seqTemp}\n`,
+                  expr.bracketSpan,
+                  true,
+                );
+                this.indexSeqTemps.set(expr, seqTemp);
+              }
             }
           }
         } else {
@@ -1362,7 +1368,7 @@ class Emitter {
         true,
       );
       this.writer.write(
-        `${indent}put (if kindOf(${recvRef}) = "text" then characters ${rngTemp} of ${recvRef} else if kindOf(${recvRef}) = "bytes" then bytes ${rngTemp} of ${recvRef} else items ${rngTemp} of ${recvRef}) into ${resTemp}\n`,
+        `${indent}put (if ${recvRef} is a text then characters ${rngTemp} of ${recvRef} else if ${recvRef} is a bytes then bytes ${rngTemp} of ${recvRef} else items ${rngTemp} of ${recvRef}) into ${resTemp}\n`,
         span,
       );
     }
@@ -1398,11 +1404,35 @@ class Emitter {
         return;
       case 'RepeatStmt': {
         const overrides = new Map<CompactExpr, string>();
+        if (stmt.counting && this.exprNeedsPrep(stmt.count, scope)) {
+          if (this.stateAndConstNames.has(stmt.counting.name)) {
+            this.fail(
+              'name clash',
+              `counting target '${stmt.counting.name}' clashes with a top-level declaration`,
+              stmt.counting.span,
+            );
+          }
+          this.writer.write(
+            `${indent}put 0 into ${this.resolveName(stmt.counting.name, scope)}\n`,
+            stmt.counting.span,
+            true,
+          );
+        }
         this.prepareExpr(stmt.count, scope, indent, overrides);
         this.writer.write(indent);
         this.writer.withSpan(stmt.span, () => {
           this.writer.write('repeat ', stmt.keywordSpan);
+          const needForeverParens =
+            !overrides.has(stmt.count) &&
+            stmt.count.kind === 'NameExpr' &&
+            this.resolveName(stmt.count.name, scope) === 'forever';
+          if (needForeverParens) {
+            this.writer.write('(');
+          }
           this.emitExpr(stmt.count, scope, indent, overrides);
+          if (needForeverParens) {
+            this.writer.write(')');
+          }
           this.writer.write(' times', stmt.keywordSpan);
           if (stmt.counting) {
             this.writer.write(
@@ -1539,24 +1569,13 @@ class Emitter {
     return out;
   }
 
-  private formatSeqIndex(
-    keyRef: string,
-    stat: ReturnType<typeof staticIndexInfo>,
-  ): string {
-    if (stat !== null) {
-      return stat.kind === 'nonneg'
-        ? (stat.value + 1n).toString()
-        : stat.value.toString();
-    }
-    return `(if ${keyRef} is a number and ${keyRef} >= 0 then ${keyRef} + 1 else ${keyRef})`;
-  }
-
   /** Emits a single-step mutation (`=`, `+=`, `-=`, `*=`, `/=`, `append`, `prepend`, `delete`) on `containerName`. */
   private emitSingleStepOp(
     containerName: string,
     step: TargetStep,
     keyRef: string,
-    keyStat: ReturnType<typeof staticIndexInfo>,
+    seqRef: string,
+    mayBeRange: boolean,
     op:
       | {
           readonly kind: 'assign';
@@ -1632,84 +1651,114 @@ class Emitter {
       return;
     }
 
-    const seqIdx = this.formatSeqIndex(keyRef, keyStat);
     if (knownKind === 'map') {
       emitTargetOp(`the (${keyRef}) of ${containerName}`, indent);
       return;
     }
-    if (knownKind === 'text') {
-      emitTargetOp(`character ${seqIdx} of ${containerName}`, indent);
-      return;
-    }
-    if (knownKind === 'list' || knownKind === 'range') {
-      emitTargetOp(`item ${seqIdx} of ${containerName}`, indent);
+    if (knownKind === 'text' || knownKind === 'list' || knownKind === 'range') {
+      if (mayBeRange) {
+        this.writer.write(
+          `${indent}if ${keyRef} is a range then put ${keyRef} + 0 into ${keyRef}\n`,
+          step.bracketSpan,
+          true,
+        );
+      }
+      const word = knownKind === 'text' ? 'character' : 'item';
+      emitTargetOp(`${word} ${seqRef} of ${containerName}`, indent);
       return;
     }
 
     const innerIndent = `${indent}  `;
     this.writer.write(
-      `${indent}if kindOf(${containerName}) = "map" then\n`,
+      `${indent}if ${containerName} is a map then\n`,
       step.bracketSpan,
       true,
     );
     emitTargetOp(`the (${keyRef}) of ${containerName}`, innerIndent);
-    this.writer.write(
-      `${indent}else if kindOf(${containerName}) = "text" then\n`,
-      step.bracketSpan,
-      true,
-    );
-    emitTargetOp(`character ${seqIdx} of ${containerName}`, innerIndent);
-    this.writer.write(
-      `${indent}else if kindOf(${containerName}) = "bytes" then\n`,
-      step.bracketSpan,
-      true,
-    );
-    emitTargetOp(`byte ${seqIdx} of ${containerName}`, innerIndent);
     this.writer.write(`${indent}else\n`, step.bracketSpan, true);
-    emitTargetOp(`item ${seqIdx} of ${containerName}`, innerIndent);
+    if (mayBeRange) {
+      this.writer.write(
+        `${innerIndent}if ${keyRef} is a range then put ${keyRef} + 0 into ${keyRef}\n`,
+        step.bracketSpan,
+        true,
+      );
+    }
+    this.writer.write(
+      `${innerIndent}if ${containerName} is a text then\n`,
+      step.bracketSpan,
+      true,
+    );
+    emitTargetOp(`character ${seqRef} of ${containerName}`, `${innerIndent}  `);
+    this.writer.write(
+      `${innerIndent}else if ${containerName} is a bytes then\n`,
+      step.bracketSpan,
+      true,
+    );
+    emitTargetOp(`byte ${seqRef} of ${containerName}`, `${innerIndent}  `);
+    this.writer.write(`${innerIndent}else\n`, step.bracketSpan, true);
+    emitTargetOp(`item ${seqRef} of ${containerName}`, `${innerIndent}  `);
+    this.writer.write(`${innerIndent}end if\n`, step.bracketSpan, true);
     this.writer.write(`${indent}end if\n`, step.bracketSpan, true);
   }
 
-  /** Evaluates every IndexStep in `target` left-to-right into atomic refs (hoisting non-pure expressions). */
+  /** Evaluates every IndexStep in `target` left-to-right into atomic key refs and precomputed sequence indexes. */
   private evalTargetKeys(
     target: AssignTarget,
     scope: BodyScope,
     indent: string,
     overrides: Map<CompactExpr, string>,
-    forceHoistNonLiteral: boolean,
   ): {
-    readonly refs: readonly string[];
-    readonly stats: readonly ReturnType<typeof staticIndexInfo>[];
+    readonly keyRefs: readonly string[];
+    readonly mayBeRanges: readonly boolean[];
+    readonly seqRefs: readonly string[];
   } {
-    const refs: string[] = [];
-    const stats: ReturnType<typeof staticIndexInfo>[] = [];
+    const keyRefs: string[] = [];
+    const seqRefs: string[] = [];
+    const mayBeRanges: boolean[] = [];
     for (let i = 0; i < target.steps.length; i++) {
       const step = target.steps[i]!;
       if (step.kind !== 'IndexStep') {
-        refs.push('');
-        stats.push(null);
+        keyRefs.push('');
+        seqRefs.push('');
+        mayBeRanges.push(false);
         continue;
       }
       this.prepareExpr(step.index, scope, indent, overrides);
       const stat = staticIndexInfo(step.index);
       const pureLiteral = isTriviallyPure(step.index) || stat !== null;
-      const ref =
+      const keyRef =
         pureLiteral && !overrides.has(step.index)
           ? this.emitAtomicExprText(step.index, scope, overrides)
-          : forceHoistNonLiteral || !pureLiteral
-            ? this.hoistIntoTemp(
-                step.index,
-                'key',
-                step.bracketSpan,
-                scope,
-                indent,
-                overrides,
-              )
-            : this.emitAtomicExprText(step.index, scope, overrides);
-      refs.push(ref);
-      stats.push(stat);
+          : this.hoistIntoTemp(
+              step.index,
+              'key',
+              step.bracketSpan,
+              scope,
+              indent,
+              overrides,
+            );
+      let seqRef: string;
+      if (stat !== null) {
+        seqRef =
+          stat.kind === 'nonneg'
+            ? (stat.value + 1n).toString()
+            : stat.value.toString();
+      } else if (isNonNumericLiteral(step.index)) {
+        seqRef = keyRef;
+      } else {
+        const seqTemp = scope.allocator.freshTemp('s');
+        this.writer.write(
+          `${indent}put (if ${keyRef} is a number and ${keyRef} >= 0 then ${keyRef} + 1 else ${keyRef}) into ${seqTemp}\n`,
+          step.bracketSpan,
+          true,
+        );
+        seqRef = seqTemp;
+      }
+      keyRefs.push(keyRef);
+      seqRefs.push(seqRef);
+      mayBeRanges.push(!pureLiteral);
     }
-    return { refs, stats };
+    return { keyRefs, seqRefs, mayBeRanges };
   }
 
   /** Emits a read of one step from `containerName` into `destTemp`. */
@@ -1717,7 +1766,8 @@ class Emitter {
     containerName: string,
     step: TargetStep,
     keyRef: string,
-    keyStat: ReturnType<typeof staticIndexInfo>,
+    seqRef: string,
+    mayBeRange: boolean,
     destTemp: string,
     indent: string,
   ): void {
@@ -1729,12 +1779,89 @@ class Emitter {
       );
       return;
     }
-    const seqIdx = this.formatSeqIndex(keyRef, keyStat);
+    const rangeBranch = mayBeRange
+      ? `else if ${keyRef} is a range then ${keyRef} + 0 `
+      : '';
     this.writer.write(
-      `${indent}put (if kindOf(${containerName}) = "map" then the (${keyRef}) of ${containerName} else if kindOf(${containerName}) = "text" then character ${seqIdx} of ${containerName} else if kindOf(${containerName}) = "bytes" then byte ${seqIdx} of ${containerName} else item ${seqIdx} of ${containerName}) into ${destTemp}\n`,
+      `${indent}put (if ${containerName} is a map then the (${keyRef}) of ${containerName} ${rangeBranch}else if ${containerName} is a text then character ${seqRef} of ${containerName} else if ${containerName} is a bytes then byte ${seqRef} of ${containerName} else item ${seqRef} of ${containerName}) into ${destTemp}\n`,
       step.bracketSpan,
       true,
     );
+  }
+
+  /**
+   * Shared multi-level container update: copies root into `_w0`, walks down to
+   * the parent of the leaf, applies `leafOp`, rebuilds back up, and writes the
+   * root once so any failure leaves the root unchanged.
+   */
+  private emitMultiLevelTargetOp(
+    emittedRoot: string,
+    target: AssignTarget,
+    keyRefs: readonly string[],
+    seqRefs: readonly string[],
+    mayBeRanges: readonly boolean[],
+    leafOp:
+      | {
+          readonly kind: 'assign';
+          readonly op: AssignStmt['op'];
+          readonly valRef: string;
+        }
+      | {
+          readonly kind: 'append' | 'prepend';
+          readonly spread: boolean;
+          readonly valRef: string;
+        },
+    scope: BodyScope,
+    indent: string,
+    span: Span,
+  ): void {
+    const steps = target.steps;
+    const wholes: string[] = [];
+    for (let i = 0; i < steps.length; i++) {
+      wholes.push(scope.allocator.freshTemp('w'));
+    }
+    this.writer.write(
+      `${indent}put ${emittedRoot} into ${wholes[0]!}\n`,
+      target.rootSpan,
+      true,
+    );
+    for (let i = 0; i < steps.length - 1; i++) {
+      this.emitStepRead(
+        wholes[i]!,
+        steps[i]!,
+        keyRefs[i]!,
+        seqRefs[i]!,
+        mayBeRanges[i]!,
+        wholes[i + 1]!,
+        indent,
+      );
+    }
+    const last = steps.length - 1;
+    this.emitSingleStepOp(
+      wholes[last]!,
+      steps[last]!,
+      keyRefs[last]!,
+      seqRefs[last]!,
+      mayBeRanges[last]!,
+      leafOp,
+      'unknown',
+      indent,
+      span,
+    );
+    for (let i = last - 1; i >= 0; i--) {
+      this.emitSingleStepOp(
+        wholes[i]!,
+        steps[i]!,
+        keyRefs[i]!,
+        seqRefs[i]!,
+        mayBeRanges[i]!,
+        { kind: 'assign', op: '=', valRef: wholes[i + 1]! },
+        'unknown',
+        indent,
+        steps[i]!.span,
+      );
+    }
+    this.writer.write(`${indent}put ${wholes[0]!} into ${emittedRoot}\n`, span);
   }
 
   private emitAssignStmt(
@@ -1749,6 +1876,23 @@ class Emitter {
     if (steps.length === 0 || isAllMemberSteps(steps)) {
       const overrides = new Map<CompactExpr, string>();
       this.prepareExpr(stmt.value, scope, indent, overrides);
+      // Keep target-read timing uniform across +=, -=, *=, /=: evaluate the RHS
+      // before reading a mutable `state` target (matching `add`/`subtract` and nested targets).
+      if (
+        (stmt.op === '*=' || stmt.op === '/=') &&
+        this.stateNames.has(stmt.target.root) &&
+        !isTriviallyPure(stmt.value) &&
+        !overrides.has(stmt.value)
+      ) {
+        this.hoistIntoTemp(
+          stmt.value,
+          'val',
+          stmt.value.span,
+          scope,
+          indent,
+          overrides,
+        );
+      }
       const targetText =
         steps.length === 0
           ? emittedRoot
@@ -1794,12 +1938,11 @@ class Emitter {
 
     // Evaluate all path keys left-to-right, THEN RHS value (exact source order).
     const overrides = new Map<CompactExpr, string>();
-    const { refs: keyRefs, stats: keyStats } = this.evalTargetKeys(
+    const { keyRefs, seqRefs, mayBeRanges } = this.evalTargetKeys(
       stmt.target,
       scope,
       indent,
       overrides,
-      true,
     );
     this.prepareExpr(stmt.value, scope, indent, overrides);
     const valRef =
@@ -1820,7 +1963,8 @@ class Emitter {
         emittedRoot,
         steps[0]!,
         keyRefs[0]!,
-        keyStats[0]!,
+        seqRefs[0]!,
+        mayBeRanges[0]!,
         { kind: 'assign', op: stmt.op, valRef },
         scope.knownKinds.get(stmt.target.root) ?? 'unknown',
         indent,
@@ -1829,53 +1973,15 @@ class Emitter {
       return;
     }
 
-    // Multi-level nested write (`rows[getRow()][getColumn()] = calculate()`):
-    // Copy root to `_w0`, walk down `_w1.._w_{n-1}`, update leaf, rebuild back up,
-    // then store into `root` ONCE so any failure leaves `root` untouched.
-    const wholes: string[] = [];
-    for (let i = 0; i < steps.length; i++) {
-      wholes.push(scope.allocator.freshTemp('w'));
-    }
-    this.writer.write(
-      `${indent}put ${emittedRoot} into ${wholes[0]!}\n`,
-      stmt.target.rootSpan,
-      true,
-    );
-    for (let i = 0; i < steps.length - 1; i++) {
-      this.emitStepRead(
-        wholes[i]!,
-        steps[i]!,
-        keyRefs[i]!,
-        keyStats[i]!,
-        wholes[i + 1]!,
-        indent,
-      );
-    }
-    const last = steps.length - 1;
-    this.emitSingleStepOp(
-      wholes[last]!,
-      steps[last]!,
-      keyRefs[last]!,
-      keyStats[last]!,
+    this.emitMultiLevelTargetOp(
+      emittedRoot,
+      stmt.target,
+      keyRefs,
+      seqRefs,
+      mayBeRanges,
       { kind: 'assign', op: stmt.op, valRef },
-      'unknown',
+      scope,
       indent,
-      stmt.span,
-    );
-    for (let i = last - 1; i >= 0; i--) {
-      this.emitSingleStepOp(
-        wholes[i]!,
-        steps[i]!,
-        keyRefs[i]!,
-        keyStats[i]!,
-        { kind: 'assign', op: '=', valRef: wholes[i + 1]! },
-        'unknown',
-        indent,
-        steps[i]!.span,
-      );
-    }
-    this.writer.write(
-      `${indent}put ${wholes[0]!} into ${emittedRoot}\n`,
       stmt.span,
     );
   }
@@ -1926,12 +2032,11 @@ class Emitter {
             indent,
             overrides,
           );
-    const { refs: keyRefs, stats: keyStats } = this.evalTargetKeys(
+    const { keyRefs, seqRefs, mayBeRanges } = this.evalTargetKeys(
       stmt.target,
       scope,
       indent,
       overrides,
-      true,
     );
 
     if (steps.length === 1) {
@@ -1939,7 +2044,8 @@ class Emitter {
         emittedRoot,
         steps[0]!,
         keyRefs[0]!,
-        keyStats[0]!,
+        seqRefs[0]!,
+        mayBeRanges[0]!,
         { kind: opKind, spread: stmt.spread, valRef },
         scope.knownKinds.get(stmt.target.root) ?? 'unknown',
         indent,
@@ -1948,50 +2054,15 @@ class Emitter {
       return;
     }
 
-    const wholes: string[] = [];
-    for (let i = 0; i < steps.length; i++) {
-      wholes.push(scope.allocator.freshTemp('w'));
-    }
-    this.writer.write(
-      `${indent}put ${emittedRoot} into ${wholes[0]!}\n`,
-      stmt.target.rootSpan,
-      true,
-    );
-    for (let i = 0; i < steps.length - 1; i++) {
-      this.emitStepRead(
-        wholes[i]!,
-        steps[i]!,
-        keyRefs[i]!,
-        keyStats[i]!,
-        wholes[i + 1]!,
-        indent,
-      );
-    }
-    const last = steps.length - 1;
-    this.emitSingleStepOp(
-      wholes[last]!,
-      steps[last]!,
-      keyRefs[last]!,
-      keyStats[last]!,
+    this.emitMultiLevelTargetOp(
+      emittedRoot,
+      stmt.target,
+      keyRefs,
+      seqRefs,
+      mayBeRanges,
       { kind: opKind, spread: stmt.spread, valRef },
-      'unknown',
+      scope,
       indent,
-      stmt.span,
-    );
-    for (let i = last - 1; i >= 0; i--) {
-      this.emitSingleStepOp(
-        wholes[i]!,
-        steps[i]!,
-        keyRefs[i]!,
-        keyStats[i]!,
-        { kind: 'assign', op: '=', valRef: wholes[i + 1]! },
-        'unknown',
-        indent,
-        steps[i]!.span,
-      );
-    }
-    this.writer.write(
-      `${indent}put ${wholes[0]!} into ${emittedRoot}\n`,
       stmt.span,
     );
   }
@@ -2020,12 +2091,11 @@ class Emitter {
     }
 
     const overrides = new Map<CompactExpr, string>();
-    const { refs: keyRefs, stats: keyStats } = this.evalTargetKeys(
+    const { keyRefs, seqRefs, mayBeRanges } = this.evalTargetKeys(
       stmt.target,
       scope,
       indent,
       overrides,
-      true,
     );
 
     if (steps.length === 1) {
@@ -2033,7 +2103,8 @@ class Emitter {
         emittedRoot,
         steps[0]!,
         keyRefs[0]!,
-        keyStats[0]!,
+        seqRefs[0]!,
+        mayBeRanges[0]!,
         { kind: 'delete' },
         scope.knownKinds.get(stmt.target.root) ?? 'unknown',
         indent,
@@ -2065,7 +2136,7 @@ class Emitter {
       if (step.kind === 'MemberStep') {
         const keyLit = encodeTalkString(step.property);
         this.writer.write(
-          `${pad}if kindOf(${cur}) = "map" and not (${keyLit} is in ${cur}) then\n`,
+          `${pad}if ${cur} is a map and not (${keyLit} is in ${cur}) then\n`,
           step.span,
           true,
         );
@@ -2083,12 +2154,12 @@ class Emitter {
         this.writer.write(`${pad}end if\n`, step.span, true);
       } else {
         const kRef = keyRefs[i]!;
-        const kStat = keyStats[i]!;
-        const seqIdx = this.formatSeqIndex(kRef, kStat);
+        const sRef = seqRefs[i]!;
+        const mayBeRange = mayBeRanges[i]!;
         const lenTemp = scope.allocator.freshTemp('len');
         const normTemp = scope.allocator.freshTemp('norm');
         this.writer.write(
-          `${pad}if kindOf(${cur}) = "map" then\n`,
+          `${pad}if ${cur} is a map then\n`,
           step.bracketSpan,
           true,
         );
@@ -2110,7 +2181,7 @@ class Emitter {
         );
         this.writer.write(`${pad}  end if\n`, step.bracketSpan, true);
         this.writer.write(
-          `${pad}else if kindOf(${cur}) = "list" or kindOf(${cur}) = "text" or kindOf(${cur}) = "bytes" then\n`,
+          `${pad}else if ${cur} is a list or ${cur} is a text or ${cur} is a bytes then\n`,
           step.bracketSpan,
           true,
         );
@@ -2140,15 +2211,38 @@ class Emitter {
           true,
         );
         this.writer.write(`${pad}    else\n`, step.bracketSpan, true);
-        this.emitStepRead(cur, step, kRef, kStat, next, `${pad}      `);
+        this.emitStepRead(
+          cur,
+          step,
+          kRef,
+          sRef,
+          mayBeRange,
+          next,
+          `${pad}      `,
+        );
         this.writer.write(`${pad}    end if\n`, step.bracketSpan, true);
         this.writer.write(`${pad}  else\n`, step.bracketSpan, true);
-        this.emitStepRead(cur, step, kRef, kStat, next, `${pad}    `);
+        this.emitStepRead(
+          cur,
+          step,
+          kRef,
+          sRef,
+          mayBeRange,
+          next,
+          `${pad}    `,
+        );
         this.writer.write(`${pad}  end if\n`, step.bracketSpan, true);
         this.writer.write(`${pad}else\n`, step.bracketSpan, true);
+        if (mayBeRange) {
+          this.writer.write(
+            `${pad}  if ${kRef} is a range then put ${kRef} + 0 into ${kRef}\n`,
+            step.bracketSpan,
+            true,
+          );
+        }
         // Non-container ancestor (e.g. nothing, number, range, path): raise wrong kind via delete.
         this.writer.write(
-          `${pad}  delete item ${seqIdx} of ${cur}\n`,
+          `${pad}  delete item ${sRef} of ${cur}\n`,
           step.bracketSpan,
           true,
         );
@@ -2164,7 +2258,8 @@ class Emitter {
       wholes[last]!,
       steps[last]!,
       keyRefs[last]!,
-      keyStats[last]!,
+      seqRefs[last]!,
+      mayBeRanges[last]!,
       { kind: 'delete' },
       'unknown',
       innerIndent,
@@ -2175,7 +2270,8 @@ class Emitter {
         wholes[i]!,
         steps[i]!,
         keyRefs[i]!,
-        keyStats[i]!,
+        seqRefs[i]!,
+        mayBeRanges[i]!,
         { kind: 'assign', op: '=', valRef: wholes[i + 1]! },
         'unknown',
         innerIndent,
@@ -2254,7 +2350,22 @@ class Emitter {
     }
 
     const overrides = new Map<CompactExpr, string>();
+    const iterNeeds = this.exprNeedsPrep(stmt.iterable, scope);
     const stepNeeds = stmt.step ? this.exprNeedsPrep(stmt.step, scope) : false;
+    if (stmt.counting && (iterNeeds || stepNeeds)) {
+      if (this.stateAndConstNames.has(stmt.counting.name)) {
+        this.fail(
+          'name clash',
+          `counting target '${stmt.counting.name}' clashes with a top-level declaration`,
+          stmt.counting.span,
+        );
+      }
+      this.writer.write(
+        `${indent}put 0 into ${this.resolveName(stmt.counting.name, scope)}\n`,
+        stmt.counting.span,
+        true,
+      );
+    }
     this.prepareExpr(stmt.iterable, scope, indent, overrides);
     if (stepNeeds && !isTriviallyPure(stmt.iterable)) {
       this.hoistIntoTemp(
@@ -2853,8 +2964,17 @@ class Emitter {
     const lambdaStmts = expr.body.kind === 'block' ? expr.body.stmts : [];
     const bindings = collectBodyBindings(expr.params, lambdaStmts);
     const excluded = new Set([...this.publicNames, ...bindings.declared]);
+    const childAllocator = new BodyNameAllocator(this.allNames);
+    // Force fresh Lambda-local names for paired loop indexes / counting targets
+    // that shadow an outer local, since `put` into an unrenamed outer local fails
+    // Core load with `can't write`.
+    for (const name of bindings.syntheticLoopBindings) {
+      if (!bindings.params.has(name) && this.hasOuterLocal(parentScope, name)) {
+        childAllocator.forceShadowLocal(name);
+      }
+    }
     const childScope: BodyScope = {
-      allocator: new BodyNameAllocator(this.allNames),
+      allocator: childAllocator,
       declared: bindings.declared,
       assigned: bindings.assigned,
       knownKinds: new Map(),
@@ -2980,8 +3100,11 @@ class Emitter {
           this.writer.write(oneBased, expr.index.span);
         } else {
           const refName = this.emitAtomicExprText(expr.index, scope, overrides);
+          const rangeGuard = isTriviallyPure(expr.index)
+            ? ''
+            : `if ${refName} is a range then ${refName} + 0 else `;
           this.writer.write(
-            `(if ${refName} is a number and ${refName} >= 0 then ${refName} + 1 else ${refName})`,
+            `(${rangeGuard}if ${refName} is a number and ${refName} >= 0 then ${refName} + 1 else ${refName})`,
             expr.bracketSpan,
             true,
           );
@@ -2993,25 +3116,29 @@ class Emitter {
     }
 
     // Unknown receiver kind: dispatch at runtime across map, text, bytes, and
-    // sequence kinds (list / range / path) so every kind obeys Compact indexing.
+    // sequence kinds (list / range / path) using unshadowable `is a` kind tests
+    // and rejecting Range values on sequence receivers.
     const recvRef = this.emitAtomicExprText(expr.target, scope, overrides);
     const keyRef = this.emitAtomicExprText(expr.index, scope, overrides);
-    const nonNumericLiteral =
-      expr.index.kind === 'StringExpr' ||
-      expr.index.kind === 'BoolExpr' ||
-      expr.index.kind === 'NothingExpr';
+    const precomputedSeq = this.indexSeqTemps.get(expr);
     const seqIndex =
-      stat !== null
-        ? stat.kind === 'nonneg'
-          ? (stat.value + 1n).toString()
-          : stat.value.toString()
-        : nonNumericLiteral
-          ? keyRef
-          : `(if ${keyRef} is a number and ${keyRef} >= 0 then ${keyRef} + 1 else ${keyRef})`;
+      precomputedSeq !== undefined
+        ? precomputedSeq
+        : stat !== null
+          ? stat.kind === 'nonneg'
+            ? (stat.value + 1n).toString()
+            : stat.value.toString()
+          : isNonNumericLiteral(expr.index)
+            ? keyRef
+            : `(if ${keyRef} is a number and ${keyRef} >= 0 then ${keyRef} + 1 else ${keyRef})`;
+    const rangeBranch =
+      stat === null && !isTriviallyPure(expr.index)
+        ? `else if ${keyRef} is a range then ${keyRef} + 0 `
+        : '';
 
     this.writer.withSpan(expr.span, () => {
       this.writer.write(
-        `(if kindOf(${recvRef}) = "map" then the (${keyRef}) of ${recvRef} else if kindOf(${recvRef}) = "text" then character ${seqIndex} of ${recvRef} else if kindOf(${recvRef}) = "bytes" then byte ${seqIndex} of ${recvRef} else item ${seqIndex} of ${recvRef})`,
+        `(if ${recvRef} is a map then the (${keyRef}) of ${recvRef} ${rangeBranch}else if ${recvRef} is a text then character ${seqIndex} of ${recvRef} else if ${recvRef} is a bytes then byte ${seqIndex} of ${recvRef} else item ${seqIndex} of ${recvRef})`,
         expr.bracketSpan,
       );
     });

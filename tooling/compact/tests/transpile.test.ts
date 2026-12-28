@@ -72,7 +72,7 @@ describe('@northtalk/compact grammar, lexing, parsing and emission', () => {
     expect(a.source).toBe(
       [
         'on start args',
-        '  put item 1 of args otherwise "Guest" into name',
+        '  put (if args is a map then the (0) of args else if args is a text then character 1 of args else if args is a bytes then byte 1 of args else item 1 of args) otherwise "Guest" into name',
         '  say `Hello ${name}`',
         'end start',
         '',
