@@ -15,6 +15,7 @@ export type CompactProgram = {
 export type CompactDecl = ConstDecl | FnDecl | OnDecl | StateDecl;
 
 export type ParamNode = {
+  readonly default?: CompactExpr;
   readonly kind: 'Param';
   readonly name: string;
   readonly span: Span;
@@ -44,7 +45,7 @@ export type FnDecl = {
 
 export type StateDecl = {
   readonly docs: readonly DocCommentLine[];
-  readonly init: CompactExpr;
+  readonly init?: CompactExpr;
   readonly kind: 'StateDecl';
   readonly name: string;
   readonly nameSpan: Span;
@@ -62,16 +63,194 @@ export type ConstDecl = {
 
 export type AssignOp = '=' | '+=' | '-=' | '*=' | '/=';
 
-export type CompactStmt = AssignStmt | ReturnStmt | SayStmt | ThrowStmt;
+export type TargetStep =
+  | {
+      readonly dotSpan: Span;
+      readonly kind: 'MemberStep';
+      readonly property: string;
+      readonly propertySpan: Span;
+      readonly span: Span;
+    }
+  | {
+      readonly bracketSpan: Span;
+      readonly index: CompactExpr;
+      readonly kind: 'IndexStep';
+      readonly span: Span;
+    };
+
+export type AssignTarget = {
+  readonly kind: 'AssignTarget';
+  readonly root: string;
+  readonly rootSpan: Span;
+  readonly span: Span;
+  readonly steps: readonly TargetStep[];
+};
+
+export type CompactStmt =
+  | AppendStmt
+  | AssignStmt
+  | BreakStmt
+  | CallStmt
+  | ContinueStmt
+  | DeleteStmt
+  | ForStmt
+  | IfStmt
+  | LoopStmt
+  | PrependStmt
+  | RepeatStmt
+  | ReturnStmt
+  | SayStmt
+  | ThrowStmt
+  | UntilStmt
+  | WhileStmt;
 
 export type AssignStmt = {
   readonly kind: 'AssignStmt';
   readonly op: AssignOp;
   readonly opSpan: Span;
   readonly span: Span;
-  readonly target: string;
-  readonly targetSpan: Span;
+  readonly target: AssignTarget;
   readonly value: CompactExpr;
+};
+
+export type AppendStmt = {
+  readonly keywordSpan: Span;
+  readonly kind: 'AppendStmt';
+  readonly span: Span;
+  readonly spread: boolean;
+  readonly spreadSpan?: Span;
+  readonly target: AssignTarget;
+  readonly value: CompactExpr;
+};
+
+export type PrependStmt = {
+  readonly keywordSpan: Span;
+  readonly kind: 'PrependStmt';
+  readonly span: Span;
+  readonly spread: boolean;
+  readonly spreadSpan?: Span;
+  readonly target: AssignTarget;
+  readonly value: CompactExpr;
+};
+
+export type DeleteStmt = {
+  readonly keywordSpan: Span;
+  readonly kind: 'DeleteStmt';
+  readonly span: Span;
+  readonly target: AssignTarget;
+};
+
+export type IfBranch = {
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly cond: CompactExpr;
+  readonly keywordSpan: Span;
+  readonly span: Span;
+};
+
+export type IfStmt = {
+  readonly branches: readonly IfBranch[];
+  readonly closeBraceSpan: Span;
+  readonly elseBody?: readonly CompactStmt[];
+  readonly elseKeywordSpan?: Span;
+  readonly kind: 'IfStmt';
+  readonly span: Span;
+};
+
+export type ForMapField = {
+  readonly binding: string;
+  readonly bindingSpan: Span;
+  readonly key: string;
+  readonly keySpan: Span;
+  readonly shorthand: boolean;
+  readonly span: Span;
+};
+
+export type ForBinding =
+  | {
+      readonly kind: 'IdentBinding';
+      readonly name: string;
+      readonly span: Span;
+    }
+  | {
+      readonly fields: readonly ForMapField[];
+      readonly kind: 'MapBinding';
+      readonly span: Span;
+    };
+
+export type CountingClause = {
+  readonly keywordSpan: Span;
+  readonly name: string;
+  readonly nameSpan: Span;
+  readonly span: Span;
+};
+
+export type ForStmt = {
+  readonly binding: ForBinding;
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly counting?: CountingClause;
+  readonly indexBinding?: { readonly name: string; readonly span: Span };
+  readonly iterable: CompactExpr;
+  readonly keywordSpan: Span;
+  readonly kind: 'ForStmt';
+  readonly span: Span;
+  readonly step?: CompactExpr;
+};
+
+export type WhileStmt = {
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly cond: CompactExpr;
+  readonly counting?: CountingClause;
+  readonly keywordSpan: Span;
+  readonly kind: 'WhileStmt';
+  readonly span: Span;
+};
+
+export type UntilStmt = {
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly cond: CompactExpr;
+  readonly counting?: CountingClause;
+  readonly keywordSpan: Span;
+  readonly kind: 'UntilStmt';
+  readonly span: Span;
+};
+
+export type RepeatStmt = {
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly count: CompactExpr;
+  readonly counting?: CountingClause;
+  readonly keywordSpan: Span;
+  readonly kind: 'RepeatStmt';
+  readonly span: Span;
+};
+
+export type LoopStmt = {
+  readonly body: readonly CompactStmt[];
+  readonly closeBraceSpan: Span;
+  readonly counting?: CountingClause;
+  readonly keywordSpan: Span;
+  readonly kind: 'LoopStmt';
+  readonly span: Span;
+};
+
+export type BreakStmt = {
+  readonly kind: 'BreakStmt';
+  readonly span: Span;
+};
+
+export type ContinueStmt = {
+  readonly kind: 'ContinueStmt';
+  readonly span: Span;
+};
+
+export type CallStmt = {
+  readonly call: CallExpr;
+  readonly kind: 'CallStmt';
+  readonly span: Span;
 };
 
 export type SayStmt = {
@@ -110,6 +289,7 @@ export type BinaryOp =
   | '<='
   | '>'
   | '>='
+  | 'in'
   | '&&'
   | '||'
   | '??';
@@ -121,6 +301,7 @@ export type CompactExpr =
   | BoolExpr
   | CallExpr
   | IndexExpr
+  | LambdaExpr
   | ListExpr
   | MapExpr
   | MemberExpr
@@ -128,8 +309,11 @@ export type CompactExpr =
   | NothingExpr
   | NumberExpr
   | ParenExpr
+  | RangeExpr
+  | SliceExpr
   | StringExpr
   | TemplateExpr
+  | TernaryExpr
   | UnaryExpr;
 
 export type NameExpr = {
@@ -173,19 +357,34 @@ export type TemplateExpr = {
   readonly span: Span;
 };
 
+export type ListItem = {
+  readonly expr: CompactExpr;
+  readonly span: Span;
+  readonly spread: boolean;
+  readonly spreadSpan?: Span;
+};
+
 export type ListExpr = {
-  readonly elements: readonly CompactExpr[];
+  readonly elements: readonly ListItem[];
   readonly kind: 'ListExpr';
   readonly span: Span;
 };
 
-export type MapEntry = {
-  readonly key: string;
-  readonly keySpan: Span;
-  readonly shorthand: boolean;
-  readonly span: Span;
-  readonly value: CompactExpr;
-};
+export type MapEntry =
+  | {
+      readonly key: string;
+      readonly keySpan: Span;
+      readonly kind: 'field';
+      readonly shorthand: boolean;
+      readonly span: Span;
+      readonly value: CompactExpr;
+    }
+  | {
+      readonly expr: CompactExpr;
+      readonly kind: 'spread';
+      readonly span: Span;
+      readonly spreadSpan: Span;
+    };
 
 export type MapExpr = {
   readonly entries: readonly MapEntry[];
@@ -210,11 +409,53 @@ export type BinaryExpr = {
   readonly span: Span;
 };
 
+export type RangeExpr = {
+  readonly dotsSpan: Span;
+  readonly end: CompactExpr;
+  readonly kind: 'RangeExpr';
+  readonly span: Span;
+  readonly start: CompactExpr;
+};
+
+export type TernaryExpr = {
+  readonly colonSpan: Span;
+  readonly cond: CompactExpr;
+  readonly elseExpr: CompactExpr;
+  readonly kind: 'TernaryExpr';
+  readonly questionSpan: Span;
+  readonly span: Span;
+  readonly thenExpr: CompactExpr;
+};
+
+export type LambdaExpr = {
+  readonly arrowSpan: Span;
+  readonly body:
+    | { readonly expr: CompactExpr; readonly kind: 'expr' }
+    | {
+        readonly closeBraceSpan: Span;
+        readonly kind: 'block';
+        readonly stmts: readonly CompactStmt[];
+      };
+  readonly kind: 'LambdaExpr';
+  readonly params: readonly ParamNode[];
+  readonly span: Span;
+};
+
 export type IndexExpr = {
   readonly bracketSpan: Span;
   readonly index: CompactExpr;
   readonly kind: 'IndexExpr';
   readonly span: Span;
+  readonly target: CompactExpr;
+};
+
+export type SliceExpr = {
+  readonly bracketSpan: Span;
+  readonly colonSpan: Span;
+  readonly end?: CompactExpr;
+  readonly kind: 'SliceExpr';
+  readonly span: Span;
+  readonly start?: CompactExpr;
   readonly target: CompactExpr;
 };
 

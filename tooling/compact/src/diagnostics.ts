@@ -11,6 +11,8 @@ export type CompactDiagnosticCode =
   | 'invalid text escape'
   | 'invalid text indentation'
   | 'limit exceeded'
+  | 'name clash'
+  | 'not a container'
   | 'reserved public name'
   | 'unexpected token'
   | 'unsupported syntax'

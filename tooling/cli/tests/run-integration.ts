@@ -148,7 +148,7 @@ export const verifyCompactCli = (runtime: string, entry: string) => {
       printed.stdout,
       [
         'on start args',
-        '  put item 1 of args otherwise "Guest" into name',
+        '  put (if args is a map then the (0) of args else if args is a text then character 1 of args else if args is a bytes then byte 1 of args else item 1 of args) otherwise "Guest" into name',
         '  say `Hello ${name}`',
         'end start',
         '',
@@ -200,10 +200,47 @@ export const verifyCompactCli = (runtime: string, entry: string) => {
     assert.equal(loadErr.stdout, '');
     assert.match(loadErr.stderr, /loaderr\.nt:2:\d+:/u);
 
+    // Basket calculation in Compact prints `48.150` directly and after transpilation.
+    const basketNt = [
+      'fn total(items) {',
+      '  sum = 0',
+      '  for item in items {',
+      '    sum += item.price * item.quantity',
+      '  }',
+      '  return sum > 50 ? sum * 0.9 : sum',
+      '}',
+      '',
+      'on start(args) {',
+      '  basket = [',
+      '    {price: 12.50, quantity: 3},',
+      '    {price: 8.00, quantity: 2},',
+      '  ]',
+      '  say(total(basket))',
+      '}',
+      '',
+    ].join('\n');
+    writeFileSync(at('basket.nt'), basketNt);
+    assert.deepEqual(run([at('basket.nt')]), {
+      code: 0,
+      stdout: '48.150\n',
+      stderr: '',
+    });
+    const basketTalk = at('basket.talk');
+    assert.deepEqual(run(['transpile', at('basket.nt'), '-o', basketTalk]), {
+      code: 0,
+      stdout: '',
+      stderr: '',
+    });
+    assert.deepEqual(run([basketTalk]), {
+      code: 0,
+      stdout: '48.150\n',
+      stderr: '',
+    });
+
     // Syntax error emits no partial output and does not create `-o` file.
     writeFileSync(
       at('bad.nt'),
-      'on start(args) {\n  if true { say("x") }\n}\n',
+      'on start(args) {\n  match args { _ => { say("x") } }\n}\n',
     );
     const badRun = run([at('bad.nt')]);
     assert.equal(badRun.code, 1);

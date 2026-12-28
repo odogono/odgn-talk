@@ -165,7 +165,7 @@ describe('@northtalk/compact source maps', () => {
     if (!translated.ok) {
       throw new Error('expected ok');
     }
-    expect(translated.source).toContain('put bad into _nt_idx_0');
+    expect(translated.source).toContain('put bad into _nt_idx_1');
 
     const { group, grants } = makeGroup();
     group.load({
@@ -190,11 +190,11 @@ describe('@northtalk/compact source maps', () => {
     // `args[bad]` bracket starts at col 11 (`  x = args[bad]`).
     expect(mapped!.col).toBe(11);
 
-    // The synthetic hoisted statement (`  put bad into _nt_idx_0`) maps back
+    // The synthetic hoisted statement (`  put bad into _nt_idx_1`) maps back
     // to line 6 with `synthetic: true`.
     const generatedLines = translated.source.split('\n');
     const syntheticLineIdx = generatedLines.findIndex(line =>
-      line.includes('put bad into _nt_idx_0'),
+      line.includes('put bad into _nt_idx_1'),
     );
     expect(syntheticLineIdx).toBeGreaterThan(0);
     const syntheticMapped = mapGeneratedPosition(

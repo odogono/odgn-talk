@@ -47,9 +47,7 @@ describe('@northtalk/compact browser compatibility', () => {
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.source).toContain(
-        'put item 1 of args otherwise "Guest" into name',
-      );
+      expect(result.source).toContain('otherwise "Guest" into name');
       const mapped = mod.mapGeneratedPosition(result.map, 2, 7);
       expect(mapped?.filename).toBe('hello.nt');
       expect(mapped?.line).toBe(2);

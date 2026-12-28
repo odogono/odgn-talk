@@ -181,6 +181,22 @@ type CompactIndex = {
 
 const COMPACT_DECL_KEYWORDS = new Set(['on', 'fn', 'state', 'const']);
 const COMPACT_BODY_KEYWORDS = [
+  'if',
+  'else',
+  'for',
+  'while',
+  'until',
+  'repeat',
+  'loop',
+  'counting',
+  'by',
+  'in',
+  'break',
+  'continue',
+  'append',
+  'prepend',
+  'delete',
+  'to',
   'return',
   'throw',
   'say',
@@ -200,6 +216,22 @@ const COMPACT_RENAME_FORBIDDEN = new Set([
   'fn',
   'state',
   'const',
+  'if',
+  'else',
+  'for',
+  'while',
+  'until',
+  'repeat',
+  'loop',
+  'counting',
+  'by',
+  'in',
+  'break',
+  'continue',
+  'append',
+  'prepend',
+  'delete',
+  'to',
   'return',
   'throw',
   'say',
@@ -250,6 +282,194 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
     });
   }
 
+  const registerLocal = (
+    name: string,
+    start: number,
+    end: number,
+    scopeStart: number,
+    scopeEnd: number,
+    kind: 'local' | 'param',
+    locals: Map<string, CompactSymbol>,
+  ): CompactSymbol => {
+    const existing = locals.get(name);
+    if (existing) {
+      return existing;
+    }
+    const sym: CompactSymbol = {
+      name,
+      kind,
+      docs: [],
+      span: { start, end },
+      scopeStart,
+      scopeEnd,
+    };
+    symbols.push(sym);
+    locals.set(name, sym);
+    return sym;
+  };
+
+  const preRegisterBodyLocals = (
+    stmts: readonly CompactStmt[],
+    scopeStart: number,
+    scopeEnd: number,
+    locals: Map<string, CompactSymbol>,
+    outerNames?: ReadonlySet<string>,
+  ): void => {
+    for (const stmt of stmts) {
+      switch (stmt.kind) {
+        case 'AssignStmt':
+        case 'AppendStmt':
+        case 'PrependStmt':
+        case 'DeleteStmt': {
+          const root = stmt.target.root;
+          if (
+            !locals.has(root) &&
+            !topLevel.has(root) &&
+            !outerNames?.has(root)
+          ) {
+            registerLocal(
+              root,
+              stmt.target.rootSpan.start.offset,
+              stmt.target.rootSpan.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          break;
+        }
+        case 'IfStmt':
+          for (const branch of stmt.branches) {
+            preRegisterBodyLocals(
+              branch.body,
+              scopeStart,
+              scopeEnd,
+              locals,
+              outerNames,
+            );
+          }
+          if (stmt.elseBody) {
+            preRegisterBodyLocals(
+              stmt.elseBody,
+              scopeStart,
+              scopeEnd,
+              locals,
+              outerNames,
+            );
+          }
+          break;
+        case 'ForStmt':
+          if (stmt.indexBinding && !locals.has(stmt.indexBinding.name)) {
+            registerLocal(
+              stmt.indexBinding.name,
+              stmt.indexBinding.span.start.offset,
+              stmt.indexBinding.span.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          if (stmt.binding.kind === 'IdentBinding') {
+            if (!locals.has(stmt.binding.name)) {
+              registerLocal(
+                stmt.binding.name,
+                stmt.binding.span.start.offset,
+                stmt.binding.span.end.offset,
+                scopeStart,
+                scopeEnd,
+                'local',
+                locals,
+              );
+            }
+          } else {
+            for (const field of stmt.binding.fields) {
+              if (!locals.has(field.binding)) {
+                registerLocal(
+                  field.binding,
+                  field.bindingSpan.start.offset,
+                  field.bindingSpan.end.offset,
+                  scopeStart,
+                  scopeEnd,
+                  'local',
+                  locals,
+                );
+              }
+            }
+          }
+          if (stmt.counting && !locals.has(stmt.counting.name)) {
+            registerLocal(
+              stmt.counting.name,
+              stmt.counting.nameSpan.start.offset,
+              stmt.counting.nameSpan.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          preRegisterBodyLocals(
+            stmt.body,
+            scopeStart,
+            scopeEnd,
+            locals,
+            outerNames,
+          );
+          break;
+        case 'WhileStmt':
+        case 'UntilStmt':
+        case 'RepeatStmt':
+        case 'LoopStmt':
+          if (stmt.counting && !locals.has(stmt.counting.name)) {
+            registerLocal(
+              stmt.counting.name,
+              stmt.counting.nameSpan.start.offset,
+              stmt.counting.nameSpan.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          preRegisterBodyLocals(
+            stmt.body,
+            scopeStart,
+            scopeEnd,
+            locals,
+            outerNames,
+          );
+          break;
+        case 'BreakStmt':
+        case 'ContinueStmt':
+        case 'CallStmt':
+        case 'SayStmt':
+        case 'ReturnStmt':
+        case 'ThrowStmt':
+          break;
+      }
+    }
+  };
+
+  const visitTarget = (
+    target: Extract<CompactStmt, { kind: 'AssignStmt' }>['target'],
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    const sym = locals.get(target.root) ?? topLevel.get(target.root) ?? null;
+    occurrences.push({
+      name: target.root,
+      start: target.rootSpan.start.offset,
+      end: target.rootSpan.end.offset,
+      isDeclaration: sym?.span.start === target.rootSpan.start.offset,
+      target: sym,
+    });
+    for (const step of target.steps) {
+      if (step.kind === 'IndexStep') {
+        visitExpr(step.index, locals);
+      }
+    }
+  };
+
   const visitExpr = (
     expr: CompactExpr,
     locals: Map<string, CompactSymbol>,
@@ -280,12 +500,14 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         return;
       case 'ListExpr':
         for (const el of expr.elements) {
-          visitExpr(el, locals);
+          visitExpr(el.expr, locals);
         }
         return;
       case 'MapExpr':
         for (const entry of expr.entries) {
-          if (entry.shorthand && entry.value.kind === 'NameExpr') {
+          if (entry.kind === 'spread') {
+            visitExpr(entry.expr, locals);
+          } else if (entry.shorthand && entry.value.kind === 'NameExpr') {
             const target =
               locals.get(entry.value.name) ??
               topLevel.get(entry.value.name) ??
@@ -310,9 +532,71 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         visitExpr(expr.left, locals);
         visitExpr(expr.right, locals);
         return;
+      case 'RangeExpr':
+        visitExpr(expr.start, locals);
+        visitExpr(expr.end, locals);
+        return;
+      case 'TernaryExpr':
+        visitExpr(expr.cond, locals);
+        visitExpr(expr.thenExpr, locals);
+        visitExpr(expr.elseExpr, locals);
+        return;
+      case 'LambdaExpr': {
+        const childLocals = new Map(locals);
+        const outerNames = new Set(locals.keys());
+        for (const param of expr.params) {
+          if (param.default) {
+            visitExpr(param.default, locals);
+          }
+          const sym: CompactSymbol = {
+            name: param.name,
+            kind: 'param',
+            docs: [],
+            span: {
+              start: param.span.start.offset,
+              end: param.span.end.offset,
+            },
+            scopeStart: expr.span.start.offset,
+            scopeEnd: expr.span.end.offset,
+          };
+          symbols.push(sym);
+          childLocals.set(sym.name, sym);
+          occurrences.push({
+            name: sym.name,
+            start: sym.span.start,
+            end: sym.span.end,
+            isDeclaration: true,
+            target: sym,
+          });
+        }
+        if (expr.body.kind === 'expr') {
+          visitExpr(expr.body.expr, childLocals);
+        } else {
+          preRegisterBodyLocals(
+            expr.body.stmts,
+            expr.span.start.offset,
+            expr.span.end.offset,
+            childLocals,
+            outerNames,
+          );
+          for (const inner of expr.body.stmts) {
+            visitStmt(inner, childLocals);
+          }
+        }
+        return;
+      }
       case 'IndexExpr':
         visitExpr(expr.target, locals);
         visitExpr(expr.index, locals);
+        return;
+      case 'SliceExpr':
+        visitExpr(expr.target, locals);
+        if (expr.start) {
+          visitExpr(expr.start, locals);
+        }
+        if (expr.end) {
+          visitExpr(expr.end, locals);
+        }
         return;
       case 'MemberExpr':
         visitExpr(expr.target, locals);
@@ -333,19 +617,141 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
     locals: Map<string, CompactSymbol>,
   ): void => {
     switch (stmt.kind) {
-      case 'AssignStmt': {
+      case 'AssignStmt':
         visitExpr(stmt.value, locals);
-        const target =
-          locals.get(stmt.target) ?? topLevel.get(stmt.target) ?? null;
-        occurrences.push({
-          name: stmt.target,
-          start: stmt.targetSpan.start.offset,
-          end: stmt.targetSpan.end.offset,
-          isDeclaration: target?.span.start === stmt.targetSpan.start.offset,
-          target,
-        });
+        visitTarget(stmt.target, locals);
         return;
-      }
+      case 'AppendStmt':
+      case 'PrependStmt':
+        visitExpr(stmt.value, locals);
+        visitTarget(stmt.target, locals);
+        return;
+      case 'DeleteStmt':
+        visitTarget(stmt.target, locals);
+        return;
+      case 'IfStmt':
+        for (const branch of stmt.branches) {
+          visitExpr(branch.cond, locals);
+          for (const inner of branch.body) {
+            visitStmt(inner, locals);
+          }
+        }
+        if (stmt.elseBody) {
+          for (const inner of stmt.elseBody) {
+            visitStmt(inner, locals);
+          }
+        }
+        return;
+      case 'ForStmt':
+        if (stmt.indexBinding) {
+          const sym = locals.get(stmt.indexBinding.name) ?? null;
+          occurrences.push({
+            name: stmt.indexBinding.name,
+            start: stmt.indexBinding.span.start.offset,
+            end: stmt.indexBinding.span.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.indexBinding.span.start.offset,
+            target: sym,
+          });
+        }
+        if (stmt.binding.kind === 'IdentBinding') {
+          const sym = locals.get(stmt.binding.name) ?? null;
+          occurrences.push({
+            name: stmt.binding.name,
+            start: stmt.binding.span.start.offset,
+            end: stmt.binding.span.end.offset,
+            isDeclaration: sym?.span.start === stmt.binding.span.start.offset,
+            target: sym,
+          });
+        } else {
+          for (const field of stmt.binding.fields) {
+            const sym = locals.get(field.binding) ?? null;
+            occurrences.push({
+              name: field.binding,
+              start: field.bindingSpan.start.offset,
+              end: field.bindingSpan.end.offset,
+              isDeclaration: sym?.span.start === field.bindingSpan.start.offset,
+              ...(field.shorthand ? { shorthandKey: field.key } : {}),
+              target: sym,
+            });
+          }
+        }
+        visitExpr(stmt.iterable, locals);
+        if (stmt.step) {
+          visitExpr(stmt.step, locals);
+        }
+        if (stmt.counting) {
+          const sym = locals.get(stmt.counting.name) ?? null;
+          occurrences.push({
+            name: stmt.counting.name,
+            start: stmt.counting.nameSpan.start.offset,
+            end: stmt.counting.nameSpan.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.counting.nameSpan.start.offset,
+            target: sym,
+          });
+        }
+        for (const inner of stmt.body) {
+          visitStmt(inner, locals);
+        }
+        return;
+      case 'WhileStmt':
+      case 'UntilStmt':
+        visitExpr(stmt.cond, locals);
+        if (stmt.counting) {
+          const sym = locals.get(stmt.counting.name) ?? null;
+          occurrences.push({
+            name: stmt.counting.name,
+            start: stmt.counting.nameSpan.start.offset,
+            end: stmt.counting.nameSpan.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.counting.nameSpan.start.offset,
+            target: sym,
+          });
+        }
+        for (const inner of stmt.body) {
+          visitStmt(inner, locals);
+        }
+        return;
+      case 'RepeatStmt':
+        visitExpr(stmt.count, locals);
+        if (stmt.counting) {
+          const sym = locals.get(stmt.counting.name) ?? null;
+          occurrences.push({
+            name: stmt.counting.name,
+            start: stmt.counting.nameSpan.start.offset,
+            end: stmt.counting.nameSpan.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.counting.nameSpan.start.offset,
+            target: sym,
+          });
+        }
+        for (const inner of stmt.body) {
+          visitStmt(inner, locals);
+        }
+        return;
+      case 'LoopStmt':
+        if (stmt.counting) {
+          const sym = locals.get(stmt.counting.name) ?? null;
+          occurrences.push({
+            name: stmt.counting.name,
+            start: stmt.counting.nameSpan.start.offset,
+            end: stmt.counting.nameSpan.end.offset,
+            isDeclaration:
+              sym?.span.start === stmt.counting.nameSpan.start.offset,
+            target: sym,
+          });
+        }
+        for (const inner of stmt.body) {
+          visitStmt(inner, locals);
+        }
+        return;
+      case 'BreakStmt':
+      case 'ContinueStmt':
+        return;
+      case 'CallStmt':
+        visitExpr(stmt.call, locals);
+        return;
       case 'SayStmt':
         visitExpr(stmt.arg, locals);
         return;
@@ -361,23 +767,25 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
 
   for (const decl of program.declarations) {
     if (decl.kind === 'StateDecl' || decl.kind === 'ConstDecl') {
-      visitExpr(decl.init, new Map());
+      if (decl.init) {
+        visitExpr(decl.init, new Map());
+      }
       continue;
     }
     const locals = new Map<string, CompactSymbol>();
     for (const param of decl.params) {
-      const sym: CompactSymbol = {
-        name: param.name,
-        kind: 'param',
-        docs: [],
-        span: { start: param.span.start.offset, end: param.span.end.offset },
-        scopeStart: decl.span.start.offset,
-        scopeEnd: decl.span.end.offset,
-      };
-      symbols.push(sym);
-      if (!locals.has(sym.name)) {
-        locals.set(sym.name, sym);
+      if (param.default) {
+        visitExpr(param.default, new Map());
       }
+      const sym = registerLocal(
+        param.name,
+        param.span.start.offset,
+        param.span.end.offset,
+        decl.span.start.offset,
+        decl.span.end.offset,
+        'param',
+        locals,
+      );
       occurrences.push({
         name: sym.name,
         start: sym.span.start,
@@ -386,28 +794,12 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         target: sym,
       });
     }
-    // Pre-register body-scoped locals (first assignment defines local if not top-level/param).
-    for (const stmt of decl.body) {
-      if (
-        stmt.kind === 'AssignStmt' &&
-        !locals.has(stmt.target) &&
-        !topLevel.has(stmt.target)
-      ) {
-        const sym: CompactSymbol = {
-          name: stmt.target,
-          kind: 'local',
-          docs: [],
-          span: {
-            start: stmt.targetSpan.start.offset,
-            end: stmt.targetSpan.end.offset,
-          },
-          scopeStart: decl.span.start.offset,
-          scopeEnd: decl.span.end.offset,
-        };
-        symbols.push(sym);
-        locals.set(sym.name, sym);
-      }
-    }
+    preRegisterBodyLocals(
+      decl.body,
+      decl.span.start.offset,
+      decl.span.end.offset,
+      locals,
+    );
     for (const stmt of decl.body) {
       visitStmt(stmt, locals);
     }

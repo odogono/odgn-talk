@@ -222,6 +222,71 @@ const multi = {
     );
   });
 
+  test('formats Milestone 2 control flow, loops, lambdas, spreads, slices, and mutations idempotently', () => {
+    const input = `state cache
+fn compute(x, factor = 2) {
+  double = n => n * factor
+  addPair = (a, b) => {
+    return a + b
+  }
+  items = [1, ...[2, 3]]
+  append 4 to items
+  prepend ...[0] to items
+  delete items[0]
+  sub = items[1:3]
+  out = {a: 1, ...{b: 2}}
+  if x > 0 {
+    say(double(x))
+  } else if x == 0 {
+    say(0)
+  } else {
+    say(addPair(x, 1))
+  }
+  for i, v in 1..5 by 2 counting step {
+    if i == 0 {
+      continue
+    }
+    say(v > 2 ? v : step)
+    break
+  }
+  return sub
+}
+`;
+    assertIdempotent(
+      input,
+      `state cache
+
+fn compute(x, factor = 2) {
+  double = n => n * factor
+  addPair = (a, b) => {
+    return a + b
+  }
+  items = [1, ...[2, 3]]
+  append 4 to items
+  prepend ...[0] to items
+  delete items[0]
+  sub = items[1:3]
+  out = {a: 1, ...{b: 2}}
+  if x > 0 {
+    say(double(x))
+  } else if x == 0 {
+    say(0)
+  } else {
+    say(addPair(x, 1))
+  }
+  for i, v in 1..5 by 2 counting step {
+    if i == 0 {
+      continue
+    }
+    say(v > 2 ? v : step)
+    break
+  }
+  return sub
+}
+`,
+    );
+  });
+
   test('returns structured diagnostics without modifying invalid source', () => {
     const bad = 'on start(args) { say("hi"); }\n';
     const res = formatCompact(bad, { filename: 'bad.nt' });

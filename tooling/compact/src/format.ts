@@ -4,10 +4,16 @@
 // same-line opening braces, newline termination, double-quoted strings, and
 // single-line vs multi-line comma conventions. Idempotent on all valid input.
 import type {
+  AssignTarget,
   CompactDecl,
   CompactExpr,
   CompactProgram,
   CompactStmt,
+  CountingClause,
+  ForBinding,
+  ListItem,
+  MapEntry,
+  ParamNode,
 } from './ast';
 import type { CompactDiagnostic } from './diagnostics';
 import { escapeTalkBacktick } from './emitter';
@@ -321,12 +327,16 @@ class CompactFormatter {
     }
     if (decl.kind === 'StateDecl' || decl.kind === 'ConstDecl') {
       const keyword = decl.kind === 'StateDecl' ? 'state' : 'const';
-      const init = this.formatExpr(decl.init, 0);
-      out.push(`${keyword} ${decl.name} = ${init}`);
+      if (!decl.init) {
+        out.push(`${keyword} ${decl.name}`);
+      } else {
+        const init = this.formatExpr(decl.init, 0);
+        out.push(`${keyword} ${decl.name} = ${init}`);
+      }
       return;
     }
     const keyword = decl.kind === 'OnDecl' ? 'on' : 'fn';
-    const params = decl.params.map(p => p.name).join(', ');
+    const params = decl.params.map(p => this.formatParam(p, 0)).join(', ');
     const header = `${keyword} ${decl.name}(${params})`;
     const hasInnerComments = this.hasCommentsIn({
       start: decl.nameSpan.end,
@@ -340,12 +350,57 @@ class CompactFormatter {
     // Attach any comment on the same line as `{`.
     const openBraceLine =
       decl.params.at(-1)?.span.end.line ?? decl.nameSpan.end.line;
+    this.emitBlockBody(decl.body, openBraceLine, decl.closeBraceSpan, 0, out);
+    out.push('}');
+  }
+
+  private formatParam(param: ParamNode, depth: number): string {
+    return param.default
+      ? `${param.name} = ${this.formatExpr(param.default, depth)}`
+      : param.name;
+  }
+
+  private formatAssignTarget(target: AssignTarget, depth: number): string {
+    let out = target.root;
+    for (const step of target.steps) {
+      out +=
+        step.kind === 'MemberStep'
+          ? `.${step.property}`
+          : `[${this.formatExpr(step.index, depth)}]`;
+    }
+    return out;
+  }
+
+  private formatCounting(counting: CountingClause | undefined): string {
+    return counting ? ` counting ${counting.name}` : '';
+  }
+
+  private formatForBinding(binding: ForBinding): string {
+    if (binding.kind === 'IdentBinding') {
+      return binding.name;
+    }
+    const fields = binding.fields.map(field =>
+      field.shorthand
+        ? field.key
+        : `${this.formatMapKey(field)}: ${field.binding}`,
+    );
+    return `{${fields.join(', ')}}`;
+  }
+
+  private emitBlockBody(
+    body: readonly CompactStmt[],
+    openBraceLine: number,
+    closeBraceSpan: Span,
+    depth: number,
+    out: string[],
+  ): void {
+    const innerDepth = depth + 1;
     const firstStmtOffset =
-      decl.body[0]?.span.start.offset ?? decl.closeBraceSpan.start.offset;
+      body[0]?.span.start.offset ?? closeBraceSpan.start.offset;
     this.attachTrailingComment(openBraceLine, out, firstStmtOffset);
     let prevStmtEndLine: number | undefined;
-    for (let i = 0; i < decl.body.length; i++) {
-      const stmt = decl.body[i]!;
+    for (let i = 0; i < body.length; i++) {
+      const stmt = body[i]!;
       const nextComment = this.peekBefore(stmt.span.start.offset);
       const nextStartLine = nextComment
         ? nextComment.span.start.line
@@ -359,33 +414,163 @@ class CompactFormatter {
       this.emitCommentsBefore(
         stmt.span.start.offset,
         stmt.span.start.line,
-        1,
+        innerDepth,
         out,
       );
-      this.emitStatement(stmt, 1, out);
+      this.emitStatement(stmt, innerDepth, out);
       const nextStmtOffset =
-        decl.body[i + 1]?.span.start.offset ?? decl.closeBraceSpan.start.offset;
+        body[i + 1]?.span.start.offset ?? closeBraceSpan.start.offset;
       this.attachTrailingComment(stmt.span.end.line, out, nextStmtOffset);
       prevStmtEndLine = stmt.span.end.line;
     }
-    // Emit any dangling comments inside the block before `}`.
     this.emitCommentsBefore(
-      decl.closeBraceSpan.start.offset,
-      decl.closeBraceSpan.start.line,
-      1,
+      closeBraceSpan.start.offset,
+      closeBraceSpan.start.line,
+      innerDepth,
       out,
     );
-    out.push('}');
   }
 
   private emitStatement(stmt: CompactStmt, depth: number, out: string[]): void {
     const pad = indent(depth);
     switch (stmt.kind) {
       case 'AssignStmt': {
+        const target = this.formatAssignTarget(stmt.target, depth);
         const value = this.formatExpr(stmt.value, depth);
-        out.push(`${pad}${stmt.target} ${stmt.op} ${value}`);
+        out.push(`${pad}${target} ${stmt.op} ${value}`);
         return;
       }
+      case 'AppendStmt':
+      case 'PrependStmt': {
+        const kw = stmt.kind === 'AppendStmt' ? 'append' : 'prepend';
+        const value = this.formatExpr(stmt.value, depth);
+        const target = this.formatAssignTarget(stmt.target, depth);
+        out.push(
+          `${pad}${kw} ${stmt.spread ? '...' : ''}${value} to ${target}`,
+        );
+        return;
+      }
+      case 'DeleteStmt': {
+        const target = this.formatAssignTarget(stmt.target, depth);
+        out.push(`${pad}delete ${target}`);
+        return;
+      }
+      case 'IfStmt': {
+        for (let i = 0; i < stmt.branches.length; i++) {
+          const branch = stmt.branches[i]!;
+          const cond = this.formatExpr(branch.cond, depth);
+          if (i === 0) {
+            out.push(`${pad}if ${cond} {`);
+          } else {
+            out[out.length - 1] = `${out.at(-1)} else if ${cond} {`;
+          }
+          this.emitBlockBody(
+            branch.body,
+            branch.cond.span.end.line,
+            branch.closeBraceSpan,
+            depth,
+            out,
+          );
+          out.push(`${pad}}`);
+        }
+        if (stmt.elseBody) {
+          out[out.length - 1] = `${out.at(-1)} else {`;
+          this.emitBlockBody(
+            stmt.elseBody,
+            stmt.elseKeywordSpan?.end.line ?? stmt.span.start.line,
+            stmt.closeBraceSpan,
+            depth,
+            out,
+          );
+          out.push(`${pad}}`);
+        }
+        return;
+      }
+      case 'ForStmt': {
+        const idxPrefix = stmt.indexBinding
+          ? `${stmt.indexBinding.name}, `
+          : '';
+        const binding = this.formatForBinding(stmt.binding);
+        const iterable = this.formatExpr(stmt.iterable, depth);
+        const step = stmt.step
+          ? ` by ${this.formatExpr(stmt.step, depth)}`
+          : '';
+        const counting = this.formatCounting(stmt.counting);
+        const openLine =
+          stmt.counting?.span.end.line ??
+          stmt.step?.span.end.line ??
+          stmt.iterable.span.end.line;
+        out.push(
+          `${pad}for ${idxPrefix}${binding} in ${iterable}${step}${counting} {`,
+        );
+        this.emitBlockBody(
+          stmt.body,
+          openLine,
+          stmt.closeBraceSpan,
+          depth,
+          out,
+        );
+        out.push(`${pad}}`);
+        return;
+      }
+      case 'WhileStmt':
+      case 'UntilStmt': {
+        const kw = stmt.kind === 'WhileStmt' ? 'while' : 'until';
+        const cond = this.formatExpr(stmt.cond, depth);
+        const counting = this.formatCounting(stmt.counting);
+        const openLine =
+          stmt.counting?.span.end.line ?? stmt.cond.span.end.line;
+        out.push(`${pad}${kw} ${cond}${counting} {`);
+        this.emitBlockBody(
+          stmt.body,
+          openLine,
+          stmt.closeBraceSpan,
+          depth,
+          out,
+        );
+        out.push(`${pad}}`);
+        return;
+      }
+      case 'RepeatStmt': {
+        const count = this.formatExpr(stmt.count, depth);
+        const counting = this.formatCounting(stmt.counting);
+        const openLine =
+          stmt.counting?.span.end.line ?? stmt.count.span.end.line;
+        out.push(`${pad}repeat ${count}${counting} {`);
+        this.emitBlockBody(
+          stmt.body,
+          openLine,
+          stmt.closeBraceSpan,
+          depth,
+          out,
+        );
+        out.push(`${pad}}`);
+        return;
+      }
+      case 'LoopStmt': {
+        const counting = this.formatCounting(stmt.counting);
+        const openLine =
+          stmt.counting?.span.end.line ?? stmt.keywordSpan.end.line;
+        out.push(`${pad}loop${counting} {`);
+        this.emitBlockBody(
+          stmt.body,
+          openLine,
+          stmt.closeBraceSpan,
+          depth,
+          out,
+        );
+        out.push(`${pad}}`);
+        return;
+      }
+      case 'BreakStmt':
+        out.push(`${pad}break`);
+        return;
+      case 'ContinueStmt':
+        out.push(`${pad}continue`);
+        return;
+      case 'CallStmt':
+        out.push(`${pad}${this.formatExpr(stmt.call, depth)}`);
+        return;
       case 'SayStmt': {
         const arg = this.formatExpr(stmt.arg, depth);
         out.push(`${pad}say(${arg})`);
@@ -463,7 +648,7 @@ class CompactFormatter {
           expr.span.start.line < expr.span.end.line ||
           this.hasCommentsIn(expr.span);
         if (!multi) {
-          return `[${expr.elements.map(e => this.formatExpr(e, depth)).join(', ')}]`;
+          return `[${expr.elements.map(e => this.formatListItem(e, depth)).join(', ')}]`;
         }
         return this.formatMultilineList(expr.elements, expr.span, depth);
       }
@@ -476,9 +661,7 @@ class CompactFormatter {
           this.hasCommentsIn(expr.span);
         if (!multi) {
           const items = expr.entries.map(entry =>
-            entry.shorthand
-              ? entry.key
-              : `${this.formatMapKey(entry)}: ${this.formatExpr(entry.value, depth)}`,
+            this.formatMapEntry(entry, depth),
           );
           return `{${items.join(', ')}}`;
         }
@@ -488,8 +671,43 @@ class CompactFormatter {
         return `${expr.op}${this.formatExpr(expr.operand, depth)}`;
       case 'BinaryExpr':
         return `${this.formatExpr(expr.left, depth)} ${expr.op} ${this.formatExpr(expr.right, depth)}`;
+      case 'RangeExpr':
+        return `${this.formatExpr(expr.start, depth)}..${this.formatExpr(expr.end, depth)}`;
+      case 'TernaryExpr':
+        return `${this.formatExpr(expr.cond, depth)} ? ${this.formatExpr(expr.thenExpr, depth)} : ${this.formatExpr(expr.elseExpr, depth)}`;
+      case 'LambdaExpr': {
+        const head =
+          expr.params.length === 1 && !expr.params[0]!.default
+            ? expr.params[0]!.name
+            : `(${expr.params.map(p => this.formatParam(p, depth)).join(', ')})`;
+        if (expr.body.kind === 'expr') {
+          return `${head} => ${this.formatExpr(expr.body.expr, depth)}`;
+        }
+        const hasInnerComments = this.hasCommentsIn({
+          start: expr.arrowSpan.end,
+          end: expr.body.closeBraceSpan.start,
+        });
+        if (expr.body.stmts.length === 0 && !hasInnerComments) {
+          return `${head} => {}`;
+        }
+        const lines = [`${head} => {`];
+        this.emitBlockBody(
+          expr.body.stmts,
+          expr.arrowSpan.end.line,
+          expr.body.closeBraceSpan,
+          depth,
+          lines,
+        );
+        lines.push(`${indent(depth)}}`);
+        return lines.join('\n');
+      }
       case 'IndexExpr':
         return `${this.formatExpr(expr.target, depth)}[${this.formatExpr(expr.index, depth)}]`;
+      case 'SliceExpr': {
+        const start = expr.start ? this.formatExpr(expr.start, depth) : '';
+        const end = expr.end ? this.formatExpr(expr.end, depth) : '';
+        return `${this.formatExpr(expr.target, depth)}[${start}:${end}]`;
+      }
       case 'MemberExpr':
         return `${this.formatExpr(expr.target, depth)}${expr.optional ? '?.' : '.'}${expr.property}`;
       case 'CallExpr': {
@@ -540,8 +758,22 @@ class CompactFormatter {
     return entry.key;
   }
 
+  private formatListItem(item: ListItem, depth: number): string {
+    const rendered = this.formatExpr(item.expr, depth);
+    return item.spread ? `...${rendered}` : rendered;
+  }
+
+  private formatMapEntry(entry: MapEntry, depth: number): string {
+    if (entry.kind === 'spread') {
+      return `...${this.formatExpr(entry.expr, depth)}`;
+    }
+    return entry.shorthand
+      ? entry.key
+      : `${this.formatMapKey(entry)}: ${this.formatExpr(entry.value, depth)}`;
+  }
+
   private formatMultilineList(
-    elements: readonly CompactExpr[],
+    elements: readonly ListItem[],
     span: Span,
     depth: number,
   ): string {
@@ -555,7 +787,7 @@ class CompactFormatter {
         itemDepth,
         lines,
       );
-      lines.push(`${indent(itemDepth)}${this.formatExpr(el, itemDepth)},`);
+      lines.push(`${indent(itemDepth)}${this.formatListItem(el, itemDepth)},`);
       const nextOffset = elements[i + 1]?.span.start.offset ?? span.end.offset;
       this.attachTrailingComment(el.span.end.line, lines, nextOffset);
     }
@@ -565,13 +797,7 @@ class CompactFormatter {
   }
 
   private formatMultilineMap(
-    entries: readonly {
-      readonly key: string;
-      readonly keySpan: Span;
-      readonly shorthand: boolean;
-      readonly span: Span;
-      readonly value: CompactExpr;
-    }[],
+    entries: readonly MapEntry[],
     span: Span,
     depth: number,
   ): string {
@@ -585,9 +811,7 @@ class CompactFormatter {
         itemDepth,
         lines,
       );
-      const rendered = entry.shorthand
-        ? entry.key
-        : `${this.formatMapKey(entry)}: ${this.formatExpr(entry.value, itemDepth)}`;
+      const rendered = this.formatMapEntry(entry, itemDepth);
       lines.push(`${indent(itemDepth)}${rendered},`);
       const nextOffset = entries[i + 1]?.span.start.offset ?? span.end.offset;
       this.attachTrailingComment(entry.span.end.line, lines, nextOffset);
