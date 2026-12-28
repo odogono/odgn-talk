@@ -4,9 +4,13 @@ import type {
   AssignOp,
   AssignTarget,
   BinaryOp,
+  BoolExpr,
+  CallArg,
   CompactDecl,
   CompactExpr,
+  CompactPattern,
   CompactProgram,
+  CompactShapeExpr,
   CompactStmt,
   CountingClause,
   DocCommentLine,
@@ -14,9 +18,19 @@ import type {
   ForMapField,
   IfBranch,
   ListItem,
+  ListPatternItem,
   MapEntry,
+  MapPatternEntry,
+  NothingExpr,
+  NumberExpr,
+  OnParamNode,
   ParamNode,
+  ParamShapeRef,
+  ResultTargetNode,
+  ShapeFieldNode,
+  StringExpr,
   TargetStep,
+  UseItemNode,
 } from './ast';
 import {
   makeDiagnostic,
@@ -26,6 +40,7 @@ import {
 import { tokenize, type Token } from './lexer';
 import { resolveLimits, type TranspileLimits } from './limits';
 import { mergeSpans, type Span } from './source';
+import { validateUnitSpelling } from './units';
 
 export type ParseResult =
   | {
@@ -38,8 +53,6 @@ export type ParseResult =
       readonly ok: false;
     };
 
-const DEFERRED_DECL_KEYWORDS = new Set(['use', 'shape', 'private']);
-
 const DEFERRED_STMT_KEYWORDS = new Set([
   'match',
   'let',
@@ -49,17 +62,11 @@ const DEFERRED_STMT_KEYWORDS = new Set([
   'offer',
   'recover',
   'choose',
-  'send',
-  'ask',
-  'tell',
-  'wait',
-  'call',
-  'set',
   'pass',
   'veto',
 ]);
 
-const DEFERRED_EXPR_OPERATORS = new Set(['is', 'as', 'matches']);
+const DEFERRED_EXPR_OPERATORS = new Set(['as', 'matches']);
 
 const LITERAL_KEYWORDS = new Set(['true', 'false', 'nothing']);
 
@@ -78,7 +85,15 @@ const STATEMENT_KEYWORDS = new Set([
   'append',
   'prepend',
   'delete',
+  'send',
+  'ask',
+  'tell',
+  'wait',
+  'call',
+  'set',
 ]);
+
+const RESULT_CALL_VERBS = new Set(['wait', 'ask', 'call', 'send']);
 
 const ASSIGN_OPS = new Set<AssignOp>(['=', '+=', '-=', '*=', '/=']);
 
@@ -325,43 +340,906 @@ class Parser {
       }
       this.fail(
         'unexpected token',
-        `expected a top-level declaration ('on', 'fn', 'state', or 'const'), found ${this.describe(tok)}`,
+        `expected a top-level declaration ('use', 'on', 'fn', 'state', 'const', 'shape', or 'private'), found ${this.describe(tok)}`,
         tok.span,
       );
     }
-    if (DEFERRED_DECL_KEYWORDS.has(tok.value)) {
-      this.fail(
-        'unsupported syntax',
-        `'${tok.value}' declarations are not supported in Milestone 2`,
-        tok.span,
-      );
+
+    let isPrivate = false;
+    let startSpan = tok.span;
+    if (tok.value === 'private') {
+      isPrivate = true;
+      startSpan = this.advance().span;
+      const afterPrivate = this.peek();
+      if (afterPrivate.kind !== 'ident') {
+        this.fail(
+          'unexpected token',
+          `expected 'fn', 'const', 'shape', or 'on' after 'private', found ${this.describe(afterPrivate)}`,
+          afterPrivate.span,
+        );
+      }
+      if (afterPrivate.value === 'state' || afterPrivate.value === 'use') {
+        this.fail(
+          'unexpected token',
+          `'${afterPrivate.value}' declarations cannot be marked 'private'`,
+          afterPrivate.span,
+        );
+      }
     }
-    switch (tok.value) {
+
+    const head = this.peek();
+    switch (head.value) {
+      case 'use':
+        return this.parseUseDecl(docs);
+      case 'shape':
+        return this.parseShapeDecl(docs, isPrivate, startSpan);
       case 'on':
-        return this.parseHandlerOrFn('OnDecl', docs);
+        return this.parseOnDecl(docs, isPrivate, startSpan);
       case 'fn':
-        return this.parseHandlerOrFn('FnDecl', docs);
+        return this.parseFnDecl(docs, isPrivate, startSpan);
       case 'state':
         return this.parseStateDecl(docs);
       case 'const':
-        return this.parseConstDecl(docs);
+        return this.parseConstDecl(docs, isPrivate, startSpan);
       default:
         this.fail(
           'unexpected token',
-          `expected a top-level declaration ('on', 'fn', 'state', or 'const'), found '${tok.value}'`,
-          tok.span,
+          `expected a top-level declaration ('use', 'on', 'fn', 'state', 'const', 'shape', or 'private'), found '${head.value}'`,
+          head.span,
         );
     }
   }
 
-  private parseHandlerOrFn(
-    kind: 'OnDecl' | 'FnDecl',
-    docs: readonly DocCommentLine[],
-  ): CompactDecl {
+  private parseUseDecl(docs: readonly DocCommentLine[]): CompactDecl {
     const kw = this.advance();
-    const nameTok = this.expectIdent(
-      kind === 'OnDecl' ? 'handler name' : 'function name',
+    if (!(this.peek().kind === 'op' && this.peek().value === '{')) {
+      this.fail(
+        'unexpected token',
+        "expected '{' in use declaration (for example: use { trim as tidy } from text)",
+        this.peek().span,
+      );
+    }
+    this.advance();
+    this.skipNewlines();
+    const items: UseItemNode[] = [];
+    while (!(this.peek().kind === 'op' && this.peek().value === '}')) {
+      if (this.peek().kind === 'eof') {
+        this.fail(
+          'unexpected token',
+          "expected '}' to close import list",
+          this.peek().span,
+        );
+      }
+      const nameTok = this.expectIdent('imported name');
+      let alias: string | undefined;
+      let aliasSpan: Span | undefined;
+      if (this.peek().kind === 'ident' && this.peek().value === 'as') {
+        this.advance();
+        const aliasTok = this.expectIdent('import alias');
+        alias = aliasTok.value;
+        aliasSpan = aliasTok.span;
+      }
+      const itemSpan = aliasSpan
+        ? mergeSpans(nameTok.span, aliasSpan)
+        : nameTok.span;
+      this.bumpNode(itemSpan);
+      items.push({
+        name: nameTok.value,
+        nameSpan: nameTok.span,
+        ...(alias ? { alias, aliasSpan } : {}),
+        span: itemSpan,
+      });
+      this.skipNewlines();
+      if (this.peek().kind === 'op' && this.peek().value === ',') {
+        this.advance();
+        this.skipNewlines();
+      } else {
+        break;
+      }
+    }
+    if (items.length === 0) {
+      this.fail(
+        'unexpected token',
+        'use declaration must import at least one name',
+        this.peek().span,
+      );
+    }
+    this.expectOp('}');
+    this.expectKeyword('from');
+    const fromTok = this.expectIdent('library name');
+    const span = mergeSpans(kw.span, fromTok.span);
+    this.bumpNode(span);
+    return {
+      kind: 'UseDecl',
+      items,
+      from: fromTok.value,
+      fromSpan: fromTok.span,
+      docs,
+      span,
+    };
+  }
+
+  private parseParamShapeRef(): ParamShapeRef {
+    const first = this.expectIdent('shape or kind name');
+    if (
+      first.value === 'civil' &&
+      this.peek().kind === 'ident' &&
+      this.peek().value === 'date'
+    ) {
+      const second = this.advance();
+      return {
+        name: 'civil date',
+        span: mergeSpans(first.span, second.span),
+      };
+    }
+    return { name: first.value, span: first.span };
+  }
+
+  private parseShapeDecl(
+    docs: readonly DocCommentLine[],
+    isPrivate: boolean,
+    startSpan: Span,
+  ): CompactDecl {
+    this.advance(); // 'shape'
+    const nameTok = this.expectBindingIdent('shape name');
+    this.expectOp('=');
+    this.skipNewlines();
+    const shape = this.parseShapeExpr(false);
+    const span = mergeSpans(startSpan, shape.span);
+    this.bumpNode(span);
+    return {
+      kind: 'ShapeDecl',
+      name: nameTok.value,
+      nameSpan: nameTok.span,
+      shape,
+      ...(isPrivate ? { private: true } : {}),
+      docs,
+      span,
+    };
+  }
+
+  private parseShapeExpr(ignoreNewlines: boolean): CompactShapeExpr {
+    if (ignoreNewlines) {
+      this.skipNewlines();
+    }
+    const first = this.parseShapeTerm(ignoreNewlines);
+    const members: CompactShapeExpr[] = [first];
+    for (;;) {
+      if (ignoreNewlines) {
+        this.skipNewlines();
+      }
+      if (this.peek().kind === 'op' && this.peek().value === '|') {
+        const pipe = this.advance();
+        this.skipNewlines();
+        members.push(
+          this.enterDepth(pipe.span, () => this.parseShapeTerm(ignoreNewlines)),
+        );
+      } else {
+        break;
+      }
+    }
+    if (members.length === 1) {
+      return first;
+    }
+    const span = mergeSpans(first.span, members.at(-1)!.span);
+    this.bumpNode(span);
+    return { kind: 'ShapeUnion', members, span };
+  }
+
+  private parseShapeTerm(ignoreNewlines: boolean): CompactShapeExpr {
+    const tok = this.peek();
+    if (tok.kind === 'ident' && tok.value === 'optional') {
+      const kw = this.advance();
+      const inner = this.enterDepth(kw.span, () =>
+        this.parseShapeTerm(ignoreNewlines),
+      );
+      const span = mergeSpans(kw.span, inner.span);
+      this.bumpNode(span);
+      return { kind: 'ShapeOptional', inner, span };
+    }
+    if (
+      tok.kind === 'ident' &&
+      tok.value === 'list' &&
+      this.peek(1).kind === 'ident' &&
+      this.peek(1).value === 'of'
+    ) {
+      const kw = this.advance();
+      this.advance(); // 'of'
+      const element = this.enterDepth(kw.span, () =>
+        this.parseShapeTerm(ignoreNewlines),
+      );
+      const span = mergeSpans(kw.span, element.span);
+      this.bumpNode(span);
+      return { kind: 'ShapeList', element, span };
+    }
+    if (tok.kind === 'ident' && tok.value === 'object') {
+      if (this.peek(1).kind === 'ident' && this.peek(1).value === 'of') {
+        const kw = this.advance();
+        this.advance(); // 'of'
+        const kindTok = this.expectIdent('object kind name');
+        const span = mergeSpans(kw.span, kindTok.span);
+        this.bumpNode(span);
+        return {
+          kind: 'ShapeObject',
+          objectKind: kindTok.value,
+          objectKindSpan: kindTok.span,
+          span,
+        };
+      }
+      if (
+        this.peek(1).kind === 'ident' &&
+        this.peek(1).span.start.line === tok.span.end.line
+      ) {
+        const kw = this.advance();
+        const kindTok = this.advance();
+        const span = mergeSpans(kw.span, kindTok.span);
+        this.bumpNode(span);
+        return {
+          kind: 'ShapeObject',
+          objectKind: kindTok.value,
+          objectKindSpan: kindTok.span,
+          span,
+        };
+      }
+    }
+    if (
+      tok.kind === 'ident' &&
+      tok.value === 'quantity' &&
+      this.peek(1).kind === 'ident' &&
+      this.peek(1).value === 'of'
+    ) {
+      const kw = this.advance();
+      this.advance(); // 'of'
+      const kindTok = this.expectIdent('unit kind name');
+      const span = mergeSpans(kw.span, kindTok.span);
+      this.bumpNode(span);
+      return {
+        kind: 'ShapeQuantity',
+        unitKind: kindTok.value,
+        unitKindSpan: kindTok.span,
+        span,
+      };
+    }
+
+    let term = this.parseShapePrimary();
+    while (this.peek().kind === 'op' && this.peek().value === '?') {
+      const qTok = this.advance();
+      const span = mergeSpans(term.span, qTok.span);
+      this.bumpNode(span);
+      term = { kind: 'ShapeOptional', inner: term, span };
+    }
+    return term;
+  }
+
+  private parseShapePrimary(): CompactShapeExpr {
+    const tok = this.peek();
+
+    if (tok.kind === 'op' && tok.value === '(') {
+      const open = this.advance();
+      return this.enterDepth(open.span, () => {
+        this.skipNewlines();
+        const inner = this.parseShapeExpr(true);
+        this.skipNewlines();
+        const close = this.expectOp(')');
+        const span = mergeSpans(open.span, close.span);
+        this.bumpNode(span);
+        return { kind: 'ShapeParen', inner, span };
+      });
+    }
+
+    if (tok.kind === 'op' && tok.value === '[') {
+      const open = this.advance();
+      return this.enterDepth(open.span, () => {
+        this.skipNewlines();
+        const element = this.parseShapeExpr(true);
+        this.skipNewlines();
+        const close = this.expectOp(']');
+        const span = mergeSpans(open.span, close.span);
+        this.bumpNode(span);
+        return { kind: 'ShapeList', element, span };
+      });
+    }
+
+    if (tok.kind === 'op' && tok.value === '{') {
+      return this.parseShapeMap();
+    }
+
+    if (tok.kind === 'string') {
+      const strTok = this.advance();
+      const literal: StringExpr = {
+        kind: 'StringExpr',
+        value: strTok.value,
+        quoteStyle: strTok.quoteStyle ?? 'double',
+        span: strTok.span,
+      };
+      this.bumpNode(strTok.span);
+      return { kind: 'ShapeLiteral', literal, span: strTok.span };
+    }
+
+    // Reciprocal unit such as `1/s` inside a Shape declaration.
+    if (
+      tok.kind === 'number' &&
+      tok.value === '1' &&
+      this.peek(1).kind === 'op' &&
+      this.peek(1).value === '/' &&
+      !this.peek(1).spaceBefore &&
+      this.peek(2).kind === 'ident' &&
+      !this.peek(2).spaceBefore
+    ) {
+      return this.parseShapeCompoundUnit();
+    }
+
+    if (tok.kind === 'number' || (tok.kind === 'op' && tok.value === '-')) {
+      const neg = tok.kind === 'op' && tok.value === '-';
+      const negTok = neg ? this.advance() : undefined;
+      const numTok = this.peek();
+      if (numTok.kind !== 'number') {
+        this.fail(
+          'unexpected token',
+          `expected number in shape literal, found ${this.describe(numTok)}`,
+          numTok.span,
+        );
+      }
+      this.advance();
+      let unit: { readonly raw: string; readonly span: Span } | undefined;
+      if (this.peek().kind === 'unit') {
+        const uTok = this.advance();
+        unit = { raw: uTok.value, span: uTok.span };
+      }
+      const litSpan = unit ? mergeSpans(numTok.span, unit.span) : numTok.span;
+      const literal: NumberExpr = {
+        kind: 'NumberExpr',
+        raw: numTok.value,
+        ...(unit ? { unit } : {}),
+        span: litSpan,
+      };
+      const span = negTok ? mergeSpans(negTok.span, litSpan) : litSpan;
+      this.bumpNode(span);
+      return {
+        kind: 'ShapeLiteral',
+        literal,
+        ...(neg ? { negative: true } : {}),
+        span,
+      };
+    }
+
+    if (tok.kind === 'ident') {
+      if (tok.value === 'true' || tok.value === 'false') {
+        const boolTok = this.advance();
+        const literal: BoolExpr = {
+          kind: 'BoolExpr',
+          value: boolTok.value === 'true',
+          span: boolTok.span,
+        };
+        this.bumpNode(boolTok.span);
+        return { kind: 'ShapeLiteral', literal, span: boolTok.span };
+      }
+      if (tok.value === 'nothing') {
+        const nTok = this.advance();
+        const literal: NothingExpr = { kind: 'NothingExpr', span: nTok.span };
+        this.bumpNode(nTok.span);
+        return { kind: 'ShapeLiteral', literal, span: nTok.span };
+      }
+      if (
+        tok.value === 'civil' &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(1).value === 'date'
+      ) {
+        const first = this.advance();
+        const second = this.advance();
+        const span = mergeSpans(first.span, second.span);
+        this.bumpNode(span);
+        return { kind: 'ShapeName', name: 'civil date', span };
+      }
+      // Compound unit such as `m/s^2` or `km/hr` or `N*m`.
+      if (
+        this.peek(1).kind === 'op' &&
+        (this.peek(1).value === '/' ||
+          this.peek(1).value === '*' ||
+          this.peek(1).value === '^') &&
+        !this.peek(1).spaceBefore
+      ) {
+        return this.parseShapeCompoundUnit();
+      }
+      const idTok = this.advance();
+      this.bumpNode(idTok.span);
+      return { kind: 'ShapeName', name: idTok.value, span: idTok.span };
+    }
+
+    this.fail(
+      'unexpected token',
+      `expected shape expression, found ${this.describe(tok)}`,
+      tok.span,
     );
+  }
+
+  private parseShapeCompoundUnit(): CompactShapeExpr {
+    const first = this.advance();
+    let raw = first.raw;
+    let endSpan = first.span;
+    while (
+      this.peek().kind === 'op' &&
+      (this.peek().value === '/' ||
+        this.peek().value === '*' ||
+        this.peek().value === '^') &&
+      !this.peek().spaceBefore
+    ) {
+      const opTok = this.advance();
+      const next = this.peek();
+      if (next.kind !== 'ident' && next.kind !== 'number') {
+        this.fail(
+          'bad unit',
+          `invalid compound unit '${raw}${opTok.raw}'`,
+          mergeSpans(first.span, opTok.span),
+        );
+      }
+      this.advance();
+      raw += opTok.raw + next.raw;
+      endSpan = next.span;
+    }
+    const span = mergeSpans(first.span, endSpan);
+    const err = validateUnitSpelling(raw);
+    if (err) {
+      this.fail('bad unit', err, span);
+    }
+    this.bumpNode(span);
+    return { kind: 'ShapeName', name: raw, span };
+  }
+
+  private parseShapeMap(): CompactShapeExpr {
+    const open = this.expectOp('{');
+    return this.enterDepth(open.span, () => {
+      const fields: ShapeFieldNode[] = [];
+      let isOpen = false;
+      this.skipNewlines();
+      while (!(this.peek().kind === 'op' && this.peek().value === '}')) {
+        if (this.peek().kind === 'eof') {
+          this.fail(
+            'unexpected token',
+            "expected '}' to close shape map",
+            this.peek().span,
+          );
+        }
+        if (this.peek().kind === 'op' && this.peek().value === '...') {
+          this.advance();
+          isOpen = true;
+          this.skipNewlines();
+          if (this.peek().kind === 'op' && this.peek().value === ',') {
+            this.advance();
+            this.skipNewlines();
+          }
+          break;
+        }
+        const keyTok = this.peek();
+        if (keyTok.kind !== 'ident' && keyTok.kind !== 'string') {
+          this.fail(
+            'unexpected token',
+            `expected shape field name, found ${this.describe(keyTok)}`,
+            keyTok.span,
+          );
+        }
+        this.advance();
+        let optional = false;
+        if (this.peek().kind === 'op' && this.peek().value === '?') {
+          this.advance();
+          optional = true;
+        }
+        this.expectOp(':');
+        this.skipNewlines();
+        const fieldShape = this.parseShapeExpr(true);
+        const fieldSpan = mergeSpans(keyTok.span, fieldShape.span);
+        this.bumpNode(fieldSpan);
+        fields.push({
+          key: keyTok.value,
+          keySpan: keyTok.span,
+          optional,
+          shape: fieldShape,
+          span: fieldSpan,
+        });
+        this.skipNewlines();
+        if (this.peek().kind === 'op' && this.peek().value === ',') {
+          this.advance();
+          this.skipNewlines();
+        } else {
+          break;
+        }
+      }
+      const close = this.expectOp('}');
+      const span = mergeSpans(open.span, close.span);
+      this.bumpNode(span);
+      return { kind: 'ShapeMap', fields, open: isOpen, span };
+    });
+  }
+
+  private parsePattern(): CompactPattern {
+    let pattern = this.parsePatternPrimary();
+    if (this.peek().kind === 'ident' && this.peek().value === 'as') {
+      this.advance();
+      const aliasTok = this.expectBindingIdent('pattern alias');
+      const span = mergeSpans(pattern.span, aliasTok.span);
+      this.bumpNode(span);
+      pattern = {
+        kind: 'AliasPattern',
+        pattern,
+        alias: aliasTok.value,
+        aliasSpan: aliasTok.span,
+        span,
+      };
+    }
+    return pattern;
+  }
+
+  private parsePatternPrimary(): CompactPattern {
+    const tok = this.peek();
+
+    if (tok.kind === 'op' && tok.value === '^') {
+      const caret = this.advance();
+      const nameTok = this.expectBindingIdent('pinned variable name');
+      const span = mergeSpans(caret.span, nameTok.span);
+      this.bumpNode(span);
+      return {
+        kind: 'PinPattern',
+        name: nameTok.value,
+        nameSpan: nameTok.span,
+        span,
+      };
+    }
+
+    if (tok.kind === 'op' && tok.value === '[') {
+      const open = this.advance();
+      return this.enterDepth(open.span, () => {
+        const items: ListPatternItem[] = [];
+        this.skipNewlines();
+        while (!(this.peek().kind === 'op' && this.peek().value === ']')) {
+          if (this.peek().kind === 'eof') {
+            this.fail(
+              'unexpected token',
+              "expected ']' to close list pattern",
+              this.peek().span,
+            );
+          }
+          if (this.peek().kind === 'op' && this.peek().value === '...') {
+            const dots = this.advance();
+            let binding: string | undefined;
+            let bindingSpan: Span | undefined;
+            if (
+              this.peek().kind === 'ident' &&
+              !LITERAL_KEYWORDS.has(this.peek().value)
+            ) {
+              const nameTok = this.advance();
+              binding = nameTok.value;
+              bindingSpan = nameTok.span;
+            }
+            const itemSpan = bindingSpan
+              ? mergeSpans(dots.span, bindingSpan)
+              : dots.span;
+            this.bumpNode(itemSpan);
+            items.push({
+              kind: 'RestItem',
+              ...(binding ? { binding, bindingSpan } : {}),
+              span: itemSpan,
+            });
+          } else {
+            const inner = this.parsePattern();
+            this.bumpNode(inner.span);
+            items.push({
+              kind: 'PatternItem',
+              pattern: inner,
+              span: inner.span,
+            });
+          }
+          this.skipNewlines();
+          if (this.peek().kind === 'op' && this.peek().value === ',') {
+            this.advance();
+            this.skipNewlines();
+          } else {
+            break;
+          }
+        }
+        const close = this.expectOp(']');
+        const span = mergeSpans(open.span, close.span);
+        this.bumpNode(span);
+        return { kind: 'ListPattern', items, span };
+      });
+    }
+
+    if (tok.kind === 'op' && tok.value === '{') {
+      const open = this.advance();
+      return this.enterDepth(open.span, () => {
+        const entries: MapPatternEntry[] = [];
+        this.skipNewlines();
+        while (!(this.peek().kind === 'op' && this.peek().value === '}')) {
+          if (this.peek().kind === 'eof') {
+            this.fail(
+              'unexpected token',
+              "expected '}' to close map pattern",
+              this.peek().span,
+            );
+          }
+          const keyTok = this.peek();
+          if (keyTok.kind !== 'ident' && keyTok.kind !== 'string') {
+            this.fail(
+              'unexpected token',
+              `expected map pattern key, found ${this.describe(keyTok)}`,
+              keyTok.span,
+            );
+          }
+          this.advance();
+          if (this.peek().kind === 'op' && this.peek().value === ':') {
+            this.advance();
+            this.skipNewlines();
+            const valuePattern = this.parsePattern();
+            const entrySpan = mergeSpans(keyTok.span, valuePattern.span);
+            this.bumpNode(entrySpan);
+            entries.push({
+              key: keyTok.value,
+              keySpan: keyTok.span,
+              pattern: valuePattern,
+              shorthand: false,
+              span: entrySpan,
+            });
+          } else {
+            if (keyTok.kind !== 'ident' || LITERAL_KEYWORDS.has(keyTok.value)) {
+              this.fail(
+                'unexpected token',
+                `expected ':' after map pattern key ${this.describe(keyTok)}`,
+                this.peek().span,
+              );
+            }
+            const identPat: CompactPattern = {
+              kind: 'IdentPattern',
+              name: keyTok.value,
+              span: keyTok.span,
+            };
+            this.bumpNode(keyTok.span);
+            entries.push({
+              key: keyTok.value,
+              keySpan: keyTok.span,
+              pattern: identPat,
+              shorthand: true,
+              span: keyTok.span,
+            });
+          }
+          this.skipNewlines();
+          if (this.peek().kind === 'op' && this.peek().value === ',') {
+            this.advance();
+            this.skipNewlines();
+          } else {
+            break;
+          }
+        }
+        const close = this.expectOp('}');
+        const span = mergeSpans(open.span, close.span);
+        this.bumpNode(span);
+        return { kind: 'MapPattern', entries, span };
+      });
+    }
+
+    if (tok.kind === 'string') {
+      const strTok = this.advance();
+      const literal: StringExpr = {
+        kind: 'StringExpr',
+        value: strTok.value,
+        quoteStyle: strTok.quoteStyle ?? 'double',
+        span: strTok.span,
+      };
+      this.bumpNode(strTok.span);
+      return { kind: 'LiteralPattern', literal, span: strTok.span };
+    }
+
+    if (tok.kind === 'number' || (tok.kind === 'op' && tok.value === '-')) {
+      const neg = tok.kind === 'op' && tok.value === '-';
+      const negTok = neg ? this.advance() : undefined;
+      const numTok = this.peek();
+      if (numTok.kind !== 'number') {
+        this.fail(
+          'unexpected token',
+          `expected number in pattern, found ${this.describe(numTok)}`,
+          numTok.span,
+        );
+      }
+      this.advance();
+      let unit: { readonly raw: string; readonly span: Span } | undefined;
+      if (this.peek().kind === 'unit') {
+        const uTok = this.advance();
+        unit = { raw: uTok.value, span: uTok.span };
+      }
+      const litSpan = unit ? mergeSpans(numTok.span, unit.span) : numTok.span;
+      const literal: NumberExpr = {
+        kind: 'NumberExpr',
+        raw: numTok.value,
+        ...(unit ? { unit } : {}),
+        span: litSpan,
+      };
+      const span = negTok ? mergeSpans(negTok.span, litSpan) : litSpan;
+      this.bumpNode(span);
+      return {
+        kind: 'LiteralPattern',
+        literal,
+        ...(neg ? { negative: true } : {}),
+        span,
+      };
+    }
+
+    if (tok.kind === 'ident') {
+      const idTok = this.advance();
+      if (idTok.value === '_') {
+        this.bumpNode(idTok.span);
+        return { kind: 'WildcardPattern', span: idTok.span };
+      }
+      if (idTok.value === 'true' || idTok.value === 'false') {
+        const literal: BoolExpr = {
+          kind: 'BoolExpr',
+          value: idTok.value === 'true',
+          span: idTok.span,
+        };
+        this.bumpNode(idTok.span);
+        return { kind: 'LiteralPattern', literal, span: idTok.span };
+      }
+      if (idTok.value === 'nothing') {
+        const literal: NothingExpr = { kind: 'NothingExpr', span: idTok.span };
+        this.bumpNode(idTok.span);
+        return { kind: 'LiteralPattern', literal, span: idTok.span };
+      }
+      this.bumpNode(idTok.span);
+      return { kind: 'IdentPattern', name: idTok.value, span: idTok.span };
+    }
+
+    this.fail(
+      'unexpected token',
+      `expected pattern, found ${this.describe(tok)}`,
+      tok.span,
+    );
+  }
+
+  private startsPattern(tok: Token): boolean {
+    if (
+      tok.kind === 'ident' ||
+      tok.kind === 'string' ||
+      tok.kind === 'number'
+    ) {
+      return true;
+    }
+    return (
+      tok.kind === 'op' &&
+      (tok.value === '[' ||
+        tok.value === '{' ||
+        tok.value === '^' ||
+        tok.value === '-')
+    );
+  }
+
+  private parseOnDecl(
+    docs: readonly DocCommentLine[],
+    isPrivate: boolean,
+    startSpan: Span,
+  ): CompactDecl {
+    this.advance(); // 'on'
+    const nameTok = this.expectIdent('handler name');
+    this.expectOp('(');
+    const params: OnParamNode[] = [];
+    let hasLabelled: boolean | undefined;
+    this.skipNewlines();
+    while (!(this.peek().kind === 'op' && this.peek().value === ')')) {
+      if (this.peek().kind === 'eof') {
+        this.fail(
+          'unexpected token',
+          "expected ')' to close handler parameter list",
+          this.peek().span,
+        );
+      }
+      let label: string | undefined;
+      let labelSpan: Span | undefined;
+      const cur = this.peek();
+      const next = this.peek(1);
+      if (
+        params.length > 0 &&
+        cur.kind === 'ident' &&
+        !LITERAL_KEYWORDS.has(cur.value) &&
+        cur.value !== '_' &&
+        !(next.kind === 'ident' && next.value === 'as') &&
+        this.startsPattern(next)
+      ) {
+        this.advance();
+        label = cur.value;
+        labelSpan = cur.span;
+      }
+      if (params.length > 0) {
+        const isLabelled = label !== undefined;
+        if (hasLabelled === undefined) {
+          hasLabelled = isLabelled;
+        } else if (hasLabelled !== isLabelled) {
+          this.fail(
+            'unexpected token',
+            'cannot mix labelled and positional handler parameters',
+            labelSpan ?? this.peek().span,
+          );
+        }
+      }
+
+      const pattern = this.parsePattern();
+      let shape: ParamShapeRef | undefined;
+      if (this.peek().kind === 'op' && this.peek().value === ':') {
+        this.advance();
+        this.skipNewlines();
+        shape = this.parseParamShapeRef();
+      }
+      if (this.peek().kind === 'op' && this.peek().value === '=') {
+        this.fail(
+          'unsupported syntax',
+          'handler parameters cannot have default values; defaults are supported on fn parameters',
+          this.peek().span,
+        );
+      }
+      const paramSpan = mergeSpans(
+        labelSpan ?? pattern.span,
+        shape?.span ?? pattern.span,
+      );
+      this.bumpNode(paramSpan);
+      params.push({
+        kind: 'OnParam',
+        ...(label ? { label, labelSpan } : {}),
+        pattern,
+        ...(shape ? { shape } : {}),
+        span: paramSpan,
+      });
+      this.skipNewlines();
+      if (this.peek().kind === 'op' && this.peek().value === ',') {
+        this.advance();
+        this.skipNewlines();
+      } else {
+        break;
+      }
+    }
+    this.expectOp(')');
+
+    let guard: CompactExpr | undefined;
+    if (this.peek().kind === 'ident' && this.peek().value === 'where') {
+      this.advance();
+      guard = this.parseExpression(false);
+    }
+
+    // Reject Milestone 5 handler suffixes explicitly.
+    const nextAfterHead = this.peek();
+    if (
+      nextAfterHead.kind === 'ident' &&
+      (nextAfterHead.value === 'queued' ||
+        nextAfterHead.value === 'dropping' ||
+        nextAfterHead.value === 'replacing' ||
+        nextAfterHead.value === 'deciding' ||
+        nextAfterHead.value === 'during')
+    ) {
+      this.fail(
+        'unsupported syntax',
+        `handler modifier '${nextAfterHead.value}' is not supported in Milestone 3`,
+        nextAfterHead.span,
+      );
+    }
+
+    const { body, closeBraceSpan } = this.parseBlock();
+    const span = mergeSpans(startSpan, closeBraceSpan);
+    this.bumpNode(span);
+    return {
+      kind: 'OnDecl',
+      name: nameTok.value,
+      nameSpan: nameTok.span,
+      params,
+      ...(guard ? { guard } : {}),
+      ...(isPrivate ? { private: true } : {}),
+      body,
+      docs,
+      closeBraceSpan,
+      span,
+    };
+  }
+
+  private parseFnDecl(
+    docs: readonly DocCommentLine[],
+    isPrivate: boolean,
+    startSpan: Span,
+  ): CompactDecl {
+    this.advance(); // 'fn'
+    const nameTok = this.expectIdent('function name');
     this.expectOp('(');
     const params: ParamNode[] = [];
     this.skipNewlines();
@@ -374,34 +1252,28 @@ class Parser {
         );
       }
       const paramTok = this.expectBindingIdent('parameter name');
+      let shape: ParamShapeRef | undefined;
       if (this.peek().kind === 'op' && this.peek().value === ':') {
-        this.fail(
-          'unsupported syntax',
-          'parameter Shape annotations are not supported in Milestone 2',
-          this.peek().span,
-        );
+        this.advance();
+        this.skipNewlines();
+        shape = this.parseParamShapeRef();
       }
       let defaultExpr: CompactExpr | undefined;
       if (this.peek().kind === 'op' && this.peek().value === '=') {
-        if (kind === 'OnDecl') {
-          this.fail(
-            'unsupported syntax',
-            'handler parameters cannot have default values; defaults are supported on fn parameters',
-            this.peek().span,
-          );
-        }
         this.advance();
         this.skipNewlines();
         defaultExpr = this.parseExpression(true);
       }
-      const paramSpan = defaultExpr
-        ? mergeSpans(paramTok.span, defaultExpr.span)
-        : paramTok.span;
+      const paramSpan = mergeSpans(
+        paramTok.span,
+        defaultExpr?.span ?? shape?.span ?? paramTok.span,
+      );
       this.bumpNode(paramSpan);
       params.push({
         kind: 'Param',
         name: paramTok.value,
         span: paramTok.span,
+        ...(shape ? { shape } : {}),
         ...(defaultExpr ? { default: defaultExpr } : {}),
       });
       this.skipNewlines();
@@ -414,32 +1286,15 @@ class Parser {
     }
     this.expectOp(')');
 
-    // Reject Milestone 3+ handler/function modifiers explicitly.
-    const next = this.peek();
-    if (
-      next.kind === 'ident' &&
-      (next.value === 'where' ||
-        next.value === 'queued' ||
-        next.value === 'dropping' ||
-        next.value === 'replacing' ||
-        next.value === 'deciding' ||
-        next.value === 'during')
-    ) {
-      this.fail(
-        'unsupported syntax',
-        `handler modifier '${next.value}' is not supported in Milestone 2`,
-        next.span,
-      );
-    }
-
     const { body, closeBraceSpan } = this.parseBlock();
-    const span = mergeSpans(kw.span, closeBraceSpan);
+    const span = mergeSpans(startSpan, closeBraceSpan);
     this.bumpNode(span);
     return {
-      kind,
+      kind: 'FnDecl',
       name: nameTok.value,
       nameSpan: nameTok.span,
       params,
+      ...(isPrivate ? { private: true } : {}),
       body,
       docs,
       closeBraceSpan,
@@ -475,17 +1330,22 @@ class Parser {
     };
   }
 
-  private parseConstDecl(docs: readonly DocCommentLine[]): CompactDecl {
-    const kw = this.advance();
+  private parseConstDecl(
+    docs: readonly DocCommentLine[],
+    isPrivate: boolean,
+    startSpan: Span,
+  ): CompactDecl {
+    this.advance(); // 'const'
     const nameTok = this.expectBindingIdent('constant name');
     this.expectOp('=');
     const init = this.parseExpression(false);
-    const span = mergeSpans(kw.span, init.span);
+    const span = mergeSpans(startSpan, init.span);
     this.bumpNode(span);
     return {
       kind: 'ConstDecl',
       name: nameTok.value,
       nameSpan: nameTok.span,
+      ...(isPrivate ? { private: true } : {}),
       init,
       docs,
       span,
@@ -916,6 +1776,389 @@ class Parser {
     }
   }
 
+  private parseCallArgs(options: {
+    readonly allowLabels: boolean;
+    readonly allowSpread: boolean;
+  }): { readonly args: readonly CallArg[]; readonly closeSpan: Span } {
+    const open = this.expectOp('(');
+    return this.enterDepth(open.span, () => {
+      const args: CallArg[] = [];
+      let hasLabelled: boolean | undefined;
+      this.skipNewlines();
+      while (!(this.peek().kind === 'op' && this.peek().value === ')')) {
+        if (this.peek().kind === 'eof') {
+          this.fail(
+            'unexpected token',
+            "expected ')' to close arguments",
+            this.peek().span,
+          );
+        }
+        let spread = false;
+        let spreadSpan: Span | undefined;
+        let label: string | undefined;
+        let labelSpan: Span | undefined;
+
+        if (this.peek().kind === 'op' && this.peek().value === '...') {
+          if (!options.allowSpread) {
+            this.fail(
+              'unsupported syntax',
+              'spread arguments (...) are only supported in send',
+              this.peek().span,
+            );
+          }
+          if (hasLabelled === true) {
+            this.fail(
+              'unexpected token',
+              'cannot combine spread arguments (...) with labelled arguments',
+              this.peek().span,
+            );
+          }
+          const dots = this.advance();
+          spread = true;
+          spreadSpan = dots.span;
+          this.skipNewlines();
+        } else if (
+          this.peek().kind === 'ident' &&
+          this.peek(1).kind === 'op' &&
+          this.peek(1).value === ':'
+        ) {
+          if (!options.allowLabels) {
+            this.fail(
+              'unsupported syntax',
+              'labelled arguments are only supported on call, send, ask, and tell',
+              this.peek(1).span,
+            );
+          }
+          if (args.length === 0) {
+            this.fail(
+              'unexpected token',
+              'the first argument cannot carry a label; labels follow the first argument',
+              this.peek().span,
+            );
+          }
+          if (args.some(a => a.spread)) {
+            this.fail(
+              'unexpected token',
+              'cannot combine spread arguments (...) with labelled arguments',
+              this.peek().span,
+            );
+          }
+          const lbl = this.advance();
+          this.advance(); // ':'
+          label = lbl.value;
+          labelSpan = lbl.span;
+          this.skipNewlines();
+        }
+
+        if (args.length > 0 && !spread) {
+          const isLabelled = label !== undefined;
+          if (hasLabelled === undefined) {
+            hasLabelled = isLabelled;
+          } else if (hasLabelled !== isLabelled) {
+            this.fail(
+              'unexpected token',
+              'cannot mix labelled and positional arguments after the first argument',
+              labelSpan ?? this.peek().span,
+            );
+          }
+        }
+
+        const expr = this.parseExpression(true);
+        const argSpan = mergeSpans(
+          labelSpan ?? spreadSpan ?? expr.span,
+          expr.span,
+        );
+        this.bumpNode(argSpan);
+        args.push({
+          expr,
+          ...(label ? { label, labelSpan } : {}),
+          ...(spread ? { spread: true, spreadSpan } : {}),
+          span: argSpan,
+        });
+        this.skipNewlines();
+        if (this.peek().kind === 'op' && this.peek().value === ',') {
+          this.advance();
+          this.skipNewlines();
+        } else {
+          break;
+        }
+      }
+      const close = this.expectOp(')');
+      return { args, closeSpan: close.span };
+    });
+  }
+
+  /** Checks whether `(` at `this.pos + offset` closes directly before a statement boundary. */
+  private callClosesAtStatementBoundary(openOffset: number): boolean {
+    let idx = openOffset;
+    let parens = 0;
+    for (;;) {
+      const t = this.peek(idx);
+      if (t.kind === 'eof') {
+        return false;
+      }
+      if (t.kind === 'op' && t.value === '(') {
+        parens++;
+      } else if (t.kind === 'op' && t.value === ')') {
+        parens--;
+        if (parens === 0) {
+          return this.isStatementBoundary(this.peek(idx + 1));
+        }
+      }
+      idx++;
+    }
+  }
+
+  private parseCommandCallStmt(
+    startSpan: Span,
+    wait: boolean,
+    resultTarget?: ResultTargetNode,
+  ): CompactStmt {
+    const kw = this.advance(); // 'call'
+    const nameTok = this.expectIdent('handler name');
+    const { args, closeSpan } = this.parseCallArgs({
+      allowLabels: true,
+      allowSpread: false,
+    });
+    const span = mergeSpans(startSpan, closeSpan);
+    this.bumpNode(span);
+    return {
+      kind: 'CommandCallStmt',
+      keywordSpan: kw.span,
+      name: nameTok.value,
+      nameSpan: nameTok.span,
+      args,
+      wait,
+      ...(resultTarget ? { resultTarget } : {}),
+      span,
+    };
+  }
+
+  private parseSendStmt(
+    startSpan: Span,
+    wait: boolean,
+    resultTarget?: ResultTargetNode,
+  ): CompactStmt {
+    const kw = this.advance(); // 'send'
+    let receiver = this.parsePrimary();
+    let chainDepth = 0;
+    for (;;) {
+      const tok = this.peek();
+      if (
+        tok.kind === 'op' &&
+        tok.value === '.' &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(2).kind === 'op' &&
+        this.peek(2).value === '(' &&
+        !this.peek(2).spaceBefore &&
+        this.callClosesAtStatementBoundary(2)
+      ) {
+        this.advance(); // '.'
+        const msgTok = this.advance();
+        const { args, closeSpan } = this.parseCallArgs({
+          allowLabels: true,
+          allowSpread: true,
+        });
+        const span = mergeSpans(startSpan, closeSpan);
+        this.bumpNode(span);
+        return {
+          kind: 'SendStmt',
+          keywordSpan: kw.span,
+          receiver,
+          message: msgTok.value,
+          messageSpan: msgTok.span,
+          args,
+          wait,
+          ...(resultTarget ? { resultTarget } : {}),
+          span,
+        };
+      }
+      if (
+        (tok.kind === 'op' &&
+          (tok.value === '[' || tok.value === '.' || tok.value === '?.')) ||
+        (tok.kind === 'op' && tok.value === '(' && !tok.spaceBefore)
+      ) {
+        chainDepth++;
+        if (this.depth + chainDepth > this.limits.maxDepth) {
+          this.fail(
+            'limit exceeded',
+            `nesting depth exceeds limit (${this.limits.maxDepth})`,
+            tok.span,
+          );
+        }
+        receiver = this.parseSinglePostfixStep(receiver, false);
+        continue;
+      }
+      this.fail(
+        'unexpected token',
+        "expected '.message(args)' in send statement (for example: send target.ping())",
+        tok.span,
+      );
+    }
+  }
+
+  private parseAskParts(): {
+    readonly args: readonly CallArg[];
+    readonly closeSpan: Span;
+    readonly grant: string;
+    readonly grantSpan: Span;
+    readonly keywordSpan: Span;
+    readonly operation: string;
+    readonly operationSpan: Span;
+  } {
+    const kw = this.advance(); // 'ask'
+    const grantTok = this.expectIdent('grant name');
+    this.expectOp('.');
+    const opTok = this.expectIdent('operation name');
+    const { args, closeSpan } = this.parseCallArgs({
+      allowLabels: true,
+      allowSpread: false,
+    });
+    return {
+      keywordSpan: kw.span,
+      grant: grantTok.value,
+      grantSpan: grantTok.span,
+      operation: opTok.value,
+      operationSpan: opTok.span,
+      args,
+      closeSpan,
+    };
+  }
+
+  private parseAskStmt(
+    startSpan: Span,
+    wait: boolean,
+    resultTarget?: ResultTargetNode,
+  ): CompactStmt {
+    const parts = this.parseAskParts();
+    const span = mergeSpans(startSpan, parts.closeSpan);
+    this.bumpNode(span);
+    return {
+      kind: 'AskStmt',
+      keywordSpan: parts.keywordSpan,
+      grant: parts.grant,
+      grantSpan: parts.grantSpan,
+      operation: parts.operation,
+      operationSpan: parts.operationSpan,
+      args: parts.args,
+      wait,
+      ...(resultTarget ? { resultTarget } : {}),
+      span,
+    };
+  }
+
+  private parseTellStmt(): CompactStmt {
+    const kw = this.advance(); // 'tell'
+    const grantTok = this.expectIdent('grant name');
+    this.expectOp('.');
+    const opTok = this.expectIdent('operation name');
+    const { args, closeSpan } = this.parseCallArgs({
+      allowLabels: true,
+      allowSpread: false,
+    });
+    const span = mergeSpans(kw.span, closeSpan);
+    this.bumpNode(span);
+    return {
+      kind: 'TellStmt',
+      keywordSpan: kw.span,
+      grant: grantTok.value,
+      grantSpan: grantTok.span,
+      operation: opTok.value,
+      operationSpan: opTok.span,
+      args,
+      span,
+    };
+  }
+
+  private parseSetStmt(): CompactStmt {
+    const kw = this.advance(); // 'set'
+    const targetExpr = this.parsePostfix(false);
+    const target = this.toAssignTarget(targetExpr);
+    if (target.steps.length === 0) {
+      this.fail(
+        'not a container',
+        'set target must name a Host Object property (for example: set button.label = "Go")',
+        target.span,
+      );
+    }
+    this.expectOp('=');
+    const value = this.parseExpression(false);
+    const span = mergeSpans(kw.span, value.span);
+    this.bumpNode(span);
+    return {
+      kind: 'SetStmt',
+      keywordSpan: kw.span,
+      target,
+      value,
+      span,
+    };
+  }
+
+  private parseWaitStmt(): CompactStmt {
+    const kw = this.advance(); // 'wait'
+    const next = this.peek();
+    if (next.kind === 'ident') {
+      if (
+        next.value === 'all' ||
+        next.value === 'first' ||
+        next.value === 'each' ||
+        next.value === 'for'
+      ) {
+        this.fail(
+          'unsupported syntax',
+          `'wait ${next.value}' is not supported in Milestone 3`,
+          next.span,
+        );
+      }
+      if (next.value === 'send') {
+        return this.parseSendStmt(kw.span, true);
+      }
+      if (next.value === 'ask') {
+        return this.parseAskStmt(kw.span, true);
+      }
+      if (next.value === 'call') {
+        return this.parseCommandCallStmt(kw.span, true);
+      }
+    }
+    const duration = this.parseExpression(false);
+    const span = mergeSpans(kw.span, duration.span);
+    this.bumpNode(span);
+    return {
+      kind: 'WaitStmt',
+      keywordSpan: kw.span,
+      duration,
+      span,
+    };
+  }
+
+  private isVerbStart(verb: string): boolean {
+    const next = this.peek(1);
+    if (
+      next.kind === 'op' &&
+      (ASSIGN_OPS.has(next.value as AssignOp) || next.value === '(')
+    ) {
+      return false;
+    }
+    if (this.isStatementBoundary(next)) {
+      return false;
+    }
+    if (verb === 'ask' || verb === 'tell') {
+      return (
+        next.kind === 'ident' &&
+        this.peek(2).kind === 'op' &&
+        this.peek(2).value === '.'
+      );
+    }
+    if (verb === 'call') {
+      return (
+        next.kind === 'ident' &&
+        this.peek(2).kind === 'op' &&
+        this.peek(2).value === '('
+      );
+    }
+    return true;
+  }
+
   private parseStatement(): CompactStmt {
     const tok = this.peek();
     if (tok.kind === 'op' && tok.value === ';') {
@@ -929,9 +2172,85 @@ class Parser {
       if (DEFERRED_STMT_KEYWORDS.has(tok.value)) {
         this.fail(
           'unsupported syntax',
-          `'${tok.value}' statements are not supported in Milestone 2`,
+          `'${tok.value}' statements are not supported in Milestone 3`,
           tok.span,
         );
+      }
+
+      // Bare-variable Result Target: `x = wait send|ask|call ...`, `x = ask ...`, `x = call ...`, `x = send ...`.
+      if (
+        !LITERAL_KEYWORDS.has(tok.value) &&
+        this.peek(1).kind === 'op' &&
+        this.peek(1).value === '=' &&
+        this.peek(2).kind === 'ident' &&
+        RESULT_CALL_VERBS.has(this.peek(2).value)
+      ) {
+        const verb = this.peek(2).value;
+        const afterVerb = this.peek(3);
+        const isResultCall =
+          (verb === 'wait' &&
+            afterVerb.kind === 'ident' &&
+            (afterVerb.value === 'send' ||
+              afterVerb.value === 'ask' ||
+              afterVerb.value === 'call')) ||
+          (verb === 'ask' &&
+            afterVerb.kind === 'ident' &&
+            this.peek(4).kind === 'op' &&
+            this.peek(4).value === '.') ||
+          (verb === 'call' &&
+            afterVerb.kind === 'ident' &&
+            this.peek(4).kind === 'op' &&
+            this.peek(4).value === '(') ||
+          (verb === 'send' &&
+            afterVerb.kind !== 'op' &&
+            !this.isStatementBoundary(afterVerb));
+        if (isResultCall) {
+          const savedPos = this.pos;
+          const targetTok = this.advance();
+          const eqTok = this.advance();
+          const resultTarget: ResultTargetNode = {
+            name: targetTok.value,
+            span: targetTok.span,
+          };
+          if (verb === 'wait') {
+            this.advance(); // 'wait'
+            const inner = this.peek().value;
+            if (inner === 'send') {
+              return this.parseSendStmt(targetTok.span, true, resultTarget);
+            }
+            if (inner === 'ask') {
+              return this.parseAskStmt(targetTok.span, true, resultTarget);
+            }
+            return this.parseCommandCallStmt(
+              targetTok.span,
+              true,
+              resultTarget,
+            );
+          }
+          if (verb === 'send') {
+            return this.parseSendStmt(targetTok.span, false, resultTarget);
+          }
+          if (verb === 'call') {
+            return this.parseCommandCallStmt(
+              targetTok.span,
+              false,
+              resultTarget,
+            );
+          }
+          // `x = ask g.op(...)`: standalone Result Target only if the call
+          // ends the statement; if followed by an operator (e.g. `+ 1`),
+          // rewind and parse as an ordinary assignment with embedded `AskExpr`.
+          const askStmt = this.parseAskStmt(
+            targetTok.span,
+            false,
+            resultTarget,
+          );
+          if (this.isStatementBoundary(this.peek())) {
+            return askStmt;
+          }
+          this.pos = savedPos;
+          void eqTok;
+        }
       }
 
       switch (tok.value) {
@@ -969,6 +2288,36 @@ class Parser {
           return this.parseAppendOrPrependStmt('PrependStmt');
         case 'delete':
           return this.parseDeleteStmt();
+        case 'call':
+          if (this.isVerbStart('call')) {
+            return this.parseCommandCallStmt(tok.span, false);
+          }
+          break;
+        case 'send':
+          if (this.isVerbStart('send')) {
+            return this.parseSendStmt(tok.span, false);
+          }
+          break;
+        case 'ask':
+          if (this.isVerbStart('ask')) {
+            return this.parseAskStmt(tok.span, false);
+          }
+          break;
+        case 'tell':
+          if (this.isVerbStart('tell')) {
+            return this.parseTellStmt();
+          }
+          break;
+        case 'set':
+          if (this.isVerbStart('set')) {
+            return this.parseSetStmt();
+          }
+          break;
+        case 'wait':
+          if (this.isVerbStart('wait')) {
+            return this.parseWaitStmt();
+          }
+          break;
         case 'return': {
           const kw = this.advance();
           const after = this.peek();
@@ -1266,10 +2615,37 @@ class Parser {
           tok.span,
         );
       }
+      if (tok.kind === 'ident' && tok.value === 'is') {
+        const prec = 5;
+        if (prec < minPrec) {
+          break;
+        }
+        const opTok = this.advance();
+        let negated = false;
+        if (this.peek().kind === 'ident' && this.peek().value === 'not') {
+          this.advance();
+          negated = true;
+        }
+        const shape = this.parseParamShapeRef();
+        const span = mergeSpans(left.span, shape.span);
+        this.bumpNode(span);
+        left = this.recordExpr(
+          {
+            kind: 'IsExpr',
+            expr: left,
+            opSpan: opTok.span,
+            shape,
+            ...(negated ? { negated: true } : {}),
+            span,
+          },
+          this.heightOf(left),
+        );
+        continue;
+      }
       if (tok.kind === 'ident' && DEFERRED_EXPR_OPERATORS.has(tok.value)) {
         this.fail(
           'unsupported syntax',
-          `'${tok.value}' expressions are not supported in Milestone 2`,
+          `'${tok.value}' expressions are not supported in Milestone 3`,
           tok.span,
         );
       }
@@ -1378,7 +2754,11 @@ class Parser {
         this.skipNewlines();
       }
       const tok = this.peek();
-      if (tok.kind === 'op' && tok.value === '[') {
+      if (
+        (tok.kind === 'op' &&
+          (tok.value === '[' || tok.value === '.' || tok.value === '?.')) ||
+        (tok.kind === 'op' && tok.value === '(' && !tok.spaceBefore)
+      ) {
         chainDepth++;
         const targetHeight = this.heightOf(expr);
         if (
@@ -1391,222 +2771,205 @@ class Parser {
             tok.span,
           );
         }
-        const open = this.advance();
-        expr = this.enterDepth(open.span, () => {
-          this.skipNewlines();
-          if (this.peek().kind === 'op' && this.peek().value === ']') {
-            this.fail(
-              'unexpected token',
-              'expected an index or slice expression inside []',
-              this.peek().span,
-            );
-          }
-          // Leading `:` -> slice with omitted start (`xs[:end]` or `xs[:]`).
-          if (this.peek().kind === 'op' && this.peek().value === ':') {
-            const colonTok = this.advance();
-            this.skipNewlines();
-            let end: CompactExpr | undefined;
-            if (!(this.peek().kind === 'op' && this.peek().value === ']')) {
-              end = this.parseExpression(true);
-              this.skipNewlines();
-            }
-            if (this.peek().kind === 'op' && this.peek().value === ':') {
-              this.fail(
-                'unsupported syntax',
-                'stepped slice syntax ([a:b:c]) is not supported',
-                this.peek().span,
-              );
-            }
-            const close = this.expectOp(']');
-            const bracketSpan = mergeSpans(open.span, close.span);
-            const span = mergeSpans(expr.span, close.span);
-            this.bumpNode(span);
-            return this.recordExpr(
-              {
-                kind: 'SliceExpr',
-                target: expr,
-                ...(end ? { end } : {}),
-                colonSpan: colonTok.span,
-                bracketSpan,
-                span,
-              },
-              Math.max(targetHeight, end ? this.heightOf(end) : 0),
-            );
-          }
-
-          const first = this.parseExpression(true);
-          this.skipNewlines();
-
-          // Slice with explicit start (`xs[start:end]` or `xs[start:]`).
-          if (this.peek().kind === 'op' && this.peek().value === ':') {
-            const colonTok = this.advance();
-            this.skipNewlines();
-            let end: CompactExpr | undefined;
-            if (!(this.peek().kind === 'op' && this.peek().value === ']')) {
-              end = this.parseExpression(true);
-              this.skipNewlines();
-            }
-            if (this.peek().kind === 'op' && this.peek().value === ':') {
-              this.fail(
-                'unsupported syntax',
-                'stepped slice syntax ([a:b:c]) is not supported',
-                this.peek().span,
-              );
-            }
-            const close = this.expectOp(']');
-            const bracketSpan = mergeSpans(open.span, close.span);
-            const span = mergeSpans(expr.span, close.span);
-            this.bumpNode(span);
-            return this.recordExpr(
-              {
-                kind: 'SliceExpr',
-                target: expr,
-                start: first,
-                ...(end ? { end } : {}),
-                colonSpan: colonTok.span,
-                bracketSpan,
-                span,
-              },
-              Math.max(
-                targetHeight,
-                this.heightOf(first),
-                end ? this.heightOf(end) : 0,
-              ),
-            );
-          }
-
-          if (!(this.peek().kind === 'op' && this.peek().value === ']')) {
-            // E.g. `report[line 2]` chunk selector (Milestone 4).
-            this.fail(
-              'unsupported syntax',
-              'chunk selectors and multi-part bracket forms are not supported in Milestone 2',
-              this.peek().span,
-            );
-          }
-          const close = this.advance();
-          const bracketSpan = mergeSpans(open.span, close.span);
-          const span = mergeSpans(expr.span, close.span);
-          this.bumpNode(span);
-          return this.recordExpr(
-            {
-              kind: 'IndexExpr',
-              target: expr,
-              index: first,
-              bracketSpan,
-              span,
-            },
-            Math.max(targetHeight, this.heightOf(first)),
-          );
-        });
-        continue;
-      }
-      if (tok.kind === 'op' && (tok.value === '.' || tok.value === '?.')) {
-        chainDepth++;
-        const targetHeight = this.heightOf(expr);
-        if (
-          this.depth + Math.max(chainDepth, targetHeight + 1) >
-          this.limits.maxDepth
-        ) {
-          this.fail(
-            'limit exceeded',
-            `nesting depth exceeds limit (${this.limits.maxDepth})`,
-            tok.span,
-          );
-        }
-        const dot = this.advance();
-        this.skipNewlines();
-        const prop = this.expectIdent('property name');
-        const span = mergeSpans(expr.span, prop.span);
-        this.bumpNode(span);
-        expr = this.recordExpr(
-          {
-            kind: 'MemberExpr',
-            target: expr,
-            property: prop.value,
-            propertySpan: prop.span,
-            optional: dot.value === '?.',
-            dotSpan: dot.span,
-            span,
-          },
-          targetHeight,
-        );
-        continue;
-      }
-      if (tok.kind === 'op' && tok.value === '(' && !tok.spaceBefore) {
-        chainDepth++;
-        const targetHeight = this.heightOf(expr);
-        if (
-          this.depth + Math.max(chainDepth, targetHeight + 1) >
-          this.limits.maxDepth
-        ) {
-          this.fail(
-            'limit exceeded',
-            `nesting depth exceeds limit (${this.limits.maxDepth})`,
-            tok.span,
-          );
-        }
-        const open = this.advance();
-        expr = this.enterDepth(open.span, () => {
-          const args: CompactExpr[] = [];
-          let maxChildHeight = targetHeight;
-          this.skipNewlines();
-          while (!(this.peek().kind === 'op' && this.peek().value === ')')) {
-            if (this.peek().kind === 'eof') {
-              this.fail(
-                'unexpected token',
-                "expected ')' to close call arguments",
-                this.peek().span,
-              );
-            }
-            if (this.peek().kind === 'op' && this.peek().value === '...') {
-              this.fail(
-                'unsupported syntax',
-                'spread arguments (...) are not supported in Milestone 2',
-                this.peek().span,
-              );
-            }
-            if (
-              this.peek().kind === 'ident' &&
-              this.peek(1).kind === 'op' &&
-              this.peek(1).value === ':'
-            ) {
-              this.fail(
-                'unsupported syntax',
-                'labelled call arguments are not supported in Milestone 2',
-                this.peek(1).span,
-              );
-            }
-            const arg = this.parseExpression(true);
-            maxChildHeight = Math.max(maxChildHeight, this.heightOf(arg));
-            args.push(arg);
-            this.skipNewlines();
-            if (this.peek().kind === 'op' && this.peek().value === ',') {
-              this.advance();
-              this.skipNewlines();
-            } else {
-              break;
-            }
-          }
-          const close = this.expectOp(')');
-          const parenSpan = mergeSpans(open.span, close.span);
-          const span = mergeSpans(expr.span, close.span);
-          this.bumpNode(span);
-          return this.recordExpr(
-            {
-              kind: 'CallExpr',
-              callee: expr,
-              args,
-              parenSpan,
-              span,
-            },
-            maxChildHeight,
-          );
-        });
+        expr = this.parseSinglePostfixStep(expr, ignoreNewlines);
         continue;
       }
       break;
     }
     return expr;
+  }
+
+  private parseSinglePostfixStep(
+    expr: CompactExpr,
+    _ignoreNewlines: boolean,
+  ): CompactExpr {
+    const tok = this.peek();
+    const targetHeight = this.heightOf(expr);
+    if (tok.kind === 'op' && tok.value === '[') {
+      const open = this.advance();
+      return this.enterDepth(open.span, () => {
+        this.skipNewlines();
+        if (this.peek().kind === 'op' && this.peek().value === ']') {
+          this.fail(
+            'unexpected token',
+            'expected an index or slice expression inside []',
+            this.peek().span,
+          );
+        }
+        // Leading `:` -> slice with omitted start (`xs[:end]` or `xs[:]`).
+        if (this.peek().kind === 'op' && this.peek().value === ':') {
+          const colonTok = this.advance();
+          this.skipNewlines();
+          let end: CompactExpr | undefined;
+          if (!(this.peek().kind === 'op' && this.peek().value === ']')) {
+            end = this.parseExpression(true);
+            this.skipNewlines();
+          }
+          if (this.peek().kind === 'op' && this.peek().value === ':') {
+            this.fail(
+              'unsupported syntax',
+              'stepped slice syntax ([a:b:c]) is not supported',
+              this.peek().span,
+            );
+          }
+          const close = this.expectOp(']');
+          const bracketSpan = mergeSpans(open.span, close.span);
+          const span = mergeSpans(expr.span, close.span);
+          this.bumpNode(span);
+          return this.recordExpr(
+            {
+              kind: 'SliceExpr',
+              target: expr,
+              ...(end ? { end } : {}),
+              colonSpan: colonTok.span,
+              bracketSpan,
+              span,
+            },
+            Math.max(targetHeight, end ? this.heightOf(end) : 0),
+          );
+        }
+
+        const first = this.parseExpression(true);
+        this.skipNewlines();
+
+        // Slice with explicit start (`xs[start:end]` or `xs[start:]`).
+        if (this.peek().kind === 'op' && this.peek().value === ':') {
+          const colonTok = this.advance();
+          this.skipNewlines();
+          let end: CompactExpr | undefined;
+          if (!(this.peek().kind === 'op' && this.peek().value === ']')) {
+            end = this.parseExpression(true);
+            this.skipNewlines();
+          }
+          if (this.peek().kind === 'op' && this.peek().value === ':') {
+            this.fail(
+              'unsupported syntax',
+              'stepped slice syntax ([a:b:c]) is not supported',
+              this.peek().span,
+            );
+          }
+          const close = this.expectOp(']');
+          const bracketSpan = mergeSpans(open.span, close.span);
+          const span = mergeSpans(expr.span, close.span);
+          this.bumpNode(span);
+          return this.recordExpr(
+            {
+              kind: 'SliceExpr',
+              target: expr,
+              start: first,
+              ...(end ? { end } : {}),
+              colonSpan: colonTok.span,
+              bracketSpan,
+              span,
+            },
+            Math.max(
+              targetHeight,
+              this.heightOf(first),
+              end ? this.heightOf(end) : 0,
+            ),
+          );
+        }
+
+        if (!(this.peek().kind === 'op' && this.peek().value === ']')) {
+          // E.g. `report[line 2]` chunk selector (Milestone 4).
+          this.fail(
+            'unsupported syntax',
+            'chunk selectors and multi-part bracket forms are not supported in Milestone 3',
+            this.peek().span,
+          );
+        }
+        const close = this.advance();
+        const bracketSpan = mergeSpans(open.span, close.span);
+        const span = mergeSpans(expr.span, close.span);
+        this.bumpNode(span);
+        return this.recordExpr(
+          {
+            kind: 'IndexExpr',
+            target: expr,
+            index: first,
+            bracketSpan,
+            span,
+          },
+          Math.max(targetHeight, this.heightOf(first)),
+        );
+      });
+    }
+    if (tok.kind === 'op' && (tok.value === '.' || tok.value === '?.')) {
+      const dot = this.advance();
+      this.skipNewlines();
+      const prop = this.expectIdent('property name');
+      const span = mergeSpans(expr.span, prop.span);
+      this.bumpNode(span);
+      return this.recordExpr(
+        {
+          kind: 'MemberExpr',
+          target: expr,
+          property: prop.value,
+          propertySpan: prop.span,
+          optional: dot.value === '?.',
+          dotSpan: dot.span,
+          span,
+        },
+        targetHeight,
+      );
+    }
+    const open = this.advance(); // '('
+    return this.enterDepth(open.span, () => {
+      const args: CompactExpr[] = [];
+      let maxChildHeight = targetHeight;
+      this.skipNewlines();
+      while (!(this.peek().kind === 'op' && this.peek().value === ')')) {
+        if (this.peek().kind === 'eof') {
+          this.fail(
+            'unexpected token',
+            "expected ')' to close call arguments",
+            this.peek().span,
+          );
+        }
+        if (this.peek().kind === 'op' && this.peek().value === '...') {
+          this.fail(
+            'unsupported syntax',
+            'spread arguments (...) are only supported in send',
+            this.peek().span,
+          );
+        }
+        if (
+          this.peek().kind === 'ident' &&
+          this.peek(1).kind === 'op' &&
+          this.peek(1).value === ':'
+        ) {
+          this.fail(
+            'unsupported syntax',
+            'labelled arguments are only supported on call, send, ask, and tell',
+            this.peek(1).span,
+          );
+        }
+        const arg = this.parseExpression(true);
+        maxChildHeight = Math.max(maxChildHeight, this.heightOf(arg));
+        args.push(arg);
+        this.skipNewlines();
+        if (this.peek().kind === 'op' && this.peek().value === ',') {
+          this.advance();
+          this.skipNewlines();
+        } else {
+          break;
+        }
+      }
+      const close = this.expectOp(')');
+      const parenSpan = mergeSpans(open.span, close.span);
+      const span = mergeSpans(expr.span, close.span);
+      this.bumpNode(span);
+      return this.recordExpr(
+        {
+          kind: 'CallExpr',
+          callee: expr,
+          args,
+          parenSpan,
+          span,
+        },
+        maxChildHeight,
+      );
+    });
   }
 
   private parsePrimary(): CompactExpr {
@@ -1674,6 +3037,46 @@ class Parser {
     }
 
     if (tok.kind === 'ident') {
+      if (
+        tok.value === 'ask' &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(2).kind === 'op' &&
+        this.peek(2).value === '.'
+      ) {
+        const parts = this.parseAskParts();
+        const span = mergeSpans(parts.keywordSpan, parts.closeSpan);
+        this.bumpNode(span);
+        const maxArgHeight = parts.args.reduce(
+          (max, arg) => Math.max(max, this.heightOf(arg.expr)),
+          0,
+        );
+        return this.recordExpr(
+          {
+            kind: 'AskExpr',
+            keywordSpan: parts.keywordSpan,
+            grant: parts.grant,
+            grantSpan: parts.grantSpan,
+            operation: parts.operation,
+            operationSpan: parts.operationSpan,
+            args: parts.args,
+            span,
+          },
+          maxArgHeight,
+        );
+      }
+      if (
+        tok.value === 'wait' &&
+        this.peek(1).kind === 'ident' &&
+        (this.peek(1).value === 'ask' ||
+          this.peek(1).value === 'send' ||
+          this.peek(1).value === 'call')
+      ) {
+        this.fail(
+          'unsupported syntax',
+          "suspending 'wait' call cannot be used inside an expression; assign to a bare variable or use a standalone statement",
+          tok.span,
+        );
+      }
       const idTok = this.advance();
       if (idTok.value === 'true' || idTok.value === 'false') {
         this.bumpNode(idTok.span);
@@ -1690,7 +3093,7 @@ class Parser {
       if (DEFERRED_STMT_KEYWORDS.has(idTok.value)) {
         this.fail(
           'unsupported syntax',
-          `'${idTok.value}' is not supported in Milestone 2`,
+          `'${idTok.value}' is not supported in Milestone 3`,
           idTok.span,
         );
       }

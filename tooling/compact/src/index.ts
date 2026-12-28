@@ -21,9 +21,11 @@ import {
 } from './limits';
 import {
   parseCompactManifest,
+  resolveOperation,
   STANDARD_GRANTS,
   type CompactManifest,
   type CompactManifestOperation,
+  type ResolvedOperation,
 } from './manifest';
 import { parse } from './parser';
 import { START_SPAN } from './source';
@@ -70,6 +72,7 @@ export const transpile = (
   const filename = options?.filename;
   const limits = resolveLimits(options?.limits);
 
+  let manifest: CompactManifest | undefined;
   if (options?.manifest !== undefined) {
     const parsedManifest = parseCompactManifest(options.manifest);
     if (!parsedManifest.ok) {
@@ -85,6 +88,7 @@ export const transpile = (
         ],
       };
     }
+    manifest = parsedManifest.manifest;
   }
 
   const parsed = parse(source, { filename, limits });
@@ -92,7 +96,14 @@ export const transpile = (
     return parsed;
   }
 
-  return emitProgram(parsed.program, utf8ByteLength(source), limits, filename);
+  return emitProgram(
+    parsed.program,
+    utf8ByteLength(source),
+    limits,
+    filename,
+    undefined,
+    manifest,
+  );
 };
 
 export type TranspileExpressionOptions = {
@@ -196,6 +207,7 @@ export {
   mapOriginalPosition,
   parse,
   parseCompactManifest,
+  resolveOperation,
   STANDARD_GRANTS,
   TRANSPILER_VERSION,
 };
@@ -210,7 +222,9 @@ export {
 export type {
   CompactDecl,
   CompactExpr,
+  CompactPattern,
   CompactProgram,
+  CompactShapeExpr,
   CompactStmt,
   DocCommentLine,
 } from './ast';
@@ -224,6 +238,7 @@ export type {
   FormatCompactResult,
   LineColSpan,
   MappedPosition,
+  ResolvedOperation,
   SourceMapMetadata,
   SourceMapping,
   TranspileLimits,

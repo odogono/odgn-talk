@@ -3,10 +3,13 @@
 import { grammar } from '@northtalk/ts/lean';
 import type {
   AssignTarget,
+  CallArg,
   CompactExpr,
+  CompactPattern,
   CompactProgram,
   CompactStmt,
   ForBinding,
+  OnParamNode,
   ParamNode,
 } from './ast';
 import { makeDiagnostic, type CompactDiagnostic } from './diagnostics';
@@ -70,6 +73,15 @@ const collectTargetNames = (target: AssignTarget, out: Set<string>): void => {
   }
 };
 
+const collectCallArgsNames = (
+  args: readonly CallArg[],
+  out: Set<string>,
+): void => {
+  for (const arg of args) {
+    collectExprNames(arg.expr, out);
+  }
+};
+
 const collectForBindingNames = (
   binding: ForBinding,
   out: Set<string>,
@@ -81,6 +93,75 @@ const collectForBindingNames = (
   for (const field of binding.fields) {
     out.add(field.key);
     out.add(field.binding);
+  }
+};
+
+export const collectPatternBindings = (
+  pattern: CompactPattern,
+  out: Set<string>,
+): void => {
+  switch (pattern.kind) {
+    case 'WildcardPattern':
+    case 'LiteralPattern':
+    case 'PinPattern':
+      return;
+    case 'IdentPattern':
+      out.add(pattern.name);
+      return;
+    case 'ListPattern':
+      for (const item of pattern.items) {
+        if (item.kind === 'RestItem') {
+          if (item.binding) {
+            out.add(item.binding);
+          }
+        } else {
+          collectPatternBindings(item.pattern, out);
+        }
+      }
+      return;
+    case 'MapPattern':
+      for (const entry of pattern.entries) {
+        collectPatternBindings(entry.pattern, out);
+      }
+      return;
+    case 'AliasPattern':
+      out.add(pattern.alias);
+      collectPatternBindings(pattern.pattern, out);
+  }
+};
+
+const collectPatternNames = (
+  pattern: CompactPattern,
+  out: Set<string>,
+): void => {
+  switch (pattern.kind) {
+    case 'WildcardPattern':
+    case 'LiteralPattern':
+      return;
+    case 'IdentPattern':
+    case 'PinPattern':
+      out.add(pattern.name);
+      return;
+    case 'ListPattern':
+      for (const item of pattern.items) {
+        if (item.kind === 'RestItem') {
+          if (item.binding) {
+            out.add(item.binding);
+          }
+        } else {
+          collectPatternNames(item.pattern, out);
+        }
+      }
+      return;
+    case 'MapPattern':
+      for (const entry of pattern.entries) {
+        out.add(entry.key);
+        collectPatternNames(entry.pattern, out);
+      }
+      return;
+    case 'AliasPattern':
+      out.add(pattern.alias);
+      collectPatternNames(pattern.pattern, out);
   }
 };
 
@@ -122,6 +203,13 @@ const collectExprNames = (expr: CompactExpr, out: Set<string>): void => {
     case 'BinaryExpr':
       collectExprNames(expr.left, out);
       collectExprNames(expr.right, out);
+      return;
+    case 'IsExpr':
+      collectExprNames(expr.expr, out);
+      return;
+    case 'AskExpr':
+      out.add(expr.grant);
+      collectCallArgsNames(expr.args, out);
       return;
     case 'RangeExpr':
       collectExprNames(expr.start, out);
@@ -179,6 +267,38 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
     case 'AssignStmt':
       collectTargetNames(stmt.target, out);
       collectExprNames(stmt.value, out);
+      return;
+    case 'SetStmt':
+      collectTargetNames(stmt.target, out);
+      collectExprNames(stmt.value, out);
+      return;
+    case 'CommandCallStmt':
+      out.add(stmt.name);
+      if (stmt.resultTarget) {
+        out.add(stmt.resultTarget.name);
+      }
+      collectCallArgsNames(stmt.args, out);
+      return;
+    case 'SendStmt':
+      collectExprNames(stmt.receiver, out);
+      if (stmt.resultTarget) {
+        out.add(stmt.resultTarget.name);
+      }
+      collectCallArgsNames(stmt.args, out);
+      return;
+    case 'AskStmt':
+      out.add(stmt.grant);
+      if (stmt.resultTarget) {
+        out.add(stmt.resultTarget.name);
+      }
+      collectCallArgsNames(stmt.args, out);
+      return;
+    case 'TellStmt':
+      out.add(stmt.grant);
+      collectCallArgsNames(stmt.args, out);
+      return;
+    case 'WaitStmt':
+      collectExprNames(stmt.duration, out);
       return;
     case 'AppendStmt':
     case 'PrependStmt':
@@ -267,8 +387,18 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
 export const collectAllIdentifiers = (program: CompactProgram): Set<string> => {
   const names = new Set<string>();
   for (const decl of program.declarations) {
+    if (decl.kind === 'UseDecl') {
+      names.add(decl.from);
+      for (const item of decl.items) {
+        names.add(item.name);
+        if (item.alias) {
+          names.add(item.alias);
+        }
+      }
+      continue;
+    }
     names.add(decl.name);
-    if (decl.kind === 'OnDecl' || decl.kind === 'FnDecl') {
+    if (decl.kind === 'FnDecl') {
       for (const param of decl.params) {
         names.add(param.name);
         if (param.default) {
@@ -278,29 +408,62 @@ export const collectAllIdentifiers = (program: CompactProgram): Set<string> => {
       for (const stmt of decl.body) {
         collectStmtNames(stmt, names);
       }
-    } else if (decl.init) {
-      collectExprNames(decl.init, names);
+    } else if (decl.kind === 'OnDecl') {
+      for (const param of decl.params) {
+        collectPatternNames(param.pattern, names);
+      }
+      if (decl.guard) {
+        collectExprNames(decl.guard, names);
+      }
+      for (const stmt of decl.body) {
+        collectStmtNames(stmt, names);
+      }
+    } else if (decl.kind === 'StateDecl' || decl.kind === 'ConstDecl') {
+      if (decl.init) {
+        collectExprNames(decl.init, names);
+      }
     }
   }
   return names;
 };
 
-/** Validates that no public declaration (`on`, `fn`, `state`, `const`) uses a NorthTalk reserved word. */
+/** Validates that no public declaration (`on`, `fn`, `state`, `const`, `shape`) uses a NorthTalk reserved word. */
 export const checkPublicNames = (
   program: CompactProgram,
   filename?: string,
 ): CompactDiagnostic[] => {
   const diagnostics: CompactDiagnostic[] = [];
   for (const decl of program.declarations) {
+    if (decl.kind === 'UseDecl') {
+      for (const item of decl.items) {
+        if (
+          item.alias &&
+          (item.alias === '_' || NORTHTALK_RESERVED.has(item.alias))
+        ) {
+          const suggestion = suggestPublicName(item.alias);
+          diagnostics.push(
+            makeDiagnostic(
+              'reserved public name',
+              `import alias '${item.alias}' conflicts with a NorthTalk reserved word; rename it (for example '${suggestion}')`,
+              item.aliasSpan ?? item.span,
+              filename,
+            ),
+          );
+        }
+      }
+      continue;
+    }
     if (decl.name === '_' || NORTHTALK_RESERVED.has(decl.name)) {
       const kindLabel =
         decl.kind === 'FnDecl'
           ? 'function'
           : decl.kind === 'OnDecl'
             ? 'handler'
-            : decl.kind === 'StateDecl'
-              ? 'state variable'
-              : 'constant';
+            : decl.kind === 'ShapeDecl'
+              ? 'shape'
+              : decl.kind === 'StateDecl'
+                ? 'state variable'
+                : 'constant';
       const suggestion = suggestPublicName(decl.name);
       diagnostics.push(
         makeDiagnostic(
@@ -426,6 +589,17 @@ const collectStmtsBindings = (
       case 'DeleteStmt':
         out.assigned.add(stmt.target.root);
         break;
+      case 'CommandCallStmt':
+      case 'SendStmt':
+      case 'AskStmt':
+        if (stmt.resultTarget) {
+          out.assigned.add(stmt.resultTarget.name);
+        }
+        break;
+      case 'SetStmt':
+      case 'TellStmt':
+      case 'WaitStmt':
+        break;
       case 'IfStmt':
         for (const branch of stmt.branches) {
           collectStmtsBindings(branch.body, out);
@@ -473,7 +647,7 @@ const collectStmtsBindings = (
   }
 };
 
-/** Collects declared (params/loop bindings) and assigned locals for one body (Handler, fn, or Lambda). */
+/** Collects declared (params/loop bindings) and assigned locals for a `fn` or Lambda body. */
 export const collectBodyBindings = (
   params: readonly ParamNode[],
   stmts: readonly CompactStmt[],
@@ -487,6 +661,25 @@ export const collectBodyBindings = (
   for (const param of params) {
     bindings.declared.add(param.name);
     bindings.params.add(param.name);
+  }
+  collectStmtsBindings(stmts, bindings);
+  return bindings;
+};
+
+/** Collects declared pattern bindings, loop bindings, and assigned locals for an `on` Handler body. */
+export const collectOnBodyBindings = (
+  params: readonly OnParamNode[],
+  stmts: readonly CompactStmt[],
+): BodyBindings => {
+  const bindings: BodyBindings = {
+    declared: new Set(),
+    assigned: new Set(),
+    params: new Set(),
+    syntheticLoopBindings: new Set(),
+  };
+  for (const param of params) {
+    collectPatternBindings(param.pattern, bindings.declared);
+    collectPatternBindings(param.pattern, bindings.params);
   }
   collectStmtsBindings(stmts, bindings);
   return bindings;
