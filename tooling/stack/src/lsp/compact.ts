@@ -12,6 +12,7 @@ import {
   tokenize,
   transpile,
   walkTextPattern,
+  type BinaryFieldType,
   type CompactDiagnostic,
   type CompactExpr,
   type CompactPattern,
@@ -253,6 +254,10 @@ const COMPACT_BODY_KEYWORDS = [
   'call',
   'send',
   'wait',
+  'all',
+  'each',
+  'after',
+  'timeout',
   'ask',
   'tell',
   'set',
@@ -262,6 +267,29 @@ const COMPACT_BODY_KEYWORDS = [
   'where',
   'return',
   'throw',
+  'try',
+  'offer',
+  'recover',
+  'catch',
+  'finally',
+  'choose',
+  'pass',
+  'veto',
+  'any',
+  'message',
+  'queued',
+  'dropping',
+  'replacing',
+  'deciding',
+  'during',
+  'can',
+  'be',
+  'begins',
+  'ends',
+  'comes',
+  'before',
+  'not',
+  'or',
   'say',
   'true',
   'false',
@@ -342,6 +370,8 @@ const patternParamLabel = (pattern: CompactPattern): string => {
       return '/…';
     case 'TextPatternPattern':
       return '<…>';
+    case 'BinaryPattern':
+      return '<<…>>';
   }
 };
 
@@ -549,6 +579,7 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         case 'ReplaceStmt': {
           const root = stmt.target.root;
           if (
+            !stmt.target.targetRoot &&
             !locals.has(root) &&
             !topLevel.has(root) &&
             !outerNames?.has(root)
@@ -591,6 +622,7 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
             );
           }
           break;
+        case 'CallStmt':
         case 'CommandCallStmt':
         case 'SendStmt':
         case 'AskStmt': {
@@ -741,10 +773,184 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           break;
         case 'BreakStmt':
         case 'ContinueStmt':
-        case 'CallStmt':
         case 'SayStmt':
         case 'ReturnStmt':
         case 'ThrowStmt':
+        case 'PassStmt':
+        case 'VetoStmt':
+        case 'ChooseOfferStmt':
+          break;
+        case 'TryStmt':
+          preRegisterBodyLocals(
+            stmt.body,
+            scopeStart,
+            scopeEnd,
+            locals,
+            outerNames,
+          );
+          for (const offer of stmt.offers) {
+            for (const p of offer.params) {
+              if (!locals.has(p.name)) {
+                registerLocal(
+                  p.name,
+                  p.span.start.offset,
+                  p.span.end.offset,
+                  scopeStart,
+                  scopeEnd,
+                  'local',
+                  locals,
+                );
+              }
+            }
+            preRegisterBodyLocals(
+              offer.body,
+              scopeStart,
+              scopeEnd,
+              locals,
+              outerNames,
+            );
+          }
+          for (const clause of stmt.catches) {
+            preRegisterPatternLocals(
+              clause.pattern,
+              scopeStart,
+              scopeEnd,
+              locals,
+            );
+            preRegisterBodyLocals(
+              clause.body,
+              scopeStart,
+              scopeEnd,
+              locals,
+              outerNames,
+            );
+          }
+          if (stmt.finallyBody) {
+            preRegisterBodyLocals(
+              stmt.finallyBody,
+              scopeStart,
+              scopeEnd,
+              locals,
+              outerNames,
+            );
+          }
+          break;
+        case 'WaitJoinStmt':
+          if (
+            stmt.resultTarget &&
+            !locals.has(stmt.resultTarget.name) &&
+            !topLevel.has(stmt.resultTarget.name) &&
+            !outerNames?.has(stmt.resultTarget.name)
+          ) {
+            registerLocal(
+              stmt.resultTarget.name,
+              stmt.resultTarget.span.start.offset,
+              stmt.resultTarget.span.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          preRegisterBodyLocals(
+            stmt.body,
+            scopeStart,
+            scopeEnd,
+            locals,
+            outerNames,
+          );
+          break;
+        case 'WaitEventStmt':
+          if (
+            stmt.resultTarget &&
+            !locals.has(stmt.resultTarget.name) &&
+            !topLevel.has(stmt.resultTarget.name) &&
+            !outerNames?.has(stmt.resultTarget.name)
+          ) {
+            registerLocal(
+              stmt.resultTarget.name,
+              stmt.resultTarget.span.start.offset,
+              stmt.resultTarget.span.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          for (const param of stmt.event.params) {
+            preRegisterPatternLocals(
+              param.pattern,
+              scopeStart,
+              scopeEnd,
+              locals,
+            );
+          }
+          break;
+        case 'WaitBlockStmt':
+          if (
+            stmt.resultTarget &&
+            !locals.has(stmt.resultTarget.name) &&
+            !topLevel.has(stmt.resultTarget.name) &&
+            !outerNames?.has(stmt.resultTarget.name)
+          ) {
+            registerLocal(
+              stmt.resultTarget.name,
+              stmt.resultTarget.span.start.offset,
+              stmt.resultTarget.span.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+          for (const branch of stmt.branches) {
+            if (branch.kind === 'WaitEventBranch') {
+              for (const param of branch.event.params) {
+                preRegisterPatternLocals(
+                  param.pattern,
+                  scopeStart,
+                  scopeEnd,
+                  locals,
+                );
+              }
+            }
+            preRegisterBodyLocals(
+              branch.body,
+              scopeStart,
+              scopeEnd,
+              locals,
+              outerNames,
+            );
+          }
+          break;
+        case 'TimeoutBlockStmt':
+          preRegisterBodyLocals(
+            stmt.body,
+            scopeStart,
+            scopeEnd,
+            locals,
+            outerNames,
+          );
+          break;
+        case 'TellBlockStmt':
+          for (const line of stmt.lines) {
+            if (
+              line.resultTarget &&
+              !locals.has(line.resultTarget.name) &&
+              !topLevel.has(line.resultTarget.name) &&
+              !outerNames?.has(line.resultTarget.name)
+            ) {
+              registerLocal(
+                line.resultTarget.name,
+                line.resultTarget.span.start.offset,
+                line.resultTarget.span.end.offset,
+                scopeStart,
+                scopeEnd,
+                'local',
+                locals,
+              );
+            }
+          }
           break;
       }
     }
@@ -754,14 +960,16 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
     target: Extract<CompactStmt, { kind: 'AssignStmt' }>['target'],
     locals: Map<string, CompactSymbol>,
   ): void => {
-    const sym = locals.get(target.root) ?? topLevel.get(target.root) ?? null;
-    occurrences.push({
-      name: target.root,
-      start: target.rootSpan.start.offset,
-      end: target.rootSpan.end.offset,
-      isDeclaration: sym?.span.start === target.rootSpan.start.offset,
-      target: sym,
-    });
+    if (!target.targetRoot) {
+      const sym = locals.get(target.root) ?? topLevel.get(target.root) ?? null;
+      occurrences.push({
+        name: target.root,
+        start: target.rootSpan.start.offset,
+        end: target.rootSpan.end.offset,
+        isDeclaration: sym?.span.start === target.rootSpan.start.offset,
+        target: sym,
+      });
+    }
     for (const step of target.steps) {
       if (step.kind === 'IndexStep') {
         visitExpr(step.index, locals);
@@ -889,6 +1097,41 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           scopeEnd,
           locals,
         );
+        return;
+      case 'BinaryPattern':
+        for (const field of pattern.fields) {
+          if (field.kind === 'BinRestField') {
+            if (
+              field.binding &&
+              field.bindingSpan &&
+              !locals.has(field.binding)
+            ) {
+              registerLocal(
+                field.binding,
+                field.bindingSpan.start.offset,
+                field.bindingSpan.end.offset,
+                scopeStart,
+                scopeEnd,
+                'local',
+                locals,
+              );
+            }
+          } else if (
+            field.kind === 'BinTypedField' &&
+            field.name !== '_' &&
+            !locals.has(field.name)
+          ) {
+            registerLocal(
+              field.name,
+              field.nameSpan.start.offset,
+              field.nameSpan.end.offset,
+              scopeStart,
+              scopeEnd,
+              'local',
+              locals,
+            );
+          }
+        }
     }
   };
 
@@ -1185,6 +1428,52 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       }
       case 'ParenExpr':
         visitExpr(expr.expr, locals);
+        return;
+      case 'BinaryBuildExpr':
+        for (const field of expr.fields) {
+          visitExpr(field.value, locals);
+          visitBinarySize(field.fieldType, locals);
+        }
+        return;
+      case 'CanBeExpr':
+        visitExpr(expr.expr, locals);
+        recordShapeRef(expr.shape.name, expr.shape.span);
+        return;
+      case 'TargetExpr':
+        return;
+      case 'PinExpr': {
+        const target = locals.get(expr.name) ?? topLevel.get(expr.name) ?? null;
+        occurrences.push({
+          name: expr.name,
+          start: expr.nameSpan.start.offset,
+          end: expr.nameSpan.end.offset,
+          isDeclaration: false,
+          target,
+        });
+      }
+    }
+  };
+
+  const visitBinarySize = (
+    fieldType: BinaryFieldType | undefined,
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    if (fieldType?.kind !== 'BinSizeType') {
+      return;
+    }
+    const sz = fieldType.size;
+    if (sz.kind === 'BinSizeParen') {
+      visitExpr(sz.expr, locals);
+    } else if (sz.kind === 'BinSizeName' || sz.kind === 'BinSizePin') {
+      const target = locals.get(sz.name) ?? topLevel.get(sz.name) ?? null;
+      const s = sz.kind === 'BinSizePin' ? sz.nameSpan : sz.span;
+      occurrences.push({
+        name: sz.name,
+        start: s.start.offset,
+        end: s.end.offset,
+        isDeclaration: false,
+        target,
+      });
     }
   };
 
@@ -1417,6 +1706,7 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         return;
       case 'CallStmt':
         visitExpr(stmt.call, locals);
+        recordResultTarget(stmt.resultTarget, locals);
         return;
       case 'SayStmt':
         visitExpr(stmt.arg, locals);
@@ -1451,6 +1741,9 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       }
       case 'SendStmt':
         visitExpr(stmt.receiver, locals);
+        if (stmt.computedMessage) {
+          visitExpr(stmt.computedMessage, locals);
+        }
         for (const arg of stmt.args) {
           visitExpr(arg.expr, locals);
         }
@@ -1472,6 +1765,122 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         return;
       case 'ThrowStmt':
         visitExpr(stmt.value, locals);
+        return;
+      case 'PassStmt':
+        if (stmt.message && stmt.messageSpan) {
+          const sel = selectorKey(
+            stmt.message,
+            (stmt.labels ?? []).map(l => l.name),
+          );
+          const handlerSym = handlersBySelector.get(sel) ?? null;
+          occurrences.push({
+            name: stmt.message,
+            start: stmt.messageSpan.start.offset,
+            end: stmt.messageSpan.end.offset,
+            isDeclaration: false,
+            target: handlerSym,
+          });
+        }
+        return;
+      case 'VetoStmt':
+        if (stmt.value) {
+          visitExpr(stmt.value, locals);
+        }
+        return;
+      case 'TryStmt':
+        for (const inner of stmt.body) {
+          visitStmt(inner, locals);
+        }
+        for (const offer of stmt.offers) {
+          for (const p of offer.params) {
+            const sym = locals.get(p.name) ?? null;
+            occurrences.push({
+              name: p.name,
+              start: p.span.start.offset,
+              end: p.span.end.offset,
+              isDeclaration: sym?.span.start === p.span.start.offset,
+              target: sym,
+            });
+          }
+          for (const inner of offer.body) {
+            visitStmt(inner, locals);
+          }
+        }
+        for (const clause of stmt.catches) {
+          visitPatternInBody(clause.pattern, locals);
+          if (clause.guard) {
+            visitExpr(clause.guard, locals);
+          }
+          for (const inner of clause.body) {
+            visitStmt(inner, locals);
+          }
+        }
+        if (stmt.finallyBody) {
+          for (const inner of stmt.finallyBody) {
+            visitStmt(inner, locals);
+          }
+        }
+        return;
+      case 'ChooseOfferStmt':
+        for (const arg of stmt.args) {
+          visitExpr(arg, locals);
+        }
+        return;
+      case 'WaitJoinStmt':
+        for (const inner of stmt.body) {
+          visitStmt(inner, locals);
+        }
+        recordResultTarget(stmt.resultTarget, locals);
+        return;
+      case 'WaitEventStmt':
+        if (stmt.from) {
+          visitExpr(stmt.from, locals);
+        }
+        for (const param of stmt.event.params) {
+          visitPatternInBody(param.pattern, locals);
+        }
+        if (stmt.timeout) {
+          visitExpr(stmt.timeout, locals);
+        }
+        if (stmt.guard) {
+          visitExpr(stmt.guard, locals);
+        }
+        recordResultTarget(stmt.resultTarget, locals);
+        return;
+      case 'WaitBlockStmt':
+        for (const branch of stmt.branches) {
+          if (branch.kind === 'WaitEventBranch') {
+            if (branch.from) {
+              visitExpr(branch.from, locals);
+            }
+            for (const param of branch.event.params) {
+              visitPatternInBody(param.pattern, locals);
+            }
+            if (branch.guard) {
+              visitExpr(branch.guard, locals);
+            }
+          } else {
+            visitExpr(branch.duration, locals);
+          }
+          for (const inner of branch.body) {
+            visitStmt(inner, locals);
+          }
+        }
+        recordResultTarget(stmt.resultTarget, locals);
+        return;
+      case 'TimeoutBlockStmt':
+        visitExpr(stmt.duration, locals);
+        for (const inner of stmt.body) {
+          visitStmt(inner, locals);
+        }
+        return;
+      case 'TellBlockStmt':
+        for (const line of stmt.lines) {
+          for (const arg of line.args) {
+            visitExpr(arg.expr, locals);
+          }
+          recordResultTarget(line.resultTarget, locals);
+        }
     }
   };
 
@@ -1601,6 +2010,51 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           locals,
         );
         visitTextPatternExpr(pattern.pattern, locals, true);
+        return;
+      case 'BinaryPattern':
+        for (const field of pattern.fields) {
+          if (field.kind === 'BinRestField') {
+            if (field.binding && field.bindingSpan) {
+              const sym = registerLocal(
+                field.binding,
+                field.bindingSpan.start.offset,
+                field.bindingSpan.end.offset,
+                scopeStart,
+                scopeEnd,
+                'param',
+                locals,
+              );
+              occurrences.push({
+                name: sym.name,
+                start: field.bindingSpan.start.offset,
+                end: field.bindingSpan.end.offset,
+                isDeclaration:
+                  sym.span.start === field.bindingSpan.start.offset,
+                target: sym,
+              });
+            }
+          } else if (field.kind === 'BinTypedField') {
+            visitBinarySize(field.fieldType, locals);
+            if (field.name !== '_') {
+              const sym = registerLocal(
+                field.name,
+                field.nameSpan.start.offset,
+                field.nameSpan.end.offset,
+                scopeStart,
+                scopeEnd,
+                'param',
+                locals,
+              );
+              occurrences.push({
+                name: sym.name,
+                start: field.nameSpan.start.offset,
+                end: field.nameSpan.end.offset,
+                isDeclaration: sym.span.start === field.nameSpan.start.offset,
+                target: sym,
+              });
+            }
+          }
+        }
     }
   };
 
@@ -1692,6 +2146,35 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         return;
       case 'TextPatternPattern':
         visitTextPatternExpr(pattern.pattern, locals, true);
+        return;
+      case 'BinaryPattern':
+        for (const field of pattern.fields) {
+          if (field.kind === 'BinRestField') {
+            if (field.binding && field.bindingSpan) {
+              const sym = locals.get(field.binding) ?? null;
+              occurrences.push({
+                name: field.binding,
+                start: field.bindingSpan.start.offset,
+                end: field.bindingSpan.end.offset,
+                isDeclaration:
+                  sym?.span.start === field.bindingSpan.start.offset,
+                target: sym,
+              });
+            }
+          } else if (field.kind === 'BinTypedField') {
+            visitBinarySize(field.fieldType, locals);
+            if (field.name !== '_') {
+              const sym = locals.get(field.name) ?? null;
+              occurrences.push({
+                name: field.name,
+                start: field.nameSpan.start.offset,
+                end: field.nameSpan.end.offset,
+                isDeclaration: sym?.span.start === field.nameSpan.start.offset,
+                target: sym,
+              });
+            }
+          }
+        }
     }
   };
 
@@ -1725,6 +2208,28 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       if (decl.guard) {
         visitExpr(decl.guard, locals);
       }
+      if (decl.modifiers) {
+        for (const mod of decl.modifiers) {
+          if (mod.kind === 'during') {
+            const sym = registerLocal(
+              mod.name,
+              mod.nameSpan.start.offset,
+              mod.nameSpan.end.offset,
+              decl.span.start.offset,
+              decl.span.end.offset,
+              'param',
+              locals,
+            );
+            occurrences.push({
+              name: sym.name,
+              start: mod.nameSpan.start.offset,
+              end: mod.nameSpan.end.offset,
+              isDeclaration: sym.span.start === mod.nameSpan.start.offset,
+              target: sym,
+            });
+          }
+        }
+      }
     } else {
       for (const param of decl.params) {
         if (param.shape) {
@@ -1757,8 +2262,21 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       decl.span.end.offset,
       locals,
     );
+    if (decl.kind === 'OnDecl' && decl.finallyBody) {
+      preRegisterBodyLocals(
+        decl.finallyBody,
+        decl.span.start.offset,
+        decl.span.end.offset,
+        locals,
+      );
+    }
     for (const stmt of decl.body) {
       visitStmt(stmt, locals);
+    }
+    if (decl.kind === 'OnDecl' && decl.finallyBody) {
+      for (const stmt of decl.finallyBody) {
+        visitStmt(stmt, locals);
+      }
     }
   }
 

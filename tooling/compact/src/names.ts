@@ -3,12 +3,15 @@
 import { grammar } from '@northtalk/ts/lean';
 import type {
   AssignTarget,
+  BinaryFieldType,
+  BinarySizeExpr,
   CallArg,
   CompactExpr,
   CompactPattern,
   CompactProgram,
   CompactStmt,
   ForBinding,
+  HandlerModifier,
   OnParamNode,
   ParamNode,
   PathExpr,
@@ -157,7 +160,9 @@ const collectTextPatternNames = (
 };
 
 const collectTargetNames = (target: AssignTarget, out: Set<string>): void => {
-  out.add(target.root);
+  if (!target.targetRoot) {
+    out.add(target.root);
+  }
   for (const step of target.steps) {
     if (step.kind === 'IndexStep') {
       collectExprNames(step.index, out);
@@ -203,6 +208,31 @@ const collectForBindingNames = (
   }
 };
 
+const collectBinarySizeNames = (
+  size: BinarySizeExpr,
+  out: Set<string>,
+): void => {
+  switch (size.kind) {
+    case 'BinSizeNumber':
+      return;
+    case 'BinSizePin':
+    case 'BinSizeName':
+      out.add(size.name);
+      return;
+    case 'BinSizeParen':
+      collectExprNames(size.expr, out);
+  }
+};
+
+const collectBinaryFieldTypeNames = (
+  fieldType: BinaryFieldType,
+  out: Set<string>,
+): void => {
+  if (fieldType.kind === 'BinSizeType') {
+    collectBinarySizeNames(fieldType.size, out);
+  }
+};
+
 export const collectPatternBindings = (
   pattern: CompactPattern,
   out: Set<string>,
@@ -242,6 +272,17 @@ export const collectPatternBindings = (
       return;
     case 'TextPatternPattern':
       collectTextPatternCaptures(pattern.pattern, out);
+      return;
+    case 'BinaryPattern':
+      for (const field of pattern.fields) {
+        if (field.kind === 'BinRestField') {
+          if (field.binding) {
+            out.add(field.binding);
+          }
+        } else if (field.kind === 'BinTypedField' && field.name !== '_') {
+          out.add(field.name);
+        }
+      }
   }
 };
 
@@ -286,6 +327,20 @@ const collectPatternNames = (
       return;
     case 'TextPatternPattern':
       collectTextPatternNames(pattern.pattern, out);
+      return;
+    case 'BinaryPattern':
+      for (const field of pattern.fields) {
+        if (field.kind === 'BinRestField') {
+          if (field.binding) {
+            out.add(field.binding);
+          }
+        } else if (field.kind === 'BinTypedField') {
+          if (field.name !== '_') {
+            out.add(field.name);
+          }
+          collectBinaryFieldTypeNames(field.fieldType, out);
+        }
+      }
   }
 };
 
@@ -435,6 +490,22 @@ const collectExprNames = (expr: CompactExpr, out: Set<string>): void => {
       return;
     case 'ParenExpr':
       collectExprNames(expr.expr, out);
+      return;
+    case 'BinaryBuildExpr':
+      for (const field of expr.fields) {
+        collectExprNames(field.value, out);
+        if (field.fieldType) {
+          collectBinaryFieldTypeNames(field.fieldType, out);
+        }
+      }
+      return;
+    case 'CanBeExpr':
+      collectExprNames(expr.expr, out);
+      return;
+    case 'TargetExpr':
+      return;
+    case 'PinExpr':
+      out.add(expr.name);
   }
 };
 
@@ -457,6 +528,9 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
       return;
     case 'SendStmt':
       collectExprNames(stmt.receiver, out);
+      if (stmt.computedMessage) {
+        collectExprNames(stmt.computedMessage, out);
+      }
       if (stmt.resultTarget) {
         out.add(stmt.resultTarget.name);
       }
@@ -582,6 +656,9 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
       return;
     case 'CallStmt':
       collectExprNames(stmt.call, out);
+      if (stmt.resultTarget) {
+        out.add(stmt.resultTarget.name);
+      }
       return;
     case 'SayStmt':
       collectExprNames(stmt.arg, out);
@@ -593,6 +670,113 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
       return;
     case 'ThrowStmt':
       collectExprNames(stmt.value, out);
+      return;
+    case 'PassStmt':
+      if (stmt.message) {
+        out.add(stmt.message);
+      }
+      return;
+    case 'VetoStmt':
+      if (stmt.value) {
+        collectExprNames(stmt.value, out);
+      }
+      return;
+    case 'TryStmt':
+      for (const inner of stmt.body) {
+        collectStmtNames(inner, out);
+      }
+      for (const offer of stmt.offers) {
+        out.add(offer.name);
+        for (const p of offer.params) {
+          out.add(p.name);
+        }
+        for (const inner of offer.body) {
+          collectStmtNames(inner, out);
+        }
+      }
+      for (const clause of stmt.catches) {
+        collectPatternNames(clause.pattern, out);
+        if (clause.guard) {
+          collectExprNames(clause.guard, out);
+        }
+        for (const inner of clause.body) {
+          collectStmtNames(inner, out);
+        }
+      }
+      if (stmt.finallyBody) {
+        for (const inner of stmt.finallyBody) {
+          collectStmtNames(inner, out);
+        }
+      }
+      return;
+    case 'ChooseOfferStmt':
+      out.add(stmt.name);
+      for (const arg of stmt.args) {
+        collectExprNames(arg, out);
+      }
+      return;
+    case 'WaitJoinStmt':
+      if (stmt.resultTarget) {
+        out.add(stmt.resultTarget.name);
+      }
+      for (const inner of stmt.body) {
+        collectStmtNames(inner, out);
+      }
+      return;
+    case 'WaitEventStmt':
+      if (stmt.resultTarget) {
+        out.add(stmt.resultTarget.name);
+      }
+      if (stmt.from) {
+        collectExprNames(stmt.from, out);
+      }
+      for (const param of stmt.event.params) {
+        collectPatternNames(param.pattern, out);
+      }
+      if (stmt.timeout) {
+        collectExprNames(stmt.timeout, out);
+      }
+      if (stmt.guard) {
+        collectExprNames(stmt.guard, out);
+      }
+      return;
+    case 'WaitBlockStmt':
+      if (stmt.resultTarget) {
+        out.add(stmt.resultTarget.name);
+      }
+      for (const branch of stmt.branches) {
+        if (branch.kind === 'WaitEventBranch') {
+          if (branch.from) {
+            collectExprNames(branch.from, out);
+          }
+          for (const param of branch.event.params) {
+            collectPatternNames(param.pattern, out);
+          }
+          if (branch.guard) {
+            collectExprNames(branch.guard, out);
+          }
+        } else {
+          collectExprNames(branch.duration, out);
+        }
+        for (const inner of branch.body) {
+          collectStmtNames(inner, out);
+        }
+      }
+      return;
+    case 'TimeoutBlockStmt':
+      collectExprNames(stmt.duration, out);
+      for (const inner of stmt.body) {
+        collectStmtNames(inner, out);
+      }
+      return;
+    case 'TellBlockStmt':
+      out.add(stmt.grant);
+      for (const line of stmt.lines) {
+        if (line.resultTarget) {
+          out.add(line.resultTarget.name);
+        }
+        collectCallArgsNames(line.args, out);
+      }
   }
 };
 
@@ -628,8 +812,20 @@ export const collectAllIdentifiers = (program: CompactProgram): Set<string> => {
       if (decl.guard) {
         collectExprNames(decl.guard, names);
       }
+      if (decl.modifiers) {
+        for (const mod of decl.modifiers) {
+          if (mod.kind === 'during') {
+            names.add(mod.name);
+          }
+        }
+      }
       for (const stmt of decl.body) {
         collectStmtNames(stmt, names);
+      }
+      if (decl.finallyBody) {
+        for (const stmt of decl.finallyBody) {
+          collectStmtNames(stmt, names);
+        }
       }
     } else if (decl.kind === 'StateDecl' || decl.kind === 'ConstDecl') {
       if (decl.init) {
@@ -664,6 +860,9 @@ export const checkPublicNames = (
           );
         }
       }
+      continue;
+    }
+    if (decl.kind === 'OnDecl' && decl.fallback) {
       continue;
     }
     if (decl.name === '_' || NORTHTALK_RESERVED.has(decl.name)) {
@@ -933,6 +1132,24 @@ const collectExprBindings = (expr: CompactExpr, out: BodyBindings): void => {
       collectExprBindings(expr.pattern, out);
       collectExprBindings(expr.target, out);
       collectExprBindings(expr.replacement, out);
+      return;
+    case 'BinaryBuildExpr':
+      for (const field of expr.fields) {
+        collectExprBindings(field.value, out);
+        if (
+          field.fieldType?.kind === 'BinSizeType' &&
+          field.fieldType.size.kind === 'BinSizeParen'
+        ) {
+          collectExprBindings(field.fieldType.size.expr, out);
+        }
+      }
+      return;
+    case 'CanBeExpr':
+      collectExprBindings(expr.expr, out);
+      return;
+    case 'TargetExpr':
+    case 'PinExpr':
+      return;
   }
 };
 
@@ -971,16 +1188,22 @@ const collectStmtsBindings = (
       case 'AssignStmt':
       case 'AppendStmt':
       case 'PrependStmt':
-        out.assigned.add(stmt.target.root);
+        if (!stmt.target.targetRoot) {
+          out.assigned.add(stmt.target.root);
+        }
         collectTargetExprBindings(stmt.target, out);
         collectExprBindings(stmt.value, out);
         break;
       case 'DeleteStmt':
-        out.assigned.add(stmt.target.root);
+        if (!stmt.target.targetRoot) {
+          out.assigned.add(stmt.target.root);
+        }
         collectTargetExprBindings(stmt.target, out);
         break;
       case 'ReplaceStmt':
-        out.assigned.add(stmt.target.root);
+        if (!stmt.target.targetRoot) {
+          out.assigned.add(stmt.target.root);
+        }
         if (stmt.pattern.kind === 'TextPatternExpr') {
           collectTextPatternCaptures(stmt.pattern, out.declared);
         }
@@ -1007,6 +1230,9 @@ const collectStmtsBindings = (
       case 'AskStmt':
         if (stmt.kind === 'SendStmt') {
           collectExprBindings(stmt.receiver, out);
+          if (stmt.computedMessage) {
+            collectExprBindings(stmt.computedMessage, out);
+          }
         }
         for (const arg of stmt.args) {
           collectExprBindings(arg.expr, out);
@@ -1107,6 +1333,9 @@ const collectStmtsBindings = (
         break;
       case 'CallStmt':
         collectExprBindings(stmt.call, out);
+        if (stmt.resultTarget) {
+          out.assigned.add(stmt.resultTarget.name);
+        }
         break;
       case 'SayStmt':
         collectExprBindings(stmt.arg, out);
@@ -1118,6 +1347,95 @@ const collectStmtsBindings = (
         break;
       case 'ThrowStmt':
         collectExprBindings(stmt.value, out);
+        break;
+      case 'PassStmt':
+        break;
+      case 'VetoStmt':
+        if (stmt.value) {
+          collectExprBindings(stmt.value, out);
+        }
+        break;
+      case 'TryStmt':
+        collectStmtsBindings(stmt.body, out);
+        for (const offer of stmt.offers) {
+          for (const p of offer.params) {
+            out.declared.add(p.name);
+          }
+          collectStmtsBindings(offer.body, out);
+        }
+        for (const clause of stmt.catches) {
+          collectPatternBindings(clause.pattern, out.declared);
+          if (clause.guard) {
+            collectExprBindings(clause.guard, out);
+          }
+          collectStmtsBindings(clause.body, out);
+        }
+        if (stmt.finallyBody) {
+          collectStmtsBindings(stmt.finallyBody, out);
+        }
+        break;
+      case 'ChooseOfferStmt':
+        for (const arg of stmt.args) {
+          collectExprBindings(arg, out);
+        }
+        break;
+      case 'WaitJoinStmt':
+        if (stmt.resultTarget) {
+          out.assigned.add(stmt.resultTarget.name);
+        }
+        collectStmtsBindings(stmt.body, out);
+        break;
+      case 'WaitEventStmt':
+        if (stmt.resultTarget) {
+          out.assigned.add(stmt.resultTarget.name);
+        }
+        if (stmt.from) {
+          collectExprBindings(stmt.from, out);
+        }
+        for (const param of stmt.event.params) {
+          collectPatternBindings(param.pattern, out.declared);
+        }
+        if (stmt.timeout) {
+          collectExprBindings(stmt.timeout, out);
+        }
+        if (stmt.guard) {
+          collectExprBindings(stmt.guard, out);
+        }
+        break;
+      case 'WaitBlockStmt':
+        if (stmt.resultTarget) {
+          out.assigned.add(stmt.resultTarget.name);
+        }
+        for (const branch of stmt.branches) {
+          if (branch.kind === 'WaitEventBranch') {
+            if (branch.from) {
+              collectExprBindings(branch.from, out);
+            }
+            for (const param of branch.event.params) {
+              collectPatternBindings(param.pattern, out.declared);
+            }
+            if (branch.guard) {
+              collectExprBindings(branch.guard, out);
+            }
+          } else {
+            collectExprBindings(branch.duration, out);
+          }
+          collectStmtsBindings(branch.body, out);
+        }
+        break;
+      case 'TimeoutBlockStmt':
+        collectExprBindings(stmt.duration, out);
+        collectStmtsBindings(stmt.body, out);
+        break;
+      case 'TellBlockStmt':
+        for (const line of stmt.lines) {
+          for (const arg of line.args) {
+            collectExprBindings(arg.expr, out);
+          }
+          if (line.resultTarget) {
+            out.assigned.add(line.resultTarget.name);
+          }
+        }
         break;
     }
   }
@@ -1146,6 +1464,8 @@ export const collectBodyBindings = (
 export const collectOnBodyBindings = (
   params: readonly OnParamNode[],
   stmts: readonly CompactStmt[],
+  modifiers?: readonly HandlerModifier[],
+  finallyBody?: readonly CompactStmt[],
 ): BodyBindings => {
   const bindings: BodyBindings = {
     declared: new Set(),
@@ -1157,6 +1477,17 @@ export const collectOnBodyBindings = (
     collectPatternBindings(param.pattern, bindings.declared);
     collectPatternBindings(param.pattern, bindings.params);
   }
+  if (modifiers) {
+    for (const mod of modifiers) {
+      if (mod.kind === 'during') {
+        bindings.declared.add(mod.name);
+        bindings.params.add(mod.name);
+      }
+    }
+  }
   collectStmtsBindings(stmts, bindings);
+  if (finallyBody) {
+    collectStmtsBindings(finallyBody, bindings);
+  }
   return bindings;
 };

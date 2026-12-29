@@ -30,12 +30,14 @@ if (result.ok) {
 }
 ```
 
-## Experimental CLI prototype (Milestones 1–4)
+## Experimental CLI prototype (Milestones 1–5)
 
-Milestones 1–4 together deliver core scripting, Libraries, Shapes, messaging,
-Host Capabilities, pattern matching, comprehensions, chunks, Paths, Text
-Patterns and Units through the TS `northtalk` CLI (`northtalk script.nt [args…]`
-and `northtalk transpile script.nt [-o script.talk]`):
+Milestones 1–5 together deliver full NorthTalk language coverage — core
+scripting, Libraries, Shapes, messaging, Host Capabilities, pattern matching,
+comprehensions, chunks, Paths, Text Patterns, Units, concurrency, structured
+error recovery, Message Path dispatch, and binary patterns — through the TS
+`northtalk` CLI (`northtalk script.nt [args…]` and
+`northtalk transpile script.nt [-o script.talk]`):
 
 - **Declarations, Libraries and visibility:** `//`, `/* … */` and `///` doc
   comments (`--|`), `use { trim as tidy } from text`, public-by-default Library
@@ -104,13 +106,32 @@ and `northtalk transpile script.nt [-o script.talk]`):
     `replace [first]` statements and expressions, captures, splices, modifiers),
     attached/spaced Quantities, compound Units (`m/s^2`, `1/s`), and `as`
     conversions (`speed as km/hr`).
-- **Explicitly rejected (Milestone 5):** semicolons (`;`), non-chunk slice
-  writes (`xs[0:2] = …`, deferred pending specification) and stepped slices,
-  labelled arguments on function calls (`f(1, to: 2)`), spread arguments
-  outside positional `send` (`call h(...xs)`, `f(...xs)`), handler modifiers
-  (`queued`, `dropping`, `replacing`, `deciding`, `during`), `pass`, `veto`,
-  `try` / `catch` / `finally` / `offer` / `recover` / `choose`, `wait for`,
-  Joins and `timeout` blocks.
+- **Concurrency, recovery, Message Path and binary patterns (Milestone 5):**
+  - Joins (`wait all`, `wait first`, `wait each` with optional Result Targets
+    and single suspension at the closing brace), single- and multi-branch event
+    waits (`wait [from sender] for event(pat) [or dur] [where g]`,
+    `wait for { ... | after dur => ... }`), and shared timeouts
+    (`timeout <dur> { ... }` / `with timeout [of] <dur> { ... }`).
+  - Computed sends (`send target.(expr)(args)`), Message Path & fallback
+    dispatch (`on any message(msg)`), Handler modifiers (`queued`, `dropping`,
+    `replacing`, `deciding`, `during <name>`), Handler-level `finally`, `pass`
+    (shorthand and explicit), `veto [expr]`, `tell grant { ... }` blocks, and
+    `the target` (read and `set the target.prop = v`).
+  - Structured error recovery: `try`, `offer <name>(params)`, `recover [pat] [where g]`
+    (`catch ... before unwind`), `choose [offer] <name>[(args)]`, `catch`, and
+    `finally`.
+  - Binary patterns and builders (`<< ... >>` with integer types, endianness,
+    dynamic/pinned/parenthesised byte & bit sizes, `as text`, and `...rest`),
+    `[element ...]` Host Object Element References, `can be`, `contains`,
+    `begins with`, `ends with`, `comes before`, `comes after`, `not in`, and
+    `ignoring case` on comparisons.
+  - Complete [`spec/data/grammar.ebnf` Coverage Matrix](GRAMMAR.md#grammar-coverage-matrix-specdatagrammarebnf)
+    and verified port of `impl/ts/examples/webhooks/rules.talk`.
+- **Explicitly rejected:** semicolons (`;`), non-chunk slice writes
+  (`xs[0:2] = …`, deferred pending specification) and stepped slices, labelled
+  arguments on function calls (`f(1, to: 2)`), spread arguments outside
+  positional `send` (`call h(...xs)`, `f(...xs)`), suspending `wait` inside
+  expressions, and bare `pass` outside an `on` handler.
 - **Safety bounds:** input byte size, token count, nesting depth, AST node
   count, output byte size and output expansion ratio are bounded before runtime
   Fuel is available. User expressions are never evaluated during translation.
@@ -179,7 +200,11 @@ Host Object writes, `examples/http/hello.talk`, and
 [`tests/milestone4.test.ts`](tests/milestone4.test.ts) (`match`/`let`,
 comprehensions/`collecting`, chunk padding/slices/nested writes, Paths/Path
 patterns, Text Patterns/`replace`, Units/`as`, and prototype zero-based
-helpers):
+helpers), and [`tests/milestone5.test.ts`](tests/milestone5.test.ts) (Joins,
+event waits, timeouts, computed sends, Message Path/`on any message`/modifiers,
+`pass`/`veto`/`tell` blocks/`the target`, structured error recovery, binary
+patterns/builders, save/restore across suspension, preemption, limits, and the
+mixed-source `impl/ts/examples/webhooks/rules.talk` port):
 
 | Fixture | Handwritten Fuel | Generated Fuel | Overhead | TS vs Zig (same generated source) |
 | --- | ---: | ---: | ---: | --- |
@@ -195,6 +220,7 @@ helpers):
 | `comprehension-and-collecting` (M4) | 206 | 208 | +2 (+1.0%) | Exact Trace & Fuel match |
 | `match-and-let` (M4) | 111 | 116 | +5 (+4.5%) | Exact Trace & Fuel match |
 | `chunk-slices-and-nested-writes` (M4) | 97 | 159 | +62 (+63.9%) | Exact Trace & Fuel match |
+| `webhooks/rules` 6-step scenario (M5) | 1175 | 1167 | -8 (-0.7%) | Exact Trace, Fuel, alloc (1585) & state (104) match |
 
 Low-budget `fuelPerRun` tests confirm exact TS/Zig Trace and Fuel parity on
 Limit Faults while documenting that dynamic indexing/slicing can hit a tight

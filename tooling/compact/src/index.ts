@@ -225,6 +225,12 @@ export {
   type TokenKind,
 } from './lexer';
 export type {
+  BinaryBuildExpr,
+  BinaryFieldType,
+  BinaryPattern,
+  BinaryPatternField,
+  BinarySizeExpr,
+  CatchClause,
   ChunkKind,
   CollectingClause,
   CompactDecl,
@@ -234,9 +240,14 @@ export type {
   CompactShapeExpr,
   CompactStmt,
   DocCommentLine,
+  HandlerModifier,
+  OfferClause,
   PathSegmentNode,
+  TellOpLine,
   TextPatternAtom,
   TextPatternExpr,
+  WaitBlockBranch,
+  WaitEventPattern,
 } from './ast';
 export type {
   CompactDiagnostic,

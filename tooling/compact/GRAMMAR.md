@@ -1,14 +1,16 @@
-# NorthTalk Compact Grammar (Milestone 4 Prototype)
+# NorthTalk Compact Grammar (Complete Prototype — Milestones 1–5)
 
 This document specifies the lexical rules, syntax productions, operator
-precedence, semantic contracts, translation rules and positive/negative examples
-for the Milestone 1–4 experimental prototype subset of NorthTalk Compact
-(`.nt`). Shared runtime semantics live in the
-[NorthTalk Spec](../../spec/README.md#chapters).
+precedence, semantic contracts, translation rules, complete `spec/data/grammar.ebnf`
+coverage matrix, translation barriers, and positive/negative examples for the
+experimental NorthTalk Compact (`.nt`) transpiler. Shared runtime semantics
+live in the [NorthTalk Spec](../../spec/README.md#chapters).
 
-Constructs planned for Milestone 5 are listed in [Deferred syntax](#deferred-syntax)
-and rejected explicitly at their authored span with `unsupported syntax` and no
-partial output.
+Remaining explicitly unsupported forms (semicolons, non-chunk slice writes,
+stepped slices, `wait` inside expressions, labelled function calls, spread
+outside positional `send`, bare `pass` outside handlers) are listed in
+[Unsupported syntax](#unsupported-syntax) and rejected at their authored span
+with `unsupported syntax` and no partial output.
 
 ## Lexical structure
 
@@ -19,12 +21,14 @@ are 1-based line and 1-based Unicode scalar column (a tab counts as 1).
 
 ```ebnf
 Token          ::= Ident | Number | Unit | String | RawText | Template
-                 | PathLiteral | TextPattern | Punctuator | LineBreak
+                 | PathLiteral | TextPattern | BinaryOpen | BinaryClose
+                 | Punctuator | LineBreak
 Ident          ::= [A-Za-z_] [A-Za-z0-9_]*
 Number         ::= [0-9]+ ( '.' [0-9]+ )? | '0x' [0-9A-Fa-f]+
 Unit           ::= ( '1/' UnitFactor | UnitFactor ) ( ( '*' | '/' ) UnitFactor )*
                    /* immediately after Number with optional spaces/tabs,
-                      or compound Unit after `as`, matching spec/data/units.toml */
+                      or compound Unit after `as`, matching spec/data/units.toml;
+                      suppressed inside `<< ... >>` so `4 bytes` / `8 bits` parse as binary sizes */
 UnitFactor     ::= UnitName ( '^' [1-9] [0-9]* )?
 UnitName       ::= [A-Za-z]+
 PathLiteral    ::= '/' ( PathSegment ( '/' PathSegment )* )?
@@ -34,6 +38,8 @@ PathSegment    ::= [A-Za-z_] [A-Za-z0-9_]* | '-'? [0-9]+ | DoubleString
 TextPattern    ::= '<' ( PatAlt ( ',' PatAlt )* )? '>'
                    /* `<` opens a Text Pattern in operand position only;
                       `<` compares in operator position */
+BinaryOpen     ::= '<<'  /* in operand/pattern position; nesting is forbidden */
+BinaryClose    ::= '>>'  /* closes an open BinaryOpen */
 SingleString   ::= "'" ( SingleChar | TextEscape )* "'"
 DoubleString   ::= '"' ( DoubleChar | TextEscape )* '"'
 RawText        ::= QuoteFence RawChar* QuoteFence
@@ -44,10 +50,10 @@ LineComment    ::= '//' [^#xA#xD]*
 DocComment     ::= '///' [^#xA#xD]*
 BlockComment   ::= '/*' ( [^*] | '*' [^/] )* '*/'
 Punctuator     ::= '...' | '..' | '??' | '?.' | '=>' | '**' | '==' | '!='
-                 | '<=' | '>=' | '&&' | '||' | '+=' | '-=' | '*=' | '/='
-                 | '+' | '-' | '*' | '/' | '%' | '&' | '=' | '<' | '>' | '!'
-                 | '|' | '^' | '?' | ':' | '.' | ',' | '(' | ')' | '[' | ']'
-                 | '{' | '}'
+                 | '<=' | '>=' | '<<' | '>>' | '&&' | '||' | '+=' | '-='
+                 | '*=' | '/=' | '+' | '-' | '*' | '/' | '%' | '&' | '='
+                 | '<' | '>' | '!' | '|' | '^' | '?' | ':' | '.' | ','
+                 | '(' | ')' | '[' | ']' | '{' | '}'
 LineBreak      ::= #xD #xA | #xA | #xD
 ```
 
@@ -76,7 +82,7 @@ LineBreak      ::= #xD #xA | #xA | #xD
 - Inside a declaration, branch, loop or block Lambda `{ ... }`, line breaks
   terminate statements.
 
-## Milestone 4 grammar
+## Complete grammar (Milestones 1–5)
 
 ```ebnf
 Program        ::= NL* ( Declaration ( NL+ Declaration )* )? NL* EOF
@@ -101,7 +107,11 @@ ShapeAtom      ::= 'optional' ShapeAtom
                  | 'civil' 'date' | Unit | Ident
 ShapeField     ::= ( Ident | String ) '?'? ':' ShapeExpr
 
-OnDecl         ::= 'on' Ident '(' OnParamList? ')' ( 'where' Expr )? Block
+OnDecl         ::= 'on' ( 'any' 'message' '(' OnParam ')' | Ident '(' OnParamList? ')' )
+                   ( 'where' Expr )? HandlerModifier* Block ( 'finally' Block )?
+HandlerModifier ::= ','? ( 'queued' | 'dropping' | 'replacing' | 'deciding' | 'during' Ident )
+                   /* Core load rules enforce: at most one of `queued`/`dropping`/`replacing`,
+                      `queued` cannot combine with `deciding`, and `during` is valid only on `on error`. */
 OnParamList    ::= OnParam ( ( ',' OnParam )* | ( ',' Label OnParam )+ ) ','?
 OnParam        ::= Pattern ( ':' ParamShapeRef )?
 Pattern        ::= PatternAtom ( 'as' Ident )?
@@ -109,9 +119,18 @@ PatternAtom    ::= '_' | '^' Ident | Ident
                  | Number | '-' Number | String | 'true' | 'false' | 'nothing'
                  | PathLiteral ( 'is' Pattern )?
                  | TextPattern
+                 | BinaryPattern
                  | '[' ( Pattern ( ',' Pattern )* ( ',' '...' Ident? )? | '...' Ident? ) ','? ']'
                  | '{' ( MapPatField ( ',' MapPatField )* )? ','? '}'
 MapPatField    ::= ( Ident | String ) ':' Pattern | Ident
+
+BinaryPattern  ::= '<<' ( BinPatField ( ',' BinPatField )* )? '>>'
+BinPatField    ::= '...' Ident? ( 'as' 'text' )? | Number | String | ( Ident | '_' ) ':' BinFieldType
+BinFieldType   ::= IntType ( 'little' | 'big' )? | BinSize BinSizeUnit ( 'as' 'text' )?
+IntType        ::= 'int8' | 'int16' | 'int32' | 'int64' | 'uint8' | 'uint16' | 'uint32' | 'uint64'
+BinSize        ::= Number | '^' Ident | Ident | '(' Expr ')'
+BinSizeUnit    ::= 'bit' | 'bits' | 'byte' | 'bytes'
+BinaryBuild    ::= '<<' ( Expr ( 'as' BinFieldType )? ( ',' Expr ( 'as' BinFieldType )? )* )? '>>'
 
 FnDecl         ::= 'fn' Ident '(' FnParamList? ')' Block
 FnParamList    ::= FnParam ( ',' FnParam )* ','?
@@ -126,6 +145,10 @@ Block          ::= '{' NL* ( Statement ( NL+ Statement )* )? NL* '}'
 Statement      ::= IfStmt
                  | MatchStmt
                  | LetStmt
+                 | TryStmt
+                 | ChooseOfferStmt
+                 | PassStmt
+                 | VetoStmt
                  | ReplaceStmt
                  | ForStmt
                  | WhileStmt
@@ -141,26 +164,50 @@ Statement      ::= IfStmt
                  | ThrowStmt
                  | SayStmt
                  | SetStmt
+                 | WaitJoinStmt
+                 | WaitEventStmt
+                 | WaitBlockStmt
+                 | TimeoutBlockStmt
                  | WaitStmt
                  | CommandCallStmt
                  | SendStmt
                  | AskStmt
+                 | TellBlockStmt
                  | TellStmt
                  | AssignStmt
                  | CallStmt
 
+TryStmt        ::= 'try' Block OfferClause* CatchClause* ( 'finally' Block )?
+OfferClause    ::= 'offer' Ident ( '(' ( Ident ( ',' Ident )* ','? )? ')' )? Block
+CatchClause    ::= ( 'recover' | 'catch' ) Pattern? ( 'where' Expr )? Block
+ChooseOfferStmt ::= 'choose' 'offer'? Ident ( '(' ( Expr ( ',' Expr )* ','? )? ')' )?
+PassStmt       ::= 'pass' ( 'any' 'message' | Ident Label* )?
+VetoStmt       ::= 'veto' Expr?
+
+WaitJoinStmt   ::= ( Ident '=' )? 'wait' ( 'all' | 'first' 'of'? | 'each' 'of'? ) Block
+WaitEventStmt  ::= ( Ident '=' )? 'wait' ( 'from' Expr )? 'for' WaitEvent ( 'or' Expr )? ( 'where' Expr )?
+WaitBlockStmt  ::= ( Ident '=' )? 'wait' 'for' '{' NL* ( WaitBranch ( NL+ WaitBranch )* )? NL* '}'
+WaitBranch     ::= ( 'from' Expr ':' )? WaitEvent ( 'where' Expr )? '=>' ( Block | Statement )
+                 | 'after' Expr '=>' ( Block | Statement )
+WaitEvent      ::= Ident '(' WaitEventParamList? ')'
+WaitEventParamList ::= Pattern ( ( ',' Pattern )* | ( ',' Label Pattern )+ ) ','?
+TimeoutBlockStmt ::= ( 'timeout' | 'with' 'timeout' 'of'? ) Expr Block
+
+TellBlockStmt  ::= 'tell' Ident '{' NL* ( TellOpLine ( NL+ TellOpLine )* )? NL* '}'
+TellOpLine     ::= ( Ident '=' )? 'wait'? Ident '(' CallArgList? ')'
+
 LetStmt        ::= 'let' Pattern '=' Expr
 MatchStmt      ::= 'match' Expr ( 'ignoring' 'case' )? '{' NL* ( MatchArm ( NL+ MatchArm )* )? NL* '}'
 MatchArm       ::= ( 'contains' TextPattern | Pattern ) ( 'where' Expr )? '=>' ( Block | Statement )
-ReplaceStmt    ::= 'replace' 'first'? Expr 'in' Target 'with' Expr
+ReplaceStmt    ::= 'replace' 'first'? Expr 'in' Target 'with' Expr ( 'ignoring' 'case' )?
 
 SetStmt        ::= 'set' SetTarget '=' Expr
-SetTarget      ::= Ident ( '.' Ident | '[' Expr ']' | SetChunkBracket )+
+SetTarget      ::= ( 'the' 'target' | Ident ) ( '.' Ident | '[' Expr ']' | SetChunkBracket )+
 SetChunkBracket ::= '[' ChunkKind Expr ( 'delimited' 'by' Expr )? ']'
                    /* chunk slices are rejected in `set` targets */
 WaitStmt       ::= 'wait' Expr
 CommandCallStmt ::= ( Ident '=' )? 'wait'? 'call' Ident '(' CallArgList? ')'
-SendStmt       ::= ( Ident '=' )? 'wait'? 'send' SendReceiver '.' Ident '(' SendArgList? ')'
+SendStmt       ::= ( Ident '=' )? 'wait'? 'send' SendReceiver '.' ( Ident | '(' Expr ')' ) '(' SendArgList? ')'
 SendReceiver   ::= Primary ( '.' Ident | '[' Expr ']' | '(' ExprList? ')' )*
 AskStmt        ::= ( Ident '=' )? 'wait'? 'ask' Ident '.' Ident '(' CallArgList? ')'
 TellStmt       ::= 'tell' Ident '.' Ident '(' CallArgList? ')'
@@ -191,9 +238,10 @@ AssignStmt     ::= Target AssignOp Expr
 AssignOp       ::= '=' | '+=' | '-=' | '*=' | '/='
 Target         ::= Ident ( '.' Ident | '[' Expr ']' | ChunkBracket )* ( 'at' PathExprOrName )?
 ChunkBracket   ::= '[' ChunkKind ( Expr | Expr? ':' Expr? ) ( 'delimited' 'by' Expr )? ']'
-ChunkKind      ::= 'character' | 'word' | 'line' | 'item' | 'byte' | 'code' 'point'
+ChunkKind      ::= 'character' | 'word' | 'line' | 'item' | 'byte' | 'code' 'point' | 'element'
 Comprehension  ::= '[' Expr 'for' ( Ident ',' )? ForBinding 'in' Expr ( 'by' Expr )? ( 'if' Expr )? ']'
-CallStmt       ::= CallExpr
+CallStmt       ::= ( Ident '=' )? CallExpr ( 'and' 'wait' )?
+                   /* `Ident '='` targets a `CallStmt` when followed by `and wait`; without `and wait`, `Ident '=' CallExpr` parses as `AssignStmt`. */
 ```
 
 ### Expressions and precedence (lowest to highest)
@@ -205,8 +253,8 @@ CallStmt       ::= CallExpr
 | 2 | `??` | left | `otherwise` |
 | 3 | `\|\|` | left | `or` |
 | 4 | `&&` | left | `and` |
-| 5 | `==`, `!=` | left (grouped in `.talk` if chained) | `=`, `<>` |
-| 6 | `<`, `<=`, `>`, `>=`, `in`, `is`, `is not`, `matches [ignoring case]` | left (grouped in `.talk` if chained) | `<`, `<=`, `>`, `>=`, `is in`, `is a`, `is not a`, `matches [ignoring case]` |
+| 5 | `==`, `!=` (with optional `ignoring case`) | left (grouped in `.talk` if chained) | `=`, `<>` `[ignoring case]` |
+| 6 | `<`, `<=`, `>`, `>=`, `in`, `not in`, `contains`, `begins with`, `ends with`, `comes before`, `comes after` (all with optional `ignoring case`), `is [not]`, `can be [a/an]`, `matches [ignoring case]` | left (grouped in `.talk` if chained) | `<`, `<=`, `>`, `>=`, `is [not] in`, `contains`, `begins with`, `ends with`, `comes before/after`, `is [not] a`, `can be a`, `matches` |
 | 7 | `&` | left | `&` |
 | 8 | `..` | non-associative | `..` |
 | 9 | `+`, `-` | left | `+`, `-` |
@@ -216,8 +264,8 @@ CallStmt       ::= CallExpr
 | 13 | unary `!` | prefix | `not` (parenthesised inside comparisons/arithmetic) |
 | 14 | `x as Kind`, `x as Unit` | postfix | `x as Kind`, `x as Unit` |
 | 15 | `x at p` | left | `x at p` (parenthesised inside call/send/ask/tell args) |
-| 16 | `x[i]`, `x[a:b]`, `x[chunk …]`, `x.k`, `x?.k`, `f(a, …)` | postfix | receiver-kind read/slice, chunk read/slice, `x's k`, `the optional k of x`, `f(a, …)` |
-| 17 | literals, `/path`, `<pattern>`, `name`, `[… , ...xs]`, `[e for …]`, `{… , ...m}`, `ask g.op(…)`, `(e)` | primary | same, with string re-encoding, `repeat … collecting` lowering, and immediate `ask` preservation of `it` |
+| 16 | `x[i]`, `x[a:b]`, `x[chunk …]`, `x[element …]`, `x.k`, `x?.k`, `f(a, …)` | postfix | receiver-kind read/slice, chunk/element read/slice, `x's k`, `the optional k of x`, `f(a, …)` |
+| 17 | literals, `the target`, `/path`, `<pattern>`, `<<binary>>`, `name`, `[… , ...xs]`, `[e for …]`, `{… , ...m}`, `ask g.op(…)`, `(e)` | primary | same, with string re-encoding, `repeat … collecting` lowering, and immediate `ask` preservation of `it` |
 
 Notes on precedence and grouping:
 
@@ -533,9 +581,80 @@ Notes on precedence and grouping:
 - `append e to t` / `prepend e to t` (with optional `...`) → `put [...]<e> after/before <t>`.
 - `delete t` → `delete <t>` (with ancestor existence checks on multi-level targets).
 
-## Deferred syntax
+## Grammar coverage matrix (`spec/data/grammar.ebnf`)
 
-Milestone 4 explicitly detects and rejects with `unsupported syntax` (returning
+Every section and production of [`spec/data/grammar.ebnf`](../../spec/data/grammar.ebnf) maps to Compact as follows:
+
+| Spec section & production | Compact syntax | Translation to `.talk` | Source | Tests (positive / negative) |
+| --- | --- | --- | --- | --- |
+| `tokens`: `Word`, `Name`, `Number`, `Text`, `QuotedText`, `RawText`, `StaticBacktick`, `InterpolatedText`, `TextEscape`, `LineContinuation`, `InterpolationHole` | Identifiers, decimal/hex numbers, `'...'`, `"..."`, `"""..."""`, `` `...${...}...` ``, `//`, `/*...*/`, `///` | Re-encoded `.talk` literals, backtick escapes, `--|` docs; reserved locals renamed (`_nt_*`) | [`lexer.ts`](src/lexer.ts), [`names.ts`](src/names.ts), [`emitter.ts`](src/emitter.ts) | [`transpile.test.ts`](tests/transpile.test.ts), [`format.test.ts`](tests/format.test.ts) |
+| `tokens`: `PathLiteral`, `PathSegment`, `PatternOpen`/`Close`, `BinaryOpen`/`>>` | `/a/1/${i}/${...r}`, `<...>`, `<<...>>` (modal in operand/pattern position) | Direct `.talk` `/path`, `<pattern>`, `<<binary>>`; `<<` suppresses Unit lexing inside | [`lexer.ts`](src/lexer.ts), [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | [`milestone4.test.ts`](tests/milestone4.test.ts), [`milestone5.test.ts`](tests/milestone5.test.ts) |
+| `units`: `Unit`, `UnitFactor`, `UnitName` | Attached (`500ms`) or spaced (`9.81 m/s^2`, `5 1/s`) quantities and `as Unit` | `<num> <unit>` and `as <unit>` validated against `spec/data/units.toml` | [`units.ts`](src/units.ts), [`lexer.ts`](src/lexer.ts), [`parser.ts`](src/parser.ts) | [`transpile.test.ts`](tests/transpile.test.ts), [`milestone4.test.ts`](tests/milestone4.test.ts) |
+| `source`: `Source`, `Declaration`, `ScriptVariable`, `Constant`, `ShapeDecl`, `ShapeExpr`, `ShapeTerm`, `ShapeMap`, `ShapeField`, `Use`, `UseItem`, `Function`, `Parameter` | `state`, `const`, `shape T = ...`, `use { a as b } from lib`, `private`, `fn f(a: T, b = d) { ... }` | `script variable`, `constant`, `shape T is ...`, `use ... from ...`, `private`, `function ... end` | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | [`milestone2.test.ts`](tests/milestone2.test.ts), [`milestone3.test.ts`](tests/milestone3.test.ts) |
+| `source`: `Entry` (Session prompt) | `transpileExpression(expr, { localRenames })` (expressions); `transpile(src)` (declarations/statements) | Wrapped expression body ending in `return <expr>`; full Script declarations/statements lower via `transpile` | [`index.ts`](src/index.ts) | Pos: [`format.test.ts`](tests/format.test.ts), [`debug-compact.test.ts`](../stack/tests/debug-compact.test.ts); Neg: [`transpile.test.ts`](tests/transpile.test.ts) |
+| `handlers`: `Handler`, `HandlerHead`, `FallbackHead`, `HeadParam`, `Label`, `Suffix`, `Guard`, `MessageName` | `on name(p: T, lbl q) where g queued { ... } finally { ... }`, `on any message(msg) deciding { ... }`, `on error(err) during m { ... }` | `on [any message \| name] ... [where g][, suffix]*\n...\n[finally\n...]\nend ...` (Core enforces modifier combinations) | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos: [`milestone3.test.ts`](tests/milestone3.test.ts), [`milestone5.test.ts`](tests/milestone5.test.ts); Neg: [`transpile.test.ts`](tests/transpile.test.ts), [`milestone5.test.ts`](tests/milestone5.test.ts) (`deciding` suspension) |
+| `statements`: `Put`, `Add`, `Subtract`, `Multiply`, `Divide`, `Delete`, `Container` | `=`, `+=`, `-=`, `*=`, `/=`, `append [...] v to t`, `prepend [...] v to t`, `delete t` (Containers: `x`, `x.k`, `x[i]`, `x[chunk]`, `x at p`) | `put ... into/after/before`, `add`/`subtract`/`multiply`/`divide`, `delete` (atomic multi-level rebuild; single root store) | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone2.test.ts`](tests/milestone2.test.ts) (OOB/Range/write failure), [`milestone4.test.ts`](tests/milestone4.test.ts) (empty path delete) |
+| `statements`: `Let`, `Set`, `PropertyTarget`, `Replace` | `let pat = e`, `set [the target \| obj]... = v`, `replace [first] p in t with r [ignoring case]` | `let pat be e`, `set ... to v`, `replace [first] p in t with r [ignoring case]` | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone3.test.ts`](tests/milestone3.test.ts), [`milestone4.test.ts`](tests/milestone4.test.ts) (`set` with `at`, `let` no-match), [`milestone5.test.ts`](tests/milestone5.test.ts) |
+| `statements`: `Send`, `Ask`, `Tell`, `CommandCall`, `CommandPhrase`, `CallStatement`, `ResultTarget`, `AndWait` | `[r =] [wait] send recv.(msg\|(e))(args)`, `[r =] [wait] ask g.op(args)`, `tell g.op(args)`, `[r =] [wait] call h(args)`, `[r =] f(args) [and wait]`, `say(e)` | `send [to] ...`, `ask g (for\|to) op ...`, `tell g to op ...`, `h ...`, `f(...) [into r] [and wait]`, `say ...` | [`parser.ts`](src/parser.ts), [`manifest.ts`](src/manifest.ts), [`emitter.ts`](src/emitter.ts) | Pos: [`milestone3.test.ts`](tests/milestone3.test.ts), [`milestone5.test.ts`](tests/milestone5.test.ts) (incl. `f() and wait`); Neg: [`transpile.test.ts`](tests/transpile.test.ts), [`milestone3.test.ts`](tests/milestone3.test.ts) |
+| `statements`: `Return`, `Veto`, `Pass`, `Exit`, `Next`, `Throw`, `ChooseOffer` | `return [e]`, `veto [e]`, `pass [any message \| name labels...]`, `break`, `continue`, `throw e`, `choose [offer] name[(args)]` | `return`, `veto`, `pass ...` (shorthand fills enclosing handler), `exit repeat`, `next repeat`, `throw`, `choose offer name(...)` | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos: [`milestone2.test.ts`](tests/milestone2.test.ts), [`milestone5.test.ts`](tests/milestone5.test.ts); Neg: [`transpile.test.ts`](tests/transpile.test.ts) (reserved `pass`/`choose` names) |
+| `blocks`: `If`, `Repeat`, `Counting`, `Collecting` | `if ... else if ... else`, `for [i,] b in iter [by step]`, `while`, `until`, `repeat n`, `loop`, `counting n`, `collecting e into t` | `if ... end if`, `repeat ... end repeat` (with hoisted pre-test / `counting` / `collecting`) | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone2.test.ts`](tests/milestone2.test.ts) (strict bools), [`milestone4.test.ts`](tests/milestone4.test.ts) (partial-error collecting) |
+| `blocks`: `Match`, `When` | `match subj [ignoring case] { [contains] pat [where g] => body }` | `match ... when ... then ... else ... end match` | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone4.test.ts`](tests/milestone4.test.ts) (non-TextPattern `contains`, guard isolation) |
+| `blocks`: `Try`, `OfferClause`, `CatchClause`, `RecoveryMarker`, `FinallyClause` | `try { ... } offer name(p) { ... } recover [pat] [where g] { ... } catch [pat] [where g] { ... } finally { ... }` | `try ... offer ... catch ... before unwind ... catch ... finally ... end try` | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone5.test.ts`](tests/milestone5.test.ts) (recovery policy restrictions), [`transpile.test.ts`](tests/transpile.test.ts) (clause order, reserved offer names) |
+| `blocks`: `Wait`, `Join`, `WaitBlock`, `WaitBranch`, `Event`, `Timeout`, `TellBlock`, `OperationLine`, `TimeoutBlock` | `[r =] wait all\|first\|each { ... }`, `[r =] wait [from s] for ev(...) [or d] [where g]`, `[r =] wait for { [from s:] ev(...) [where g] => ... \| after d => ... }`, `timeout d { ... }` / `with timeout [of] d { ... }`, `tell g { [r =] [wait] op(...) }` | `wait for all\|first of\|each of ... end wait`, `wait [from s] for ...`, `wait for ... when ... after ... end wait` (branch-entry `put it into r`), `with timeout of d ... end timeout`, `tell g ... end tell` | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone5.test.ts`](tests/milestone5.test.ts) (`empty join`, timeouts, branch-entry `r`), [`transpile.test.ts`](tests/transpile.test.ts) (malformed wait/tell, reserved event names) |
+| `expressions`: `Lambda`, `IfExpression`, `Default`, `Or`, `And`, `Not`, `Comparison`, `Comparator`, `Ordering`, `IgnoringCase`, `Concat`, `Range`, `Additive`, `Multiplicative`, `Unary`, `Power`, `Conversion`, `PathAccess` | `(a) => e`, `c ? a : b`, `??`, `\|\|`, `&&`, `!`, `==`/`!=`/`<`/`<=`/`>`/`>=`, `in`/`not in`, `contains`, `begins with`, `ends with`, `comes before`/`after` (+ `ignoring case`), `is [not]`, `can be`, `matches`, `&`, `..`, `+`/`-`/`*`/`/`/`%`/`div`/`**`, `as`, `at` | Direct `.talk` operators with precedence grouping, lazy short-circuit hoisting, `at` call-arg parenthesisation | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone2.test.ts`](tests/milestone2.test.ts), [`milestone4.test.ts`](tests/milestone4.test.ts), [`milestone5.test.ts`](tests/milestone5.test.ts) |
+| `operands`: `Postfix`, `Primary`, `AskExpression`, `Chunk`, `ObjectElement`, `OptionalKey`, `The` (`optional`, `target`, ordinal, `number of elements`, `Key`), `MatchSearch`, `EveryHead` + `Whose`, `List`, `Map` | `x[i]`, `x[a:b]`, `x[chunk ...]`, `x[element ...]`, `x.k`, `x?.k`, `the target`, `ask g.op(...)`, `every match of ...`, `replace ...`, `[e for ... if ...]` (replaces `every ... whose`), `[...]`, `{...}` | Zero-based index/slice/chunk/element lowering, `the optional k of x`, `the target`, `it`-preserving IIFE for embedded `ask`, `repeat ... collecting` for comprehensions | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone2.test.ts`](tests/milestone2.test.ts), [`milestone3.test.ts`](tests/milestone3.test.ts), [`milestone4.test.ts`](tests/milestone4.test.ts), [`milestone5.test.ts`](tests/milestone5.test.ts) |
+| `patterns`: `Pattern`, `ListPattern`, `MapPattern`, `PathPattern`, `Pin`, `Literal`, `_`, `Name` | `pat as alias`, `[a, ...rest]`, `{k, a: p}`, `/p is pat`, `^pin`, literals, `_`, `name` | Direct `.talk` patterns with local renaming hygiene | [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone3.test.ts`](tests/milestone3.test.ts), [`milestone4.test.ts`](tests/milestone4.test.ts) |
+| `text-patterns`: `TextPattern`, `Alternation`, `Element`, `Atom`, `PatternGroup`, `PatternSplice`, `Capture`, `Anchor`, `PatternClass`, `Repetition`, `PatternKeyword` | `<...>` with all keywords, classes, anchors, repetitions, groups, captures, `${expr}` splices, and modifiers | Direct `.talk` `<...>` with source-order splice hoisting and reserved Capture rejection | [`lexer.ts`](src/lexer.ts), [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos & Neg: [`milestone4.test.ts`](tests/milestone4.test.ts) (reserved Capture names, nested `<...>`) |
+| `binary-patterns`: `BinaryPattern`, `Field`, `FieldType`, `IntegerType`, `ByteOrder`, `Size`, `SizeUnit`, `AsText`, `BinaryBuild`, `BuildField` | `<< 0x02, x: uint16 little, b: len bytes as text, ...rest >>`, `<< 1 as uint8, val as (^n * 2) bytes >>`, nested `<< 1, << 2, 3 >> >>` | Direct `.talk` `<< ... >>` with left-to-right byte-aligned prefix validation, parenthesised build sizes, and `as-in-build` disambiguation | [`lexer.ts`](src/lexer.ts), [`parser.ts`](src/parser.ts), [`emitter.ts`](src/emitter.ts) | Pos: [`milestone5.test.ts`](tests/milestone5.test.ts); Neg: [`transpile.test.ts`](tests/transpile.test.ts) (malformed fields, nested pattern) |
+
+## Translation barriers and measurements
+
+Documented barriers encountered while translating Compact to `.talk` without
+changing the Core grammars or conformance baseline:
+
+1. **Non-chunk slice writes (`xs[a:b] = v`):** Remain explicitly rejected with
+   `unsupported syntax` pending a slice-write specification, because `.talk`
+   raises `out of range` on reversed/empty write ranges (`2..1`) and padding vs
+   clipping differs across `list`, `text`, and `bytes`. Explicit chunk slice
+   writes (`s[word 1:4] = v`) are supported.
+2. **Host Object `element` range slices (`box[element 0:2]`):** NorthTalk's
+   `ObjectElement` production (`element idx of obj`) accepts a number or text
+   name (not a Range). Compact lowers `box[element a:b]` to
+   `items (s+1)..e of (the elements of box)` after clamping bounds against
+   `the length of (the elements of box)`, giving identical end-exclusive slice
+   semantics across both TS and Zig WASM Cores.
+3. **`tell` blocks with dynamic expressions (`tell grant { op(xs[i]) }`):**
+   NorthTalk's `tell <grant> ... end tell` grammar permits only `OperationLine`
+   statements inside the block (no `put` temporaries). When every line is pure,
+   Compact emits a single native `tell <grant> ... end tell`; when a line needs
+   preparatory hoisting or pre-suspension temp clearing, Compact emits the prep
+   before a per-line `tell <grant> ... end tell` (since Core lowers `TellBlock`
+   straight to its line sequence with identical `tell`/`ask` checking).
+4. **Guard and binary pattern inline expressions:** NorthTalk evaluates `where`
+   Guards and `BinaryPattern` `(...)` size expressions inline without statement
+   blocks, so Compact rejects slices, `ask` expressions, comprehensions, and
+   dynamic subscripts requiring statement-level temporaries inside those
+   positions with `unsupported syntax`.
+5. **Suspension-time temporary hygiene:** Before any suspending statement
+   (`wait`, `wait send`, `wait ask`, `wait call`, `wait all`/`first`/`each`,
+   `wait for`, `wait from`), Compact clears unused synthetic `_nt_*`
+   temporaries to `nothing` so suspended Saves do not retain stale intermediate
+   containers, while omitting per-member clears inside Joins to preserve single
+   suspension at the closing brace.
+6. **Representative port regression check (`impl/ts/examples/webhooks/rules.talk`):**
+   Replaying the full 6-step webhook scenario (ignored event, 202 delivery, 500
+   rejection, refused + 1 s retry + 200 delivery, 2 s `maxPendingMs` timeout
+   abort, and client cancel abort) against both `rules.talk` and the Compact
+   port `rules.nt` on both TS and Zig WASM Cores shows **zero regressions**:
+   - `rules.talk`: `1175` Fuel, `1585` alloc, `104` persistent state, `2693 B` save
+   - `rules.nt`: `1167` Fuel (`-8` / `-0.7%`), `1585` alloc (`+0`), `104`
+     persistent state (`+0`), `2371 B` save (`-322 B`)
+   - Exact bit-for-bit parity between TS and Zig WASM on Trace, Fuel, alloc,
+     aborted fetches, recorded events, and final Script Variables.
+
+## Unsupported syntax
+
+Compact explicitly detects and rejects with `unsupported syntax` (returning
 no partial output):
 
 - Semicolons (`;`)
@@ -543,9 +662,10 @@ no partial output):
   stepped slices (`xs[0:2:1]`)
 - Labelled arguments on function calls (`f(1, to: 2)`) and spread arguments
   outside positional `send` (`call h(...xs)`, `f(...xs)`)
-- Handler modifiers (`queued`, `dropping`, `replacing`, `deciding`, `during`),
-  `pass`, `veto`, `try` / `catch` / `finally` / `offer` / `recover` / `choose`,
-  `wait for`, Joins, and `timeout` blocks — Milestone 5
+- Suspending `wait` calls inside expressions (`say(wait ask clock.now())`)
+- Bare `pass` outside an `on` handler (`fn helper() { pass }`)
+- Statement-requiring expressions (slices, `ask`, comprehensions, dynamic
+  subscripts) inside `where` Guards or `BinaryPattern` size parentheses
 
 ## Positive examples
 
@@ -612,7 +732,7 @@ on start(args) {
 | `on start(args) { for i, i in args {} }` | `name clash` at `i` | Duplicate loop binding name |
 | `on start(args) { say(wait ask clock.now()) }` | `unsupported syntax` at `wait` | `wait` is forbidden inside expressions |
 | `on start(args) { x = ask unknown.op() }` | `unknown operation` at `op` | Operation not declared in Standard Capabilities or Host Manifest |
-| `on start(args) { try { say("x") } }` | `unsupported syntax` at `try` | Error recovery lands in Milestone 5 |
+| `fn helper() { pass }` | `unsupported syntax` at `pass` | Bare `pass` is only valid inside an `on` handler |
 | `on start(args) { x = "a\q` (unclosed) | `unterminated text` at `"` | Unterminated string literal |
 | ``on start(args) { x = `${}` }`` | `empty interpolation` at `${` | Empty interpolation hole |
 | `on start(args) { x = 5 s^-1 }` | `bad unit` at `s^-1` | Negative unit exponent |

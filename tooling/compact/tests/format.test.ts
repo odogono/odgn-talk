@@ -445,4 +445,113 @@ shape OptNested = optional text?
 `;
     assertIdempotent(input, input);
   });
+
+  test('formats Milestone 5 concurrency, recovery, modifiers, fallback, binary patterns, and comparisons idempotently', () => {
+    const input = `on any message(msg) queued, deciding {
+  if msg.name == "blocked" ignoring case {
+    veto "denied"
+  }
+  set the target.label = "ok"
+  pass any message
+} finally {
+  tell console {
+    write("done")
+  }
+}
+
+on error(err) during failedMsg {
+  say(failedMsg)
+}
+
+on demo(peer, buf, s, box) {
+  results = wait all {
+    wait send peer.("ping")(1)
+    wait ask clock.now()
+  }
+  ev = wait from peer for ready(val) or 2 s where val > 0
+  picked = wait for {
+    from peer: done(x) where x can be number => say(x)
+    after 1 s => {
+      say("late")
+    }
+  }
+  timeout 5 s {
+    try {
+      let <<0x01, len: uint8, body: len bytes as text, ...rest>> = buf
+      wire = <<1 as uint8, 256 as uint16 little, body>>
+      ok = s begins with "hi" ignoring case && s not in ["bye"]
+      el = box[element 0]
+      say([results, ev, picked, wire, ok, rest, el])
+    } offer useValue(v) {
+      return v
+    } recover {code: "bad"} {
+      choose useValue(0)
+    } catch err {
+      say(err)
+    } finally {
+      pass
+    }
+  }
+}
+`;
+    assertIdempotent(input, input);
+  });
+
+  test('preserves comments in single-statement multi-line wait/match arms and formats parenthesised timeouts and function-value waits', () => {
+    const commentInput = `on f(x) {
+  wait for {
+    ping() => if true {
+      // keep wait comment
+      return 1
+    }
+  }
+  match x {
+    1 => if true {
+      // keep match comment
+      return 2
+    }
+  }
+}
+`;
+    const commentExpected = `on f(x) {
+  wait for {
+    ping() => {
+      if true {
+        // keep wait comment
+        return 1
+      }
+    }
+  }
+  match x {
+    1 => {
+      if true {
+        // keep match comment
+        return 2
+      }
+    }
+  }
+}
+`;
+    assertIdempotent(commentInput, commentExpected);
+
+    const timeoutAndCallWait = `on f(d, fnVal, makeFn) {
+  with timeout of (d) {
+    wait 2 s
+  }
+  fnVal(1) and wait
+  res = makeFn()(2) and wait
+  return res
+}
+`;
+    const timeoutAndCallWaitExpected = `on f(d, fnVal, makeFn) {
+  timeout (d) {
+    wait 2 s
+  }
+  fnVal(1) and wait
+  res = makeFn()(2) and wait
+  return res
+}
+`;
+    assertIdempotent(timeoutAndCallWait, timeoutAndCallWaitExpected);
+  });
 });
