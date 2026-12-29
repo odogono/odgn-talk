@@ -431,4 +431,130 @@ on go() {
 
     expect(replay.resume().state).toBe('ended');
   });
+
+  test('debugs Milestone 4–5 match, try/offer/recover, binary patterns, and suspending wait all Joins in LiveDebugger and ReplayDebugger', () => {
+    const workerNt = `on parseRow(raw) {
+  let <<0x01, v: uint8>> = raw
+  if v == 0 {
+    throw {code: "zero"}
+  }
+  return v * 2
+}
+`;
+    const mainNt = `// Milestone 5 debugger fixture
+fn parseLocal(x) {
+  if x < 0 {
+    throw {code: "neg"}
+  }
+  return x
+}
+
+on run() {
+  profile = {user: {name: "Ada"}}
+  rec = 0
+  try {
+    rec = parseLocal(-3)
+  } offer useFallback(v) {
+    rec = v
+  } recover {code: "neg"} {
+    choose useFallback(42)
+  }
+  joined = wait all {
+    wait send worker.parseRow(<<0x01, 5 as uint8>>)
+    wait send worker.parseRow(<<0x01, 7 as uint8>>)
+  }
+  out = 0
+  match rec {
+    42 => out = joined[0] + joined[1] + rec
+    _ => out = 0
+  }
+  return out
+}
+`;
+    const tWorker = transpile(workerNt, { filename: 'worker.nt' });
+    const tMain = transpile(mainNt, { filename: 'main.nt' });
+    expect(tWorker.ok).toBe(true);
+    expect(tMain.ok).toBe(true);
+    if (!tWorker.ok || !tMain.ok) {
+      return;
+    }
+
+    const trace: string[] = [];
+    const group = newGroup({ name: 'm5dbg', trace: line => trace.push(line) });
+    group.load({ name: 'worker', source: tWorker.source });
+    const main = group.load({ name: 'main', source: tMain.source });
+    const debug = new LiveDebugger(group, { now: () => 0n });
+    debug.registerSource(
+      compileSource(tWorker.source, { name: 'worker' }).unit!,
+      'worker',
+      tWorker.map,
+    );
+    debug.registerSource(
+      compileSource(tMain.source, { name: 'main' }).unit!,
+      'main',
+      tMain.map,
+    );
+
+    // Break on line 17 (`choose useFallback(42)` inside `recover`) and line 28 (`return out`).
+    const bps = debug.setBreakpoints([
+      { unit: 'main', script: 'main', line: 17 },
+      { unit: 'main', script: 'main', line: 28 },
+    ]);
+    expect(bps.every(b => b.verified)).toBe(true);
+
+    main.deliver({ name: 'run' });
+    const p1 = debug.pump(0n);
+    expect(p1.state).toBe('paused');
+    if (p1.state === 'paused') {
+      expect(p1.pause.line).toBe(17);
+      // Watch Milestone 4 Path access inside recovery handler.
+      const wName = debug.evaluateWatch('profile at /user/name');
+      expect('value' in wName && wName.value.asText()).toBe('Ada');
+    }
+
+    // Resume across the suspending `wait all` Join and `match` to line 28 (`return out`).
+    const p2 = debug.resume();
+    expect(p2.state).toBe('paused');
+    if (p2.state === 'paused') {
+      expect(p2.pause.line).toBe(28);
+      const snap = debug.snapshot();
+      const locals = snap.scripts
+        .find(s => s.name === 'main')!
+        .runs[0]!.frames[0]!.locals.map(([n]) => n);
+      expect(locals).toContain('joined');
+      expect(locals).toContain('out');
+      expect(locals.some(n => n.startsWith('_nt_'))).toBe(false);
+      const wJoined = debug.evaluateWatch('joined[0] + joined[1]');
+      expect('value' in wJoined && wJoined.value.toString()).toBe('24');
+    }
+
+    const done = debug.resume();
+    expect('reports' in done).toBe(true);
+    if ('reports' in done) {
+      const end = done.reports.find(
+        r => r.kind === 'run end' && r.script === 'main',
+      );
+      expect(end?.kind === 'run end' && end.result?.toString()).toBe('66');
+    }
+
+    // Replay the captured trace with both Compact sourceMaps and verify line 28 hits!
+    const replay = new ReplayDebugger(
+      {
+        scripts: [
+          { name: 'worker', source: 'worker.talk', text: tWorker.source },
+          { name: 'main', source: 'main.talk', text: tMain.source },
+        ],
+      },
+      trace,
+      undefined,
+      { worker: tWorker.map, main: tMain.map },
+    );
+    replay.setBreakpoints([{ unit: 'main', script: 'main', line: 28 }]);
+    const rHit = replay.resume();
+    expect(rHit.state).toBe('paused');
+    if (rHit.state === 'paused') {
+      expect(rHit.pause.line).toBe(28);
+    }
+    expect(replay.resume().state).toBe('ended');
+  });
 });

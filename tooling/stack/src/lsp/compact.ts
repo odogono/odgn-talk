@@ -289,6 +289,7 @@ const COMPACT_BODY_KEYWORDS = [
   'comes',
   'before',
   'not',
+  'and',
   'or',
   'say',
   'true',

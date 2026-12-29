@@ -609,4 +609,171 @@ on click() {
     expect(senderEl?.kind === 'button' && senderEl.label).toBe('Sent');
     expect(receiverEl?.kind === 'button' && receiverEl.label).toBe('Delivered');
   });
+
+  test('end-to-end Folio port exercises Milestones 1–5 Host mutation, library imports, concurrency, persistence, and mixed-syntax test discovery without duplicates', async () => {
+    const editor = new StackEditor(createProject('Full Compact Port'));
+    const badgeLib = `/// Formats a status badge label from a count.
+shape Status = { label: text, count: number }
+
+fn formatBadge(status: Status) {
+  match status.count {
+    0 => return \`\${status.label}: idle\`
+    n where n >= 2 => return \`\${status.label}: busy (\${n})\`
+    n => return \`\${status.label}: active (\${n})\`
+  }
+}
+`;
+    const workerBtnScript = `on compute(n) {
+  return n * 2
+}
+`;
+    const mainBtnScript = `use { formatBadge } from badges
+
+state runs = 0
+
+on click() {
+  runs += 1
+  scores = wait all {
+    wait send workerBtn.compute(runs)
+    wait send workerBtn.compute(runs + 1)
+  }
+  total = scores[0] + scores[1]
+  labelText = formatBadge({label: "Batch", count: runs})
+  set me.label = \`\${labelText} = \${total}\`
+  send statusBtn.showStatus(labelText)
+}
+`;
+    const statusBtnScript = `on showStatus(textVal) {
+  try {
+    set me.label = textVal
+  } catch _ {
+    set me.label = "Error"
+  }
+}
+`;
+    const talkTest = `on testTalkBaseline
+  put 2 + 2 into n
+  if n <> 4 then throw "bad"
+end testTalkBaseline
+`;
+    const compactTest = `use { formatBadge } from badges
+
+on testCompactBadge() {
+  out = formatBadge({label: "Job", count: 3})
+  if out != "Job: busy (3)" {
+    throw "unexpected badge"
+  }
+}
+`;
+
+    editor.edit(({ tree }) => {
+      const lib = tree.addLibrary('badges', badgeLib);
+      tree.setLibrarySyntax(lib.id!, 'compact');
+
+      const page = tree.project.pages[0]!;
+      tree.insert(page, {
+        ...createElement('button', 'mainBtn'),
+        label: 'Run',
+        left: 10,
+        top: 10,
+        width: 140,
+        height: 36,
+      });
+      tree.insert(page, {
+        ...createElement('button', 'workerBtn'),
+        label: 'Worker',
+        left: 160,
+        top: 10,
+        width: 100,
+        height: 36,
+      });
+      tree.insert(page, {
+        ...createElement('button', 'statusBtn'),
+        label: 'Idle',
+        left: 270,
+        top: 10,
+        width: 140,
+        height: 36,
+      });
+      const [mainBtn, workerBtn, statusBtn] = tree.project.pages[0]!.elements;
+      tree.setScript(mainBtn!, mainBtnScript);
+      tree.setScriptSyntax(mainBtn!, 'compact');
+      tree.setScript(workerBtn!, workerBtnScript);
+      tree.setScriptSyntax(workerBtn!, 'compact');
+      tree.setScript(statusBtn!, statusBtnScript);
+      tree.setScriptSyntax(statusBtn!, 'compact');
+
+      tree.addTestScript('baseline.test', talkTest);
+      const ntTest = tree.addTestScript('badge.test', compactTest);
+      tree.setTestScriptSyntax(ntTest.id!, 'compact');
+    });
+
+    // Save and reopen `.folio` format 13 archive — original `.nt` text stays intact.
+    const archive = await writeProjectFile(editor.project, new Map());
+    const reopened = await readProjectFile(archive);
+    expect(reopened.project.libraries[0]!.source).toBe(badgeLib);
+    expect(reopened.project.pages[0]!.elements[0]!.script).toBe(mainBtnScript);
+
+    // Run through PlayHost: two clicks update labels via Library + Join + set + send.
+    const events: PlayResponse[] = [];
+    const { scheduler, drain } = createScheduler();
+    let now = 1_000_000n;
+    const host = new PlayHost(reply => events.push(reply.response), {
+      scheduler,
+      now: () => (now += 1000n),
+    });
+    let reqId = 1;
+    const dispatch = (request: PlayRequest) => {
+      host.receive({ id: reqId++, request });
+      drain();
+    };
+    dispatch({
+      kind: 'open',
+      session: 1,
+      project: reopened.project,
+      pageIndex: 0,
+      seed: 1n,
+    });
+    dispatch({
+      kind: 'send',
+      session: 1,
+      pageIndex: 0,
+      target: 'mainBtn',
+      message: 'click',
+    });
+    dispatch({
+      kind: 'send',
+      session: 1,
+      pageIndex: 0,
+      target: 'mainBtn',
+      message: 'click',
+    });
+
+    const lastView = [...events]
+      .reverse()
+      .find(
+        (e): e is Extract<PlayResponse, { kind: 'view' }> => e.kind === 'view',
+      );
+    expect(lastView?.problems).toEqual([]);
+    const mainEl = lastView!.elements.find(
+      e => e.element.name === 'mainBtn',
+    )?.element;
+    const statusEl = lastView!.elements.find(
+      e => e.element.name === 'statusBtn',
+    )?.element;
+    expect(mainEl?.kind === 'button' && mainEl.label).toBe(
+      'Batch: busy (2) = 10',
+    );
+    expect(statusEl?.kind === 'button' && statusEl.label).toBe(
+      'Batch: busy (2)',
+    );
+
+    // Verify mixed `.talk` + `.nt` test discovery runs exactly 2 tests with no duplicates.
+    const testResults = await runProjectTests(reopened.project);
+    expect(testResults.map(r => r.script.name).sort()).toEqual([
+      'badge.test',
+      'baseline.test',
+    ]);
+    expect(testResults.every(r => r.ok)).toBe(true);
+  });
 });

@@ -64,6 +64,7 @@ const COMPACT_KEYWORDS = new Set([
   'comes',
   'before',
   'not',
+  'and',
   'or',
   'matches',
   'by',
