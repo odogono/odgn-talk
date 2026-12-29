@@ -56,10 +56,10 @@ on start(args) {
 
   test('highlights Milestones 3–5 keywords, concurrency, recovery, and binary operators', () => {
     const src = `use { helper } from lib
-shape Event = { kind: text }
+shape Event = { kind: optional text }
 on any message(msg) deciding {
   try {
-    let <<0x01, len: uint8, body: len bytes as text>> = msg.payload
+    let <<0x01, n: uint16 little, m: uint16 big, len: uint8, body: len bytes as text>> = msg.payload
     res = wait all {
       wait send worker.run(body)
     }
@@ -77,11 +77,14 @@ on any message(msg) deciding {
       'use',
       'from',
       'shape',
+      'optional',
       'any',
       'message',
       'deciding',
       'try',
       'let',
+      'little',
+      'big',
       'as',
       'wait',
       'all',

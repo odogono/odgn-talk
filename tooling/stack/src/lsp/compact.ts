@@ -184,7 +184,15 @@ export const compactDiagnosticsToLsp = (
   }));
 
 type SymbolKind =
-  'const' | 'fn' | 'import' | 'local' | 'on' | 'param' | 'shape' | 'state';
+  | 'const'
+  | 'fn'
+  | 'import'
+  | 'local'
+  | 'offer'
+  | 'on'
+  | 'param'
+  | 'shape'
+  | 'state';
 
 type CompactSymbol = {
   readonly docs: readonly string[];
@@ -299,9 +307,30 @@ const COMPACT_BODY_KEYWORDS = [
   'it',
   'div',
 ];
-const COMPACT_ALL_KEYWORDS = new Set([
+// Keywords that cannot be assigned as a local variable target (`name = ...`)
+// in Compact; contextual keywords such as `and`, `timeout`, or `after` remain
+// valid local variable names.
+const COMPACT_NON_ASSIGNABLE_KEYWORDS = new Set([
   ...COMPACT_DECL_KEYWORDS,
-  ...COMPACT_BODY_KEYWORDS,
+  'break',
+  'catch',
+  'continue',
+  'else',
+  'false',
+  'finally',
+  'for',
+  'if',
+  'let',
+  'loop',
+  'match',
+  'nothing',
+  'repeat',
+  'return',
+  'throw',
+  'true',
+  'try',
+  'until',
+  'while',
 ]);
 const COMPACT_RENAME_FORBIDDEN = new Set([
   'use',
@@ -389,6 +418,8 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
   const occurrences: CompactOccurrence[] = [];
   const topLevel = new Map<string, CompactSymbol>();
   const handlersBySelector = new Map<string, CompactSymbol>();
+  const fileOffers = new Map<string, CompactSymbol>();
+  const activeOffers: Map<string, CompactSymbol>[] = [];
 
   for (const decl of program.declarations) {
     if (decl.kind === 'UseDecl') {
@@ -1788,45 +1819,95 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           visitExpr(stmt.value, locals);
         }
         return;
-      case 'TryStmt':
-        for (const inner of stmt.body) {
-          visitStmt(inner, locals);
-        }
+      case 'TryStmt': {
+        const tryOffers = new Map<string, CompactSymbol>();
         for (const offer of stmt.offers) {
-          for (const p of offer.params) {
-            const sym = locals.get(p.name) ?? null;
-            occurrences.push({
-              name: p.name,
-              start: p.span.start.offset,
-              end: p.span.end.offset,
-              isDeclaration: sym?.span.start === p.span.start.offset,
-              target: sym,
-            });
+          const offerSym: CompactSymbol = {
+            name: offer.name,
+            kind: 'offer',
+            docs: [],
+            params: offer.params.map(p => p.name),
+            span: {
+              start: offer.nameSpan.start.offset,
+              end: offer.nameSpan.end.offset,
+            },
+            scopeStart: stmt.span.start.offset,
+            scopeEnd: stmt.span.end.offset,
+          };
+          symbols.push(offerSym);
+          tryOffers.set(offer.name, offerSym);
+          if (!fileOffers.has(offer.name)) {
+            fileOffers.set(offer.name, offerSym);
           }
-          for (const inner of offer.body) {
-            visitStmt(inner, locals);
-          }
+          occurrences.push({
+            name: offer.name,
+            start: offer.nameSpan.start.offset,
+            end: offer.nameSpan.end.offset,
+            isDeclaration: true,
+            target: offerSym,
+          });
         }
-        for (const clause of stmt.catches) {
-          visitPatternInBody(clause.pattern, locals);
-          if (clause.guard) {
-            visitExpr(clause.guard, locals);
-          }
-          for (const inner of clause.body) {
+        activeOffers.push(tryOffers);
+        try {
+          for (const inner of stmt.body) {
             visitStmt(inner, locals);
           }
-        }
-        if (stmt.finallyBody) {
-          for (const inner of stmt.finallyBody) {
-            visitStmt(inner, locals);
+          for (const offer of stmt.offers) {
+            for (const p of offer.params) {
+              const sym = locals.get(p.name) ?? null;
+              occurrences.push({
+                name: p.name,
+                start: p.span.start.offset,
+                end: p.span.end.offset,
+                isDeclaration: sym?.span.start === p.span.start.offset,
+                target: sym,
+              });
+            }
+            for (const inner of offer.body) {
+              visitStmt(inner, locals);
+            }
           }
+          for (const clause of stmt.catches) {
+            visitPatternInBody(clause.pattern, locals);
+            if (clause.guard) {
+              visitExpr(clause.guard, locals);
+            }
+            for (const inner of clause.body) {
+              visitStmt(inner, locals);
+            }
+          }
+          if (stmt.finallyBody) {
+            for (const inner of stmt.finallyBody) {
+              visitStmt(inner, locals);
+            }
+          }
+        } finally {
+          activeOffers.pop();
         }
         return;
-      case 'ChooseOfferStmt':
+      }
+      case 'ChooseOfferStmt': {
+        let offerSym: CompactSymbol | null = null;
+        for (let i = activeOffers.length - 1; i >= 0; i--) {
+          const found = activeOffers[i]!.get(stmt.name);
+          if (found) {
+            offerSym = found;
+            break;
+          }
+        }
+        offerSym ??= fileOffers.get(stmt.name) ?? null;
+        occurrences.push({
+          name: stmt.name,
+          start: stmt.nameSpan.start.offset,
+          end: stmt.nameSpan.end.offset,
+          isDeclaration: false,
+          target: offerSym,
+        });
         for (const arg of stmt.args) {
           visitExpr(arg, locals);
         }
         return;
+      }
       case 'WaitJoinStmt':
         for (const inner of stmt.body) {
           visitStmt(inner, locals);
@@ -2352,7 +2433,7 @@ const buildFallbackIndex = (text: string): CompactIndex => {
     } else if (/^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(?!=)/u.test(line)) {
       const assign = /^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(?!=)/u.exec(line)!;
       const name = assign[1]!;
-      if (!COMPACT_ALL_KEYWORDS.has(name) && !topLevel.has(name)) {
+      if (!COMPACT_NON_ASSIGNABLE_KEYWORDS.has(name) && !topLevel.has(name)) {
         const start = lineOffsets[i]! + line.indexOf(name);
         symbols.push({
           name,
@@ -2592,6 +2673,8 @@ const symbolHeader = (sym: CompactSymbol): string => {
       return `parameter ${sym.name}`;
     case 'local':
       return `local ${sym.name}`;
+    case 'offer':
+      return `offer ${sym.name}(${(sym.params ?? []).join(', ')})`;
   }
 };
 
@@ -3062,6 +3145,7 @@ const renameCompactSymbol = (
   const isPublicDecl =
     target.kind === 'fn' ||
     target.kind === 'on' ||
+    target.kind === 'offer' ||
     target.kind === 'shape' ||
     target.kind === 'import' ||
     target.kind === 'state' ||

@@ -298,7 +298,7 @@
         },
         {
           "name": "keyword.other.northtalk-compact",
-          "match": "(?<![A-Za-z0-9_])(?:delimited|message|prepend|replace|append|delete|every|first|call|from|into|send|tell|with|and|any|ask|let|say|set|use|of|to)(?![A-Za-z0-9_])"
+          "match": "(?<![A-Za-z0-9_])(?:delimited|optional|message|prepend|replace|append|delete|little|every|first|call|from|into|send|tell|with|and|any|ask|big|let|say|set|use|of|to)(?![A-Za-z0-9_])"
         }
       ]
     },

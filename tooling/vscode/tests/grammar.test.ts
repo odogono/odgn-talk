@@ -396,10 +396,10 @@ on start(args) {
 
   test('scopes Milestones 3–5 constructs (fallback handler, shape, recovery, concurrency, binary)', () => {
     const src = `use { helper } from lib
-private shape Packet = { id: number }
+private shape Packet = { id: optional number }
 on any message(msg) deciding {
   try {
-    let <<0x01, body: 4 bytes as text>> = msg.data
+    let <<0x01, n: uint16 little, m: uint16 big, body: 4 bytes as text>> = msg.data
     r = f(body) and wait
     wait all {
       wait send peer.ping(r)
@@ -416,6 +416,13 @@ on any message(msg) deciding {
     expect(compactScopeOf(src, 'Packet')).toBe(
       'entity.name.type.northtalk-compact',
     );
+    expect(compactScopeOf(src, 'optional')).toBe(
+      'keyword.other.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'little')).toBe(
+      'keyword.other.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'big')).toBe('keyword.other.northtalk-compact');
     expect(compactScopeOf(src, 'any')).toBe('keyword.other.northtalk-compact');
     expect(compactScopeOf(src, 'message')).toBe(
       'keyword.other.northtalk-compact',

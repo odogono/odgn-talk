@@ -3,4 +3,4 @@ type: feat
 scope: tools
 ---
 
-Complete Milestone 6 NorthTalk Compact tooling verification across CodeMirror, VS Code TextMate grammar, LSP, Live/Replay debugging, Folio Host-mutating ports, and refreshed performance evidence.
+Highlight `on any message`, `and`, `optional`, `little`, and `big` in VS Code and Cursor for NorthTalk Compact, add `and` to Compact LSP completions without blocking local `and` assignments, and support LSP navigation and rename for Recovery Offer names.
