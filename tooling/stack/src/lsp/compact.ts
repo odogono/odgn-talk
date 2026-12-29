@@ -12,6 +12,7 @@ import {
   tokenize,
   transpile,
   walkTextPattern,
+  type BinaryFieldType,
   type CompactDiagnostic,
   type CompactExpr,
   type CompactPattern,
@@ -621,6 +622,7 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
             );
           }
           break;
+        case 'CallStmt':
         case 'CommandCallStmt':
         case 'SendStmt':
         case 'AskStmt': {
@@ -771,7 +773,6 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           break;
         case 'BreakStmt':
         case 'ContinueStmt':
-        case 'CallStmt':
         case 'SayStmt':
         case 'ReturnStmt':
         case 'ThrowStmt':
@@ -1431,23 +1432,7 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
       case 'BinaryBuildExpr':
         for (const field of expr.fields) {
           visitExpr(field.value, locals);
-          if (field.fieldType?.kind === 'BinSizeType') {
-            const sz = field.fieldType.size;
-            if (sz.kind === 'BinSizeParen') {
-              visitExpr(sz.expr, locals);
-            } else if (sz.kind === 'BinSizeName' || sz.kind === 'BinSizePin') {
-              const target =
-                locals.get(sz.name) ?? topLevel.get(sz.name) ?? null;
-              const s = sz.kind === 'BinSizePin' ? sz.nameSpan : sz.span;
-              occurrences.push({
-                name: sz.name,
-                start: s.start.offset,
-                end: s.end.offset,
-                isDeclaration: false,
-                target,
-              });
-            }
-          }
+          visitBinarySize(field.fieldType, locals);
         }
         return;
       case 'CanBeExpr':
@@ -1466,6 +1451,29 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
           target,
         });
       }
+    }
+  };
+
+  const visitBinarySize = (
+    fieldType: BinaryFieldType | undefined,
+    locals: Map<string, CompactSymbol>,
+  ): void => {
+    if (fieldType?.kind !== 'BinSizeType') {
+      return;
+    }
+    const sz = fieldType.size;
+    if (sz.kind === 'BinSizeParen') {
+      visitExpr(sz.expr, locals);
+    } else if (sz.kind === 'BinSizeName' || sz.kind === 'BinSizePin') {
+      const target = locals.get(sz.name) ?? topLevel.get(sz.name) ?? null;
+      const s = sz.kind === 'BinSizePin' ? sz.nameSpan : sz.span;
+      occurrences.push({
+        name: sz.name,
+        start: s.start.offset,
+        end: s.end.offset,
+        isDeclaration: false,
+        target,
+      });
     }
   };
 
@@ -1698,6 +1706,7 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         return;
       case 'CallStmt':
         visitExpr(stmt.call, locals);
+        recordResultTarget(stmt.resultTarget, locals);
         return;
       case 'SayStmt':
         visitExpr(stmt.arg, locals);
@@ -1758,6 +1767,20 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
         visitExpr(stmt.value, locals);
         return;
       case 'PassStmt':
+        if (stmt.message && stmt.messageSpan) {
+          const sel = selectorKey(
+            stmt.message,
+            (stmt.labels ?? []).map(l => l.name),
+          );
+          const handlerSym = handlersBySelector.get(sel) ?? null;
+          occurrences.push({
+            name: stmt.message,
+            start: stmt.messageSpan.start.offset,
+            end: stmt.messageSpan.end.offset,
+            isDeclaration: false,
+            target: handlerSym,
+          });
+        }
         return;
       case 'VetoStmt':
         if (stmt.value) {
@@ -2011,26 +2034,7 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
               });
             }
           } else if (field.kind === 'BinTypedField') {
-            if (field.fieldType.kind === 'BinSizeType') {
-              const sz = field.fieldType.size;
-              if (sz.kind === 'BinSizeParen') {
-                visitExpr(sz.expr, locals);
-              } else if (
-                sz.kind === 'BinSizeName' ||
-                sz.kind === 'BinSizePin'
-              ) {
-                const target =
-                  locals.get(sz.name) ?? topLevel.get(sz.name) ?? null;
-                const s = sz.kind === 'BinSizePin' ? sz.nameSpan : sz.span;
-                occurrences.push({
-                  name: sz.name,
-                  start: s.start.offset,
-                  end: s.end.offset,
-                  isDeclaration: false,
-                  target,
-                });
-              }
-            }
+            visitBinarySize(field.fieldType, locals);
             if (field.name !== '_') {
               const sym = registerLocal(
                 field.name,
@@ -2158,26 +2162,7 @@ const buildAstIndex = (text: string, program: CompactProgram): CompactIndex => {
               });
             }
           } else if (field.kind === 'BinTypedField') {
-            if (field.fieldType.kind === 'BinSizeType') {
-              const sz = field.fieldType.size;
-              if (sz.kind === 'BinSizeParen') {
-                visitExpr(sz.expr, locals);
-              } else if (
-                sz.kind === 'BinSizeName' ||
-                sz.kind === 'BinSizePin'
-              ) {
-                const target =
-                  locals.get(sz.name) ?? topLevel.get(sz.name) ?? null;
-                const s = sz.kind === 'BinSizePin' ? sz.nameSpan : sz.span;
-                occurrences.push({
-                  name: sz.name,
-                  start: s.start.offset,
-                  end: s.end.offset,
-                  isDeclaration: false,
-                  target,
-                });
-              }
-            }
+            visitBinarySize(field.fieldType, locals);
             if (field.name !== '_') {
               const sym = locals.get(field.name) ?? null;
               occurrences.push({

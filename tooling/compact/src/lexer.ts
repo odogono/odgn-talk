@@ -749,7 +749,6 @@ const scanHoleEnd = (
 
 // Keywords that always introduce an operand on their right.
 const ALWAYS_OPERAND_AFTER = new Set([
-  'after',
   'append',
   'ask',
   'call',
@@ -775,7 +774,6 @@ const ALWAYS_OPERAND_AFTER = new Set([
   'set',
   'tell',
   'throw',
-  'timeout',
   'until',
   'veto',
   'wait',
@@ -983,8 +981,7 @@ const lexRange = (
   let parenBracketDepth = 0;
   let patDepth = 0;
   let patOpenOffset = -1;
-  let binDepth = 0;
-  let binOpenOffset = -1;
+  const binOpenOffsets: number[] = [];
   let prevNonNlKind: TokenKind | undefined;
   let prevNonNlValue = '';
 
@@ -1016,6 +1013,7 @@ const lexRange = (
     if (leadingComments) {
       pendingComments = [];
     }
+    const prevTok = tokens.at(-1);
     tokens.push({
       kind,
       value,
@@ -1028,7 +1026,11 @@ const lexRange = (
       ...extra,
     });
     if (kind === 'nl') {
-      if (parenBracketDepth === 0 && patDepth === 0 && binDepth === 0) {
+      if (
+        parenBracketDepth === 0 &&
+        patDepth === 0 &&
+        binOpenOffsets.length === 0
+      ) {
         expectsOperand = true;
       }
     } else {
@@ -1055,10 +1057,18 @@ const lexRange = (
         const isMember =
           prevNonNlKind === 'op' &&
           (prevNonNlValue === '.' || prevNonNlValue === '?.');
+        const atStmtStart =
+          parenBracketDepth === 0 &&
+          patDepth === 0 &&
+          binOpenOffsets.length === 0 &&
+          (!prevTok ||
+            prevTok.kind === 'nl' ||
+            (prevTok.kind === 'op' && prevTok.value === '{'));
         if (isMember) {
           expectsOperand = false;
         } else if (
           ALWAYS_OPERAND_AFTER.has(value) ||
+          ((value === 'timeout' || value === 'after') && atStmtStart) ||
           (value === 'of' &&
             prevNonNlKind === 'ident' &&
             prevNonNlValue === 'match') ||
@@ -1616,7 +1626,7 @@ const lexRange = (
 
       // Immediately after a numeric literal (with optional horizontal space),
       // check for a Unit token matching Spec chapter 1 (not inside `<...>` text patterns or `<<...>>` binary forms).
-      if (patDepth === 0 && binDepth === 0) {
+      if (patDepth === 0 && binOpenOffsets.length === 0) {
         let unitPeek = pos;
         let unitSpaceBefore = false;
         while (unitPeek < endOffset && isHorizontalSpace(s[unitPeek])) {
@@ -1712,54 +1722,50 @@ const lexRange = (
       }
     }
 
-    // Inside a `<<...>>` Binary Pattern / Build: handle closing `>>` and forbid nested `<<`.
-    if (binDepth > 0 && patDepth === 0) {
+    // Inside a `<<...>>` Binary Pattern / Build: handle closing `>>`.
+    if (binOpenOffsets.length > 0 && patDepth === 0) {
       if (ch === '>' && s[pos + 1] === '>') {
         const closeStart = pos;
         pos += 2;
-        binDepth--;
+        binOpenOffsets.pop();
         if (!pushTok('binclose', '>>', closeStart, pos, spaceBefore)) {
           return null;
         }
         continue;
       }
-      if (ch === '<' && s[pos + 1] === '<') {
+    }
+
+    // Binary Pattern / Build opener `<<` in operand position (allows nested
+    // BinaryBuild expressions such as `<<1, <<2, 3>>>>`; nested BinaryPattern
+    // forms are rejected by the parser).
+    if (patDepth === 0 && expectsOperand && ch === '<' && s[pos + 1] === '<') {
+      const openStart = pos;
+      if (depth + binOpenOffsets.length + 1 > state.limits.maxDepth) {
         addError(
           state,
-          'unexpected token',
-          "nested binary patterns '<<...>>' are not allowed",
-          pos,
-          pos + 2,
+          'limit exceeded',
+          `nesting depth exceeds limit (${state.limits.maxDepth})`,
+          openStart,
+          openStart + 2,
         );
         return null;
       }
-    }
-
-    // Binary Pattern / Build opener `<<` in operand position.
-    if (
-      patDepth === 0 &&
-      binDepth === 0 &&
-      expectsOperand &&
-      ch === '<' &&
-      s[pos + 1] === '<'
-    ) {
-      const openStart = pos;
       pos += 2;
-      binDepth++;
-      binOpenOffset = openStart;
+      binOpenOffsets.push(openStart);
       if (!pushTok('binopen', '<<', openStart, pos, spaceBefore)) {
         return null;
       }
       continue;
     }
 
-    // Text Pattern literal opener `<` in operand position.
+    // Text Pattern literal opener `<` in operand position (also valid inside
+    // BinaryBuild expressions such as `<<(replace <"a"> in "aa" with "b")>>`).
     if (
       patDepth === 0 &&
-      binDepth === 0 &&
       expectsOperand &&
       ch === '<' &&
-      s[pos + 1] !== '='
+      s[pos + 1] !== '=' &&
+      s[pos + 1] !== '<'
     ) {
       const openStart = pos;
       pos++;
@@ -1859,13 +1865,14 @@ const lexRange = (
     return null;
   }
 
-  if (binDepth > 0) {
+  if (binOpenOffsets.length > 0) {
+    const openOffset = binOpenOffsets.at(-1) ?? endOffset;
     addError(
       state,
       'unexpected token',
       "unterminated binary pattern '<<...>>'",
-      binOpenOffset >= 0 ? binOpenOffset : endOffset,
-      binOpenOffset >= 0 ? binOpenOffset + 2 : endOffset,
+      openOffset,
+      openOffset + 2,
     );
     return null;
   }

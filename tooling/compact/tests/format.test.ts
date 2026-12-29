@@ -496,4 +496,62 @@ on demo(peer, buf, s, box) {
 `;
     assertIdempotent(input, input);
   });
+
+  test('preserves comments in single-statement multi-line wait/match arms and formats parenthesised timeouts and function-value waits', () => {
+    const commentInput = `on f(x) {
+  wait for {
+    ping() => if true {
+      // keep wait comment
+      return 1
+    }
+  }
+  match x {
+    1 => if true {
+      // keep match comment
+      return 2
+    }
+  }
+}
+`;
+    const commentExpected = `on f(x) {
+  wait for {
+    ping() => {
+      if true {
+        // keep wait comment
+        return 1
+      }
+    }
+  }
+  match x {
+    1 => {
+      if true {
+        // keep match comment
+        return 2
+      }
+    }
+  }
+}
+`;
+    assertIdempotent(commentInput, commentExpected);
+
+    const timeoutAndCallWait = `on f(d, fnVal, makeFn) {
+  with timeout of (d) {
+    wait 2 s
+  }
+  fnVal(1) and wait
+  res = makeFn()(2) and wait
+  return res
+}
+`;
+    const timeoutAndCallWaitExpected = `on f(d, fnVal, makeFn) {
+  timeout (d) {
+    wait 2 s
+  }
+  fnVal(1) and wait
+  res = makeFn()(2) and wait
+  return res
+}
+`;
+    assertIdempotent(timeoutAndCallWait, timeoutAndCallWaitExpected);
+  });
 });

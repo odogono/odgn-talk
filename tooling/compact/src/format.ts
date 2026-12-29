@@ -762,11 +762,13 @@ class CompactFormatter {
             .trimStart()
             .startsWith('{');
           if (!hadBlock && arm.body.length === 1) {
+            const savedCommentCursor = this.commentCursor;
             const stmtLines: string[] = [];
             this.emitStatement(arm.body[0]!, 0, stmtLines);
             if (stmtLines.length === 1) {
               out.push(`${head} ${stmtLines[0]!.trimStart()}`);
             } else {
+              this.commentCursor = savedCommentCursor;
               out.push(`${head} {`);
               for (const inner of arm.body) {
                 this.emitStatement(inner, armDepth + 1, out);
@@ -943,9 +945,14 @@ class CompactFormatter {
       case 'ContinueStmt':
         out.push(`${pad}continue`);
         return;
-      case 'CallStmt':
-        out.push(`${pad}${this.formatExpr(stmt.call, depth)}`);
+      case 'CallStmt': {
+        const prefix = stmt.resultTarget ? `${stmt.resultTarget.name} = ` : '';
+        const suffix = stmt.wait ? ' and wait' : '';
+        out.push(
+          `${pad}${prefix}${this.formatExpr(stmt.call, depth)}${suffix}`,
+        );
         return;
+      }
       case 'SayStmt': {
         const arg = this.formatExpr(stmt.arg, depth);
         out.push(`${pad}say(${arg})`);
@@ -1173,11 +1180,13 @@ class CompactFormatter {
             .trimStart()
             .startsWith('{');
           if (!hadBlock && branch.body.length === 1) {
+            const savedCommentCursor = this.commentCursor;
             const stmtLines: string[] = [];
             this.emitStatement(branch.body[0]!, 0, stmtLines);
             if (stmtLines.length === 1) {
               out.push(`${head} ${stmtLines[0]!.trimStart()}`);
             } else {
+              this.commentCursor = savedCommentCursor;
               out.push(`${head} {`);
               for (const inner of branch.body) {
                 this.emitStatement(inner, armDepth + 1, out);

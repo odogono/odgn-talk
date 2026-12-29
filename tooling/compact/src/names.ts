@@ -656,6 +656,9 @@ const collectStmtNames = (stmt: CompactStmt, out: Set<string>): void => {
       return;
     case 'CallStmt':
       collectExprNames(stmt.call, out);
+      if (stmt.resultTarget) {
+        out.add(stmt.resultTarget.name);
+      }
       return;
     case 'SayStmt':
       collectExprNames(stmt.arg, out);
@@ -1330,6 +1333,9 @@ const collectStmtsBindings = (
         break;
       case 'CallStmt':
         collectExprBindings(stmt.call, out);
+        if (stmt.resultTarget) {
+          out.assigned.add(stmt.resultTarget.name);
+        }
         break;
       case 'SayStmt':
         collectExprBindings(stmt.arg, out);

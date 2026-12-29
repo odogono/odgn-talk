@@ -825,7 +825,10 @@ export type ContinueStmt = {
 export type CallStmt = {
   readonly call: CallExpr;
   readonly kind: 'CallStmt';
+  readonly resultTarget?: ResultTargetNode;
   readonly span: Span;
+  readonly wait?: boolean;
+  readonly waitKeywordSpan?: Span;
 };
 
 export type SayStmt = {

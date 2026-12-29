@@ -662,15 +662,15 @@ Core and ongoing maintenance as NorthTalk evolves.
    captures, a suspended Run and a save. Check that temporaries do not alter
    public names or retain unbounded state.
 
-The operator precedence table, Milestone 2's slice-write deferral and the
-outer-scope visibility of an indexed loop binding are now specified in
-[`tooling/compact/GRAMMAR.md`](../../tooling/compact/GRAMMAR.md). Before
-freezing the full grammar, settle slice-write semantics, chunk selectors versus
-computed keys, `:` in slices versus ternaries and labels, and the spelling of
-statement collection, computed sends, event waits and binary patterns. Document
-the exact helper names, manifest conflicts, translation limits and source map
-format. Examples in this proposal establish the intended behaviour for the forms
-shown.
+The operator precedence table, outer-scope visibility of indexed loop bindings,
+chunk selectors versus computed keys, `:` disambiguation across slices/ternaries/labels,
+statement collection, computed sends, event waits, binary patterns, helper names,
+manifest conflicts, translation limits, and source map format are now specified
+and implemented across Milestones 1–5 in
+[`tooling/compact/GRAMMAR.md`](../../tooling/compact/GRAMMAR.md). Non-chunk
+slice-write semantics (`xs[a:b] = v`) remain deferred before freezing the full
+grammar. Examples in this proposal establish the intended behaviour for the
+forms shown.
 
 ### When to consider native parsers
 

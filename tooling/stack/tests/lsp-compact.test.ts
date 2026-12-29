@@ -1004,4 +1004,66 @@ on handle(buf) {
       'let <<0x01, size: uint8, body: size bytes as text>> = buf',
     );
   });
+
+  test('renames explicit pass message references and CallStmt result targets in LSP', () => {
+    const { server, request, notify, diagnosticsFor } = createClient();
+    const uri = 'file:///workspace/pass-and-call.nt';
+    const src = `on tick() {
+  pass tick
+}
+
+on run(f) {
+  res = f() and wait
+  return res
+}
+`;
+    server.configure({
+      manifest: sampleManifest,
+      sources: [{ uri, text: src }],
+    });
+    notify('textDocument/didOpen', {
+      textDocument: { uri, version: 1, text: src },
+    });
+    expect(diagnosticsFor(uri)).toEqual([]);
+
+    const renameTick = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 0, character: 4 },
+      newName: 'pulse',
+    });
+    const afterTick = applyEdits(src, renameTick.changes[uri]!);
+    expect(afterTick).toContain('on pulse() {');
+    expect(afterTick).toContain('pass pulse');
+
+    const renameRes = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri },
+      position: { line: 5, character: 3 },
+      newName: 'out',
+    });
+    const afterRes = applyEdits(src, renameRes.changes[uri]!);
+    expect(afterRes).toContain('out = f() and wait');
+    expect(afterRes).toContain('return out');
+  });
 });

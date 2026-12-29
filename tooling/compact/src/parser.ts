@@ -2858,8 +2858,7 @@ class Parser {
               const bStart = this.peek().span;
               if (
                 this.peek().kind === 'ident' &&
-                this.peek().value === 'after' &&
-                !(this.peek(1).kind === 'op' && this.peek(1).value === '(')
+                this.peek().value === 'after'
               ) {
                 this.advance(); // 'after'
                 const prevInGuard = this.inMatchGuard;
@@ -2895,8 +2894,7 @@ class Parser {
                 let from: CompactExpr | undefined;
                 if (
                   this.peek().kind === 'ident' &&
-                  this.peek().value === 'from' &&
-                  !(this.peek(1).kind === 'op' && this.peek(1).value === '(')
+                  this.peek().value === 'from'
                 ) {
                   this.advance(); // 'from'
                   from = this.parseBinary(1, false);
@@ -2973,66 +2971,21 @@ class Parser {
             };
           });
         }
-        const event = this.parseWaitEventPattern();
-        let timeout: CompactExpr | undefined;
-        let guard: CompactExpr | undefined;
-        if (this.peek().kind === 'ident' && this.peek().value === 'or') {
-          this.advance();
-          timeout = this.parseExpression(false);
-        }
-        if (this.peek().kind === 'ident' && this.peek().value === 'where') {
-          this.advance();
-          guard = this.parseExpression(false);
-        }
-        const endSpan = guard?.span ?? timeout?.span ?? event.span;
-        const span = mergeSpans(overallStart, endSpan);
-        this.bumpNode(span);
-        return {
-          kind: 'WaitEventStmt',
-          keywordSpan: kw.span,
-          event,
-          ...(timeout ? { timeout } : {}),
-          ...(guard ? { guard } : {}),
-          ...(resultTarget ? { resultTarget } : {}),
-          span,
-        };
+        return this.parseWaitEventRest(
+          kw,
+          overallStart,
+          undefined,
+          resultTarget,
+        );
       }
       if (
         next.value === 'from' &&
-        !this.isStatementBoundary(this.peek(1)) &&
-        !(
-          this.peek(1).kind === 'op' &&
-          this.peek(1).value !== '[' &&
-          this.peek(1).value !== '{'
-        )
+        (resultTarget !== undefined || this.hasTopLevelKeywordOnLine(1, 'for'))
       ) {
         this.advance(); // 'from'
         const from = this.parseExpression(false);
         this.expectKeyword('for');
-        const event = this.parseWaitEventPattern();
-        let timeout: CompactExpr | undefined;
-        let guard: CompactExpr | undefined;
-        if (this.peek().kind === 'ident' && this.peek().value === 'or') {
-          this.advance();
-          timeout = this.parseExpression(false);
-        }
-        if (this.peek().kind === 'ident' && this.peek().value === 'where') {
-          this.advance();
-          guard = this.parseExpression(false);
-        }
-        const endSpan = guard?.span ?? timeout?.span ?? event.span;
-        const span = mergeSpans(overallStart, endSpan);
-        this.bumpNode(span);
-        return {
-          kind: 'WaitEventStmt',
-          keywordSpan: kw.span,
-          from,
-          event,
-          ...(timeout ? { timeout } : {}),
-          ...(guard ? { guard } : {}),
-          ...(resultTarget ? { resultTarget } : {}),
-          span,
-        };
+        return this.parseWaitEventRest(kw, overallStart, from, resultTarget);
       }
       if (next.value === 'send') {
         return this.parseSendStmt(overallStart, true, resultTarget);
@@ -3053,6 +3006,149 @@ class Parser {
       duration,
       span,
     };
+  }
+
+  private parseWaitEventRest(
+    kw: Token,
+    overallStart: Span,
+    from: CompactExpr | undefined,
+    resultTarget?: ResultTargetNode,
+  ): CompactStmt {
+    const event = this.parseWaitEventPattern();
+    let timeout: CompactExpr | undefined;
+    let guard: CompactExpr | undefined;
+    if (this.peek().kind === 'ident' && this.peek().value === 'or') {
+      this.advance();
+      timeout = this.parseExpression(false);
+    }
+    if (this.peek().kind === 'ident' && this.peek().value === 'where') {
+      this.advance();
+      guard = this.parseExpression(false);
+    }
+    const endSpan = guard?.span ?? timeout?.span ?? event.span;
+    const span = mergeSpans(overallStart, endSpan);
+    this.bumpNode(span);
+    return {
+      kind: 'WaitEventStmt',
+      keywordSpan: kw.span,
+      ...(from ? { from } : {}),
+      event,
+      ...(timeout ? { timeout } : {}),
+      ...(guard ? { guard } : {}),
+      ...(resultTarget ? { resultTarget } : {}),
+      span,
+    };
+  }
+
+  /**
+   * Scans forward from `startOffset` on the current logical line (tracking
+   * balanced `()`, `[]`, `{}`) and returns true if `keyword` appears at depth 0
+   * before a statement boundary (`nl`, `eof`, `;`, or unmatched `}`).
+   */
+  private hasTopLevelKeywordOnLine(
+    startOffset: number,
+    keyword: string,
+  ): boolean {
+    let idx = startOffset;
+    let paren = 0;
+    let bracket = 0;
+    let brace = 0;
+    while (true) {
+      const t = this.peek(idx);
+      if (t.kind === 'eof') {
+        return false;
+      }
+      if (paren === 0 && bracket === 0 && brace === 0) {
+        if (t.kind === 'ident' && t.value === keyword) {
+          return true;
+        }
+        if (
+          t.kind === 'nl' ||
+          (t.kind === 'op' && (t.value === ';' || t.value === '}'))
+        ) {
+          return false;
+        }
+      }
+      if (t.kind === 'op') {
+        if (t.value === '(') {
+          paren++;
+        } else if (t.value === ')') {
+          if (paren === 0) {
+            return false;
+          }
+          paren--;
+        } else if (t.value === '[') {
+          bracket++;
+        } else if (t.value === ']') {
+          if (bracket === 0) {
+            return false;
+          }
+          bracket--;
+        } else if (t.value === '{') {
+          brace++;
+        } else if (t.value === '}') {
+          brace--;
+        }
+      }
+      idx++;
+    }
+  }
+
+  /**
+   * Returns true when `timeout` at `this.pos` begins a `timeout <expr> { ... }`
+   * block rather than a variable assignment (`timeout = ...`) or call (`timeout(x)`).
+   */
+  private isTimeoutBlockStart(): boolean {
+    const next = this.peek(1);
+    if (
+      this.isStatementBoundary(next) ||
+      (next.kind === 'op' && ASSIGN_OPS.has(next.value as AssignOp))
+    ) {
+      return false;
+    }
+    let idx = 1;
+    let paren = 0;
+    let bracket = 0;
+    let brace = 0;
+    while (true) {
+      const t = this.peek(idx);
+      if (t.kind === 'eof') {
+        return false;
+      }
+      if (paren === 0 && bracket === 0 && brace === 0) {
+        if (t.kind === 'op' && t.value === '{') {
+          return idx > 1;
+        }
+        if (
+          t.kind === 'nl' ||
+          (t.kind === 'op' && (t.value === ';' || t.value === '}'))
+        ) {
+          return false;
+        }
+      }
+      if (t.kind === 'op') {
+        if (t.value === '(') {
+          paren++;
+        } else if (t.value === ')') {
+          if (paren === 0) {
+            return false;
+          }
+          paren--;
+        } else if (t.value === '[') {
+          bracket++;
+        } else if (t.value === ']') {
+          if (bracket === 0) {
+            return false;
+          }
+          bracket--;
+        } else if (t.value === '{') {
+          brace++;
+        } else if (t.value === '}') {
+          brace--;
+        }
+      }
+      idx++;
+    }
   }
 
   private parseTimeoutBlockStmt(): CompactStmt {
@@ -3517,7 +3613,7 @@ class Parser {
           break;
         }
         case 'timeout':
-          if (this.isVerbStart('timeout')) {
+          if (this.isTimeoutBlockStart()) {
             return this.parseTimeoutBlockStmt();
           }
           break;
@@ -3663,6 +3759,29 @@ class Parser {
       const target = this.toAssignTarget(expr);
       const opTok = this.advance();
       const value = this.parseExpression(false);
+      if (
+        opTok.value === '=' &&
+        target.steps.length === 0 &&
+        !target.targetRoot &&
+        value.kind === 'CallExpr' &&
+        this.peek().kind === 'ident' &&
+        this.peek().value === 'and' &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(1).value === 'wait'
+      ) {
+        this.advance(); // 'and'
+        const waitTok = this.advance(); // 'wait'
+        const span = mergeSpans(target.span, waitTok.span);
+        this.bumpNode(span);
+        return {
+          kind: 'CallStmt',
+          call: value,
+          resultTarget: { name: target.root, span: target.rootSpan },
+          wait: true,
+          waitKeywordSpan: waitTok.span,
+          span,
+        };
+      }
       const span = mergeSpans(target.span, value.span);
       this.bumpNode(span);
       return {
@@ -3676,6 +3795,24 @@ class Parser {
     }
 
     if (expr.kind === 'CallExpr') {
+      if (
+        this.peek().kind === 'ident' &&
+        this.peek().value === 'and' &&
+        this.peek(1).kind === 'ident' &&
+        this.peek(1).value === 'wait'
+      ) {
+        this.advance(); // 'and'
+        const waitTok = this.advance(); // 'wait'
+        const span = mergeSpans(expr.span, waitTok.span);
+        this.bumpNode(span);
+        return {
+          kind: 'CallStmt',
+          call: expr,
+          wait: true,
+          waitKeywordSpan: waitTok.span,
+          span,
+        };
+      }
       this.bumpNode(expr.span);
       return { kind: 'CallStmt', call: expr, span: expr.span };
     }
@@ -3811,7 +3948,7 @@ class Parser {
     }
 
     // Parenthesised lambda: `() => ...`, `(a, b) => ...`.
-    if (this.isLambdaParenList()) {
+    if (!this.inMatchGuard && this.isLambdaParenList()) {
       const open = this.advance();
       const params: ParamNode[] = [];
       this.skipNewlines();

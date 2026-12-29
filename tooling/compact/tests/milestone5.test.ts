@@ -103,6 +103,7 @@ type DualRunOutcome = {
   readonly reports: readonly Report[];
   readonly result?: string;
   readonly said: readonly string[];
+  readonly slicedCount: number;
   readonly trace: readonly string[];
   readonly vars: Readonly<Record<string, string>>;
 };
@@ -114,7 +115,7 @@ const runSingleScript = async (
   options?: {
     readonly args?: readonly Value[];
     readonly fuelPerRun?: number;
-    readonly fuelPerSegment?: number;
+    readonly fuelSlice?: number;
     readonly message?: string;
   },
 ): Promise<DualRunOutcome> => {
@@ -125,9 +126,6 @@ const runSingleScript = async (
   const group = core.newGroup({
     name: 'm5',
     trace: line => trace.push(line),
-    ...(options?.fuelPerSegment !== undefined
-      ? { fuelPerSegment: options.fuelPerSegment }
-      : {}),
   });
   const script = group.load({
     name: 'main',
@@ -151,17 +149,28 @@ const runSingleScript = async (
       reqErrorCode = (error as { code?: string }).code;
     },
   );
+  const pumpOpts =
+    options?.fuelSlice !== undefined
+      ? { fuelSlice: options.fuelSlice }
+      : undefined;
   let now = 0n;
-  let pump = group.pump(now);
+  let slicedCount = 0;
+  let pump = group.pump(now, pumpOpts);
+  if (pump.state === 'sliced') {
+    slicedCount++;
+  }
   const allReports: Report[] = [...pump.reports];
-  for (let steps = 0; steps < 32; steps++) {
+  for (let steps = 0; steps < 200; steps++) {
     if (pump.state === 'idle' && pump.nextDeadline === undefined) {
       break;
     }
     if (pump.state === 'idle' && pump.nextDeadline !== undefined) {
       now = pump.nextDeadline;
     }
-    pump = group.pump(now);
+    pump = group.pump(now, pumpOpts);
+    if (pump.state === 'sliced') {
+      slicedCount++;
+    }
     allReports.push(...pump.reports);
   }
   await Promise.resolve();
@@ -176,6 +185,7 @@ const runSingleScript = async (
   const alloc = runEnd?.kind === 'run end' ? runEnd.alloc : 0;
   return {
     said,
+    slicedCount,
     trace,
     vars,
     fuel,
@@ -200,7 +210,7 @@ const runDual = async (
   options?: {
     readonly args?: readonly Value[];
     readonly fuelPerRun?: number;
-    readonly fuelPerSegment?: number;
+    readonly fuelSlice?: number;
     readonly message?: string;
   },
 ): Promise<{ readonly ts: DualRunOutcome; readonly wasm?: DualRunOutcome }> => {
@@ -215,6 +225,7 @@ const runDual = async (
     options,
   );
   expect(wasm.said).toEqual(ts.said);
+  expect(wasm.slicedCount).toBe(ts.slicedCount);
   expect(wasm.outcome).toBe(ts.outcome);
   expect(wasm.result).toBe(ts.result);
   expect(wasm.errorCode).toBe(ts.errorCode);
@@ -301,12 +312,16 @@ on runJoins() {
   }
   append ["empty", eAll, eFirst, eEach] to log
 
-  // wait all: single suspension at closing brace, collects results in order.
+  // wait all: single suspension at closing brace; member Result Targets stay
+  // unset inside the Join body and populate when the Join completes.
+  a = nothing
+  beforeA = "unset"
   allRes = wait all {
     a = wait send worker.fast(3)
+    beforeA = a
     b = wait send worker.slow(4)
   }
-  append ["all", a, b, allRes] to log
+  append ["all", beforeA, a, b, allRes] to log
 
   // wait first: returns first completion and abandons slower member.
   firstRes = wait first {
@@ -375,14 +390,24 @@ on runJoins() {
     const tsRes = await runOn(tsCore, false);
     expect(tsRes.outcome).toBe('completed');
     expect(tsRes.result).toBe(
-      '[["empty", [], "no winner", []], ["all", 6, 40, [6, 40]], ["first", 14], ["each", true, 10, false, "send failed", "boom"], ["all-fail", "send failed", "boom"]]',
+      '[["empty", [], "no winner", []], ["all", nothing, 6, 40, [6, 40]], ["first", 14], ["each", true, 10, false, "send failed", "boom"], ["all-fail", "send failed", "boom"]]',
     );
-    // Verify the 4 non-empty Joins each suspended ONCE at the closing brace
-    // (never per inner `wait send`).
-    const mainSuspends = tsRes.trace.filter(
-      l => l.includes('main') && l.includes('join'),
+    // Verify the 4 non-empty Joins each suspended ONCE at `end=join-end` on main's Run
+    // and never suspended per inner `wait send` (`end=send-wait`).
+    const mainRunLine = tsRes.trace.find(
+      l => l.startsWith('run ') && l.includes('handler=runJoins'),
     );
-    expect(mainSuspends.length).toBeGreaterThanOrEqual(4);
+    expect(mainRunLine).toBeDefined();
+    const mainRunId = mainRunLine!.split(' ')[1]!;
+    const mainSegLines = tsRes.trace.filter(l =>
+      l.startsWith(`seg ${mainRunId} `),
+    );
+    const joinEndSegs = mainSegLines.filter(l => l.includes('end=join-end'));
+    const memberSendWaitSegs = mainSegLines.filter(
+      l => l.includes('end=send-wait') || l.includes('end=ask-wait'),
+    );
+    expect(joinEndSegs).toHaveLength(4);
+    expect(memberSendWaitSegs).toHaveLength(0);
 
     if (hasWasm) {
       const wasmRes = await runOn(wasmCore as unknown as NorthTalkPkg, true);
@@ -1353,7 +1378,7 @@ on run() {
     }
   });
 
-  test('preemption (fuelPerSegment) and resource limits (fuelPerRun) match across TS and Zig WASM', async () => {
+  test('preemption (fuelSlice) and resource limits (fuelPerRun) match across TS and Zig WASM', async () => {
     const loopSrc = mustTranspile(
       `on go() {
   sum = 0
@@ -1366,8 +1391,9 @@ on run() {
       'preempt.nt',
     ).source;
 
-    // Preemption across multiple segments completes with exact parity.
-    const preempted = await runDual(loopSrc, { fuelPerSegment: 30 });
+    // Preemption across multiple segments slices at least once and completes with exact parity.
+    const preempted = await runDual(loopSrc, { fuelSlice: 30 });
+    expect(preempted.ts.slicedCount).toBeGreaterThan(0);
     expect(preempted.ts.outcome).toBe('completed');
     expect(preempted.ts.result).toBe('820');
 
@@ -1465,6 +1491,305 @@ on event({type: kind, data}) {
       expect(compactWasm.totalAlloc).toBe(compactTs.totalAlloc);
       expect(compactWasm.trace).toEqual(compactTs.trace);
       expect(talkWasm.totalFuel).toBe(talkTs.totalFuel);
+    }
+  });
+});
+
+describe('Milestone 5.6: Review regressions (lexer, waits, timeouts, binary builds, function-value waits)', () => {
+  test('allows timeout and after as local variables in comparisons and division', async () => {
+    const src = mustTranspile(
+      `fn callTimeout(x) {
+  return x + 1
+}
+
+on go() {
+  timeout = 4
+  after = 10
+  return [timeout < 2, timeout / 2, after < 2, after / 2, callTimeout(timeout)]
+}
+`,
+      'ctx-vars.nt',
+    ).source;
+    const res = await runDual(src);
+    expect(res.ts.outcome).toBe('completed');
+    expect(res.ts.result).toBe('[false, 2, false, 5, 5]');
+  });
+
+  test('supports parenthesised/bracketed timeout blocks, wait from/after expressions, and duration-variable wait from', async () => {
+    const peerSrc = mustTranspile(
+      `on drive() {
+  send main.ping(7)
+  wait 1 s
+  send main.ready("go")
+}
+`,
+      'peer-expr.nt',
+    ).source;
+
+    const mainSrc = mustTranspile(
+      `on start(obj) {
+  d = 1 s
+  // Named Script filter in wait from with dynamic timeout expression (must not hoist bare Script name).
+  delays = [5 s]
+  i = 0
+  wait from peer for ping(n) or delays[i]
+
+  // Wait block with bare Script filter + dynamic after, plus parenthesised after (d) and from (obj).
+  b1 = ""
+  wait for {
+    from peer: ready(tag) => {
+      b1 = tag
+    }
+    after delays[i] => {
+      b1 = "late"
+    }
+  }
+
+  b2 = ""
+  wait for {
+    from (obj): never() => {
+      b2 = "never"
+    }
+    after (d) => {
+      b2 = "after-paren"
+    }
+  }
+
+  // Parenthesised Host Object sender in single wait from ... for ...
+  wait from (obj) for selfPing(sp) or 1 s
+
+  // Parenthesised and subscripted timeout blocks.
+  t1 = ""
+  try {
+    timeout (d) {
+      wait 5 s
+    }
+  } catch {code} {
+    t1 = code
+  }
+  t2 = ""
+  try {
+    timeout [1 s][0] {
+      wait 5 s
+    }
+  } catch {code} {
+    t2 = code
+  }
+
+  // Duration wait using a local named 'from'.
+  from = 0 s
+  wait from
+  return [t1, t2, n, b1, b2, sp]
+}
+`,
+      'main-expr.nt',
+    ).source;
+
+    const runOn = async (nt: NorthTalkPkg, useWasm: boolean) => {
+      const core = await makeCore(nt, useWasm);
+      const group = core.newGroup({ name: 'expr-waits' });
+      const sensorKind = core.defineObjectKind<undefined>({
+        name: 'sensor',
+        props: {},
+      });
+      const sensor = group.object(sensorKind, 's1', undefined);
+      const main = group.load({ name: 'main', source: mainSrc });
+      const peer = group.load({ name: 'peer', source: peerSrc });
+      const req = main.request({ name: 'start', args: [sensor.value] });
+      peer.deliver({ name: 'drive', args: [] });
+      let now = 0n;
+      let pump = group.pump(now);
+      for (let step = 0; step < 50; step++) {
+        if (pump.state === 'idle' && pump.nextDeadline === undefined) {
+          break;
+        }
+        if (pump.state === 'idle' && pump.nextDeadline !== undefined) {
+          now = pump.nextDeadline;
+        }
+        pump = group.pump(now);
+      }
+      return (await req.result).toString();
+    };
+
+    const tsOut = await runOn(tsCore, false);
+    expect(tsOut).toBe(
+      '["timeout", "timeout", 7, "go", "after-paren", nothing]',
+    );
+    if (hasWasm) {
+      expect(await runOn(wasmCore as unknown as NorthTalkPkg, true)).toBe(
+        tsOut,
+      );
+    }
+  });
+
+  test('captures WaitBlockStmt Result Target at branch entry before branch body modifies it', async () => {
+    const workerSrc = mustTranspile(
+      `on dbl(v) {
+  return v * 2
+}
+
+on trigger() {
+  send main.tick(50)
+}
+`,
+      'w-res.nt',
+    ).source;
+
+    const mainSrc = mustTranspile(
+      `on start() {
+  inner = 0
+  r = wait for {
+    tick(v) => {
+      inner = wait send worker.dbl(v)
+    }
+    after 5 s => {
+      inner = -1
+    }
+  }
+  return [r.name, r.args[0], inner]
+}
+`,
+      'm-res.nt',
+    ).source;
+
+    const runOn = async (nt: NorthTalkPkg, useWasm: boolean) => {
+      const core = await makeCore(nt, useWasm);
+      const group = core.newGroup({ name: 'wait-target' });
+      const main = group.load({ name: 'main', source: mainSrc });
+      const worker = group.load({ name: 'worker', source: workerSrc });
+      const req = main.request({ name: 'start', args: [] });
+      worker.deliver({ name: 'trigger', args: [] });
+      let now = 0n;
+      let pump = group.pump(now);
+      for (let step = 0; step < 30; step++) {
+        if (pump.state === 'idle' && pump.nextDeadline === undefined) {
+          break;
+        }
+        if (pump.state === 'idle' && pump.nextDeadline !== undefined) {
+          now = pump.nextDeadline;
+        }
+        pump = group.pump(now);
+      }
+      return (await req.result).toString();
+    };
+
+    const tsOut = await runOn(tsCore, false);
+    expect(tsOut).toBe('["tick", 50, 100]');
+    if (hasWasm) {
+      expect(await runOn(wasmCore as unknown as NorthTalkPkg, true)).toBe(
+        tsOut,
+      );
+    }
+  });
+
+  test('validates binary build fields left-to-right, parenthesises named build sizes, supports nested builds and inner text patterns', async () => {
+    const src = mustTranspile(
+      `on go() {
+  // 1. Named byte size in binary build lowers to (n) bytes.
+  n = 1
+  sized = <<"x" as n bytes as text>>
+
+  // 2. Nested binary build expressions.
+  nested = <<1, <<2, 3>>>>
+
+  // 3. Text pattern inside binary build expression.
+  fromPat = <<(replace <"a"> in "aa" with "b")>>
+
+  // 4. Bit-field run before a field requiring prep stays byte-aligned.
+  xs = [9]
+  i = 0
+  withBits = <<0xA as 4 bits, 0x5 as 4 bits, xs[i]>>
+
+  // 5. Earlier invalid byte field raises 'out of range' before later field prep divides by zero.
+  zero = 0
+  errCode = ""
+  try {
+    bad = <<256, xs[1 / zero]>>
+  } catch {code} {
+    errCode = code
+  }
+
+  return [sized, nested, fromPat, withBits, errCode]
+}
+`,
+      'bin-regressions.nt',
+    ).source;
+
+    const res = await runDual(src);
+    expect(res.ts.outcome).toBe('completed');
+    expect(res.ts.result).toBe(
+      '[<<0x78>>, <<0x01, 0x02, 0x03>>, <<0x62, 0x62>>, <<0xA5, 0x09>>, "out of range"]',
+    );
+  });
+
+  test('supports waiting on Function Values via CallStatement with and wait', async () => {
+    const workerSrc = mustTranspile(
+      `on makeAdder(base) {
+  return (x) => {
+    wait 1 s
+    return base + x
+  }
+}
+
+on makeTripler() {
+  return (v) => {
+    wait 1 s
+    return v * 3
+  }
+}
+`,
+      'fn-worker.nt',
+    ).source;
+
+    const mainSrc = mustTranspile(
+      `fn pick(fnVal) {
+  return fnVal
+}
+
+on start() {
+  add10 = wait send worker.makeAdder(10)
+  // Bare CallStmt with and wait (populates it) and Result Target form.
+  add10(5) and wait
+  firstVal = it
+  secondVal = add10(7) and wait
+  // Chained computed callee with and wait.
+  tripler = wait send worker.makeTripler()
+  thirdVal = pick(tripler)(4) and wait
+  // Non-name-rooted callee (index into list) with and wait.
+  fns = [tripler]
+  fourthVal = fns[0](5) and wait
+  return [firstVal, secondVal, thirdVal, fourthVal]
+}
+`,
+      'fn-main.nt',
+    ).source;
+
+    const runOn = async (nt: NorthTalkPkg, useWasm: boolean) => {
+      const core = await makeCore(nt, useWasm);
+      const group = core.newGroup({ name: 'fn-wait' });
+      const main = group.load({ name: 'main', source: mainSrc });
+      group.load({ name: 'worker', source: workerSrc });
+      const req = main.request({ name: 'start', args: [] });
+      let now = 0n;
+      let pump = group.pump(now);
+      for (let step = 0; step < 40; step++) {
+        if (pump.state === 'idle' && pump.nextDeadline === undefined) {
+          break;
+        }
+        if (pump.state === 'idle' && pump.nextDeadline !== undefined) {
+          now = pump.nextDeadline;
+        }
+        pump = group.pump(now);
+      }
+      return (await req.result).toString();
+    };
+
+    const tsOut = await runOn(tsCore, false);
+    expect(tsOut).toBe('[15, 17, 12, 15]');
+    if (hasWasm) {
+      expect(await runOn(wasmCore as unknown as NorthTalkPkg, true)).toBe(
+        tsOut,
+      );
     }
   });
 });

@@ -586,4 +586,66 @@ describe('@northtalk/compact grammar, lexing, parsing and emission', () => {
       expect(wrongLang.diagnostics[0]!.code).toBe('invalid manifest');
     }
   });
+
+  test('rejects malformed Milestone 5 binary patterns, try/offer/catch order, wait blocks, tell blocks, handler modifiers, and reserved names', () => {
+    const cases: readonly (readonly [
+      string,
+      ('reserved public name' | 'unsupported syntax')?,
+    ])[] = [
+      // Malformed binary patterns & builds.
+      ['on f(b) {\n  let <<x: 4 nibbles>> = b\n}\n'],
+      ['on f(b) {\n  let <<x uint8>> = b\n}\n'],
+      ['on f() {\n  x = <<1, 2\n}\n'],
+      ['on f(b) {\n  let <<x: "a" bytes>> = b\n}\n'],
+      ['on f(b) {\n  let <<1, <<2>>>> = b\n}\n'],
+      // Invalid try / offer / recover / catch / finally ordering.
+      [
+        'on f() {\n  try {\n    say(1)\n  } catch err {\n    say(err)\n  } offer retry() {\n    return 0\n  }\n}\n',
+      ],
+      [
+        'on f() {\n  try {\n    say(1)\n  } finally {\n    say(2)\n  } catch err {\n    say(err)\n  }\n}\n',
+      ],
+      [
+        'on f() {\n  try {\n    say(1)\n  } finally {\n    say(2)\n  } finally {\n    say(3)\n  }\n}\n',
+      ],
+      // Malformed wait for blocks and wait from statements.
+      ['on f() {\n  wait for {\n    ping(x) say(x)\n  }\n}\n'],
+      [
+        'on f() {\n  wait for {\n    ping(x) => say(x);\n  }\n}\n',
+        'unsupported syntax',
+      ],
+      ['on f() {\n  wait for {\n    from peer ping(x) => say(x)\n  }\n}\n'],
+      ['on f() {\n  r = wait from peer\n}\n'],
+      // Malformed tell blocks.
+      ['on f() {\n  tell console {\n    write("a")\n}\n'],
+      [
+        'on f() {\n  tell console {\n    write("a");\n  }\n}\n',
+        'unsupported syntax',
+      ],
+      // Malformed handler modifiers and fallback handlers.
+      ['on ping() queued, {\n  return 1\n}\n'],
+      ['on error(e) during {\n  return 1\n}\n'],
+      ['on any message() {\n  return 1\n}\n'],
+      ['on any message(a, b) {\n  return 1\n}\n'],
+      // Reserved NorthTalk public names in offer, choose, pass, and wait for.
+      [
+        'on f() {\n  try {\n    say(1)\n  } offer add(x) {\n    return x\n  }\n}\n',
+        'reserved public name',
+      ],
+      ['on f() {\n  choose add(1)\n}\n', 'reserved public name'],
+      ['on f() {\n  pass add\n}\n', 'reserved public name'],
+      ['on f() {\n  wait for add(x)\n}\n', 'reserved public name'],
+      [
+        'on f() {\n  wait for {\n    add(x) => say(x)\n  }\n}\n',
+        'reserved public name',
+      ],
+    ];
+    for (const [src, expectedCode] of cases) {
+      const res = transpile(src, { filename: 'neg.nt' });
+      expect(res.ok, src).toBe(false);
+      if (!res.ok && expectedCode) {
+        expect(res.diagnostics[0]!.code, src).toBe(expectedCode);
+      }
+    }
+  });
 });
