@@ -268,7 +268,7 @@ fn writeBack(a: Allocator, gpa: Allocator, levels: []const Level, part: *Value, 
                 error.Raised => {
                     switch (effect.raise.?) {
                         .out_of_range => |o| fault.* = .{ .out_of_range = .{ .field = o.field, .value = o.value } },
-                        .wrong_kind => |w| fault.* = .{ .operand = .{ .expected = w, .value = l.whole } },
+                        .wrong_kind => |w| fault.* = .{ .operand = .{ .expected = w.expected, .value = w.value } },
                     }
                     below.release();
                     return null;

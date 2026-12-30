@@ -8360,15 +8360,14 @@ pub const Group = struct {
         return error.Raised;
     }
 
-    fn raiseChunk(g: *Group, effect: chunks.Effect, got: ?*const Value) error{ Raised, OutOfMemory } {
+    fn raiseChunk(g: *Group, effect: chunks.Effect) error{ Raised, OutOfMemory } {
         switch (effect.raise.?) {
-            .wrong_kind => |expected| {
-                const e = model.text(g.gpa, expected) catch return error.OutOfMemory;
+            .wrong_kind => |w| {
+                const e = model.text(g.gpa, w.expected) catch return error.OutOfMemory;
                 defer e.release();
-                const k = model.text(g.gpa, if (got) |v| kindName(v) else "nothing") catch return error.OutOfMemory;
+                const k = model.text(g.gpa, kindName(w.value)) catch return error.OutOfMemory;
                 defer k.release();
-                if (got) |v| return g.raise("wrong kind", &.{ .{ .key = "expected", .value = e }, .{ .key = "got", .value = k }, .{ .key = "value", .value = @constCast(v) } });
-                return g.raise("wrong kind", &.{ .{ .key = "expected", .value = e }, .{ .key = "got", .value = k } });
+                return g.raise("wrong kind", &.{ .{ .key = "expected", .value = e }, .{ .key = "got", .value = k }, .{ .key = "value", .value = @constCast(w.value) } });
             },
             .out_of_range => |o| {
                 defer o.value.release();
@@ -9120,7 +9119,7 @@ pub const Group = struct {
                 if (d) |x| delimiter = try g.delimiterText(x);
                 var effect: chunks.Effect = .{};
                 const r = chunks.property(a, gpa, base, ops[0].text, delimiter, &effect) catch |e| switch (e) {
-                    error.Raised => return g.raiseChunk(effect, base),
+                    error.Raised => return g.raiseChunk(effect),
                     else => |other| return other,
                 };
                 m.result = r.retain();
@@ -9140,7 +9139,7 @@ pub const Group = struct {
                 defer index.release();
                 var effect: chunks.Effect = .{};
                 const r = chunks.get(a, gpa, whole, chunkKind(ops[0].text), index, delimiter, &effect) catch |e| switch (e) {
-                    error.Raised => return g.raiseChunk(effect, if (effect.raise.? == .wrong_kind and whole.data == .text) index else whole),
+                    error.Raised => return g.raiseChunk(effect),
                     else => |other| return other,
                 };
                 m.scanned = effect.scanned;
@@ -9165,7 +9164,7 @@ pub const Group = struct {
                 // Charged on its inputs even when it raises.
                 m.input = part.retain();
                 const r = chunks.set(a, gpa, whole, chunkKind(ops[0].text), index, part, delimiter, &effect) catch |e| switch (e) {
-                    error.Raised => return g.raiseChunk(effect, whole),
+                    error.Raised => return g.raiseChunk(effect),
                     else => |other| return other,
                 };
                 m.result = r.retain();
@@ -9185,7 +9184,7 @@ pub const Group = struct {
                 defer index.release();
                 var effect: chunks.Effect = .{};
                 const r = chunks.delete(a, gpa, whole, chunkKind(ops[0].text), index, delimiter, &effect) catch |e| switch (e) {
-                    error.Raised => return g.raiseChunk(effect, whole),
+                    error.Raised => return g.raiseChunk(effect),
                     else => |other| return other,
                 };
                 m.result = r.retain();
@@ -9205,7 +9204,7 @@ pub const Group = struct {
                 defer index.release();
                 var effect: chunks.Effect = .{};
                 const there = chunks.exists(a, whole, chunkKind(ops[0].text), index, delimiter, &effect) catch |e| switch (e) {
-                    error.Raised => return g.raiseChunk(effect, whole),
+                    error.Raised => return g.raiseChunk(effect),
                     else => |other| return other,
                 };
                 if (!there) frame.pc = @intCast(ops[1].int);

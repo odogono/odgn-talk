@@ -12,8 +12,8 @@ pub const Kind = enum { character, word, line, item, byte, code_point };
 
 /// What a chunk operation raises, with the fields chapter 6 gives it.
 pub const Raise = union(enum) {
-    /// `wrong kind`, with what was expected.
-    wrong_kind: []const u8,
+    /// `wrong kind`, with what was expected and the offending value.
+    wrong_kind: struct { expected: []const u8, value: *const Value },
     /// `out of range`, with its field and value.
     out_of_range: struct { field: []const u8, value: *Value },
 };
@@ -152,16 +152,17 @@ pub const Index = union(enum) {
 pub fn readIndex(v: *const Value) union(enum) { index: Index, raise: Raise } {
     switch (v.data) {
         .number => |n| {
-            const i = n.integer(i64) catch return .{ .raise = .{ .wrong_kind = "integer" } };
+            const i = n.integer(i64) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = v } } };
             return .{ .index = .{ .one = i } };
         },
         .range => |r| {
-            if (r.from.data != .number or r.to.data != .number) return .{ .raise = .{ .wrong_kind = "number" } };
-            const from = r.from.data.number.integer(i64) catch return .{ .raise = .{ .wrong_kind = "integer" } };
-            const to = r.to.data.number.integer(i64) catch return .{ .raise = .{ .wrong_kind = "integer" } };
+            if (r.from.data != .number) return .{ .raise = .{ .wrong_kind = .{ .expected = "number", .value = r.from } } };
+            const from = r.from.data.number.integer(i64) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = r.from } } };
+            if (r.to.data != .number) return .{ .raise = .{ .wrong_kind = .{ .expected = "number", .value = r.to } } };
+            const to = r.to.data.number.integer(i64) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = r.to } } };
             return .{ .index = .{ .range = .{ .from = from, .to = to } } };
         },
-        else => return .{ .raise = .{ .wrong_kind = "number" } },
+        else => return .{ .raise = .{ .wrong_kind = .{ .expected = "number", .value = v } } },
     }
 }
 
@@ -244,7 +245,7 @@ pub fn get(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
     };
     switch (whole.data) {
         .text => |text| {
-            if (kind == .byte) return wrongKind(effect, "bytes");
+            if (kind == .byte) return wrongKind(effect, "bytes", whole);
             if (kind == .character) {
                 if (readCharacters(text, index, effect)) |part| return model.text(gpa, part) catch error.OutOfMemory;
             }
@@ -257,7 +258,7 @@ pub fn get(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             return model.text(gpa, text[seg.spans[c.first - 1].start..seg.spans[c.last - 1].end]) catch error.OutOfMemory;
         },
         .list => |items| {
-            if (kind != .item) return wrongKind(effect, "text");
+            if (kind != .item) return wrongKind(effect, expectedForKind(kind), whole);
             return sequence(gpa, items.len, index, effect, struct {
                 items: []*Value,
                 fn at(self: @This(), i: usize) *Value {
@@ -267,7 +268,7 @@ pub fn get(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
         },
         // A Path reads like a list, and a range of its items is a Path.
         .path => |items| {
-            if (kind != .item) return wrongKind(effect, "text");
+            if (kind != .item) return wrongKind(effect, expectedForKind(kind), whole);
             const c = covered(index, items.len) orelse {
                 effect.scanned = items.len;
                 return if (index == .one) nothingValue(gpa) else model.path(gpa, &.{}) catch error.OutOfMemory;
@@ -277,7 +278,7 @@ pub fn get(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             return model.path(gpa, items[c.first - 1 .. c.last]) catch error.OutOfMemory;
         },
         .range => |r| {
-            if (kind != .item or !integerRange(r)) return wrongKind(effect, "text");
+            if (kind != .item or !integerRange(r)) return wrongKind(effect, expectedForKind(kind), whole);
             const from = r.from.data.number.integer(i64) catch unreachable;
             const to = r.to.data.number.integer(i64) catch unreachable;
             const n: usize = if (to >= from) @intCast(to - from + 1) else 0;
@@ -296,7 +297,7 @@ pub fn get(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             return model.list(gpa, out.items) catch error.OutOfMemory;
         },
         .bytes => |b| {
-            if (kind != .byte) return wrongKind(effect, "text");
+            if (kind != .byte) return wrongKind(effect, expectedForKind(kind), whole);
             const c = covered(index, b.len) orelse {
                 effect.scanned = b.len;
                 return if (index == .one) nothingValue(gpa) else model.bytes(gpa, "") catch error.OutOfMemory;
@@ -305,7 +306,7 @@ pub fn get(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             if (index == .one) return numberValue(gpa, b[c.first - 1]);
             return model.bytes(gpa, b[c.first - 1 .. c.last]) catch error.OutOfMemory;
         },
-        else => return wrongKind(effect, "text"),
+        else => return wrongKind(effect, expectedForKind(kind), whole),
     }
 }
 
@@ -335,8 +336,16 @@ pub fn integerRange(r: model.Range) bool {
     return true;
 }
 
-fn wrongKind(effect: *Effect, expected: []const u8) Error {
-    effect.raise = .{ .wrong_kind = expected };
+fn expectedForKind(kind: Kind) []const u8 {
+    return switch (kind) {
+        .byte => "bytes",
+        .item => "list",
+        else => "text",
+    };
+}
+
+fn wrongKind(effect: *Effect, expected: []const u8, value: *const Value) Error {
+    effect.raise = .{ .wrong_kind = .{ .expected = expected, .value = value } };
     return error.Raised;
 }
 
@@ -368,7 +377,7 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
     };
     switch (whole.data) {
         .text => |text| {
-            if (kind == .byte) return wrongKind(effect, "bytes");
+            if (kind == .byte) return wrongKind(effect, "bytes", whole);
             const seg = try segment(a, text, kind, delimiter);
             const n = seg.spans.len;
             try checkWriteIndex(gpa, index, n, kind, index_value, effect);
@@ -405,7 +414,7 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             return model.text(gpa, out.items) catch error.OutOfMemory;
         },
         .list => |items| {
-            if (kind != .item) return wrongKind(effect, "text");
+            if (kind != .item) return wrongKind(effect, expectedForKind(kind), whole);
             try checkWriteIndex(gpa, index, items.len, kind, index_value, effect);
             var out: std.ArrayList(*Value) = .empty;
             defer out.deinit(a);
@@ -435,7 +444,7 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
                     out.items[p - 1] = part;
                 },
                 .range => {
-                    if (part.data != .list) return wrongKind(effect, "list");
+                    if (part.data != .list) return wrongKind(effect, "list", part);
                     const c = covered(index, items.len) orelse return outOfRange(gpa, kind, index_value, effect);
                     try out.appendSlice(a, items[0 .. c.first - 1]);
                     try out.appendSlice(a, part.data.list);
@@ -445,7 +454,7 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             return model.list(gpa, out.items) catch error.OutOfMemory;
         },
         .bytes => |b| {
-            if (kind != .byte) return wrongKind(effect, "text");
+            if (kind != .byte) return wrongKind(effect, expectedForKind(kind), whole);
             try checkWriteIndex(gpa, index, b.len, kind, index_value, effect);
             var out: std.ArrayList(u8) = .empty;
             switch (index) {
@@ -453,8 +462,8 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
                     const p: usize = @intCast(absolute(i, b.len));
                     // A write never appends.
                     if (p > b.len) return outOfRange(gpa, kind, index_value, effect);
-                    if (part.data != .number) return wrongKind(effect, "number");
-                    const n = part.data.number.integer(i64) catch return wrongKind(effect, "integer");
+                    if (part.data != .number) return wrongKind(effect, "number", part);
+                    const n = part.data.number.integer(i64) catch return wrongKind(effect, "integer", part);
                     if (n < 0 or n > 255) {
                         effect.raise = .{ .out_of_range = .{ .field = "byte", .value = part.retain() } };
                         return error.Raised;
@@ -463,7 +472,7 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
                     out.items[p - 1] = @intCast(n);
                 },
                 .range => {
-                    if (part.data != .bytes) return wrongKind(effect, "bytes");
+                    if (part.data != .bytes) return wrongKind(effect, "bytes", part);
                     const c = covered(index, b.len) orelse return outOfRange(gpa, kind, index_value, effect);
                     try out.appendSlice(a, b[0 .. c.first - 1]);
                     try out.appendSlice(a, part.data.bytes);
@@ -472,8 +481,7 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             }
             return model.bytes(gpa, out.items) catch error.OutOfMemory;
         },
-        .path => return wrongKind(effect, "list"),
-        else => return wrongKind(effect, "text"),
+        else => return wrongKind(effect, expectedForKind(kind), whole),
     }
 }
 
@@ -515,6 +523,7 @@ pub fn delete(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_val
     };
     switch (whole.data) {
         .text => |text| {
+            if (kind == .byte) return wrongKind(effect, "bytes", whole);
             const seg = try segment(a, text, kind, delimiter);
             const c = covered(index, seg.spans.len) orelse return whole.retain();
             var start = seg.spans[c.first - 1].start;
@@ -534,6 +543,7 @@ pub fn delete(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_val
             return model.text(gpa, out.items) catch error.OutOfMemory;
         },
         .list => |items| {
+            if (kind != .item) return wrongKind(effect, expectedForKind(kind), whole);
             const c = covered(index, items.len) orelse return whole.retain();
             var out: std.ArrayList(*Value) = .empty;
             defer out.deinit(a);
@@ -542,14 +552,14 @@ pub fn delete(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_val
             return model.list(gpa, out.items) catch error.OutOfMemory;
         },
         .bytes => |b| {
+            if (kind != .byte) return wrongKind(effect, expectedForKind(kind), whole);
             const c = covered(index, b.len) orelse return whole.retain();
             var out: std.ArrayList(u8) = .empty;
             try out.appendSlice(a, b[0 .. c.first - 1]);
             try out.appendSlice(a, b[c.last..]);
             return model.bytes(gpa, out.items) catch error.OutOfMemory;
         },
-        .path => return wrongKind(effect, "list"),
-        else => return wrongKind(effect, "text"),
+        else => return wrongKind(effect, expectedForKind(kind), whole),
     }
 }
 
@@ -563,11 +573,11 @@ pub fn exists(a: Allocator, whole: *const Value, kind: Kind, index_value: *const
         },
     };
     const n: usize = switch (whole.data) {
-        .text => |text| (try segment(a, text, kind, delimiter)).spans.len,
-        .list => |items| items.len,
-        .bytes => |b| b.len,
-        .path => return wrongKind(effect, "list"),
-        else => return wrongKind(effect, "text"),
+        .text => |text| if (kind == .byte) return wrongKind(effect, "bytes", whole) else (try segment(a, text, kind, delimiter)).spans.len,
+        .list => |items| if (kind != .item) return wrongKind(effect, expectedForKind(kind), whole) else items.len,
+        .range => |r| if (kind == .item and integerRange(r)) rangeLength(r) else return wrongKind(effect, expectedForKind(kind), whole),
+        .bytes => |b| if (kind != .byte) return wrongKind(effect, expectedForKind(kind), whole) else b.len,
+        else => return wrongKind(effect, expectedForKind(kind), whole),
     };
     return covered(index, n) != null;
 }
@@ -580,12 +590,12 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
             .list, .path => |l| numberValue(gpa, @intCast(l.len)),
             .map => |m| numberValue(gpa, @intCast(m.len)),
             .bytes => |b| numberValue(gpa, @intCast(b.len)),
-            .range => |r| if (integerRange(r)) numberValue(gpa, @intCast(rangeLength(r))) else wrongKind(effect, "text"),
-            else => wrongKind(effect, "text"),
+            .range => |r| if (integerRange(r)) numberValue(gpa, @intCast(rangeLength(r))) else wrongKind(effect, "text", v),
+            else => wrongKind(effect, "text", v),
         };
     }
     if (std.mem.eql(u8, name, "keys") or std.mem.eql(u8, name, "values")) {
-        if (v.data != .map) return wrongKind(effect, "map");
+        if (v.data != .map) return wrongKind(effect, "map", v);
         var out: std.ArrayList(*Value) = .empty;
         defer {
             if (std.mem.eql(u8, name, "keys")) for (out.items) |x| x.release();
@@ -598,7 +608,7 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
         return model.list(gpa, out.items) catch error.OutOfMemory;
     }
     if (std.mem.eql(u8, name, "bytes")) {
-        if (v.data != .bytes) return wrongKind(effect, "bytes");
+        if (v.data != .bytes) return wrongKind(effect, "bytes", v);
         var out: std.ArrayList(*Value) = .empty;
         defer {
             for (out.items) |x| x.release();
@@ -610,7 +620,7 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
     if (std.mem.eql(u8, name, "items")) switch (v.data) {
         .list, .path => |l| return model.list(gpa, l) catch error.OutOfMemory,
         .range => |r| {
-            if (!integerRange(r)) return wrongKind(effect, "list");
+            if (!integerRange(r)) return wrongKind(effect, "list", v);
             const from = r.from.data.number.integer(i64) catch unreachable;
             var out: std.ArrayList(*Value) = .empty;
             defer {
@@ -621,10 +631,10 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
             return model.list(gpa, out.items) catch error.OutOfMemory;
         },
         .text => {},
-        else => return wrongKind(effect, "list"),
+        else => return wrongKind(effect, "list", v),
     };
     const kind: Kind = if (std.mem.eql(u8, name, "items")) .item else if (std.mem.eql(u8, name, "lines")) .line else if (std.mem.eql(u8, name, "words")) .word else if (std.mem.eql(u8, name, "characters")) .character else .code_point;
-    if (v.data != .text) return wrongKind(effect, "text");
+    if (v.data != .text) return wrongKind(effect, "text", v);
     const text = v.data.text;
     const seg = try segment(a, text, kind, delimiter);
     var out: std.ArrayList(*Value) = .empty;
@@ -811,4 +821,76 @@ fn uniqueBorrowedListWrite(gpa: Allocator) !void {
 test "even a unique borrowed List copies for a lower-ranked point replacement" {
     try uniqueBorrowedListWrite(testing.allocator);
     try testing.checkAllAllocationFailures(testing.allocator, uniqueBorrowedListWrite, .{});
+}
+
+test "chunk wrong_kind reports exact expected kind and offending value across get, set, delete and exists" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const str_zero = try model.text(a, "0");
+    const one = try numberValue(a, 1);
+    const range_1_1 = try model.range(a, one, one);
+    const bad_from = try model.scalar(a, .{ .number = try model.Decimal.parse("1.5") });
+    const bad_range = try model.range(a, bad_from, one);
+    const list_val = try model.list(a, &.{str_zero});
+    const map_val = try model.map(a, &.{.{ .key = "a", .value = one }});
+    const bytes_val = try model.bytes(a, &.{ 1, 2 });
+    const text_val = try model.text(a, "ab");
+
+    // 1. Non-numeric index on a list reports the index, not the list.
+    var effect: Effect = .{};
+    try testing.expectError(error.Raised, get(a, a, list_val, .item, str_zero, ",", &effect));
+    try testing.expectEqualStrings("number", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(str_zero, effect.raise.?.wrong_kind.value);
+
+    // 2. Non-integer range start reports the offending range endpoint.
+    effect = .{};
+    try testing.expectError(error.Raised, get(a, a, list_val, .item, bad_range, ",", &effect));
+    try testing.expectEqualStrings("integer", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(bad_from, effect.raise.?.wrong_kind.value);
+
+    // 3. `items 1..1 of {a: 1}` expects "list" and reports the map.
+    effect = .{};
+    try testing.expectError(error.Raised, get(a, a, map_val, .item, range_1_1, ",", &effect));
+    try testing.expectEqualStrings("list", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(map_val, effect.raise.?.wrong_kind.value);
+
+    // 4. `byte 1 of [0]` expects "bytes" and `item 1 of <<1, 2>>` expects "list".
+    effect = .{};
+    try testing.expectError(error.Raised, get(a, a, list_val, .byte, one, ",", &effect));
+    try testing.expectEqualStrings("bytes", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(list_val, effect.raise.?.wrong_kind.value);
+
+    effect = .{};
+    try testing.expectError(error.Raised, get(a, a, bytes_val, .item, one, ",", &effect));
+    try testing.expectEqualStrings("list", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(bytes_val, effect.raise.?.wrong_kind.value);
+
+    // 5. `set` reports `part` on wrong replacement kind (not `whole`).
+    effect = .{};
+    try testing.expectError(error.Raised, set(a, a, list_val, .item, range_1_1, one, ",", &effect));
+    try testing.expectEqualStrings("list", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(one, effect.raise.?.wrong_kind.value);
+
+    effect = .{};
+    try testing.expectError(error.Raised, set(a, a, bytes_val, .byte, one, str_zero, ",", &effect));
+    try testing.expectEqualStrings("number", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(str_zero, effect.raise.?.wrong_kind.value);
+
+    // 6. `delete` and `exists` reject mismatched receiver/kind pairs with expectedForKind.
+    effect = .{};
+    try testing.expectError(error.Raised, delete(a, a, text_val, .byte, one, ",", &effect));
+    try testing.expectEqualStrings("bytes", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(text_val, effect.raise.?.wrong_kind.value);
+
+    effect = .{};
+    try testing.expectError(error.Raised, delete(a, a, list_val, .word, one, ",", &effect));
+    try testing.expectEqualStrings("text", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(list_val, effect.raise.?.wrong_kind.value);
+
+    effect = .{};
+    try testing.expectError(error.Raised, exists(a, map_val, .item, one, ",", &effect));
+    try testing.expectEqualStrings("list", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(map_val, effect.raise.?.wrong_kind.value);
 }

@@ -224,9 +224,7 @@ mixed-source `impl/ts/examples/webhooks/rules.talk` port):
 
 Low-budget `fuelPerRun` tests confirm exact TS/Zig Trace and Fuel parity on
 Limit Faults while documenting that dynamic indexing/slicing can hit a tight
-budget earlier than static handwritten `.talk`. Cross-Core negative testing
-also uncovered two pre-existing Zig Core `chunk_get` error-payload divergences
-tracked in [#2676](https://github.com/odogono/odgn-talk/issues/2676).
+budget earlier than static handwritten `.talk`.
 
 ## Commands
 
