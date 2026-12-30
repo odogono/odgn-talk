@@ -393,4 +393,58 @@ on start(args) {
       'variable.other.northtalk-compact',
     );
   });
+
+  test('scopes Milestones 3–5 constructs (fallback handler, shape, recovery, concurrency, binary)', () => {
+    const src = `use { helper } from lib
+private shape Packet = { id: optional number }
+on any message(msg) deciding {
+  try {
+    let <<0x01, n: uint16 little, m: uint16 big, body: 4 bytes as text>> = msg.data
+    r = f(body) and wait
+    wait all {
+      wait send peer.ping(r)
+    }
+  } offer fallback(v) {
+    return v
+  } recover err {
+    choose fallback(0)
+  } finally {
+    pass any message
+  }
+}`;
+    expect(compactScopeOf(src, 'shape')).toBe('storage.type.northtalk-compact');
+    expect(compactScopeOf(src, 'Packet')).toBe(
+      'entity.name.type.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'optional')).toBe(
+      'keyword.other.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'little')).toBe(
+      'keyword.other.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'big')).toBe('keyword.other.northtalk-compact');
+    expect(compactScopeOf(src, 'any')).toBe('keyword.other.northtalk-compact');
+    expect(compactScopeOf(src, 'message')).toBe(
+      'keyword.other.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'deciding')).toBe(
+      'storage.modifier.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'try')).toBe(
+      'keyword.control.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'offer')).toBe(
+      'keyword.control.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'recover')).toBe(
+      'keyword.control.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'choose')).toBe(
+      'keyword.control.northtalk-compact',
+    );
+    expect(compactScopeOf(src, 'and')).toBe('keyword.other.northtalk-compact');
+    expect(compactScopeOf(src, '<<')).toBe(
+      'keyword.operator.northtalk-compact',
+    );
+  });
 });

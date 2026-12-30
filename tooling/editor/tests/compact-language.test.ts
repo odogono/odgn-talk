@@ -54,6 +54,54 @@ on start(args) {
     expect(tokens).toContainEqual(['on', 'variableName']);
   });
 
+  test('highlights Milestones 3–5 keywords, concurrency, recovery, and binary operators', () => {
+    const src = `use { helper } from lib
+shape Event = { kind: optional text }
+on any message(msg) deciding {
+  try {
+    let <<0x01, n: uint16 little, m: uint16 big, len: uint8, body: len bytes as text>> = msg.payload
+    res = wait all {
+      wait send worker.run(body)
+    }
+    f() and wait
+  } offer retry(v) {
+    return v
+  } recover {code: "bad"} {
+    choose retry(0)
+  } finally {
+    pass any message
+  }
+}`;
+    const tokens = tokensOf(src);
+    for (const kw of [
+      'use',
+      'from',
+      'shape',
+      'optional',
+      'any',
+      'message',
+      'deciding',
+      'try',
+      'let',
+      'little',
+      'big',
+      'as',
+      'wait',
+      'all',
+      'send',
+      'and',
+      'offer',
+      'recover',
+      'choose',
+      'finally',
+      'pass',
+    ]) {
+      expect(tokens).toContainEqual([kw, 'keyword']);
+    }
+    expect(tokens).toContainEqual(['<<', 'operator']);
+    expect(tokens).toContainEqual(['>>', 'operator']);
+  });
+
   test('toggles // line comments with toggleLineComment', () => {
     let state = EditorState.create({
       doc: 'on start(args) {\n  say("hi")\n}\n',

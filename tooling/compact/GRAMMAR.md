@@ -646,9 +646,9 @@ changing the Core grammars or conformance baseline:
    rejection, refused + 1 s retry + 200 delivery, 2 s `maxPendingMs` timeout
    abort, and client cancel abort) against both `rules.talk` and the Compact
    port `rules.nt` on both TS and Zig WASM Cores shows **zero regressions**:
-   - `rules.talk`: `1175` Fuel, `1585` alloc, `104` persistent state, `2693 B` save
+   - `rules.talk`: `1175` Fuel, `1585` alloc, `104` persistent state, `2699 B` save
    - `rules.nt`: `1167` Fuel (`-8` / `-0.7%`), `1585` alloc (`+0`), `104`
-     persistent state (`+0`), `2371 B` save (`-322 B`)
+     persistent state (`+0`), `2377 B` save (`-322 B`)
    - Exact bit-for-bit parity between TS and Zig WASM on Trace, Fuel, alloc,
      aborted fetches, recorded events, and final Script Variables.
 

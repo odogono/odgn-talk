@@ -1253,11 +1253,22 @@ on httpRequest({method: "GET", segments: ["never"]}) {}
     expect(tsCompact.outcomes).toEqual(tsTalk.outcomes);
 
     if (hasWasm) {
+      const zigTalk = await runHttpFixture(
+        wasmCore as unknown as NorthTalkPkg,
+        true,
+        helloTalk,
+      );
       const zigCompact = await runHttpFixture(
         wasmCore as unknown as NorthTalkPkg,
         true,
         compiled.source,
       );
+      // Handwritten vs generated parity on Zig WASM Core.
+      expect(zigCompact.said).toEqual(zigTalk.said);
+      expect(zigCompact.effects).toEqual(zigTalk.effects);
+      expect(zigCompact.outcomes).toEqual(zigTalk.outcomes);
+      // Exact TS vs Zig WASM Trace parity for both handwritten and generated sources.
+      expect(zigTalk.trace).toEqual(tsTalk.trace);
       expect(zigCompact.said).toEqual(tsCompact.said);
       expect(zigCompact.effects).toEqual(tsCompact.effects);
       expect(zigCompact.outcomes).toEqual(tsCompact.outcomes);
@@ -1355,7 +1366,11 @@ on testReorderingKeepsTotal() {
       draws: Draws,
     ) => {
       const core = await makeCore(nt, useWasm);
-      const group = core.newGroup({ name: 'prop' });
+      const trace: string[] = [];
+      const group = core.newGroup({
+        name: 'prop',
+        trace: line => trace.push(line),
+      });
       const testLib = core.compileLibrary(
         {
           name: 'test',
@@ -1383,10 +1398,11 @@ on testReorderingKeepsTotal() {
       });
       testScript.deliver({ name: 'testReorderingKeepsTotal' });
       const pump = group.pump(0n);
-      const failed = pump.reports.find(
-        (r): r is Extract<Report, { kind: 'run end' }> =>
-          r.kind === 'run end' && r.outcome !== 'completed',
+      const runEnds = pump.reports.filter(
+        (r): r is Extract<Report, { kind: 'run end' }> => r.kind === 'run end',
       );
+      const failed = runEnds.find(r => r.outcome !== 'completed');
+      const totalFuel = runEnds.reduce((sum, r) => sum + r.fuel, 0);
       return {
         ok: !failed,
         failure: failed
@@ -1394,6 +1410,8 @@ on testReorderingKeepsTotal() {
           : undefined,
         errorCode: failed?.error?.code,
         at: failed?.at,
+        fuel: totalFuel,
+        trace,
       };
     };
 
@@ -1450,7 +1468,14 @@ on testReorderingKeepsTotal() {
     expect(tsBuggyNt.draws.choices).toEqual(tsBuggyTalk.draws.choices);
     expect(tsBuggyNt.draws.choices.length).toBeGreaterThan(0);
 
-    // Replay the reduced choices through the buggy Compact fixture and confirm it reproduces `assertion failed`!
+    // Replay the reduced choices through both handwritten and Compact buggy fixtures on TS.
+    const tsReplayTalk = await runSingleTrial(
+      tsCore,
+      false,
+      basketBuggyTalk,
+      basketTestTalk,
+      Draws.replay(tsBuggyNt.draws.choices),
+    );
     const replayDraws = Draws.replay(tsBuggyNt.draws.choices);
     const replayOutcome = await runSingleTrial(
       tsCore,
@@ -1459,11 +1484,13 @@ on testReorderingKeepsTotal() {
       compiledTest.source,
       replayDraws,
     );
+    expect(tsReplayTalk.ok).toBe(false);
+    expect(tsReplayTalk.errorCode).toBe('assertion failed');
     expect(replayOutcome.ok).toBe(false);
     expect(replayOutcome.errorCode).toBe('assertion failed');
     expect(replayDraws.choices).toEqual(tsBuggyNt.draws.choices);
 
-    // 2. Zig WASM Core: handwritten `.talk` and Compact `.nt` match TS on passing, failing, and replay!
+    // 2. Zig WASM Core: handwritten `.talk` and Compact `.nt` match TS on passing, failing, Trace, and Fuel!
     if (hasWasm) {
       const zigPkg = wasmCore as unknown as NorthTalkPkg;
       const zigGoodTalk = await runSuite(
@@ -1499,8 +1526,12 @@ on testReorderingKeepsTotal() {
       );
       expect(zigReplayTalk.ok).toBe(false);
       expect(zigReplayTalk.errorCode).toBe('assertion failed');
+      expect(zigReplayTalk.fuel).toBe(tsReplayTalk.fuel);
+      expect(zigReplayTalk.trace).toEqual(tsReplayTalk.trace);
       expect(zigReplayNt.ok).toBe(false);
       expect(zigReplayNt.errorCode).toBe('assertion failed');
+      expect(zigReplayNt.fuel).toBe(replayOutcome.fuel);
+      expect(zigReplayNt.trace).toEqual(replayOutcome.trace);
     }
   });
 });

@@ -1066,4 +1066,105 @@ on run(f) {
     expect(afterRes).toContain('out = f() and wait');
     expect(afterRes).toContain('return out');
   });
+
+  test('navigates, hovers, finds references, and renames Recovery Offer names, and resolves local `and` in malformed drafts', () => {
+    const { server, request, notify, diagnosticsFor } = createClient();
+    const offerUri = 'file:///workspace/offers.nt';
+    const offerSrc = `on run() {
+  try {
+    throw {code: "bad"}
+  } offer useVal(val) {
+    return val
+  } recover {code: "bad"} {
+    choose useVal(0)
+  }
+}
+`;
+    server.configure({
+      manifest: sampleManifest,
+      sources: [{ uri: offerUri, text: offerSrc }],
+    });
+    notify('textDocument/didOpen', {
+      textDocument: { uri: offerUri, version: 1, text: offerSrc },
+    });
+    expect(diagnosticsFor(offerUri)).toEqual([]);
+
+    // Definition from `choose useVal(0)` jumps to `offer useVal(val)`.
+    const def = request<{
+      range: { start: { character: number; line: number } };
+      uri: string;
+    } | null>('textDocument/definition', {
+      textDocument: { uri: offerUri },
+      position: { line: 6, character: 12 },
+    });
+    expect(def?.uri).toBe(offerUri);
+    expect(def?.range.start).toEqual({ line: 3, character: 10 });
+
+    // Hover shows the offer signature.
+    const hover = request<{ contents: { value: string } } | null>(
+      'textDocument/hover',
+      {
+        textDocument: { uri: offerUri },
+        position: { line: 6, character: 12 },
+      },
+    );
+    expect(hover?.contents.value).toContain('offer useVal(val)');
+
+    // References finds both declaration and `choose`.
+    const refs = request<{ range: { start: { line: number } } }[]>(
+      'textDocument/references',
+      {
+        textDocument: { uri: offerUri },
+        position: { line: 3, character: 12 },
+        context: { includeDeclaration: true },
+      },
+    );
+    expect(refs.map(r => r.range.start.line).sort()).toEqual([3, 6]);
+
+    // Rename updates both `offer` and `choose`.
+    const renamed = request<{
+      changes: Record<
+        string,
+        {
+          newText: string;
+          range: {
+            end: { character: number; line: number };
+            start: { character: number; line: number };
+          };
+        }[]
+      >;
+    }>('textDocument/rename', {
+      textDocument: { uri: offerUri },
+      position: { line: 6, character: 12 },
+      newName: 'fallbackVal',
+    });
+    const afterOffer = applyEdits(offerSrc, renamed.changes[offerUri]!);
+    expect(afterOffer).toContain('offer fallbackVal(val)');
+    expect(afterOffer).toContain('choose fallbackVal(0)');
+
+    // Malformed draft: `and = 1` resolves go-to-definition from `say(and)` while `and` remains in completions.
+    const draftUri = 'file:///workspace/draft-and.nt';
+    const draftSrc = 'on start() {\n  and = 1\n  say(and)';
+    notify('textDocument/didOpen', {
+      textDocument: { uri: draftUri, version: 1, text: draftSrc },
+    });
+    const draftDef = request<{
+      range: { start: { character: number; line: number } };
+      uri: string;
+    } | null>('textDocument/definition', {
+      textDocument: { uri: draftUri },
+      position: { line: 2, character: 7 },
+    });
+    expect(draftDef?.uri).toBe(draftUri);
+    expect(draftDef?.range.start).toEqual({ line: 1, character: 2 });
+
+    const completions = request<{ items: { label: string }[] }>(
+      'textDocument/completion',
+      {
+        textDocument: { uri: draftUri },
+        position: { line: 2, character: 2 },
+      },
+    );
+    expect(completions.items.some(i => i.label === 'and')).toBe(true);
+  });
 });

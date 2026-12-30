@@ -600,6 +600,15 @@ const compactTmLanguage = {
     declaration: {
       patterns: [
         {
+          match: String.raw`(?<![A-Za-z0-9_])(?:(private)[ \t]+)?(on)[ \t]+(any)[ \t]+(message)(?![A-Za-z0-9_])`,
+          captures: {
+            1: { name: 'storage.modifier.northtalk-compact' },
+            2: { name: 'storage.type.function.northtalk-compact' },
+            3: { name: 'keyword.other.northtalk-compact' },
+            4: { name: 'keyword.other.northtalk-compact' },
+          },
+        },
+        {
           match: String.raw`(?<![A-Za-z0-9_])(?:(private)[ \t]+)?(on|fn)[ \t]+([A-Za-z_][A-Za-z0-9_]*)`,
           captures: {
             1: { name: 'storage.modifier.northtalk-compact' },
@@ -648,9 +657,11 @@ const compactTmLanguage = {
           'state',
         ]),
         wordsRule('keyword.other.northtalk-compact', [
+          'and',
           'any',
           'append',
           'ask',
+          'big',
           'call',
           'delete',
           'delimited',
@@ -659,8 +670,10 @@ const compactTmLanguage = {
           'from',
           'into',
           'let',
+          'little',
           'message',
           'of',
+          'optional',
           'prepend',
           'replace',
           'say',

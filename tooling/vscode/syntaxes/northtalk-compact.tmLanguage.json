@@ -232,6 +232,23 @@
     "declaration": {
       "patterns": [
         {
+          "match": "(?<![A-Za-z0-9_])(?:(private)[ \\t]+)?(on)[ \\t]+(any)[ \\t]+(message)(?![A-Za-z0-9_])",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.northtalk-compact"
+            },
+            "2": {
+              "name": "storage.type.function.northtalk-compact"
+            },
+            "3": {
+              "name": "keyword.other.northtalk-compact"
+            },
+            "4": {
+              "name": "keyword.other.northtalk-compact"
+            }
+          }
+        },
+        {
           "match": "(?<![A-Za-z0-9_])(?:(private)[ \\t]+)?(on|fn)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
@@ -281,7 +298,7 @@
         },
         {
           "name": "keyword.other.northtalk-compact",
-          "match": "(?<![A-Za-z0-9_])(?:delimited|message|prepend|replace|append|delete|every|first|call|from|into|send|tell|with|any|ask|let|say|set|use|of|to)(?![A-Za-z0-9_])"
+          "match": "(?<![A-Za-z0-9_])(?:delimited|optional|message|prepend|replace|append|delete|little|every|first|call|from|into|send|tell|with|and|any|ask|big|let|say|set|use|of|to)(?![A-Za-z0-9_])"
         }
       ]
     },
