@@ -1,8 +1,8 @@
 {
-  "reactor": "0.43.0-43-g376096952",
-  "sourceCommit": "376096952c3afae5ea440bb664926a51089e551a",
+  "reactor": "0.43.0-45-g022211890",
+  "sourceCommit": "02221189005fd0eb05362f42dafaac655faff0f4",
   "zig": "0.17.1",
   "target": "wasm32-wasi",
   "optimize": "safe",
-  "sha256": "0468bf17f28a8e5a00bec6da385c75a6634cfcfd2db2ed88dbeff9252eab8a30"
+  "sha256": "b014afb7d1abbeaed29be4626245894b139dfddc9f64d88c477bee4f17ed6584"
 }
