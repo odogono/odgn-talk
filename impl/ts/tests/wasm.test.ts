@@ -935,6 +935,93 @@ describe.skipIf(!built)('@northtalk/ts/wasm', () => {
     },
   );
 
+  both(
+    'chunk wrong kind, byte-range bounds, and nested range delete Fuel match TS Core (#2676)',
+    (core, nt) => {
+      const lines: string[] = [];
+      const g = core.newGroup({ name: 'g', trace: l => lines.push(l) });
+      const s = g.load({
+        name: 's',
+        source: [
+          'on badIndex',
+          '  return item "a" of [1, 2, 3]',
+          'end badIndex',
+          'on badMapSlice',
+          '  return items 1..1 of {a: 1}',
+          'end badMapSlice',
+          'on badDeleteWord',
+          '  put ["a", "b"] into xs',
+          '  delete word 1 of xs',
+          'end badDeleteWord',
+          'on nestedRangeMiss',
+          '  put -3..3 into x',
+          '  delete item 1 of item 9 of x',
+          'end nestedRangeMiss',
+          'on nestedRangeHit',
+          '  put 1..3 into x',
+          '  delete item 1 of item 1 of x',
+          'end nestedRangeHit',
+          'on byteRangeBadPart b',
+          '  put 7 into bytes 1..9 of b',
+          'end byteRangeBadPart',
+          'on byteRangePastEnd b',
+          '  put b into bytes 1..9 of b',
+          'end byteRangePastEnd',
+        ].join('\n'),
+      });
+      const b = nt.bytes(new Uint8Array([1, 2, 3]));
+      for (const [name, args] of [
+        ['badIndex', []],
+        ['badMapSlice', []],
+        ['badDeleteWord', []],
+        ['nestedRangeMiss', []],
+        ['nestedRangeHit', []],
+        ['byteRangeBadPart', [b]],
+        ['byteRangePastEnd', [b]],
+      ] as [string, wasm.Value[]][]) {
+        s.deliver({ name, args });
+      }
+      const reports = g.pump(0n).reports;
+      const runs = reports
+        .filter(
+          (r): r is Extract<wasm.Report, { kind: 'run end' }> =>
+            r.kind === 'run end',
+        )
+        .map(r => ({
+          outcome: r.outcome,
+          fuel: r.fuel,
+          error: r.error ? [r.error.code, r.error.data.toString()] : null,
+        }));
+      return { lines, runs };
+    },
+  );
+
+  test('nested delete through a wide integer range raises wrong kind without trapping', async () => {
+    const core = await wasm.createCore({
+      wasm: module!,
+      diagnostics: () => {},
+    });
+    const g = core.newGroup({ name: 'g' });
+    const s = g.load({
+      name: 's',
+      source: [
+        'on go',
+        '  put -9000000000000000000..9000000000000000000 into x',
+        '  delete item 1 of item 1 of x',
+        'end go',
+      ].join('\n'),
+    });
+    s.deliver({ name: 'go' });
+    const end = g
+      .pump(0n)
+      .reports.find(
+        (r): r is Extract<wasm.Report, { kind: 'run end' }> =>
+          r.kind === 'run end',
+      );
+    expect(end?.outcome).toBe('errored');
+    expect(end?.error?.code).toBe('wrong kind');
+  });
+
   test('a trap loses only its own Group', async () => {
     const core = await wasm.createCore({
       wasm: module!,

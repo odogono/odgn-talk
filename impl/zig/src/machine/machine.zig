@@ -9207,6 +9207,7 @@ pub const Group = struct {
                     error.Raised => return g.raiseChunk(effect),
                     else => |other| return other,
                 };
+                m.scanned = effect.scanned;
                 if (!there) frame.pc = @intCast(ops[1].int);
             },
             .path_get, .test_path => {
