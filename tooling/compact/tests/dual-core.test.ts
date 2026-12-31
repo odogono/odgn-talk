@@ -29,14 +29,6 @@ type Fixture = {
   readonly compact: string;
   readonly handler: string;
   readonly handwritten: string;
-  /**
-   * Exact known Zig Core `chunk_get` wrong-kind payload replacement (#2676)
-   * when this fixture exercises a pre-existing Core divergence.
-   */
-  readonly knownZigChunkGetDiff?: {
-    readonly tsFragment: string;
-    readonly zigFragment: string;
-  };
   readonly limits?: Partial<Limits>;
   readonly name: string;
 };
@@ -430,10 +422,6 @@ const NEGATIVE_FIXTURES: readonly Fixture[] = [
   {
     name: 'neg-string-index-on-list',
     handler: 'go',
-    knownZigChunkGetDiff: {
-      tsFragment: 'expected: "number", got: "text", value: "0"',
-      zigFragment: 'expected: "number", got: "list", value: ["a", "b"]',
-    },
     handwritten:
       'on go\n  put ["a", "b"] into xs\n  return item "0" of xs\nend go\n',
     compact: 'on go() {\n  xs = ["a", "b"]\n  return xs["0"]\n}\n',
@@ -441,10 +429,6 @@ const NEGATIVE_FIXTURES: readonly Fixture[] = [
   {
     name: 'neg-map-slice',
     handler: 'go',
-    knownZigChunkGetDiff: {
-      tsFragment: 'expected: "list", got: "map", value: {a: 1}',
-      zigFragment: 'expected: "text", got: "map", value: {a: 1}',
-    },
     handwritten:
       'on go\n  put {a: 1} into m\n  return items 1..1 of m\nend go\n',
     compact: 'on go() {\n  m = {a: 1}\n  return m[0:1]\n}\n',
@@ -583,21 +567,7 @@ describe.skipIf(!existsSync(artifact))(
         expect(wasmGen.vars).toEqual(tsGen.vars);
         expect(wasmGen.said).toEqual(tsGen.said);
         expect(wasmGen.fuel).toBe(tsGen.fuel);
-        if (fixture.knownZigChunkGetDiff) {
-          // Known exception to exact parity for pre-existing Zig Core `chunk_get`
-          // wrong-kind payload divergence (#2676): pin ONLY the exact diverging fields
-          // while verifying every other Trace line, position, fuel, alloc, and Run record.
-          const { tsFragment, zigFragment } = fixture.knownZigChunkGetDiff;
-          expect(wasmGen.trace.some(line => line.includes(zigFragment))).toBe(
-            true,
-          );
-          const normalizedWasmTrace: readonly string[] = wasmGen.trace.map(
-            line => line.replace(zigFragment, tsFragment),
-          );
-          expect(normalizedWasmTrace).toEqual(tsGen.trace);
-        } else {
-          expect(wasmGen.trace).toEqual(tsGen.trace);
-        }
+        expect(wasmGen.trace).toEqual(tsGen.trace);
 
         // Also confirm handwritten vs generated match on Zig Core.
         const wasmHw = await runOnCore(

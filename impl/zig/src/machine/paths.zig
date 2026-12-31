@@ -268,7 +268,11 @@ fn writeBack(a: Allocator, gpa: Allocator, levels: []const Level, part: *Value, 
                 error.Raised => {
                     switch (effect.raise.?) {
                         .out_of_range => |o| fault.* = .{ .out_of_range = .{ .field = o.field, .value = o.value } },
-                        .wrong_kind => |w| fault.* = .{ .operand = .{ .expected = w, .value = l.whole } },
+                        .wrong_kind => |w| {
+                            // `wrong_kind.value` is borrowed; ensure we never forward `below` right before releasing it.
+                            std.debug.assert(w.value != below);
+                            fault.* = .{ .operand = .{ .expected = w.expected, .value = w.value } };
+                        },
                     }
                     below.release();
                     return null;
