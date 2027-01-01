@@ -996,6 +996,81 @@ describe.skipIf(!built)('@northtalk/ts/wasm', () => {
     },
   );
 
+  both(
+    'chunk indexes and range endpoints beyond i64 match TS Core (#2684)',
+    (core, nt) => {
+      const lines: string[] = [];
+      const g = core.newGroup({ name: 'g', trace: l => lines.push(l) });
+      const s = g.load({
+        name: 's',
+        source: [
+          'on readOver',
+          '  return item 9223372036854775808 of ["a"]',
+          'end readOver',
+          'on readUnder',
+          '  return item -9223372036854775809 of ["a"]',
+          'end readUnder',
+          'on readWideRange',
+          '  return items -9223372036854775809..9223372036854775808 of ["a", "b"]',
+          'end readWideRange',
+          'on readHugeChars',
+          '  return characters -1000000000000000000000000000000..1000000000000000000000000000000 of "abc"',
+          'end readHugeChars',
+          'on readOverFrac',
+          '  return item 9223372036854775808.5 of ["a"]',
+          'end readOverFrac',
+          'on writeOverChar',
+          '  put "abc" into t',
+          '  put "x" into character 9223372036854775808 of t',
+          'end writeOverChar',
+          'on writeOverByteValue b',
+          '  put 9223372036854775808 into byte 1 of b',
+          'end writeOverByteValue',
+          'on writeOverByteIndex b',
+          '  put 1 into byte 9223372036854775808 of b',
+          'end writeOverByteIndex',
+          'on bigIntRangeItem',
+          '  put 9223372036854775808..9223372036854775810 into r',
+          '  return [item 2 of r, the length of r]',
+          'end bigIntRangeItem',
+          'on deleteOver',
+          '  put ["a", "b"] into xs',
+          '  delete item 9223372036854775808 of xs',
+          '  return xs',
+          'end deleteOver',
+        ].join('\n'),
+      });
+      const b = nt.bytes(new Uint8Array([1, 2, 3]));
+      for (const [name, args] of [
+        ['readOver', []],
+        ['readUnder', []],
+        ['readWideRange', []],
+        ['readHugeChars', []],
+        ['readOverFrac', []],
+        ['writeOverChar', []],
+        ['writeOverByteValue', [b]],
+        ['writeOverByteIndex', [b]],
+        ['bigIntRangeItem', []],
+        ['deleteOver', []],
+      ] as [string, wasm.Value[]][]) {
+        s.deliver({ name, args });
+      }
+      const reports = g.pump(0n).reports;
+      const runs = reports
+        .filter(
+          (r): r is Extract<wasm.Report, { kind: 'run end' }> =>
+            r.kind === 'run end',
+        )
+        .map(r => ({
+          outcome: r.outcome,
+          fuel: r.fuel,
+          result: r.result ? r.result.toString() : null,
+          error: r.error ? [r.error.code, r.error.data.toString()] : null,
+        }));
+      return { lines, runs };
+    },
+  );
+
   test('nested delete through a wide integer range raises wrong kind without trapping', async () => {
     const core = await wasm.createCore({
       wasm: module!,

@@ -249,9 +249,10 @@ fn items(v: *const Value) u64 {
     return switch (v.data) {
         .list, .path => |l| l.len,
         .range => |r| blk: {
-            const from = if (r.from.data == .number) r.from.data.number.integer(i64) catch break :blk 0 else break :blk 0;
-            const to = if (r.to.data == .number) r.to.data.number.integer(i64) catch break :blk 0 else break :blk 0;
-            break :blk if (to >= from) @intCast(to - from + 1) else 0;
+            const from = if (r.from.data == .number) r.from.data.number.integer(i128) catch break :blk 0 else break :blk 0;
+            const to = if (r.to.data == .number) r.to.data.number.integer(i128) catch break :blk 0 else break :blk 0;
+            if (to < from) break :blk 0;
+            break :blk std.math.cast(u64, to - from + 1) orelse std.math.maxInt(u64);
         },
         else => 0,
     };

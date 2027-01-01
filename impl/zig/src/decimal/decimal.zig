@@ -28,6 +28,8 @@ pub fn trim(s: []const u8) []const u8 {
 }
 
 pub const Decimal = struct {
+    /// Largest integer magnitude a Decimal can hold (10^34 - 1).
+    pub const max_coefficient: u128 = coefficient_limit - 1;
     coefficient: u128 = 0,
     exponent: i32 = 0,
     negative: bool = false,

@@ -8375,6 +8375,7 @@ pub const Group = struct {
                 defer f.release();
                 return g.raise("out of range", &.{ .{ .key = "field", .value = f }, .{ .key = "value", .value = o.value } });
             },
+            .overflow => return g.raise("overflow", &.{}),
         }
     }
 

@@ -273,6 +273,7 @@ fn writeBack(a: Allocator, gpa: Allocator, levels: []const Level, part: *Value, 
                             std.debug.assert(w.value != below);
                             fault.* = .{ .operand = .{ .expected = w.expected, .value = w.value } };
                         },
+                        .overflow => unreachable,
                     }
                     below.release();
                     return null;
