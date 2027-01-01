@@ -1023,6 +1023,10 @@ describe.skipIf(!built)('@northtalk/ts/wasm', () => {
           '  put "abc" into t',
           '  put "x" into character 9223372036854775808 of t',
           'end writeOverChar',
+          'on writeOverCharRange',
+          '  put "abc" into t',
+          '  put "z" into characters 2..9223372036854775808 of t',
+          'end writeOverCharRange',
           'on writeOverByteValue b',
           '  put 9223372036854775808 into byte 1 of b',
           'end writeOverByteValue',
@@ -1048,6 +1052,7 @@ describe.skipIf(!built)('@northtalk/ts/wasm', () => {
         ['readHugeChars', []],
         ['readOverFrac', []],
         ['writeOverChar', []],
+        ['writeOverCharRange', []],
         ['writeOverByteValue', [b]],
         ['writeOverByteIndex', [b]],
         ['bigIntRangeItem', []],
@@ -1070,6 +1075,61 @@ describe.skipIf(!built)('@northtalk/ts/wasm', () => {
       return { lines, runs };
     },
   );
+
+  test('wide integer Ranges >= 2^64 fault cleanly on Fuel and huge Range length raises overflow with operator', async () => {
+    const core = await wasm.createCore({
+      wasm: module!,
+      diagnostics: () => {},
+    });
+    const g = core.newGroup({ name: 'g' });
+    const s = g.load({
+      name: 's',
+      source: [
+        'on missSpan',
+        '  return item 0 of (0..18446744073709551615)',
+        'end missSpan',
+        'on lastSpan',
+        '  return item -1 of (0..18446744073709551615)',
+        'end lastSpan',
+        'on hugeSpan',
+        '  return item 0 of (1..20000000000000000000)',
+        'end hugeSpan',
+        'on deleteSpan',
+        '  put 0..18446744073709551615 into x',
+        '  delete item 1 of item 0 of x',
+        'end deleteSpan',
+        'on lengthOverflow',
+        '  return the length of (0..9999999999999999999999999999999999)',
+        'end lengthOverflow',
+      ].join('\n'),
+    });
+    for (const name of [
+      'missSpan',
+      'lastSpan',
+      'hugeSpan',
+      'deleteSpan',
+      'lengthOverflow',
+    ]) {
+      s.deliver({ name });
+    }
+    const runs = g
+      .pump(0n)
+      .reports.filter(
+        (r): r is Extract<wasm.Report, { kind: 'run end' }> =>
+          r.kind === 'run end',
+      );
+    expect(runs.slice(0, 4).map(r => [r.outcome, r.limit])).toEqual([
+      ['limit fault', 'fuel'],
+      ['limit fault', 'fuel'],
+      ['limit fault', 'fuel'],
+      ['limit fault', 'fuel'],
+    ]);
+    const overflow = runs[4]!;
+    expect(overflow.outcome).toBe('errored');
+    expect(overflow.error?.code).toBe('overflow');
+    expect(overflow.error?.message).toBe('The result of "length" is too large');
+    expect(overflow.error?.data.get('operator').asText()).toBe('length');
+  });
 
   test('nested delete through a wide integer range raises wrong kind without trapping', async () => {
     const core = await wasm.createCore({

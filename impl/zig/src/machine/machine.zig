@@ -8019,7 +8019,7 @@ pub const Group = struct {
             if (charged and !charge.uncharged) {
                 var cost = costs.chargeInstruction(ins.op, &charge);
                 const clause_fuel = run.clause_fuel;
-                cost.fuel += clause_fuel;
+                cost.fuel +|= clause_fuel;
                 run.clause_fuel = 0;
                 // A Run-ending `return`, `pass` or `veto` measures the
                 // Script's Persistent State, without the Run, before its
@@ -8375,7 +8375,11 @@ pub const Group = struct {
                 defer f.release();
                 return g.raise("out of range", &.{ .{ .key = "field", .value = f }, .{ .key = "value", .value = o.value } });
             },
-            .overflow => return g.raise("overflow", &.{}),
+            .overflow => |op_name| {
+                const op = model.text(g.gpa, op_name) catch return error.OutOfMemory;
+                defer op.release();
+                return g.raise("overflow", &.{.{ .key = "operator", .value = op }});
+            },
         }
     }
 

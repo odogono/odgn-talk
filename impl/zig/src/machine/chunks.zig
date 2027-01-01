@@ -20,8 +20,9 @@ pub const Raise = union(enum) {
     /// `out of range`, with its field and an owned (`retain()`ed) value that
     /// the caller must release.
     out_of_range: struct { field: []const u8, value: *Value },
-    /// `overflow`, when an integer property result reaches or exceeds 10^34.
-    overflow,
+    /// `overflow`, when an integer property result reaches or exceeds 10^34,
+    /// carrying the `operator` field (e.g. `"length"`).
+    overflow: []const u8,
 };
 
 pub const Error = error{ OutOfMemory, Raised };
@@ -349,7 +350,7 @@ fn sequence(gpa: Allocator, n: usize, index: Index, effect: *Effect, src: anytyp
     return model.list(gpa, out) catch error.OutOfMemory;
 }
 
-/// Return an integer Range end at full precision for iteration and restore.
+/// Return an integer Range end at full precision (`|n| < 10^34`).
 pub fn integerEnd(v: *const Value) ?i128 {
     if (v.data != .number) return null;
     return v.data.number.integer(i128) catch null;
@@ -357,6 +358,13 @@ pub fn integerEnd(v: *const Value) ?i128 {
 
 pub fn integerRange(r: model.Range) bool {
     return integerEnd(r.from) != null and integerEnd(r.to) != null;
+}
+
+/// Number of items in an integer Range, or 0 for non-integer / empty Ranges,
+/// saturated to `u64` for Cost Model `items` accounting.
+pub fn rangeItems(r: model.Range) u64 {
+    if (!integerRange(r)) return 0;
+    return clampU64(rangeLength(r));
 }
 
 fn expectedForKind(kind: Kind) []const u8 {
@@ -429,7 +437,11 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
                         try out.appendSlice(a, text[span.end..]);
                     }
                 },
-                .range => {
+                .range => |r| {
+                    // Writing a character, word, or code point past the end raises `out of range`.
+                    if (absolute(r.to, n) > @as(i128, @intCast(n)) and kind != .item and kind != .line) {
+                        return outOfRange(gpa, kind, index_value, effect);
+                    }
                     const c = covered(index, n) orelse return outOfRange(gpa, kind, index_value, effect);
                     try out.appendSlice(a, text[0..seg.spans[c.first - 1].start]);
                     try out.appendSlice(a, new);
@@ -659,12 +671,11 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
             .bytes => |b| numberValue(gpa, @intCast(b.len)),
             .range => |r| blk: {
                 if (!integerRange(r)) break :blk wrongKind(effect, "text", v);
-                const len = rangeLength(r);
-                if (len > model.Decimal.max_coefficient) {
-                    effect.raise = .overflow;
+                const d = model.Decimal.fromIntChecked(rangeLength(r)) catch {
+                    effect.raise = .{ .overflow = "length" };
                     break :blk error.Raised;
-                }
-                break :blk numberValue(gpa, len);
+                };
+                break :blk model.scalar(gpa, .{ .number = d }) catch error.OutOfMemory;
             },
             else => wrongKind(effect, "text", v),
         };
@@ -1146,11 +1157,17 @@ test "chunk indexes and integer range endpoints beyond i64 behave as integers (#
     try testing.expectEqual(@as(usize, 3), big_items.data.list.len);
     try testing.expectEqual(@as(i128, 9_223_372_036_854_775_810), try big_items.data.list[2].data.number.integer(i128));
 
-    // Range whose length reaches 10^34 raises overflow instead of constructing an invalid Decimal.
-    const max_dec = try numberValue(a, @as(i128, @intCast(model.Decimal.max_coefficient)));
-    const min_dec = try numberValue(a, -@as(i128, @intCast(model.Decimal.max_coefficient)));
+    // Past-end character range writes raise out_of_range (not silent clipping).
+    const char_range_over = try model.range(a, two, over_i64);
+    effect = .{};
+    try testing.expectError(error.Raised, set(a, a, text_val, .character, char_range_over, text_val, ",", &effect));
+    try testing.expectEqualStrings("character", effect.raise.?.out_of_range.field);
+
+    // Range whose length reaches 10^34 raises overflow with operator `"length"` instead of constructing an invalid Decimal.
+    const max_dec = try model.scalar(a, .{ .number = try model.Decimal.parse("9999999999999999999999999999999999") });
+    const min_dec = try model.scalar(a, .{ .number = try model.Decimal.parse("-9999999999999999999999999999999999") });
     const max_span = try model.range(a, min_dec, max_dec);
     effect = .{};
     try testing.expectError(error.Raised, property(a, a, max_span, "length", ",", &effect));
-    try testing.expect(effect.raise.? == .overflow);
+    try testing.expectEqualStrings("length", effect.raise.?.overflow);
 }

@@ -28,8 +28,6 @@ pub fn trim(s: []const u8) []const u8 {
 }
 
 pub const Decimal = struct {
-    /// Largest integer magnitude a Decimal can hold (10^34 - 1).
-    pub const max_coefficient: u128 = coefficient_limit - 1;
     coefficient: u128 = 0,
     exponent: i32 = 0,
     negative: bool = false,
@@ -80,6 +78,12 @@ pub const Decimal = struct {
 
     pub fn fromInt(n: anytype) Decimal {
         return .{ .coefficient = @intCast(if (n < 0) -@as(i128, n) else @as(i128, n)), .negative = n < 0 };
+    }
+
+    pub fn fromIntChecked(n: i128) Error!Decimal {
+        const mag: u128 = @intCast(if (n < 0) -n else n);
+        if (mag >= coefficient_limit) return error.Overflow;
+        return .{ .coefficient = mag, .negative = n < 0 };
     }
 
     pub fn fromFloat(f: f64) Error!Decimal {
