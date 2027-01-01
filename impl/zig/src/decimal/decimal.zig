@@ -80,6 +80,12 @@ pub const Decimal = struct {
         return .{ .coefficient = @intCast(if (n < 0) -@as(i128, n) else @as(i128, n)), .negative = n < 0 };
     }
 
+    pub fn fromIntChecked(n: i128) Error!Decimal {
+        const mag: u128 = @intCast(if (n < 0) -n else n);
+        if (mag >= coefficient_limit) return error.Overflow;
+        return .{ .coefficient = mag, .negative = n < 0 };
+    }
+
     pub fn fromFloat(f: f64) Error!Decimal {
         if (!std.math.isFinite(f) or @abs(f) >= 1e34) return error.InvalidValue;
         if (f == 0) return .{};

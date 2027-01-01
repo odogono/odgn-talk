@@ -3,6 +3,7 @@
 //! State count.
 const std = @import("std");
 const model = @import("../value.zig");
+const chunks = @import("chunks.zig");
 const unicode = @import("../unicode/unicode.zig");
 const rates = @import("../generated/rates.zig");
 const machine = @import("../generated/machine.zig").machine;
@@ -98,7 +99,7 @@ pub inline fn chargeStatic(comptime op: Opcode, m: *const Measures) Charge {
     const rate = comptime instruction_rates[@backingInt(op)] orelse return .{ .fuel = 0, .alloc = 0 };
     const formula = comptime rate.formula orelse return chargeRateGeneric(rate, m);
     const base = @call(.always_inline, rates.evaluateSpecialized, .{ formula, m, measure });
-    return .{ .fuel = base.fuel + m.fuel_extra, .alloc = base.alloc + m.alloc_extra };
+    return .{ .fuel = base.fuel +| m.fuel_extra, .alloc = base.alloc +| m.alloc_extra };
 }
 
 /// `chargeStatic(op, &.{ .result = r })` for an instruction whose result `r`
@@ -151,7 +152,7 @@ fn chargeRate(found: ?*const rates.CostRate, m: *const Measures) Charge {
     const rate = found orelse return .{ .fuel = 0, .alloc = 0 };
     if (rate.formula) |formula| {
         const base = rates.evaluateSpecialized(formula, m, measure);
-        return .{ .fuel = base.fuel + m.fuel_extra, .alloc = base.alloc + m.alloc_extra };
+        return .{ .fuel = base.fuel +| m.fuel_extra, .alloc = base.alloc +| m.alloc_extra };
     }
     return chargeRateGeneric(rate, m);
 }
@@ -160,7 +161,7 @@ fn chargeRate(found: ?*const rates.CostRate, m: *const Measures) Charge {
 // oracle for differential tests and the fallback for keyed/dynamic charging.
 fn chargeRateGeneric(found: ?*const rates.CostRate, m: *const Measures) Charge {
     const rate = found orelse return .{ .fuel = 0, .alloc = 0 };
-    return .{ .fuel = evaluate(rate.fuel, m) + m.fuel_extra, .alloc = evaluate(rate.alloc, m) + m.alloc_extra };
+    return .{ .fuel = evaluate(rate.fuel, m) +| m.fuel_extra, .alloc = evaluate(rate.alloc, m) +| m.alloc_extra };
 }
 
 fn evaluate(terms: []const rates.CostTerm, m: *const Measures) u64 {
@@ -183,9 +184,10 @@ fn evaluate(terms: []const rates.CostTerm, m: *const Measures) u64 {
             rates.measure_declared => m.declared,
             else => if (subject) |v| measure(t.measure, v) else 0,
         };
-        const n = @as(u64, @intCast(t.factor)) * measured;
+        const n = @as(u64, @intCast(t.factor)) *| measured;
         const d: u64 = @intCast(t.divisor);
-        total += (n + d - 1) / d;
+        const term = if (d == 1) n else (n / d) + @intFromBool(n % d != 0);
+        total +|= term;
     }
     return total;
 }
@@ -248,11 +250,7 @@ const powers_of_ten = blk: {
 fn items(v: *const Value) u64 {
     return switch (v.data) {
         .list, .path => |l| l.len,
-        .range => |r| blk: {
-            const from = if (r.from.data == .number) r.from.data.number.integer(i64) catch break :blk 0 else break :blk 0;
-            const to = if (r.to.data == .number) r.to.data.number.integer(i64) catch break :blk 0 else break :blk 0;
-            break :blk if (to >= from) @intCast(to - from + 1) else 0;
-        },
+        .range => |r| chunks.rangeItems(r),
         else => 0,
     };
 }
@@ -420,8 +418,8 @@ test "every generated rate agrees with the interpreter for independently missing
     }
 }
 
-test "generated rounding, factors, large measures and Host extras preserve checked arithmetic" {
-    for ([_]u64{ 0, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, (1 << 56) - 1, (1 << 62) - 1 }) |n| {
+test "generated rounding, factors, large measures and Host extras saturate without overflow" {
+    for ([_]u64{ 0, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, (1 << 56) - 1, (1 << 62) - 1, std.math.maxInt(u64) - 1, std.math.maxInt(u64) }) |n| {
         const m: Measures = .{ .scanned = n, .count = n, .steps = n, .declared = n, .fuel_extra = 43, .alloc_extra = 47 };
         try expectRateAgreement(&m);
     }

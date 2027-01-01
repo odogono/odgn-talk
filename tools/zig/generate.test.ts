@@ -95,7 +95,7 @@ test('Zig charge specialization follows source formulas and keeps dynamic fallba
     ).toContain('.formula = null');
   }
   expect(generated).toContain(
-    '(((@as(u64, 2) * m.count) + 3 - 1) / 3) + ((m.count + 3 - 1) / 3)',
+    'ceilDiv((@as(u64, 2) *| m.count), 3) +| ceilDiv(m.count, 3)',
   );
   expect(generated).toContain('measureValue(measure_size, v)');
   const changed = emitCostTerms(
@@ -105,5 +105,5 @@ test('Zig charge specialization follows source formulas and keeps dynamic fallba
     }),
   );
   expect(changed).toContain('@as(u64, 7)');
-  expect(changed).toContain('(m.scanned + 16 - 1) / 16');
+  expect(changed).toContain('ceilDiv(m.scanned, 16)');
 });

@@ -244,10 +244,14 @@ const specializedTerm = (
   } else {
     return null;
   }
-  // Keep checked u64 multiplication and rounding in the interpreter's order.
+  // Saturate u64 multiplication and exact ceiling division so huge measures
+  // (such as wide integer Range spans) fault on Fuel instead of trapping.
   const scaled =
-    factor === 1 ? measured : `(@as(u64, ${factor}) * ${measured})`;
-  return `((${scaled} + ${divisor} - 1) / ${divisor})`;
+    factor === 1 ? measured : `(@as(u64, ${factor}) *| ${measured})`;
+  if (divisor === 1) {
+    return scaled;
+  }
+  return `ceilDiv(${scaled}, ${divisor})`;
 };
 
 export const emitCostTerms = (model: CompiledCostModel): string => {
@@ -268,8 +272,8 @@ export const emitCostTerms = (model: CompiledCostModel): string => {
       id = formulas.length;
       formulaIds.set(key, id);
       formulas.push({
-        fuel: fuel.join(' + ') || '0',
-        alloc: alloc.join(' + ') || '0',
+        fuel: fuel.join(' +| ') || '0',
+        alloc: alloc.join(' +| ') || '0',
       });
     }
     return `.f${id}`;
@@ -324,6 +328,10 @@ export const emitCostTerms = (model: CompiledCostModel): string => {
     `pub const cost_rates = [_]CostRate{\n${rateRows}};\n\n` +
     'pub const Charge = struct { fuel: u64, alloc: u64 };\n\n' +
     `pub const Formula = enum {\n${formulas.map((_, i) => `    f${i},\n`).join('')}};\n\n` +
+    '/// Exact ceiling division without u64 addition overflow.\n' +
+    'inline fn ceilDiv(n: u64, comptime d: u64) u64 {\n' +
+    '    return (n / d) + @intFromBool(n % d != 0);\n' +
+    '}\n\n' +
     '/// Generated from the same terms above; no rates are copied by hand.\n' +
     'pub fn evaluateSpecialized(formula: Formula, m: anytype, comptime measureValue: anytype) Charge {\n' +
     '    return switch (formula) {\n' +

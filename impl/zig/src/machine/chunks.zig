@@ -20,6 +20,9 @@ pub const Raise = union(enum) {
     /// `out of range`, with its field and an owned (`retain()`ed) value that
     /// the caller must release.
     out_of_range: struct { field: []const u8, value: *Value },
+    /// `overflow`, when an integer property result reaches or exceeds 10^34,
+    /// carrying the `operator` field (e.g. `"length"`).
+    overflow: []const u8,
 };
 
 pub const Error = error{ OutOfMemory, Raised };
@@ -146,24 +149,25 @@ fn delimiterAt(text: []const u8, chars: []const Span, i: usize, delimiter: []con
 }
 
 /// An index or range of indexes, read as chapter 4 says: integers from 1,
-/// or from the end when negative.
+/// or from the end when negative. Uses `i128` because every valid NorthTalk
+/// integer Decimal has |n| < 10^34 < maxInt(i128).
 pub const Index = union(enum) {
-    one: i64,
-    range: struct { from: i64, to: i64 },
+    one: i128,
+    range: struct { from: i128, to: i128 },
 };
 
 /// Reads an index value, or what to raise.
 pub fn readIndex(v: *const Value) union(enum) { index: Index, raise: Raise } {
     switch (v.data) {
         .number => |n| {
-            const i = n.integer(i64) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = v } } };
+            const i = n.integer(i128) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = v } } };
             return .{ .index = .{ .one = i } };
         },
         .range => |r| {
             if (r.from.data != .number) return .{ .raise = .{ .wrong_kind = .{ .expected = "number", .value = r.from } } };
-            const from = r.from.data.number.integer(i64) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = r.from } } };
+            const from = r.from.data.number.integer(i128) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = r.from } } };
             if (r.to.data != .number) return .{ .raise = .{ .wrong_kind = .{ .expected = "number", .value = r.to } } };
-            const to = r.to.data.number.integer(i64) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = r.to } } };
+            const to = r.to.data.number.integer(i128) catch return .{ .raise = .{ .wrong_kind = .{ .expected = "integer", .value = r.to } } };
             return .{ .index = .{ .range = .{ .from = from, .to = to } } };
         },
         else => return .{ .raise = .{ .wrong_kind = .{ .expected = "number", .value = v } } },
@@ -171,11 +175,11 @@ pub fn readIndex(v: *const Value) union(enum) { index: Index, raise: Raise } {
 }
 
 /// A position from 1, with a negative one counted from the end.
-fn absoluteCount(i: i64, n: i128) i128 {
-    return if (i < 0) n + 1 + @as(i128, i) else @as(i128, i);
+fn absoluteCount(i: i128, n: i128) i128 {
+    return if (i < 0) n + 1 + i else i;
 }
 
-fn absolute(i: i64, n: usize) i128 {
+fn absolute(i: i128, n: usize) i128 {
     return absoluteCount(i, @intCast(n));
 }
 
@@ -221,16 +225,17 @@ fn readCharacters(text: []const u8, index: Index, effect: *Effect) ?[]const u8 {
         .one => |i| i < 0,
         .range => |r| r.from < 0 or r.to < 0,
     }) return null;
+    const len: i128 = @intCast(text.len);
     const forward: ?Covered = switch (index) {
-        .one => |i| if (i > 0 and i <= text.len) .{ .first = @intCast(i), .last = @intCast(i) } else null,
-        .range => |r| if (r.from >= 0 and r.to >= @max(r.from, 1) and @max(r.from, 1) <= text.len)
-            .{ .first = @intCast(@max(r.from, 1)), .last = @intCast(@min(r.to, text.len)) }
+        .one => |i| if (i > 0 and i <= len) .{ .first = @intCast(i), .last = @intCast(i) } else null,
+        .range => |r| if (r.from >= 0 and r.to >= @max(r.from, 1) and @max(r.from, 1) <= len)
+            .{ .first = @intCast(@max(r.from, 1)), .last = @intCast(@min(r.to, len)) }
         else
             null,
     };
     const c = forward orelse {
         // Missing/reversed reads charge the whole input, not zero. Checking
-        // byte-length bounds first also keeps i64 indexes safe on wasm32.
+        // byte-length bounds first also keeps i128 indexes safe on wasm32.
         effect.scanned = unicode.grapheme.count(text);
         return "";
     };
@@ -298,7 +303,7 @@ pub fn get(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
         },
         .range => |r| {
             if (kind != .item or !integerRange(r)) return wrongKind(effect, expectedForKind(kind), whole);
-            const from: i128 = r.from.data.number.integer(i64) catch unreachable;
+            const from = integerEnd(r.from).?;
             const n = rangeLength(r);
             const c = coveredCount(index, n) orelse {
                 effect.scanned = clampU64(n);
@@ -345,17 +350,21 @@ fn sequence(gpa: Allocator, n: usize, index: Index, effect: *Effect, src: anytyp
     return model.list(gpa, out) catch error.OutOfMemory;
 }
 
-/// Return an integer Range end at full precision for iteration and restore.
+/// Return an integer Range end at full precision (`|n| < 10^34`).
 pub fn integerEnd(v: *const Value) ?i128 {
     if (v.data != .number) return null;
     return v.data.number.integer(i128) catch null;
 }
 
 pub fn integerRange(r: model.Range) bool {
-    if (r.from.data != .number or r.to.data != .number) return false;
-    _ = r.from.data.number.integer(i64) catch return false;
-    _ = r.to.data.number.integer(i64) catch return false;
-    return true;
+    return integerEnd(r.from) != null and integerEnd(r.to) != null;
+}
+
+/// Number of items in an integer Range, or 0 for non-integer / empty Ranges,
+/// saturated to `u64` for Cost Model `items` accounting.
+pub fn rangeItems(r: model.Range) u64 {
+    if (!integerRange(r)) return 0;
+    return clampU64(rangeLength(r));
 }
 
 fn expectedForKind(kind: Kind) []const u8 {
@@ -407,11 +416,12 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             var out: std.ArrayList(u8) = .empty;
             switch (index) {
                 .one => |i| {
-                    const p: usize = @intCast(absolute(i, n));
-                    if (p > n) {
+                    const pos = absolute(i, n);
+                    if (pos > @as(i128, @intCast(n))) {
                         // Past the end: words and Characters raise; items and
                         // lines pad with their delimiter.
                         if (kind != .item and kind != .line) return outOfRange(gpa, kind, index_value, effect);
+                        const p = std.math.cast(usize, pos) orelse return error.OutOfMemory;
                         const delim = if (kind == .line) "\n" else delimiter;
                         try out.appendSlice(a, text);
                         var pad = p - n - 1;
@@ -420,13 +430,18 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
                         for (0..pad) |_| try out.appendSlice(a, delim);
                         try out.appendSlice(a, new);
                     } else {
+                        const p: usize = @intCast(pos);
                         const span = seg.spans[p - 1];
                         try out.appendSlice(a, text[0..span.start]);
                         try out.appendSlice(a, new);
                         try out.appendSlice(a, text[span.end..]);
                     }
                 },
-                .range => {
+                .range => |r| {
+                    // Writing a character, word, or code point past the end raises `out of range`.
+                    if (absolute(r.to, n) > @as(i128, @intCast(n)) and kind != .item and kind != .line) {
+                        return outOfRange(gpa, kind, index_value, effect);
+                    }
                     const c = covered(index, n) orelse return outOfRange(gpa, kind, index_value, effect);
                     try out.appendSlice(a, text[0..seg.spans[c.first - 1].start]);
                     try out.appendSlice(a, new);
@@ -444,8 +459,9 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             defer if (nothing) |x| x.release();
             switch (index) {
                 .one => |i| {
-                    const p: usize = @intCast(absolute(i, items.len));
-                    if (p <= items.len) {
+                    const pos = absolute(i, items.len);
+                    if (pos <= @as(i128, @intCast(items.len))) {
+                        const p: usize = @intCast(pos);
                         // `whole` is borrowed: lowering temps, aliases and
                         // Segment rollback bindings must keep their old value.
                         // listSet copies the spine once, directly into the
@@ -458,11 +474,10 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
                         model.listSet(gpa, &root, p - 1, part) catch return error.OutOfMemory;
                         return root;
                     }
+                    const p = std.math.cast(usize, pos) orelse return error.OutOfMemory;
                     try out.appendSlice(a, items);
-                    if (p > items.len) {
-                        nothing = try nothingValue(gpa);
-                        while (out.items.len < p) try out.append(a, nothing.?);
-                    }
+                    nothing = try nothingValue(gpa);
+                    while (out.items.len < p) try out.append(a, nothing.?);
                     out.items[p - 1] = part;
                 },
                 .range => {
@@ -481,11 +496,12 @@ pub fn set(a: Allocator, gpa: Allocator, whole: *Value, kind: Kind, index_value:
             var out: std.ArrayList(u8) = .empty;
             switch (index) {
                 .one => |i| {
-                    const p: usize = @intCast(absolute(i, b.len));
+                    const pos = absolute(i, b.len);
                     // A write never appends.
-                    if (p > b.len) return outOfRange(gpa, kind, index_value, effect);
+                    if (pos > @as(i128, @intCast(b.len))) return outOfRange(gpa, kind, index_value, effect);
+                    const p: usize = @intCast(pos);
                     if (part.data != .number) return wrongKind(effect, "number", part);
-                    const n = part.data.number.integer(i64) catch return wrongKind(effect, "integer", part);
+                    const n = part.data.number.integer(i128) catch return wrongKind(effect, "integer", part);
                     if (n < 0 or n > 255) {
                         effect.raise = .{ .out_of_range = .{ .field = "byte", .value = part.retain() } };
                         return error.Raised;
@@ -653,7 +669,14 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
             .list, .path => |l| numberValue(gpa, @intCast(l.len)),
             .map => |m| numberValue(gpa, @intCast(m.len)),
             .bytes => |b| numberValue(gpa, @intCast(b.len)),
-            .range => |r| if (integerRange(r)) numberValue(gpa, rangeLength(r)) else wrongKind(effect, "text", v),
+            .range => |r| blk: {
+                if (!integerRange(r)) break :blk wrongKind(effect, "text", v);
+                const d = model.Decimal.fromIntChecked(rangeLength(r)) catch {
+                    effect.raise = .{ .overflow = "length" };
+                    break :blk error.Raised;
+                };
+                break :blk model.scalar(gpa, .{ .number = d }) catch error.OutOfMemory;
+            },
             else => wrongKind(effect, "text", v),
         };
     }
@@ -684,7 +707,7 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
         .list, .path => |l| return model.list(gpa, l) catch error.OutOfMemory,
         .range => |r| {
             if (!integerRange(r)) return wrongKind(effect, "list", v);
-            const from: i128 = r.from.data.number.integer(i64) catch unreachable;
+            const from = integerEnd(r.from).?;
             const len = std.math.cast(usize, rangeLength(r)) orelse return error.OutOfMemory;
             var out: std.ArrayList(*Value) = .empty;
             defer {
@@ -712,8 +735,8 @@ pub fn property(a: Allocator, gpa: Allocator, v: *Value, name: []const u8, delim
 }
 
 fn rangeLength(r: model.Range) i128 {
-    const from: i128 = r.from.data.number.integer(i64) catch unreachable;
-    const to: i128 = r.to.data.number.integer(i64) catch unreachable;
+    const from = integerEnd(r.from).?;
+    const to = integerEnd(r.to).?;
     return if (to >= from) to - from + 1 else 0;
 }
 
@@ -1039,4 +1062,112 @@ test "byte range writes past the end raise out_of_range before checking part kin
     effect = .{};
     try testing.expectError(error.Raised, set(a, a, bytes_val, .byte, range_1_9, bytes_val, ",", &effect));
     try testing.expectEqualStrings("byte", effect.raise.?.out_of_range.field);
+}
+
+test "chunk indexes and integer range endpoints beyond i64 behave as integers (#2684)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const over_i64 = try numberValue(a, 9_223_372_036_854_775_808);
+    const under_i64 = try numberValue(a, -9_223_372_036_854_775_809);
+    const huge_pos = try numberValue(a, 1_000_000_000_000_000_000_000_000_000_000);
+    const huge_neg = try numberValue(a, -1_000_000_000_000_000_000_000_000_000_000);
+    const one = try numberValue(a, 1);
+    const two = try numberValue(a, 2);
+    const over_i64_frac = try model.scalar(a, .{ .number = try model.Decimal.parse("9223372036854775808.5") });
+    const list_val = try model.list(a, &.{try model.text(a, "a")});
+    const text_val = try model.text(a, "abc");
+    const bytes_val = try model.bytes(a, &.{ 10, 20, 30 });
+
+    // Scalar reads beyond i64 complete out-of-bounds instead of raising wrong kind.
+    var effect: Effect = .{};
+    const list_miss = try get(a, a, list_val, .item, over_i64, ",", &effect);
+    try testing.expectEqual(model.Kind.nothing, list_miss.kind());
+    try testing.expectEqual(@as(u64, 1), effect.scanned);
+
+    effect = .{};
+    const list_neg_miss = try get(a, a, list_val, .item, under_i64, ",", &effect);
+    try testing.expectEqual(model.Kind.nothing, list_neg_miss.kind());
+
+    effect = .{};
+    const text_miss = try get(a, a, text_val, .character, over_i64, ",", &effect);
+    try testing.expectEqualStrings("", text_miss.data.text);
+    try testing.expectEqual(@as(u64, 3), effect.scanned);
+
+    // Wide index ranges clip to the receiver instead of raising wrong kind.
+    const huge_range = try model.range(a, huge_neg, huge_pos);
+    effect = .{};
+    const clipped = try get(a, a, text_val, .character, huge_range, ",", &effect);
+    try testing.expectEqualStrings("abc", clipped.data.text);
+    try testing.expectEqual(@as(u64, 3), effect.scanned);
+
+    const list_range = try model.range(a, under_i64, over_i64);
+    effect = .{};
+    const clipped_list = try get(a, a, list_val, .item, list_range, ",", &effect);
+    try testing.expectEqual(@as(usize, 1), clipped_list.data.list.len);
+    try testing.expectEqualStrings("a", clipped_list.data.list[0].data.text);
+
+    // Non-integers beyond i64 still raise wrong kind `"integer"`.
+    effect = .{};
+    try testing.expectError(error.Raised, get(a, a, list_val, .item, over_i64_frac, ",", &effect));
+    try testing.expectEqualStrings("integer", effect.raise.?.wrong_kind.expected);
+    try testing.expectEqual(over_i64_frac, effect.raise.?.wrong_kind.value);
+
+    // `delete` and `exists` accept > i64 indexes without raising wrong kind.
+    effect = .{};
+    try testing.expect(!try exists(a, list_val, .item, over_i64, ",", &effect));
+    try testing.expectEqual(@as(u64, 1), effect.scanned);
+
+    effect = .{};
+    const unchanged = try delete(a, a, list_val, .item, over_i64, ",", &effect);
+    try testing.expectEqual(@as(usize, 1), unchanged.data.list.len);
+
+    // `set` raises out_of_range (not wrong kind or panic) on past-end character/byte writes and > i64 byte values.
+    effect = .{};
+    try testing.expectError(error.Raised, set(a, a, text_val, .character, over_i64, text_val, ",", &effect));
+    try testing.expectEqualStrings("character", effect.raise.?.out_of_range.field);
+
+    effect = .{};
+    try testing.expectError(error.Raised, set(a, a, bytes_val, .byte, over_i64, one, ",", &effect));
+    try testing.expectEqualStrings("byte", effect.raise.?.out_of_range.field);
+
+    effect = .{};
+    try testing.expectError(error.Raised, set(a, a, bytes_val, .byte, one, over_i64, ",", &effect));
+    try testing.expectEqualStrings("byte", effect.raise.?.out_of_range.field);
+
+    // Integer ranges with > i64 endpoints work across get, exists, length, and items.
+    const big_end = try numberValue(a, 9_223_372_036_854_775_810);
+    const big_range = try model.range(a, over_i64, big_end);
+
+    effect = .{};
+    try testing.expect(try exists(a, big_range, .item, two, ",", &effect));
+    try testing.expectEqual(@as(u64, 2), effect.scanned);
+
+    effect = .{};
+    const second_item = try get(a, a, big_range, .item, two, ",", &effect);
+    try testing.expectEqual(@as(i128, 9_223_372_036_854_775_809), try second_item.data.number.integer(i128));
+
+    effect = .{};
+    const big_len = try property(a, a, big_range, "length", ",", &effect);
+    try testing.expectEqual(@as(i128, 3), try big_len.data.number.integer(i128));
+
+    effect = .{};
+    const big_items = try property(a, a, big_range, "items", ",", &effect);
+    try testing.expectEqual(@as(usize, 3), big_items.data.list.len);
+    try testing.expectEqual(@as(i128, 9_223_372_036_854_775_810), try big_items.data.list[2].data.number.integer(i128));
+
+    // Past-end character range writes raise out_of_range (not silent clipping).
+    const char_range_over = try model.range(a, two, over_i64);
+    effect = .{};
+    try testing.expectError(error.Raised, set(a, a, text_val, .character, char_range_over, text_val, ",", &effect));
+    try testing.expectEqualStrings("character", effect.raise.?.out_of_range.field);
+
+    // Range whose length reaches 10^34 raises overflow with operator `"length"` instead of constructing an invalid Decimal.
+    const max_dec = try model.scalar(a, .{ .number = try model.Decimal.parse("9999999999999999999999999999999999") });
+    const min_dec = try model.scalar(a, .{ .number = try model.Decimal.parse("-9999999999999999999999999999999999") });
+    const max_span = try model.range(a, min_dec, max_dec);
+    effect = .{};
+    try testing.expectError(error.Raised, property(a, a, max_span, "length", ",", &effect));
+    try testing.expectEqualStrings("length", effect.raise.?.overflow);
 }

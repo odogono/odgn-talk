@@ -1080,8 +1080,9 @@ offsets instead of segmentation arrays. Missing and reversed reads still
 charge every Character as scanned input. Negative indexes retain full
 segmentation; there is no retained Text index or cache.
 
-Range chunk selection and `the length of` on a Range require both ends to
-fit in signed 64 bits.
+Range chunk selection and `the length of` on a Range work across all integer
+`Decimal` ends (`|n| < 10^34`), raising `overflow` (`operator: "length"`) if a
+Range's length reaches `10^34`.
 
 So far the machine runs straight-line code, branches, loops, functions, chunks
 and properties, keys, lists and maps, `match` with its destructuring tests,
